@@ -198,15 +198,16 @@ export class Runner {
                     if (signal.aborted || CallError.of(error)?.code === "SERVICE_UNAVAILABLE") {
                         throw error;
                     }
-                    // record the step's failure with its stack, a declared one as a warning
-                    TelemetryScope.of(
-                        import.meta.destack.package,
-                        this.#context.environment.telemetry,
-                    ).captureException(error, {
-                        level: Failure.isDeclared(error) ? "warn" : "error",
-                        tags: { "destack.step.function": String(row.function) },
-                        attributes: { "destack.step.id": row.id, "destack.space.id": spaceId },
-                    });
+                    // record an undeclared failure, a fault in the step's code, with its stack
+                    if (!Failure.isDeclared(error)) {
+                        TelemetryScope.of(
+                            import.meta.destack.package,
+                            this.#context.environment.telemetry,
+                        ).captureException(error, {
+                            tags: { "destack.step.function": String(row.function) },
+                            attributes: { "destack.step.id": row.id, "destack.space.id": spaceId },
+                        });
+                    }
                     await run("fail", { failure: Failure.of(error) });
                 } finally {
                     await this.#context.environment.files.remove(directory, {
