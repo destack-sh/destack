@@ -241,7 +241,7 @@ async function objectsOf(served: Served) {
 
     return createClient(
         stackPackage,
-        (await device.launcher(served.login.id)).endpoint(
+        (await device.session(served.login.id)).endpoint(
             stackPackage.id,
             await device.locate(served.space),
         ),
@@ -469,7 +469,7 @@ function stackAt(served: Served, spaceId: Identifier<"space">, token: string) {
 async function steppedUp(served: Served) {
     const { computer, space } = served;
     const elevated = await computer.elevate(MOVE_STEP_UP);
-    const { user } = await computer.device.launcher(elevated.id);
+    const { credential: user } = await computer.device.session(elevated.id);
 
     return stackAt(
         served,
@@ -708,7 +708,7 @@ test("authorize a move by step-up and its fence by a bound token", async () => {
     await peer.enroll(await peer.signIn(OWNER_EMAIL), world.owner.account);
 
     // challenge the owner's token without a second factor for a step-up
-    const { user } = await computer.device.launcher(served.login.id);
+    const { credential: user } = await computer.device.session(served.login.id);
     const challenge = await stackAt(
         served,
         space,
@@ -918,7 +918,7 @@ test("serve a space whose installation fails to start", async () => {
     const { device } = computer;
     const settings = createClient(
         settingPackage,
-        (await device.launcher(login.id)).endpoint(settingPackage.id, await device.locate(space)),
+        (await device.session(login.id)).endpoint(settingPackage.id, await device.locate(space)),
         device.environment,
     );
     const region = await settings.setting.create({

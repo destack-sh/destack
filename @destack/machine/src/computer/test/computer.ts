@@ -833,8 +833,8 @@ export class TestComputer implements AsyncDisposable {
         name: string,
     ): Promise<Identifier<"space">> {
         // create the space on the machine as the person
-        const session = await this.device.launcher(login);
-        const created = await session.session.accounts().space.create({
+        const session = await this.device.session(login);
+        const created = await session.accounts().space.create({
             accountId,
             requestId: RequestId.create(this.environment),
             name,
@@ -920,7 +920,7 @@ export class TestComputer implements AsyncDisposable {
 
         return createClient(
             stackPackage,
-            (await device.launcher(login)).endpoint(
+            (await device.session(login)).endpoint(
                 stackPackage.id,
                 await device.locate(spaceId).catch((error: unknown) => {
                     throw this.#failure(`space ${spaceId} did not locate`, error);

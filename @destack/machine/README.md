@@ -16,7 +16,7 @@ A host runs a machine:
 A person's computer runs one too:
 
 - `MachineProcess`: the machine's process, started once and reused.
-- `Device` and `Launcher`: this computer's people, and the views they open.
+- `Device`: this computer's people, where their spaces are, and the views they open.
 
 Tests run whole worlds:
 
@@ -64,7 +64,7 @@ The gateway routes each call to the deployment whose `Destack-Version` header ma
 | `MachineProcess.current(environment)` | addresses the current release's machine process            |
 | `start(entry)`, `stop()`              | starts the machine through launchd or systemd, or stops it |
 | `Device.current(environment)`         | opens this computer's device                               |
-| `launcher(login)`, `launch(…)`        | opens a person's launcher, and a view at its origin        |
+| `session(login)`, `launch(…)`         | calls as a signed-in person, and opens a view at its origin |
 | `signIn(…)`                           | signs a person in through the machine                      |
 
 ## Examples
@@ -98,11 +98,11 @@ import type { Identifier } from "@destack/schema";
 
 /** Open the notes app's home view as a signed-in person. */
 export async function openNotes(loginId: Identifier<"login">) {
-    // open the person's launcher, and launch the view at its origin
+    // call as the person, and open the view at its origin
     const device = await Device.current(BunEnvironment.system);
-    const launcher = await device.launcher(loginId);
+    const session = await device.session(loginId);
     const address = { space: "home--example", installation: "notes", view: "home", path: "/" };
-    const { url } = await device.launch(launcher, address);
+    const { url } = await device.launch(session, address);
 
     return url;
 }

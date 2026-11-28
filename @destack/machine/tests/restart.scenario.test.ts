@@ -19,7 +19,7 @@ test("deliver a home change to a laptop replica soon after the home restarts", a
     await laptop.enroll(signedIn, world.owner.account);
 
     // replicate the home's installations on the laptop as the owner
-    const session = await laptop.device.launcher(signedIn.id);
+    const session = await laptop.device.session(signedIn.id);
     const space = `home--${world.owner.handle}`;
     await using stack = new AsyncDisposableStack();
     const replica = await laptop.device.open(session, { space }, { installation }, stack);
@@ -31,7 +31,7 @@ test("deliver a home change to a laptop replica soon after the home restarts", a
     const restarted = await home.restart();
     await restarted.ready(world.owner.home);
     const ready = world.simulation.clock.now();
-    const owner = await restarted.device.launcher(login);
+    const owner = await restarted.device.session(login);
     const objects = createClient(
         stackPackage,
         owner.endpoint(stackPackage.id, await restarted.device.locate(world.owner.home)),

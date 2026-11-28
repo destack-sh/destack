@@ -12,7 +12,7 @@ import type { FileSystem } from "@destack/environment";
 import { join } from "node:path";
 import { and, eq } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
-import type { Launcher } from "../launcher/index.ts";
+import type { Session, UserIdentity } from "@destack/account/client";
 import { PackageId } from "@destack/package";
 import { reference, referenceShape } from "@destack/registry/object";
 import forgePackage from "@destack/forge/package";
@@ -26,6 +26,8 @@ import machinePackage from "../package.ts";
 import { FIXTURE_RELEASE, OWNER_EMAIL, TestComputer } from "./test/index.ts";
 import { BunLockfile } from "@destack/check/bun";
 
+/** The origin of a client before the machine it calls, never resolving (RFC 2606). */
+const UNRESOLVED_ORIGIN = "https://unresolved.invalid";
 /** The package of every pushed commit: a library compiling one Bun module. */
 const SITE = PackageId.parse("package-01996ab0-0000-7000-8000-0000000000f1");
 
@@ -59,7 +61,7 @@ async function pushHome(published: readonly string[] = []) {
     onTestFinished(() => files.remove(directory, { recursive: true, force: true }));
 
     // create a platform repository as the owner on the forge in their home
-    const person = await device.launcher(login);
+    const person = await device.session(login);
     const forgeHome = Account.home(world.owner.account);
     const owner = await servedForge(home, forgeHome, person);
     const created = await owner.repository.create({
@@ -141,7 +143,11 @@ async function pushHome(published: readonly string[] = []) {
 }
 
 /** Wait until the region's home serves its forge in its store, answering it as the owner. */
-async function servedForge(home: TestComputer, region: Identifier<"space">, person: Launcher) {
+async function servedForge(
+    home: TestComputer,
+    region: Identifier<"space">,
+    person: Session<UserIdentity>,
+) {
     // wait until the region's home deployed the forge's revision
     const { machine, device } = home;
     const database = (await machine.space(region)).database;
@@ -186,7 +192,10 @@ async function servedForge(home: TestComputer, region: Identifier<"space">, pers
     // call its package below the installation on the cloud machine serving the home, as the owner
     const owner = createClient(
         registryPackage,
-        await person.installation(region, found.name, registryPackage.id),
+        person.endpoint(
+            registryPackage.id,
+            await device.place({ space: region, installation: found.name }),
+        ),
         device.environment,
     );
 
@@ -709,9 +718,16 @@ async function dependOn(site: Awaited<ReturnType<typeof pushHome>>, name: string
     // edit it as the owner, approving the space's push to the repository
     const approving = createClient(
         stackPackage,
-        site.person.endpoint(stackPackage.id, await site.home.device.locate(site.space), {
-            decide: async () => "approve",
-        }),
+        {
+            url: UNRESOLVED_ORIGIN,
+            fetch: async (request: Request) =>
+                site.person.send(
+                    request,
+                    stackPackage.id,
+                    await site.home.device.locate(site.space),
+                    { decide: async () => "approve" },
+                ),
+        },
         site.home.device.environment,
     );
     const { run } = await approving.installation.edit({

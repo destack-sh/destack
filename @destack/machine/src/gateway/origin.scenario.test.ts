@@ -9,7 +9,18 @@ import { TestDns } from "@destack/account/test";
 import { Jwt, KeyPair, Proof, PROOF_HEADER } from "@destack/identity";
 import * as accountObject from "@destack/account/object";
 import { space, user } from "@destack/account/object";
-import { ANONYMOUS, anyone, principal, relation, LinkSecret, Role } from "@destack/access";
+import {
+    ANONYMOUS,
+    anyone,
+    LinkSecret,
+    type PermissionReference,
+    principal,
+    relation,
+    Role,
+} from "@destack/access";
+import type { Session, UserIdentity } from "@destack/account/client";
+import { Space } from "@destack/stack/client";
+import type { Device } from "../computer/device/index.ts";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import {
     defineObject,
@@ -419,7 +430,7 @@ async function openShared(
 
     // invite them to own the space with the owner, and accept as them from their own listing
     const object = space.reference(computer.world.owner.account, spaceId);
-    const inviting = (await computer.device.launcher(opened.login)).session;
+    const inviting = await computer.device.session(opened.login);
     const invitation = await inviting.objects().invitation.create({
         scope: computer.world.owner.account,
         requestId: RequestId.create(computer.environment),
@@ -429,7 +440,7 @@ async function openShared(
             subject: principal.user.reference(Scope.universe.id, member.subjectId),
         },
     });
-    const accepting = (await computer.device.launcher(member.id)).session;
+    const accepting = await computer.device.session(member.id);
     const { items } = await accepting.accounts().user.invited({ id: member.subjectId });
     expect(items.map((each) => each.id)).toEqual([invitation.id]);
     await accepting.objects().invitation.accept({
@@ -465,9 +476,9 @@ async function openPage(served: Served, address: Address) {
     // launch it under the owner's grant, and trade its token for the session cookie
     const { device: native, computer } = served.computer;
     const listener = computer;
-    const session = await native.launcher(served.login);
+    const session = await native.session(served.login);
     const signedIn = await native.signedIn(served.login);
-    const launched = await session.launch(address);
+    const launched = await launch(native, session, address);
     const grant = present(
         await session.granted(principal.installation.reference(launched.space, launched.target)),
         "the owner's grant to the view's installation",
@@ -572,6 +583,18 @@ async function contextOf(document: Response): Promise<unknown> {
     return embedded === null ? text : JSON.parse(nth(embedded, 1));
 }
 
+/** Open a view, or an object in the view presenting it, as a person from a device. */
+function launch(
+    device: Pick<Device, "locate">,
+    session: Session<UserIdentity>,
+    address: Address,
+    further: readonly PermissionReference[] = [],
+): ReturnType<Space["open"]> {
+    return device
+        .locate(address.space)
+        .then((place) => new Space(session, place, address.space).open(address, further));
+}
+
 test("stream a page's reload once its installation serves another build", async () => {
     // install notes and load its page as a visitor, from the build it serves
     const opened = await openHome();
@@ -613,11 +636,11 @@ test("launch a view onto a session cookie serving its document", async () => {
     const build = await notesBuild(computer.environment.crypto);
     const installation = await install(opened, build, "notes");
     const image = await world.distribution.image(build);
-    const login = await native.launcher(opened.login);
+    const login = await native.session(opened.login);
     const address = { space: opened.address, installation: "notes", view: "home", path: "/" };
 
     // launch it, granting what the view asks at once, and trade the launch's token for the session cookie
-    const launched = await login.launch(address);
+    const launched = await launch(native, login, address);
     const granted = await login.granted(principal.installation.reference(spaceId, installation.id));
     const traded = await listener.fetch(new Request(launched.url));
     const cookie = nth(header(traded, "set-cookie").split(";"), 0);
@@ -659,7 +682,7 @@ test("launch a view onto a session cookie serving its document", async () => {
         id: "note-01996ab0-0000-7000-8000-0000000000aa",
     });
     const openIn = async (view?: string) => {
-        const object = await login.launch({
+        const object = await launch(native, login, {
             space: opened.address,
             object: note,
             ...(view === undefined ? {} : { view }),
@@ -679,7 +702,7 @@ test("launch a view onto a session cookie serving its document", async () => {
 
     // refuse a type no view presents
     const unpresented = await refusal(
-        login.launch({ space: opened.address, object: { ...note, type: "folder" } }),
+        launch(native, login, { space: opened.address, object: { ...note, type: "folder" } }),
     );
     const person = principal.user.reference(Scope.universe.id, owner.id);
     const permissions = [owner.id, spaceId].map((scope) => ({
@@ -1287,11 +1310,11 @@ test("end a page's calls once its grant or client is revoked", async () => {
     const before = await list(page);
 
     // revoke the grant, grant it again, then revoke the launching client
-    const accounts = page.session.session.accounts();
+    const accounts = page.session.accounts();
     const objects = createClient(
         objectPackage,
         {
-            ...page.session.session.endpoint(PackageId.parse(objectPackage.id)),
+            ...page.session.endpoint(PackageId.parse(objectPackage.id)),
             bookmark,
         },
         home.computer.device.environment,
@@ -1364,8 +1387,8 @@ test("keep a page's session cookie across its computer's restart", async () => {
     const installations = await objects.installation.list({ scope: home.spaceId });
 
     // launch the start page afresh after the restart from the browser keeping its cookie, as a window the desktop restores does
-    const login = await restarted.device.launcher(home.login);
-    const launched = await login.launch({
+    const login = await restarted.device.session(home.login);
+    const launched = await launch(restarted.device, login, {
         space: home.address,
         installation: "home",
         view: "start",
@@ -1509,7 +1532,7 @@ test("register a browser client and bind pages to it by proof", async () => {
 
     // register a browser client from the start page, granted it, then from the board, granted none
     const { environment } = home.computer.device;
-    const person = (await home.computer.device.launcher(home.login)).user.subject.id;
+    const person = (await home.computer.device.session(home.login)).credential.subject.id;
     const client = Identifier.create("client", environment);
     const registered = await registerClient(page, client);
     const refused = await registerClient(board, Identifier.create("client", environment));
@@ -1562,7 +1585,7 @@ test("register a browser client and bind pages to it by proof", async () => {
     const elsewhere = await bind(`${page.origin}${OriginPath.session}/elsewhere`);
 
     // remove the client as the person, and bind again
-    await page.session.session.accounts().client.revoke({
+    await page.session.accounts().client.revoke({
         scope: home.computer.world.owner.id,
         id: client,
         requestId: RequestId.create(environment),
@@ -1612,9 +1635,9 @@ test("launch and call a space another machine serves", async () => {
 
     // launch the work space's board from this computer and open it at the work machine
     const { device: native } = home.computer;
-    const login = await native.launcher(home.login);
+    const login = await native.session(home.login);
     const address = { space: work.address, installation: "tasks", view: "board", path: "/" };
-    const launched = await login.launch(address);
+    const launched = await launch(native, login, address);
     const traded = await home.computer.browse(new Request(launched.url));
     const cookie = nth(header(traded, "set-cookie").split(";"), 0);
     const document = await home.computer.browse(
@@ -1625,7 +1648,9 @@ test("launch and call a space another machine serves", async () => {
     await Promise.all([traded.body?.cancel(), document.body?.cancel()]);
 
     // create and list tasks in the work space through the route the CLI's platform calls take
-    const remote = await login.connect({ space: work.spaceId, installation: "tasks" }, tasks.id);
+    const remote = login.connection({ id: tasks.id }, work.spaceId, async () =>
+        native.place({ space: work.spaceId, installation: "tasks" }),
+    );
     await remote.run(task, "create", { title: "Write the report" });
     const listed = await remote.list(task);
 
@@ -2057,7 +2082,7 @@ async function createRoute(
 ): Promise<void> {
     // create the route as the owner, at the machine serving the space
     const { device: native, environment } = served.computer;
-    const login = await native.launcher(served.login);
+    const login = await native.session(served.login);
     const place = await native.locate(served.spaceId);
     const stacks = createClient(stackPackage, login.endpoint(stackPackage.id, place), environment);
     await stacks.route.create({

@@ -940,7 +940,7 @@ export class Computer implements AsyncDisposable {
         return new ComputerServer({
             device,
             callKey: () => Computer.#callKey(machine),
-            launcher: (loginId) => device.launcher(loginId, (request) => machine.send(request)),
+            session: (loginId) => device.session(loginId, (request) => machine.send(request)),
             machine,
             runner: opened.runner,
             shutdown: () => options.shutdown(),

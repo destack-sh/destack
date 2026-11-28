@@ -44,7 +44,7 @@ async function stackOf(
 
     return createClient(
         stackPackage,
-        (await device.launcher(login)).endpoint(stackPackage.id, await device.locate(spaceId)),
+        (await device.session(login)).endpoint(stackPackage.id, await device.locate(spaceId)),
         device.environment,
     );
 }
@@ -285,7 +285,7 @@ test("stop the machine only as its own device", async () => {
 test("send a desktop's telemetry to its person's home", async () => {
     const { home: computer, login } = await TestComputer.home();
     const { device: native, machine } = computer;
-    const home = accountObject.Account.home(await (await native.launcher(login)).account());
+    const home = accountObject.Account.home((await (await native.session(login)).personal()).id);
 
     // export a desktop's failure log to the home's observability as its person
     const now = computer.clock.now();
@@ -302,7 +302,7 @@ test("send a desktop's telemetry to its person's home", async () => {
         ],
     };
     const exported = await (
-        await native.launcher(login)
+        await native.session(login)
     ).send(
         new Request("http://127.0.0.1/v1/logs", {
             method: "POST",
@@ -408,7 +408,7 @@ test("pause serving while the account drains the machine", async () => {
     const service = await stackOf(opened, signedIn.id, created);
 
     // drain or enable the machine as the owner, and list the space's sockets
-    const accounts = (await device.launcher(signedIn.id)).session.accounts();
+    const accounts = (await device.session(signedIn.id)).accounts();
     const change = (name: "drain" | "enable") =>
         accounts.machine[name]({
             accountId: owner.account,

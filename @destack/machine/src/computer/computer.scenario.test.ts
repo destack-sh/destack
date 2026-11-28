@@ -112,7 +112,7 @@ test("list a relayed computer's checkouts as its account's owner on another comp
 
     // list the checkouts at the relayed name as the owner signed in on another computer
     const other = await TestComputer.open({ world });
-    const { session } = await other.device.launcher((await other.signIn(OWNER_EMAIL)).id);
+    const session = await other.device.session((await other.signIn(OWNER_EMAIL)).id);
     const client = session.client(machinePackage, relayed.machine.origin, {
         partition: relayed.machine.id,
     });

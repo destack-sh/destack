@@ -1,4 +1,3 @@
-import { GrantRequest } from "@destack/account/authentication";
 import { defineErrorFamily, type ReasonOf } from "@destack/error";
 import { ERROR_DATA, RetryAfter } from "@destack/object";
 import type {} from "@destack/package/import-meta";
@@ -18,7 +17,6 @@ const machineError = defineErrorFamily({
         INSTALLATION_NOT_FOUND: {},
         PACKAGE_MOUNT_NOT_FOUND: {},
         PACKAGE_NOT_FOUND: {},
-        PRESENTER_NOT_FOUND: {},
         ROUTE_NOT_FOUND: {},
         SIGNAL_NOT_FOUND: {},
         SOCKET_HANDLER_NOT_FOUND: {},
@@ -61,7 +59,6 @@ const machineError = defineErrorFamily({
         // denied
         ADDRESS_DENIED: {},
         BUCKET_DENIED: {},
-        GRANT_DENIED: { data: GrantRequest },
         INSTALLATION_DENIED: {},
         INSTALLATION_ORIGIN_DENIED: {},
         ORIGIN_DENIED: {},

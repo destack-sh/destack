@@ -34,7 +34,9 @@ import { ObjectStep } from "@destack/object/test";
 import { FILES_NODE, OWNER_EMAIL, TestComputer } from "../computer/test/computer.ts";
 import { TestDistribution } from "../computer/test/distribution.ts";
 import { TestFixture } from "../computer/test/fixture.ts";
-import { Launcher, type LauncherMachine } from "../launcher/index.ts";
+import { Session, type SessionPlace, type UserIdentity } from "@destack/account/client";
+import { SpaceAddress } from "@destack/account/address";
+import { Space } from "@destack/stack/client";
 
 /** The most simulated milliseconds a call waits for every device to see its result. */
 const VISIBLE_MILLISECONDS = 30_000;
@@ -364,8 +366,8 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
                 `devices follow one installed package's objects, not ${packages.length}`,
             );
         }
-        const launcher = await this.#launcher(signedIn.id, environment);
-        const remote = await launcher.connect({ space: world.owner.home }, packageId);
+        const { session, place } = await this.#session(signedIn.id, environment);
+        const remote = session.connection({ id: packageId }, world.owner.home, place);
         const objects = Object.fromEntries(installed.map(({ type }) => [type.name, type]));
         const database = await connectBunSqlite(":memory:", ObjectClient.tables(objects), {
             environment,
@@ -614,8 +616,10 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         // sign in as the person, at the object's package in the owner's home
         const { device, world } = this.home;
         const { packageId } = present(this.#objects.get(object), `an object type ${object}`);
-        const launcher = await device.launcher(this.#login(person));
-        const remote = await launcher.connect({ space: world.owner.home }, packageId);
+        const session = await device.session(this.#login(person));
+        const remote = session.connection({ id: packageId }, world.owner.home, async () =>
+            device.place({ space: world.owner.home }),
+        );
         this.#callers.set(key, remote);
 
         return remote;
@@ -625,9 +629,10 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
     async #launch(installation: string, view: string): Promise<void> {
         // launch the view and trade the launch's token for the session cookie
         const { computer, device, world } = this.home;
-        const launcher = await device.launcher(this.login);
-        const address = `home--${world.owner.handle}`;
-        const launched = await launcher.launch({ space: address, installation, view, path: "/" });
+        const session = await device.session(this.login);
+        const address = SpaceAddress.parse(`home--${world.owner.handle}`);
+        const home = new Space(session, await device.locate(address), address);
+        const launched = await home.open({ space: address, installation, view, path: "/" });
         const traded = await computer.fetch(new Request(launched.url));
         const location = traded.headers.get("location");
         const cookie = traded.headers.get("set-cookie")?.split(";")[0];
@@ -653,7 +658,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         const target = present(this.computers.get(computerName), `a computer ${computerName}`);
         const { device, endpoint, environment } = this.home;
         const elevated = await this.home.elevate(MOVE_STEP_UP);
-        const { user } = await device.launcher(elevated.id);
+        const { credential: user } = await device.session(elevated.id);
         const token = await user.token(stackPackage.id, { partition: spaceId }, MOVE_STEP_UP);
         const stack = createClient(
             stackPackage,
@@ -690,7 +695,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         const { world } = this.home;
         const invited = this.#member(member).login;
         const spaceId = present(this.#spaces.get(name), `a created space ${name}`);
-        const session = (await this.home.device.launcher(this.login)).session;
+        const session = await this.home.device.session(this.login);
         const invitation = await session.objects().invitation.create({
             scope: world.owner.account,
             requestId: RequestId.create(this.home.environment),
@@ -708,7 +713,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         // accept as the member through their session
         const { world } = this.home;
         const signedIn = this.#member(member).login;
-        const session = (await this.home.device.launcher(signedIn.id)).session;
+        const session = await this.home.device.session(signedIn.id);
         await session.objects().invitation.accept({
             scope: world.owner.account,
             requestId: RequestId.create(this.home.environment),
@@ -716,37 +721,47 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         });
     }
 
-    /** Launch for a person from a device's own host, reaching the home at its public origin. */
-    async #launcher(loginId: Identifier<"login">, environment: Environment): Promise<Launcher> {
-        // prove the person's sign-in on the home computer, and locate spaces through its directory as it runs now
+    /** Call as a person from a device's own host, reaching the home at its public origin. */
+    async #session(
+        loginId: Identifier<"login">,
+        environment: Environment,
+    ): Promise<{
+        readonly session: Session<UserIdentity>;
+        readonly place: (scope: string) => Promise<SessionPlace>;
+    }> {
+        // place spaces through the home's directory as it runs now, at its public origin
         const proven = await this.home.device.signedIn(loginId);
-        const machine: LauncherMachine = {
-            id: this.home.machine.id,
-            environment,
-            locate: async (address) => {
-                const place = await this.home.device.locate(address);
-                const { url } = await this.home.machine.directory.locate(
-                    place.placement.space,
-                    this.clock.now(),
-                );
+        const place = async (scope: string): Promise<SessionPlace> => {
+            const located = await this.home.device.locate(schema.identifier("space").parse(scope));
+            const { url } = await this.home.machine.directory.locate(
+                located.placement.space,
+                this.clock.now(),
+            );
 
-                return { ...place, url };
-            },
-            serve: async (place, packageId, request) => {
-                // address the package below the space's mount over the device's own network
-                const url = new URL(request.url);
-                const path = `${SpaceMount.path(place.placement.space)}${PackageMount.path(packageId)}`;
-                const target = new URL(`${path}${url.pathname}${url.search}`, place.url);
-                const headers = new Headers(request.headers);
-                headers.set("authorization", `Bearer ${await proven.prove()}`);
-
-                return environment.network.fetch(
-                    new Request(target.href, new Request(request, { headers })),
-                );
-            },
+            return { ...located, url };
         };
 
-        return new Launcher(machine, proven.session);
+        // prove the person's sign-in to the home's machine, over the device's own network
+        const home = new URL(this.home.machine.origin).origin;
+        const send = async (request: Request) => {
+            const headers = new Headers(request.headers);
+            if (new URL(request.url).origin === home) {
+                headers.set("authorization", `Bearer ${await proven.prove()}`);
+            }
+
+            return environment.network.fetch(new Request(request, { headers }));
+        };
+        const { session } = proven;
+
+        return {
+            session: new Session(session.credential, {
+                universe: session.universe,
+                send,
+                bookmark: session.bookmark,
+                environment,
+            }),
+            place,
+        };
     }
 
     /** Follow a text field on a device once. */

@@ -85,8 +85,10 @@ test("describe the types a space's store serves over a connection to the stack p
     // connect to the stack package of the owner's home at its machine
     const { home, login } = await TestComputer.home();
     const { device, world } = home;
-    const launcher = await device.launcher(login);
-    const stack = await launcher.connect({ space: world.owner.home }, stackPackage.id);
+    const session = await device.session(login);
+    const stack = session.connection(stackPackage, world.owner.home, async () =>
+        device.place({ space: world.owner.home }),
+    );
 
     // describe the installations
     const described = await stack.describe([installation.typeReference]);
@@ -109,7 +111,7 @@ test("push a person's mutation through a scope the session opens, confirmed once
     const computer = await TestComputer.open();
     const { device } = computer;
     const signedIn = await computer.signIn(OWNER_EMAIL);
-    const session = await device.launcher(signedIn.id);
+    const session = await device.session(signedIn.id);
     await using stack = new AsyncDisposableStack();
     const settings = await device.open(session, { scope: signedIn.subjectId }, { setting }, stack);
 
@@ -162,17 +164,17 @@ test("resolve the owner's home by address, identifier and name, refusing an unkn
     // resolve the owner's home three ways, and a space they have none of
     const { home, login } = await TestComputer.home();
     const { device, world } = home;
-    const session = await device.launcher(login);
-    const address = await session.address(world.owner.home);
+    const session = await device.session(login);
+    const address = await session.address(await device.locate(world.owner.home));
 
     // expect each name of the home to resolve to its space, and the other refused
     expect({
         resolved: [
-            await session.resolve(address, {}),
-            await session.resolve(world.owner.home, {}),
-            await session.resolve("home", {}),
+            await device.find(session, address, {}),
+            await device.find(session, world.owner.home, {}),
+            await device.find(session, "home", {}),
         ],
-        nowhere: await refusal(session.resolve("nowhere", {})),
+        nowhere: await refusal(device.find(session, "nowhere", {})),
     }).toEqual({
         resolved: [world.owner.home, world.owner.home, world.owner.home],
         nowhere: ["NOT_FOUND", "SPACE_NOT_FOUND", "space 'nowhere' of yours not found"],

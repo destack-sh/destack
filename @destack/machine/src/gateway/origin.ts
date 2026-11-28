@@ -8,7 +8,8 @@ import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
 import { Issuer, Session, UserIdentity } from "@destack/account/client";
 import type { GrantRequest } from "@destack/account/authentication";
 import { type ExchangeSubject, PersonCredential, TokenCache } from "@destack/access/token";
-import { Launcher, type LauncherMachine } from "../launcher/index.ts";
+import { Space } from "@destack/stack/client";
+import { StackError } from "@destack/stack/error";
 import {
     InstallationMount,
     PackageDescription,
@@ -470,20 +471,25 @@ export class InstallationOriginServer {
             { cache: new TokenCache(), issue: () => Promise.resolve(signedIn.tokens.accessToken) },
             environment,
         );
+        const { machine } = this.#space;
         const session = new Session(user, {
             universe: new URL(issuer.url).origin,
-            send: (sent) => this.#space.machine.send(sent),
+            // serve this machine's own hosts in process, and send to any other
+            send: (sent) =>
+                new URL(sent.url).origin === new URL(machine.origin).origin
+                    ? machine.serve(sent)
+                    : machine.send(sent),
             bookmark: new Bookmark(),
             environment,
         });
 
         // launch the view the path asks for as the person, from this machine
         const page = await this.#page(request, url, found, mount);
-        const launcher = new Launcher(this.#machine(user), session);
         try {
             // send the person on to trade the launch for the origin's session, forgetting the attempt
             const address = this.#address(url, found, page, attempt.path);
-            const launched = await launcher.launch(address, attempt.requested);
+            const space = new Space(session, await machine.locate(address.space), address.space);
+            const launched = await space.open(address, attempt.requested);
 
             return new Response(null, {
                 status: 303,
@@ -495,7 +501,7 @@ export class InstallationOriginServer {
             });
         } catch (error) {
             // ask the person for a grant the view needs, signed in already
-            if (MachineError.is(error, "GRANT_DENIED")) {
+            if (StackError.is(error, "GRANT_DENIED")) {
                 return await this.#signIn(url.origin, attempt.path, page, {
                     grant: error.data,
                     requested: attempt.requested,
@@ -521,28 +527,6 @@ export class InstallationOriginServer {
     }
 
     /** Launch for a person from this machine, serving its own spaces in process. */
-    #machine(user: UserIdentity): LauncherMachine {
-        const { machine } = this.#space;
-
-        return {
-            id: machine.id,
-            environment: machine.environment,
-            locate: (space) => machine.locate(space),
-            serve: async (place, packageId, sent) => {
-                // serve the package of this machine's own space in process, as the person
-                const { space } = place.placement;
-                const asked = new URL(sent.url);
-                const path = `${SpaceMount.path(space)}${PackageMount.path(packageId)}`;
-                const target = new URL(`${path}${asked.pathname}${asked.search}`, place.url);
-                const headers = new Headers(sent.headers);
-                const token = await user.token(packageId, { partition: space });
-                headers.set("authorization", `Bearer ${token}`);
-
-                return machine.serve(new Request(target.href, new Request(sent, { headers })));
-            },
-        };
-    }
-
     /** Address the view a page's path asks for: its first segment's view, else the main view. */
     #address(url: URL, found: Installation, page: Page, asked: string): ViewAddress {
         // read the space's address from the origin, and the views the installation serves

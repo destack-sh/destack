@@ -5,8 +5,20 @@ import { MemoryBlobStorage } from "@destack/resource";
 import { pathToFileURL } from "node:url";
 import { AccessContext, Caller, principal, Authorization } from "@destack/access";
 import { SpaceAddress, UniverseOrigin } from "@destack/account/address";
-import { type PlacementEndpoint, Platform, type Region } from "@destack/account/object";
-import { Issuer, Session } from "@destack/account/client";
+import {
+    Account,
+    HOME_SPACE,
+    type PlacementEndpoint,
+    Platform,
+    type Region,
+} from "@destack/account/object";
+import {
+    Issuer,
+    Session,
+    type SessionConsent,
+    type SessionPlace,
+    type UserIdentity,
+} from "@destack/account/client";
 import {
     CLIENT_KEYS,
     ClientKey,
@@ -21,6 +33,7 @@ import {
 import * as native from "@destack/account/native";
 import { connectBunSqlite, openBunSqlite } from "@destack/db/bun";
 import type { SqliteDatabase } from "@destack/db/sqlite";
+import type { DatabaseConnection } from "@destack/db/database";
 import type { EventStore } from "@destack/event/store";
 import type { Keychain } from "@destack/identity";
 import {
@@ -31,7 +44,6 @@ import {
     type Fetch,
     Package,
     PackageMount,
-    SpaceMount,
     type CallKey,
 } from "@destack/object";
 import objectPackage from "@destack/object/package";
@@ -47,7 +59,8 @@ import { deviceSetting, setting, SettingValue } from "@destack/setting/object";
 import settingPackage from "@destack/setting/package";
 import machinePackage from "../../package.ts";
 import { MachineError } from "../../error/index.ts";
-import { Launcher, type LauncherConsent, type LauncherMachine } from "../../launcher/index.ts";
+import { Space } from "@destack/stack/client";
+import stackPackage from "@destack/stack/package";
 import { MachineCredential } from "./credential.ts";
 import {
     computer,
@@ -60,6 +73,8 @@ import {
 import { Loopback, UniverseHome } from "../process/index.ts";
 import { type Clock, type Environment, FileSystemError } from "@destack/environment";
 
+/** The origin of a request before the package it goes to, never resolving (RFC 2606). */
+const UNRESOLVED_ORIGIN = "https://unresolved.invalid";
 /** The object types a device stores locally. */
 type DeviceObjects = {
     readonly login: typeof native.login;
@@ -583,10 +598,10 @@ export class Device<
             }
 
             // follow the person's values at the universe as the person
-            const launcher = await this.launcher(signedIn.id);
-            const userScope = launcher.user.subject.id;
+            const session = await this.session(signedIn.id);
+            const userScope = session.credential.subject.id;
             await using stack = new AsyncDisposableStack();
-            const settings = await this.open(launcher, { scope: userScope }, { setting }, stack);
+            const settings = await this.open(session, { scope: userScope }, { setting }, stack);
 
             // wait until the follow holds them, as a query's first answer does, then resolve along the chain
             await settings.query.setting.findMany({});
@@ -639,7 +654,7 @@ export class Device<
                 "authentication required: nobody is signed in",
             );
         }
-        const { session } = await this.launcher(signedIn.id);
+        const session = await this.session(signedIn.id);
         const values = createClient(
             settingPackage,
             session.endpoint(settingPackage.id),
@@ -709,11 +724,11 @@ export class Device<
 
     /** Open a scope's objects as a person into memory here, until the stack closes. */
     async open<const Objects extends Readonly<Record<string, ObjectType>>>(
-        launcher: Pick<Launcher, "follow">,
-        location: Parameters<Launcher["follow"]>[0],
+        session: Session<UserIdentity>,
+        location: DeviceLocation,
         objects: Objects,
         stack: AsyncDisposableStack,
-        consent: LauncherConsent = {},
+        consent: SessionConsent = {},
     ): Promise<ObjectClient<Objects>> {
         // store the objects in memory, closed after the client
         const database = await connectBunSqlite(":memory:", ObjectClient.tables(objects), {
@@ -721,57 +736,196 @@ export class Device<
         });
         stack.defer(() => database.close());
 
-        return launcher.follow(location, objects, database, stack, consent);
+        return this.replicate(session, location, objects, database, stack, consent);
     }
 
-    /** Launch a view from this device, recording a visit of an object it opens. */
+    /** Replicate a scope's objects as a person into a database until the stack closes. */
+    async replicate<const Objects extends Readonly<Record<string, ObjectType>>>(
+        session: Session<UserIdentity>,
+        location: DeviceLocation,
+        objects: Objects,
+        database: DatabaseConnection,
+        stack: AsyncDisposableStack,
+        consent: SessionConsent = {},
+    ): Promise<ObjectClient<Objects>> {
+        // connect to the package serving the objects, a whole space's at its stack
+        const [first] = Object.values(objects);
+        if (first === undefined) {
+            throw MachineError.of(
+                "OBJECTS_REQUIRED",
+                "object is required: there are no objects to open",
+            );
+        }
+        const isSpace = "space" in location && location.installation === undefined;
+        const serving = isSpace ? stackPackage : first.package;
+        const scope =
+            "space" in location
+                ? (await this.locate(location.space)).placement.space
+                : location.scope;
+        const remote = session.connection(
+            serving,
+            scope,
+            async () => this.place(location),
+            consent,
+        );
+
+        // follow them as the person until the stack closes, the connection with it
+        return ObjectClient.start(
+            {
+                environment: this.environment,
+                database,
+                objects,
+                scope,
+                caller: session.credential.subject,
+                remote,
+            },
+            stack,
+        );
+    }
+
+    /** Address a view's page from this device, recording a visit of an object it opens. */
     async launch(
-        launcher: Pick<Launcher, "url" | "user">,
+        session: Session<UserIdentity>,
         address: Address,
-    ): ReturnType<Launcher["url"]> {
+    ): Promise<{ readonly url: string; readonly space: Identifier<"space"> }> {
         // address its page, then record the person's visit of the object it opens
-        const launched = await launcher.url(address);
+        const space = new Space(session, await this.locate(address.space), address.space);
+        const url = await space.url(address);
         if ("object" in address) {
-            await Visit.record(this.local, launcher.user.subject, launched.space, address.object);
+            await Visit.record(this.local, session.credential.subject, space.id, address.object);
         }
 
-        return launched;
+        return { url, space: space.id };
     }
 
-    /** Launch for a signed-in person from this device, sending through a fetch. */
-    async launcher(
+    /** Read where a location's calls go: the universe for a scope, else its space where placed. */
+    async place(location: DeviceLocation): Promise<SessionPlace> {
+        // call a scope of the universe there, and a space where it is placed, or its installation
+        if (!("space" in location)) {
+            return "universe";
+        }
+        const endpoint = await this.locate(location.space);
+
+        return location.installation === undefined
+            ? endpoint
+            : { endpoint, installation: location.installation };
+    }
+
+    /** Forward a request as a person to a universe, space or installation package. */
+    async forward(
+        session: Session<UserIdentity>,
+        request: Request,
+        target: readonly string[],
+    ): Promise<Response> {
+        // read the target's kind and the request below it
+        const [kind, ...rest] = target;
+        const search = new URL(request.url).search;
+        const below = (path: readonly string[]) =>
+            new Request(
+                `${UNRESOLVED_ORIGIN}${path.map((each) => `/${each}`).join("")}${search}`,
+                request,
+            );
+
+        // send to a package at the person's universe
+        if (kind === "universe") {
+            return session.send(below(rest.slice(1)), PackageId.parse(rest[0]), "universe");
+        }
+        // send to a package in a space, at the machine serving it
+        else if (kind === "space") {
+            const place = await this.place({ space: Device.#space(rest[0]) });
+
+            return session.send(below(rest.slice(2)), PackageId.parse(rest[1]), place);
+        }
+        // send to an installation's package, with the token bound to its space
+        else if (kind === "installation") {
+            const place = await this.place({
+                space: Device.#space(rest[0]),
+                installation: schema.string().parse(rest[1]),
+            });
+
+            return session.send(below(rest.slice(3)), PackageId.parse(rest[2]), place);
+        }
+        // refuse any other target
+        else {
+            throw MachineError.of(
+                "TARGET_INVALID",
+                `target '${String(kind)}' is invalid: use universe/<package>, space/<space>/<package> or installation/<space>/<installation>/<package>`,
+            );
+        }
+    }
+
+    /** Find the space a person types: an identifier, address, alias, home or a name of theirs. */
+    async find(
+        session: Session<UserIdentity>,
+        name: string,
+        aliases: Readonly<Record<string, SpaceAddress>>,
+    ): Promise<Identifier<"space">> {
+        // take an identifier as given, and place an address, an alias or a space of the person's
+        const id = schema.identifier("space").safeParse(name);
+        const address = SpaceAddress.safeParse(name);
+        const alias = aliases[name];
+        if (id.success) {
+            return id.data;
+        } else if (address.success) {
+            return (await this.locate(address.data)).placement.space;
+        } else if (alias !== undefined) {
+            return (await this.locate(alias)).placement.space;
+        } else if (name === HOME_SPACE) {
+            return Account.home((await session.personal()).id);
+        }
+
+        // find the person's one space of that name among every account's
+        const matching = (await session.spaces()).filter(
+            (each) => SpaceAddress.origin(each).space === name,
+        );
+        if (matching.length === 1) {
+            return (await this.locate(nth(matching, 0))).placement.space;
+        } else if (matching.length === 0) {
+            throw MachineError.of("SPACE_NOT_FOUND", `space '${name}' of yours not found`);
+        } else {
+            throw MachineError.of(
+                "SPACE_INVALID",
+                `space '${name}' is invalid: it matches several of your spaces, so use one of '${matching.join(", ")}'`,
+            );
+        }
+    }
+
+    /** Read a target's space: its identifier, else its address. */
+    static #space(segment: string | undefined): Identifier<"space"> | SpaceAddress {
+        const id = schema.identifier("space").safeParse(segment);
+
+        return id.success ? id.data : SpaceAddress.parse(segment);
+    }
+
+    /** Call as a signed-in person from this device, proving its client to its own machine. */
+    async session(
         loginId: Identifier<"login">,
         send: Fetch = (request) => this.environment.network.fetch(request),
-    ): Promise<Launcher> {
-        // find spaces through this machine's directory, and reach this machine itself with the client's proof
+    ): Promise<Session<UserIdentity>> {
+        // reach this computer's machine with the client's proof, which it alone verifies without the universe
+        // NOTE #Robustness: the session adds the person's token before this swaps in the proof,
+        //  so an own-machine call still needs a cached token; the credential should pick the proof first
         const login = await this.signedIn(loginId);
-        const own = await this.loopback.computer();
-        const machine: LauncherMachine = {
-            id: own.machineId,
-            environment: this.environment,
-            locate: (space) => this.locate(space),
-            serve: async (place, packageId, request) => {
-                // address the package below the space's mount with a fresh proof of the person's client
-                const url = new URL(request.url);
-                const path = `${SpaceMount.path(place.placement.space)}${PackageMount.path(packageId)}`;
-                const target = new URL(`${path}${url.pathname}${url.search}`, place.url);
-                const headers = new Headers(request.headers);
-                headers.set("authorization", `Bearer ${await login.prove()}`);
+        const own = new URL(await this.origin()).origin;
+        const proven: Fetch = async (request) => {
+            if (new URL(request.url).origin !== own) {
+                return send(request);
+            }
+            const headers = new Headers(request.headers);
+            headers.set("authorization", `Bearer ${await login.prove()}`);
 
-                return send(new Request(target.href, new Request(request, { headers })));
-            },
+            return send(new Request(request, { headers }));
         };
 
-        // call as the login's principal, sending through the machine
+        // call as the login's principal through the device
         const { session } = login;
-        const through = new Session(session.credential, {
+
+        return new Session(session.credential, {
             universe: session.universe,
-            send,
+            send: proven,
             bookmark: session.bookmark,
             environment: session.environment,
         });
-
-        return new Launcher(machine, through);
     }
 
     /** Read the account this computer's machine is enrolled in, refusing an unenrolled one. */
@@ -851,13 +1005,18 @@ export class Device<
         }
 
         // enroll it in the person's own account as the person
-        const launcher = await this.launcher(signedIn.id);
+        const session = await this.session(signedIn.id);
         await this.machine().computer.enroll({
             deviceId: recorded.scope,
             requestId: RequestId.create(this.environment),
             id: recorded.id,
             login: signedIn.id,
-            accountId: await launcher.account(),
+            accountId: (await session.personal()).id,
         });
     }
 }
+
+/** What a device's calls reach: a scope of the universe, or a space, or an installation of one. */
+export type DeviceLocation =
+    | { readonly scope: string }
+    | { readonly space: Identifier<"space"> | SpaceAddress; readonly installation?: string };

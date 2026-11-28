@@ -1,7 +1,7 @@
 import type { Environment, OperatingSystem } from "@destack/environment";
 import { principal, StepUp, type TableMapping } from "@destack/access";
 import { assignment, placement, Platform } from "@destack/account/object";
-import type { Launcher } from "../../launcher/index.ts";
+import type { Session, UserIdentity } from "@destack/account/client";
 import {
     defineMount,
     type CallKey,
@@ -53,8 +53,8 @@ export class ComputerServer {
 
     /** This machine, enrolling and revoking itself at the universe. */
     readonly machine: Machine;
-    /** Open the launcher of a person signed in on this computer. */
-    readonly launcher: (login: Identifier<"login">) => Promise<Launcher>;
+    /** Call as a person signed in on this computer. */
+    readonly session: (login: Identifier<"login">) => Promise<Session<UserIdentity>>;
     /** Request graceful shutdown. */
     readonly shutdown: () => void;
     /** The computer the machine runs on: its system, architecture, release and name. */
@@ -90,7 +90,7 @@ export class ComputerServer {
         fields: Pick<
             ComputerServer,
             | "machine"
-            | "launcher"
+            | "session"
             | "shutdown"
             | "platform"
             | "runner"
@@ -108,7 +108,7 @@ export class ComputerServer {
     ) {
         // set the machine, its verbs, its platform, its runner and its builds
         this.machine = fields.machine;
-        this.launcher = fields.launcher;
+        this.session = fields.session;
         this.shutdown = fields.shutdown;
         this.platform = fields.platform;
         this.runner = fields.runner;
@@ -285,7 +285,7 @@ export class ComputerServer {
         }
         // forward anything else to its target
         else {
-            return (await this.launcher(loginId.data)).forward(request, target);
+            return this.device.forward(await this.session(loginId.data), request, target);
         }
     }
 
@@ -443,9 +443,9 @@ export class ComputerServer {
 
         // enroll as the approving person at their issuer
         const { input } = context;
-        const { session, user } = await this.launcher(input.login);
+        const session = await this.session(input.login);
 
-        return this.machine.enroll(session.accounts(), await user.issuer.universe(), {
+        return this.machine.enroll(session.accounts(), await session.credential.issuer.universe(), {
             accountId: schema.identifier("account").parse(input.accountId),
             name: input.name ?? ComputerServer.#label(this.platform.hostname),
             version: target.version,
