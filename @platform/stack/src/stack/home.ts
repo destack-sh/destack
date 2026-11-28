@@ -4,7 +4,7 @@ import { credentialVault, repositoryStorage } from "@destack/forge/stack";
 import { gitStorage } from "@destack/stack/object";
 import { connectionVault } from "@destack/connection/stack";
 import { HOME_INSTALLATION } from "@destack/account/object";
-import { HOME_INPUT, PlatformInput } from "../input/index.ts";
+import { PackageId } from "@destack/package";
 import messagePackage from "@destack/message/package";
 import notificationPackage from "@destack/notification/package";
 import observabilityPackage from "@destack/observability/package";
@@ -13,11 +13,19 @@ import { defineStack } from "@destack/stack";
 import { install } from "@destack/stack/declare";
 import vaultPackage from "@destack/vault/package";
 
-/** Home installed as a space's front, following the release the host ships. */
+/** Home, the front door of every space, by the identity its own `destack.json` declares. */
+const HOME_PACKAGE = {
+    id: PackageId.parse("package-01a205e0-f6ff-7bd0-9567-071511cd9f7c"),
+    name: "@destack/home",
+    resources: {},
+    secrets: {},
+};
+
+/** Home installed as a space's front, following its latest release in the forge. */
 export const HOME_DECLARATION = install(
-    PlatformInput.handle(HOME_INPUT),
+    HOME_PACKAGE,
     {},
-    { name: HOME_INSTALLATION, version: { kind: "host" } },
+    { name: HOME_INSTALLATION, version: { kind: "tag", tag: "latest" } },
 );
 
 /** The declarations of every account's home: its start page, forge, inbox and connections. */
