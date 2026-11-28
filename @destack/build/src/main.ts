@@ -1,5 +1,7 @@
 #!/usr/bin/env bun
 
+import { fileURLToPath } from "node:url";
+
 /** Run the compiler, answering the host's requests on this machine. */
 export async function main(): Promise<void> {
     // load package sources with their module metadata, which loads rolldown's native binding
@@ -28,7 +30,7 @@ export async function main(): Promise<void> {
     const { files, process: host } = BunEnvironment.system;
     const source = await SourceVersion.of(
         host.variables["DESTACK_VERSION"],
-        import.meta.filename,
+        fileURLToPath(new URL("..", import.meta.url)),
         BunEnvironment.system,
     );
     const program = await Program.current(

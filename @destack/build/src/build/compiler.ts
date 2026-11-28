@@ -76,6 +76,9 @@ export const CompilerCommand = {
         const platform = Toolchain.platform(environment.host);
         const binding = join(resources, "node_modules", "@rolldown", `binding-${platform}`);
 
+        // stamp the compiler at the toolchain's version, else at the release's own
+        const version = toolchain.version ?? import.meta.destack.package.version;
+
         return {
             executable,
             arguments: Release.arguments("build"),
@@ -84,6 +87,7 @@ export const CompilerCommand = {
             variables: {
                 NAPI_RS_NATIVE_LIBRARY_PATH: join(binding, `rolldown-binding.${platform}.node`),
                 DESTACK_TOOLCHAIN: directory,
+                DESTACK_VERSION: version,
             },
         };
     },
