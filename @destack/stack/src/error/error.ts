@@ -1,3 +1,4 @@
+import { GrantRequest } from "@destack/account/authentication";
 import { defineErrorFamily, type ReasonOf } from "@destack/error";
 import { RetryAfter, ScopeMove } from "@destack/object";
 import type {} from "@destack/package/import-meta";
@@ -15,6 +16,7 @@ export const StackError = defineErrorFamily({
         HOSTNAME_NOT_FOUND: {},
         INSTALLATION_NOT_FOUND: {},
         PLACEMENT_NOT_FOUND: {},
+        PRESENTER_NOT_FOUND: {},
         REPOSITORY_NOT_FOUND: {},
         RESOURCE_NOT_FOUND: {},
         REVISION_NOT_FOUND: {},
@@ -49,6 +51,7 @@ export const StackError = defineErrorFamily({
 
         // denied
         DATABASE_DENIED: {},
+        GRANT_DENIED: { data: GrantRequest },
         HOOKS_DENIED: {},
         KEY_DENIED: {},
         NETWORK_DENIED: {},
