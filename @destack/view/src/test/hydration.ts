@@ -30,7 +30,9 @@ export async function renderOnServer(
             server: { middlewareMode: true, hmr: false, ws: false },
             optimizeDeps: { noDiscovery: true },
             plugins: [
-                modulePlugin(new ModuleTransformer(host)),
+                modulePlugin(
+                    new ModuleTransformer(host, { source: import.meta.destack.package.version }),
+                ),
                 loadTransforms({
                     directory: root,
                     runtime: "bun",

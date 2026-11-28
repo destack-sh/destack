@@ -1,3 +1,4 @@
+import { InstallationOrigin } from "@destack/account/address";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import {
     type Example,
@@ -73,7 +74,6 @@ export class Stage {
         environment: BrowserEnvironment,
         page: {
             readonly catalogs?: readonly Catalog[];
-            readonly index?: readonly IndexEntry[];
         } = {},
     ): Stage {
         // render each example in order
@@ -128,9 +128,14 @@ export class Stage {
         // fetch every catalog the page's builds serve, as its context lists them
         const catalogs = await fetchCatalogs(owner, environment);
 
-        // show what the address gives, talking to a host of the page's own origin
+        // show what the address gives, talking to its host: another installation of the space, else the page's own origin
+        // NOTE #Security: only an installation of the page's own space may host it and read its examples
         const url = new URL(environment.navigation.currentEntry.url);
-        const { origin } = url;
+        const asked = URL.parse(url.searchParams.get("host") ?? "");
+        const origin =
+            asked !== null && InstallationOrigin.isSameSpace(url, asked)
+                ? asked.origin
+                : url.origin;
 
         // keep a look-only page, such as a matrix's cell, out of the focus and the pointer
         const isInert = url.searchParams.has("inert");
@@ -140,18 +145,8 @@ export class Stage {
         if (isInert) {
             element.ownerDocument.addEventListener("focusin", release, { capture: true });
         }
-        let current = await show(element, library, catalogs, environment, origin, {
-            name: present(url.searchParams.get("name"), "the shown name"),
-            globals: schema.json().parse(JSON.parse(url.searchParams.get("globals") ?? "{}")),
-            properties: schema
-                .jsonObject()
-                .parse(JSON.parse(url.searchParams.get("properties") ?? "{}")),
-            matrix: MatrixAxes.nullable().parse(
-                JSON.parse(url.searchParams.get("matrix") ?? "null"),
-            ),
-        });
-
-        // show what the host asks for next in place, passing every other request to what is shown
+        // take the host's requests before showing anything, so none is lost while the first draws
+        let current: Presentation | undefined;
         let showing = Promise.resolve();
         window.addEventListener("message", (event: MessageEvent<unknown>) => {
             // take only the parent's requests of this origin
@@ -171,15 +166,32 @@ export class Stage {
                         origin,
                         request,
                     );
-                    current.dispose();
+                    current?.dispose();
                     current = next;
                 });
             }
             // pass it on, after what is being shown
             else {
-                void showing.then(() => current.receive(request));
+                void showing.then(() => current?.receive(request));
             }
         });
+
+        // show the one its address gives, else the page's first
+        const [entry] = Object.keys(library);
+        const first = {
+            name: url.searchParams.get("name") ?? present(entry, "an example of the page"),
+            globals: schema.json().parse(JSON.parse(url.searchParams.get("globals") ?? "{}")),
+            properties: schema
+                .jsonObject()
+                .parse(JSON.parse(url.searchParams.get("properties") ?? "{}")),
+            matrix: MatrixAxes.nullable().parse(
+                JSON.parse(url.searchParams.get("matrix") ?? "null"),
+            ),
+        };
+        showing = showing.then(async () => {
+            current = await show(element, library, catalogs, environment, origin, first);
+        });
+        await showing;
     }
 
     /** Act one step of a scenario, returning the result of each of its checks. */
@@ -707,11 +719,9 @@ function showScenario(
 
 /** Stage examples on a page, exposing the stage to a test's driver. */
 function stageOf(given: Given<JSX.Element, Globals>, page: Page): Stage {
-    // render the examples with the page's index, and expose the stage
-    const index = Object.entries(page.library).map(([name, { kind }]) => ({ name, kind }));
+    // render the examples, and expose the stage
     const stage = Stage.render(page.element, given, page.environment, {
         catalogs: page.catalogs,
-        index,
     });
     Reflect.set(globalThis, STAGE, stage);
 

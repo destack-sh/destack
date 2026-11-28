@@ -158,7 +158,7 @@ export async function mount(
             restyle(first);
 
             // reload a development build once its origin serves another build, as live reload servers do
-            if (release === Version.development) {
+            if (!Version.isRelease(release)) {
                 void reloadOnChange(
                     `${root}${OriginPath.reload}`,
                     context.build,
