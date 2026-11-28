@@ -131,9 +131,8 @@ export class TestPlan {
     /** Plan the tests of the package in a directory from its files and its definition. */
     static async of(directory: string, files: FileSystem): Promise<TestPlan> {
         // read the databases the definition names, SQLite alone by default
-        const definition = PackageDefinition.parse(
-            JSON.parse(await files.readTextFile(join(directory, "destack.json"))),
-        );
+        const path = join(directory, "destack.json");
+        const definition = PackageDefinition.read(await files.readTextFile(path), path);
         const databases = definition.test?.databases ?? DEFAULT_DATABASES;
 
         // list the test files and the setup

@@ -12,7 +12,7 @@ import {
     FileSystemError,
 } from "@destack/environment";
 import { BunFileSystem } from "@destack/environment/bun";
-import { Digest, present, schema } from "@destack/schema";
+import { Digest, present, schema, Version } from "@destack/schema";
 import type { TestMatrix } from "../project/index.ts";
 import type { Reporter, TestCase, TestModule } from "vitest/node";
 
@@ -198,6 +198,7 @@ export function defineConfiguration(
 ): ViteUserConfig {
     // split off the tier, the targets, the projects and the global setup the projects run in the root's place
     const { tier, targets, test, ...rest } = configuration;
+    const source = sourceOf(environment);
     const { globalSetup, ...options } = test ?? {};
     // keep the root's own options apart from the projects it lists, which the tiers filter
     const { projects: _listed, ...root } = { projects: undefined, ...options };
@@ -252,8 +253,8 @@ export function defineConfiguration(
             server: withCaches(options.server, environment),
         },
         plugins: [
-            modulePlugin(new ModuleTransformer(environment)),
-            cachePlugin(environment),
+            modulePlugin(new ModuleTransformer(environment, { source })),
+            cachePlugin(source, environment),
             ...(rest.plugins ?? []).map(withoutServer),
         ],
     });
@@ -402,15 +403,15 @@ function targetProjects(
     });
 }
 
-/** Key cached module transforms by every package definition the module transform reads. */
-function cachePlugin(environment: Environment<"files" | "process">): Plugin {
+/** Key cached module transforms by the version they stamp and every definition they read. */
+function cachePlugin(source: Version, environment: Environment<"files" | "process">): Plugin {
     let fingerprint: string | undefined;
 
     return {
         name: "destack-module-cache",
         async configResolved() {
             // digest the definitions once, before any transform asks for the key
-            fingerprint = await definitions(environment);
+            fingerprint = `${source} ${await definitions(environment)}`;
         },
         configureVitest({ defineCacheKeyGenerator }) {
             defineCacheKeyGenerator(() => present(fingerprint, "the definitions' fingerprint"));
@@ -592,4 +593,11 @@ async function readWorkspaces(directory: string, files: FileSystem): Promise<str
 /** Report whether a name is a test tier. */
 function isTier(name: string): name is TestTier {
     return name in TEST_TIERS;
+}
+
+/** Read the version the test runner runs its source at, which it gives the run it starts. */
+function sourceOf(environment: Environment<"process">): Version {
+    const given = present(environment.process.variables["DESTACK_VERSION"], "the source version");
+
+    return Version.parse(given);
 }
