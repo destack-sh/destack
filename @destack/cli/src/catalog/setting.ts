@@ -50,7 +50,7 @@ interface SettingValues {
     /** Read the value of a setting at the scope, without overrides. */
     readonly current: (declared: Setting) => Promise<Row | undefined>;
     /** Set a value, replacing the one before. */
-    readonly set: (declared: Setting, value: JsonValue, current: Row | undefined) => Promise<void>;
+    readonly set: (declared: Setting, value: JsonValue) => Promise<void>;
     /** Remove the value, which leaves the default. */
     readonly reset: (current: Row) => Promise<void>;
 }
@@ -313,7 +313,7 @@ function setCommand(name: string): Command {
             // replace the value at the scope, or set the first there
             await using stack = new AsyncDisposableStack();
             const values = await scope.open(context, stack);
-            await values.set(declared, value, await values.current(declared));
+            await values.set(declared, value);
             await show(declared, scope, { value }, json, context.terminal);
         },
     };
@@ -445,16 +445,8 @@ class StoreSettingValues implements SettingValues {
     }
 
     /** Set a value against the release declaring the setting, replacing the one before. */
-    async set(declared: Setting, value: JsonValue, current: Row | undefined): Promise<void> {
-        const { edition } = declared;
-        const written = { mode: "set", value, release: declared.package.version, edition };
-        await (current === undefined
-            ? this.#remote.run(setting, "create", { ...declared.reference, ...written })
-            : this.#remote.run(setting, "update", {
-                  id: current.id,
-                  revision: current.revision,
-                  ...written,
-              }));
+    async set(declared: Setting, value: JsonValue): Promise<void> {
+        await this.#remote.run(setting, "set", declared.write(value, {}));
     }
 
     /** Remove the value, which leaves the default. */
@@ -494,7 +486,7 @@ class DeviceSettingValues implements SettingValues {
     }
 
     /** Set a value against the setting's release, refusing a setting the device cannot store. */
-    async set(declared: Setting, value: JsonValue, current: Row | undefined): Promise<void> {
+    async set(declared: Setting, value: JsonValue): Promise<void> {
         // require a setting the device stores
         if (!declared.isDeviceStored()) {
             throw CliError.of(
@@ -503,13 +495,8 @@ class DeviceSettingValues implements SettingValues {
             );
         }
 
-        // write against the release declaring the setting
-        const written = { value, release: declared.package.version, edition: declared.edition };
-        const submitted =
-            current === undefined
-                ? this.#settings.mutate(deviceSetting).create({ ...declared.reference, ...written })
-                : this.#settings.mutate(deviceSetting).update({ id: current.id, ...written });
-        await submitted.confirmed;
+        // write against the release declaring the setting, over the value stored before
+        await this.#settings.mutate(deviceSetting).set(declared.deviceWrite(value)).confirmed;
     }
 
     /** Remove the value, which leaves the default. */
