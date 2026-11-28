@@ -24,11 +24,6 @@
             "source": "Ask to close a controlled dropdown menu on Escape, with the focus inside until its owner closes it.",
             "translation": "Met Escape vragen een gestuurd vervolgkeuzemenu te sluiten, met de focus erin tot de eigenaar het sluit."
         },
-        "10f3f4zpjkwxa": {
-            "source": "Playback",
-            "context": "title",
-            "translation": "Afspelen"
-        },
         "10gpzq12snkbf": {
             "source": "Ghost",
             "context": "option",
@@ -444,11 +439,6 @@
             "context": "option",
             "translation": "bevat"
         },
-        "1e2ne3jtx0pzs": {
-            "source": "Canvas",
-            "context": "option",
-            "translation": "Canvas"
-        },
         "1ea6c3jrss8mf": {
             "source": "Copy availability",
             "context": "action",
@@ -708,11 +698,6 @@
             "source": "A message's text that takes files dropped anywhere on it, pasted into it or chosen beside it.",
             "translation": "De tekst van een bericht die overal neergezette, geplakte of ernaast gekozen bestanden aanneemt."
         },
-        "1l4qqhxj64bvc": {
-            "source": "Reset",
-            "context": "action",
-            "translation": "Opnieuw"
-        },
         "1le46y4rslt8q": {
             "source": "Search, drill into a page and back, open an entry's actions and close them, then run an entry.",
             "translation": "Zoeken, een pagina in en terug gaan, de acties van een item openen en sluiten, en dan een item uitvoeren."
@@ -848,11 +833,6 @@
         "1ps3vn7ly1hcr": {
             "source": "Conditions laid out by an app, without their comparison.",
             "translation": "Voorwaarden opgemaakt door een app, zonder hun vergelijking."
-        },
-        "1ptfc4pt2citp": {
-            "source": "Viewport",
-            "context": "label",
-            "translation": "Weergavegebied"
         },
         "1pv5t4ygd960w": {
             "source": "Search shortcuts",
@@ -1087,11 +1067,6 @@
             "source": "A trip's photos in rows that fill the page.",
             "translation": "De foto's van een reis in rijen die de pagina vullen."
         },
-        "1w93h9yvzifug": {
-            "source": "Phone",
-            "context": "option",
-            "translation": "Telefoon"
-        },
         "1wckz2351ebtr": {
             "source": "Leave the focus in place on a letter typed with a shortcut modifier.",
             "translation": "De focus laten staan bij een letter getypt met een sneltoetsmodificatie."
@@ -1267,11 +1242,6 @@
         "2072gu84l6pcq": {
             "source": "When a note reminds, in a zone.",
             "translation": "Wanneer een notitie herinnert, in een tijdzone."
-        },
-        "20iuuwyaxy070": {
-            "source": "Passed",
-            "context": "option",
-            "translation": "Geslaagd"
         },
         "20jrw3285vb8q": {
             "source": "Select all",
@@ -1573,11 +1543,6 @@
             "source": "An answer with every block, read from Markdown.",
             "translation": "Een antwoord met elk blok, gelezen uit Markdown."
         },
-        "29jb9bpchpqek": {
-            "source": "Tablet",
-            "context": "option",
-            "translation": "Tablet"
-        },
         "29mjtdxaxfi9v": {
             "source": "A space's search: recent, actions and views, the highlighted entry's detail and keys.",
             "translation": "Het zoeken van een ruimte: recent, acties en weergaven, met het detail en de toetsen van het gemarkeerde item."
@@ -1607,11 +1572,6 @@
         "2a1znsk2pio10": {
             "source": "A note's actions behind a button, reporting the action it runs.",
             "translation": "De acties van een notitie achter een knop, die de uitgevoerde actie meldt."
-        },
-        "2a34mt5rg6t0l": {
-            "source": "On",
-            "context": "option",
-            "translation": "Aan"
         },
         "2a5ihrw2sou1y": {
             "source": "Show day",
@@ -1836,11 +1796,6 @@
             "context": "title",
             "translation": "Emoji"
         },
-        "2gts2de8q24rt": {
-            "source": "Language",
-            "context": "label",
-            "translation": "Taal"
-        },
         "2gvq0kzul4ocr": {
             "source": "tomorrow",
             "context": "option",
@@ -1960,10 +1915,6 @@
             "context": "label",
             "translation": "Sorteren op…"
         },
-        "2jvkpxf33x3px": {
-            "source": "Resize the inspector",
-            "translation": "Grootte van de inspector wijzigen"
-        },
         "2k1n0ha4o359q": {
             "source": "The icons of three pages: an emoji, a named icon and an uploaded image.",
             "translation": "De pictogrammen van drie pagina's: een emoji, een benoemd pictogram en een geüploade afbeelding."
@@ -1992,11 +1943,6 @@
         "2kw7q5bu5zmh1": {
             "source": "{$p0} dropped at {$p1}.",
             "translation": "{$p0} neergezet: {$p1}."
-        },
-        "2l182z6ff1m72": {
-            "source": "Scenario",
-            "context": "option",
-            "translation": "Scenario"
         },
         "2lfsy7assbc93": {
             "source": "A dot per note of its length against its edits.",
@@ -2098,11 +2044,6 @@
             "source": "In progress",
             "context": "option",
             "translation": "Bezig"
-        },
-        "2o02utw4tmef9": {
-            "source": "Matrix",
-            "context": "option",
-            "translation": "Matrix"
         },
         "2o6sx4wtcxw0d": {
             "source": "Show as a board",
@@ -2306,11 +2247,6 @@
             "source": "Destructive",
             "context": "option",
             "translation": "Destructief"
-        },
-        "2vii1oruhp60e": {
-            "source": "Steps",
-            "context": "title",
-            "translation": "Stappen"
         },
         "2vpl92sfd5yau": {
             "source": "Added",
@@ -2902,11 +2838,6 @@
             "context": "option",
             "translation": "Klaar"
         },
-        "3ctk1w8jma04e": {
-            "source": "Matrix",
-            "context": "title",
-            "translation": "Matrix"
-        },
         "3ctwvx309byvk": {
             "source": "Quarter",
             "context": "option",
@@ -2920,23 +2851,9 @@
             "source": "Moved without changes",
             "translation": "Verplaatst zonder wijzigingen"
         },
-        "3d8yex5hlc8aw": {
-            "source": "Examples",
-            "context": "title",
-            "translation": "Voorbeelden"
-        },
         "3ddjbs9vfl0rd": {
             "source": "A footer whose links a vertical line divides.",
             "translation": "Een voettekst waarvan een verticale lijn de links scheidt."
-        },
-        "3ddusryvp9scn": {
-            "source": "Stage",
-            "context": "title",
-            "translation": "Podium"
-        },
-        "3dezqtsjsaryq": {
-            "source": "Resize the outline",
-            "translation": "Grootte van het overzicht wijzigen"
         },
         "3dlbv1fmvo1qm": {
             "source": "Collapse row",
@@ -3132,11 +3049,6 @@
             "context": "label",
             "translation": "Emoji zoeken"
         },
-        "3iseoa0scosqq": {
-            "source": "Properties",
-            "context": "title",
-            "translation": "Eigenschappen"
-        },
         "3issgvxg15f3o": {
             "source": "Changes",
             "context": "title",
@@ -3174,11 +3086,6 @@
         "3jobbn2nw1sp8": {
             "source": "A sound in a card, from the parts and one of its own.",
             "translation": "Een geluid in een kaart, uit de onderdelen en een eigen."
-        },
-        "3jqtq0vz0phoy": {
-            "source": "Example",
-            "context": "option",
-            "translation": "Voorbeeld"
         },
         "3juegyevmxdwc": {
             "source": "Show agenda",
@@ -3410,11 +3317,6 @@
             "source": "Earliest {$p0}",
             "translation": "Vroegste datum {$p0}"
         },
-        "3qhpnfujwopvm": {
-            "source": "View",
-            "context": "label",
-            "translation": "Weergave"
-        },
         "3qp43zfw2nice": {
             "source": "Open a page from an option, leave it with Backspace, and run a choice on it.",
             "translation": "Een pagina openen vanuit een optie, verlaten met Backspace en er een keuze op uitvoeren."
@@ -3578,11 +3480,6 @@
         "3u9wvr1excgkk": {
             "source": "A working-hours range composed from the slider's track, range and thumbs.",
             "translation": "Een werktijdbereik uit de baan, het bereik en de duimen van de schuifregelaar."
-        },
-        "3ua7s81fy90t3": {
-            "source": "Step",
-            "context": "action",
-            "translation": "Een segment verstellen met de pijlen omhoog en omlaag, rondgaand aan de grenzen, tussen segmenten gaan met de zijpijlen en er een leegmaken met Backspace."
         },
         "3us3k06ekj28z": {
             "source": "The alignment of a paragraph as a single toggle group.",
@@ -3911,11 +3808,6 @@
             "source": "A board of two columns whose cards move within and between the columns.",
             "translation": "Een bord met twee kolommen waarvan de kaarten binnen en tussen de kolommen bewegen."
         },
-        "dculu1llebrk": {
-            "source": "Dark",
-            "context": "option",
-            "translation": "Donker"
-        },
         "dfnoqlw8i9um": {
             "source": "Open a thread by a key, ask the assistant there, quote by a key, open a menu.",
             "translation": "Een thread openen met een toets, daar de assistent vragen, citeren met een toets, een menu openen."
@@ -3954,10 +3846,6 @@
             "source": "A launch plan of linked tasks that move and stretch along the days.",
             "translation": "Een lanceerplan van gekoppelde taken die over de dagen schuiven en rekken."
         },
-        "esusy0q942yd": {
-            "source": "Find an example",
-            "translation": "Voorbeeld zoeken"
-        },
         "ez6ne25nxy1i": {
             "source": "A number an app takes by an input of its own.",
             "translation": "Een getal dat een app via een eigen invoer aanneemt."
@@ -3975,11 +3863,6 @@
             "source": "Duplicate",
             "context": "action",
             "translation": "Dupliceren"
-        },
-        "f8t2pt23tg8d": {
-            "source": "Appearance",
-            "context": "label",
-            "translation": "Weergave"
         },
         "f9fkvr198ls3": {
             "source": "Month",
@@ -4032,11 +3915,6 @@
             "context": "option",
             "translation": "Opslaan…"
         },
-        "h7fthv8lkglt": {
-            "source": "Failed",
-            "context": "option",
-            "translation": "Mislukt"
-        },
         "h886cj9cy46e": {
             "source": "The studio's tasks: rows under their statuses, moved, set and filtered.",
             "translation": "De taken van de studio: rijen onder hun status, verplaatst, ingesteld en gefilterd."
@@ -4061,10 +3939,6 @@
         "i0e80u67y13v": {
             "source": "A toast shown with its undo action until someone dismisses it.",
             "translation": "Een melding met de ongedaan-actie tot iemand hem sluit."
-        },
-        "i0jsg53ivgav": {
-            "source": "This component declares no properties.",
-            "translation": "Dit onderdeel declareert geen eigenschappen."
         },
         "i0rxoi9x4o3u": {
             "source": "Storage used in a plan, getting full and nearly full.",
@@ -4106,10 +3980,6 @@
         "ixwyl2cem3z7": {
             "source": "A switch composed from its root and thumb parts.",
             "translation": "Een schakelaar uit de onderdelen root en duim."
-        },
-        "jeufnix8uhsb": {
-            "source": "The package's examples beside their page and the properties of what each shows.",
-            "translation": "De voorbeelden van het pakket naast hun pagina en de eigenschappen van wat elk toont."
         },
         "jrsuz9vvulap": {
             "source": "Volume",
@@ -4281,11 +4151,6 @@
             "source": "mm",
             "context": "label",
             "translation": "mm"
-        },
-        "okhx4yt2eyyk": {
-            "source": "Desktop",
-            "context": "option",
-            "translation": "Desktop"
         },
         "oncg1n0yuyau": {
             "source": "W{$p0}",
@@ -4520,10 +4385,6 @@
         "unawu90sihfq": {
             "source": "A date picker that sets a task's due day.",
             "translation": "Een datumkiezer die de vervaldag van een taak instelt."
-        },
-        "uv2948lr3x0x": {
-            "source": "Right to left",
-            "translation": "Van rechts naar links"
         },
         "uv3jww803tns": {
             "source": "The filters panel of a note list open from the right.",
@@ -4776,59 +4637,6 @@
         "1lv76gfsepjuw": {
             "source": "Shows only the icon, square, named by its label for assistive technology.",
             "translation": "Toont alleen het pictogram, vierkant, benoemd door het label voor hulptechnologie."
-        },
-        "1cjux11qudqw9": {
-            "source": "Focus {$p0}",
-            "context": "action",
-            "translation": "{$p0} focussen"
-        },
-        "13o45dn5ttlly": {
-            "source": "Right-click {$p0}",
-            "context": "action",
-            "translation": "Rechtsklik op {$p0}"
-        },
-        "286e5lxnjgnad": {
-            "source": "Click {$p0}",
-            "context": "action",
-            "translation": "Klik op {$p0}"
-        },
-        "1sjxbcq452s2e": {
-            "source": "Point at {$p0}",
-            "translation": "Wijs {$p0} aan"
-        },
-        "wp3700t9qblg": {
-            "source": "Press the pointer down",
-            "translation": "Aanwijzer indrukken"
-        },
-        "2ulob3tot2o1u": {
-            "source": "Release the pointer",
-            "translation": "Aanwijzer loslaten"
-        },
-        "lhuj9dc4zj2a": {
-            "source": "Turn the wheel by {$p0}, {$p1}",
-            "translation": "Draai het wiel {$p0}, {$p1}"
-        },
-        "zuuimjixahju": {
-            "source": "Press {$p0}",
-            "context": "action",
-            "translation": "Druk op {$p0}"
-        },
-        "fp2eh6x8d3jy": {
-            "source": "Press {$p0} on {$p1}",
-            "translation": "Druk op {$p0} in {$p1}"
-        },
-        "2w35tg4j47xiu": {
-            "source": "Fill {$p0} with “{$p1}”",
-            "translation": "Vul {$p0} met ‘{$p1}’"
-        },
-        "2bpmm26papdjo": {
-            "source": "Wait {$p0} ms",
-            "translation": "Wacht {$p0} ms"
-        },
-        "12kv0yhsgswi1": {
-            "source": "Set {$p0}",
-            "context": "action",
-            "translation": "Stel {$p0} in"
         },
         "1a1ej6zpmlnre": {
             "source": "A field without a frame, as in a toolbar or a search bar.",
@@ -7245,13 +7053,13 @@
         },
         "289jmfw9fpgco": {
             "source": "First control point",
-            "translation": "Eerste controlepunt",
-            "context": "label"
+            "context": "label",
+            "translation": "Eerste controlepunt"
         },
         "3rap8yfqpaetg": {
             "source": "Second control point",
-            "translation": "Tweede controlepunt",
-            "context": "label"
+            "context": "label",
+            "translation": "Tweede controlepunt"
         },
         "2l9mvrvlg8zaj": {
             "source": "Refuses changes where the curve cannot change now.",

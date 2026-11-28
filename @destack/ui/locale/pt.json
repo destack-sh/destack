@@ -24,11 +24,6 @@
             "source": "Ask to close a controlled dropdown menu on Escape, with the focus inside until its owner closes it.",
             "translation": "Pedir para fechar um menu pendente controlado com Escape, com o foco dentro até o dono o fechar."
         },
-        "10f3f4zpjkwxa": {
-            "source": "Playback",
-            "context": "title",
-            "translation": "Reprodução"
-        },
         "10gpzq12snkbf": {
             "source": "Ghost",
             "context": "option",
@@ -444,11 +439,6 @@
             "context": "option",
             "translation": "contém"
         },
-        "1e2ne3jtx0pzs": {
-            "source": "Canvas",
-            "context": "option",
-            "translation": "Tela"
-        },
         "1ea6c3jrss8mf": {
             "source": "Copy availability",
             "context": "action",
@@ -708,11 +698,6 @@
             "source": "A message's text that takes files dropped anywhere on it, pasted into it or chosen beside it.",
             "translation": "O texto de uma mensagem que aceita ficheiros largados em qualquer lado, colados ou escolhidos ao lado."
         },
-        "1l4qqhxj64bvc": {
-            "source": "Reset",
-            "context": "action",
-            "translation": "Repor"
-        },
         "1le46y4rslt8q": {
             "source": "Search, drill into a page and back, open an entry's actions and close them, then run an entry.",
             "translation": "Pesquisar, entrar numa página e voltar, abrir e fechar as ações de uma entrada e depois executar uma."
@@ -848,11 +833,6 @@
         "1ps3vn7ly1hcr": {
             "source": "Conditions laid out by an app, without their comparison.",
             "translation": "Condições dispostas por uma app, sem a comparação."
-        },
-        "1ptfc4pt2citp": {
-            "source": "Viewport",
-            "context": "label",
-            "translation": "Área de visualização"
         },
         "1pv5t4ygd960w": {
             "source": "Search shortcuts",
@@ -1087,11 +1067,6 @@
             "source": "A trip's photos in rows that fill the page.",
             "translation": "As fotos de uma viagem em linhas que enchem a página."
         },
-        "1w93h9yvzifug": {
-            "source": "Phone",
-            "context": "option",
-            "translation": "Telemóvel"
-        },
         "1wckz2351ebtr": {
             "source": "Leave the focus in place on a letter typed with a shortcut modifier.",
             "translation": "Deixar o foco no lugar numa letra escrita com um modificador de atalho."
@@ -1267,11 +1242,6 @@
         "2072gu84l6pcq": {
             "source": "When a note reminds, in a zone.",
             "translation": "Quando uma nota lembra, num fuso horário."
-        },
-        "20iuuwyaxy070": {
-            "source": "Passed",
-            "context": "option",
-            "translation": "Aprovada"
         },
         "20jrw3285vb8q": {
             "source": "Select all",
@@ -1573,11 +1543,6 @@
             "source": "An answer with every block, read from Markdown.",
             "translation": "Uma resposta com cada bloco, lida de Markdown."
         },
-        "29jb9bpchpqek": {
-            "source": "Tablet",
-            "context": "option",
-            "translation": "Tablet"
-        },
         "29mjtdxaxfi9v": {
             "source": "A space's search: recent, actions and views, the highlighted entry's detail and keys.",
             "translation": "A pesquisa de um espaço: recentes, ações e vistas, com o detalhe e as teclas da entrada realçada."
@@ -1607,11 +1572,6 @@
         "2a1znsk2pio10": {
             "source": "A note's actions behind a button, reporting the action it runs.",
             "translation": "As ações de uma nota atrás de um botão, que indica a ação executada."
-        },
-        "2a34mt5rg6t0l": {
-            "source": "On",
-            "context": "option",
-            "translation": "Sim"
         },
         "2a5ihrw2sou1y": {
             "source": "Show day",
@@ -1836,11 +1796,6 @@
             "context": "title",
             "translation": "Emojis"
         },
-        "2gts2de8q24rt": {
-            "source": "Language",
-            "context": "label",
-            "translation": "Idioma"
-        },
         "2gvq0kzul4ocr": {
             "source": "tomorrow",
             "context": "option",
@@ -1960,10 +1915,6 @@
             "context": "label",
             "translation": "Ordenar por…"
         },
-        "2jvkpxf33x3px": {
-            "source": "Resize the inspector",
-            "translation": "Redimensionar o inspetor"
-        },
         "2k1n0ha4o359q": {
             "source": "The icons of three pages: an emoji, a named icon and an uploaded image.",
             "translation": "Os ícones de três páginas: um emoji, um ícone com nome e uma imagem carregada."
@@ -1992,11 +1943,6 @@
         "2kw7q5bu5zmh1": {
             "source": "{$p0} dropped at {$p1}.",
             "translation": "{$p0} solto: {$p1}."
-        },
-        "2l182z6ff1m72": {
-            "source": "Scenario",
-            "context": "option",
-            "translation": "Cenário"
         },
         "2lfsy7assbc93": {
             "source": "A dot per note of its length against its edits.",
@@ -2098,11 +2044,6 @@
             "source": "In progress",
             "context": "option",
             "translation": "Em curso"
-        },
-        "2o02utw4tmef9": {
-            "source": "Matrix",
-            "context": "option",
-            "translation": "Matriz"
         },
         "2o6sx4wtcxw0d": {
             "source": "Show as a board",
@@ -2306,11 +2247,6 @@
             "source": "Destructive",
             "context": "option",
             "translation": "Destrutivo"
-        },
-        "2vii1oruhp60e": {
-            "source": "Steps",
-            "context": "title",
-            "translation": "Passos"
         },
         "2vpl92sfd5yau": {
             "source": "Added",
@@ -2902,11 +2838,6 @@
             "context": "option",
             "translation": "Concluída"
         },
-        "3ctk1w8jma04e": {
-            "source": "Matrix",
-            "context": "title",
-            "translation": "Matriz"
-        },
         "3ctwvx309byvk": {
             "source": "Quarter",
             "context": "option",
@@ -2920,23 +2851,9 @@
             "source": "Moved without changes",
             "translation": "Movido sem alterações"
         },
-        "3d8yex5hlc8aw": {
-            "source": "Examples",
-            "context": "title",
-            "translation": "Exemplos"
-        },
         "3ddjbs9vfl0rd": {
             "source": "A footer whose links a vertical line divides.",
             "translation": "Um rodapé cujas ligações uma linha vertical separa."
-        },
-        "3ddusryvp9scn": {
-            "source": "Stage",
-            "context": "title",
-            "translation": "Palco"
-        },
-        "3dezqtsjsaryq": {
-            "source": "Resize the outline",
-            "translation": "Redimensionar o esquema"
         },
         "3dlbv1fmvo1qm": {
             "source": "Collapse row",
@@ -3132,11 +3049,6 @@
             "context": "label",
             "translation": "Pesquisar emojis"
         },
-        "3iseoa0scosqq": {
-            "source": "Properties",
-            "context": "title",
-            "translation": "Propriedades"
-        },
         "3issgvxg15f3o": {
             "source": "Changes",
             "context": "title",
@@ -3174,11 +3086,6 @@
         "3jobbn2nw1sp8": {
             "source": "A sound in a card, from the parts and one of its own.",
             "translation": "Um som num cartão, a partir das partes e um próprio."
-        },
-        "3jqtq0vz0phoy": {
-            "source": "Example",
-            "context": "option",
-            "translation": "Exemplo"
         },
         "3juegyevmxdwc": {
             "source": "Show agenda",
@@ -3410,11 +3317,6 @@
             "source": "Earliest {$p0}",
             "translation": "Primeira data {$p0}"
         },
-        "3qhpnfujwopvm": {
-            "source": "View",
-            "context": "label",
-            "translation": "Visualização"
-        },
         "3qp43zfw2nice": {
             "source": "Open a page from an option, leave it with Backspace, and run a choice on it.",
             "translation": "Abrir uma página a partir de uma opção, sair com Retrocesso e executar nela uma escolha."
@@ -3578,11 +3480,6 @@
         "3u9wvr1excgkk": {
             "source": "A working-hours range composed from the slider's track, range and thumbs.",
             "translation": "Um intervalo de horário de trabalho composto pela calha, intervalo e polegares do controlo."
-        },
-        "3ua7s81fy90t3": {
-            "source": "Step",
-            "context": "action",
-            "translation": "Alterar um segmento com as setas para cima e para baixo, em ciclo nos limites, mover-se entre segmentos com as setas laterais e limpar um com Retrocesso."
         },
         "3us3k06ekj28z": {
             "source": "The alignment of a paragraph as a single toggle group.",
@@ -3911,11 +3808,6 @@
             "source": "A board of two columns whose cards move within and between the columns.",
             "translation": "Um quadro de duas colunas cujos cartões se movem dentro e entre as colunas."
         },
-        "dculu1llebrk": {
-            "source": "Dark",
-            "context": "option",
-            "translation": "Escuro"
-        },
         "dfnoqlw8i9um": {
             "source": "Open a thread by a key, ask the assistant there, quote by a key, open a menu.",
             "translation": "Abrir um fio com uma tecla, perguntar lá ao assistente, citar com uma tecla, abrir um menu."
@@ -3954,10 +3846,6 @@
             "source": "A launch plan of linked tasks that move and stretch along the days.",
             "translation": "Um plano de lançamento de tarefas ligadas que se movem e esticam ao longo dos dias."
         },
-        "esusy0q942yd": {
-            "source": "Find an example",
-            "translation": "Encontrar um exemplo"
-        },
         "ez6ne25nxy1i": {
             "source": "A number an app takes by an input of its own.",
             "translation": "Um número que uma app recebe por um campo próprio."
@@ -3975,11 +3863,6 @@
             "source": "Duplicate",
             "context": "action",
             "translation": "Duplicar"
-        },
-        "f8t2pt23tg8d": {
-            "source": "Appearance",
-            "context": "label",
-            "translation": "Aparência"
         },
         "f9fkvr198ls3": {
             "source": "Month",
@@ -4032,11 +3915,6 @@
             "context": "option",
             "translation": "A guardar…"
         },
-        "h7fthv8lkglt": {
-            "source": "Failed",
-            "context": "option",
-            "translation": "Falhada"
-        },
         "h886cj9cy46e": {
             "source": "The studio's tasks: rows under their statuses, moved, set and filtered.",
             "translation": "As tarefas do estúdio: linhas sob os estados, movidas, definidas e filtradas."
@@ -4061,10 +3939,6 @@
         "i0e80u67y13v": {
             "source": "A toast shown with its undo action until someone dismisses it.",
             "translation": "Um aviso com a sua ação de anular até alguém o dispensar."
-        },
-        "i0jsg53ivgav": {
-            "source": "This component declares no properties.",
-            "translation": "Este componente não declara propriedades."
         },
         "i0rxoi9x4o3u": {
             "source": "Storage used in a plan, getting full and nearly full.",
@@ -4106,10 +3980,6 @@
         "ixwyl2cem3z7": {
             "source": "A switch composed from its root and thumb parts.",
             "translation": "Um interruptor composto pelas partes raiz e polegar."
-        },
-        "jeufnix8uhsb": {
-            "source": "The package's examples beside their page and the properties of what each shows.",
-            "translation": "Os exemplos do pacote junto à sua página e às propriedades do que cada um mostra."
         },
         "jrsuz9vvulap": {
             "source": "Volume",
@@ -4281,11 +4151,6 @@
             "source": "mm",
             "context": "label",
             "translation": "mm"
-        },
-        "okhx4yt2eyyk": {
-            "source": "Desktop",
-            "context": "option",
-            "translation": "Computador"
         },
         "oncg1n0yuyau": {
             "source": "W{$p0}",
@@ -4520,10 +4385,6 @@
         "unawu90sihfq": {
             "source": "A date picker that sets a task's due day.",
             "translation": "Um seletor de data que define o prazo de uma tarefa."
-        },
-        "uv2948lr3x0x": {
-            "source": "Right to left",
-            "translation": "Da direita para a esquerda"
         },
         "uv3jww803tns": {
             "source": "The filters panel of a note list open from the right.",
@@ -4776,59 +4637,6 @@
         "1lv76gfsepjuw": {
             "source": "Shows only the icon, square, named by its label for assistive technology.",
             "translation": "Mostra só o ícone, quadrado, nomeado pelo seu rótulo para tecnologias de apoio."
-        },
-        "1cjux11qudqw9": {
-            "source": "Focus {$p0}",
-            "context": "action",
-            "translation": "Focar {$p0}"
-        },
-        "13o45dn5ttlly": {
-            "source": "Right-click {$p0}",
-            "context": "action",
-            "translation": "Clique direito em {$p0}"
-        },
-        "286e5lxnjgnad": {
-            "source": "Click {$p0}",
-            "context": "action",
-            "translation": "Clicar em {$p0}"
-        },
-        "1sjxbcq452s2e": {
-            "source": "Point at {$p0}",
-            "translation": "Apontar para {$p0}"
-        },
-        "wp3700t9qblg": {
-            "source": "Press the pointer down",
-            "translation": "Premir o ponteiro"
-        },
-        "2ulob3tot2o1u": {
-            "source": "Release the pointer",
-            "translation": "Soltar o ponteiro"
-        },
-        "lhuj9dc4zj2a": {
-            "source": "Turn the wheel by {$p0}, {$p1}",
-            "translation": "Rodar a roda {$p0}, {$p1}"
-        },
-        "zuuimjixahju": {
-            "source": "Press {$p0}",
-            "context": "action",
-            "translation": "Premir {$p0}"
-        },
-        "fp2eh6x8d3jy": {
-            "source": "Press {$p0} on {$p1}",
-            "translation": "Premir {$p0} em {$p1}"
-        },
-        "2w35tg4j47xiu": {
-            "source": "Fill {$p0} with “{$p1}”",
-            "translation": "Preencher {$p0} com «{$p1}»"
-        },
-        "2bpmm26papdjo": {
-            "source": "Wait {$p0} ms",
-            "translation": "Esperar {$p0} ms"
-        },
-        "12kv0yhsgswi1": {
-            "source": "Set {$p0}",
-            "context": "action",
-            "translation": "Definir {$p0}"
         },
         "1a1ej6zpmlnre": {
             "source": "A field without a frame, as in a toolbar or a search bar.",
@@ -7245,13 +7053,13 @@
         },
         "289jmfw9fpgco": {
             "source": "First control point",
-            "translation": "Primeiro ponto de controlo",
-            "context": "label"
+            "context": "label",
+            "translation": "Primeiro ponto de controlo"
         },
         "3rap8yfqpaetg": {
             "source": "Second control point",
-            "translation": "Segundo ponto de controlo",
-            "context": "label"
+            "context": "label",
+            "translation": "Segundo ponto de controlo"
         },
         "2l9mvrvlg8zaj": {
             "source": "Refuses changes where the curve cannot change now.",

@@ -91,10 +91,6 @@
             "source": "A conversation with buttons outside its frame, and a row that loads what came before.",
             "translation": "Ein Gespräch mit Schaltflächen ausserhalb seines Rahmens und einer Zeile, die Früheres lädt."
         },
-        "2jvkpxf33x3px": {
-            "source": "Resize the inspector",
-            "translation": "Grösse des Inspektors ändern"
-        },
         "2nczhctu41hwb": {
             "source": "Close",
             "context": "action",
@@ -135,10 +131,6 @@
         "3ddjbs9vfl0rd": {
             "source": "A footer whose links a vertical line divides.",
             "translation": "Eine Fusszeile, deren Links eine senkrechte Linie trennt."
-        },
-        "3dezqtsjsaryq": {
-            "source": "Resize the outline",
-            "translation": "Grösse der Gliederung ändern"
         },
         "3pq4idxzld35e": {
             "source": "Open a combobox's list with the down arrow key and close it with Escape, then clear the input.",
