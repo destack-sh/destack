@@ -91,6 +91,7 @@ export const ObjectError = defineErrorFamily({
         TEXT_EDIT_INVALID: {},
         TRASH_INVALID: {},
         VERSION_INVALID: {},
+        VIEW_INVALID: {},
 
         // required
         APPROVERS_REQUIRED: {},

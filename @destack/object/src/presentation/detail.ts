@@ -109,7 +109,7 @@ export const ObjectDetail = {
                 type: each.type,
                 field: each.field,
                 view: {
-                    name: ObjectView.nameOf(each.type, "by", each.field),
+                    name: relatedName(each.type, each.field),
                     title: each.title,
                     where: { [each.field]: id },
                     layout: { kind: "table" as const },
@@ -205,4 +205,11 @@ function identify(
         reference: type.reference(scope, id),
         appearance: ObjectAppearance.of(type, row, moment, localization, key),
     };
+}
+
+/** Build the key of the view of a type's objects referring to one, such as `tasks-by-list-id`. */
+function relatedName(type: string, field: string): string {
+    return [type, "by", field]
+        .map((word) => word.replaceAll(/[A-Z]/gu, (upper) => `-${upper.toLowerCase()}`))
+        .join("-");
 }

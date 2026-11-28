@@ -9,6 +9,7 @@ import { textChunkTable, textNodeTable } from "./text/table.ts";
 import { counter } from "./trait/numbered.ts";
 import { formerKey } from "./object/former.ts";
 import { activity } from "./history/activity.ts";
+import { objectView } from "./presentation/stored.ts";
 import { textChunk, textNode } from "./text/object.ts";
 
 /** The handle a space and a machine serve their call log and access objects through. */
@@ -30,6 +31,7 @@ export default definePackage({
         approval,
         changeRequest,
         activity,
+        objectView,
         textChunk,
         textNode,
     ],

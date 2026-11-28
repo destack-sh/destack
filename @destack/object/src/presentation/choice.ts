@@ -1,5 +1,5 @@
 import type { Hue } from "@destack/style";
-import type { Localization } from "@destack/locale";
+import { type Localization, t } from "@destack/locale";
 import type { Moment } from "@destack/db";
 import type { JsonObject, JsonValue } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
@@ -38,6 +38,11 @@ export const Choice = {
             ...(color === undefined ? {} : { color }),
             ...(description === undefined ? {} : { description: localization.render(description) }),
         };
+    },
+
+    /** The choice of the objects with none of the listed values, as a group of them is headed. */
+    none(localization: Localization): Choice {
+        return { value: null, title: localization.render(t.context("option")`No value`) };
     },
 
     /** Read an object as a choice in a locale, as its type presents its row at a moment. */

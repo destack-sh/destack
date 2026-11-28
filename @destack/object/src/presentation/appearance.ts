@@ -69,6 +69,20 @@ export const ObjectAppearance = {
         );
     },
 
+    /** Read the label people read for an object: its key, else its title. */
+    label(
+        type: ObjectType,
+        row: JsonObject,
+        localization: Localization,
+        key: string | undefined,
+    ): string {
+        const keyed = type.keyed;
+
+        return keyed === undefined
+            ? ObjectAppearance.title(type, row, localization, key)
+            : schema.string().parse(row[keyed]);
+    },
+
     /** Read the identifier people use for an object: its number's, such as TRK-214, else its id. */
     identifier(type: ObjectType, row: JsonObject, key: string | undefined): string {
         // read the id for a type without numbering, or an object waiting for its number

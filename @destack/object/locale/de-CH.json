@@ -6,6 +6,10 @@
             "source": "Finalize",
             "context": "action",
             "translation": "Abschliessen"
+        },
+        "1h8xb1z0ljjqc": {
+            "source": ".input {$count :number}\n.match $count\none {{View}}\n* {{Views}}",
+            "translation": ".input {$count :number} .match $count one {{Ansicht}} * {{Ansichten}}"
         }
     }
 }

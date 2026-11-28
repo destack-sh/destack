@@ -668,6 +668,15 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         return undefined;
     }
 
+    /** Whether the field groups objects: by its choices, its ordered references, or by subject. */
+    get isGrouping(): boolean {
+        return (
+            this.choices !== undefined ||
+            this.target?.().ordering !== undefined ||
+            this.type === "subject"
+        );
+    }
+
     /** The marks and nodes a text field allows beside characters, absent for other fields. */
     get textSchema(): TextSchema | undefined {
         const { source } = this;
@@ -936,6 +945,22 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             ...this.#flags,
             relation,
         });
+    }
+
+    /** Read the column of the field's value under a property, a reference's its identifier. */
+    key(property: string): string {
+        // key an identifier reference by its identifier column
+        if (this.reference === "identifier") {
+            return `${property}Id`;
+        }
+        // key an object reference by its object's identifier column
+        else if (this.reference === "object") {
+            return Field.columnsOf(property).id;
+        }
+        // key a plain value by the property
+        else {
+            return property;
+        }
     }
 
     /** List the fields an object has for this one under a property. */

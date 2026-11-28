@@ -116,13 +116,18 @@ export const Move = {
             return undefined;
         }
 
-        // write the ordering's field where callers write it
+        // write the ordering's fields where callers write them
         const ordering = Orderable.of(definition);
         const within = orderable === undefined || orderable === true ? undefined : orderable.within;
+        const named = within === undefined ? [] : typeof within === "string" ? [within] : within;
         const { fields: declared = {} } = definition;
-        const field =
-            within === undefined ? undefined : (declared[within] ?? declared[`${within}Id`]);
-        const fields = field?.written === true ? (ordering?.within ?? []) : [];
+        const fields = (ordering?.within ?? []).filter((_, index) => {
+            const name = named[index];
+            const field =
+                name === undefined ? undefined : (declared[name] ?? declared[`${name}Id`]);
+
+            return field?.written === true;
+        });
 
         return {
             permission,

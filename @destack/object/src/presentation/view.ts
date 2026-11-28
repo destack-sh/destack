@@ -1,18 +1,20 @@
 import { IconName } from "@destack/icon/name";
-import { Condition, type Moment, OrderBy } from "@destack/db";
-import { Message, t } from "@destack/locale";
-
-import { schema } from "@destack/schema";
-import type { TimeScale } from "@destack/schema";
+import { Condition, OrderBy } from "@destack/db";
+import { Message } from "@destack/locale";
+import { ObjectError } from "../error/error.ts";
+import { type JsonObject, schema } from "@destack/schema";
 import { Layout } from "../layout/layout.ts";
 
 /** A view's name: lowercase words joined by hyphens, as deep links and flags write it. */
-const VIEW_NAME = schema.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u);
+export const ViewName = schema.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u);
 
-/** One way of looking at a type's objects: a filter, an order, a layout and the fields shown. */
-const objectView = schema.object({
+/** The keys of a view's groups. */
+export const ViewKeys = schema.array(schema.string()).readonly();
+
+/** One way of looking at a type's objects: a filter, an order, groups, a layout and fields. */
+const viewShape = schema.object({
     /** The view's name, such as `board-by-state`, which flags and deep links pick it by. */
-    name: VIEW_NAME,
+    name: ViewName,
     /** The view's title as people read it, such as Board by state. */
     title: Message,
     /** The icon beside the view's title, such as in a view switcher. */
@@ -21,84 +23,72 @@ const objectView = schema.object({
     description: Message.exactOptional(),
     /** The condition the objects shown meet, every object when absent. */
     where: Condition.schema.exactOptional(),
-    /** How the objects sort before the layout's own order. */
+    /** How the objects sort within their groups. */
     orderBy: OrderBy.schema.exactOptional(),
+    /** The field grouping the objects, none for one group of every object. */
+    groupBy: schema.string().min(1).exactOptional(),
+    /** Whether the groups without objects show. */
+    hasEmptyGroups: schema.boolean().exactOptional(),
+    /** Whether objects nested in others show under them, else only the top ones show. */
+    hasNested: schema.boolean().exactOptional(),
     /** How the objects draw. */
     layout: Layout,
     /** The fields shown beside the title, the layout's default when absent. */
-    fields: schema.array(schema.string().min(1)).exactOptional(),
+    fields: schema.array(schema.string().min(1)).readonly().exactOptional(),
+    /** The groups folded to their headings, by their keys. */
+    collapsed: ViewKeys.exactOptional(),
+});
+
+/** One way of looking at a type's objects, a board grouping them by a field. */
+const objectView = viewShape.refine(isBoardGrouped, {
+    message: "a board view groups its objects by a field",
 });
 /** One way of looking at a type's objects. */
 export type ObjectView = schema.Infer<typeof objectView>;
 
+/** A person's changes to a view: how it groups, orders, draws and folds, over its own. */
+export const ViewPatch = viewShape
+    .pick({
+        orderBy: true,
+        groupBy: true,
+        hasEmptyGroups: true,
+        hasNested: true,
+        layout: true,
+        fields: true,
+        collapsed: true,
+    })
+    .partial();
+/** A person's changes to a view. */
+export type ViewPatch = schema.Infer<typeof ViewPatch>;
+
+/** One group of a view's objects: a value of its grouping field, and the objects with it. */
+export interface ObjectGroup<Row extends JsonObject = JsonObject> {
+    /** The value, null for the objects without one of the listed values. */
+    readonly value: string | number | null;
+    /** The objects with the value. */
+    readonly rows: readonly Row[];
+}
+
 /** One way of looking at a type's objects. */
 export const ObjectView = Object.assign(objectView, {
-    /** List the views of a type. */
-    list(layouts: readonly Layout[], declared: readonly ObjectView[]): ObjectView[] {
-        // take each declared view, then a view per layout without one
-        const drawn = new Set(declared.map((view) => JSON.stringify(view.layout)));
-        const derived = layouts
-            .filter((layout) => !drawn.has(JSON.stringify(layout)))
-            .map((layout) => ObjectView.of(layout));
+    /** The view as a saved row stores it: everything but the name, which the row keeps apart. */
+    stored: viewShape.omit({ name: true }),
 
-        return [...declared, ...derived];
-    },
-
-    /** Derive a layout's view, named and titled by its kind and field. */
-    of(layout: Layout): ObjectView {
-        const name = "by" in layout ? ObjectView.nameOf(layout.kind, "by", layout.by) : layout.kind;
-
-        return { name, title: ObjectView.titleOf(layout), layout };
-    },
-
-    /** Write camel-case words as a view name, such as `board-by-due-at`. */
-    nameOf(...words: readonly string[]): string {
-        return words
-            .map((word) => word.replaceAll(/[A-Z]/gu, (upper) => `-${upper.toLowerCase()}`))
-            .join("-");
-    },
-
-    /** Title a layout's view by its kind and its field, such as Board by state. */
-    titleOf(layout: Layout): Message {
-        // title a grouping or placing layout by its field, any other by its kind
-        if (layout.kind === "board") {
-            return t`Board by ${layout.by}`;
-        } else if (layout.kind === "calendar") {
-            return t`Calendar by ${layout.by}`;
-        } else if (layout.kind === "tree") {
-            return t.context("option")`Tree`;
-        } else if (layout.kind === "timeline") {
-            return t.context("option")`Timeline`;
-        } else if (layout.kind === "gallery") {
-            return t.context("option")`Gallery`;
+    /** Refuse a view whose board groups its objects by no field. */
+    requireGrouped(name: string, view: Omit<ObjectView, "name">): void {
+        if (!isBoardGrouped(view)) {
+            throw ObjectError.of(
+                "VIEW_INVALID",
+                `view '${name}' is invalid: a board view must group its objects by a field`,
+            );
         }
-
-        return t.context("option")`Table`;
-    },
-
-    /** Extend a list query to read what a view shows, its times bound to a moment. */
-    query<Query extends { readonly where?: object; readonly orderBy?: object }>(
-        view: ObjectView,
-        query: Query,
-        moment: Moment,
-        window?: TimeScale,
-    ): Query {
-        // meet the view's condition, its times bound, and its order before the layout's
-        const bound = view.where === undefined ? undefined : Condition.at(view.where, moment);
-        const where =
-            bound === undefined
-                ? query.where
-                : query.where === undefined
-                  ? bound
-                  : { AND: [query.where, bound] };
-        const ordered = {
-            ...query,
-            ...(where === undefined ? {} : { where }),
-            ...(view.orderBy === undefined
-                ? {}
-                : { orderBy: { ...view.orderBy, ...query.orderBy } }),
-        };
-
-        return Layout.query(view.layout, ordered, window);
     },
 });
+
+/** Report whether a view's board, where it draws one, groups its objects by a field. */
+function isBoardGrouped(view: {
+    readonly layout: Layout;
+    readonly groupBy?: string | undefined;
+}): boolean {
+    return view.layout.kind !== "board" || view.groupBy !== undefined;
+}

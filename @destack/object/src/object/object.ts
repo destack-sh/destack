@@ -3,7 +3,7 @@ import { argument, type Localization, type Message, t } from "@destack/locale";
 import { ObjectAppearance } from "../presentation/appearance.ts";
 import { Layout } from "../layout/layout.ts";
 import { ObjectDetail } from "../presentation/detail.ts";
-import { ObjectView } from "../presentation/view.ts";
+import { type ObjectGroup, ObjectView } from "../presentation/view.ts";
 import { AuditTarget } from "../audit/execution.ts";
 import { ObjectError, refuseInput } from "../error/error.ts";
 import { Issues } from "../error/detail.ts";
@@ -52,6 +52,7 @@ import {
     Duration,
     Identifier,
     type JsonObject,
+    type TimeScale,
     JsonValue,
     mapValues,
     nth,
@@ -289,6 +290,13 @@ const FILLED_FIELDS: ReadonlySet<string> = new Set(["requestId", "revision"]);
 
 /** The input field of the object a method acts on. */
 const TARGET_FIELD = "id";
+
+/** The view a type offers when it declares none: a table of every object. */
+const TABLE_VIEW: ObjectView = {
+    name: "table",
+    title: t.context("option")`Table`,
+    layout: { kind: "table" },
+};
 
 /** The method kinds whose input writes the object's fields by name. */
 const WRITING_KINDS: ReadonlySet<MethodKind> = new Set(["create", "update"]);
@@ -1369,14 +1377,95 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         });
     }
 
-    /** The views a list of the objects offers, declared then derived. */
+    /** The views a list of the objects offers: the declared ones, else a table of every object. */
     get views(): readonly ObjectView[] {
-        return ObjectView.list(this.layouts, this.presentation.views ?? []);
+        return this.presentation.views ?? [TABLE_VIEW];
+    }
+
+    /** List the views with saved ones: each replacing the view of its name, the new ones after. */
+    viewsWith(saved: readonly ObjectView[]): ObjectView[] {
+        const names = new Set(this.views.map((view) => view.name));
+
+        return [
+            ...this.views.map((view) => saved.find((own) => own.name === view.name) ?? view),
+            ...saved.filter((own) => !names.has(own.name)),
+        ];
     }
 
     /** The view a list shows by default: the first declared, else a table. */
     get view(): ObjectView {
-        return this.presentation.views?.[0] ?? ObjectView.of({ kind: "table" });
+        return present(this.views[0], "the type's first view");
+    }
+
+    /** Narrow a list query to what a view shows, in its group order, its times at a moment. */
+    viewed<Query extends { readonly where?: object; readonly orderBy?: object }>(
+        view: ObjectView,
+        query: Query,
+        moment: Moment,
+        window?: TimeScale,
+    ): Query {
+        // meet the view's condition with its times bound, and order by its group, then its own order
+        const bound = view.where === undefined ? undefined : Condition.at(view.where, moment);
+        const where =
+            bound === undefined
+                ? query.where
+                : query.where === undefined
+                  ? bound
+                  : { AND: [query.where, bound] };
+        const grouped = view.groupBy === undefined ? {} : { [this.grouping(view).column]: "asc" };
+        const orderBy = { ...grouped, ...view.orderBy, ...query.orderBy };
+        const ordered = {
+            ...query,
+            ...(where === undefined ? {} : { where }),
+            ...(Object.keys(orderBy).length === 0 ? {} : { orderBy }),
+        };
+
+        return Layout.query(view.layout, ordered, window);
+    }
+
+    /** List the values a view groups by in order, none for a reference or a subject field. */
+    groupValues(view: ObjectView): readonly (string | number)[] | undefined {
+        return this.grouping(view).field.choices?.map((choice) => choice.value);
+    }
+
+    /** Group rows by a view's field in its values' order, else in the rows' order. */
+    groups<Item extends JsonObject>(
+        view: ObjectView,
+        rows: readonly Item[],
+        values: readonly (string | number)[] | undefined,
+    ): ObjectGroup<Item>[] {
+        // bucket the rows by their value in one pass, then take the values given, else the rows'
+        const by = this.grouping(view).column;
+        const bucketed = Map.groupBy(rows, (row) => row[by]);
+        const found = [...bucketed.keys()].filter((value) => typeof value === "string");
+        const ordered = values ?? found;
+
+        // group in that order, leaving out the empty groups the view hides
+        const groups = ordered.map((value) => ({ value, rows: bucketed.get(value) ?? [] }));
+        const shown =
+            view.hasEmptyGroups === true ? groups : groups.filter((each) => each.rows.length > 0);
+
+        // put the rows without a listed value first
+        const listed = new Set<unknown>(ordered);
+        const rest = rows.filter((row) => !listed.has(row[by]));
+
+        return rest.length === 0 ? shown : [{ value: null, rows: rest }, ...shown];
+    }
+
+    /** Read the field a view groups by and its value's column, refusing one that groups nothing. */
+    grouping(view: ObjectView): { readonly field: Field; readonly column: string } {
+        // require a declared field that groups objects
+        const by = present(view.groupBy, `the field view '${view.name}' groups by`);
+        const { fields = {} } = this.declared.source;
+        const field = fields[by];
+        if (field === undefined || !field.isGrouping) {
+            throw ObjectError.of(
+                "DECLARATION_BROKEN",
+                `view '${view.name}' groups by '${by}', which is no enum, state, integer with choices, subject or reference to ordered objects`,
+            );
+        }
+
+        return { field, column: field.key(by) };
     }
 
     /** The columns of a tree of this object type, absent unless it nests in itself. */

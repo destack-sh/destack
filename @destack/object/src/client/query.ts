@@ -1,10 +1,11 @@
 import * as db from "@destack/db";
 import type { Extras } from "@destack/db";
 import { untilAborted } from "@destack/environment";
-import { type Duration, mapValues, present } from "@destack/schema";
+import { type Duration, mapValues, present, schema, type TimeScale } from "@destack/schema";
 import * as sync from "@destack/sync";
 import type { AggregateGroup } from "@destack/sync";
 import type { ObjectType } from "../object/object.ts";
+import type { ObjectGroup, ObjectView } from "../presentation/view.ts";
 import type { ObjectQuery } from "../replica/replica.ts";
 import { RelationName } from "../query/name.ts";
 import type { AggregateOptions, FindOptions, FindResult } from "../query/item.ts";
@@ -45,11 +46,23 @@ export class ObjectQueryBuilder<Object extends ObjectType, Objects extends Objec
     readonly #subscriber: Subscriber;
     /** The queried object type. */
     readonly #object: Object;
+    /** The view the queries read, absent to read every object. */
+    readonly #viewing: Viewing | undefined;
 
-    /** Query one object type through a client's subscriptions. */
-    constructor(subscriber: Subscriber, object: Object) {
+    /** Query one object type through a client's subscriptions, narrowed by a view when given. */
+    constructor(subscriber: Subscriber, object: Object, viewing?: Viewing) {
         this.#subscriber = subscriber;
         this.#object = object;
+        this.#viewing = viewing;
+    }
+
+    /** Narrow the queries to what a view shows, its times at a moment, within a window. */
+    viewed(
+        view: ObjectView,
+        moment: db.Moment,
+        window?: TimeScale,
+    ): ObjectQueryBuilder<Object, Objects> {
+        return new ObjectQueryBuilder(this.#subscriber, this.#object, { view, moment, window });
     }
 
     /** Query each of some object types through one subscriber, by key. */
@@ -70,8 +83,8 @@ export class ObjectQueryBuilder<Object extends ObjectType, Objects extends Objec
     >(
         options?: Options & { readonly extras?: Computed },
     ): RelationalQuery<readonly FindResult<Object, Objects, Options>[]> {
-        // select and nest each item as the options ask
-        const opened: Omit<ObjectQuery, "object" | "package"> = options ?? {};
+        // select and nest each item as the options ask, narrowed by the builder's view
+        const opened = this.#narrowed(options ?? {});
         const select = RelationalQuery.selecting(opened, (item) =>
             mapValues<NestedItem, FindResult<Object, Objects, Options>>(item, (value) => value),
         );
@@ -108,6 +121,66 @@ export class ObjectQueryBuilder<Object extends ObjectType, Objects extends Objec
         });
     }
 
+    /** Query the rows a view shows in its groups, live, every row in one without a field. */
+    groups<
+        const Computed extends Extras = {},
+        const Options extends FindOptions<Object, Objects, "many", Computed> = {},
+    >(
+        options?: Options & { readonly extras?: Computed },
+    ): RelationalQuery<readonly ObjectGroup<FindResult<Object, Objects, Options>>[]> {
+        // read the view's rows, all in one group for a view grouping none
+        const { view } = present(this.#viewing, "the view the groups are of");
+        const object: ObjectType = this.#object;
+        const rows = this.findMany(options);
+        if (view.groupBy === undefined) {
+            return new RelationalQuery(this.#object, rows.options, (subscribed) =>
+                RelationalQuery.presented(rows.subscribe(subscribed), (items) => [
+                    { value: null, rows: items },
+                ]),
+            );
+        }
+
+        // read the values the view's field lists, else its referenced type
+        const listed = object.groupValues(view);
+        const target = object.grouping(view).field.target?.();
+
+        // group by a reference in its objects' order, read live beside the rows
+        if (listed === undefined && target !== undefined) {
+            const referenced = new ObjectQueryBuilder(this.#subscriber, target).findMany();
+
+            return new RelationalQuery(this.#object, rows.options, (subscribed) =>
+                RelationalQuery.joined(
+                    rows.subscribe(subscribed),
+                    referenced.subscribe(subscribed),
+                    (items, objects) =>
+                        object.groups(
+                            view,
+                            items,
+                            objects.map((each) => schema.string().parse(each["id"])),
+                        ),
+                ),
+            );
+        }
+
+        // else group by the field's choices, or by the subjects in the order the rows give them
+        return new RelationalQuery(this.#object, rows.options, (subscribed) =>
+            RelationalQuery.presented(rows.subscribe(subscribed), (items) =>
+                object.groups(view, items, listed),
+            ),
+        );
+    }
+
+    /** Narrow a query by the builder's view, leaving it as it is without one. */
+    #narrowed(
+        query: Omit<ObjectQuery, "object" | "package">,
+    ): Omit<ObjectQuery, "object" | "package"> {
+        const viewing = this.#viewing;
+
+        return viewing === undefined
+            ? query
+            : this.#object.viewed(viewing.view, query, viewing.moment, viewing.window);
+    }
+
     /** Measure the rows per group. */
     aggregate<const Options extends AggregateOptions<Object, Objects>>(
         options: Options,
@@ -128,7 +201,23 @@ export class ObjectQueryBuilder<Object extends ObjectType, Objects extends Objec
 }
 
 /** The value a query reads. */
-export type QueryValue<Query> = Query extends RelationalQuery<infer Value> ? Value : never;
+export type QueryValue<Query> = Query extends Watched<infer Value> ? Value : never;
+
+/** What yields a value at each change until aborted: a relational query, or a live one. */
+export interface Watched<Value> {
+    /** Yield the value at each change until the signal aborts. */
+    readonly watch: (signal: AbortSignal) => AsyncIterable<Value>;
+}
+
+/** How a builder's queries are narrowed: the view they read, at a moment, within a window. */
+interface Viewing {
+    /** The view. */
+    readonly view: ObjectView;
+    /** The moment the view's times are bound at. */
+    readonly moment: db.Moment;
+    /** The window a calendar or timeline reads, absent for the rest. */
+    readonly window: TimeScale | undefined;
+}
 
 /** A lazy query of a client's replica, read once when awaited and live when subscribed. */
 export class RelationalQuery<Value> implements PromiseLike<Value> {
@@ -244,7 +333,7 @@ export class RelationalQuery<Value> implements PromiseLike<Value> {
     }
 
     /** Read independent queries' latest values together at any one's change, until one ends. */
-    static async *latest<const Queries extends Readonly<Record<string, RelationalQuery<unknown>>>>(
+    static async *latest<const Queries extends Readonly<Record<string, Watched<unknown>>>>(
         queries: Queries,
         signal: AbortSignal,
     ): AsyncGenerator<{ readonly [Key in keyof Queries]: QueryValue<Queries[Key]> }> {
@@ -419,6 +508,34 @@ export class RelationalQuery<Value> implements PromiseLike<Value> {
             watch: (signal) => RelationalQuery.watched(live, shape, signal),
             close: () => live.close(),
         };
+    }
+
+    /** Shape the reads of two live queries into one value, at either one's change. */
+    static joined<Left, Right, Value>(
+        left: LiveQuery<Left>,
+        right: LiveQuery<Right>,
+        shape: (left: Left, right: Right) => Value,
+    ): LiveQuery<Value> {
+        return {
+            ready: Promise.all([left.ready, right.ready]).then(() => undefined),
+            read: async () => shape(await left.read(), await right.read()),
+            watch: (signal) => RelationalQuery.joinedWatch(left, right, shape, signal),
+            close: async () => {
+                await Promise.all([left.close(), right.close()]);
+            },
+        };
+    }
+
+    /** Shape the latest reads of two live queries into one value at each change, until aborted. */
+    static async *joinedWatch<Left, Right, Value>(
+        left: LiveQuery<Left>,
+        right: LiveQuery<Right>,
+        shape: (left: Left, right: Right) => Value,
+        signal: AbortSignal,
+    ): AsyncGenerator<Value> {
+        for await (const latest of RelationalQuery.latest({ left, right }, signal)) {
+            yield shape(latest.left, latest.right);
+        }
     }
 
     /** Shape each watched read of a live query into a value. */

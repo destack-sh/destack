@@ -45,7 +45,8 @@ const task = defineObject({
                 name: "open",
                 title: t`Open`,
                 where: { state: { ne: "done" } },
-                layout: { kind: "board", by: "state", empty: "hide" },
+                layout: { kind: "board" },
+                groupBy: "state",
             },
         ],
     },
@@ -73,7 +74,7 @@ const TASK = {
 test("offer the declared views first, default to the first, and extend a query by a view", () => {
     // read the task's views, and extend a query by the declared one
     const [open] = task.views;
-    const query = ObjectView.query(
+    const query = task.viewed(
         ObjectView.parse(open),
         { where: { projectId: "project-1" } },
         MOMENT,
@@ -84,7 +85,7 @@ test("offer the declared views first, default to the first, and extend a query b
         defaults: [task.view.name, project.view.name],
         query,
     }).toEqual({
-        views: ["open", "table", "board-by-state", "calendar-by-due-at"],
+        views: ["open"],
         defaults: ["open", "table"],
         query: {
             where: { AND: [{ projectId: "project-1" }, { state: { ne: "done" } }] },

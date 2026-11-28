@@ -2,9 +2,9 @@ import { none } from "@destack/access";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { schema, toJsonSchema } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { BoardLayout } from "../layout/board.ts";
 import { defineObject, ObjectDescription, ObjectTypePool } from "../object/index.ts";
 import { Choice } from "../presentation/choice.ts";
+import { ObjectView } from "../presentation/view.ts";
 import { ObjectValue } from "../presentation/value.ts";
 import { orderable } from "../trait/index.ts";
 import { space } from "../test/space.ts";
@@ -159,31 +159,31 @@ test("read a stored value with its title, one no longer listed as stored", () =>
     ]);
 });
 
-test("offer a board by each enum, state and reference to ordered objects, its columns the objects", () => {
-    // group two tasks by the people's statuses, one with a status that is gone
-    const layouts = task.layouts.filter((each) => each.kind === "board");
-    const layout = { kind: "board", by: "statusId", empty: "show" } as const;
-    const statuses: Choice[] = [
-        { value: "status-1", title: "Triage" },
-        { value: "status-2", title: "Shipped" },
-    ];
+test("group objects by a reference in the given order, those of a value no longer listed first", () => {
+    // group two tasks by status, one with a status that is gone
+    const view: ObjectView = {
+        name: "board",
+        title: t`Board`,
+        layout: { kind: "board" },
+        groupBy: "status",
+        hasEmptyGroups: true,
+    };
     const rows = [
         { title: "a", statusId: "status-2" },
         { title: "b", statusId: "status-9" },
     ];
-    const groups = BoardLayout.group(layout, rows, statuses, SOURCE);
+    const groups = task.groups(view, rows, ["status-1", "status-2"]);
 
+    // a reference lists no values of its own, so the caller gives the referenced objects' order
     expect({
-        layouts: layouts.map((each) => each.by),
-        listed: BoardLayout.choices(layout, task.fields, SOURCE),
-        groups: groups.map((group) => [group.choice, group.rows.map((row) => row["title"])]),
+        listed: task.groupValues(view),
+        groups: groups.map((group) => [group.value, group.rows.map((row) => row.title)]),
     }).toEqual({
-        layouts: ["priority", "size", "review", "statusId"],
         listed: undefined,
         groups: [
-            [{ value: null, title: "No value" }, ["b"]],
-            [{ value: "status-1", title: "Triage" }, []],
-            [{ value: "status-2", title: "Shipped" }, ["a"]],
+            [null, ["b"]],
+            ["status-1", []],
+            ["status-2", ["a"]],
         ],
     });
 });

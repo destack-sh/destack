@@ -202,29 +202,6 @@
             "source": "Declare object types with access, methods and sync, and call them from anywhere.",
             "translation": "Objekttypen mit Zugriff, Methoden und Synchronisation deklarieren und von überall aufrufen."
         },
-        "3s8b5rvnax3us": {
-            "source": "Board by {$p0}",
-            "translation": "Board nach {$p0}"
-        },
-        "2lz1x9nbe6wxg": {
-            "source": "Calendar by {$p0}",
-            "translation": "Kalender nach {$p0}"
-        },
-        "3lahkxjdh6rgs": {
-            "source": "Tree",
-            "context": "option",
-            "translation": "Baum"
-        },
-        "1xkvnsnjbapvz": {
-            "source": "Timeline",
-            "context": "option",
-            "translation": "Zeitleiste"
-        },
-        "2ma7l0ne3ug6a": {
-            "source": "Gallery",
-            "context": "option",
-            "translation": "Galerie"
-        },
         "1rc7wgzfn0pao": {
             "source": "Table",
             "context": "option",
@@ -373,6 +350,10 @@
             "source": "Revert",
             "context": "action",
             "translation": "Zurücksetzen"
+        },
+        "1h8xb1z0ljjqc": {
+            "source": ".input {$count :number}\n.match $count\none {{View}}\n* {{Views}}",
+            "translation": ".input {$count :number} .match $count one {{Ansicht}} * {{Ansichten}}"
         }
     }
 }

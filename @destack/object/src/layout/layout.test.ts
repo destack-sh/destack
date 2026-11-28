@@ -1,18 +1,15 @@
-import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
+import { argument, plural, t } from "@destack/locale";
 import { expect, test } from "@destack/test";
 import { through } from "@destack/access";
 import { defineObject, field } from "../index.ts";
 import { nested } from "../trait/index.ts";
 import { space } from "../test/space.ts";
 import { Layout } from "./layout.ts";
-import { BoardLayout } from "./board.ts";
+import { ObjectView } from "../presentation/view.ts";
 import { CalendarLayout } from "./calendar.ts";
 import { TimelineLayout } from "./timeline.ts";
 import { TreeLayout } from "./tree.ts";
 import { ObjectError } from "../error/error.ts";
-
-/** The locale declarations are written in. */
-const SOURCE = Localization.of(SOURCE_LOCALE, []);
 
 /** Tasks nested under each other, with a state, two times and a declared timeline. */
 const task = defineObject({
@@ -45,41 +42,42 @@ const task = defineObject({
     },
 });
 
-test("offer a table, a tree from the nesting, a board per enum, a calendar per time and the declared timeline", () => {
+test("offer a table, a list, a tree from the nesting, a board, a calendar per time and the declared timeline", () => {
     expect(task.layouts).toEqual([
         { kind: "table" },
+        { kind: "list" },
         { kind: "tree", id: "id", parent: "parentId" },
-        { kind: "board", by: "state", empty: "show" },
+        { kind: "board" },
         { kind: "calendar", by: "dueAt" },
         { kind: "calendar", by: "startsAt" },
         { kind: "timeline", start: "startsAt", end: { duration: "minutes" }, unit: "millisecond" },
     ]);
 });
 
-test("read a board's columns from its enum in declared order, and refuse a field of another type", () => {
-    expect(
-        BoardLayout.choices({ kind: "board", by: "state", empty: "show" }, task.fields, SOURCE),
-    ).toEqual([
-        { value: "todo", title: "todo" },
-        { value: "started", title: "started" },
-        { value: "done", title: "done" },
-    ]);
-    expect(() =>
-        BoardLayout.choices({ kind: "board", by: "title", empty: "show" }, task.fields, SOURCE),
-    ).toThrow(
+test("read a view's groups from its enum in declared order, and refuse a field grouping nothing", () => {
+    expect(task.groupValues(grouped("state"))).toEqual(["todo", "started", "done"]);
+    expect(() => task.groupValues(grouped("title"))).toThrow(
         ObjectError.of(
             "DECLARATION_BROKEN",
-            "board field 'title' is invalid: it is not an enum, a state or a reference to ordered objects",
+            "view 'board' groups by 'title', which is no enum, state, integer with choices, subject or reference to ordered objects",
         ),
     );
 });
 
-test("extend a list query with a board's order, a calendar's window and a timeline's window and order", () => {
+test("extend a list query with a view's group order, a calendar's window and a timeline's window and order", () => {
     const query = { where: { title: { contains: "ship" } } };
     const window = { start: 100, end: 200 };
+    const board = {
+        name: "board",
+        title: t`Board`,
+        layout: { kind: "board" as const },
+        groupBy: "state",
+    };
+    const list = { name: "list", title: t`List`, layout: { kind: "list" as const } };
 
     expect({
-        board: Layout.query({ kind: "board", by: "state", empty: "show" }, query),
+        board: task.viewed(board, query, { now: 0, timeZone: "UTC" }),
+        list: task.viewed(list, query, { now: 0, timeZone: "UTC" }),
         calendar: Layout.query({ kind: "calendar", by: "dueAt" }, query, window),
         timeline: Layout.query(
             {
@@ -94,6 +92,7 @@ test("extend a list query with a board's order, a calendar's window and a timeli
         table: Layout.query({ kind: "table" }, query),
     }).toEqual({
         board: { ...query, orderBy: { state: "asc" } },
+        list: query,
         calendar: { where: { AND: [query.where, { dueAt: { gte: 100, lt: 200 } }] } },
         timeline: {
             where: { AND: [query.where, { startsAt: { lt: 200 } }] },
@@ -149,9 +148,14 @@ test("group a board by its columns, place a calendar's objects on days, and lay 
         { title: "b", state: "todo", dueAt: 86_400_000 + 5 },
         { title: "c", state: "lost", dueAt: 86_400_000 * 3 },
     ];
-    const layout = { kind: "board", by: "state", empty: "show" } as const;
-    const choices = BoardLayout.choices(layout, task.fields, SOURCE) ?? [];
-    const groups = BoardLayout.group(layout, tasks, choices, SOURCE);
+    const view = {
+        name: "board",
+        title: t`Board`,
+        layout: { kind: "board" as const },
+        groupBy: "state",
+        hasEmptyGroups: true,
+    };
+    const groups = task.groups(view, tasks, task.groupValues(view) ?? []);
 
     // place them on days, and on an axis from the first start to the last end
     const days = CalendarLayout.days({ kind: "calendar", by: "dueAt" }, tasks, "UTC");
@@ -167,7 +171,7 @@ test("group a board by its columns, place a calendar's objects on days, and lay 
         { id: "z", start: 120, end: null },
     ]);
     expect({
-        groups: groups.map((group) => [group.choice.title, group.rows.map((row) => row["title"])]),
+        groups: groups.map((group) => [group.value, group.rows.map((row) => row["title"])]),
         days: days.map((day) => [day.date, day.rows.map((row) => row["title"])]),
         axis: {
             window: axis?.window,
@@ -176,7 +180,7 @@ test("group a board by its columns, place a calendar's objects on days, and lay 
         open: TimelineLayout.axis(timeline, [{ id: "z", start: 120, end: null }]),
     }).toEqual({
         groups: [
-            ["No value", ["c"]],
+            [null, ["c"]],
             ["todo", ["b"]],
             ["started", []],
             ["done", ["a"]],
@@ -226,3 +230,8 @@ test("mark a timeline's failed objects, and its critical path through the childr
         critical: ["request", "read", "write", "commit", "log"],
     });
 });
+
+/** Build a board view grouping by a field. */
+function grouped(by: string): ObjectView {
+    return { name: "board", title: t`Board`, layout: { kind: "board" }, groupBy: by };
+}

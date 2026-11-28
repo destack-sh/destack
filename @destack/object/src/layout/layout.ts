@@ -3,6 +3,7 @@ import type { TimeScale } from "@destack/schema";
 import type { TreeColumns } from "@destack/db";
 import type { Field } from "../field/field.ts";
 import { BoardLayout } from "./board.ts";
+import { ListLayout } from "./list.ts";
 import { CalendarLayout } from "./calendar.ts";
 import { GalleryLayout } from "./gallery.ts";
 import { TableLayout } from "./table.ts";
@@ -22,9 +23,10 @@ export interface LayoutSource {
     readonly declared: readonly Layout[];
 }
 
-/** How a list of objects draws: a table, a tree, a board, a calendar, a timeline or a gallery. */
+/** How a set of objects draws: a table, list, tree, board, calendar, timeline or gallery. */
 const kinds = schema.discriminatedUnion("kind", [
     TableLayout,
+    ListLayout,
     TreeLayout,
     BoardLayout,
     CalendarLayout,
@@ -38,20 +40,15 @@ export type Layout = schema.Infer<typeof kinds>;
 export const Layout = Object.assign(kinds, {
     /** List the layouts of a type. */
     list(source: LayoutSource): Layout[] {
-        // derive a tree from the type's own parent, a board per grouping field, a calendar per time field
+        // derive a tree from the type's own parent, a board with a grouping field, a calendar per time field
         const fields = Object.entries(source.fields);
         const derived: Layout[] = [
             { kind: "table" },
+            { kind: "list" },
             ...(source.tree === undefined
                 ? []
                 : [{ kind: "tree" as const, id: source.tree.id, parent: source.tree.parent }]),
-            ...fields
-                .filter(([, field]) => BoardLayout.isGrouping(field))
-                .map(([property]) => ({
-                    kind: "board" as const,
-                    by: property,
-                    empty: "show" as const,
-                })),
+            ...(fields.some(([, field]) => field.isGrouping) ? [{ kind: "board" as const }] : []),
             ...fields
                 .filter(([, field]) => field.type === "time")
                 .map(([property]) => ({ kind: "calendar" as const, by: property })),
@@ -73,10 +70,8 @@ export const Layout = Object.assign(kinds, {
         query: Query,
         window?: TimeScale,
     ): Query {
-        // extend it by the kinds that order or window their objects
-        if (layout.kind === "board") {
-            return BoardLayout.query(layout, query);
-        } else if (layout.kind === "calendar") {
+        // extend it by the kinds that window their objects
+        if (layout.kind === "calendar") {
             return CalendarLayout.query(layout, query, window);
         } else if (layout.kind === "timeline") {
             return TimelineLayout.query(layout, query, window);

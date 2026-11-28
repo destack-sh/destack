@@ -10,8 +10,8 @@ import { callableTrait } from "./trait.ts";
 
 /** The options of ordering objects among their siblings. */
 export interface OrderedDefinition {
-    /** The field whose value siblings share, the parent of a nested type when absent. */
-    readonly within?: string;
+    /** The fields whose values siblings share, the parent of a nested type when absent. */
+    readonly within?: string | readonly string[];
     /** The permission moving an object among its siblings, the nesting's when that has one. */
     readonly move?: string;
 }
@@ -68,9 +68,12 @@ export const Orderable = {
             return undefined;
         }
 
-        // order within the given field, the parent, or the whole scope
+        // order within the given fields, the parent, or the whole scope
         if (orderable !== true && orderable.within !== undefined) {
-            return { within: [Orderable.column(definition, orderable.within)] };
+            const within =
+                typeof orderable.within === "string" ? [orderable.within] : orderable.within;
+
+            return { within: within.map((each) => Orderable.column(definition, each)) };
         } else if (definition.nested === undefined) {
             return { within: [] };
         } else if (definition.nested.in === "any") {
@@ -92,7 +95,7 @@ export const Orderable = {
             );
         }
 
-        return declared === undefined || declared.reference !== "none" ? identifier : within;
+        return declared === undefined ? identifier : declared.key(within);
     },
 
     /** Place an object with some values among its siblings there. */
