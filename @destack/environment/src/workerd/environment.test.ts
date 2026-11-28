@@ -24,7 +24,11 @@ test("read a compressed response decoded by default and as stored when asked, on
         platform: "browser",
         resolve: { conditionNames: ["workerd", "worker", "browser"] },
         external: [/^node:/u, /^cloudflare:/u, "async_hooks", "events"],
-        plugins: [modulePlugin(new ModuleTransformer(testHost()))],
+        plugins: [
+            modulePlugin(
+                new ModuleTransformer(testHost(), { source: import.meta.destack.package.version }),
+            ),
+        ],
     });
     const { output } = await bundle.generate({ format: "esm" });
     const worker = new Miniflare({
