@@ -4,7 +4,7 @@ import { PackageVersion, DeclarationName } from "@destack/package";
 import type {} from "@destack/package/import-meta";
 import type { BuildReader } from "@destack/package/manifest";
 import { canonicalize, fromJsonSchema, nth, Edition, schema, Version } from "@destack/schema";
-import type { JsonObject, JsonValue } from "@destack/schema";
+import { type JsonObject, JsonValue } from "@destack/schema";
 import { Expression, Condition } from "@destack/db";
 import { Message } from "@destack/locale";
 import type { SettingDefault, SettingDefinition } from "../declare/setting.ts";
@@ -115,6 +115,14 @@ export type SettingWrite = Omit<SettingPlacement, "scope"> & {
     readonly edition: number;
 };
 
+/** An override narrowing where a placed value applies. */
+type SettingOverride = Exclude<keyof SettingPlacement, "scope">;
+
+/** Every override of a placed value, null where it applies everywhere. */
+type SettingOverrides = {
+    readonly [Override in SettingOverride]: NonNullable<SettingPlacement[Override]> | null;
+};
+
 /** A typed setting declaration, typed by whether it has a default. */
 export class Setting<
     Value extends schema.Schema = schema.Schema,
@@ -194,6 +202,35 @@ export class Setting<
         }
 
         return this.definition.schema.parse(settings[key]);
+    }
+
+    /** Write a value of the setting at a place, against the release declaring the setting. */
+    write(
+        value: schema.Infer<Value>,
+        place: Omit<SettingPlacement, "scope">,
+    ): DeclarationReference & Omit<SettingWrite, SettingOverride> & SettingOverrides {
+        return {
+            ...this.reference,
+            package: place.package ?? null,
+            space: place.space ?? null,
+            installation: place.installation ?? null,
+            mode: "set",
+            value: JsonValue.of(this.requireValue(value)),
+            release: this.package.version,
+            edition: this.edition,
+        };
+    }
+
+    /** Write the device's value of the setting, against the release declaring the setting. */
+    deviceWrite(
+        value: schema.Infer<Value>,
+    ): DeclarationReference & Pick<SettingWrite, "value" | "release" | "edition"> {
+        return {
+            ...this.reference,
+            value: JsonValue.of(this.requireValue(value)),
+            release: this.package.version,
+            edition: this.edition,
+        };
     }
 
     /** Serialise the setting as its reference. */

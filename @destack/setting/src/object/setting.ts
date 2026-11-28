@@ -77,6 +77,12 @@ export const setting = defineObject(
         ],
     },
     (method) => ({
+        /** Place a setting's first value at its place, as a stack declares one. */
+        create: method.create("write"),
+        /** Set a setting's value at its place, replacing the value placed there before. */
+        set: method.create("write", {
+            onConflict: { key: "placement", update: ["mode", "value", "release", "edition"] },
+        }),
         /** Resolve a setting's value for a selection with its sources, as git config shows them. */
         resolve: method.query({
             title: t.context("action")`Resolve`,

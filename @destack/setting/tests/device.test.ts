@@ -160,7 +160,7 @@ test("resolve a value the device stores over the user's own, off the server", as
             edition: 1,
             requestId: RequestId.create(served.environment),
         });
-    const local = personal.mutate(deviceSetting).create({
+    const local = personal.mutate(deviceSetting).set({
         ...named(editor),
         value: "standard",
         release,
@@ -205,13 +205,13 @@ test("follow a person's values with the device's own, yielding again once the de
     await using served = await openSettings({ scope: aliceUser });
     const personal = await followScope(served, alice);
     const release = editor.package.version;
-    const created = await personal.mutate(deviceSetting).create({
+    const created = await personal.mutate(deviceSetting).set({
         ...named(editor),
         value: "standard",
         release,
         edition: 1,
     }).predicted;
-    await personal.mutate(deviceSetting).create({
+    await personal.mutate(deviceSetting).set({
         ...named(lineNumbers),
         value: false,
         release: lineNumbers.package.version,

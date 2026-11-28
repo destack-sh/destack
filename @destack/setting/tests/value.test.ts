@@ -128,6 +128,34 @@ test("write declared values at their placements and refuse invalid, undeclared a
     ]);
 });
 
+test("set a value at its place over the one there, apart from the values of other places", async () => {
+    // set Alice's editor twice, then once for one installation
+    await using served = await openSettings({ scope: aliceUser });
+    const values = served.as(alice).client(settingPackage).setting;
+    const set = (
+        value: "vim" | "standard",
+        place: { readonly installation?: typeof installation },
+    ) =>
+        values.set({
+            scope: alice,
+            ...editor.write(value, place),
+            requestId: RequestId.create(served.environment),
+        });
+    await set("vim", {});
+    await set("standard", {});
+    await set("vim", { installation });
+
+    // keep one value per place, the second replacing the first
+    const rows = await served.database
+        .select()
+        .from(setting.table)
+        .orderBy(asc(setting.table.revision));
+    expect(rows.map((row) => [row.installation, row.value, row.revision])).toEqual([
+        [installation, "vim", 1],
+        [null, "standard", 2],
+    ]);
+});
+
 test("resolve a setting from the values placed along a scope's chain, and its default without one", async () => {
     // set a personal editor mode and leave line numbers unset
     await using served = await openSettings({ scope: aliceUser });

@@ -25,6 +25,14 @@ export function implementSetting(options: SettingOptions) {
                     return next();
                 },
             },
+            set: {
+                handle: async (context, next) => {
+                    // check the value against its setting's declaration in the call's view
+                    await requireDeclared({ ...context.input, scope: context.scope }, context);
+
+                    return next();
+                },
+            },
             update: {
                 handle: async (context, next) => {
                     // check the changed value against its setting's declaration in the call's view
