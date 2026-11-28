@@ -43,7 +43,7 @@ test("open the desktop at login by default, follow this computer's value and tog
     const release = autostart.package.version;
     await settings
         .mutate(deviceSetting)
-        .create({ ...autostart.reference, value: false, release, edition: 1 }).confirmed;
+        .set({ ...autostart.reference, value: false, release, edition: 1 }).confirmed;
     await show();
 
     // toggle the applied value from the tray
