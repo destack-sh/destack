@@ -370,19 +370,6 @@ export class ComputerServer {
                     // answer where the space's machine answers, this machine's origin for its own
                     return machine.locate(call.input.space);
                 },
-                resolve: async (call) => {
-                    // find the account claiming the handle in the directory replica
-                    const { handle } = call.input;
-                    const id = await this.machine.directory.account(handle);
-                    if (id === undefined) {
-                        throw MachineError.of(
-                            "ACCOUNT_NOT_FOUND",
-                            `account @'${handle}' not found`,
-                        );
-                    }
-
-                    return { id };
-                },
                 stop: async (call) => {
                     // stop once the answer is sent
                     void call.environment.clock.sleep(0).then(() => this.shutdown());

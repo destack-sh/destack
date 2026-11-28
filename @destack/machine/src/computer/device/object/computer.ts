@@ -1,5 +1,5 @@
 import { contained, principal } from "@destack/access";
-import { AccountHandle, SpaceAddress, UniverseOrigin } from "@destack/account/address";
+import { SpaceAddress, UniverseOrigin } from "@destack/account/address";
 import { PlacementEndpoint } from "@destack/account/object";
 import { MachineName } from "@destack/account/object";
 import { defineObject, device, field } from "@destack/object";
@@ -93,19 +93,6 @@ export const computer = defineObject(
                 space: schema.union([schema.identifier("space"), SpaceAddress]),
             }),
             output: PlacementEndpoint,
-        }),
-        /** Find the account claiming a handle in this machine's replica of the directory. */
-        resolve: method.query({
-            title: t.context("action")`Resolve`,
-            permission: "read",
-            input: schema.object({
-                /** The account's handle. */
-                handle: AccountHandle,
-            }),
-            output: schema.object({
-                /** The account claiming the handle. */
-                id: schema.identifier("account"),
-            }),
         }),
         /** Stop the machine process once the answer is sent. */
         stop: method.mutation({ title: t.context("action")`Stop`, permission: "stop" }),

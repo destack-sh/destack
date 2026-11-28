@@ -4,6 +4,7 @@ import { installation } from "@destack/stack/object";
 import stackPackage from "@destack/stack/package";
 import { setting } from "@destack/setting/object";
 import { Identifier, present } from "@destack/schema";
+import { Address } from "@destack/object";
 import { expect, refusal, test } from "@destack/test";
 import { focus } from "@destack/notification/setting";
 import { OWNER_EMAIL, TestComputer } from "../test/index.ts";
@@ -178,6 +179,35 @@ test("resolve the owner's home by address, identifier and name, refusing an unkn
     }).toEqual({
         resolved: [world.owner.home, world.owner.home, world.owner.home],
         nowhere: ["NOT_FOUND", "SPACE_NOT_FOUND", "space 'nowhere' of yours not found"],
+    });
+});
+
+test("resolve addresses to the account and an installation of its home, and write each back", async () => {
+    // resolve the owner's account and the vault installed in their home
+    const { home, login } = await TestComputer.home();
+    const { device, world } = home;
+    const lookup = device.lookup(await device.session(login));
+    const { handle } = world.owner;
+    const account = await lookup.resolve(Address.parse(`@${handle}`), undefined);
+    const vault = await lookup.resolve(Address.parse(`@${handle}/home/vault`), undefined);
+
+    // write them back, the vault also relative to the home, and refuse a segment naming nothing
+    expect({
+        types: [account.object.type, vault.object.type],
+        account: account.object.id,
+        written: [await lookup.address(account, undefined), await lookup.address(vault, undefined)],
+        relative: await lookup.address(vault, world.owner.home),
+        nowhere: await refusal(lookup.resolve(Address.parse(`@${handle}/nowhere`), undefined)),
+    }).toEqual({
+        types: ["account", "installation"],
+        account: world.owner.account,
+        written: [`@${handle}`, `@${handle}/home/vault`],
+        relative: "vault",
+        nowhere: [
+            "NOT_FOUND",
+            "ADDRESS_NOT_FOUND",
+            `address '@${handle}/nowhere' not found: no space or package of that name`,
+        ],
     });
 });
 

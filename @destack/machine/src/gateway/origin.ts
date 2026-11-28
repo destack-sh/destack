@@ -8,7 +8,7 @@ import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
 import { Issuer, Session, UserIdentity } from "@destack/account/client";
 import type { GrantRequest } from "@destack/account/authentication";
 import { type ExchangeSubject, PersonCredential, TokenCache } from "@destack/access/token";
-import { Space } from "@destack/stack/client";
+import { Lookup } from "@destack/stack/client";
 import { StackError } from "@destack/stack/error";
 import {
     InstallationMount,
@@ -488,8 +488,8 @@ export class InstallationOriginServer {
         try {
             // send the person on to trade the launch for the origin's session, forgetting the attempt
             const address = this.#address(url, found, page, attempt.path);
-            const space = new Space(session, await machine.locate(address.space), address.space);
-            const launched = await space.open(address, attempt.requested);
+            const lookup = new Lookup(session, (space) => machine.locate(space));
+            const launched = await lookup.open(address, attempt.requested);
 
             return new Response(null, {
                 status: 303,

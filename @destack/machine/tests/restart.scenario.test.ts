@@ -20,7 +20,7 @@ test("deliver a home change to a laptop replica soon after the home restarts", a
 
     // replicate the home's installations on the laptop as the owner
     const session = await laptop.device.session(signedIn.id);
-    const space = `home--${world.owner.handle}`;
+    const space = `@${world.owner.handle}`;
     await using stack = new AsyncDisposableStack();
     const replica = await laptop.device.open(session, { space }, { installation }, stack);
     const watched = replica.query.installation.findMany({}).watch(new AbortController().signal);

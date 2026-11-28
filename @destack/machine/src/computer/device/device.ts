@@ -59,7 +59,7 @@ import { deviceSetting, setting, SettingValue } from "@destack/setting/object";
 import settingPackage from "@destack/setting/package";
 import machinePackage from "../../package.ts";
 import { MachineError } from "../../error/index.ts";
-import { Space } from "@destack/stack/client";
+import { Lookup } from "@destack/stack/client";
 import stackPackage from "@destack/stack/package";
 import { MachineCredential } from "./credential.ts";
 import {
@@ -789,13 +789,18 @@ export class Device<
         address: Address,
     ): Promise<{ readonly url: string; readonly space: Identifier<"space"> }> {
         // address its page, then record the person's visit of the object it opens
-        const space = new Space(session, await this.locate(address.space), address.space);
-        const url = await space.url(address);
+        const url = await this.lookup(session).url(address);
+        const space = (await this.locate(address.space)).placement.space;
         if ("object" in address) {
-            await Visit.record(this.local, session.credential.subject, space.id, address.object);
+            await Visit.record(this.local, session.credential.subject, space, address.object);
         }
 
-        return { url, space: space.id };
+        return { url, space };
+    }
+
+    /** Look up as a person from this device, finding spaces through its machine's directory. */
+    lookup(session: Session<UserIdentity>): Lookup {
+        return new Lookup(session, (space) => this.locate(space));
     }
 
     /** Read where a location's calls go: the universe for a scope, else its space where placed. */
@@ -955,18 +960,6 @@ export class Device<
         return located.placement.machine === recorded.machineId
             ? { ...located, url: await this.origin() }
             : located;
-    }
-
-    /** Find the account claiming a handle, as this computer's machine has it. */
-    async resolve(handle: string): Promise<Identifier<"account">> {
-        const recorded = await this.loopback.computer();
-        const { id } = await this.machine().computer.resolve({
-            deviceId: recorded.scope,
-            id: recorded.id,
-            handle,
-        });
-
-        return id;
     }
 
     /** The origin this computer's machine answers at on loopback. */

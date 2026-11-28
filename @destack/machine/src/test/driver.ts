@@ -36,7 +36,6 @@ import { TestDistribution } from "../computer/test/distribution.ts";
 import { TestFixture } from "../computer/test/fixture.ts";
 import { Session, type SessionPlace, type UserIdentity } from "@destack/account/client";
 import { SpaceAddress } from "@destack/account/address";
-import { Space } from "@destack/stack/client";
 
 /** The most simulated milliseconds a call waits for every device to see its result. */
 const VISIBLE_MILLISECONDS = 30_000;
@@ -630,9 +629,10 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         // launch the view and trade the launch's token for the session cookie
         const { computer, device, world } = this.home;
         const session = await device.session(this.login);
-        const address = SpaceAddress.parse(`home--${world.owner.handle}`);
-        const home = new Space(session, await device.locate(address), address);
-        const launched = await home.open({ space: address, installation, view, path: "/" });
+        const address = SpaceAddress.parse(`@${world.owner.handle}`);
+        const launched = await device
+            .lookup(session)
+            .open({ space: address, installation, view, path: "/" });
         const traded = await computer.fetch(new Request(launched.url));
         const location = traded.headers.get("location");
         const cookie = traded.headers.get("set-cookie")?.split(";")[0];

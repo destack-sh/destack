@@ -19,8 +19,9 @@ import {
     Role,
 } from "@destack/access";
 import type { Session, UserIdentity } from "@destack/account/client";
-import { Space } from "@destack/stack/client";
+import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
 import type { Device } from "../computer/device/index.ts";
+import type { Lookup } from "@destack/stack/client";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import {
     defineObject,
@@ -393,7 +394,7 @@ interface Served {
 async function openHome(): Promise<Served> {
     const { home, login } = await TestComputer.home({ organizations: [PUBLISHER] });
     const { owner } = home.world;
-    const address = `home--${owner.handle}`;
+    const address = `@${owner.handle}`;
 
     return { computer: home, cloud: home, login, spaceId: owner.home, address };
 }
@@ -408,7 +409,7 @@ async function openWork(home: Served): Promise<Served> {
     await computer.enroll(signedIn, owner.account);
     const spaceId = await computer.space(signedIn.id, owner.account, "work");
 
-    const address = `work--${owner.handle}`;
+    const address = `@${owner.handle}/work`;
 
     return {
         computer,
@@ -583,16 +584,19 @@ async function contextOf(document: Response): Promise<unknown> {
     return embedded === null ? text : JSON.parse(nth(embedded, 1));
 }
 
+/** Write the hostname label of the notes installation of a space. */
+function notesLabel(address: SpaceAddress): string {
+    return InstallationOrigin.format({ ...SpaceAddress.origin(address), name: "notes" });
+}
+
 /** Open a view, or an object in the view presenting it, as a person from a device. */
 function launch(
-    device: Pick<Device, "locate">,
+    device: Pick<Device, "lookup">,
     session: Session<UserIdentity>,
     address: Address,
     further: readonly PermissionReference[] = [],
-): ReturnType<Space["open"]> {
-    return device
-        .locate(address.space)
-        .then((place) => new Space(session, place, address.space).open(address, further));
+): ReturnType<Lookup["open"]> {
+    return device.lookup(session).open(address, further);
 }
 
 test("stream a page's reload once its installation serves another build", async () => {
@@ -603,7 +607,7 @@ test("stream a page's reload once its installation serves another build", async 
     const listener = computer.computer;
     await install(opened, await notesBuild(computer.environment.crypto), "notes");
     const port = new URL(await computer.device.origin()).port;
-    const origin = `http://notes--${opened.address}.space.localhost:${port}`;
+    const origin = `http://${notesLabel(opened.address)}.space.localhost:${port}`;
     const loaded = ViewContext.parse(
         await contextOf(await listener.fetch(new Request(`${origin}/home`))),
     );
@@ -666,10 +670,10 @@ test("launch a view onto a session cookie serving its document", async () => {
     // open the origin's root, which serves the main view, and load a page of no view
     const port = new URL(await native.origin()).port;
     const root = await listener.fetch(
-        new Request(`http://notes--${opened.address}.space.localhost:${port}/`),
+        new Request(`http://${notesLabel(opened.address)}.space.localhost:${port}/`),
     );
     const missing = await listener.fetch(
-        new Request(`http://notes--${opened.address}.space.localhost:${port}/missing`, {
+        new Request(`http://${notesLabel(opened.address)}.space.localhost:${port}/missing`, {
             headers: { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" },
         }),
     );
@@ -725,7 +729,7 @@ test("launch a view onto a session cookie serving its document", async () => {
         unpresented,
     }).toEqual({
         granted: { id: "grant", scope: owner.id, permissions },
-        url: `http://notes--${opened.address}.space.localhost:${port}/home?token=…`,
+        url: `http://${notesLabel(opened.address)}.space.localhost:${port}/home?token=…`,
         target: installation.id,
         traded: [303, "/home", SESSION_COOKIE],
         cookie: ["Path=/", "HttpOnly", "SameSite=Lax", "Max-Age=1209600"],
@@ -767,7 +771,7 @@ test("serve anonymous visitors and refuse forged credentials", async () => {
     const installation = await install(opened, build, "notes");
     const image = await computer.world.distribution.image(build);
     const port = new URL(await computer.device.origin()).port;
-    const origin = `http://notes--${opened.address}.space.localhost:${port}`;
+    const origin = `http://${notesLabel(opened.address)}.space.localhost:${port}`;
 
     // serve the page without a cookie to an anonymous visitor, and take their telemetry
     const unopened = await listener.fetch(new Request(`${origin}/home`));
@@ -826,7 +830,7 @@ test("ask a signed-out member at the issuer for consent and permissions", async 
     const listener = computer.computer;
     await install(opened, await notesBuild(computer.environment.crypto), "notes");
     const port = new URL(await computer.device.origin()).port;
-    const origin = `http://notes--${opened.address}.space.localhost:${port}`;
+    const origin = `http://${notesLabel(opened.address)}.space.localhost:${port}`;
     const document = { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" };
     const loaded = await listener.fetch(new Request(`${origin}/`, { headers: document }));
 
@@ -902,7 +906,7 @@ test("sign a signed-out page load in at the issuer", async () => {
     const listener = computer.computer;
     await install(opened, await notesBuild(computer.environment.crypto), "notes");
     const port = new URL(await computer.device.origin()).port;
-    const origin = `http://notes--${opened.address}.space.localhost:${port}`;
+    const origin = `http://${notesLabel(opened.address)}.space.localhost:${port}`;
     const loaded = await listener.fetch(
         new Request(`${origin}/`, {
             headers: { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" },
@@ -957,7 +961,7 @@ test("sign a page load with a foreign session in again, and open a view at its o
     const listener = computer.computer;
     await install(opened, await notesBuild(computer.environment.crypto), "notes");
     const port = new URL(await computer.device.origin()).port;
-    const origin = `http://notes--${opened.address}.space.localhost:${port}`;
+    const origin = `http://${notesLabel(opened.address)}.space.localhost:${port}`;
 
     // load a page with a session cookie the space did not sign, as an earlier universe's
     const loaded = await listener.fetch(
@@ -985,7 +989,7 @@ test("sign a page load with a foreign session in again, and open a view at its o
     }).toEqual({
         loaded: [302, "/oauth/oauth2/authorize"],
         // at the origin of the machine's public endpoint, where the directory locates the space
-        redirected: [303, `https://notes--${opened.address}.destack.space/home`],
+        redirected: [303, `https://${notesLabel(opened.address)}.destack.space/home`],
     });
 });
 
@@ -1006,7 +1010,7 @@ test("send a path naming a child to the child's own origin, the parent's views f
 
     // ask notes' origin for the child's path, for notes' own view, and for a segment naming neither
     const port = new URL(await computer.device.origin()).port;
-    const origin = `http://notes--${opened.address}.space.localhost:${port}`;
+    const origin = `http://${notesLabel(opened.address)}.space.localhost:${port}`;
     const ask = (path: string) => listener.fetch(new Request(`${origin}${path}`));
     const sent = await ask("/tasks/today?done=1");
     const [view, unknown] = await Promise.all([ask("/home"), ask("/nothing")]);
@@ -1018,7 +1022,10 @@ test("send a path naming a child to the child's own origin, the parent's views f
         unknown.headers.get("location")?.includes("tasks--") ?? false,
     ]).toEqual([
         // at the origin of the machine's public endpoint, as opening another installation's view sends it
-        [303, `https://tasks--${opened.address}.destack.space/today?done=1`],
+        [
+            303,
+            `https://${InstallationOrigin.format({ ...SpaceAddress.origin(opened.address), name: "tasks" })}.destack.space/today?done=1`,
+        ],
         false,
         false,
     ]);
@@ -1660,7 +1667,7 @@ test("launch and call a space another machine serves", async () => {
         document: document.status,
         listed: listed.map((row) => [row["title"], row["status"]]),
     }).toEqual({
-        host: `tasks--${work.address}.${TEST_UNIVERSE.domains.space}`,
+        host: `${InstallationOrigin.format({ ...SpaceAddress.origin(work.address), name: "tasks" })}.${TEST_UNIVERSE.domains.space}`,
         traded: [303, "/board"],
         document: 200,
         listed: [["Write the report", "open"]],
@@ -2104,7 +2111,7 @@ test("serve a site at a verified hostname's route", async () => {
     const { owner } = computer.world;
     const login = (await computer.device.signedIn(home.login)).row;
     const spaceId = await computer.space(login.id, owner.account, "site");
-    const opened = { ...home, spaceId, address: `site--${owner.handle}` };
+    const opened = { ...home, spaceId, address: `@${owner.handle}/site` };
     const hostname = `www.${SITE_DOMAIN}`;
     await verifyHostname(opened, hostname);
 
