@@ -13,7 +13,7 @@ const LOADERS: Readonly<Record<string, Bun.Loader>> = { ".tsx": "tsx", ".jsx": "
 /** Stamp package metadata into each source within Bun's single source load. */
 export function modulePlugin(files: FileSystem, version?: string): Bun.BunPlugin {
     // share package lookup results across modules in this compilation
-    const packages = new PackageLocator(files);
+    const packages = new PackageLocator(files, import.meta.destack.package.version);
 
     return {
         name: "destack-executable-module",
@@ -38,7 +38,7 @@ export function modulePlugin(files: FileSystem, version?: string): Bun.BunPlugin
 
                 // stamp the distribution version into the metadata of each package no release gave one
                 const isVersioned =
-                    version !== undefined && owner.metadata.package.version === Version.development;
+                    version !== undefined && !Version.isRelease(owner.metadata.package.version);
                 const metadata = isVersioned
                     ? { ...owner.metadata, package: { ...owner.metadata.package, version } }
                     : owner.metadata;

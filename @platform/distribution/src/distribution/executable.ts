@@ -146,7 +146,7 @@ async function sharedPlugin(
     }
 
     // record each shared specifier's resolved file
-    const locator = new PackageLocator(environment.files);
+    const locator = new PackageLocator(environment.files, import.meta.destack.package.version);
     const shared = await locator.shared(options.sharing);
     const { workingDirectory } = environment.process;
     const files = new Map<string, Set<string>>();

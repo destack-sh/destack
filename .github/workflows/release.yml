@@ -87,7 +87,7 @@ jobs:
         permissions:
             contents: read
         env:
-            DESTACK_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+            DESTACK_VERSION: ${{ needs.prepare.outputs.version }}
         steps:
             - name: Check out repository
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -128,7 +128,7 @@ jobs:
             matrix:
                 include: ${{ fromJSON(needs.prepare.outputs.targets) }}
         env:
-            DESTACK_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+            DESTACK_VERSION: ${{ needs.prepare.outputs.version }}
         steps:
             - name: Check out repository
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -207,7 +207,7 @@ jobs:
             contents: read
         env:
             DESTACK_SIGNING: release
-            DESTACK_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+            DESTACK_VERSION: ${{ needs.prepare.outputs.version }}
             TARGETS: ${{ needs.prepare.outputs.signed }}
             DIST: ${{ github.workspace }}/dist/${{ needs.prepare.outputs.version }}
         steps:
@@ -310,7 +310,7 @@ jobs:
                 include: ${{ fromJSON(needs.prepare.outputs.installers) }}
         env:
             DESTACK_SIGNING: development
-            DESTACK_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+            DESTACK_VERSION: ${{ needs.prepare.outputs.version }}
         steps:
             - name: Check out repository
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -351,7 +351,7 @@ jobs:
             group: update-repository
             cancel-in-progress: false
         env:
-            DESTACK_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+            DESTACK_VERSION: ${{ needs.prepare.outputs.version }}
         steps:
             - name: Check out repository
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -428,7 +428,7 @@ jobs:
         permissions:
             contents: read
         env:
-            DESTACK_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+            DESTACK_VERSION: ${{ needs.prepare.outputs.version }}
         steps:
             - name: Check out repository
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -470,7 +470,7 @@ jobs:
             group: deploy-production
             cancel-in-progress: false
         env:
-            DESTACK_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+            DESTACK_VERSION: ${{ needs.prepare.outputs.version }}
             AWS_REGION: eu-central-1
             TF_IN_AUTOMATION: "true"
             CLOUDFLARE_COMPANY_API_TOKEN: ${{ secrets.CLOUDFLARE_COMPANY_API_TOKEN }}
@@ -524,7 +524,7 @@ jobs:
             group: deploy-site
             cancel-in-progress: false
         env:
-            DESTACK_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+            DESTACK_VERSION: ${{ needs.prepare.outputs.version }}
             CLOUDFLARE_COMPANY_API_TOKEN: ${{ secrets.CLOUDFLARE_COMPANY_API_TOKEN }}
         steps:
             - name: Check out repository
@@ -559,7 +559,7 @@ jobs:
             matrix:
                 include: ${{ fromJSON(needs.prepare.outputs.verified) }}
         env:
-            DESTACK_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+            DESTACK_VERSION: ${{ needs.prepare.outputs.version }}
         steps:
             - name: Check out repository
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

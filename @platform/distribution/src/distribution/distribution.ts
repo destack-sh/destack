@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import type { Environment } from "@destack/environment";
-import { schema, Version } from "@destack/schema";
+import { schema } from "@destack/schema";
 import { Release } from "@destack/update/release";
 import { read } from "./command.ts";
 
@@ -26,11 +26,11 @@ export async function readWorkspace(
     return WorkspaceManifest.parse(JSON.parse(text));
 }
 
-/** Read the version the distribution ships at: the release's, else dev. */
+/** Read the version the distribution ships at: the one given, else the source's own. */
 export function releaseVersion(host: Environment<"process" | "host">): string {
-    // take the release's version, else dev
+    // take the version given, else the one this process runs its source at
     const { os, architecture } = host.host;
-    const given = host.process.variables["DESTACK_RELEASE_VERSION"] ?? Version.development;
+    const given = host.process.variables["DESTACK_VERSION"] ?? import.meta.destack.package.version;
 
     return new Release(given, Release.target(os, architecture)).version;
 }

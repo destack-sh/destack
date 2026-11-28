@@ -199,8 +199,8 @@ local *arguments:
     # take the release's version from the distribution, as a release run does, and its own universe
     arguments=("$@")
     if [ "${arguments[0]:-}" = "--release" ]; then
-        DESTACK_RELEASE_VERSION="$(bun run --silent --cwd @platform/distribution src/main.ts release version)"
-        export DESTACK_RELEASE_VERSION
+        DESTACK_VERSION="$(bun run --silent --cwd @platform/distribution src/main.ts release version)"
+        export DESTACK_VERSION
         arguments=("${arguments[1]:-serve}" --universe release "${arguments[@]:2}")
     fi
     case "${arguments[0]:-serve}" in serve | reset) just postgres up ;; esac

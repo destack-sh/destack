@@ -74,7 +74,7 @@ async function verifyInstall(
     // install through the feed's install script, failing when its download fails
     const { executable } = installation;
     const version = present(
-        environment.process.variables["DESTACK_RELEASE_VERSION"],
+        environment.process.variables["DESTACK_VERSION"],
         "the release version",
     );
     const variables = {

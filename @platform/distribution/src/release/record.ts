@@ -6,9 +6,9 @@ import { CHECKOUT, readCommit } from "../distribution/distribution.ts";
 /** Record a published release as its version tag and a GitHub Release listing its commits. */
 export async function recordRelease(environment: Environment<HostCapability>): Promise<void> {
     // read the published version and the commit it was built from
-    const version = environment.process.variables["DESTACK_RELEASE_VERSION"];
+    const version = environment.process.variables["DESTACK_VERSION"];
     if (version === undefined || version === "") {
-        throw new Error("recording a release requires DESTACK_RELEASE_VERSION");
+        throw new Error("recording a release requires DESTACK_VERSION");
     }
     const commit = await readCommit(CHECKOUT, environment);
 
