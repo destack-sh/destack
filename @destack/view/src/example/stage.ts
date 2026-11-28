@@ -23,7 +23,6 @@ import { Pointer } from "./pointer.ts";
 import { renderExample } from "./frame.ts";
 import { Matrix } from "./matrix.ts";
 import { type CheckResult, ExampleRequest, MatrixAxes, ExampleEvent } from "../page/message.ts";
-import type { IndexEntry } from "../page/example.ts";
 
 /** The global a page exposes its stage as. */
 export const STAGE = "destackStage";
@@ -539,7 +538,15 @@ function isShowable(
 
 /** A page's examples and scenarios by name, each with its kind and how to load it. */
 type Library = Readonly<
-    Record<string, Omit<IndexEntry, "name"> & { readonly load: () => Promise<unknown> }>
+    Record<
+        string,
+        {
+            /** Whether it is an example or a scenario. */
+            readonly kind: "example" | "scenario";
+            /** Load its module's export. */
+            readonly load: () => Promise<unknown>;
+        }
+    >
 >;
 
 /** What a page shows: an example or scenario by name, its globals, properties and matrix axes. */
