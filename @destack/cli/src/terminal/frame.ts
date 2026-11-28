@@ -10,6 +10,8 @@ import {
     TableLayout,
 } from "@destack/object";
 import { TABLE } from "@destack/db";
+import { account, space, user } from "@destack/account/object";
+import { installation } from "@destack/stack/object";
 import { type JsonObject, present, schema, type TimeScale } from "@destack/schema";
 import type { CommandContext } from "../command/context.ts";
 import type { Terminal } from "./index.ts";
@@ -74,6 +76,9 @@ export type Surface = Pick<
 /** The objects some rows reference, by reference field, then identifier. */
 export type References = ReadonlyMap<string, ReadonlyMap<string, Referenced>>;
 
+/** The types whose objects print as their address: people, accounts, spaces and installations. */
+const ADDRESSED: readonly ObjectType[] = [user, account, space, installation];
+
 /** The objects of one type that rows refer to in a column. */
 interface Reference {
     /** The column holding the ids. */
@@ -82,8 +87,8 @@ interface Reference {
     readonly packageId: string;
     /** The type. */
     readonly type: string;
-    /** The ids. */
-    readonly ids: Set<string>;
+    /** The ids, each with the scope of its object. */
+    readonly ids: Map<string, string>;
 }
 
 /** An object a row refers to, and its type. */
@@ -92,6 +97,8 @@ export interface Referenced {
     readonly type: ObjectType;
     /** The object. */
     readonly row: JsonObject;
+    /** The address people type for it, such as a person's `@handle`, absent for none. */
+    readonly address: string | undefined;
 }
 
 /** A row placed on a page: its depth and the guide drawn before it. */
@@ -137,26 +144,40 @@ export class Frame {
         // read each referenced type's objects through its noun, once for every column referring to it
         const catalog = await context.catalog();
         for (const reference of Frame.#references(noun.type, rows)) {
+            // address the people, accounts, spaces and installations a column refers to
+            const byId = references.get(reference.column) ?? new Map<string, Referenced>();
+            references.set(reference.column, byId);
+            const addressed = ADDRESSED.find(
+                (type) =>
+                    type.typeReference.packageId === reference.packageId &&
+                    type.name === reference.type,
+            );
             const listed = catalog.nouns.find(
                 (each) =>
                     each.entry.packageId === reference.packageId &&
                     each.entry.type === reference.type,
             );
-            if (listed !== undefined) {
+            if (addressed !== undefined) {
+                const lookup = await context.lookup();
+                for (const [id, scope] of reference.ids) {
+                    const object = { ...addressed.typeReference, scope, id };
+                    const address = await lookup.address({ object, state: {} }, undefined);
+                    byId.set(id, { type: addressed, row: { id }, address });
+                }
+            }
+            // read the objects a column refers to through their type's noun, keeping each by id
+            else if (listed !== undefined) {
                 const found = await listed.open(context);
                 const remote = await found.client(context);
-                const ids = [...reference.ids];
+                const ids = [...reference.ids.keys()];
                 const objects = await remote.list(found.type, { where: { id: { in: ids } } });
-
-                // keep each object under its column, by id
-                const byId = references.get(reference.column) ?? new Map<string, Referenced>();
                 for (const object of objects) {
                     byId.set(schema.string().parse(object["id"]), {
                         type: found.type,
                         row: object,
+                        address: undefined,
                     });
                 }
-                references.set(reference.column, byId);
             }
         }
 
@@ -180,21 +201,23 @@ export class Frame {
                 const packageId =
                     field.reference === "object" ? row[columns.packageId] : target?.packageId;
                 const referred = field.reference === "object" ? row[columns.type] : target?.type;
+                const scope = field.reference === "object" ? row[columns.scope] : row["scope"];
 
-                // add the id to its column's and type's reference
+                // add the id to its column's and type's reference, with its object's scope
                 if (
                     typeof id === "string" &&
                     typeof packageId === "string" &&
-                    typeof referred === "string"
+                    typeof referred === "string" &&
+                    typeof scope === "string"
                 ) {
                     const key = JSON.stringify([column, packageId, referred]);
                     const reference = found.get(key) ?? {
                         column,
                         packageId,
                         type: referred,
-                        ids: new Set(),
+                        ids: new Map(),
                     };
-                    reference.ids.add(id);
+                    reference.ids.set(id, scope);
                     found.set(key, reference);
                 }
             }
@@ -222,9 +245,12 @@ export class Frame {
 
     /** Read the label of an object a row refers to: its key, else its title. */
     label(referenced: Referenced): string {
-        const { type, row } = referenced;
+        const { type, row, address } = referenced;
 
-        return ObjectAppearance.label(type, row, this.terminal.localization, this.key(type, row));
+        return (
+            address ??
+            ObjectAppearance.label(type, row, this.terminal.localization, this.key(type, row))
+        );
     }
 
     /** Write a key the cursor and folds follow: text as it is, any other value as JSON. */

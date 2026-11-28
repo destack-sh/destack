@@ -2,6 +2,7 @@ import { window } from "@destack/desktop/object";
 import { card } from "@example/board/object";
 import { DesktopLock } from "@destack/desktop/workload";
 import { schema } from "@destack/schema";
+import { InstallationOrigin, SpaceAddress, SpaceOrigin } from "@destack/account/address";
 import { expect, onTestFinished, test } from "@destack/test";
 import { TerminalFixture } from "../test/terminal.ts";
 
@@ -68,7 +69,8 @@ test("open an object by its identifier as a window of the running desktop", asyn
     const rows = await windows.query.window.findMany();
     const { home } = terminal.computer.world.owner;
     const object = { packageId: card.policy.definition.packageId, type: "card", scope: home, id };
-    const link = `destack-local://${terminal.address("home")}/.destack/open?object=${encodeURIComponent(JSON.stringify(object))}`;
+    const label = SpaceOrigin.format(SpaceAddress.origin(terminal.address("home")));
+    const link = `destack-local://${label}/.destack/open?object=${encodeURIComponent(JSON.stringify(object))}`;
 
     // store one view window of the card's link, which no desktop observed yet
     expect({
@@ -85,7 +87,11 @@ test("open a view's page in the browser on its installation's origin", async () 
     const terminal = await TerminalFixture.open({ DESTACK_PROFILE: "local" });
     const work = await terminal.space("work");
     await terminal.install("start", "start", work);
-    const link = `destack-local://start--${terminal.address("work")}/start`;
+    const start = InstallationOrigin.format({
+        ...SpaceAddress.origin(terminal.address("work")),
+        name: "start",
+    });
+    const link = `destack-local://${start}/start`;
 
     // open it in the browser
     const printed = await terminal.printed(["open", link, "--browser", "--json"]);
@@ -100,6 +106,6 @@ test("open a view's page in the browser on its installation's origin", async () 
     }).toEqual({
         printed: { code: 0, output: `${JSON.stringify({ url })}\n`, error: `Opening  ${url}\n` },
         opened: 1,
-        page: [`start--${terminal.address("work")}.space.localhost`, "/start", ""],
+        page: [`${start}.space.localhost`, "/start", ""],
     });
 });

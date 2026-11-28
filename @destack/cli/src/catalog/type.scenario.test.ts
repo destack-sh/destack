@@ -177,9 +177,9 @@ test("draw a view as another layout grouped by a field", async () => {
     const calendar = await line(terminal, ["cards", "--layout", "calendar", "--json"]);
     const ungrouped = await line(terminal, ["cards", "--layout", "board", "--json"]);
 
-    // expect one column for the owner, headed by the person, and both refusals
+    // expect one column for the owner, headed by their handle, and both refusals
     expect([board.output, calendar.error, ungrouped.error]).toEqual([
-        ["  owner@example.test 2", "  Plans", "  Ideas", ""].join("\n"),
+        [`  @${terminal.computer.world.owner.handle} 2`, "  Plans", "  Ideas", ""].join("\n"),
         failure(
             "BAD_REQUEST",
             "layout 'calendar' is invalid: 'cards' draw as 'table, list, board'",

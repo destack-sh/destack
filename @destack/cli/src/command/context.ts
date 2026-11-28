@@ -1,4 +1,6 @@
 import type { SpaceAddress } from "@destack/account/address";
+import type { Lookup } from "@destack/stack/client";
+import { Address } from "@destack/object";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -157,12 +159,40 @@ export class CommandContext implements AsyncDisposable {
         return this.#space;
     }
 
-    /** Resolve a space's name, as the signed-in person names it. */
+    /** Look up addresses as the signed-in person, through this computer's directory. */
+    async lookup(): Promise<Lookup> {
+        return (await this.native()).lookup(await this.session());
+    }
+
+    /** Resolve a space the person types: an address such as `@florian/work`, else their name. */
     async resolve(name: string): Promise<Identifier<"space">> {
+        // resolve an address to its space, an account to its home
+        if (name.startsWith(HANDLE_PREFIX)) {
+            const { object } = await (await this.lookup()).resolve(Address.parse(name), undefined);
+            if (object.type === "space") {
+                return schema.identifier("space").parse(object.id);
+            } else if (object.type === "account") {
+                return Account.home(object.id);
+            }
+            throw CliError.of(
+                "USAGE_INVALID",
+                `space '${name}' is invalid: it addresses a ${object.type}`,
+            );
+        }
+
+        // find a name of the person's own spaces, or one of their aliases
         const { spaceAliases } = await this.module(() => import("@destack/account/declare"));
         const aliases = await (await this.native()).setting(spaceAliases);
 
         return (await this.native()).find(await this.session(), name, aliases);
+    }
+
+    /** Resolve the account claiming a handle. */
+    async claimant(handle: string): Promise<Identifier<"account">> {
+        const address = Address.parse(`${HANDLE_PREFIX}${handle}`);
+        const { object } = await (await this.lookup()).resolve(address, undefined);
+
+        return schema.identifier("account").parse(object.id);
     }
 
     /** Read the space the command line acts in, refusing a command line acting in none. */
@@ -212,10 +242,16 @@ export class CommandContext implements AsyncDisposable {
         const email = schema.email().safeParse(named);
         const user = schema.identifier("user").safeParse(named);
         if (named.startsWith(HANDLE_PREFIX)) {
-            const native = await this.native();
-            const accountId = await native.resolve(named.slice(HANDLE_PREFIX.length));
+            const { object } = await (await this.lookup()).resolve(Address.parse(named), undefined);
+            const person = schema.identifier("user").safeParse(object.scope);
+            if (object.type !== "account" || !person.success) {
+                throw CliError.of(
+                    "USAGE_INVALID",
+                    `person '${named}' is invalid: it names no person`,
+                );
+            }
 
-            return principal.user.reference(Scope.universe.id, Account.person(accountId));
+            return principal.user.reference(Scope.universe.id, person.data);
         } else if (email.success) {
             return Contact.subject(Contact.email(email.data));
         } else if (user.success) {
@@ -240,7 +276,7 @@ export class CommandContext implements AsyncDisposable {
     }> {
         // find the account of the name's handle and its home, whose forge serves its packages
         const native = await this.native();
-        const accountId = await native.resolve(PackageName.split(name).handle);
+        const accountId = await this.claimant(PackageName.split(name).handle);
         const home = Account.home(accountId);
 
         // call the registry the home serves

@@ -1,4 +1,3 @@
-import { Space } from "@destack/stack/client";
 import { outputsOf } from "@destack/build";
 import { readPackageJson } from "@destack/build/local";
 import { type PackageJson, PackageName } from "@destack/package";
@@ -47,12 +46,10 @@ export const devCommand: CommandBody = {
         const session = await context.session();
         const spaceId = await context.requireSpace();
         const native = await context.native();
-        const space = new Space(
-            session,
-            await native.locate(spaceId),
-            await context.address(spaceId),
-        );
-        const url = await space.origin(name);
+        const place = await native.locate(spaceId);
+        const url = await native
+            .lookup(session)
+            .origin(await context.address(spaceId), name, place);
         await terminal.print(
             json
                 ? JSON.stringify({ id, name, url, ...target.output })
@@ -144,7 +141,7 @@ async function publish(
         await context.environment.files.realPath(directory),
         context.environment.files,
     );
-    const accountId = await native.resolve(PackageName.split(read.package.name).handle);
+    const accountId = await context.claimant(PackageName.split(read.package.name).handle);
     const home = Account.home(accountId);
     const built = await build(context, directory, json, values, home, "release");
 

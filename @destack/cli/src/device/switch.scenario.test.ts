@@ -84,7 +84,7 @@ test("switch to a space as this computer's space setting, which --space override
                 error: JSON.stringify({
                     error: {
                         code: "NOT_FOUND",
-                        message: `address '${missing}' not found`,
+                        message: `address '${missing}' not found: no space or package of that name`,
                         causes: [],
                     },
                 }),
@@ -98,7 +98,7 @@ test("switch to a space as this computer's space setting, which --space override
         setting: desk,
         spaces: {
             code: 0,
-            output: [`* ${deskAddress}`, `  ${homeAddress}`, "  home--example"].join("\n"),
+            output: [homeAddress, `* ${deskAddress}`, "  @example"].join("\n"),
             error: "",
         },
     });
@@ -145,7 +145,7 @@ test("act in the space DESTACK_SPACE gives when the command line gives no --spac
         {
             code: 1,
             output: "",
-            error: `${JSON.stringify({ error: { code: "NOT_FOUND", message: `address '${missing}' not found`, causes: [] } })}\n`,
+            error: `${JSON.stringify({ error: { code: "NOT_FOUND", message: `address '${missing}' not found: no space or package of that name`, causes: [] } })}\n`,
         },
     ]);
 });

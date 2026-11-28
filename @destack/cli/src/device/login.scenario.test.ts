@@ -160,10 +160,10 @@ test("sign a new person up with a handle and a region, then show who they are an
     }).toEqual({
         signedUp: {
             code: 0,
-            output: "Signed in  as 'Ada'\nSwitched  to space 'home--ada'\n",
+            output: "Signed in  as 'Ada'\nSwitched  to space '@ada'\n",
             error: `Sent  a code to '${email}'\n`,
         },
-        whoami: [0, "", "Ada", "authenticated", "home--ada"],
+        whoami: [0, "", "Ada", "authenticated", "@ada"],
         spaces: [0, "", ["home"]],
     });
 });
