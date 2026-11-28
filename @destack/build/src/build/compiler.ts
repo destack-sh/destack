@@ -103,7 +103,10 @@ export const CompilerCommand = {
         const entry = fileURLToPath(new URL("../main.ts", import.meta.url));
         const root = fileURLToPath(new URL("../..", import.meta.url));
         const workspace = await locateWorkspace(root, environment.files);
-        const { directory, version } = toolchain;
+
+        // stamp the compiler at the toolchain's version, else at this process's own
+        const { directory } = toolchain;
+        const version = toolchain.version ?? import.meta.destack.package.version;
 
         return {
             executable,
