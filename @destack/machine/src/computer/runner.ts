@@ -4,6 +4,7 @@ import type { LocalGitEnvironment } from "@destack/git/local";
 import type { Select } from "@destack/db";
 import { type Controller, Reconciliation } from "@destack/db/database";
 import { Failure } from "@destack/error";
+import { TelemetryScope } from "@destack/telemetry";
 import { CallError, type Follow, ObjectRemote, type Shape } from "@destack/object";
 import { type Identifier, type JsonValue, present, schema } from "@destack/schema";
 import { Scope, Subject } from "@destack/sync";
@@ -197,6 +198,15 @@ export class Runner {
                     if (signal.aborted || CallError.of(error)?.code === "SERVICE_UNAVAILABLE") {
                         throw error;
                     }
+                    // record the step's failure with its stack, a declared one as a warning
+                    TelemetryScope.of(
+                        import.meta.destack.package,
+                        this.#context.environment.telemetry,
+                    ).captureException(error, {
+                        level: Failure.isDeclared(error) ? "warn" : "error",
+                        tags: { "destack.step.function": String(row.function) },
+                        attributes: { "destack.step.id": row.id, "destack.space.id": spaceId },
+                    });
                     await run("fail", { failure: Failure.of(error) });
                 } finally {
                     await this.#context.environment.files.remove(directory, {
