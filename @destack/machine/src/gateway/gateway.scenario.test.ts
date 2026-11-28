@@ -8,7 +8,7 @@ import { MemoryBuild } from "@destack/package/test";
 import { expect, refusal, test } from "@destack/test";
 import { Authentication, Caller, CALLER_HEADER, principal } from "@destack/access";
 import { PackageId } from "@destack/package";
-import { Digest, Identifier, type JsonValue, nth, present, schema, Version } from "@destack/schema";
+import { Digest, Identifier, type JsonValue, nth, present, schema } from "@destack/schema";
 import { Exchange } from "@destack/access/token";
 import {
     CallError,
@@ -314,7 +314,7 @@ test("route each call to the newest deployment serving the caller's release, and
         await call("2026.9.0"),
         await call("2026.10.0"),
         await call("2026.11.0"),
-        await call(Version.development),
+        await call(import.meta.destack.package.version),
         await call(),
         await call("next"),
     ]).toEqual([

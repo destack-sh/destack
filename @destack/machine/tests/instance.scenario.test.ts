@@ -49,15 +49,7 @@ import { Plan } from "@destack/resource";
 import { ObjectReference, Scope, RequestId } from "@destack/sync";
 import { expect, refusal, single, test } from "@destack/test";
 import type { DatabaseConnection } from "@destack/db/database";
-import {
-    Digest,
-    nth,
-    Identifier,
-    present,
-    schema,
-    type VersionRange,
-    Version,
-} from "@destack/schema";
+import { Digest, nth, Identifier, present, schema, type VersionRange } from "@destack/schema";
 import { entitlementShape } from "@destack/finance/object";
 import { TestPlan } from "@destack/finance/test/plan";
 import {
@@ -991,7 +983,7 @@ async function deployBuiltWith(built: string) {
 
 test("refuse a release built with an older Destack than the machine supports", async () => {
     // refuse notes built with an older Destack than this checkout's dev machine supports
-    const older = `@example/notes is built with Destack 2026.9.0, older than this machine supports (${Version.development})`;
+    const older = `@example/notes is built with Destack 2026.9.0, older than this machine supports (${import.meta.destack.package.version})`;
     expect(await deployBuiltWith("2026.9.0")).toEqual([
         0,
         ["NOT_IMPLEMENTED", "RELEASE_UNSUPPORTED", older],

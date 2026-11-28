@@ -1,5 +1,5 @@
 import { Failure } from "@destack/error";
-import { Commit, Identifier, schema, Digest, Version } from "@destack/schema";
+import { Commit, Identifier, schema, Digest } from "@destack/schema";
 import { expect, Recording, test } from "@destack/test";
 import { TestDatabase } from "@destack/db/test";
 import { Build, build, installationRevision } from "@destack/stack/object";
@@ -88,7 +88,7 @@ test("retain each source's latest builds and every build a revision applies", as
                 buildId: oldest,
                 dependencies: [],
                 states: {},
-                release: Version.development,
+                release: import.meta.destack.package.version,
                 declarations: Digest.parse("f".repeat(64)),
                 generation: 1,
                 bindings: [],

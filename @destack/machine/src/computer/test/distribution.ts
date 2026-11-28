@@ -413,7 +413,12 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
     ): ReturnType<typeof TestDistribution.compile> {
         const directory = fileURLToPath(new URL(`../../../node_modules/${name}/`, import.meta.url));
 
-        return TestDistribution.compile(workspace, directory, Version.development, bundled);
+        return TestDistribution.compile(
+            workspace,
+            directory,
+            import.meta.destack.package.version,
+            bundled,
+        );
     }
 
     /** Build the desktop from its workspace directory, as production's distribution ships it. */
@@ -423,7 +428,12 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
     ): ReturnType<typeof TestDistribution.compile> {
         const directory = fileURLToPath(new URL("../../../../desktop/", import.meta.url));
 
-        return TestDistribution.compile(workspace, directory, Version.development, bundled);
+        return TestDistribution.compile(
+            workspace,
+            directory,
+            import.meta.destack.package.version,
+            bundled,
+        );
     }
 
     /** Build the package the test computers run, as the distribution ships it. */
@@ -433,7 +443,12 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
     ): ReturnType<typeof TestDistribution.compile> {
         const directory = fileURLToPath(new URL("../../../", import.meta.url));
 
-        return TestDistribution.compile(workspace, directory, Version.development, bundled);
+        return TestDistribution.compile(
+            workspace,
+            directory,
+            import.meta.destack.package.version,
+            bundled,
+        );
     }
 
     /** Build and image every unit of a package at a version, beside the run's bundled ones. */

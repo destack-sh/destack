@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { testStore } from "@destack/build/test";
 import { type RunRecord, TestRun } from "@destack/db/test/run";
 import { TestDatabase } from "@destack/db/test";
-import { canonicalize, Digest, present, Version } from "@destack/schema";
+import { canonicalize, Digest, present } from "@destack/schema";
 import type { TestProject } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import {
@@ -76,7 +76,7 @@ async function setup(
         );
         const bundled = Object.fromEntries(
             [RUNTIME_PACKAGE, DESKTOP_PACKAGE, ...PLATFORM_PACKAGES, ...fixtureNames].map(
-                (name) => [name, Version.development] as const,
+                (name) => [name, import.meta.destack.package.version] as const,
             ),
         );
         const builds = [
@@ -111,7 +111,9 @@ async function setup(
                             MachineDriver.build(
                                 name,
                                 workspace,
-                                shipping.has(name) ? Version.development : FIXTURE_RELEASE,
+                                shipping.has(name)
+                                    ? import.meta.destack.package.version
+                                    : FIXTURE_RELEASE,
                                 bundled,
                             ),
                     ] as const,

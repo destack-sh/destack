@@ -1686,8 +1686,9 @@ async function kindCompare(
     kind: string,
 ): Promise<{ readonly subpath: string; readonly name: string } | undefined> {
     // read the comparison the package defines for the kind, from its constructors or its kinds
-    const definition = PackageDefinition.parse(
-        JSON.parse(new TextDecoder().decode(await build.load("destack.json"))),
+    const definition = PackageDefinition.read(
+        new TextDecoder().decode(await build.load("destack.json")),
+        "destack.json",
     );
     const reference = PackageDefinition.comparisons(definition).find(
         (each) => each.kind === kind,
