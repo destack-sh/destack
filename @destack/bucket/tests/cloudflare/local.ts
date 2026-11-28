@@ -16,7 +16,11 @@ export async function runR2(name: string): Promise<void> {
         platform: "browser",
         resolve: { conditionNames: ["workerd", "worker", "browser"] },
         external: [/^node:/u, /^cloudflare:/u],
-        plugins: [modulePlugin(new ModuleTransformer(testHost()))],
+        plugins: [
+            modulePlugin(
+                new ModuleTransformer(testHost(), { source: import.meta.destack.package.version }),
+            ),
+        ],
     })
         .then(async (bundle) => {
             await using _bundle = bundle;

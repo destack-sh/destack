@@ -56,7 +56,11 @@ const bundle = await rolldown({
     platform: "browser",
     resolve: { conditionNames: ["workerd", "worker", "browser"] },
     external: ["node:assert/strict"],
-    plugins: [modulePlugin(new ModuleTransformer(environment))],
+    plugins: [
+        modulePlugin(
+            new ModuleTransformer(environment, { source: import.meta.destack.package.version }),
+        ),
+    ],
 });
 /** The bundle's single worker script. */
 const {
