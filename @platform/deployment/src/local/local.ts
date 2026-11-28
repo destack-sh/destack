@@ -461,11 +461,11 @@ export class LocalUniverse {
         custody: Custody,
         mail: PrintedMail,
     ): Promise<AsyncDisposableStack> {
-        // read the distribution the universe and its managed machines ship
+        // read the distribution bundled with the universe and its managed machines
         const { deployment, environment } = this;
         await using stack = new AsyncDisposableStack();
         const target = DistributionPlatform.of(environment.host);
-        const shipped = await BunDistribution.read(this.distribution, environment.files);
+        const bundled = await BunDistribution.read(this.distribution, environment.files);
         const layer = await BuildLayer.open(
             join(this.distribution, DISTRIBUTION_LAYER),
             environment,
@@ -488,7 +488,7 @@ export class LocalUniverse {
                 }),
                 directory: join(this.directory, "universe"),
                 report: (error) => Computer.capture(environment.telemetry, "universe", error),
-                distribution: DistributionManifest.releases(shipped, target),
+                distribution: DistributionManifest.releases(bundled, target),
                 layer,
             }),
         );
@@ -497,7 +497,7 @@ export class LocalUniverse {
         });
 
         // start each managed machine of the platform's account on the distribution, and wait until it serves
-        const distribution = { shipped, layer };
+        const distribution = { bundled, layer };
         const owner = await new Directory(universe.database.snapshot()).account(PLATFORM.handle);
         const accountId = present(owner, "the platform's account");
         for (const region of REGIONS) {
@@ -544,7 +544,7 @@ export class LocalUniverse {
     async #startCloud(
         region: PlatformRegion,
         accountId: Identifier<"account">,
-        distribution: Pick<ComputerOptions, "shipped" | "layer">,
+        distribution: Pick<ComputerOptions, "bundled" | "layer">,
         custody: Custody,
         universe: HostListening | undefined,
         stack: AsyncDisposableStack,
