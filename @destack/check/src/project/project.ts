@@ -383,6 +383,8 @@ export class Project {
                 workingDirectory: this.directory,
                 variables: {
                     ...process.variables,
+                    // run the tests' source at the version this process runs its own at
+                    DESTACK_VERSION: import.meta.destack.package.version,
                     DESTACK_TEST_TIERS: tiers.join(","),
                     DESTACK_TEST_RUNTIME: runtime,
                     ...(results === undefined ? {} : { [RESULTS_VARIABLE]: results }),

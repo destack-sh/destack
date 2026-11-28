@@ -93,7 +93,7 @@ async function packageExpectations(
     if (!(await files.exists(path))) {
         return [];
     }
-    const definition = Definition.read(await files.readTextFile(path));
+    const definition = Definition.read(await files.readTextFile(path), path);
     const declared = [
         ...(Definition.package(definition)?.check?.expect ?? []),
         ...(definition.workspace?.check?.expect ?? []),

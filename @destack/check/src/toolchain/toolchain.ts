@@ -2,25 +2,32 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Host } from "@destack/environment";
+import type { Version } from "@destack/schema";
 
 /** The compilers and lint rules on disk: a checked-out toolchain, or a workspace's packages. */
 export class Toolchain {
     /** The toolchain's directory, absent in a workspace, whose packages resolve from source. */
     readonly directory: string | undefined;
+    /** The version the toolchain's compilers stamp their builds with. */
+    readonly version: Version;
 
-    /** Read the tools from a directory, or from the source tree when absent. */
-    private constructor(directory: string | undefined) {
+    /** Read the tools from a directory, or from the source tree when absent, at a version. */
+    private constructor(directory: string | undefined, version: Version) {
         this.directory = directory;
+        this.version = version;
     }
 
-    /** Read the tools a workspace installed. */
-    static workspace(): Toolchain {
-        return new Toolchain(undefined);
+    /** Read the tools a workspace installed, at this process's source version unless given. */
+    static workspace(version: Version = import.meta.destack.package.version): Toolchain {
+        return new Toolchain(undefined, version);
     }
 
-    /** Read the tools of a toolchain directory. */
-    static at(directory: string): Toolchain {
-        return new Toolchain(directory);
+    /** Read the tools of a toolchain directory, at this process's version unless given. */
+    static at(
+        directory: string,
+        version: Version = import.meta.destack.package.version,
+    ): Toolchain {
+        return new Toolchain(directory, version);
     }
 
     /** Read the directory of this package, whose dependencies are the checking tools. */

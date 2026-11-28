@@ -5,6 +5,9 @@ import { schema } from "@destack/schema";
 /** The file Bun records a workspace's resolutions in, at the workspace root. */
 const LOCKFILE = "bun.lock";
 
+/** The entry marking a Git working tree's root, a directory or, in a linked worktree, a file. */
+const GIT_ENTRY = ".git";
+
 /** The dependency specifiers of one dependency group, by name. */
 const Specifiers = schema.record(schema.string(), schema.string()).exactOptional();
 
@@ -74,13 +77,18 @@ export class BunLockfile {
         return new BunLockfile(root, LockfileText.parse(JSON.parse(dropTrailingCommas(text))));
     }
 
-    /** Find the nearest directory with a lockfile, absent without one. */
+    /** Find the nearest directory with a lockfile within its Git working tree. */
     static async locate(directory: string, files: FileSystem): Promise<string | undefined> {
         for (let current = resolve(directory); ; current = dirname(current)) {
+            // take the directory's lockfile
             if (await files.exists(join(current, LOCKFILE))) {
                 return current;
             }
-            if (dirname(current) === current) {
+            // stop at the working tree's root, else at the filesystem's
+            else if (
+                (await files.exists(join(current, GIT_ENTRY))) ||
+                dirname(current) === current
+            ) {
                 return undefined;
             }
         }

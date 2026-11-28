@@ -639,6 +639,6 @@ async function readDefinition(
     const path = resolve(directory, "destack.json");
 
     return (await files.exists(path))
-        ? Definition.package(Definition.read(await files.readTextFile(path)))
+        ? Definition.package(Definition.read(await files.readTextFile(path), path))
         : undefined;
 }
