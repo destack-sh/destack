@@ -1940,9 +1940,13 @@ test("serve a development build's example page, and refuse one of a build withou
     await install(opened, greeting, "greeting");
     await install(opened, await notesBuild(crypto), "notes");
 
-    // open the example page at each installation's origin
+    // open the example page at each installation's origin, hosted by an origin of the space or one elsewhere
     const query = new URLSearchParams({ module: "src/greeting.example.tsx", name: "hello" });
-    const exampleOf = async (installation: string, view: string) => {
+    const exampleOf = async (
+        installation: string,
+        view: string,
+        host?: (origin: string) => string,
+    ) => {
         const page = await openPage(opened, {
             space: opened.address,
             installation,
@@ -1950,11 +1954,20 @@ test("serve a development build's example page, and refuse one of a build withou
             path: "/",
         });
 
+        const hosted = new URLSearchParams(query);
+        if (host !== undefined) {
+            hosted.set("host", host(page.origin));
+        }
+
         return await page.fetch(
-            new Request(`${page.origin}${OriginPath.example}?${query.toString()}`),
+            new Request(`${page.origin}${OriginPath.example}?${hosted.toString()}`),
         );
     };
     const served = await exampleOf("greeting", "greeting");
+    const besideNotes = await exampleOf("greeting", "greeting", (origin) =>
+        origin.replace("//greeting--", "//notes--"),
+    );
+    const elsewhere = await exampleOf("greeting", "greeting", () => "http://evil.example");
     const text = await served.clone().text();
     const context = schema.looseObject({ view: schema.string() }).parse(await contextOf(served));
     const loaded = [...text.matchAll(/(?:src|href)="([^"]+)"/gu)].map((match) => match[1]);
@@ -1963,10 +1976,20 @@ test("serve a development build's example page, and refuse one of a build withou
     // load the page's module and styles in its context, and refuse a build without one
     expect({
         served: [served.status, context.view],
+        framed: [served, besideNotes, elsewhere].map((page) =>
+            page.headers
+                .get("content-security-policy")
+                ?.replace(/\/\/[^ ]*notes[^ ]*/u, "//<notes>"),
+        ),
         loaded: loaded.map((path) => path?.replace(MODULE_PREFIX, "/.destack/module/<build>/")),
         refused: await summary(refused),
     }).toEqual({
         served: [200, EXAMPLE_VIEW],
+        framed: [
+            "frame-ancestors 'self'",
+            "frame-ancestors 'self' http://<notes>",
+            "frame-ancestors 'self'",
+        ],
         loaded: ["/browser/example.css", "/.destack/module/<build>/browser/example.js"],
         refused: answered(
             "NOT_FOUND",

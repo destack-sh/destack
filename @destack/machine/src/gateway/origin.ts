@@ -1471,7 +1471,11 @@ export class InstallationOriginServer {
                 : await this.#gateway.render(found.id, {
                       view: name,
                       url: url.href,
-                      head: { script: entry, stylesheets: view.stylesheets, preloads },
+                      head: {
+                          script: entry,
+                          stylesheets: view.stylesheets.map((path) => `${base}/${path}`),
+                          preloads,
+                      },
                       context,
                       visitor:
                           visitor.kind === "person"
@@ -1486,6 +1490,14 @@ export class InstallationOriginServer {
         document.headers.set("cache-control", "no-store");
         document.headers.set("permissions-policy", policy);
         document.headers.set("supports-loading-mode", "credentialed-prerender");
+
+        // let the page's own origin frame it, and another installation of its space that it names as its host
+        const host = URL.parse(url.searchParams.get("host") ?? "");
+        const ancestors =
+            host !== null && InstallationOrigin.isSameSpace(url, host)
+                ? `'self' ${host.origin}`
+                : "'self'";
+        document.headers.set("content-security-policy", `frame-ancestors ${ancestors}`);
 
         return request.method === "HEAD" ? new Response(null, document) : document;
     }
