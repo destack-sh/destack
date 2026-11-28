@@ -19,14 +19,14 @@ const SERVICE = "/package-01a0c80b-614e-739c-9b50-70e5119010b1";
 /** The stack service's mount on the machine's origin. */
 const MOUNT = `https://eu.destack.cloud${SERVICE}`;
 
-/** The spaces served here below the space domain: work--ada alone. */
+/** The spaces served here below the space domain: @ada/work alone. */
 const ORIGINS = {
     domain: "destack.space",
     find: async (address: string) =>
-        address === "work--ada"
+        address === "@ada/work"
             ? { space: SPACE }
             : // the space's former name, and its account's former handle
-              address === "jobs--ada" || address === "work--lovelace"
+              address === "@ada/jobs" || address === "@lovelace/work"
               ? { space: SPACE, current: { space: "work", handle: "ada" } }
               : undefined,
     serves: async (space: string) => space === SPACE,
