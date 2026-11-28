@@ -18,7 +18,11 @@ async function start(): Promise<Miniflare> {
         platform: "browser",
         resolve: { conditionNames: ["workerd", "worker", "browser"] },
         external: [/^node:/u, /^cloudflare:/u],
-        plugins: [modulePlugin(new ModuleTransformer(testHost()))],
+        plugins: [
+            modulePlugin(
+                new ModuleTransformer(testHost(), { source: import.meta.destack.package.version }),
+            ),
+        ],
     });
     const { output } = await bundle.generate({ format: "esm" });
     const [chunk] = output;

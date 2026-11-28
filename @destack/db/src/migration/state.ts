@@ -645,10 +645,16 @@ export async function readManagers(database: DatabaseConnection): Promise<Map<st
 
 /** Read the database's name: the server's database and schema, or a SQLite store's namespace. */
 export async function readName(database: DatabaseConnection): Promise<string> {
-    // read a SQLite database's namespace in a shared store
+    // read a SQLite database's file, in memory without one, and its namespace in a shared store
     const { namespace } = database.state;
     if (database.dialect === "sqlite") {
-        return namespace === undefined ? "sqlite" : `sqlite namespace ${namespace}`;
+        const [main] = await database.execute(
+            sql`SELECT file FROM pragma_database_list WHERE name = 'main'`,
+            schema.object({ file: schema.string() }),
+        );
+        const file = main === undefined || main.file === "" ? "in memory" : main.file;
+
+        return namespace === undefined ? `sqlite ${file}` : `sqlite ${file} namespace ${namespace}`;
     }
 
     // read the server's database and schema

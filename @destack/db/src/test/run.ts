@@ -224,11 +224,12 @@ class ImageCache {
         const root = await ImageCache.#root(module);
         const packages = await ImageCache.#dependencies(module, root);
 
-        // key the inputs: the database, the runtime, the checkout, the module and the sources
+        // key the inputs: the database, the stamped version, the runtime, the checkout, the module and the sources
         const digests = await ImageCache.#digests(root, packages);
         const key = await Digest.json(
             {
                 dialect,
+                version: import.meta.destack.package.version,
                 server: dialect === "postgresql" ? TestDatabase.address() : null,
                 runtime: HOST.process.runtime.revision,
                 root,
