@@ -1,8 +1,12 @@
 import type { Login } from "@destack/account/native";
 import { t } from "@destack/locale";
-import { machine, placement, space } from "@destack/account/object";
-import type { Device, Launcher } from "@destack/machine/device";
-import type { Address } from "@destack/view/declare";
+import { Account, machine, placement, space } from "@destack/account/object";
+import type { Device } from "@destack/machine/device";
+import type { Session, UserIdentity } from "@destack/account/client";
+import type { SpaceAddress } from "@destack/account/address";
+import type { ViewCategory } from "@destack/package/manifest";
+import { Space } from "@destack/stack/client";
+import type { Address, ViewAddress } from "@destack/view/declare";
 import type { ObjectClient } from "@destack/object/device";
 import { setting } from "@destack/setting/object";
 import { message } from "@destack/message/client";
@@ -38,7 +42,7 @@ const TELEMETRY_ORIGIN = "http://observability.localhost";
 export const PALETTE_SHORTCUT = "palette";
 
 /** The events a person answers: all but menu choices, links, reopening and failures. */
-export type PersonEvent = Exclude<
+export type WorkbenchEvent = Exclude<
     Event,
     {
         readonly action: "menu.chosen" | "shell.failed" | "link.opened" | "application.reopened";
@@ -46,7 +50,7 @@ export type PersonEvent = Exclude<
 >;
 
 /** What a person uses of the desktop: its objects, shell, menus and language. */
-export type PersonDesktop = Pick<
+export type WorkbenchDesktop = Pick<
     Desktop,
     | "objects"
     | "computers"
@@ -60,19 +64,16 @@ export type PersonDesktop = Pick<
     | "notify"
 > & {
     /** This computer's device: its issuer, views it launches and visits of objects it opens. */
-    readonly native: Pick<Device, "launch" | "open"> & {
+    readonly native: Pick<Device, "launch" | "locate" | "open"> & {
         /** The issuer people sign in at, whose origin signs the windows' origins in. */
         readonly issuer: Pick<Device["issuer"], "url">;
     };
 };
 
-/** What a person uses of their launcher: their calls and views. */
-export type PersonLauncher = Pick<Launcher, "user" | "url" | "address" | "follow" | "view">;
-
 /** The person signed in on this computer, and the windows and icons showing what is theirs. */
-export class Person {
-    /** The person's launcher on this computer. */
-    readonly launcher: PersonLauncher;
+export class Workbench {
+    /** The person's calls on this computer, with their tokens and grants. */
+    readonly session: Session<UserIdentity>;
     /** The person's sign-in on this computer: its client, name and keychain entry. */
     readonly login: Login;
     /** The banners the shell shows, by message. */
@@ -102,7 +103,7 @@ export class Person {
     /** The desktop's failures, captured in that telemetry. */
     readonly instruments: TelemetryScope;
     /** The desktop the person shows on. */
-    readonly #desktop: PersonDesktop;
+    readonly #desktop: WorkbenchDesktop;
     /** The rows, shell and failures the windows work with. */
     readonly #context: WindowContext;
     /** Where each row's window stands, by row: launching or shown. */
@@ -120,19 +121,19 @@ export class Person {
     /** The follows of the badge, tray, shortcut, windows and banners, running until stopped. */
     #running: Promise<unknown>;
 
-    /** Show a person on a desktop from their launcher, clients and telemetry. */
+    /** Show a person on a desktop from their session, clients and telemetry. */
     constructor(
-        desktop: PersonDesktop,
+        desktop: WorkbenchDesktop,
         fields: Pick<
-            Person,
-            "launcher" | "login" | "inbox" | "account" | "settings" | "telemetry"
+            Workbench,
+            "session" | "login" | "inbox" | "account" | "settings" | "telemetry"
         > & {
             readonly machineId: Identifier<"machine">;
             readonly capabilities: BannerCapabilities;
         },
     ) {
-        // set the launcher, the clients and the telemetry
-        this.launcher = fields.launcher;
+        // set the session, the clients and the telemetry
+        this.session = fields.session;
         this.login = fields.login;
         this.inbox = fields.inbox;
         this.account = fields.account;
@@ -149,7 +150,7 @@ export class Person {
         this.tray = new Tray({
             account: fields.account,
             computers: desktop.computers,
-            launcher: fields.launcher,
+            person: this,
             machineId: fields.machineId,
             menu,
             shell,
@@ -170,24 +171,42 @@ export class Person {
         this.#running = Promise.resolve();
     }
 
+    /** Read the address of a space: its name and its account's handle. */
+    async address(spaceId: Identifier<"space">): Promise<SpaceAddress> {
+        return this.session.address(await this.#desktop.native.locate(spaceId));
+    }
+
+    /** Find the view of a category in the person's home, at a path. */
+    async view(category: ViewCategory, path = "/"): Promise<ViewAddress> {
+        // locate the person's home, then find its view of the category
+        const native = this.#desktop.native;
+        const home = Account.home((await this.session.personal()).id);
+        const place = await native.locate(home);
+
+        return new Space(this.session, place, await this.session.address(place)).view(
+            category,
+            path,
+        );
+    }
+
     /** Open what a signed-in person sees on this machine of their account, and follow it. */
     static async open(
-        desktop: PersonDesktop & Pick<Desktop, "native" | "environment" | "local">,
-        launcher: Launcher,
+        desktop: WorkbenchDesktop & Pick<Desktop, "native" | "environment" | "local">,
+        session: Session<UserIdentity>,
         login: Login,
         machineId: Identifier<"machine">,
         accountId: Identifier<"account">,
-    ): Promise<Person> {
+    ): Promise<Workbench> {
         // close what opened before a failure
         await using opened = new AsyncDisposableStack();
-        const home = { space: await launcher.home() };
+        const home = { space: Account.home((await session.personal()).id) };
 
         // export the desktop's telemetry to the observability of the person's home
         const exporter = OtlpExporter.http(
             {
                 endpoint: TELEMETRY_ORIGIN,
                 fetch: async (request) =>
-                    launcher.send(
+                    session.send(
                         request,
                         OBSERVABILITY_PACKAGE.id,
                         await desktop.native.locate(home.space),
@@ -203,27 +222,27 @@ export class Person {
 
         // replicate the person's inbox, the account's spaces and their settings
         const inbox = await desktop.native.open(
-            launcher,
+            session,
             home,
             { notification, activity, message },
             opened,
         );
         const account = await desktop.native.open(
-            launcher,
+            session,
             { scope: accountId },
             { machine, placement, space },
             opened,
         );
         const settings = await desktop.native.open(
-            launcher,
-            { scope: launcher.user.subject.id },
+            session,
+            { scope: session.credential.subject.id },
             { setting },
             opened,
         );
 
         // show the person, who closes what opened once they leave
-        const person = new Person(desktop, {
-            launcher,
+        const person = new Workbench(desktop, {
+            session,
             login,
             inbox,
             account,
@@ -240,7 +259,7 @@ export class Person {
     }
 
     /** Answer one of the shell's events, dropping one about a window or banner gone already. */
-    async answer(event: PersonEvent): Promise<void> {
+    async answer(event: WorkbenchEvent): Promise<void> {
         // refuse a shortcut nothing registered
         if (event.action === "shortcut.pressed" && event.id !== this.shortcut.id) {
             throw DesktopError.of("SHORTCUT_NOT_FOUND", `shortcut '${event.id}' not found`);
@@ -269,7 +288,7 @@ export class Person {
         else if (event.action === "banner.acted") {
             await this.banners
                 .get(event.id)
-                ?.act(this.launcher, this.#desktop.native, event.name, event.text);
+                ?.act(this, this.#desktop.native, event.name, event.text);
         }
         // leave a dismissed banner's notification unread
         else {
@@ -508,7 +527,7 @@ export class Person {
             this.#windows.set(row.id, { kind: "launching" });
             try {
                 const launching = {
-                    launch: (asked: Address) => this.#desktop.native.launch(this.launcher, asked),
+                    launch: (asked: Address) => this.#desktop.native.launch(this.session, asked),
                 };
                 const opened = await Window.open(row, address, title, launching, this.#context);
                 await this.#record(row.id, opened);

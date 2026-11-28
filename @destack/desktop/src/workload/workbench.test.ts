@@ -16,7 +16,7 @@ import { Link } from "../link/index.ts";
 import { window } from "../object/index.ts";
 import { BannerCapabilities, Menu, PERSON_PROFILE } from "../server/index.ts";
 import { desktopObjects, localObjects, recordShell } from "../test/index.ts";
-import { Person, type PersonLauncher } from "./person.ts";
+import { Workbench } from "./workbench.ts";
 
 /** The links of the stable desktop. */
 const links = new Link("destack");
@@ -43,7 +43,11 @@ function refuse(): Promise<never> {
 /** Show a person launching and granting views as given, on a separate desktop. */
 async function signedIn(
     simulation: ReturnType<typeof testSimulation>,
-    launcher: Pick<PersonLauncher, "url">,
+    launched: {
+        readonly url: (
+            address: Address,
+        ) => Promise<{ readonly url: string; readonly space: Identifier<"space"> }>;
+    },
 ) {
     // store the windows and the person's login in memory, and record what the shell is sent
     const environment = simulation.environment("desktop");
@@ -84,7 +88,7 @@ async function signedIn(
     }).predicted;
 
     // show the person on a separate desktop
-    const person = new Person(
+    const person = new Workbench(
         {
             objects,
             computers,
@@ -96,7 +100,8 @@ async function signedIn(
                 throw error;
             },
             native: {
-                launch: (launching, address) => launching.url(address),
+                launch: async (_session, address) => launched.url(address),
+                locate: refuse,
                 open: refuse,
                 issuer: { url: "https://destack.test/oauth" },
             },
@@ -113,13 +118,7 @@ async function signedIn(
                 }),
         },
         {
-            launcher: {
-                ...launcher,
-                user: signedInLogin.user,
-                address: refuse,
-                follow: refuse,
-                view: refuse,
-            },
+            session: signedInLogin.session,
             login: signedInLogin,
             inbox: await localObjects({ notification, activity, message }, environment),
             account: await localObjects({ machine, placement, space }, environment),

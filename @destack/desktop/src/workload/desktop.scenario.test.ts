@@ -82,7 +82,7 @@ test("show a person another program signs in after the desktop started, once the
     const actions = sent.map((command) => Sent.parse(command).action);
     const tray = sent.filter(isAction("tray.set"));
 
-    // expect the palette over the start space, the tray serving over the open tunnel, and every command in order
+    // expect the palette over the start space, the tray offline until the tunnel opens, then serving, and every command in order
     expect({
         palette: [kind, title, `${origin}${pathname}`],
         tray,
@@ -91,6 +91,7 @@ test("show a person another program signs in after the desktop started, once the
     }).toEqual({
         palette: ["palette", "Commands", `https://${world.owner.handle}.destack.space/command`],
         tray: [
+            { action: "tray.set", tooltip: "Destack: ⁨Offline⁩" },
             { action: "tray.set", tooltip: "Destack: ⁨Serving 0 spaces⁩" },
             { action: "tray.set", tooltip: "Destack: ⁨Serving 0 spaces⁩" },
             { action: "tray.set", tooltip: "Destack" },
@@ -106,6 +107,8 @@ test("show a person another program signs in after the desktop started, once the
             "menu.set",
             "menu.set",
             "menu.set",
+            "menu.set",
+            "tray.set",
             "menu.set",
             "tray.set",
             "shortcut.register",

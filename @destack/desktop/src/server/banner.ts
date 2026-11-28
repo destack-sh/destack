@@ -1,5 +1,6 @@
 import { installation } from "@destack/stack/object";
-import type { Device, Launcher } from "@destack/machine/device";
+import type { Device } from "@destack/machine/device";
+import type { Workbench } from "../workload/workbench.ts";
 import { RelationalQuery } from "@destack/object/client";
 import { type ObjectClient } from "@destack/object/device";
 import { type Message, message } from "@destack/message/client";
@@ -142,17 +143,17 @@ export class Banner {
 
     /** Answer the banner's action as the person on the activity it tells of. */
     async act(
-        launcher: Pick<Launcher, "address" | "follow">,
+        person: Pick<Workbench, "session" | "address">,
         native: Pick<Device, "open">,
         name: string,
         text?: string,
     ): Promise<void> {
         // find the installation declaring the notification in the activity's space
         const shown = this.activity;
-        const address = await launcher.address(shown.scope);
+        const address = await person.address(shown.scope);
         await using stack = new AsyncDisposableStack();
         const installations = await native.open(
-            launcher,
+            person.session,
             { space: address },
             { installation },
             stack,
@@ -169,7 +170,7 @@ export class Banner {
 
         // run the action there as the person
         const activities = await native.open(
-            launcher,
+            person.session,
             {
                 space: address,
                 installation: present(declaring.name, `the name of installation ${declaring.id}`),

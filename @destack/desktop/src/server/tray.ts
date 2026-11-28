@@ -2,7 +2,8 @@ import { argument, type Localization, plural, t, verbatim } from "@destack/local
 import type { SpaceAddress } from "@destack/account/address";
 import { machine, placement, type Space, space } from "@destack/account/object";
 import type { Select } from "@destack/db";
-import type { COMPUTER_TUNNELS, computer, Launcher } from "@destack/machine/device";
+import type { COMPUTER_TUNNELS, computer } from "@destack/machine/device";
+import type { Workbench } from "../workload/workbench.ts";
 import { RelationalQuery } from "@destack/object/client";
 import { type ObjectClient } from "@destack/object/device";
 import { type Identifier, present } from "@destack/schema";
@@ -60,8 +61,8 @@ export class Tray {
         readonly placement: typeof placement;
         readonly space: typeof space;
     }>;
-    /** The launcher of the person signed in, finding the spaces to open. */
-    readonly #launcher: Pick<Launcher, "address">;
+    /** The person signed in, whose spaces it opens. */
+    readonly #person: Pick<Workbench, "address">;
     /** This computer's machine. */
     readonly #machineId: Identifier<"machine">;
     /** This computer's record, stating its tunnel. */
@@ -83,17 +84,17 @@ export class Tray {
             readonly space: typeof space;
         }>;
         readonly computers: ObjectClient<{ readonly computer: typeof computer }>;
-        readonly launcher: Pick<Launcher, "address">;
+        readonly person: Pick<Workbench, "address">;
         readonly machineId: Identifier<"machine">;
         readonly menu: Menu;
         readonly shell: Shell;
         readonly localization: Localization;
         readonly open: (space: SpaceAddress) => Promise<void>;
     }) {
-        // set the clients, the launcher, the machine, the menus, the shell, the language and the palette
+        // set the clients, the person, the machine, the menus, the shell, the language and the palette
         this.#account = options.account;
         this.#computers = options.computers;
-        this.#launcher = options.launcher;
+        this.#person = options.person;
         this.#machineId = options.machineId;
         this.#menu = options.menu;
         this.#shell = options.shell;
@@ -194,7 +195,7 @@ export class Tray {
     async show(read: TrayRead): Promise<void> {
         // send the section and the tooltip
         const open = async (spaceId: Identifier<"space">) =>
-            this.#open(await this.#launcher.address(spaceId));
+            this.#open(await this.#person.address(spaceId));
         const view = Tray.view(read, open, this.#localization);
         await this.#menu.set("serving", view.entries);
         await this.#shell.send({ action: "tray.set", tooltip: view.tooltip });

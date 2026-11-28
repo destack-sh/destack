@@ -19,7 +19,7 @@ import { Autostart, Menu, type MenuEntry, PERSON_PROFILE } from "../server/index
 import { type Event, Shell } from "../shell/index.ts";
 import { DesktopLock } from "./lock.ts";
 import { MACHINE_ENTRY } from "./machine.ts";
-import { Person } from "./person.ts";
+import { Workbench } from "./workbench.ts";
 import { Link } from "../link/index.ts";
 import { DesktopError } from "../error/index.ts";
 
@@ -73,8 +73,8 @@ export class Desktop implements AsyncDisposable {
     readonly #stopping: AbortController;
     /** The clients the desktop opened, closed once it stops. */
     readonly #opened: AsyncDisposableStack;
-    /** The person signed in, absent while nobody is. */
-    #person: Person | undefined;
+    /** The workbench of the person signed in, absent while nobody is. */
+    #workbench: Workbench | undefined;
     /** The browser sign-in running and what stops it, absent while none runs. */
     #signingIn: { readonly done: Promise<void>; readonly stopping: AbortController } | undefined;
 
@@ -303,9 +303,9 @@ export class Desktop implements AsyncDisposable {
     /** Sign the person out on this computer, whom the login follow then clears from the screen. */
     async signOut(): Promise<void> {
         // send the person's telemetry while their session stands, then revoke this computer's client
-        const person = this.#requirePerson();
-        await person.telemetry.flush();
-        await this.native.signOut(person.login);
+        const workbench = this.#requireWorkbench();
+        await workbench.telemetry.flush();
+        await this.native.signOut(workbench.login);
     }
 
     /** Sign the person out and another person in. */
@@ -330,7 +330,7 @@ export class Desktop implements AsyncDisposable {
         }
         // bring back the window the person returns to, signing in while nobody is
         else if (event.action === "application.reopened") {
-            await (this.#person === undefined ? this.signIn() : this.reopen());
+            await (this.#workbench === undefined ? this.signIn() : this.reopen());
         }
         // stop the sign-in the person closed its window of
         else if (event.action === "window.closed" && event.id === SIGN_IN_WINDOW) {
@@ -342,21 +342,21 @@ export class Desktop implements AsyncDisposable {
         }
         // let the person answer every other event
         else {
-            await this.#requirePerson().answer(event);
+            await this.#requireWorkbench().answer(event);
         }
     }
 
     /** Open a link in a window of this computer, or the person's start link for null. */
     async openLink(url: string | null): Promise<void> {
         // open it as a window row, which the person's windows show
-        const link = url ?? (await this.#startLink(this.#requirePerson()));
+        const link = url ?? (await this.#startLink(this.#requireWorkbench()));
         await this.#windows().open({ link }).confirmed;
     }
 
     /** Bring the window the person returns to into focus, or open the start link without one. */
     async reopen(): Promise<void> {
         // open the start link without a window to return to
-        const front = this.#requirePerson().front();
+        const front = this.#requireWorkbench().front();
         if (front === undefined) {
             await this.openLink(null);
         }
@@ -381,7 +381,7 @@ export class Desktop implements AsyncDisposable {
     /** Open Home's settings view of the person in a window. */
     async openSettings(): Promise<void> {
         // open it as a window row
-        const view = await this.#requirePerson().launcher.view("home");
+        const view = await this.#requireWorkbench().view("home");
         await this.#windows().open({ link: this.links.format({ ...view, view: SETTINGS_VIEW }) })
             .confirmed;
     }
@@ -389,7 +389,7 @@ export class Desktop implements AsyncDisposable {
     /** Float the command palette over a space, the focused window's by default, as a window row. */
     async openPalette(over?: Focus): Promise<void> {
         // tell the person when there is no space to run commands in
-        const person = this.#requirePerson();
+        const workbench = this.#requireWorkbench();
         const focus = over ?? (await this.focus());
         if (focus === undefined) {
             await this.notify(
@@ -404,8 +404,8 @@ export class Desktop implements AsyncDisposable {
                 focus.link === undefined
                     ? "/"
                     : `/?${FOCUS_PARAMETER}=${encodeURIComponent(focus.link)}`;
-            const view = await person.launcher.view("command", path);
-            await person.closePalettes();
+            const view = await workbench.view("command", path);
+            await workbench.closePalettes();
             await this.#windows().open({ link: this.links.format(view), kind: "palette" })
                 .confirmed;
         }
@@ -414,14 +414,14 @@ export class Desktop implements AsyncDisposable {
     /** Read what the palette opens over: the focused window, else the start link. */
     async focus(): Promise<Focus | undefined> {
         // take the focused window's
-        const person = this.#requirePerson();
-        const focused = person.inFocus();
+        const workbench = this.#requireWorkbench();
+        const focused = workbench.inFocus();
         if (focused !== undefined) {
             return { space: focused.address.space, link: focused.link };
         }
 
         // take the start link's space, none for a link to no view or object
-        const address = this.links.parse(await this.#startLink(person));
+        const address = this.links.parse(await this.#startLink(workbench));
 
         return address === undefined ? undefined : { space: address.space };
     }
@@ -429,9 +429,9 @@ export class Desktop implements AsyncDisposable {
     /** Report a failure no event answers to the person's home, else the host's standard error. */
     report(event: string, error: unknown): void {
         // capture it in the telemetry of the person signed in
-        const person = this.#person;
-        if (person !== undefined) {
-            person.instruments.captureException(error, { isEscaped: true, tags: { event } });
+        const workbench = this.#workbench;
+        if (workbench !== undefined) {
+            workbench.instruments.captureException(error, { isEscaped: true, tags: { event } });
         }
         // write it to the host while nobody is signed in
         else {
@@ -444,7 +444,7 @@ export class Desktop implements AsyncDisposable {
         // stop the sign-in and the person's renders
         this.#stopping.abort();
         await this.#signingIn?.done;
-        await this.#person?.stop();
+        await this.#workbench?.stop();
 
         // close the distribution's and the record's clients
         await this.#opened.disposeAsync();
@@ -518,13 +518,13 @@ export class Desktop implements AsyncDisposable {
         record: Select<typeof computer.table> | undefined,
     ): Promise<boolean> {
         // leave the person shown
-        if (login?.id === this.#person?.login.row.id) {
+        if (login?.id === this.#workbench?.login.row.id) {
             return false;
         }
 
         // stop the person shown before, leaving nothing of them on screen or in their profile
-        const before = this.#person;
-        this.#person = undefined;
+        const before = this.#workbench;
+        this.#workbench = undefined;
         if (before !== undefined) {
             await before.stop();
             await before.clear();
@@ -551,11 +551,11 @@ export class Desktop implements AsyncDisposable {
         // stop a browser sign-in made stale by another program's, then show the login's person
         else {
             this.#signingIn?.stopping.abort();
-            const launcher = await this.native.launcher(login.id);
+            const session = await this.native.session(login.id);
             const signedIn = await this.native.signedIn(login.id);
-            this.#person = await Person.open(
+            this.#workbench = await Workbench.open(
                 this,
-                launcher,
+                session,
                 signedIn,
                 record.machineId,
                 enrollment.accountId,
@@ -570,23 +570,23 @@ export class Desktop implements AsyncDisposable {
     }
 
     /** Read the person's start link: their setting, else Home's start view in their home. */
-    async #startLink(person: Person): Promise<string> {
+    async #startLink(workbench: Workbench): Promise<string> {
         // read the setting first
         const link = await this.native.setting(start);
 
-        return link ?? this.links.format(await person.launcher.view("home"));
+        return link ?? this.links.format(await workbench.view("home"));
     }
 
-    /** Read the person signed in, refusing while nobody is. */
-    #requirePerson(): Person {
-        if (this.#person === undefined) {
+    /** Read the workbench of the person signed in, refusing while nobody is. */
+    #requireWorkbench(): Workbench {
+        if (this.#workbench === undefined) {
             throw DesktopError.of(
                 "SIGN_IN_UNAUTHENTICATED",
                 "authentication required: nobody is signed in on this desktop",
             );
         }
 
-        return this.#person;
+        return this.#workbench;
     }
 
     /** Change the window rows in the desktop's local objects. */
