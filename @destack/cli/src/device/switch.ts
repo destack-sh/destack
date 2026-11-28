@@ -9,17 +9,17 @@ export const switchCommand: CommandBody = {
             name: "space",
             default: "",
             // offer the spaces of the person's accounts and those shared with them
-            complete: async (context) => (await context.launcher()).spaces(),
+            complete: async (context) => (await context.session()).spaces(),
         },
     ],
     isJson: true,
     async run({ arguments: { space: named }, isJson: json }, context) {
         // list the spaces without one, marking the current one, as git branch does
-        const launcher = await context.launcher();
+        const session = await context.session();
         if (named === "") {
-            const spaces = await launcher.spaces();
+            const spaces = await session.spaces();
             const current = await context.space();
-            const address = current === undefined ? undefined : await launcher.address(current);
+            const address = current === undefined ? undefined : await context.address(current);
             const rows = spaces.map((space) => ({ space, isCurrent: space === address }));
             await context.terminal.print(
                 json
@@ -32,7 +32,7 @@ export const switchCommand: CommandBody = {
 
         // resolve the space as the person names it, requiring one they can open
         const resolved = await context.resolve(present(named, "the space argument"));
-        const space = await launcher.address(resolved);
+        const space = await context.address(resolved);
         const client = await context.native();
 
         // set it as this computer's space

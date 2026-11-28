@@ -1,3 +1,4 @@
+import { Space } from "@destack/stack/client";
 import { outputsOf } from "@destack/build";
 import { readPackageJson } from "@destack/build/local";
 import { type PackageJson, PackageName } from "@destack/package";
@@ -43,11 +44,15 @@ export const devCommand: CommandBody = {
         const { terminal } = context;
 
         // print where the installation answers, as a development server prints its address
-        const launcher = await context.launcher();
-        const url = await launcher.origin(
-            await launcher.address(await context.requireSpace()),
-            name,
+        const session = await context.session();
+        const spaceId = await context.requireSpace();
+        const native = await context.native();
+        const space = new Space(
+            session,
+            await native.locate(spaceId),
+            await context.address(spaceId),
         );
+        const url = await space.origin(name);
         await terminal.print(
             json
                 ? JSON.stringify({ id, name, url, ...target.output })
@@ -242,9 +247,9 @@ async function follow(
 ): Promise<stackObject.Build> {
     // copy the space's builds until an interrupt, which leaves the build running for whoever shares it
     const client = await context.native();
-    const launcher = await context.launcher();
+    const session = await context.session();
     await using opened = new AsyncDisposableStack();
-    const builds = await client.open(launcher, { space }, { build: stackObject.build }, opened);
+    const builds = await client.open(session, { space }, { build: stackObject.build }, opened);
     using interrupt = new Interrupt(context.environment.process);
 
     // show each phase until the build finishes

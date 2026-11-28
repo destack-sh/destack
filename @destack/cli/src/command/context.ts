@@ -1,3 +1,4 @@
+import type { SpaceAddress } from "@destack/account/address";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -11,12 +12,8 @@ import type registryPackage from "@destack/registry/package";
 import { PackageName } from "@destack/package";
 import type { Setting } from "@destack/setting";
 import { Account, type PlacementEndpoint } from "@destack/account/object";
-import {
-    type Launcher,
-    type LauncherConsent,
-    type Device,
-    type MachineCredential,
-} from "@destack/machine/device";
+import type { Device, MachineCredential } from "@destack/machine/device";
+import type { Session, SessionConsent, UserIdentity } from "@destack/account/client";
 import { Contact, principal, type StepUp } from "@destack/access";
 import { type Identifier, schema, Version } from "@destack/schema";
 
@@ -27,6 +24,8 @@ import type {} from "@destack/package/import-meta";
 import { type ObjectReference, Scope } from "@destack/sync";
 import { CliError } from "../error/index.ts";
 
+/** The origin of a client before the machine it calls, never resolving (RFC 2606). */
+const UNRESOLVED_ORIGIN = "https://unresolved.invalid";
 /** The prefix of a person's handle, as people write it. */
 const HANDLE_PREFIX = "@";
 
@@ -47,8 +46,8 @@ export class CommandContext implements AsyncDisposable {
     #native: Promise<Device<MachineCredential>> | undefined;
     /** The login the terminal acts as, read once. */
     #login: Promise<Login["row"] | undefined> | undefined;
-    /** The launcher of the person signed in, opened once. */
-    #launcher: Promise<Launcher> | undefined;
+    /** The session of the person signed in, opened once. */
+    #session: Promise<Session<UserIdentity>> | undefined;
     /** The space the command line acts in, read once. */
     #space: Promise<Identifier<"space"> | undefined> | undefined;
     /** Where the space lives, found once. */
@@ -114,11 +113,11 @@ export class CommandContext implements AsyncDisposable {
         return [...NATIVE_SETTINGS, ...DESKTOP_SETTINGS, ...(await this.catalog()).settings];
     }
 
-    /** Open the launcher of the person the terminal acts as, refusing one nobody signed in on. */
-    launcher(): Promise<Launcher> {
-        this.#launcher ??= (async () => (await this.native()).launcher(await this.#loginId()))();
+    /** Call as the person the terminal acts as, refusing a computer nobody signed in on. */
+    session(): Promise<Session<UserIdentity>> {
+        this.#session ??= (async () => (await this.native()).session(await this.#loginId()))();
 
-        return this.#launcher;
+        return this.#session;
     }
 
     /** Read the login the terminal acts through, refusing a computer nobody signed in on. */
@@ -163,7 +162,7 @@ export class CommandContext implements AsyncDisposable {
         const { spaceAliases } = await this.module(() => import("@destack/account/declare"));
         const aliases = await (await this.native()).setting(spaceAliases);
 
-        return (await this.launcher()).resolve(name, aliases);
+        return (await this.native()).find(await this.session(), name, aliases);
     }
 
     /** Read the space the command line acts in, refusing a command line acting in none. */
@@ -186,12 +185,19 @@ export class CommandContext implements AsyncDisposable {
         return this.#location;
     }
 
+    /** Read the address of a space: its name and its account's handle. */
+    async address(space: Identifier<"space">): Promise<SpaceAddress> {
+        const native = await this.native();
+
+        return (await this.session()).address(await native.locate(space));
+    }
+
     /** Read the account the person acts in: the space's, else their own. */
     async account(): Promise<Identifier<"account">> {
         // read the person's own account outside a space
         const space = await this.space();
         if (space === undefined) {
-            return (await this.launcher()).account();
+            return (await (await this.session()).personal()).id;
         }
 
         // read the account of the space
@@ -242,8 +248,8 @@ export class CommandContext implements AsyncDisposable {
         const { default: registryPackage } = await this.module(
             () => import("@destack/registry/package"),
         );
-        const launcher = await this.launcher();
-        const endpoint = await launcher.package(home, registryPackage.id);
+        const session = await this.session();
+        const endpoint = session.endpoint(registryPackage.id, await native.locate(home));
 
         return {
             client: createClient(registryPackage, endpoint, native.environment),
@@ -274,25 +280,29 @@ export class CommandContext implements AsyncDisposable {
         // send as the person, answering at the terminal what a call asks of them
         const { createClient } = await this.module(() => import("@destack/object/client"));
         const client = await this.native();
-        const session = await this.launcher();
+        const session = await this.session();
+        const answered = this.consent(consent);
 
         return createClient<Handle["router"]>(
             handle,
-            session.endpoint(handle.id, location, this.consent(consent)),
+            {
+                url: UNRESOLVED_ORIGIN,
+                fetch: (request: Request) => session.send(request, handle.id, location, answered),
+            },
             client.environment,
         );
     }
 
     /** Answer what a call asks of the person: a grant at the terminal, a step-up in the browser. */
-    consent(grant: "ask" | "approve" = "ask"): Required<LauncherConsent> {
+    consent(grant: "ask" | "approve" = "ask"): Required<SessionConsent> {
         return {
             decide: async (request) => (grant === "approve" ? "approve" : this.#decide(request)),
             elevate: (stepUp) => this.#elevate(stepUp),
         };
     }
 
-    /** Sign the person in again in the browser as a step-up asks, and read their launcher. */
-    async #elevate(stepUp: StepUp): Promise<Launcher> {
+    /** Sign the person in again in the browser as a step-up asks, and read their new session. */
+    async #elevate(stepUp: StepUp): Promise<Session<UserIdentity>> {
         // tell the person why the browser opens, then sign them in again there
         const { terminal, environment } = this;
         await terminal.printDiagnostic(
@@ -306,10 +316,10 @@ export class CommandContext implements AsyncDisposable {
             }
         });
 
-        // act through the launcher of the stepped-up sign-in from here on
-        this.#launcher = native.launcher(elevated.id);
+        // act through the stepped-up sign-in from here on
+        this.#session = native.session(elevated.id);
 
-        return this.#launcher;
+        return this.#session;
     }
 
     /** Ask the person at the terminal whether to grant what an installation asks. */

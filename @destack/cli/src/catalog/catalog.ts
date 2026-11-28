@@ -177,7 +177,7 @@ export class CatalogEntry {
         }
         // read the person signed in
         else if (level === "user") {
-            return (await context.launcher()).user.userId;
+            return (await context.session()).credential.userId;
         }
         // read this computer's device
         else if (level === "device") {
@@ -230,26 +230,28 @@ export class CatalogEntry {
         }
 
         // connect to the universe at the person's issuer, stepping up as a call asks
-        const launcher = await context.launcher();
+        const session = await context.session();
         const { elevate } = context.consent();
+        const handle = { id: packageId };
         if (store === "universe") {
-            return launcher.connect({ scope: scope ?? Scope.universe.id }, packageId, { elevate });
+            return session.connection(handle, scope ?? Scope.universe.id, async () => "universe", {
+                elevate,
+            });
         }
         // connect to the registry the account's home serves, by its protocol
         else if (store === "registry") {
             const home = Account.home(await context.account());
 
-            return launcher.connect({ space: home }, packageId, { elevate });
+            return session.connection(handle, home, async () => native.place({ space: home }), {
+                elevate,
+            });
         }
 
         // connect to a named installation of the space at its origin, else to the space's own package where it is
         const space = await context.requireSpace();
+        const location = name === undefined ? { space } : { space, installation: name };
 
-        return launcher.connect(
-            name === undefined ? { space } : { space, installation: name },
-            packageId,
-            { elevate },
-        );
+        return session.connection(handle, space, async () => native.place(location), { elevate });
     }
 }
 

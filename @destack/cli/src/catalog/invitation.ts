@@ -43,7 +43,7 @@ export const shareCommand: CommandBody = {
         const subject = await context.subject(named);
 
         // invite them at the universe, which stores the space's row and its invitations
-        const { session } = await context.launcher();
+        const session = await context.session();
         const invitation = await session.objects().invitation.create({
             scope: accountId,
             requestId: RequestId.create(native.environment),
@@ -66,7 +66,8 @@ export const invitedCommand: CommandBody = {
     isJson: true,
     async run({ isJson: json }, context) {
         // read the invitations to the person and their verified email
-        const { session, user } = await context.launcher();
+        const session = await context.session();
+        const user = session.credential;
         const { items } = await session.accounts().user.invited({ id: user.userId });
 
         // list each with its role and the title of what it shares, its identifier last
@@ -96,7 +97,8 @@ export const acceptCommand: CommandBody = {
     async run({ arguments: { invitation }, isJson: json }, context) {
         // find the invitation among those to the person
         const native = await context.native();
-        const { session, user } = await context.launcher();
+        const session = await context.session();
+        const user = session.credential;
         const { items } = await session.accounts().user.invited({ id: user.userId });
         const found = items.find((each) => each.id === invitation);
         if (found === undefined) {

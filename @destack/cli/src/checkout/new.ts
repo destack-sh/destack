@@ -1,3 +1,4 @@
+import { GitAuthor } from "@destack/git";
 import { resolve } from "node:path";
 import { UniverseHome } from "@destack/machine/process";
 import { PackageName } from "@destack/package";
@@ -51,8 +52,8 @@ export const newCommand: CommandBody = {
             name: PackageName.split(name).local,
             hosting: "platform",
         });
-        const launcher = await context.launcher();
-        const { universe } = launcher.session;
+        const session = await context.session();
+        const { universe } = session;
         const remote = new URL(`/${name}.git`, universe).href;
         const lease = await forge.client.repository.push({
             spaceId: forge.home,
@@ -75,7 +76,7 @@ export const newCommand: CommandBody = {
                 release: template.release,
                 name,
                 lease,
-                author: await launcher.author(),
+                author: GitAuthor.of(await session.personal()),
             },
         });
 

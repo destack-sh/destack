@@ -5,7 +5,7 @@ import type { PackageJson } from "@destack/package";
 import { PackageName } from "@destack/package";
 import { InstallationTarget } from "../catalog/installation.ts";
 import { reference } from "@destack/registry/object";
-import type { GitAuthor } from "@destack/git";
+import { GitAuthor } from "@destack/git";
 import { type Commit, type Identifier, present } from "@destack/schema";
 import { type ObjectReference, RequestId } from "@destack/sync";
 import { TelemetryScope } from "@destack/telemetry";
@@ -107,7 +107,7 @@ export class LocalCheckout {
             package: packageJson.package,
             repository: found.id,
             name,
-            author: await (await context.launcher()).author(),
+            author: GitAuthor.of(await (await context.session()).personal()),
         });
     }
 
@@ -241,7 +241,7 @@ export class LocalCheckout {
     ): Promise<string> {
         // take a repository below the universe's origin, refusing a working tree without one
         const origin = remote === null ? null : URL.parse(remote);
-        const universe = new URL((await context.launcher()).session.universe);
+        const universe = new URL((await context.session()).universe);
         const name = origin === null ? undefined : REPOSITORY_PATH.exec(origin.pathname)?.[1];
         if (origin?.origin !== universe.origin || name === undefined) {
             throw CliError.of(

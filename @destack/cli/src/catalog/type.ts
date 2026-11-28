@@ -1005,7 +1005,7 @@ async function* watch(
     const database = await connectBunSqlite(":memory:", ObjectClient.tables(objects), {
         environment,
     });
-    const { userId } = (await context.launcher()).user;
+    const { userId } = (await context.session()).credential;
     const client = await ObjectClient.open({
         database,
         objects,

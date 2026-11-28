@@ -38,9 +38,9 @@ export const openCommand: CommandBody = {
 
         // open its page on its origin in the browser, which signs the person in at the universe
         if (options["browser"] === true) {
-            const launcher = await context.launcher();
+            const session = await context.session();
             const native = await context.native();
-            const { url } = await native.launch(launcher, address);
+            const { url } = await native.launch(session, address);
             await context.terminal.printDiagnostic(
                 context.terminal.event("Opening", "running", url),
             );
@@ -74,7 +74,7 @@ async function objectAddress(
     context: CommandContext,
 ): Promise<Address> {
     const catalog = await context.catalog();
-    const space = await (await context.launcher()).address(await context.requireSpace());
+    const space = await context.address(await context.requireSpace());
 
     return catalog.select(id, space, view, context);
 }

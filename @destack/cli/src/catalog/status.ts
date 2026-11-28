@@ -109,12 +109,12 @@ export class InstallationStatus {
     ): AsyncGenerator<InstallationStatus> {
         // open the space's installations and resources as the person until the follow ends
         const space = await context.requireSpace();
-        const launcher = await context.launcher();
+        const session = await context.session();
         const stack = await context.package(stackPackage, await context.locate());
         await using opened = new AsyncDisposableStack();
         const native = await context.native();
         const { query } = await native.open(
-            launcher,
+            session,
             { space },
             { installation, database, bucket, vault, approval },
             opened,
@@ -192,10 +192,10 @@ export class InstallationStatus {
     ): Promise<void> {
         // open the space's installations as the person until the follow ends
         const space = await context.requireSpace();
-        const launcher = await context.launcher();
+        const session = await context.session();
         await using opened = new AsyncDisposableStack();
         const native = await context.native();
-        const { query } = await native.open(launcher, { space }, { installation }, opened);
+        const { query } = await native.open(session, { space }, { installation }, opened);
         const watching = new AbortController();
         opened.defer(() => watching.abort());
 
@@ -413,8 +413,11 @@ async function describeVersion(
     // read the tag, release or reference at its home's forge
     const row = ObjectReference.at("version", installed);
     const home = schema.identifier("space").parse(row.scope);
-    const launcher = await context.launcher();
-    const endpoint = await launcher.package(home, registryPackage.id);
+    const session = await context.session();
+    const endpoint = session.endpoint(
+        registryPackage.id,
+        await (await context.native()).locate(home),
+    );
     const forge = createClient(registryPackage, endpoint, (await context.native()).environment);
     const read = { spaceId: home };
 

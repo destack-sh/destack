@@ -26,7 +26,7 @@ export const gitCommand: CommandBody = {
             description: "Register destack as git's credential helper, as gh auth setup-git does",
             async run(_call, context) {
                 // replace any other helper of the universe's origin, which serves every repository, with this program
-                const { universe } = (await context.launcher()).session;
+                const { universe } = await context.session();
                 const key = `credential.${new URL(universe).origin}.helper`;
                 const helper = `!${credentialCommand(context.environment)} git credential`;
                 await configure(["--replace-all", key, ""], context.environment);
@@ -51,8 +51,8 @@ export const gitCommand: CommandBody = {
                 }
 
                 // answer with the person's account token, which the universe exchanges for the repository's
-                const launcher = await context.launcher();
-                const token = await launcher.session.credential.accountToken();
+                const session = await context.session();
+                const token = await session.credential.accountToken();
                 await context.terminal.print(request.answer(token));
             },
         },

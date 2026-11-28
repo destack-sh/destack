@@ -173,10 +173,9 @@ export const whoamiCommand: CommandBody = {
     isJson: true,
     async run({ isJson: json }, context) {
         // read the person and the address of the space
-        const launcher = await context.launcher();
         const { row } = await context.signedIn();
         const acting = await context.space();
-        const space = acting === undefined ? null : await launcher.address(acting);
+        const space = acting === undefined ? null : await context.address(acting);
         await context.terminal.print(
             json ? JSON.stringify({ ...row, space }) : render(row, space, context.terminal),
         );
@@ -252,11 +251,11 @@ async function switchHome(
     }
 
     // switch to the home of the person's account
-    const launcher = await client.launcher(login.id);
-    const home = Account.home(await launcher.account());
+    const session = await client.session(login.id);
+    const home = Account.home((await session.personal()).id);
     await client.set(currentSpace, home);
 
-    return launcher.address(home);
+    return session.address(await client.locate(home));
 }
 
 /** Render a login with its issuer and state, and the space the terminal acts in. */
