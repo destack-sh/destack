@@ -114,7 +114,9 @@ export class Link {
     format(address: Address): string {
         // link the object at the open path of its space's origin without a domain
         if ("object" in address) {
-            return `${this.scheme}://${address.space}${ObjectAddress.openPath(address)}`;
+            const origin = SpaceOrigin.format(SpaceAddress.origin(address.space));
+
+            return `${this.scheme}://${origin}${ObjectAddress.openPath(address)}`;
         }
 
         // link the view below its installation's origin without a domain

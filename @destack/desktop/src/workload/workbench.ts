@@ -5,7 +5,6 @@ import type { Device } from "@destack/machine/device";
 import type { Session, UserIdentity } from "@destack/account/client";
 import type { SpaceAddress } from "@destack/account/address";
 import type { ViewCategory } from "@destack/package/manifest";
-import { Space } from "@destack/stack/client";
 import type { Address, ViewAddress } from "@destack/view/declare";
 import type { ObjectClient } from "@destack/object/device";
 import { setting } from "@destack/setting/object";
@@ -64,7 +63,7 @@ export type WorkbenchDesktop = Pick<
     | "notify"
 > & {
     /** This computer's device: its issuer, views it launches and visits of objects it opens. */
-    readonly native: Pick<Device, "launch" | "locate" | "open"> & {
+    readonly native: Pick<Device, "launch" | "locate" | "lookup" | "open"> & {
         /** The issuer people sign in at, whose origin signs the windows' origins in. */
         readonly issuer: Pick<Device["issuer"], "url">;
     };
@@ -183,10 +182,7 @@ export class Workbench {
         const home = Account.home((await this.session.personal()).id);
         const place = await native.locate(home);
 
-        return new Space(this.session, place, await this.session.address(place)).view(
-            category,
-            path,
-        );
+        return native.lookup(this.session).view(await this.session.address(place), category, path);
     }
 
     /** Open what a signed-in person sees on this machine of their account, and follow it. */

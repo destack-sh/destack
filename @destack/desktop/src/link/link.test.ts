@@ -36,10 +36,10 @@ test("read deep links into their view and location and write them back", () => {
 
     // retain the location, with its query, relative to the view
     expect(addresses).toEqual([
-        { space: "personal--florian", installation: "notes", view: "home", path: "/" },
-        { space: "personal--florian", installation: "notes", view: "home", path: "/" },
+        { space: "@florian/personal", installation: "notes", view: "home", path: "/" },
+        { space: "@florian/personal", installation: "notes", view: "home", path: "/" },
         {
-            space: "work-2--example",
+            space: "@example/work-2",
             installation: "tasks",
             view: "board",
             path: "/projects/42?filter=open&sort=due",
@@ -61,8 +61,8 @@ test("read object links into their space, object and view and write them back", 
 
     // retain the object, and the view asked for
     expect(addresses).toEqual([
-        { space: "personal--florian", object: NOTE },
-        { space: "personal--florian", object: NOTE, view: "editor" },
+        { space: "@florian/personal", object: NOTE },
+        { space: "@florian/personal", object: NOTE, view: "editor" },
     ]);
     expect(addresses.map((address) => links.format(address))).toEqual(hrefs);
 });
@@ -118,8 +118,8 @@ test("read the view a location shows beside an origin, and nothing on another sc
 
     // read a view beside either origin, without the launch token
     expect(navigations.map(([origin, href]) => Link.beside(origin, new URL(href)))).toEqual([
-        { space: "personal--florian", installation: "notes", view: "editor", path: "/?target=x" },
-        { space: "personal--florian", installation: "tasks", view: "board", path: "/" },
+        { space: "@florian/personal", installation: "notes", view: "editor", path: "/?target=x" },
+        { space: "@florian/personal", installation: "tasks", view: "board", path: "/" },
         undefined,
         undefined,
         undefined,

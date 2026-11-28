@@ -102,6 +102,9 @@ async function signedIn(
             native: {
                 launch: async (_session, address) => launched.url(address),
                 locate: refuse,
+                lookup: () => {
+                    throw new TypeError("the workbench looks nothing up here");
+                },
                 open: refuse,
                 issuer: { url: "https://destack.test/oauth" },
             },
