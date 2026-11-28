@@ -1,2 +1,2 @@
 export * from "./client.ts";
-export * from "./space.ts";
+export * from "./lookup.ts";

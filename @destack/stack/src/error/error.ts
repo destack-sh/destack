@@ -8,6 +8,7 @@ export const StackError = defineErrorFamily({
     reasons: {
         // not found
         ACTIVE_TRANSFER_NOT_FOUND: {},
+        ADDRESS_NOT_FOUND: {},
         BLOB_NOT_FOUND: {},
         BUILD_NOT_FOUND: {},
         DEPENDENCY_NOT_FOUND: {},
@@ -36,6 +37,7 @@ export const StackError = defineErrorFamily({
         PLACEMENT_CONFLICT: {},
 
         // invalid
+        ADDRESS_INVALID: {},
         DEFINITION_INVALID: {},
         EXPIRY_IN_PAST_INVALID: {},
         INSTALLATIONS_INVALID: {},
