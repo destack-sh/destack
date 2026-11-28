@@ -1,4 +1,5 @@
 export * from "./object/index.ts";
+export * from "./address/index.ts";
 export * from "./field/index.ts";
 export * from "./method/index.ts";
 export * from "./trait/index.ts";

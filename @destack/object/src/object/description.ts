@@ -26,6 +26,7 @@ import { Method } from "../method/method.ts";
 import { method } from "../method/builder.ts";
 import { MethodDescription, ObjectType, type ObjectDefinition } from "./object.ts";
 import * as objectIndexExports from "./index.ts";
+import * as addressExports from "../address/index.ts";
 import * as fieldExports from "../field/index.ts";
 import * as methodExports from "../method/index.ts";
 import * as traitExports from "../trait/index.ts";
@@ -118,6 +119,7 @@ export class ExportIndex {
         ExportIndex.#loaded ??= new ExportIndex({
             "@destack/object": {
                 ...objectIndexExports,
+                ...addressExports,
                 ...fieldExports,
                 ...methodExports,
                 ...traitExports,
