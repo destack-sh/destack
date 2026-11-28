@@ -1,5 +1,5 @@
 import type { BetterAuthPlugin } from "better-auth";
-import { APIError, createAuthEndpoint } from "better-auth/api";
+import { APIError, createAuthEndpoint, createAuthMiddleware } from "better-auth/api";
 import type { DatabaseConnection } from "@destack/db/database";
 import { claimTable } from "@destack/object";
 import { Locale, LocaleTag, SOURCE_LOCALE } from "@destack/locale";
@@ -38,6 +38,17 @@ const SignUpValues = SignUpPerson.extend({
     regionId: RegionCode,
 });
 
+/** The path of a sign-in by a mailed code, which creates a person who signs up through it. */
+const CODE_SIGN_IN_PATH = "/sign-in/email-otp";
+
+/** What a code sign-in carries: the email, and the handle a sign-up through it adds. */
+const CodeSignIn = schema.looseObject({
+    /** The email the code went to. */
+    email: schema.string(),
+    /** The handle of a sign-up, absent for a sign-in. */
+    handle: schema.string().exactOptional(),
+});
+
 /** What a person signs up with. */
 export type SignUp = schema.Infer<typeof SignUpValues>;
 
@@ -50,6 +61,32 @@ export const SignUp = Object.assign(SignUpValues, {
     plugin(database: DatabaseConnection): BetterAuthPlugin {
         return {
             id: "destack-sign-up",
+            hooks: {
+                // send a code sign-in of an email nobody signed up with to sign-up, before it creates a person
+                before: [
+                    {
+                        matcher: (context) => context.path === CODE_SIGN_IN_PATH,
+                        handler: createAuthMiddleware(async (context) => {
+                            // leave a sign-up, which carries a handle, and anything that is no code sign-in
+                            const asked = CodeSignIn.safeParse(context.body);
+                            if (!asked.success || asked.data.handle !== undefined) {
+                                return;
+                            }
+
+                            // refuse a sign-in of an email nobody has
+                            const person = await context.context.internalAdapter.findUserByEmail(
+                                asked.data.email,
+                            );
+                            if (person === null) {
+                                throw new APIError("BAD_REQUEST", {
+                                    code: "SIGN_UP_REQUIRED",
+                                    message: "nobody signed up with this email, so sign up first",
+                                });
+                            }
+                        }),
+                    },
+                ],
+            },
             endpoints: {
                 /** Report whether a handle is free, taken, or invalid. */
                 checkHandle: createAuthEndpoint(

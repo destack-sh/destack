@@ -447,6 +447,34 @@ test("sign a person with an unproven email in with a mailed code, proving the em
     });
 });
 
+test("send a sign-in by the code of an email nobody has to sign-up, creating nobody", async () => {
+    // mail a code to a new email, and sign in with it as a sign-in, not a sign-up, carries it
+    await using fixture = await TestAccount.open();
+    const browser = fixture.browser();
+    const email = "new@example.com";
+    await browser.fetch("/email-otp/send-verification-otp", { email, type: "sign-in" });
+    const otp = await fixture.code();
+    const refused = await answered(await browser.fetch("/sign-in/email-otp", { email, otp }));
+
+    // expect the sign-in refused toward sign-up, and nobody created with the email
+    const created = await fixture.database
+        .snapshot()
+        .read(user.table)
+        .findFirst({ where: { email } });
+    expect({ refused, created }).toEqual({
+        refused: [
+            400,
+            {
+                code: "BAD_REQUEST",
+                domain: "better-auth",
+                reason: "SIGN_UP_REQUIRED",
+                message: "nobody signed up with this email, so sign up first",
+            },
+        ],
+        created: undefined,
+    });
+});
+
 test("sign a person in with the latest of two mailed codes", async () => {
     // send a code, leave it unused and send another
     await using fixture = await TestAccount.open();
