@@ -1,7 +1,7 @@
 import { join } from "node:path";
-import type { Bucket, BucketEntry } from "@destack/bucket";
+import type { Bucket } from "@destack/bucket";
 import type { Environment } from "@destack/environment";
-import { schema, Uuid } from "@destack/schema";
+import { schema } from "@destack/schema";
 
 /** The directory below a package keeping its passed test files, one record per inputs digest. */
 const LOCAL_DIRECTORY = "node_modules/.cache/destack/test";
@@ -18,22 +18,19 @@ const TOKEN_VARIABLE = "DESTACK_CI_STORE_TOKEN";
 /** The region R2 signs every request for. */
 const R2_REGION = "auto";
 
-/** The most records read at once: at 40 ms each, 32 read a package's records within 100 ms. */
-const CONCURRENCY = 32;
-
-/** The most records durations are read from: about four runs of a package split 16 ways. */
-const MOST_RECORDS = 64;
-
-/** One run's test files that passed over its inputs, with how long each took in milliseconds. */
-const TestRecord = schema.object({
+/** The test files of one package's inputs that passed, with how long each took in milliseconds. */
+const InputsRecord = schema.object({
     files: schema.record(schema.string(), schema.number().nonnegative()),
 });
 
-/** One run's test files that passed over its inputs, with how long each took in milliseconds. */
-type TestRecord = schema.Infer<typeof TestRecord>;
+/** A package's latest durations: each test file's last, and its last check's, in milliseconds. */
+const LatestRecord = schema.object({
+    files: schema.record(schema.string(), schema.number().nonnegative()),
+    check: schema.number().nonnegative().nullable(),
+});
 
-/** One run of a package's check, with how long it took in milliseconds. */
-const CheckRecord = schema.object({ milliseconds: schema.number().nonnegative() });
+/** A package's latest durations. */
+type LatestRecord = schema.Infer<typeof LatestRecord>;
 
 /** The test files of one package's inputs that passed, as this computer keeps them. */
 const LocalRecord = schema.object({ files: schema.array(schema.string()) });
@@ -106,18 +103,15 @@ export class TestStore {
 
     /** List a package's test files that passed over the same inputs, here or in the bucket. */
     async passed(directory: string, name: string, inputs: string): Promise<Set<string>> {
-        // read this computer's record
+        // read this computer's record, and the bucket's record of the inputs digest
         const passed = new Set(await this.#local(directory, inputs));
-
-        // add the files of the bucket's records below the inputs digest
         const bucket = this.bucket;
-        if (bucket !== undefined) {
-            const entries = await TestStore.#entries(bucket, `tests/${name}/${inputs}/`);
-            for (const record of await TestStore.#records(bucket, entries)) {
-                for (const file of Object.keys(record.files)) {
-                    passed.add(file);
-                }
-            }
+        const record =
+            bucket === undefined
+                ? undefined
+                : await TestStore.#read(bucket, TestStore.#inputsKey(name, inputs), InputsRecord);
+        for (const file of Object.keys(record?.files ?? {})) {
+            passed.add(file);
         }
 
         return passed;
@@ -140,86 +134,89 @@ export class TestStore {
             JSON.stringify({ files: passed }),
         );
 
-        // write the run's passes as one record below the inputs digest
+        // merge them into the bucket's record of the inputs digest and the package's latest durations
         const bucket = this.bucket;
         if (bucket !== undefined && durations.size > 0) {
-            const rounded = new Map(
+            const rounded = Object.fromEntries(
                 [...durations].map(([file, value]) => [file, Math.round(value)]),
             );
-            const record = JSON.stringify({ files: Object.fromEntries(rounded) });
-            const key = `tests/${name}/${inputs}/${this.#id()}.json`;
-            await this.#put(bucket, key, record);
+            const key = TestStore.#inputsKey(name, inputs);
+            const before = await TestStore.#read(bucket, key, InputsRecord);
+            await this.#put(bucket, key, { files: { ...before?.files, ...rounded } });
+            const latest = await this.#latest(bucket, name);
+            await this.#put(bucket, TestStore.#latestKey(name), {
+                ...latest,
+                files: { ...latest.files, ...rounded },
+            });
         }
     }
 
     /** Record how long a package's check took, in the bucket. */
     async check(name: string, milliseconds: number): Promise<void> {
-        // write the duration as one record below the package, when the process names a bucket
-        const record = JSON.stringify({ milliseconds: Math.round(milliseconds) });
-        const key = `checks/${name}/${this.#id()}.json`;
+        // write the duration into the package's latest durations, when the process names a bucket
         const bucket = this.bucket;
         if (bucket !== undefined) {
-            await this.#put(bucket, key, record);
+            const latest = await this.#latest(bucket, name);
+            await this.#put(bucket, TestStore.#latestKey(name), {
+                ...latest,
+                check: Math.round(milliseconds),
+            });
         }
     }
 
+    /** Read how long a package's test files last took. */
+    async durations(name: string): Promise<Map<string, number>> {
+        const bucket = this.bucket;
+        const latest = bucket === undefined ? undefined : await this.#latest(bucket, name);
+
+        return new Map(Object.entries(latest?.files ?? {}));
+    }
+
+    /** Read how long a package's check last took, absent when it never ran with the bucket. */
+    async checked(name: string): Promise<number | undefined> {
+        const bucket = this.bucket;
+        const latest = bucket === undefined ? undefined : await this.#latest(bucket, name);
+
+        return latest?.check ?? undefined;
+    }
+
     /** Write a record to the bucket, reporting a refusal, since a record only saves later work. */
-    async #put(bucket: Bucket, key: string, record: string): Promise<void> {
+    async #put(bucket: Bucket, key: string, record: object): Promise<void> {
         // report a refusal on standard error
         try {
-            await bucket.put(key, record);
+            await bucket.put(key, JSON.stringify(record));
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
             this.environment.process.stderr.writeSync(`cannot record '${key}': ${message}\n`);
         }
     }
 
-    /** Read how long a package's test files last took, from its newest records over any inputs. */
-    async durations(name: string): Promise<Map<string, number>> {
-        // read nothing without a bucket
-        const durations = new Map<string, number>();
-        const bucket = this.bucket;
-        if (bucket === undefined) {
-            return durations;
-        }
+    /** Read a package's latest durations, empty before its first run with the bucket. */
+    async #latest(bucket: Bucket, name: string): Promise<LatestRecord> {
+        const latest = await TestStore.#read(bucket, TestStore.#latestKey(name), LatestRecord);
 
-        // take each file's duration from the newest record that has it
-        const entries = await TestStore.#entries(bucket, `tests/${name}/`);
-        const newest = entries
-            .toSorted((left, right) => right.uploaded.getTime() - left.uploaded.getTime())
-            .slice(0, MOST_RECORDS);
-        for (const record of await TestStore.#records(bucket, newest)) {
-            for (const [file, milliseconds] of Object.entries(record.files)) {
-                if (!durations.has(file)) {
-                    durations.set(file, milliseconds);
-                }
-            }
-        }
-
-        return durations;
+        return latest ?? { files: {}, check: null };
     }
 
-    /** Read how long a package's check last took, absent when it never ran with the bucket. */
-    async checked(name: string): Promise<number | undefined> {
-        // read nothing without a bucket
-        const bucket = this.bucket;
-        if (bucket === undefined) {
-            return undefined;
-        }
+    /** Read one record by its key, absent when the bucket has none. */
+    static async #read<Record>(
+        bucket: Bucket,
+        key: string,
+        shape: schema.Schema<Record>,
+    ): Promise<Record | undefined> {
+        const file = await bucket.get(key);
 
-        // read the newest check record
-        const entries = await TestStore.#entries(bucket, `checks/${name}/`);
-        const newest = entries.toSorted(
-            (left, right) => right.uploaded.getTime() - left.uploaded.getTime(),
-        )[0];
-        const file = newest === undefined ? null : await bucket.get(newest.key);
-
-        return file === null ? undefined : CheckRecord.parse(await file.json()).milliseconds;
+        return file === null ? undefined : shape.parse(await file.json());
     }
 
-    /** Make a record's identifier, a UUIDv7, so its keys sort by time. */
-    #id(): string {
-        return Uuid.v7(this.environment);
+    /** Write the key of a package's record of an inputs digest. */
+    static #inputsKey(name: string, inputs: string): string {
+        return `tests/${name}/inputs/${inputs}.json`;
+    }
+
+    /** Write the key of a package's latest durations. */
+    static #latestKey(name: string): string {
+        return `tests/${name}/latest.json`;
     }
 
     /** Read this computer's record of an inputs digest's passed files. */
@@ -230,37 +227,5 @@ export class TestStore {
         return (await files.exists(path))
             ? LocalRecord.parse(JSON.parse(await files.readTextFile(path))).files
             : [];
-    }
-
-    /** List every file below a prefix, page by page. */
-    static async #entries(bucket: Bucket, prefix: string): Promise<BucketEntry[]> {
-        // follow the listing's pages
-        const entries: BucketEntry[] = [];
-        let cursor: string | undefined;
-        do {
-            const page = await bucket.list({ prefix, ...(cursor === undefined ? {} : { cursor }) });
-            entries.push(...page.files);
-            cursor = page.cursor;
-        } while (cursor !== undefined);
-
-        return entries;
-    }
-
-    /** Read test records, at most CONCURRENCY at once. */
-    static async #records(bucket: Bucket, entries: readonly BucketEntry[]): Promise<TestRecord[]> {
-        // take the next entry until none remain, in each of the concurrent loops
-        const queue = entries.toReversed();
-        const records: TestRecord[] = [];
-        const work = async () => {
-            for (let entry = queue.pop(); entry !== undefined; entry = queue.pop()) {
-                const file = await bucket.get(entry.key);
-                if (file !== null) {
-                    records.push(TestRecord.parse(await file.json()));
-                }
-            }
-        };
-        await Promise.all(Array.from({ length: Math.min(CONCURRENCY, entries.length) }, work));
-
-        return records;
     }
 }

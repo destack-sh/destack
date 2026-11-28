@@ -130,15 +130,13 @@ test("report the writes a bucket refuses, recording the passes on this computer"
     await store.pass(directory, "@example/notes", "inputs-a", new Map([["a.test.ts", 10]]));
     await store.check("@example/notes", 1000);
 
-    // expect both refusals reported by key with the random identifier masked, and the pass on this computer
+    // expect each refused write reported by its key, and the pass on this computer
     const local = new TestStore(undefined, environment);
-    const reported = written.map((line) =>
-        line.replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/u, "<id>"),
-    );
-    expect([reported, await local.passed(directory, "@example/notes", "inputs-a")]).toEqual([
+    expect([written, await local.passed(directory, "@example/notes", "inputs-a")]).toEqual([
         [
-            "cannot record 'tests/@example/notes/inputs-a/<id>.json': bucket is unreachable\n",
-            "cannot record 'checks/@example/notes/<id>.json': bucket is unreachable\n",
+            "cannot record 'tests/@example/notes/inputs/inputs-a.json': bucket is unreachable\n",
+            "cannot record 'tests/@example/notes/latest.json': bucket is unreachable\n",
+            "cannot record 'tests/@example/notes/latest.json': bucket is unreachable\n",
         ],
         new Set(["a.test.ts"]),
     ]);
