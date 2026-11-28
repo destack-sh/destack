@@ -616,24 +616,10 @@ export class Device<
         declared: Setting<Value>,
         value: schema.Infer<Value>,
     ): Promise<void> {
-        // read the setting's scope and the value as it is written
+        // store a device setting's value in this device, over the one it stored
         const { scope } = declared.definition;
-        const written = {
-            value: schema.json().parse(value),
-            release: declared.package.version,
-            edition: declared.edition,
-        };
-
-        // store a device setting's value in this device
         if (scope === "device") {
-            const [before] = await this.local.query.deviceSetting.findMany({
-                where: declared.reference,
-            });
-            const submitted =
-                before === undefined
-                    ? this.local.mutate(deviceSetting).create({ ...declared.reference, ...written })
-                    : this.local.mutate(deviceSetting).update({ id: before.id, ...written });
-            await submitted.confirmed;
+            await this.local.mutate(deviceSetting).set(declared.deviceWrite(value)).confirmed;
 
             return;
         }
@@ -645,7 +631,7 @@ export class Device<
             );
         }
 
-        // find the person's value set before in their scope at their account
+        // set the person's value in their scope at their account, over the one there
         const signedIn = await this.login();
         if (signedIn === undefined) {
             throw MachineError.of(
@@ -659,33 +645,11 @@ export class Device<
             session.endpoint(settingPackage.id),
             this.environment,
         );
-        const placed = signedIn.subjectId;
-        const { items } = await values.setting.list({
-            scope: placed,
-            where: { ...declared.reference, scope: placed },
+        await values.setting.set({
+            ...declared.write(value, {}),
+            scope: signedIn.subjectId,
+            requestId: RequestId.create(this.environment),
         });
-        const [before] = items;
-
-        // replace it or set the first value
-        if (before === undefined) {
-            await values.setting.create({
-                ...declared.reference,
-                ...written,
-                scope: placed,
-                requestId: RequestId.create(this.environment),
-                mode: "set",
-            });
-        }
-        // change the value set before
-        else {
-            await values.setting.update({
-                ...written,
-                id: before.id,
-                scope: placed,
-                requestId: RequestId.create(this.environment),
-                revision: before.revision,
-            });
-        }
     }
 
     /** Follow some of the computer's own objects, such as its checkouts, as their owner. */
