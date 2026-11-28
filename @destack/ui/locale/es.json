@@ -51,10 +51,6 @@
             "source": "The notebook combobox unavailable.",
             "translation": "El cuadro combinado de cuadernos, no disponible."
         },
-        "10tit9r3tuf0o": {
-            "source": "Ask the assistant to send a mail, which it asks about first, and let it.",
-            "translation": "Pedir al asistente que envíe un correo, que primero pregunta, y dejarle."
-        },
         "10xqh1hos977y": {
             "source": "Link from the end of {$p0}",
             "translation": "Vincular desde el fin de {$p0}"
@@ -71,11 +67,6 @@
             "source": "Type a title…",
             "translation": "Escribe un título…"
         },
-        "11cf9l7ph2wbe": {
-            "source": "To do",
-            "context": "option",
-            "translation": "Por hacer"
-        },
         "11czoh83cmrdf": {
             "source": "Close a modal popover from its close button and hand the focus back to its trigger.",
             "translation": "Cerrar un popover modal desde su botón de cerrar y devolver el foco a su botón."
@@ -88,11 +79,6 @@
             "source": "People",
             "context": "title",
             "translation": "Personas"
-        },
-        "125sdekm0fdhb": {
-            "source": "Quote",
-            "context": "action",
-            "translation": "Citar"
         },
         "129g2wtiidkov": {
             "source": "A confirmation before a notebook and its notes are deleted.",
@@ -222,10 +208,6 @@
             "source": "Tasks with subtasks in a table that expands each task to its subtasks.",
             "translation": "Tareas con subtareas en una tabla que despliega cada tarea en sus subtareas."
         },
-        "15s46dhc0zqp8": {
-            "source": ".input {$count :number}\n.match $count\none {{task}}\n* {{tasks}}",
-            "translation": ".input {$count :number} .match $count one {{tarea}} * {{tareas}}"
-        },
         "15xix1mrug6a7": {
             "source": "A pane below this one",
             "translation": "Un panel debajo de este"
@@ -253,11 +235,6 @@
         "172ionhvx0qca": {
             "source": "A button that deletes a note.",
             "translation": "Un botón que elimina una nota."
-        },
-        "17bixc1ffv8bj": {
-            "source": "Reply",
-            "context": "action",
-            "translation": "Responder en el hilo"
         },
         "17elrxffe8s1i": {
             "source": "vibrant",
@@ -332,11 +309,6 @@
             "source": "last week",
             "context": "option",
             "translation": "la semana pasada"
-        },
-        "1b0exmyahynuf": {
-            "source": "Backlog",
-            "context": "option",
-            "translation": "Backlog"
         },
         "1b4mmk4ecc86b": {
             "source": "Move to…",
@@ -460,11 +432,6 @@
             "source": "Notes in a table whose shared notes cannot be selected, the others selected.",
             "translation": "Notas en una tabla cuyas notas compartidas no se pueden seleccionar, con el resto seleccionado."
         },
-        "1ekorhmafnowe": {
-            "source": "Low",
-            "context": "option",
-            "translation": "Baja"
-        },
         "1esjluruhtpx7": {
             "source": "Move the focus with the arrow keys past an unavailable option, stopping at the end, choose with Space, and jump with Home and a typed letter.",
             "translation": "Mover el foco con las flechas más allá de una opción no disponible, parar al final, elegir con Espacio y saltar con Inicio y una letra escrita."
@@ -489,14 +456,6 @@
             "source": "Start",
             "context": "option",
             "translation": "Inicio"
-        },
-        "1fa82pe4fpede": {
-            "source": "Create a task, set its status by a digit, peek, select two and assign them, and undo.",
-            "translation": "Crear una tarea, fijar su estado con un dígito, echar un vistazo, elegir dos y asignarlas, y deshacer."
-        },
-        "1fjqg57b4ozd4": {
-            "source": "A channel with ten thousand messages, the last of them drawn.",
-            "translation": "Un canal con diez mil mensajes, los últimos dibujados."
         },
         "1fkf4a0q757rg": {
             "source": "At the end",
@@ -707,17 +666,9 @@
             "context": "option",
             "translation": "Descendente"
         },
-        "1lj2uot1ifo3y": {
-            "source": "A profile: its picture cropped, its name in place, a color, tags and notices.",
-            "translation": "Un perfil: su foto recortada, su nombre en el sitio, un color, etiquetas y avisos."
-        },
         "1lnrqnfjci8vw": {
             "source": "A project's icon picked from the icon set by category, with a search, the active icon's name and a note while nothing matches.",
             "translation": "El icono de un proyecto elegido del conjunto por categoría, con búsqueda, el nombre del icono activo y una nota mientras nada coincide."
-        },
-        "1lpyg2lle6zzu": {
-            "source": "Go to the backlog",
-            "translation": "Ir al backlog"
         },
         "1lrjzcbp0prpr": {
             "source": "Title",
@@ -891,11 +842,6 @@
         "1rb1nyqrn79la": {
             "source": "The density choices of a list.",
             "translation": "Las opciones de densidad de una lista."
-        },
-        "1rq6dvhppcy1e": {
-            "source": "Message",
-            "context": "title",
-            "translation": "Mensaje"
         },
         "1rtqym2q9ltl1": {
             "source": "Moving {$p0} was cancelled. It returned to {$p1}.",
@@ -1096,10 +1042,6 @@
             "source": "The photos of a message: one to four of them, and the first five of many.",
             "translation": "Las fotos de un mensaje: de una a cuatro, y las cinco primeras de muchas."
         },
-        "1x91qsqcr0pa5": {
-            "source": "The studio at a channel: what its members said, with threads and the unread.",
-            "translation": "El estudio en un canal: lo que dijeron sus miembros, con hilos y lo no leído."
-        },
         "1xcjicmb9w8uh": {
             "source": "Ten thousand photos in rows that fill the page, only those in view in the document.",
             "translation": "Diez mil fotos en filas que llenan la página, solo las visibles en el documento."
@@ -1264,10 +1206,6 @@
             "source": "A site's main navigation with a products panel, on its pricing page.",
             "translation": "La navegación principal de un sitio con un panel de productos, en su página de precios."
         },
-        "212ylhartnjv6": {
-            "source": ".input {$count :number}\n.match $count\none {{Studio}}\n* {{Studios}}",
-            "translation": ".input {$count :number} .match $count one {{Estudio}} * {{Estudios}}"
-        },
         "219w3rjwk109u": {
             "source": "A note's view, numbered under its file name.",
             "translation": "La vista de una nota, numerada bajo su nombre de archivo."
@@ -1311,10 +1249,6 @@
         "22p856li32dqx": {
             "source": "{$p0}-{$p1}",
             "translation": "{$p0}-{$p1}"
-        },
-        "22rxznhl1qyew": {
-            "source": "Reply in thread",
-            "translation": "Responder"
         },
         "22uogsdjxrtjm": {
             "source": "A failed sync with what to do about it.",
@@ -1396,10 +1330,6 @@
             "source": "Smaller than {$p0}",
             "translation": "Menos de {$p0}"
         },
-        "24vinq894wco5": {
-            "source": "An agent's run as a thread, a timeline and lanes, one step chosen across all.",
-            "translation": "La ejecución de un agente como hilo, línea de tiempo y carriles, con un paso elegido en todos."
-        },
         "255kut4j67v3e": {
             "source": "Number field",
             "context": "title",
@@ -1412,10 +1342,6 @@
         "25hvfcl81hs3g": {
             "source": "Collapse a collapsible panel with Enter on its splitter and restore it to its smallest share.",
             "translation": "Plegar un panel plegable con Entrar en su divisor y restaurarlo a su parte más pequeña."
-        },
-        "25pjmdab57gse": {
-            "source": "A film cut from clips, with pictures, sound, a playhead and a loop.",
-            "translation": "Una película montada con clips, con imágenes, sonido, cabezal y bucle."
         },
         "25smcovn00swn": {
             "source": "Medium skin tone",
@@ -1599,11 +1525,6 @@
             "source": "A toolbar with a title on one end and actions on the other.",
             "translation": "Una barra de herramientas con un título en un extremo y acciones en el otro."
         },
-        "2anry08nkf9rz": {
-            "source": "Canceled",
-            "context": "option",
-            "translation": "Cancelada"
-        },
         "2arkd89zvacxh": {
             "source": ".input {$p0 :number}\n.match $p0\none {{+{$p0} more}}\n* {{+{$p0} more}}",
             "translation": ".input {$p0 :number}\n.match $p0\none {{+{$p0} más}}\n* {{+{$p0} más}}"
@@ -1670,10 +1591,6 @@
         "2c9wsx5bl9g0e": {
             "source": "Go to the last page",
             "translation": "Ir a la última página"
-        },
-        "2cd1qvhq4pkj6": {
-            "source": "A workspace's pages along the top of its window, narrowing with the room.",
-            "translation": "Las páginas de un espacio de trabajo en la parte superior de su ventana, estrechándose con el espacio."
         },
         "2cjbribfl7umg": {
             "source": "A name with buttons that change, keep and leave it, and an empty one.",
@@ -1821,11 +1738,6 @@
         "2hqljne24dxe9": {
             "source": "Voice messages, of which one plays at a time.",
             "translation": "Mensajes de voz, de los que suena uno cada vez."
-        },
-        "2hyzzixdbd54j": {
-            "source": "Medium",
-            "context": "option",
-            "translation": "Media"
         },
         "2hznltjx97of2": {
             "source": "Filter by…",
@@ -2040,15 +1952,6 @@
             "context": "label",
             "translation": "Buscar"
         },
-        "2nw7aiq1khvfm": {
-            "source": "In progress",
-            "context": "option",
-            "translation": "En curso"
-        },
-        "2o6sx4wtcxw0d": {
-            "source": "Show as a board",
-            "translation": "Mostrar como tablero"
-        },
         "2oembkerp001y": {
             "source": "the last 7 days",
             "translation": "en los últimos 7 días"
@@ -2087,11 +1990,6 @@
             "source": "then",
             "context": "label",
             "translation": "y luego"
-        },
-        "2qd3cnayf1t9m": {
-            "source": "New task",
-            "context": "action",
-            "translation": "Nueva tarea"
         },
         "2qd95aebiary6": {
             "source": "A note's properties, each label above its value.",
@@ -2199,10 +2097,6 @@
             "source": "A card of the notes written this month: the figure, its change and the months before.",
             "translation": "Una tarjeta de las notas escritas este mes: la cifra, su cambio y los meses anteriores."
         },
-        "2tv8tgkosaklj": {
-            "source": "Go to all tasks",
-            "translation": "Ir a todas las tareas"
-        },
         "2u507gay3xurl": {
             "source": "Larger than {$p0}",
             "translation": "Supera {$p0}"
@@ -2257,11 +2151,6 @@
             "source": "Rotate right",
             "context": "action",
             "translation": "Girar a la derecha"
-        },
-        "2w8i7t2zt4efp": {
-            "source": "Chat",
-            "context": "title",
-            "translation": "Chat"
         },
         "2wadijlutut3b": {
             "source": "Five thousand people in one column under a search field, with only the rows in view in the document.",
@@ -2353,11 +2242,6 @@
             "source": "A label's color chosen from three swatches the caller lays out.",
             "translation": "El color de una etiqueta elegido entre tres muestras que dispone quien llama."
         },
-        "2z17ql100nb7a": {
-            "source": "Peek",
-            "context": "action",
-            "translation": "Echar un vistazo"
-        },
         "2z72wgfvup7ai": {
             "source": "Person",
             "context": "label",
@@ -2374,11 +2258,6 @@
         "2zclajeo99710": {
             "source": "An article centered at a readable line length.",
             "translation": "Un artículo centrado a una longitud de línea legible."
-        },
-        "2zhh8je2labz0": {
-            "source": "Change labels",
-            "context": "action",
-            "translation": "Cambiar etiquetas"
         },
         "2zjf6evpntvly": {
             "source": "An app's menus, the ones that do not fit opening from one more.",
@@ -2600,11 +2479,6 @@
             "context": "action",
             "translation": "Aumentar"
         },
-        "36z3s8uzle0fk": {
-            "source": "High",
-            "context": "option",
-            "translation": "Alta"
-        },
         "378uz5a7apvjw": {
             "source": "Newest first",
             "context": "option",
@@ -2632,10 +2506,6 @@
             "source": "{$p0} chosen",
             "translation": "{$p0} elegidos"
         },
-        "37zkzvue44jvh": {
-            "source": "Set due date",
-            "translation": "Fijar fecha de vencimiento"
-        },
         "37zwm5rexw2jl": {
             "source": "A comment box that grows with what the person writes.",
             "translation": "Un cuadro de comentario que crece con lo que se escribe."
@@ -2652,10 +2522,6 @@
         "3848xknsysnm5": {
             "source": "The sharing options of a note in a drawer from the bottom.",
             "translation": "Las opciones para compartir una nota en un cajón desde abajo."
-        },
-        "385y5vqyol4v": {
-            "source": "An editor's files in two groups, unsaved, pinned and in preview.",
-            "translation": "Los archivos de un editor en dos grupos, sin guardar, fijados y en vista previa."
         },
         "387nmzxymumgp": {
             "source": "A note's split save button: save, and a menu button for the other ways to save.",
@@ -2714,11 +2580,6 @@
             "source": "A note's actions open below their button.",
             "translation": "Las acciones de una nota abiertas bajo su botón."
         },
-        "39fbkrip2kus9": {
-            "source": "Urgent",
-            "context": "option",
-            "translation": "Urgente"
-        },
         "39qxqql7nt44u": {
             "source": "An action that reads as text in its line.",
             "translation": "Una acción que se lee como texto en su línea."
@@ -2743,10 +2604,6 @@
         "3a66k8tr4txnp": {
             "source": "A long trail with its middle steps left out.",
             "translation": "Una ruta larga con sus pasos intermedios omitidos."
-        },
-        "3a8zpn1sxu8uv": {
-            "source": "Assign to me",
-            "translation": "Asignar"
         },
         "3ab4jhwt9r85y": {
             "source": "More pages",
@@ -2812,10 +2669,6 @@
             "source": "An inbox beside the open message, its list between 240 and 480 pixels.",
             "translation": "Una bandeja de entrada junto al mensaje abierto, con su lista entre 240 y 480 píxeles."
         },
-        "3c87nftniunn5": {
-            "source": "Every component of the kit in one scene: the components packed in columns, then the views.",
-            "translation": "Cada componente del kit en una escena: los componentes en columnas y luego las vistas."
-        },
         "3cb5e8jmbsmnh": {
             "source": "Choose an item with Enter, running its action and closing the menu.",
             "translation": "Elegir un elemento con Entrar, ejecutar su acción y cerrar el menú."
@@ -2824,19 +2677,9 @@
             "source": ".input {$p0 :number}\n.match $p0\none {{{$p0} day}}\n* {{{$p0} days}}",
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} día}} * {{{$p0} días}}"
         },
-        "3cig48ehmvnn7": {
-            "source": "Display options",
-            "context": "action",
-            "translation": "Opciones de visualización"
-        },
         "3cj2b05obrjh4": {
             "source": "An editor's File and Edit menus.",
             "translation": "Los menús Archivo y Edición de un editor."
-        },
-        "3clqepzfcud8": {
-            "source": "Done",
-            "context": "option",
-            "translation": "Hecha"
         },
         "3ctwvx309byvk": {
             "source": "Quarter",
@@ -2921,15 +2764,6 @@
             "source": "A team's week with people side by side, calendars listed, two zones and shared free time.",
             "translation": "La semana de un equipo con las personas una junto a otra, calendarios listados, dos zonas y tiempo libre compartido."
         },
-        "3efm0jlj3ms2y": {
-            "source": ".input {$count :number}\n.match $count\none {{comment}}\n* {{comments}}",
-            "translation": ".input {$count :number} .match $count one {{comentario}} * {{comentarios}}"
-        },
-        "3eg3j9mgy84ed": {
-            "source": "Set priority",
-            "context": "action",
-            "translation": "Fijar prioridad"
-        },
         "3eigyinl8tbcv": {
             "source": "A grid list without symbols, showing its empty note.",
             "translation": "Una lista en cuadrícula sin símbolos que muestra su nota de vacío."
@@ -2977,11 +2811,6 @@
         "3g9m8ubsgjzj6": {
             "source": "Files in panes, which split, merge and keep what is typed in them.",
             "translation": "Archivos en paneles que se dividen, se unen y guardan lo escrito."
-        },
-        "3gera2aeecvg4": {
-            "source": "React",
-            "context": "action",
-            "translation": "Reaccionar"
         },
         "3gfd4111fy6mo": {
             "source": "Hidden",
@@ -3204,10 +3033,6 @@
             "source": "After the pane",
             "translation": "Después del panel"
         },
-        "3moe1aen3ytgv": {
-            "source": "A browser's pages down the side of its window, which collapses to their icons.",
-            "translation": "Las páginas de un navegador en el lateral de su ventana, que se pliega a sus iconos."
-        },
         "3mt4o04j2gkcq": {
             "source": "Latest {$p0}",
             "translation": "Última fecha {$p0}"
@@ -3252,10 +3077,6 @@
             "source": "brown",
             "context": "option",
             "translation": "marrón"
-        },
-        "3objh6nqmiqea": {
-            "source": "Add to project",
-            "translation": "Añadir al proyecto"
         },
         "3olzm07wo7le9": {
             "source": "Nothing changed",
@@ -3370,11 +3191,6 @@
         "3rmvqlkkequ1h": {
             "source": "Sending {$p0}",
             "translation": "Enviando {$p0}"
-        },
-        "3rx4atwis91cs": {
-            "source": "Comment",
-            "context": "title",
-            "translation": "Comentar"
         },
         "3s85vgps98h1u": {
             "source": "Communications",
@@ -3526,10 +3342,6 @@
             "source": "A reaction picked from every emoji by category, with a search, the skin tones and a note while nothing matches.",
             "translation": "Una reacción elegida entre todos los emojis por categoría, con búsqueda, tonos de piel y una nota mientras nada coincide."
         },
-        "3vu1ub5pcebzi": {
-            "source": ".input {$count :number}\n.match $count\none {{message}}\n* {{messages}}",
-            "translation": ".input {$count :number} .match $count one {{mensaje}} * {{mensajes}}"
-        },
         "3vuz3xxy0x6jg": {
             "source": "A thousand days side by side, scrolled along the inline axis.",
             "translation": "Mil días uno junto a otro, desplazados a lo largo del eje en línea."
@@ -3555,11 +3367,6 @@
             "source": "Round",
             "context": "option",
             "translation": "Redondo"
-        },
-        "47wnrwgn2r1o": {
-            "source": "Pin",
-            "context": "action",
-            "translation": "Fijar"
         },
         "49nkgrra7d0m": {
             "source": "Narrow the emoji to a search's matches, and show the note once nothing matches.",
@@ -3690,11 +3497,6 @@
             "context": "title",
             "translation": "Reacciones"
         },
-        "9jgr6lot8ck5": {
-            "source": "In review",
-            "context": "option",
-            "translation": "En revisión"
-        },
         "9lnrrpsl46h4": {
             "source": "Next change",
             "context": "action",
@@ -3723,11 +3525,6 @@
         "arnwyhb0bpme": {
             "source": "Files of any kind, and a zone that takes none now.",
             "translation": "Archivos de cualquier tipo, y una zona que ahora no acepta ninguno."
-        },
-        "auw97s23tr6t": {
-            "source": "No priority",
-            "context": "option",
-            "translation": "Sin prioridad"
         },
         "avtg0j4cx5x5": {
             "source": "Two sections of a settings page that a horizontal line divides.",
@@ -3807,10 +3604,6 @@
         "cu6ur4vd1q1y": {
             "source": "A board of two columns whose cards move within and between the columns.",
             "translation": "Un tablero de dos columnas cuyas tarjetas se mueven dentro y entre las columnas."
-        },
-        "dfnoqlw8i9um": {
-            "source": "Open a thread by a key, ask the assistant there, quote by a key, open a menu.",
-            "translation": "Abrir un hilo con una tecla, preguntar allí al asistente, citar con una tecla, abrir un menú."
         },
         "djbchgshxzbl": {
             "source": "Hour",
@@ -3901,11 +3694,6 @@
             "source": "The terms checkbox checked.",
             "translation": "La casilla de las condiciones marcada."
         },
-        "gqhpzvchv4fn": {
-            "source": "Copy text",
-            "context": "action",
-            "translation": "Copiar texto"
-        },
         "gsx91mzp8zr7": {
             "source": "The editor's File menu open below its trigger.",
             "translation": "El menú Archivo del editor, abierto bajo su botón."
@@ -3915,17 +3703,9 @@
             "context": "option",
             "translation": "Guardando…"
         },
-        "h886cj9cy46e": {
-            "source": "The studio's tasks: rows under their statuses, moved, set and filtered.",
-            "translation": "Las tareas del estudio: filas bajo sus estados, movidas, fijadas y filtradas."
-        },
         "hcvb8ar89yiw": {
             "source": "Open a dialog from its trigger, dismiss it with Escape and focus the trigger again.",
             "translation": "Abrir un diálogo desde su botón, descartarlo con Escape y volver a enfocar el botón."
-        },
-        "heri61sfbdd8": {
-            "source": "A song's notes on a piano's keys in bars and beats, over a volume curve.",
-            "translation": "Las notas de una canción en las teclas de un piano en compases y tiempos, sobre una curva de volumen."
         },
         "hos9k10tjnt9": {
             "source": "the next 7 days",
@@ -3969,10 +3749,6 @@
             "source": "is less than",
             "translation": "es menor que"
         },
-        "iut8p05gb13b": {
-            "source": "Two thousand tasks, only those in view in the document.",
-            "translation": "Dos mil tareas, solo las visibles en el documento."
-        },
         "ix4gmq0j5tf6": {
             "source": "Notes grouped by notebook, each group collapsed to its words sum.",
             "translation": "Notas agrupadas por cuaderno, cada grupo plegado en su suma de palabras."
@@ -4007,10 +3783,6 @@
         "kar6b8zhoy80": {
             "source": "A toggle that turns bold text on and off.",
             "translation": "Un botón de alternancia que activa y desactiva la negrita."
-        },
-        "kgb8ph5n96p3": {
-            "source": "Mark unread from here",
-            "translation": "Marcar como no leído"
         },
         "kjlcn8aovael": {
             "source": "Slides",
@@ -4048,10 +3820,6 @@
         "lacq835qm2qr": {
             "source": "Press Enter to edit",
             "translation": "Pulsa Intro para editar"
-        },
-        "lg44m3xbb1h4": {
-            "source": "The studio at a chat with the assistant, which works, asks and answers.",
-            "translation": "El estudio en un chat con el asistente, que trabaja, pregunta y responde."
         },
         "lk13rsouxxeo": {
             "source": "Show week",
@@ -4229,11 +3997,6 @@
             "context": "option",
             "translation": "No guardado"
         },
-        "qz42ot5dqjy2": {
-            "source": "Task",
-            "context": "title",
-            "translation": "Tarea"
-        },
         "r1htg9hjx8nx": {
             "source": "Float",
             "context": "action",
@@ -4277,11 +4040,6 @@
             "source": "pink",
             "context": "option",
             "translation": "rosa"
-        },
-        "s3zp8fu4tbf9": {
-            "source": "Assign to",
-            "context": "action",
-            "translation": "Asignar a"
         },
         "s7n74a6c4eiq": {
             "source": "Dock",
@@ -4334,10 +4092,6 @@
             "source": "Split right",
             "context": "action",
             "translation": "Dividir a la derecha"
-        },
-        "tklv1krjawve": {
-            "source": "Go to active tasks",
-            "translation": "Ir a tareas activas"
         },
         "tllpp44spp08": {
             "source": "A button that saves while it announces its progress.",
@@ -4398,10 +4152,6 @@
             "source": "Green",
             "context": "label",
             "translation": "Verde"
-        },
-        "v5u7vxzefc6m": {
-            "source": "The form controls side by side, at rest and in their states.",
-            "translation": "Los controles de formulario uno junto al otro, en reposo y en sus estados."
         },
         "v9qhj8jivjpm": {
             "source": "Move to a new window",
@@ -4519,11 +4269,6 @@
         "y7im51gpa82": {
             "source": "Press a toggle on with Space and off again with Enter.",
             "translation": "Activar un botón de alternancia con Espacio y desactivarlo de nuevo con Entrar."
-        },
-        "yetopvdphi91": {
-            "source": "New chat",
-            "context": "action",
-            "translation": "Nuevo chat"
         },
         "ylg7466e4z9k": {
             "source": "Back 10 seconds",
