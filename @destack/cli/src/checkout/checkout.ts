@@ -10,7 +10,8 @@ import { type Commit, type Identifier, present } from "@destack/schema";
 import { type ObjectReference, RequestId } from "@destack/sync";
 import { TelemetryScope } from "@destack/telemetry";
 import type { CommandContext } from "../command/context.ts";
-import { CliError } from "../error/index.ts";
+import type { WorkingTreeSource } from "@destack/machine/checkout";
+import stackPackage from "@destack/stack/package";
 
 /** The path of a repository at the universe's forge: `/@handle/name.git` below its origin. */
 const REPOSITORY_PATH = /^\/(@[^/]+\/[^/]+)\.git$/u;
@@ -69,34 +70,60 @@ export class LocalCheckout {
         this.author = fields.author;
     }
 
-    /** Open the checkout of a package directory, registering its working tree once. */
-    static async open(directory: string, context: CommandContext): Promise<LocalCheckout> {
+    /** Open the checkout of a package directory, registering it once, in a fork when asked. */
+    static async open(
+        directory: string,
+        isFork: boolean,
+        context: CommandContext,
+    ): Promise<LocalCheckout> {
         // find the checkout of the directory, registering its working tree when none has it
         const client = await context.native();
         const canonical = await context.environment.files.realPath(directory);
         const { machineId } = await client.loopback.computer();
-        const opened = await client.machine().checkout.create({
-            machineId,
-            requestId: RequestId.create(client.environment),
-            directory: canonical,
-            source: { kind: "existing" },
-        });
-        const below = relative(opened.directory, canonical);
+        const register = (source: WorkingTreeSource) =>
+            client.machine().checkout.create({
+                machineId,
+                requestId: RequestId.create(client.environment),
+                directory: canonical,
+                source,
+            });
+        const registered = await register({ kind: "existing" });
 
-        // read the package and the forge repository of the working tree's origin
+        // read the package, and the repository of the universe's remote, else the package's or the fork's
         const packageJson = await readPackageJson(canonical, context.environment.files);
-        const name = await LocalCheckout.#origin(opened.remote, canonical, context);
+        const session = await context.session();
+        const universe = new URL(session.universe);
+        const personal = await session.personal();
+        const author = GitAuthor.of(personal);
+        const { handle } = personal;
+        const forked = `@${handle}/${PackageName.split(packageJson.package.name).local}`;
+        const name =
+            LocalCheckout.#repository(registered.remote, universe) ??
+            (isFork ? forked : packageJson.package.name);
         const { client: registry, home, accountId } = await context.registry(name);
-        const [found] = (
+        const local = PackageName.split(name).local;
+        const [listed] = (
             await registry.repository.list({
                 spaceId: home,
-                where: { accountId, name: PackageName.split(name).local },
+                where: { accountId, name: local },
                 limit: 1,
             })
         ).items;
-        if (found === undefined) {
-            throw CliError.of("REPOSITORY_NOT_FOUND", `repository '${name}' not found`);
-        }
+
+        // create the repository where it is missing, and point the working tree's remote of the universe at it
+        const found =
+            listed ??
+            (await registry.repository.create({
+                spaceId: home,
+                accountId,
+                requestId: RequestId.create(client.environment),
+                name: local,
+                hosting: "platform",
+            }));
+        const remote = new URL(`/${name}.git`, universe).href;
+        const opened =
+            registered.remote === remote ? registered : await register({ kind: "connect", remote });
+        const below = relative(opened.directory, canonical);
 
         return new LocalCheckout({
             id: opened.id,
@@ -107,7 +134,7 @@ export class LocalCheckout {
             package: packageJson.package,
             repository: found.id,
             name,
-            author: GitAuthor.of(await (await context.session()).personal()),
+            author,
         });
     }
 
@@ -150,9 +177,38 @@ export class LocalCheckout {
         };
     }
 
+    /** Build a pushed commit again when its last build in the space failed. */
+    async retry(commit: Commit, context: CommandContext): Promise<void> {
+        // read the commit's last build in the space
+        const space = await context.requireSpace();
+        const native = await context.native();
+        const stack = await context.package(stackPackage, await native.locate(space));
+        const [last] = (
+            await stack.build.list({
+                spaceId: space,
+                where: { commit },
+                orderBy: { startedAt: "desc" },
+                limit: 1,
+            })
+        ).items;
+
+        // create it again from the same source when it failed
+        if (last?.state === "failed") {
+            await stack.build.create({
+                spaceId: space,
+                requestId: RequestId.create(native.environment),
+                source: last.source,
+            });
+        }
+    }
+
     /** Push the working tree, and describe the installation following its reference. */
     async target(context: CommandContext): Promise<InstallationTarget> {
+        // push the working tree, building its commit again when its last build failed
         const { commit, reference: version } = await this.push(context, "tree");
+        await this.retry(commit, context);
+
+        // follow the pushed reference
         const { id, name } = this.package;
 
         return new InstallationTarget({
@@ -233,24 +289,14 @@ export class LocalCheckout {
         }
     }
 
-    /** Read the forge repository a checkout's origin points at, as `@handle/name`. */
-    static async #origin(
-        remote: string | null,
-        directory: string,
-        context: CommandContext,
-    ): Promise<string> {
-        // take a repository below the universe's origin, refusing a working tree without one
+    /** Read the repository a universe's remote points at, as `@handle/name`, absent elsewhere. */
+    static #repository(remote: string | null, universe: URL): string | undefined {
+        // take a repository below the universe's origin
         const origin = remote === null ? null : URL.parse(remote);
-        const universe = new URL((await context.session()).universe);
-        const name = origin === null ? undefined : REPOSITORY_PATH.exec(origin.pathname)?.[1];
-        if (origin?.origin !== universe.origin || name === undefined) {
-            throw CliError.of(
-                "REPOSITORY_NOT_FOUND",
-                `repository of '${directory}' not found: its origin is no repository of '${universe.origin}'`,
-            );
-        }
 
-        return name;
+        return origin?.origin === universe.origin
+            ? REPOSITORY_PATH.exec(origin.pathname)?.[1]
+            : undefined;
     }
 }
 

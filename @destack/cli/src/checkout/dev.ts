@@ -14,7 +14,11 @@ import stackPackage from "@destack/stack/package";
 import type {} from "@destack/package/import-meta";
 import { CliError } from "../error/index.ts";
 import { Interrupt } from "../command/failure.ts";
-import { INSTALLATION_PARENT_OPTIONS, InstallationParentOption } from "../catalog/installation.ts";
+import {
+    INSTALLATION_PARENT_OPTIONS,
+    InstallationParentOption,
+    PackageSpecifier,
+} from "../catalog/installation.ts";
 
 /** The option selecting the outputs a build builds. */
 const OUTPUTS_OPTION = {
@@ -26,17 +30,43 @@ const OUTPUTS_OPTION = {
     },
 } as const;
 
-/** Install a checkout's package in the space and push its working tree on each change. */
+/** The start of a target that is a path or a package, such as `./tasks` or `@ada/tasks`. */
+const TARGET_PATTERN = /^[./@]/u;
+
+/** The option developing a package in a fork in the person's own account. */
+const FORK_OPTION = {
+    fork: {
+        type: "boolean",
+        description: "Develop the package in a fork in your own account",
+    },
+} as const;
+
+/** Develop a checkout, an installation or a package, pushing its working tree on each change. */
 export const devCommand: CommandBody = {
-    arguments: [{ name: "package", default: ".", isDirectory: true }],
-    options: INSTALLATION_PARENT_OPTIONS,
+    arguments: [
+        {
+            name: "target",
+            default: ".",
+            isDirectory: true,
+            usage: "./directory | installation | @scope/name",
+        },
+    ],
+    options: { ...INSTALLATION_PARENT_OPTIONS, ...FORK_OPTION },
     isJson: true,
-    async run({ arguments: { package: directory }, options, isJson: json }, context) {
+    async run({ arguments: { target: given }, options, isJson: json }, context) {
+        // read a path or a package by its specifier, else an installation of the space by its name
+        const asked = present(given, "the target argument");
+        const specifier = TARGET_PATTERN.test(asked) ? PackageSpecifier.read(asked) : undefined;
+        if (specifier?.kind !== "checkout") {
+            throw CliError.of(
+                "USAGE_INVALID",
+                `target '${asked}' is invalid: give a checkout's directory, such as './${asked}'`,
+            );
+        }
+
         // install the checkout's package, or switch its installation to the checkout
-        const checkout = await LocalCheckout.open(
-            present(directory, "the package argument"),
-            context,
-        );
+        const isFork = options["fork"] === true;
+        const checkout = await LocalCheckout.open(specifier.directory, isFork, context);
         const target = await checkout.target(context);
         const parent = InstallationParentOption.read(options);
         const { id, name } = await target.install(undefined, undefined, parent, context);
@@ -69,7 +99,10 @@ export const devCommand: CommandBody = {
                 await live.show(status.show(json, context));
             }
         })();
-        await checkout.watch(context, interrupt.signal, async (commit) => {
+        const watching = checkout.watch(context, interrupt.signal, async (commit) => {
+            // build the pushed commit again when its last build failed
+            await checkout.retry(commit, context);
+
             await terminal.print(
                 json
                     ? JSON.stringify({ id, name, commit })
@@ -84,7 +117,9 @@ export const devCommand: CommandBody = {
             // draw the next state below the push
             live.release();
         });
-        await showing;
+
+        // end with the first failure of either, reported as the command's own
+        await Promise.all([showing, watching]);
         interrupt.require();
     },
 };
@@ -195,7 +230,7 @@ async function build(
     const { environment } = native;
 
     // push the checkout's working tree, or its HEAD for a release, which refuses uncommitted changes
-    const checkout = await LocalCheckout.open(directory, context);
+    const checkout = await LocalCheckout.open(directory, false, context);
     const { commit } = await checkout.push(context, version === "release" ? "head" : "tree");
 
     // read the space and the outputs

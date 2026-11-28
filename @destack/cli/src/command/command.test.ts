@@ -1,4 +1,3 @@
-import { Version } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { CommandFailure } from "./failure.ts";
 import { TerminalFixture } from "../test/terminal.ts";
@@ -22,13 +21,13 @@ test("print the version, and refuse invalid usage as text or JSON", async () => 
         {
             arguments: ["--version", "--json"],
             code: 0,
-            output: [JSON.stringify({ version: Version.development })],
+            output: [JSON.stringify({ version: import.meta.destack.package.version })],
             error: [],
         },
         {
             arguments: ["--version"],
             code: 0,
-            output: [Version.development],
+            output: [import.meta.destack.package.version],
             error: [],
         },
         {

@@ -178,7 +178,9 @@ export const installCommand: CommandBody = {
         let target: InstallationTarget;
         // push a checkout and follow its reference
         if (read.kind === "checkout") {
-            target = await (await LocalCheckout.open(read.directory, context)).target(context);
+            target = await (
+                await LocalCheckout.open(read.directory, false, context)
+            ).target(context);
         }
         // follow a repository's branch
         else if (read.kind === "branch") {
@@ -517,7 +519,10 @@ export class InstallationTarget {
         const lease = await client.repository.pull({ spaceId: home, id: found.id });
         const read = (path: string) =>
             readAtBranch(lease, branch, join(directory, path), context.environment);
-        const definition = PackageDefinition.read(await read("destack.json"));
+        const definition = PackageDefinition.read(
+            await read("destack.json"),
+            `${found.name}#${branch}:${join(directory, "destack.json")}`,
+        );
         const manifest = schema.looseObject({ name: PackageName });
         const packageName = manifest.parse(JSON.parse(await read("package.json"))).name;
 
