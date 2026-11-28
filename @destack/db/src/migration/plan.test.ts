@@ -2070,7 +2070,7 @@ test("refuse an applied state in a format this release no longer reads, listing 
     // read the server's database and schema the state lives in
     const [server] =
         TestDatabase.target() === "sqlite"
-            ? [{ name: "sqlite" }]
+            ? [{ name: "sqlite in memory" }]
             : await database.execute(
                   sql`SELECT current_database() || '.' || ${present(database.state.schema, "the database's schema")} AS name`,
                   schema.object({ name: schema.string() }),
