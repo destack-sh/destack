@@ -14,6 +14,7 @@ import {
     type StackEvaluation,
     type DeploymentRuntime,
     PROCESS_RUNTIME,
+    InstallationPresentation,
 } from "@destack/stack/object";
 import { type RevisionOptions, InstallationTarget } from "./target.ts";
 import { hasTag } from "./follow.ts";
@@ -825,12 +826,13 @@ export class ApplicationInstallation {
         // declare again what the revision and the live deployments require, retiring what only drained ones did
         await this.#span("declare", () => this.#redeclare(call, revision));
 
-        // observe the revision applied
+        // observe the revision applied, presenting the installation as its build's package does
         await this.#observeApplied(call, workloads.length);
+        const presentation = await InstallationPresentation.of(build);
         await call.mutate(call.self, [
             Observation.call(installation, target, {
                 conditions: {},
-                fields: { appliedRevisionId: revision.id },
+                fields: { appliedRevisionId: revision.id, ...presentation },
             }),
         ]);
     }

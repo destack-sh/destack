@@ -119,7 +119,7 @@ async function openLinked(pins: typeof pinsPackage | typeof grantedPinsPackage) 
     return { fixture, builds };
 }
 
-/** Read an installation's conditions and the revisions its rollout targets, applied and serves. */
+/** Read an installation's conditions, its rollout's revisions, and how its served package looks. */
 async function readRolled(fixture: TestSpace, id: Identifier<"installation">) {
     // read the installation with its rollout
     const rolled = await readInstalled(fixture.database, id);
@@ -135,6 +135,7 @@ async function readRolled(fixture: TestSpace, id: Identifier<"installation">) {
         target: present(rolled.targetRevisionId, "the targeted revision"),
         applied: rolled.appliedRevisionId,
         served: rolled.servedRevisionId,
+        presented: [rolled.title, rolled.icon, rolled.color, rolled.view],
     };
 }
 
@@ -473,6 +474,8 @@ test("deploy a linked package referring to an unserved linked package's type", a
         },
         applied: target,
         served: target,
+        // present it as its package declares itself, a service without a main view
+        presented: [testIdentity.title, { icon: "cube" }, "blue", null],
     });
 });
 
@@ -513,6 +516,8 @@ test("deploy an installation waiting for a granted type once the space serves it
             target,
             applied: null,
             served: target,
+            // present nothing until a build is applied
+            presented: [null, null, null, null],
         },
         deployed: {
             conditions: {
@@ -524,6 +529,7 @@ test("deploy an installation waiting for a granted type once the space serves it
             target,
             applied: target,
             served: target,
+            presented: [testIdentity.title, { icon: "cube" }, "blue", null],
         },
     });
 });
