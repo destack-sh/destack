@@ -65,8 +65,8 @@ export class PackageLocator {
     /** Find packages in files, the sources at the versions the build releases them at. */
     constructor(
         files: FileSystem,
+        source: Version,
         versions: Readonly<Record<string, Version>> = {},
-        source: Version = Version.development,
     ) {
         this.#files = files;
         this.#versions = versions;
@@ -218,7 +218,9 @@ export class PackageLocator {
                 .readTextFile(join(root, "destack.json"))
                 .catch(FileSystemError.absent)
                 .then((text) =>
-                    text === undefined ? undefined : Definition.package(Definition.read(text)),
+                    text === undefined
+                        ? undefined
+                        : Definition.package(Definition.read(text, join(root, "destack.json"))),
                 );
             this.#definitions.set(root, definition);
         }
@@ -249,7 +251,9 @@ export class PackageLocator {
             .readTextFile(join(directory, "destack.json"))
             .catch(FileSystemError.absent);
         const definition =
-            text === undefined ? undefined : Definition.package(Definition.read(text));
+            text === undefined
+                ? undefined
+                : Definition.package(Definition.read(text, join(directory, "destack.json")));
         if (definition === undefined) {
             return this.#owner(dirname(directory));
         }
@@ -278,7 +282,7 @@ export class PackageLocator {
         directory: string,
         declared: { readonly name: string; readonly version?: string },
         versions: Readonly<Record<string, Version>>,
-        source: Version = Version.development,
+        source: Version,
     ): string {
         // take the version an installation's package file has, which its release wrote
         if (directory.split(sep).includes("node_modules")) {

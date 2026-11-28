@@ -3,7 +3,7 @@ import { BunEnvironment } from "@destack/environment/bun";
 import { TransformCache } from "../build/build.ts";
 import { ModuleTransformer } from "../transform/transform.ts";
 import { modulePlugin } from "./plugin.ts";
-import { Version } from "@destack/schema";
+import { SourceVersion } from "./source.ts";
 
 /** The process's environment, whose files the stamps read and the cache stores. */
 const environment = BunEnvironment.system;
@@ -11,13 +11,17 @@ const environment = BunEnvironment.system;
 /** The directory in the person's cache that stores stamped modules across processes. */
 const cache = join(await environment.files.cacheDirectory(), "destack", "modules");
 
-/** The version a release gives the source this process runs, absent outside a release. */
-const release = environment.process.variables["DESTACK_RELEASE_VERSION"];
+/** The version this process runs its source at: its parent's, else its repository's. */
+const source = await SourceVersion.of(
+    environment.process.variables["DESTACK_VERSION"],
+    import.meta.filename,
+    environment,
+);
 
-/** The transformer stamping every package source this process loads, at the release's version. */
+/** The transformer stamping every package source this process loads, at its source version. */
 const transformer = new ModuleTransformer(environment, {
     cache: TransformCache.directory(cache, environment),
-    ...(release === undefined ? {} : { source: Version.parse(release) }),
+    source,
 });
 
 // inject module metadata into every package source loaded by this process

@@ -71,17 +71,17 @@ export class ModuleTransformer {
         options: {
             /** The versions a build releases its packages at. */
             readonly versions?: Readonly<Record<string, Version>>;
-            /** The version the process runs its source at, the development one by default. */
-            readonly source?: Version;
+            /** The version the process runs its source at. */
+            readonly source: Version;
             /** The cache of transforms shared across processes. */
             readonly cache?: TransformCache;
-        } = {},
+        },
     ) {
         // keep the environment, the cache and the source's version, and find packages at them
         this.environment = environment;
         this.#cache = options.cache;
-        this.#source = options.source ?? Version.development;
-        this.packages = new PackageLocator(environment.files, options.versions ?? {}, this.#source);
+        this.#source = options.source;
+        this.packages = new PackageLocator(environment.files, this.#source, options.versions);
     }
 
     /** Stamp a module of a Destack package, once per text, absent for one that needs no stamps. */

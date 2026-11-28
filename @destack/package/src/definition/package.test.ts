@@ -1,4 +1,4 @@
-import { Digest, Version } from "@destack/schema";
+import { Digest } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { DependencyName, PackageId, PackageRelease } from "./package.ts";
 
@@ -18,7 +18,7 @@ test("read a bare import specifier's dependency and export subpath, scoped or no
     ]);
 });
 
-test("select a release by its exact version, dev among them", () => {
+test("select a release by its exact version, source among them", () => {
     // ship two releases and a dev build of one package
     const id = PackageId.parse("package-01996ab0-0000-7000-8000-0000000000a1");
     const release = (version: string, byte: string): PackageRelease => ({
@@ -27,13 +27,13 @@ test("select a release by its exact version, dev among them", () => {
     });
     const shipped = [
         release("2026.10.0", "a"),
-        release(Version.development, "b"),
+        release("2026.10.1-dev", "b"),
         release("2026.9.0", "c"),
     ];
     const select = (version: string) => PackageRelease.select(shipped, id, version)?.image;
 
     // select each version
-    expect([select("2026.10.0"), select(Version.development), select("2026.8.0")]).toEqual([
+    expect([select("2026.10.0"), select("2026.10.1-dev"), select("2026.8.0")]).toEqual([
         "a".repeat(64),
         "b".repeat(64),
         undefined,

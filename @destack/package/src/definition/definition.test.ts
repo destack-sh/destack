@@ -2,6 +2,10 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "@destack/test";
 import { toJsonSchema } from "@destack/schema";
 import { Definition, PackageDefinition } from "./definition.ts";
+import { PackagePath } from "../file/file.ts";
+
+/** The path the tests read their destack.json from. */
+const PATH = "/work/notes/destack.json";
 
 /** The published JSON Schema of destack.json, served per release. */
 const SCHEMA_FILE = fileURLToPath(new URL("../../schemas/destack.json", import.meta.url));
@@ -15,15 +19,18 @@ test("publish the JSON Schema of destack.json as the package and workspace defin
 test("read the packages whose build extensions compile a package, refusing an empty list", () => {
     // read a definition listing the style extension, then one listing none
     expect([
-        PackageDefinition.read(definition(["@destack/style"])).extensions,
+        PackageDefinition.read(definition(["@destack/style"]), PATH).extensions,
         (() => {
             try {
-                return PackageDefinition.read(definition([]));
+                return PackageDefinition.read(definition([]), PATH);
             } catch (error) {
-                return error instanceof Error ? error.name : error;
+                return error instanceof Error ? error.message : error;
             }
         })(),
-    ]).toEqual([["@destack/style"], "ZodError"]);
+    ]).toEqual([
+        ["@destack/style"],
+        `definition '${PATH}' is invalid: extensions: Too small: expected array to have >=1 items`,
+    ]);
 });
 
 test("read the modules a host starts, refusing an empty list and a path outside the package", () => {
@@ -32,7 +39,24 @@ test("read the modules a host starts, refusing an empty list and a path outside 
         readEntrypoints(["src/worker.ts"]),
         readEntrypoints([]),
         readEntrypoints(["../outside.ts"]),
-    ]).toEqual([["src/worker.ts"], "ZodError", "ZodError"]);
+    ]).toEqual([
+        ["src/worker.ts"],
+        `definition '${PATH}' is invalid: entrypoints: Too small: expected array to have >=1 items`,
+        `definition '${PATH}' is invalid: entrypoints.0: ${PackagePath.safeParse("../outside.ts").error?.issues[0]?.message}`,
+    ]);
+});
+
+test("refuse text that is no JSON by its path", () => {
+    // read a truncated definition
+    const refused = (() => {
+        try {
+            return PackageDefinition.read("{", PATH);
+        } catch (error) {
+            return error instanceof Error ? error.message : error;
+        }
+    })();
+
+    expect(refused).toEqual(`definition '${PATH}' is invalid: it is no JSON`);
 });
 
 /** Write a destack.json listing extensions. */
@@ -52,9 +76,10 @@ function readEntrypoints(entrypoints: readonly string[]) {
     try {
         return PackageDefinition.read(
             JSON.stringify({ ...JSON.parse(definition(["@destack/style"])), entrypoints }),
+            PATH,
         ).entrypoints;
     } catch (error) {
-        return error instanceof Error ? error.name : error;
+        return error instanceof Error ? error.message : error;
     }
 }
 

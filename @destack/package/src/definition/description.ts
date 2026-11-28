@@ -181,7 +181,7 @@ function releasedRange(version: string | undefined, field: DependencyField): str
     if (field === "peerDependencies") {
         return version !== undefined && Version.isRelease(version) ? `>=${version}` : ANY_RANGE;
     }
-    // take the dev tag for unreleased code
+    // pin source at its exact version
     else if (version !== undefined && !Version.isRelease(version)) {
         return version;
     }

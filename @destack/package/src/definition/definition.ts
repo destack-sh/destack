@@ -135,10 +135,10 @@ const definition = schema.object({
 
 /** The declarations authored in destack.json. */
 export const PackageDefinition = Object.assign(definition, {
-    /** Parse the text of a destack.json, refusing sandbox abilities its runtimes cannot honour. */
-    read(text: string): PackageDefinition {
+    /** Parse the text of a destack.json at a path, refusing an invalid one by its path. */
+    read(text: string, path: string): PackageDefinition {
         // refuse runtimes for a test kit, which tests load from source and no build compiles
-        const value = definition.parse(JSON.parse(text));
+        const value = parseDefinition(definition, text, path);
         const kit = Object.keys(value.exports ?? {}).find((name) =>
             PackageDefinition.isTestKit(name),
         );
@@ -294,9 +294,9 @@ const anyDefinition = schema.union([definition, workspaceDefinition]);
 
 /** The contents of a destack.json: a package's definition, or a workspace root's. */
 export const Definition = Object.assign(anyDefinition, {
-    /** Parse a destack.json, refusing sandbox abilities its runtimes cannot honour. */
-    read(text: string): Definition {
-        const value = anyDefinition.parse(JSON.parse(text));
+    /** Parse a destack.json at a path, refusing an invalid one by its path. */
+    read(text: string, path: string): Definition {
+        const value = parseDefinition(anyDefinition, text, path);
 
         return "id" in value ? requireRuntimes(value) : value;
     },
@@ -329,4 +329,36 @@ function requireRuntimes(value: PackageDefinition): PackageDefinition {
     }
 
     return value;
+}
+
+/** Parse the text of a destack.json at a path, refusing invalid JSON or values by the path. */
+function parseDefinition<Shape extends schema.Schema>(
+    shape: Shape,
+    text: string,
+    path: string,
+): schema.Output<Shape> {
+    // read the JSON, refusing text that is none
+    let value: unknown;
+    try {
+        value = JSON.parse(text);
+    } catch (error) {
+        const detail = "it is no JSON";
+        throw PackageError.of("DEFINITION_INVALID", `definition '${path}' is invalid: ${detail}`, {
+            cause: error,
+        });
+    }
+
+    // read the definition, refusing it with each issue's path and message
+    const parsed = shape.safeParse(value);
+    if (!parsed.success) {
+        const issues = parsed.error.issues.map(
+            (issue: schema.Issue) => `${issue.path.join(".")}: ${issue.message}`,
+        );
+        const detail = issues.join("; ");
+        throw PackageError.of("DEFINITION_INVALID", `definition '${path}' is invalid: ${detail}`, {
+            cause: parsed.error,
+        });
+    }
+
+    return parsed.data;
 }

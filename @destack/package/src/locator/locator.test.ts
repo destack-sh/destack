@@ -1,9 +1,11 @@
-import { Version } from "@destack/schema";
 import { testSimulation } from "@destack/test/world";
 import type { FileSystem } from "@destack/environment";
 import { join } from "node:path";
 import { expect, test } from "@destack/test";
 import { PackageLocator } from "./locator.ts";
+
+/** The version this process runs its source at, which unlisted source packages take. */
+const SOURCE = import.meta.destack.package.version;
 
 /** The schema every package definition references. */
 const SCHEMA = "https://destack.app/schemas/destack.json";
@@ -60,11 +62,11 @@ test("read a source package at the version its build gives it, else the developm
         );
 
     expect({
-        listed: await read(new PackageLocator(files, versions)),
-        declared: await read(new PackageLocator(files)),
+        listed: await read(new PackageLocator(files, SOURCE, versions)),
+        declared: await read(new PackageLocator(files, SOURCE)),
     }).toEqual({
-        listed: ["2026.10.0", Version.development, "2026.9.0"],
-        declared: [Version.development, Version.development, "2026.9.0"],
+        listed: ["2026.10.0", SOURCE, "2026.9.0"],
+        declared: [SOURCE, SOURCE, "2026.9.0"],
     });
 });
 
@@ -85,7 +87,7 @@ test("find no package for a host's scheme-named modules, and find an npm package
     await files.mkdir(from, { recursive: true });
 
     // look each up: scheme-named modules and bun resolve to none, ws to its installed package
-    const locator = new PackageLocator(files);
+    const locator = new PackageLocator(files, SOURCE);
     const names = ["node:path", "bun:sqlite", "bun", "ws", "left-pad"];
     const found = await Promise.all(names.map((name) => locator.directory(name, from)));
 
@@ -114,7 +116,7 @@ test("pass a manifest the process cannot read while finding an installed package
     await files.writeTextFile(join(project, "package.json"), "{}", { mode: 0o000 });
 
     // find the installation from inside it, and no other package past the unreadable manifest
-    const locator = new PackageLocator(files);
+    const locator = new PackageLocator(files, SOURCE);
     expect([
         await locator.directory("@example/notes", join(installed, "src")),
         await locator.directory("@example/tasks", join(installed, "src")),

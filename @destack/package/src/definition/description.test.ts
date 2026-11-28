@@ -38,7 +38,10 @@ test("release workspace dependencies as tags and peers as ranges in each depende
         devDependencies: { "@destack/test": "workspace:*" },
     };
     expect(
-        PackageJson.release(authored, { "@destack/object": "2026.11.2", "@destack/view": "dev" }),
+        PackageJson.release(authored, {
+            "@destack/object": "2026.11.2",
+            "@destack/view": "2026.11.3-dev",
+        }),
     ).toEqual({
         name: "@example/notes",
         dependencies: { "@destack/object": "latest", zod: "4.1.0" },

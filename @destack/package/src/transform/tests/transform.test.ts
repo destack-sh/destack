@@ -36,7 +36,12 @@ test("stamp declaration constructors and metadata reads with the calling module"
 
     // pad omitted options before the module and keep explicit modules
     const metadata = JSON.stringify(owner.metadata);
-    const transformed = await transformModule(code, NOTE_PATH, owner, new PackageLocator(files));
+    const transformed = await transformModule(
+        code,
+        NOTE_PATH,
+        owner,
+        new PackageLocator(files, import.meta.destack.package.version),
+    );
     if (transformed === undefined) {
         throw new TypeError("the module was left unchanged");
     }
@@ -55,7 +60,7 @@ test("stamp declaration constructors and metadata reads with the calling module"
             "export const plain = 1;",
             NOTE_PATH,
             owner,
-            new PackageLocator(files),
+            new PackageLocator(files, import.meta.destack.package.version),
         ),
     ).toBeUndefined();
 });
@@ -75,7 +80,12 @@ test("pass the calling module to stamped tags and to members of named and namesp
 
     // call bare tags with the module, and append it to calls building tags
     const metadata = JSON.stringify(owner.metadata);
-    const transformed = await transformModule(code, NOTE_PATH, owner, new PackageLocator(files));
+    const transformed = await transformModule(
+        code,
+        NOTE_PATH,
+        owner,
+        new PackageLocator(files, import.meta.destack.package.version),
+    );
     expect(transformed?.split("\n")).toEqual([
         `const __destackModule = Object.freeze(${metadata}); import { Note, note } from "./declare.ts";`,
         'import * as notes from "./declare.ts";',
@@ -94,7 +104,12 @@ test("keep an executable module's hashbang first, the binding after it", async (
     const code = ["#!/usr/bin/env bun", "export const id = import.meta.destack.package.id;"].join(
         "\n",
     );
-    const transformed = await transformModule(code, NOTE_PATH, owner, new PackageLocator(files));
+    const transformed = await transformModule(
+        code,
+        NOTE_PATH,
+        owner,
+        new PackageLocator(files, import.meta.destack.package.version),
+    );
 
     // declare the binding below the hashbang, which only the first line may hold
     expect(transformed?.split("\n")).toEqual([
