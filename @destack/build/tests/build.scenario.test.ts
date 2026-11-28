@@ -17,6 +17,9 @@ import { BuildReader, BuildListCache } from "@destack/package/manifest";
 import { Catalog } from "@destack/locale";
 import { PackageDefinition } from "@destack/package";
 
+/** The release the pinned build stamps the library at, apart from the run's source version. */
+const PINNED_RELEASE = "2026.1.0";
+
 test.concurrent("relocate the library build and call its exports, refusing corrupted description bytes", async ({
     expect,
 }) => {
@@ -70,9 +73,8 @@ test.concurrent("ship a package's catalogs in its build, refusing a misnamed one
     const environment = simulation.environment("test");
     const { files } = environment;
     await using input = await Fixture.open("library", environment);
-    const owner = PackageDefinition.read(
-        await files.readTextFile(join(input.source, "destack.json")),
-    ).id;
+    const definition = join(input.source, "destack.json");
+    const owner = PackageDefinition.read(await files.readTextFile(definition), definition).id;
     const german = {
         package: owner,
         locale: "de",
@@ -106,16 +108,18 @@ test.concurrent("ship a package's catalogs in its build, refusing a misnamed one
 });
 
 test.concurrent("pin the compiler's version to the output it compiles", async ({ expect }) => {
-    // build the library and digest its manifest, which has the digest of every file it outputs
+    // build the library at a fixed release, and digest its manifest apart from the toolchain that built it
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     await using input = await Fixture.open("library", environment);
-    const build = await input.build(library.request);
-    const output = await Digest.json(build.manifest, environment.crypto);
+    const versions = { "@destack/build-library-fixture": PINNED_RELEASE };
+    const build = await input.build({ ...library.request, versions });
+    const manifest = { ...build.manifest, destack: "<toolchain>" };
+    const output = await Digest.json(manifest, environment.crypto);
 
     // pair the version with its output: changed output takes a new COMPILER_VERSION and this digest
     expect({ version: COMPILER_VERSION, output }).toEqual({
-        version: 14,
-        output: "e0f91bf9579f62b61b9982f39621f2da130ac0fe7eb69246f1803e27859887cd",
+        version: 15,
+        output: "59dd323c2300a9bf5ad1a3c7e3d1fceef8626571c7bfb7acd8ac3e9352846230",
     });
 });

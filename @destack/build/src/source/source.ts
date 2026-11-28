@@ -311,14 +311,18 @@ export async function readPackageJson(
     const metadata = schema
         .jsonObject()
         .parse(JSON.parse(await files.readTextFile(resolve(directory, "package.json"))));
-    const configuration = PackageDefinition.read(
-        await files.readTextFile(resolve(directory, "destack.json")),
-    );
+    const path = resolve(directory, "destack.json");
+    const configuration = PackageDefinition.read(await files.readTextFile(path), path);
     const packageJson = PackageJson.parse({
         package: {
             id: configuration.id,
             name: metadata["name"],
-            version: PackageLocator.release(directory, ReleasedPackage.parse(metadata), versions),
+            version: PackageLocator.release(
+                directory,
+                ReleasedPackage.parse(metadata),
+                versions,
+                import.meta.destack.package.version,
+            ),
         },
         definition: configuration,
         ...(metadata["exports"] === undefined ? {} : { exports: metadata["exports"] }),

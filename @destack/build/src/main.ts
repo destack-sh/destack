@@ -11,19 +11,29 @@ export async function main(): Promise<void> {
     // load the environments of the machine Bun runs on
     const { BunEnvironment } = await import("@destack/environment/bun");
 
-    // load the compiler's own program, package locator and definition
-    const [{ Program }, { PackageLocator }, { DependencyName, PackageDefinition }, own] =
-        await Promise.all([
-            import("@destack/package/bun"),
-            import("@destack/package/locator"),
-            import("@destack/package"),
-            import("../destack.json", { with: { type: "json" } }),
-        ]);
+    // load the compiler's own program, package locator, definition and source version
+    const [
+        { Program, SourceVersion },
+        { PackageLocator },
+        { DependencyName, PackageDefinition },
+        own,
+    ] = await Promise.all([
+        import("@destack/package/bun"),
+        import("@destack/package/locator"),
+        import("@destack/package"),
+        import("../destack.json", { with: { type: "json" } }),
+    ]);
 
-    // read the modules the compiler shares with the code it loads, from its compiled table or its files
+    // read the modules the compiler shares with the code it loads, at the source version its host gives
+    const { files, process: host } = BunEnvironment.system;
+    const source = await SourceVersion.of(
+        host.variables["DESTACK_VERSION"],
+        import.meta.filename,
+        BunEnvironment.system,
+    );
     const program = await Program.current(
-        async () => new PackageLocator(BunEnvironment.system.files).shared(import.meta.dirname),
-        BunEnvironment.system.process.loader,
+        async () => new PackageLocator(files, source).shared(import.meta.dirname),
+        host.loader,
     );
 
     // read the packages the compiler's definition shares, its toolchain, apart from the builtins

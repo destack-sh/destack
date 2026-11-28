@@ -633,7 +633,10 @@ export class BuildTree {
                 const packageJson = MaterializedPackage.parse(
                     JSON.parse(await files.readTextFile(join(directory, "package.json"))),
                 );
-                const read = PackageDefinition.read(await files.readTextFile(definition));
+                const read = PackageDefinition.read(
+                    await files.readTextFile(definition),
+                    definition,
+                );
                 const settings = Object.entries(read.exports ?? {});
                 exports.set(name, packageJson.exports);
                 ids.set(name, read.id);

@@ -7,6 +7,7 @@ import { type Environment, type FileSystem, FileSystemError } from "@destack/env
 import { type PackageFile, PackagePath } from "@destack/package/file";
 import { BATCH_ROWS, BuildObject, BuildStore } from "./store.ts";
 import { CACHE_MILLISECONDS, USE_MILLISECONDS } from "../cache/cache.ts";
+import { COMPILER_VERSION } from "../cache/fingerprint.ts";
 import { BuildError } from "../error/index.ts";
 import {
     BuildReader,
@@ -948,7 +949,7 @@ export class LocalBuildStore
         }
     }
 
-    /** Open the person's store for one use, in their cache directory or the environment's. */
+    /** Open the person's store for one use and compiler version, in their cache directory. */
     static async user(
         use: LocalStoreUse,
         environment: Environment<"files" | "process" | "host">,
@@ -963,7 +964,10 @@ export class LocalBuildStore
         }
         const cache = named ?? join(await environment.files.cacheDirectory(), CACHE_DIRECTORY);
 
-        return await LocalBuildStore.open(join(cache, use), environment);
+        // keep each compiler version's stores apart, so code that writes another format never opens them
+        const directory = join(cache, `v${String(COMPILER_VERSION)}`, use);
+
+        return await LocalBuildStore.open(directory, environment);
     }
 
     /** Open a store of one run's builds, removed on disposal. */

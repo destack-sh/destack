@@ -103,7 +103,10 @@ export class NpmInstallation {
         }
 
         // open each installed package it requires
-        const locator = new PackageLocator(this.#environment.files);
+        const locator = new PackageLocator(
+            this.#environment.files,
+            import.meta.destack.package.version,
+        );
         const dependencies = new Map<string, NpmUnit>();
         const required = Object.keys({
             ...manifest.dependencies,
@@ -161,7 +164,10 @@ export class NpmInstallation {
     /** Report whether an installed package requires another, directly or transitively. */
     async #requires(from: string, target: string): Promise<boolean> {
         // walk the installed packages each one requires, each once
-        const locator = new PackageLocator(this.#environment.files);
+        const locator = new PackageLocator(
+            this.#environment.files,
+            import.meta.destack.package.version,
+        );
         const seen = new Set<string>();
         const pending = [from];
         for (let next = pending.pop(); next !== undefined; next = pending.pop()) {

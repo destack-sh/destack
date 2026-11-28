@@ -64,7 +64,7 @@ export class ConstructorCatalog {
         // read the packages at the versions, keeping the stored roots' cache for other builds
         this.#versions = versions;
         this.files = files;
-        this.#packages = new PackageLocator(files, versions);
+        this.#packages = new PackageLocator(files, import.meta.destack.package.version, versions);
         this.#stored = stored;
     }
 
@@ -333,7 +333,10 @@ async function readOwner(
 
     return definition === undefined
         ? DependencyPackage.parse(identity)
-        : PackageVersion.parse({ ...identity, id: PackageDefinition.read(definition).id });
+        : PackageVersion.parse({
+              ...identity,
+              id: PackageDefinition.read(definition, join(location.directory, "destack.json")).id,
+          });
 }
 
 /** Read the exports a package's package.json lists, absent when it lists none. */

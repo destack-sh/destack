@@ -103,10 +103,7 @@ export const CompilerCommand = {
         const entry = fileURLToPath(new URL("../main.ts", import.meta.url));
         const root = fileURLToPath(new URL("../..", import.meta.url));
         const workspace = await locateWorkspace(root, environment.files);
-        const { directory } = toolchain;
-
-        // stamp the compiler's sources at the release this process builds, as its own are
-        const release = environment.process.variables["DESTACK_RELEASE_VERSION"];
+        const { directory, version } = toolchain;
 
         return {
             executable,
@@ -114,7 +111,7 @@ export const CompilerCommand = {
             read: directory === undefined ? [workspace] : [workspace, directory],
             variables: {
                 ...(directory === undefined ? {} : { DESTACK_TOOLCHAIN: directory }),
-                ...(release === undefined ? {} : { DESTACK_RELEASE_VERSION: release }),
+                DESTACK_VERSION: version,
             },
         };
     },

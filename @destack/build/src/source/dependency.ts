@@ -58,7 +58,12 @@ export async function modulePackage(
         const manifest = await readJson(join(current, "package.json"), files);
         const metadata = ReleasedPackage.safeParse(manifest);
         if (metadata.success) {
-            const version = PackageLocator.release(current, metadata.data, versions);
+            const version = PackageLocator.release(
+                current,
+                metadata.data,
+                versions,
+                import.meta.destack.package.version,
+            );
 
             return { directory: current, name: metadata.data.name, version };
         }

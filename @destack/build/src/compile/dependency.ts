@@ -569,9 +569,9 @@ async function readPackageDefinition(
     files: FileSystem,
 ): Promise<PackageDefinition | undefined> {
     try {
-        const text = await files.readTextFile(join(directory, "destack.json"));
+        const path = join(directory, "destack.json");
 
-        return PackageDefinition.parse(JSON.parse(text));
+        return PackageDefinition.read(await files.readTextFile(path), path);
     } catch (error) {
         if (FileSystemError.is(error, "FILE_NOT_FOUND")) {
             return undefined;

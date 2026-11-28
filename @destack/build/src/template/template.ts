@@ -13,7 +13,7 @@ import { PackagePath } from "@destack/package/file";
 import { TemplateInput } from "@destack/package/template";
 import { PackageError } from "@destack/package/error";
 import { type ESTree, parseSync, Visitor } from "rolldown/utils";
-import { present, schema, Text, Version } from "@destack/schema";
+import { present, schema, Text } from "@destack/schema";
 
 /** The fields of a template's package.json that an instance reads and rewrites. */
 const TemplateManifest = schema.looseObject({
@@ -56,6 +56,7 @@ export class Template {
         }
         const definition = PackageDefinition.read(
             new TextDecoder("utf-8", { fatal: true }).decode(contents.get("destack.json")),
+            join(root, "destack.json"),
         );
         if (!definition.template) {
             throw PackageError.of(
@@ -121,7 +122,7 @@ export class Template {
             [manifest.name]: {
                 id: parameters.id,
                 name: parameters.name,
-                version: Version.development,
+                version: import.meta.destack.package.version,
             },
         };
 
@@ -192,11 +193,12 @@ export class Template {
         // read the definition and check the package identity
         const definition = PackageDefinition.read(
             decoder.decode(requiredFile(this.files, "destack.json")),
+            "destack.json",
         );
         PackageVersion.parse({
             id: definition.id,
             name: manifest.name,
-            version: Version.development,
+            version: import.meta.destack.package.version,
         });
 
         return { manifest, definition };

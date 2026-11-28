@@ -7,7 +7,7 @@ import { PackageBuild, Compiler } from "../src/index.ts";
 import type { PackageManifest } from "@destack/package/manifest";
 import { request } from "./fixture/library/request.ts";
 import { expectFiles, importBuilt, isNoteModule, type NoteModule } from "./fixture.ts";
-import { present, Version } from "@destack/schema";
+import { present } from "@destack/schema";
 import { LocalBuildStore } from "../src/store/local.ts";
 import { BuildStore } from "../src/store/store.ts";
 import { Toolchain } from "@destack/check/toolchain";
@@ -139,7 +139,11 @@ test("rebuild edited source on warm bundles in development, each edit built righ
     const source = join(directory, "source");
     await files.copy(fileURLToPath(new URL("./fixture/library/source/", import.meta.url)), source);
     const name = "@destack/build-library-fixture";
-    const developing = { ...request, directory: source, versions: { [name]: Version.development } };
+    const developing = {
+        ...request,
+        directory: source,
+        versions: { [name]: import.meta.destack.package.version },
+    };
     await using store = await LocalBuildStore.temporary(environment);
     await using builder = await Compiler.start(source, {
         store,
@@ -192,7 +196,7 @@ test("write a server's imported assets across warm rebuilds, dropping one its im
         dependencies: {},
         links: {},
         outputs: request.outputs,
-        versions: { [name]: Version.development },
+        versions: { [name]: import.meta.destack.package.version },
     } as const;
     await using store = await LocalBuildStore.temporary(environment);
     await using builder = await Compiler.start(source, {
@@ -255,7 +259,7 @@ test("write each warm rebuild's current stylesheets, fonts and workers in develo
         dependencies: {},
         links: {},
         outputs: { library: { ...request.outputs.library, runtime: "browser" } },
-        versions: { [name]: Version.development },
+        versions: { [name]: import.meta.destack.package.version },
     } as const;
     await using store = await LocalBuildStore.temporary(environment);
     await using builder = await Compiler.start(source, {

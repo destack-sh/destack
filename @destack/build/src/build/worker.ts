@@ -148,7 +148,7 @@ export class CompilerWorker {
         this.environment = environment;
         this.#program = program;
         this.toolchain = toolchain;
-        this.#packages = new PackageLocator(environment.files);
+        this.#packages = new PackageLocator(environment.files, import.meta.destack.package.version);
         this.#scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
     }
 
@@ -500,7 +500,8 @@ export class CompilerWorker {
     /** Read how a build bundles, dropping the warm outputs and bundles of other inputs. */
     async #mode(options: RequestedBuild, packageJson: PackageJson): Promise<BundleMode> {
         // build in development when the package's version is stamped so, keyed by the inputs the bundles start from
-        const isDevelopment = options.versions?.[packageJson.package.name] === Version.development;
+        const stamped = options.versions?.[packageJson.package.name];
+        const isDevelopment = stamped !== undefined && !Version.isRelease(stamped);
         const inputs = JSON.stringify([
             options.directory,
             options.dependencies,
@@ -616,6 +617,7 @@ export class CompilerWorker {
         if (this.#transformed?.inputs !== inputs) {
             const transformer = new ModuleTransformer(this.environment, {
                 versions: options.versions ?? {},
+                source: import.meta.destack.package.version,
             });
             this.#transformed = { inputs, transformer };
         }

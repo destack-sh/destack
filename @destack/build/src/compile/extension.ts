@@ -43,7 +43,7 @@ export async function loadExtensions(
     // take the package itself, then its listed extensions and its runtime dependency closure
     const root = packageJson.package.name;
     const listed = packageJson.definition.extensions ?? [];
-    const locator = new PackageLocator(files);
+    const locator = new PackageLocator(files, import.meta.destack.package.version);
     const packages = new Map<string, { directory: string; definition: PackageDefinition }>([
         [root, { directory, definition: packageJson.definition }],
     ]);

@@ -22,6 +22,12 @@ const FIXTURE_INTEGRITY = "sha512-fixture";
 /** The library unit's package name, as the application requires it. */
 const LIBRARY = "@destack/build-unit-library-fixture";
 
+/** The application unit's package name. */
+const APPLICATION = "@destack/build-unit-application-fixture";
+
+/** The release the pinned image stamps its units at, apart from the run's source version. */
+const PINNED_RELEASE = "2026.1.0";
+
 /** Copy a unit fixture's source into a workspace directory. */
 async function copyUnit(name: string, destination: string, files: FileSystem): Promise<void> {
     const source = fileURLToPath(new URL(`./fixture/${name}/source/`, import.meta.url));
@@ -107,15 +113,17 @@ test("pin the compiler's version to the workspace image it compiles", async () =
     const environment = simulation.environment("test");
     const { application } = await layOut(environment);
     await using store = await LocalBuildStore.temporary(environment);
-    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    const toolchain = Toolchain.workspace(PINNED_RELEASE);
+    await using compilers = await CompilerPool.open(store, async () => toolchain);
     const opened = await (await Workspace.open(application, compilers)).package();
-    const built = await opened.build({ outputs: OUTPUTS });
+    const versions = { [LIBRARY]: PINNED_RELEASE, [APPLICATION]: PINNED_RELEASE };
+    const built = await opened.build({ outputs: OUTPUTS, versions });
     const image = await opened.image(await built.digest());
 
     // pair the version with its image: changed output takes a new COMPILER_VERSION and this digest
     expect({ version: COMPILER_VERSION, image }).toEqual({
-        version: 14,
-        image: "dbc897be3566bcd0dce1a4bc9866daef0879ea42a0405d14dc2c782129573009",
+        version: 15,
+        image: "88638ad18f42155225a3529c228e3f42058a3b4dc5556427ae902688a6493109",
     });
 });
 

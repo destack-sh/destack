@@ -297,7 +297,8 @@ export class Workspace {
         const { name } = (await readPackageJson(root, files)).package;
         const definition = join(root, "destack.json");
         const declared = (await files.exists(definition))
-            ? (PackageDefinition.read(await files.readTextFile(definition)).scopes ?? [])
+            ? (PackageDefinition.read(await files.readTextFile(definition), definition).scopes ??
+              [])
             : [];
         const own = PackageName.safeParse(name).success
             ? [`@${PackageName.split(name).handle}`]
@@ -379,7 +380,7 @@ export class Workspace {
             units = new Map();
             this.#units.set(scope, units);
         }
-        const locator = new PackageLocator(files);
+        const locator = new PackageLocator(files, import.meta.destack.package.version);
         const walk = {
             locator,
             links: this.links,
@@ -648,7 +649,7 @@ export class WorkspacePackage {
             versions.set(name, version);
         }
 
-        // refuse a builtin whose host version misses a unit's range, unreleased code meeting any
+        // refuse a builtin whose host version misses a unit's range or tag
         for (const unit of this.units) {
             const ranges = PackageJson.ranges(unit.packageJson);
             for (const release of unit.releases) {
@@ -778,7 +779,7 @@ export class WorkspacePackage {
                 this.#image(unit, build.manifest, built),
             );
             const { role } = await this.workspace.manifest(build.manifest);
-            const isRelease = build.package.version !== Version.development;
+            const isRelease = Version.isRelease(build.package.version);
 
             return [unit.name, { build, image, role, isRelease, built }] as const;
         });
@@ -1457,10 +1458,11 @@ export class WorkspacePackage {
         options: PackageBuildOptions,
         isUnreleased: boolean,
     ): Promise<BuildCacheOutcome> {
-        // read the unit's sources as they read now, stamping unreleased source at dev
+        // read the unit's sources as they read now, stamping unreleased source at this process's source version
         const sources = await this.workspace.checkout.identify(unit.directory, UNREAD_FILES);
         const given = WorkspacePackage.#versionsOf(options);
-        const versions = isUnreleased ? { ...given, [unit.name]: Version.development } : given;
+        const source = import.meta.destack.package.version;
+        const versions = isUnreleased ? { ...given, [unit.name]: source } : given;
         const stamped = { ...options, versions };
 
         // read the declarations its sources and dependency builds evaluated to, as evaluating runs their code
