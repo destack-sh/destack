@@ -356,7 +356,7 @@ export class PlatformBuild implements AsyncDisposable {
         return { registry, home, accountId, url, fetch };
     }
 
-    /** Locate a space's mount at the machine serving it once it serves, following one move. */
+    /** Locate a space's mount at the machine serving it once it is ready, following one move. */
     static async #locate(
         address: string,
         network: Pick<Network, "fetch">,
@@ -377,10 +377,12 @@ export class PlatformBuild implements AsyncDisposable {
         const isMoved = response.status === PLACED_STATUS && location !== null;
         const moved = isMoved ? new URL(location, address).href : address;
 
-        // wait at the machine serving the space, refusing a failing one
-        const served = isMoved ? await ask(moved) : response;
-        if (served.status >= 500) {
-            throw new Error(`space '${moved}' answered '${served.status}'`);
+        // wait until the space is ready at the machine serving it, refusing one that is not
+        const ready = await ask(`${moved}/readyz`);
+        if (!ready.ok) {
+            throw new Error(
+                `space '${moved}' is not ready: its readiness answered '${ready.status}'`,
+            );
         }
 
         return moved;
