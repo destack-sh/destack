@@ -142,9 +142,11 @@ export class Builder {
     async #open(input: BuildRow, directory: string, signal: AbortSignal): Promise<SourceDirectory> {
         const { source } = input;
 
-        // build a commit in the mirror of a checkout of this machine that has it, else fetch it on a runner
+        // build a commit in the mirror of a checkout of this machine that has it, else fetch it on a runner,
+        //  installing a release's locked dependencies and a development build's unlocked
         if (source.kind === "commit") {
-            const local = await this.#local(source, signal);
+            const isFrozen = input.version !== null;
+            const local = await this.#local(source, isFrozen, signal);
             if (local === undefined && !this.#machine.isRunner) {
                 throw MachineError.of(
                     "BUILD_BLOCKED",
@@ -152,7 +154,7 @@ export class Builder {
                 );
             }
 
-            return local ?? (await this.#fetch(source, input.scope, directory, signal));
+            return local ?? (await this.#fetch(source, input.scope, directory, isFrozen, signal));
         }
         // refuse a release, which is born built and leases no runner
         else {
@@ -164,7 +166,11 @@ export class Builder {
     }
 
     /** Move the mirror of a checkout of this machine that has a commit to it, absent for none. */
-    async #local(source: CommitSource, signal: AbortSignal): Promise<SourceDirectory | undefined> {
+    async #local(
+        source: CommitSource,
+        isFrozen: boolean,
+        signal: AbortSignal,
+    ): Promise<SourceDirectory | undefined> {
         // find the first checkout whose repository has the commit
         const git = new Git(this.#environment);
         const checkouts = await this.#machine.database
@@ -190,16 +196,12 @@ export class Builder {
         );
         await previous;
 
-        // move the mirror to the commit, installing its dependencies again when its lockfiles changed
+        // move the mirror to the commit, installing its dependencies again when its lockfiles changed or unlocked
         try {
             const { path, isLockfileChanged } = await git.mirror(found, source.commit);
-            if (isLockfileChanged) {
+            if (isLockfileChanged || !isFrozen) {
                 const registry = await this.#machine.registry();
-                await Workspace.install(path, this.#environment, {
-                    isFrozen: true,
-                    signal,
-                    registry,
-                });
+                await Workspace.install(path, this.#environment, { isFrozen, signal, registry });
             }
 
             return {
@@ -217,6 +219,7 @@ export class Builder {
         source: CommitSource,
         spaceId: Identifier<"space">,
         directory: string,
+        isFrozen: boolean,
         signal: AbortSignal,
     ): Promise<SourceDirectory> {
         // lease the repository as the space and check the commit out in the step's directory
@@ -228,7 +231,7 @@ export class Builder {
         try {
             await GitLease.checkout(lease, source.commit, root, environment, signal);
             const registry = await this.#machine.registry();
-            await Workspace.install(root, environment, { isFrozen: true, signal, registry });
+            await Workspace.install(root, environment, { isFrozen, signal, registry });
         } catch (error) {
             await release();
             throw error;
