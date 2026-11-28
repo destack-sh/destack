@@ -53,12 +53,13 @@ jobs:
                   EVENT: ${{ github.event_name }}
                   BASE_REF: ${{ github.base_ref }}
                   BEFORE: ${{ github.event.before }}
+                  FORCED: ${{ github.event.forced }}
               run: |
-                  # check the pull request's or the push's affected packages, and every package for a release
+                  # check the affected packages, or every package for a release or a forced push
                   base=""
                   if [ "$EVENT" = pull_request ]; then
                       base="origin/$BASE_REF"
-                  elif [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
+                  elif [ "$EVENT" = push ] && [ "$FORCED" != true ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
                       base="$BEFORE"
                   fi
                   packages="$(just affected "$base")"
