@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { BunEnvironment } from "@destack/environment/bun";
 import { TransformCache } from "../build/build.ts";
 import { ModuleTransformer } from "../transform/transform.ts";
@@ -11,10 +12,10 @@ const environment = BunEnvironment.system;
 /** The directory in the person's cache that stores stamped modules across processes. */
 const cache = join(await environment.files.cacheDirectory(), "destack", "modules");
 
-/** The version this process runs its source at: its parent's, else its repository's. */
+/** The version this process runs its source at: a parent's, a release's, or its repository's. */
 const source = await SourceVersion.of(
     environment.process.variables["DESTACK_VERSION"],
-    import.meta.filename,
+    fileURLToPath(new URL("../..", import.meta.url)),
     environment,
 );
 
