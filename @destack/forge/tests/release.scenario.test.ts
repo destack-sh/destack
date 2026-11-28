@@ -2,7 +2,7 @@ import { auditedCalls } from "@destack/object/test";
 import type { TestPerson } from "@destack/account/test";
 import { ACCOUNT_ID, TEST_COMMIT, TestForge } from "../src/test/index.ts";
 import { expect, refusal, test } from "@destack/test";
-import { Digest, found, Identifier, present, Version } from "@destack/schema";
+import { Digest, found, Identifier, present } from "@destack/schema";
 import { RequestId } from "@destack/sync";
 import { PackageVersion, PackageId } from "@destack/package";
 import { BuildImage, PackageManifest } from "@destack/package/manifest";
@@ -216,7 +216,11 @@ test("refuse publishing a dev build as a release, even from a commit", async () 
     const forge = await TestForge.open();
     const { crypto } = forge.environment;
     const { id, name } = PackageManifest.package((await fixtureBuild("answer")).reader.manifest);
-    const version = PackageVersion.parse({ id, name, version: Version.development });
+    const version = PackageVersion.parse({
+        id,
+        name,
+        version: import.meta.destack.package.version,
+    });
     await using store = await TestBuildStore.create(forge.environment);
     const image = await store.putImage(
         BuildImage.of(await store.putIndexed(await MemoryBuild.of(version, [], crypto))),

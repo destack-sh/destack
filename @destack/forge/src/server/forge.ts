@@ -82,9 +82,6 @@ const RECEIVE_PACK = "git-receive-pack";
 /** The path npm clients ask below the mount: a package, or a release's tarball below `/-/`. */
 const NPM_PATH = /\/@([^/]+)\/([^/]+?)(\/-\/[^/]+?-(\d[^/]*)\.tgz)?$/u;
 
-/** The version npm clients see a host's dev build at, a prerelease before every release. */
-const NPM_DEVELOPMENT = "0.0.0-dev";
-
 /** A builtin of the host's distribution, packed once as npm clients install it. */
 interface Builtin {
     /** The version npm clients see it at. */
@@ -436,19 +433,16 @@ export class Forge {
         const { environment } = this.#options;
         const entries = await Promise.all(
             this.#options.distribution.releases.map(async (image) => {
-                // read the release's name and version, npm seeing a dev build as a prerelease
+                // read the release's name and version, npm seeing source as a prerelease
                 const opened = await store.image(image);
                 const { name, version } = (await store.get(opened.root)).package;
-                const listed = Version.isRelease(version) ? version : NPM_DEVELOPMENT;
-                const tags = Version.isRelease(version)
-                    ? { latest: listed }
-                    : { latest: listed, [Version.development]: listed };
+                const tags = { latest: version };
 
                 // pack it on its first ask, once
                 let packing: Promise<Builtin> | undefined;
                 const pack = () => {
                     packing ??= NpmTarball.pack(store, image, environment).then((packed) => ({
-                        version: listed,
+                        version,
                         tags,
                         packed,
                     }));
