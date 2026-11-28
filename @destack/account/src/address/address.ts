@@ -32,6 +32,9 @@ const FNV_MASK = 0xffffffffffffffffn;
 /** The hexadecimal characters of a 64-bit hash. */
 const FNV_HEX_LENGTH = 16;
 
+/** The sigil starting an account's address, as in `@florian`. */
+const HANDLE_SIGIL = "@";
+
 /** The separator between the names in a label, as in `notes--personal--florian`. */
 const NAME_SEPARATOR = "--";
 
@@ -279,34 +282,36 @@ export const MachineOrigin = {
 /** A space's name within its account: a label of at most 20 characters. */
 export const SpaceName = Label.schema(SPACE_NAME_LENGTH);
 
-/** A space's address: its name, then its account's handle, as in `notes--florian`. */
+/** A space's address: its account's handle, then its name unless it is the home. */
 export const SpaceAddress = Object.assign(
     schema
         .string()
         .regex(
-            /^[a-z0-9]+(?:-[a-z0-9]+)*--[a-z0-9]+(?:-[a-z0-9]+)*$/u,
-            "addresses are a space name and a handle joined by --: lowercase letters, digits and single inner hyphens",
+            /^@[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?$/u,
+            "space addresses are @handle for an account's home, else @handle/space: lowercase letters, digits and single inner hyphens",
         )
         .regex(
-            new RegExp(`^[a-z0-9-]{1,${SPACE_NAME_LENGTH}}--[a-z0-9-]{1,${HANDLE_LENGTH}}$`, "u"),
-            `space names take at most ${SPACE_NAME_LENGTH} characters, handles ${HANDLE_LENGTH}`,
+            new RegExp(
+                `^@[a-z0-9-]{1,${HANDLE_LENGTH}}(?:/[a-z0-9-]{1,${SPACE_NAME_LENGTH}})?$`,
+                "u",
+            ),
+            `handles take at most ${HANDLE_LENGTH} characters, space names ${SPACE_NAME_LENGTH}`,
         )
         .regex(
-            /^(?:[^x]|x[^n]|xn[^-]|xn-[^-])[\s\S]*(?:[^n]|[^x]n|[^-]xn|[^-]-xn)$/u,
-            "labels other than xn, which starts punycode",
+            new RegExp(`^@[^/]+(?:/${otherThan(HOME_SPACE)})?$`, "u"),
+            `the home is @handle alone, never @handle/${HOME_SPACE}`,
         ),
     {
-        /** Write the address of a space origin, leaving out its branch. */
+        /** Write the address of a space origin, leaving out its branch and the home's name. */
         of(origin: Pick<SpaceOrigin, "space" | "handle">): string {
-            return `${origin.space}${NAME_SEPARATOR}${origin.handle}`;
+            return origin.space === HOME_SPACE
+                ? `${HANDLE_SIGIL}${origin.handle}`
+                : `${HANDLE_SIGIL}${origin.handle}/${origin.space}`;
         },
 
         /** Read the origin of the space of an address. */
         origin(address: SpaceAddress): SpaceOrigin {
-            return present(
-                readSpace(address.split(NAME_SEPARATOR_PATTERN)),
-                `the space ${address}`,
-            );
+            return present(readAddress(address), `the space ${address}`);
         },
     },
 );
@@ -500,6 +505,36 @@ function readFront(names: readonly string[]): InstallationOrigin | undefined {
     } else {
         return undefined;
     }
+}
+
+/** Match a segment other than a word as RE2 can: longer, shorter, or differing at a character. */
+function otherThan(word: string): string {
+    // match a longer segment, or one that differs at a character after a shared prefix
+    const differing = Array.from(word, (character, index) => {
+        const prefix = word.slice(0, index);
+        const rest = index === 0 ? "[^/]*" : "(?:[^/]*)";
+
+        return `${prefix}[^${character}/]${rest}`;
+    });
+    const shorter = Array.from(word.slice(1), (_, index) => word.slice(0, index + 1));
+
+    return `(?:${[...differing, ...shorter, `${word}[^/]+`].join("|")})`;
+}
+
+/** Read the handle and the space of a space address, the home's for a handle alone. */
+function readAddress(text: string): Pick<SpaceOrigin, "space" | "handle"> | undefined {
+    // split the sigil, the handle and the optional space name
+    const [handle, space = HOME_SPACE, ...rest] = text.startsWith(HANDLE_SIGIL)
+        ? text.slice(HANDLE_SIGIL.length).split("/")
+        : [];
+    const isValid =
+        rest.length === 0 &&
+        handle !== undefined &&
+        AccountHandle.safeParse(handle).success &&
+        SpaceName.safeParse(space).success &&
+        !text.endsWith(`/${HOME_SPACE}`);
+
+    return isValid ? { space, handle } : undefined;
 }
 
 /** Read a space's name and handle from the last two names of a label, absent for other names. */

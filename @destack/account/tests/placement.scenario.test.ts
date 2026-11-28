@@ -632,8 +632,8 @@ test("publish a machine's tunnel as the machine alone", async () => {
         published,
         await url(fixture, peer, accountId, local.subject.id),
         await url(fixture, outsider, accountId, local.subject.id),
-        await resolver.resolve(place, `notes--${handle}`, fixture.clock.now()),
-        await refusal(resolver.resolve(place, `missing--${handle}`, fixture.clock.now())),
+        await resolver.resolve(place, `@${handle}/notes`, fixture.clock.now()),
+        await refusal(resolver.resolve(place, `@${handle}/missing`, fixture.clock.now())),
     ]).toEqual([
         [
             ["NOT_FOUND", "NOT_FOUND", `machine '${local.subject.id}' not found`],
@@ -652,7 +652,7 @@ test("publish a machine's tunnel as the machine alone", async () => {
             status: "starting",
             url: address,
         },
-        ["NOT_FOUND", "ADDRESS_NOT_FOUND", `address 'missing--${handle}' not found`],
+        ["NOT_FOUND", "ADDRESS_NOT_FOUND", `address '@${handle}/missing' not found`],
     ]);
 });
 

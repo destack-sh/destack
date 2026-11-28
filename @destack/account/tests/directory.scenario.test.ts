@@ -102,10 +102,10 @@ test("find and resolve a place's address over the directory's rows, to the URL i
 
     // find the place and resolve its machine, and nothing at another name
     expect([
-        await resolver.find(place, `notes--${handle}`),
-        await resolver.find(place, `other--${handle}`),
-        await resolver.resolve(place, `notes--${handle}`, fixture.clock.now()),
-        await refusal(resolver.resolve(place, `other--${handle}`, fixture.clock.now())),
+        await resolver.find(place, `@${handle}/notes`),
+        await resolver.find(place, `@${handle}/other`),
+        await resolver.resolve(place, `@${handle}/notes`, fixture.clock.now()),
+        await refusal(resolver.resolve(place, `@${handle}/other`, fixture.clock.now())),
     ]).toEqual([
         { ...place.reference(accountId, spaceId), state: "active" },
         undefined,
@@ -115,7 +115,7 @@ test("find and resolve a place's address over the directory's rows, to the URL i
             status: "starting",
             url,
         },
-        ["NOT_FOUND", "ADDRESS_NOT_FOUND", `address 'other--${handle}' not found`],
+        ["NOT_FOUND", "ADDRESS_NOT_FOUND", `address '@${handle}/other' not found`],
     ]);
 });
 
@@ -183,7 +183,7 @@ test("find no account or place at an address once the account's deletion was req
     const resolver = new Directory(fixture.database.snapshot());
     expect([
         await resolver.account(handle),
-        await resolver.find(place, `notes--${handle}`),
+        await resolver.find(place, `@${handle}/notes`),
     ]).toEqual([undefined, undefined]);
 });
 
@@ -222,8 +222,8 @@ test("read a space's address in its account for those reading the account, an or
         await refusal(addressOf(outsider.client(accountPackage), notes)),
         await refusal(addressOf(outsider.client(accountPackage), board)),
     ]).toEqual([
-        `notes--${personal.handle}`,
-        "board--initech",
+        `@${personal.handle}/notes`,
+        "@initech/board",
         ["NOT_FOUND", "NOT_FOUND", `space '${notes.id}' not found`],
         ["NOT_FOUND", "NOT_FOUND", `space '${board.id}' not found`],
     ]);

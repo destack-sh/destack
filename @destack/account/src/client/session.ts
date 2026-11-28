@@ -377,6 +377,24 @@ export class Session<Principal extends Credential = Credential> {
         return [...new Set([...spaces.flat(), ...shared])].toSorted();
     }
 
+    /** Read the handle a person's personal account claims, which anyone finding it reads. */
+    async handle(userId: Identifier<"user">): Promise<string> {
+        // list the person's personal account, whose handle its guard shows to anyone
+        const { items } = await this.accounts().account.list({
+            scope: userId,
+            where: { kind: "personal" },
+        });
+        const [personal] = items;
+        if (personal === undefined) {
+            throw AccountError.of(
+                "PERSONAL_ACCOUNT_NOT_FOUND",
+                `personal account of person '${userId}' not found`,
+            );
+        }
+
+        return personal.handle;
+    }
+
     /** Read the address of a placed space: its name and its account's handle. */
     async address(place: PlacementEndpoint): Promise<SpaceAddress> {
         const { address } = await this.accounts().space.address({

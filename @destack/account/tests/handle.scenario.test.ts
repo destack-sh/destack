@@ -1,6 +1,7 @@
 import accountPackage from "../src/package.ts";
 import { present } from "@destack/schema";
 import { RequestId } from "@destack/sync";
+import { SpaceAddress } from "../src/address/index.ts";
 import { expect, test } from "@destack/test";
 import { Directory } from "../src/client/index.ts";
 import { AccountHandle } from "../src/address/handle.ts";
@@ -72,7 +73,8 @@ test("keep a renamed handle naming its account and spaces until another account 
     const renamed = {
         old: await directory.holder(handle),
         current: await directory.holder("lovelace"),
-        space: (await directory.find(space, `${before.space}--${handle}`))?.state,
+        space: (await directory.find(space, SpaceAddress.of({ space: before.space, handle })))
+            ?.state,
         origin: await directory.origin(spaceId),
     };
 

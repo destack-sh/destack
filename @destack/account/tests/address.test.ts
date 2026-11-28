@@ -221,25 +221,33 @@ test("write a branch's label readable while it fits 63 characters, else by the d
     ]);
 });
 
-test("read space addresses as one label, refusing other shapes, and write them back from their origins", () => {
-    // accept a space name and a handle joined by -- at their longest, and refuse every other shape
-    const longest = `${"c".repeat(20)}--${"d".repeat(24)}`;
+test("read space addresses as a handle and a space name, refusing other shapes, and write them back", () => {
+    // accept a handle alone for a home and a handle with a space name at their longest, and refuse every other shape
+    const longest = `@${"d".repeat(24)}/${"c".repeat(20)}`;
     const addresses = [
-        "personal--florian",
-        "work-2--example",
-        "xn-a--b-xn",
+        "@florian",
+        "@example/work-2",
+        "@b-xn/xn-a",
         longest,
-        "personal.florian",
-        "notes--personal--florian",
-        "personal---florian",
-        "-personal--florian",
-        "Personal--florian",
-        `c${longest}`,
-        `${longest}d`,
-        "xn--florian",
-        "personal--xn",
+        "@a/h",
+        "@a/hom",
+        "@a/homes",
+        "@a/xome",
+        "@florian/home",
+        "personal--florian",
+        "@florian/notes/more",
+        "@-florian",
+        "@florian/Personal",
+        `${longest}c`,
+        `@d${longest.slice(1)}`,
+        "@florian/",
+        "florian/notes",
     ];
     expect(addresses.map((address) => SpaceAddress.safeParse(address).success)).toEqual([
+        true,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -255,10 +263,17 @@ test("read space addresses as one label, refusing other shapes, and write them b
         false,
     ]);
 
-    // read the origin of an address and write the address of the origin with a branch
-    const origin = SpaceAddress.origin("work-2--example");
-    expect([origin, SpaceAddress.of({ branch: "feature", ...origin })]).toEqual([
+    // read the origin of an address and write the address of the origin, a branch left out and the home by its handle
+    const origin = SpaceAddress.origin("@example/work-2");
+    expect([
+        origin,
+        SpaceAddress.of({ branch: "feature", ...origin }),
+        SpaceAddress.of({ space: "home", handle: "example" }),
+        SpaceAddress.origin("@example"),
+    ]).toEqual([
         { space: "work-2", handle: "example" },
-        "work-2--example",
+        "@example/work-2",
+        "@example",
+        { space: "home", handle: "example" },
     ]);
 });
