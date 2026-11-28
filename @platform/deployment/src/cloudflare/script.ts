@@ -413,7 +413,14 @@ export class WorkerScript {
             transform: { define: { "process.env.NODE_ENV": JSON.stringify("production") } },
             // leave the runtime's modules as imports, Node's with and without their prefix
             external: [/^cloudflare:/u, /^node:/u, /^bun(?::|$)/u, ...builtinModules],
-            plugins: [modulePlugin(new ModuleTransformer(environment)), supplyPlugin(modules)],
+            plugins: [
+                modulePlugin(
+                    new ModuleTransformer(environment, {
+                        source: import.meta.destack.package.version,
+                    }),
+                ),
+                supplyPlugin(modules),
+            ],
         });
         const { output } = await bundle.generate({
             format: "esm",
