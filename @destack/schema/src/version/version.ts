@@ -69,12 +69,9 @@ export const Version = Object.assign(versionSchema, {
         return write(year, month, release + 1);
     },
 
-    /** Write the version of source after a release, or after none in a time's month. */
-    source(release: string | undefined, at: number): string {
-        // take the release the source is on its way to
-        const upcoming = release === undefined ? Version.first(at) : Version.next(release);
-
-        return `${upcoming}-dev`;
+    /** Write the version of source after a release: the next release, marked as source. */
+    source(release: string): string {
+        return `${Version.next(release)}-dev`;
     },
 });
 

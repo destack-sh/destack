@@ -210,7 +210,7 @@ Source carries the version of the release it is on its way to, marked `-dev`.
 import { Version } from "@destack/schema";
 
 // order source after 2026.11.0 before the release it becomes
-export const order = Version.compare(Version.source("2026.11.0", Date.now()), "2026.11.1");
+export const order = Version.compare(Version.source("2026.11.0"), "2026.11.1");
 ```
 
 ### Lay a month out

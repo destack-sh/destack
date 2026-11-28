@@ -69,12 +69,10 @@ test("name the next release after a release, and refuse source", () => {
     );
 });
 
-test("write source's version after its last release, else after none in the month", () => {
-    const at = Date.UTC(2026, 10, 28);
-
-    expect([Version.source("2026.11.16", at), Version.source(undefined, at)]).toEqual([
+test("write source's version after its last release", () => {
+    expect([Version.source("2026.11.16"), Version.source("2026.12.0")]).toEqual([
         "2026.11.17-dev",
-        "2026.11.0-dev",
+        "2026.12.1-dev",
     ]);
 });
 
