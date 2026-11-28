@@ -267,6 +267,15 @@
             "source": "Sign in",
             "context": "action",
             "translation": "Inloggen"
+        },
+        "337z6rhyerth3": {
+            "source": "Views",
+            "context": "title",
+            "translation": "Weergaven"
+        },
+        "1beszwqnlf5bf": {
+            "source": "Your own grouping, order, fields and folded groups of each view you changed.",
+            "translation": "Je eigen groepering, volgorde, velden en ingeklapte groepen van elke weergave die je hebt gewijzigd."
         }
     }
 }

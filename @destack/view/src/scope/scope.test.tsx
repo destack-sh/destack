@@ -410,7 +410,7 @@ test("show a setting's value for the page's person, and the device's value once 
         }),
     );
     await changed(element, () => element.textContent === "standard", RENDER_MILLISECONDS);
-    await client.mutate(deviceSetting).create({
+    await client.mutate(deviceSetting).set({
         packageId: editor.reference.packageId,
         name: editor.reference.name,
         value: "vim",

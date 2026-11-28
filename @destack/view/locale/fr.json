@@ -267,6 +267,15 @@
             "source": "Sign in",
             "context": "action",
             "translation": "Se connecter"
+        },
+        "337z6rhyerth3": {
+            "source": "Views",
+            "context": "title",
+            "translation": "Vues"
+        },
+        "1beszwqnlf5bf": {
+            "source": "Your own grouping, order, fields and folded groups of each view you changed.",
+            "translation": "Votre propre regroupement, ordre, champs et groupes repliés de chaque vue que vous avez modifiée."
         }
     }
 }

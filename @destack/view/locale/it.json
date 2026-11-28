@@ -267,6 +267,15 @@
             "source": "Sign in",
             "context": "action",
             "translation": "Accedi"
+        },
+        "337z6rhyerth3": {
+            "source": "Views",
+            "context": "title",
+            "translation": "Viste"
+        },
+        "1beszwqnlf5bf": {
+            "source": "Your own grouping, order, fields and folded groups of each view you changed.",
+            "translation": "Il tuo raggruppamento, ordine, campi e gruppi compressi di ogni vista che hai modificato."
         }
     }
 }

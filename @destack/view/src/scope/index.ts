@@ -1,3 +1,4 @@
+export * from "./catalog.ts";
 export * from "./file.ts";
 export * from "./query.ts";
 export * from "./scope.ts";
