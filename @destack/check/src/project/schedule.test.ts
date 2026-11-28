@@ -47,10 +47,20 @@ test("schedule a package whose files all passed as its check alone, on one runne
     ]);
 });
 
-test("refuse to schedule from a store without any duration", async () => {
-    const schedule = Schedule.of(ROOT, ["@destack/check"], emptyStore(), testHost());
+test("schedule from a store without any duration by an assumed file's and check's", async () => {
+    // schedule a package before any run recorded a duration
+    const schedule = await Schedule.of(ROOT, ["@destack/check"], emptyStore(), testHost());
+    const [runner, ...others] = schedule.runners;
+    const files = ((runner?.milliseconds ?? 0) - 60_000) / 2000;
 
-    await expect(schedule).rejects.toThrow(
-        "the test store has no durations to schedule by: record a full run first",
-    );
+    // expect one runner checking the whole package, its files at two seconds each and its check at a minute
+    expect({
+        others,
+        work: runner?.work,
+        isWhole: Number.isInteger(files) && files > 0,
+    }).toEqual({
+        others: [],
+        work: [{ package: "@destack/check", files: [], isChecked: true }],
+        isWhole: true,
+    });
 });

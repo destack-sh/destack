@@ -9,6 +9,12 @@ const RUNNER_MILLISECONDS = 120_000;
 /** The most runners a schedule uses, below GitHub's limit on concurrent jobs. */
 const MOST_RUNNERS = 40;
 
+/** A test file's duration before any run recorded one: machine's files took a median 1.9 s. */
+const ASSUMED_FILE_MILLISECONDS = 2000;
+
+/** A package check's duration before any run recorded one: lint and types take about a minute. */
+const ASSUMED_CHECK_MILLISECONDS = 60_000;
+
 /** The infix of test files that run in a browser, as the test plan names them. */
 const BROWSER_SUFFIX = ".browser.scenario.";
 
@@ -85,16 +91,13 @@ export class Schedule {
             return { name, missing, durations, check };
         });
 
-        // weigh unknown files and checks by every package's median
-        const fileMedian = median(read.flatMap(({ durations }) => [...durations.values()]));
-        const checkMedian = median(
-            read.flatMap(({ check }) => (check === undefined ? [] : [check])),
-        );
-        if (fileMedian === undefined || checkMedian === undefined) {
-            throw new Error(
-                "the test store has no durations to schedule by: record a full run first",
-            );
-        }
+        // weigh unknown files and checks by every package's median, by an assumed one before any run recorded
+        const fileMedian =
+            median(read.flatMap(({ durations }) => [...durations.values()])) ??
+            ASSUMED_FILE_MILLISECONDS;
+        const checkMedian =
+            median(read.flatMap(({ check }) => (check === undefined ? [] : [check]))) ??
+            ASSUMED_CHECK_MILLISECONDS;
 
         // weigh each package's missing files and its check
         const items = read.map(({ name, missing, durations, check }) => {
