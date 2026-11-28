@@ -38,8 +38,8 @@ export class Git {
         this.host = host;
     }
 
-    /** Resolve an absolute directory to its canonical path and the root of its Git working tree. */
-    async root(directory: string): Promise<WorkingTree> {
+    /** Resolve a directory to its canonical path, its Git root and its universe's remote. */
+    async root(directory: string, name: string): Promise<WorkingTree> {
         // require an absolute path before asking Git
         Git.#requireAbsolute(directory);
         const canonical = await this.host.files.realPath(directory).catch((error: unknown) => {
@@ -49,11 +49,11 @@ export class Git {
             throw MachineError.of("DIRECTORY_NOT_FOUND", `directory '${directory}' not found`);
         });
 
-        // ask Git for the working tree's root and its origin, which Git leaves unset with exit code 1
+        // ask Git for the working tree's root and the remote of the name, which Git leaves unset with exit code 1
         const root = await this.#git(canonical, "rev-parse", "--show-toplevel");
         const { code, output } = await Command.run(
             this.host,
-            ["git", "-C", canonical, "config", "--get", "remote.origin.url"],
+            ["git", "-C", canonical, "config", "--get", `remote.${name}.url`],
             { timeout: GIT_TIMEOUT_MILLISECONDS, accepted: [1] },
         );
 
@@ -64,52 +64,77 @@ export class Git {
         };
     }
 
-    /** Open a checkout's working tree from its source. */
-    open(directory: string, source: WorkingTreeSource): Promise<WorkingTree> {
+    /** Open a checkout's working tree from its source, tracking the remote of the name. */
+    open(directory: string, source: WorkingTreeSource, name: string): Promise<WorkingTree> {
         // register the working tree already there
         if (source.kind === "existing") {
-            return this.root(directory);
+            return this.root(directory, name);
+        }
+        // register the working tree already there, pointing the remote of the name at the source's
+        else if (source.kind === "connect") {
+            return this.connect(directory, source.remote, name);
         }
         // clone the remote
         else if (source.kind === "clone") {
-            return this.clone(directory, source.remote, source.ref);
+            return this.clone(directory, source.remote, source.ref, name);
         }
         // initialize a new repository, tracking a template's empty remote as a clone of it does
         else {
             return this.initialize(
                 directory,
                 source.kind === "template" ? source.remote : undefined,
+                name,
             );
         }
     }
 
-    /** Create a directory with a new Git repository, its origin a remote when given. */
-    async initialize(directory: string, remote?: string): Promise<WorkingTree> {
+    /** Create a directory with a new Git repository, tracking a remote of the name when given. */
+    async initialize(
+        directory: string,
+        remote: string | undefined,
+        name: string,
+    ): Promise<WorkingTree> {
         // create the directory and the repository in it
         Git.#requireAbsolute(directory);
         await this.host.files.mkdir(directory, { recursive: true });
         await this.#git(directory, "init", "--quiet");
         if (remote !== undefined) {
-            await this.#git(directory, "remote", "add", "origin", remote);
+            await this.#git(directory, "remote", "add", name, remote);
         }
 
-        return this.root(directory);
+        return this.root(directory, name);
     }
 
-    /** Clone a remote repository into a new directory, and answer its working tree. */
-    async clone(directory: string, remote: string, reference?: string): Promise<WorkingTree> {
+    /** Clone a remote repository into a new directory as the remote of the name, at a reference. */
+    async clone(
+        directory: string,
+        remote: string,
+        reference: string | undefined,
+        name: string,
+    ): Promise<WorkingTree> {
         // clone into the new directory, then check out the reference
         Git.#requireAbsolute(directory);
-        await this.#remote(dirname(directory), "clone", "--quiet", "--", remote, directory);
+        const cloning = ["clone", "--quiet", "--origin", name, "--", remote, directory];
+        await this.#remote(dirname(directory), ...cloning);
         if (reference !== undefined) {
             await this.#remote(directory, "checkout", "--quiet", reference, "--");
         }
 
-        return this.root(directory);
+        return this.root(directory, name);
+    }
+
+    /** Point a working tree's remote of the name at a URL, adding the remote where it has none. */
+    async connect(directory: string, remote: string, name: string): Promise<WorkingTree> {
+        // set the remote's URL, else add the remote
+        const tree = await this.root(directory, name);
+        const verb = tree.remote === null ? "add" : "set-url";
+        await this.#git(tree.root, "remote", verb, name, remote);
+
+        return this.root(directory, name);
     }
 
     /** Resolve the directory a checkout's working tree moved to. */
-    async relocated(previous: string, directory: string): Promise<WorkingTree> {
+    async relocated(previous: string, directory: string, name: string): Promise<WorkingTree> {
         // require the working tree moved away from its earlier directory
         if (await this.host.files.exists(previous)) {
             throw MachineError.of(
@@ -118,7 +143,7 @@ export class Git {
             );
         }
 
-        return this.root(directory);
+        return this.root(directory, name);
     }
 
     /** Commit a working tree as it is on its HEAD, which the commit is for a clean tree. */

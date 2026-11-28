@@ -6,6 +6,9 @@ import { MachineError } from "../../../error/index.ts";
 import { WorkingTree } from "../object/index.ts";
 import { Git } from "./git.ts";
 
+/** The name of the universe's remote in the working trees, its host. */
+const REMOTE = "destack.localhost";
+
 /** The author of the snapshot commits. */
 const AUTHOR = GitAuthor.of({ name: "Ada", handle: "ada" });
 
@@ -98,8 +101,10 @@ test("snapshot a working tree: HEAD while clean, else a commit on HEAD with chan
     const read = (path: string) => git(repository, "show", `${changed}:${path}`);
 
     // resolve the root from a directory inside and refuse a relative one
-    const root = await new Git(host).root(repository);
-    const relative = await new Git(host).root("repository").catch((error: unknown) => error);
+    const root = await new Git(host).root(repository, REMOTE);
+    const relative = await new Git(host)
+        .root("repository", REMOTE)
+        .catch((error: unknown) => error);
 
     // leave HEAD and the real index unchanged, and commit the snapshot on HEAD with both files
     expect([
@@ -196,16 +201,20 @@ test("initialize a new repository, clone a remote at a tag, and relocate a worki
     await git(remote, "commit", "--quiet", "--all", "--message=Second");
 
     // initialize a new directory and clone the remote at its tag
-    const initialized = await new Git(host).initialize(join(scratch, "new", "notes"));
-    const cloned = await new Git(host).clone(join(scratch, "clone"), remote, "first");
+    const initialized = await new Git(host).initialize(
+        join(scratch, "new", "notes"),
+        undefined,
+        REMOTE,
+    );
+    const cloned = await new Git(host).clone(join(scratch, "clone"), remote, "first", REMOTE);
     const commit = await git(cloned.root, "rev-parse", "HEAD");
 
     // refuse relocating a working tree still in place, then relocate it once moved
     const still = await new Git(host)
-        .relocated(cloned.root, cloned.root)
+        .relocated(cloned.root, cloned.root, REMOTE)
         .catch((error: unknown) => error);
     await files.rename(cloned.root, join(scratch, "moved"));
-    const moved = await new Git(host).relocated(cloned.root, join(scratch, "moved"));
+    const moved = await new Git(host).relocated(cloned.root, join(scratch, "moved"), REMOTE);
     expect([initialized, commit, still, moved]).toEqual([
         {
             directory: join(scratch, "new", "notes"),
@@ -219,5 +228,31 @@ test("initialize a new repository, clone a remote at a tag, and relocate a worki
         ),
         // read the origin a clone tracks
         { directory: join(scratch, "moved"), root: join(scratch, "moved"), remote },
+    ]);
+});
+
+test("connect a working tree to its universe's remote, adding it, then moving it, leaving origin alone", async () => {
+    // initialize a repository without an origin
+    const scratch = await files.realPath(await files.makeTemporaryDirectory("destack-checkout-"));
+    onTestFinished(() => files.remove(scratch, { recursive: true }));
+    const tree = await new Git(host).initialize(join(scratch, "notes"), undefined, REMOTE);
+
+    // connect it to a remote, then to another
+    const added = await new Git(host).connect(
+        tree.root,
+        "http://destack.localhost/@ada/notes.git",
+        REMOTE,
+    );
+    const moved = await new Git(host).connect(
+        tree.root,
+        "http://destack.localhost/@ada/notes.git?moved",
+        REMOTE,
+    );
+    const origin = await git(tree.root, "remote");
+
+    expect([added.remote, moved.remote, origin]).toEqual([
+        "http://destack.localhost/@ada/notes.git",
+        "http://destack.localhost/@ada/notes.git?moved",
+        REMOTE,
     ]);
 });

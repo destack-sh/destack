@@ -13,6 +13,12 @@ export const WorkingTreeSource = schema.discriminatedUnion("kind", [
         kind: schema.literal("existing"),
     }),
     schema.object({
+        /** Register the Git working tree at the directory, its universe's remote set to a URL. */
+        kind: schema.literal("connect"),
+        /** The remote Git repository. */
+        remote: schema.string().min(1),
+    }),
+    schema.object({
         /** Initialize an empty Git repository at the directory. */
         kind: schema.literal("empty"),
     }),

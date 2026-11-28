@@ -47,7 +47,11 @@ export class CheckoutServer {
                     prepare: async (context) => {
                         // open the working tree, then write a template's package into it
                         const { directory, source } = context.input;
-                        const tree = await new Git(host).open(directory, source);
+                        const tree = await new Git(host).open(
+                            directory,
+                            source,
+                            await this.#remote(),
+                        );
                         if (source.kind === "template") {
                             await this.#instantiate(directory, source);
                             await this.#introduce(tree.root, source);
@@ -67,7 +71,7 @@ export class CheckoutServer {
                         ),
                 },
                 relocate: {
-                    prepare: (context) => {
+                    prepare: async (context) => {
                         // require the directory the working tree moved to
                         const { directory } = context.input;
                         if (directory === undefined) {
@@ -77,7 +81,11 @@ export class CheckoutServer {
                             );
                         }
 
-                        return new Git(host).relocated(context.target.directory, directory);
+                        return new Git(host).relocated(
+                            context.target.directory,
+                            directory,
+                            await this.#remote(),
+                        );
                     },
                     handle: (context) =>
                         context.update({
@@ -129,6 +137,13 @@ export class CheckoutServer {
                 },
             },
         });
+    }
+
+    /** Read the name of the remote of the machine's universe in working trees: its host. */
+    async #remote(): Promise<string> {
+        const { origin } = await this.machine.universe();
+
+        return new URL(origin).hostname;
     }
 
     /** Install a new package's dependencies, then commit and push it with the person's lease. */
