@@ -399,7 +399,7 @@ test("preserve the installed release when signed replacements contradict its ide
             {
                 kind: "release",
                 target,
-                version: "dev",
+                version: "2026.9.3-dev",
                 commit: COMMIT,
                 directory: source,
             },
