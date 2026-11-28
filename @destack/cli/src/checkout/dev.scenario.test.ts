@@ -21,7 +21,7 @@ const Summary = schema.looseObject({
 });
 
 /** What `dev --json` prints of the installation and each commit it pushes, beside status lines. */
-const Developed = schema.looseObject({
+const Push = schema.looseObject({
     id: schema.identifier("installation"),
     name: schema.string(),
     commit: schema.string().regex(/^[0-9a-f]{40}$/u),
@@ -30,20 +30,21 @@ const Developed = schema.looseObject({
 /** Read the pushes a `dev --json` printed, leaving out its status lines. */
 function pushes(output: string) {
     return jsonLines(output).flatMap((line) => {
-        const parsed = Developed.safeParse(line);
+        const parsed = Push.safeParse(line);
 
         return parsed.success ? [parsed.data] : [];
     });
 }
 
 /** An installation as `installations --json` lists it. */
-const Listed = schema.array(
-    schema.looseObject({
-        name: schema.string(),
-        versionType: schema.string().nullable(),
-        directory: schema.string().nullable(),
-    }),
-);
+const Installation = schema.looseObject({
+    name: schema.string(),
+    versionType: schema.string().nullable(),
+    directory: schema.string().nullable(),
+});
+
+/** A build as `builds --json` lists it. */
+const Build = schema.looseObject({ state: schema.string() });
 
 /** The identity of the scenarios' commits. */
 const GIT_IDENTITY = ["-c", "user.name=Ada", "-c", "user.email=ada@example.test"] as const;
@@ -71,7 +72,8 @@ async function notes() {
     const versions = async () => {
         const listed = await terminal.printed(["--space", "home", "installations", "--json"]);
 
-        return Listed.parse(JSON.parse(listed.output))
+        return Installation.array()
+            .parse(JSON.parse(listed.output))
             .filter((row) => row.name === "notes")
             .map((row) => [row.versionType, row.directory]);
     };
@@ -136,5 +138,46 @@ test("develop a checkout: follow its reference, push each change, and stop on an
         commits: [true, false],
         parent: head,
         developing: [["reference", "."]],
+    });
+});
+
+test("build a pushed commit again when its last build failed", async () => {
+    // commit a source file that fails to compile, so every push is HEAD itself
+    const { terminal, directory } = await notes();
+    const { files } = terminal.native.environment;
+    await files.writeTextFile(join(directory, "src/note.ts"), "export const note = ;\n");
+    await git(directory, "add", "--all");
+    await git(directory, "commit", "--quiet", "--message=Break the note");
+    const head = await git(directory, "rev-parse", "HEAD");
+
+    // build it once, which fails, then develop it, which pushes the same commit
+    const built = await terminal.printed(["--space", "home", "build", directory, "--json"]);
+    const job = terminal.start(["--space", "home", "dev", directory, "--json"]);
+    for (let lines = 1; pushes(job.output()).length < 1 && lines <= PUSH_LINES; lines += 1) {
+        await job.waitLines(lines);
+    }
+    job.interrupt();
+    await job.printed;
+
+    // find two failed builds of the commit, the one dev created again failing as the first did
+    const listed = await terminal.printed([
+        "--space",
+        "home",
+        "builds",
+        "--json",
+        "--where",
+        `commit = ${head}`,
+    ]);
+    const builds = Build.array().parse(JSON.parse(listed.output));
+    const mirror = /'[^']*\/\.git\/destack-build\//gu;
+    const captured = terminal.computer.world.telemetry
+        .take()
+        .map((exception) => exception.message.replaceAll(mirror, "'<mirror>/"))
+        .toSorted();
+    const invalid = "module '<mirror>/src/note.ts' is invalid: Unexpected token";
+    expect({ built: built.code, builds: builds.map((build) => build.state), captured }).toEqual({
+        built: 1,
+        builds: ["failed", "failed"],
+        captured: [`cannot deploy commit '${head}' of 'notes': its build failed: ${invalid}`],
     });
 });
