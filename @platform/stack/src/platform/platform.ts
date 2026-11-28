@@ -175,7 +175,6 @@ export const PLATFORM = {
         "sindresorhus",
         "solidjs",
         "speed-highlight",
-        "sqlite.org",
         "standard-schema",
         "stylexjs",
         "stylexswc",
