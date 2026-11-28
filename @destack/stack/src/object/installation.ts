@@ -32,6 +32,7 @@ import {
     PackageDescription,
     PackageDirectory,
     propagated,
+    presentable,
     shareable,
 } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
@@ -43,7 +44,7 @@ import {
     PackageVersion,
     Sandbox,
 } from "@destack/package";
-import { ViewDescription } from "@destack/package/manifest";
+import { type BuildReader, ViewDescription } from "@destack/package/manifest";
 import { Plan, ResourceDescription } from "@destack/resource";
 import { Digest, type Identifier, present, schema } from "@destack/schema";
 import {
@@ -59,7 +60,9 @@ import { EditOperation, EditSource } from "./edit.ts";
 import { InstallationWait } from "./wait.ts";
 import { Failure } from "@destack/error";
 import { InstallationRevision, installationRevision } from "./revision.ts";
-import { argument, plural, t } from "@destack/locale";
+import { argument, type Message, plural, t } from "@destack/locale";
+import { IconName } from "@destack/icon/name";
+import { Hue } from "@destack/style";
 
 /** The name of the installation applying a space's stack from its creation. */
 export const STACK_INSTALLATION = "stack";
@@ -158,6 +161,10 @@ export const installation = defineObject(
             appliedRevision: field.reference(() => installationRevision).optional(),
             /** The revision the space serves, absent before it serves one. */
             servedRevision: field.reference(() => installationRevision).optional(),
+            /** The installed package's title, as launchers and sidebars show it. */
+            title: field.message().optional(),
+            /** The installed package's main view, absent for a service without one. */
+            view: field.string(DeclarationName).optional(),
             /** The digest of the objects the installation last bound as their consumer. */
             bound: field.string(Digest).optional(),
             /** The object type a waiting installation waits for, by its reference key. */
@@ -244,6 +251,8 @@ export const installation = defineObject(
             reserved: ["replicate", "run"],
         },
         traits: [
+            // present it by its package's title, icon and color, as launchers and sidebars show apps
+            presentable({ title: "title" }),
             // let its controller reconcile it, apply its plans once approved, and finalize an uninstall
             controlled({ approval: true }),
             // propagate each installation into the scopes inside its scope, read there by permission
@@ -416,6 +425,36 @@ export type ServingReason = schema.Infer<typeof ServingReason>;
 export type Serving =
     | { readonly revisionId: Identifier<"installation-revision"> }
     | { readonly reason: ServingReason; readonly message: string };
+
+/** How an installation's package presents itself: its title, icon, hue and main view. */
+export interface InstallationPresentation {
+    /** The package's title. */
+    readonly title: Message;
+    /** The package's icon, from its icon set. */
+    readonly icon: { readonly icon: IconName };
+    /** The package's hue. */
+    readonly color: Hue;
+    /** The package's main view, null for a service. */
+    readonly view: string | null;
+}
+
+/** How an installation's package presents itself. */
+export const InstallationPresentation = {
+    /** Read how a build's package presents itself, none for a build declaring no package. */
+    async of(build: BuildReader): Promise<InstallationPresentation | null> {
+        // read the package's own declaration, which a platform service's build may lack
+        const declared = await PackageDescription.of(build);
+        if (declared === undefined) {
+            return null;
+        }
+
+        // take its main view, none for a service
+        const { title, icon, color } = declared;
+        const view = ViewDescription.main(ViewDescription.list(build.manifest)) ?? null;
+
+        return { title, icon: { icon }, color, view };
+    },
+};
 
 /** Why an installation is not ready yet, as a Kubernetes condition's reason. */
 export const WaitingReason = schema.enum([
