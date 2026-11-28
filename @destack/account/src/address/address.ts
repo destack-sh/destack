@@ -403,6 +403,27 @@ export const InstallationOrigin = {
     of(request: Request, domain: string): InstallationOrigin | undefined {
         return InstallationOrigin.parse(askedHostname(request), domain);
     },
+
+    /** Report whether two origins are installations of one space, on one domain and port. */
+    isSameSpace(left: URL, right: URL): boolean {
+        // read each origin's installation and the domain after its first label
+        const [leftLabel = "", ...leftDomain] = left.hostname.split(".");
+        const [rightLabel = "", ...rightDomain] = right.hostname.split(".");
+        const first = InstallationOrigin.parse(leftLabel);
+        const second = InstallationOrigin.parse(rightLabel);
+
+        // compare the space, handle and branch, and where both are served
+        return (
+            first !== undefined &&
+            second !== undefined &&
+            first.space === second.space &&
+            first.handle === second.handle &&
+            first.branch === second.branch &&
+            leftDomain.join(".") === rightDomain.join(".") &&
+            left.protocol === right.protocol &&
+            left.port === right.port
+        );
+    },
 };
 
 /** Read and write space origins under a domain. */
