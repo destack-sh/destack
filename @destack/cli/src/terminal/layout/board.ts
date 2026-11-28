@@ -1,8 +1,7 @@
-import type { BoardGroup, BoardLayout, ObjectType } from "@destack/object";
+import { type ObjectType, ObjectView } from "@destack/object";
 import type { JsonObject } from "@destack/schema";
 import { Cell } from "../cell.ts";
-import { Frame } from "../frame.ts";
-import type { Page } from "../page.ts";
+import { Frame, type HeadedGroup } from "../frame.ts";
 
 /** The margin a drawing starts at, beside the gutter's words. */
 const MARGIN = "  ";
@@ -12,21 +11,10 @@ const GAP = "  ";
 
 /** A board drawn for a terminal: one column per value, its cards under it. */
 export const BoardPage = {
-    /** Draw a board as a page: each column's value as a heading over its objects' lines. */
-    of(frame: Frame, rows: readonly JsonObject[], layout: BoardLayout, type: ObjectType): Page {
-        const groups = frame.groups(rows, layout, type).map((group) => ({
-            key: Frame.key(group.choice.value),
-            heading: `${group.choice.title} ${frame.terminal.style("dim", String(group.rows.length))}`,
-            rows: group.rows,
-        }));
-
-        return frame.grouped(groups, type, [layout.by], [], rows);
-    },
-
     /** Draw a board's columns side by side, a heading over each column's cards. */
     draw(
         frame: Frame,
-        groups: readonly BoardGroup[],
+        groups: readonly HeadedGroup[],
         type: ObjectType,
         width: number,
         by: string,
@@ -53,11 +41,11 @@ export const BoardPage = {
     records(
         frame: Frame,
         rows: readonly JsonObject[],
-        layout: BoardLayout,
+        view: ObjectView,
         type: ObjectType,
     ): string[][] {
         return frame
-            .groups(rows, layout, type)
+            .groups(rows, view, type)
             .flatMap((group) =>
                 group.rows.map((row) => [
                     Frame.key(group.choice.value ?? ""),

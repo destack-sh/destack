@@ -46,6 +46,16 @@ export const LIST_OPTIONS = {
         description: "The view to show, one the type offers by name, such as waterfall",
         argument: "name",
     },
+    layout: {
+        type: "string",
+        description: "How to draw the view, one of the type's layouts, such as board",
+        argument: "kind",
+    },
+    group: {
+        type: "string",
+        description: "The field to group the view's objects by, such as status",
+        argument: "field",
+    },
 } as const;
 
 /** The option giving a method's whole input as JSON, under its field flags. */

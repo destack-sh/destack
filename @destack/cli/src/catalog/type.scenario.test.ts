@@ -166,6 +166,31 @@ test("list a type's objects by its plural, restricted by field flags, a filter, 
     ]);
 });
 
+test("draw a view as another layout grouped by a field", async () => {
+    // create two cards
+    const terminal = await open(WORK_BOARD);
+    await create(terminal, "Plans");
+    await create(terminal, "Ideas");
+
+    // draw the cards as a board by owner, then ask for a calendar, then a board without groups
+    const board = await line(terminal, ["cards", "--layout", "board", "--group", "owner"], true);
+    const calendar = await line(terminal, ["cards", "--layout", "calendar", "--json"]);
+    const ungrouped = await line(terminal, ["cards", "--layout", "board", "--json"]);
+
+    // expect one column for the owner, headed by the person, and both refusals
+    expect([board.output, calendar.error, ungrouped.error]).toEqual([
+        ["  owner@example.test 2", "  Plans", "  Ideas", ""].join("\n"),
+        failure(
+            "BAD_REQUEST",
+            "layout 'calendar' is invalid: 'cards' draw as 'table, list, board'",
+        ),
+        failure(
+            "BAD_REQUEST",
+            "view 'table' is invalid: a board groups its objects, so give --group <field>",
+        ),
+    ]);
+});
+
 test("offer every object type an installation lists as a noun, and refuse a word two installations serve", async () => {
     // open the work board with mention published by example
     const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, WORK_BOARD, {

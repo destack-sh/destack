@@ -1,13 +1,12 @@
 import {
-    type BoardGroup,
-    BoardLayout,
     Casing,
-    type Choice,
-    type Layout,
+    Choice,
+    Field,
     ObjectAppearance,
     ObjectDetail,
     type ObjectType,
     ObjectValue,
+    ObjectView,
     TableLayout,
 } from "@destack/object";
 import { TABLE } from "@destack/db";
@@ -19,11 +18,20 @@ import { Cell } from "./cell.ts";
 import { Grid } from "./grid.ts";
 import { Page, type PageLine } from "./page.ts";
 import { BoardPage } from "./layout/board.ts";
+import { ListPage } from "./layout/list.ts";
 import { CalendarPage } from "./layout/calendar.ts";
 import { GalleryPage } from "./layout/gallery.ts";
 import { TablePage } from "./layout/table.ts";
 import { TimelinePage } from "./layout/timeline.ts";
 import { TreePage } from "./layout/tree.ts";
+
+/** A group of rows under its heading: the choice of its value, and the rows. */
+export interface HeadedGroup {
+    /** The choice heading the group. */
+    readonly choice: Choice;
+    /** The rows in the group. */
+    readonly rows: readonly JsonObject[];
+}
 
 /** The margin a drawing starts at, beside the gutter's words. */
 const MARGIN = "  ";
@@ -64,10 +72,27 @@ export type Surface = Pick<
 >;
 
 /** The objects some rows reference, by reference field, then identifier. */
-export type References = ReadonlyMap<
-    string,
-    { readonly type: ObjectType; readonly rows: ReadonlyMap<string, JsonObject> }
->;
+export type References = ReadonlyMap<string, ReadonlyMap<string, Referenced>>;
+
+/** The objects of one type that rows refer to in a column. */
+interface Reference {
+    /** The column holding the ids. */
+    readonly column: string;
+    /** The package declaring the type. */
+    readonly packageId: string;
+    /** The type. */
+    readonly type: string;
+    /** The ids. */
+    readonly ids: Set<string>;
+}
+
+/** An object a row refers to, and its type. */
+export interface Referenced {
+    /** The object's type. */
+    readonly type: ObjectType;
+    /** The object. */
+    readonly row: JsonObject;
+}
 
 /** A row placed on a page: its depth and the guide drawn before it. */
 interface Placed {
@@ -104,41 +129,78 @@ export class Frame {
         // read no references for a program, which reads identifiers
         const { terminal } = context;
         const now = context.environment.clock.now();
-        const references = new Map<
-            string,
-            { readonly type: ObjectType; readonly rows: ReadonlyMap<string, JsonObject> }
-        >();
+        const references = new Map<string, Map<string, Referenced>>();
         if (!terminal.isTerminal) {
             return new Frame(terminal, now, references);
         }
 
-        // read each reference field's objects through their type's noun
+        // read each referenced type's objects through its noun, once for every column referring to it
         const catalog = await context.catalog();
-        for (const [column, field] of Object.entries(noun.type.fields)) {
-            const target = field.target?.();
-            const referred = target?.typeReference;
+        for (const reference of Frame.#references(noun.type, rows)) {
             const listed = catalog.nouns.find(
                 (each) =>
-                    each.entry.packageId === referred?.packageId &&
-                    each.entry.type === referred.type,
+                    each.entry.packageId === reference.packageId &&
+                    each.entry.type === reference.type,
             );
-            const ids = [
-                ...new Set(
-                    rows.flatMap((row) => (typeof row[column] === "string" ? [row[column]] : [])),
-                ),
-            ];
-            if (listed !== undefined && ids.length > 0) {
+            if (listed !== undefined) {
                 const found = await listed.open(context);
                 const remote = await found.client(context);
+                const ids = [...reference.ids];
                 const objects = await remote.list(found.type, { where: { id: { in: ids } } });
-                const byId = new Map(
-                    objects.map((object) => [schema.string().parse(object["id"]), object]),
-                );
-                references.set(column, { type: found.type, rows: byId });
+
+                // keep each object under its column, by id
+                const byId = references.get(reference.column) ?? new Map<string, Referenced>();
+                for (const object of objects) {
+                    byId.set(schema.string().parse(object["id"]), {
+                        type: found.type,
+                        row: object,
+                    });
+                }
+                references.set(reference.column, byId);
             }
         }
 
         return new Frame(terminal, now, references);
+    }
+
+    /** List the objects rows refer to by column and type, a subject's type read from each row. */
+    static #references(type: ObjectType, rows: readonly JsonObject[]): Reference[] {
+        // collect the references of each reference field
+        const found = new Map<string, Reference>();
+        const { fields = {} } = type.declared.source;
+        for (const [name, field] of Object.entries(fields).filter(
+            ([, each]) => each.reference !== "none",
+        )) {
+            // take an identifier reference's type from its target, an object reference's from the row
+            const column = field.key(name);
+            const target = field.target?.()?.typeReference;
+            const columns = Field.columnsOf(name);
+            for (const row of rows) {
+                const id = row[column];
+                const packageId =
+                    field.reference === "object" ? row[columns.packageId] : target?.packageId;
+                const referred = field.reference === "object" ? row[columns.type] : target?.type;
+
+                // add the id to its column's and type's reference
+                if (
+                    typeof id === "string" &&
+                    typeof packageId === "string" &&
+                    typeof referred === "string"
+                ) {
+                    const key = JSON.stringify([column, packageId, referred]);
+                    const reference = found.get(key) ?? {
+                        column,
+                        packageId,
+                        type: referred,
+                        ids: new Set(),
+                    };
+                    reference.ids.add(id);
+                    found.set(key, reference);
+                }
+            }
+        }
+
+        return [...found.values()];
     }
 
     /** Read the field titling a type's objects, the identifier for a type titling none. */
@@ -156,6 +218,13 @@ export class Frame {
     /** Read a row's title as text in the terminal's locale, else its identifier. */
     titleText(type: ObjectType, row: JsonObject): string {
         return ObjectAppearance.title(type, row, this.terminal.localization, this.key(type, row));
+    }
+
+    /** Read the label of an object a row refers to: its key, else its title. */
+    label(referenced: Referenced): string {
+        const { type, row } = referenced;
+
+        return ObjectAppearance.label(type, row, this.terminal.localization, this.key(type, row));
     }
 
     /** Write a key the cursor and folds follow: text as it is, any other value as JSON. */
@@ -198,26 +267,18 @@ export class Frame {
                 return { ...Cell.plain(id), paint: (text: string) => terminal.style("dim", text) };
             }
 
-            // write a reference as its object's title, any other value by its meaning
+            // write a reference as its object's label, any other value by its meaning
             const value = row[column];
-            const referenced = this.references.get(column);
-            const object = typeof value === "string" ? referenced?.rows.get(value) : undefined;
+            const referenced =
+                typeof value === "string" ? this.references.get(column)?.get(value) : undefined;
             const cell =
-                referenced === undefined || object === undefined
+                referenced === undefined
                     ? Cell.of(
                           ObjectValue.of(type, column, value, terminal.localization),
                           terminal,
                           this.now,
                       )
-                    : Cell.plain(
-                          ObjectAppearance.of(
-                              referenced.type,
-                              object,
-                              moment,
-                              terminal.localization,
-                              this.key(referenced.type, object),
-                          ).title,
-                      );
+                    : Cell.plain(this.label(referenced));
 
             // mark the title with the object's color
             return column === type.presentation.title && color !== undefined
@@ -252,13 +313,15 @@ export class Frame {
         // find the owner among the frame's referenced rows, and read its key
         const within = type.numbering?.within;
         const value = within === undefined ? undefined : row[within];
-        const holder = within === undefined ? undefined : this.references.get(within);
-        const owner = typeof value === "string" ? holder?.rows.get(value) : undefined;
-        const keyed = holder?.type.keyed;
+        const owner =
+            within === undefined || typeof value !== "string"
+                ? undefined
+                : this.references.get(within)?.get(value);
+        const keyed = owner?.type.keyed;
 
         return owner === undefined || keyed === undefined
             ? undefined
-            : schema.string().parse(owner[keyed]);
+            : schema.string().parse(owner.row[keyed]);
     }
 
     /** Draw rows as a table: a header, one row a line and their count, else tab-separated rows. */
@@ -315,76 +378,85 @@ export class Frame {
         ].join("\n");
     }
 
-    /** Group rows into a board's columns: its field's values, or the objects the rows reference. */
-    groups(rows: readonly JsonObject[], layout: BoardLayout, type: ObjectType): BoardGroup[] {
+    /** Group rows by a view's field, each under its value's choice: listed, referenced or none. */
+    groups(rows: readonly JsonObject[], view: ObjectView, type: ObjectType): HeadedGroup[] {
+        // head each group by the field's choice of its value, else by the object it references
         const { localization } = this.terminal;
+        const { field, column } = type.grouping(view);
         const choices =
-            BoardLayout.choices(layout, type.fields, localization) ??
-            this.#referenced(layout.by, rows);
+            field.choices === undefined
+                ? this.#referenced(column, rows)
+                : field.choices.map((each) => Choice.of(each, localization));
+        const values = choices.flatMap((each) =>
+            typeof each.value === "string" || typeof each.value === "number" ? [each.value] : [],
+        );
 
-        return BoardLayout.group(layout, rows, choices, localization);
+        // group the rows in the choices' order, the ones of none first
+        return type.groups(view, rows, values).map((group) => ({
+            choice: choices.find((each) => each.value === group.value) ?? Choice.none(localization),
+            rows: group.rows,
+        }));
     }
 
     /** List the objects a column's references point to as choices, in their own order. */
     #referenced(column: string, rows: readonly JsonObject[]): Choice[] {
-        // title each object found, and leave one unread as its identifier
+        // label each object found, and leave one unread as its identifier
         const referenced = this.references.get(column);
         const ids = new Set(
             rows.flatMap((row) => (typeof row[column] === "string" ? [row[column]] : [])),
         );
-        const found = [...ids].map((id) => ({ id, row: referenced?.rows.get(id) }));
+        const found = [...ids].map((id) => ({ id, object: referenced?.get(id) }));
         const ordered = found.toSorted((one, other) =>
-            placeOf(one.row).localeCompare(placeOf(other.row), "en"),
+            placeOf(one.object?.row).localeCompare(placeOf(other.object?.row), "en"),
         );
 
-        return ordered.map(({ id, row }) => ({
+        return ordered.map(({ id, object }) => ({
             value: id,
-            title:
-                referenced === undefined || row === undefined
-                    ? id
-                    : this.titleText(referenced.type, row),
+            title: object === undefined ? id : this.label(object),
         }));
     }
 
-    /** Draw rows by a layout: records for a program, a drawing or the page for a person. */
+    /** Draw rows by a view: records for a program, a drawing or the page for a person. */
     draw(
         rows: readonly JsonObject[],
-        layout: Layout,
+        view: ObjectView,
         type: ObjectType,
         window?: TimeScale,
     ): string {
         // write records for a program, and tell a person when there are none
         const { terminal } = this;
+        const { layout } = view;
         if (!terminal.isTerminal) {
-            return this.records(rows, layout, type, window);
+            return this.records(rows, view, type, window);
         } else if (rows.length === 0) {
             return `${MARGIN}${terminal.style("dim", `no ${type.plural}`)}`;
         }
 
         // draw a board's columns, a calendar's month and a gallery's cards beside each other when they fit
         const columns = terminal.columns ?? DEFAULT_COLUMNS;
-        const groups = layout.kind === "board" ? this.groups(rows, layout, type) : [];
+        const groups = layout.kind === "board" ? this.groups(rows, view, type) : [];
         const width =
             Math.floor((columns - MARGIN.length) / Math.max(1, groups.length)) - GAP.length;
         if (layout.kind === "board" && width >= BOARD_COLUMN) {
-            return BoardPage.draw(this, groups, type, width, layout.by);
+            return BoardPage.draw(this, groups, type, width, type.grouping(view).column);
         } else if (layout.kind === "calendar" && columns >= SIDE_BY_SIDE) {
-            return CalendarPage.draw(this, this.page(rows, layout, type, window));
+            return CalendarPage.draw(this, this.page(rows, view, type, window));
         } else if (layout.kind === "gallery") {
             return GalleryPage.draw(this, rows, type);
         }
 
-        return this.page(rows, layout, type, window).joined();
+        return this.page(rows, view, type, window).joined();
     }
 
     /** Write rows as tab-separated records for a program: each object's place and title. */
     records(
         rows: readonly JsonObject[],
-        layout: Layout,
+        view: ObjectView,
         type: ObjectType,
         window?: TimeScale,
     ): string {
         // write a table by its columns, any other layout as its kind's records
+        const { layout } = view;
         if (layout.kind === "table") {
             return this.table(rows, Frame.columns(type, layout), type);
         }
@@ -393,8 +465,8 @@ export class Frame {
                 ? TreePage.records(this, rows, layout, type)
                 : layout.kind === "timeline"
                   ? TimelinePage.records(this, rows, layout, type)
-                  : layout.kind === "board"
-                    ? BoardPage.records(this, rows, layout, type)
+                  : layout.kind === "board" || layout.kind === "list"
+                    ? BoardPage.records(this, rows, view, type)
                     : layout.kind === "calendar"
                       ? CalendarPage.records(this, rows, layout, type, window)
                       : GalleryPage.records(this, rows, type);
@@ -402,16 +474,24 @@ export class Frame {
         return records.map((record) => record.join("\t")).join("\n");
     }
 
-    /** Draw a layout as a page: a header, its lines of objects and groups, and a footer. */
-    page(rows: readonly JsonObject[], layout: Layout, type: ObjectType, window?: TimeScale): Page {
+    /** Draw a view as a page: a header, its lines of objects and groups, and a footer. */
+    page(
+        rows: readonly JsonObject[],
+        view: ObjectView,
+        type: ObjectType,
+        window?: TimeScale,
+    ): Page {
         // draw the layout's kind
+        const { layout } = view;
         switch (layout.kind) {
             case "table":
                 return TablePage.of(this, rows, layout, type);
             case "tree":
                 return TreePage.of(this, rows, layout, type);
+            // draw a list, and a board's page, as group headings over lines
+            case "list":
             case "board":
-                return BoardPage.of(this, rows, layout, type);
+                return ListPage.of(this, rows, view, type);
             case "calendar":
                 return CalendarPage.of(this, rows, layout, type, window);
             case "timeline":
@@ -507,8 +587,10 @@ export class Frame {
 
     /** Draw a card: the object's title over its key fields, dim, each fitted to a width. */
     card(row: JsonObject, type: ObjectType, width: number, exclude: readonly string[]): string[] {
-        // write the title, and the key fields beside the excluded ones as one dim line
-        const keys = ObjectDetail.keys(type).filter((field) => !exclude.includes(field));
+        // write the title, and the key fields with values beside the excluded ones as one dim line
+        const keys = ObjectDetail.keys(type).filter(
+            (field) => !exclude.includes(field) && row[field] !== null && row[field] !== undefined,
+        );
         const [label = Cell.plain(""), ...fields] = this.cells(type, row, [
             Frame.title(type),
             ...keys,
@@ -518,7 +600,9 @@ export class Frame {
             paint: (text: string) => this.terminal.style("dim", text),
         };
 
-        return [Cell.fit(label, width), Cell.fit(detail, width)];
+        return fields.length === 0
+            ? [Cell.fit(label, width)]
+            : [Cell.fit(label, width), Cell.fit(detail, width)];
     }
 }
 

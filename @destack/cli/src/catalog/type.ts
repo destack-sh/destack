@@ -2,13 +2,7 @@ import { Condition, TABLE } from "@destack/db";
 import { connectBunSqlite } from "@destack/db/bun";
 import { type ObjectConnection } from "@destack/object/client";
 import { ObjectClient } from "@destack/object/device";
-import {
-    CalendarLayout,
-    type Layout,
-    ObjectType,
-    ObjectView,
-    type ObjectQuery,
-} from "@destack/object";
+import { CalendarLayout, ObjectType, ObjectView, type ObjectQuery } from "@destack/object";
 import { principal } from "@destack/access";
 import { Scope } from "@destack/sync";
 import { type JsonObject, JsonValue, nth, present, schema, type TimeScale } from "@destack/schema";
@@ -208,7 +202,7 @@ function listCommand(noun: CatalogType): CommandBody {
                 ...(limit === undefined ? {} : { limit }),
             };
 
-            // shape a view: a table's columns as --fields names them, its query and its window bound to now
+            // shape a view: a table's columns from --fields, its query and its window bound to now
             const named = flags.columns(options);
             const shape = (view: ObjectView): Shaped => {
                 // draw a table by the named columns, else the view's layout
@@ -220,22 +214,26 @@ function listCommand(noun: CatalogType): CommandBody {
                 const { timeZone } = context.environment;
                 const window =
                     layout.kind === "calendar" ? CalendarLayout.month(now, timeZone) : undefined;
-                const laidOut = ObjectView.query(
-                    { ...view, layout },
-                    query,
-                    { now, timeZone },
-                    window,
-                );
+                const drawn = { ...view, layout };
+                const laidOut = noun.type.viewed(drawn, query, { now, timeZone }, window);
 
-                return { view, layout, window, query: laidOut };
+                return { view: drawn, window, query: laidOut };
             };
-            const shaped = shape(chosenView(noun, CommandOption.string(options["view"], "view")));
+            const chosen = chosenView(noun, CommandOption.string(options["view"], "view"));
+            const shaped = shape(
+                arrangedView(
+                    noun,
+                    chosen,
+                    CommandOption.string(options["layout"], "layout"),
+                    CommandOption.string(options["group"], "group"),
+                ),
+            );
             const draw = async (rows: readonly JsonObject[]) =>
                 json
                     ? JSON.stringify(rows)
                     : (await Frame.of(context, noun, rows)).draw(
                           rows,
-                          shaped.layout,
+                          shaped.view,
                           noun.type,
                           shaped.window,
                       );
@@ -282,10 +280,8 @@ function listCommand(noun: CatalogType): CommandBody {
 
 /** A view shaped for a list: its layout, its calendar window and the query reading its rows. */
 interface Shaped {
-    /** The view. */
+    /** The view drawn, a table's columns from --fields. */
     readonly view: ObjectView;
-    /** The layout drawn, a table's columns as --fields names them. */
-    readonly layout: Layout;
     /** The month a calendar shows, absent for other layouts. */
     readonly window: TimeScale | undefined;
     /** The query reading the view's rows. */
@@ -339,7 +335,7 @@ async function page(paging: {
                 nextKey = keys.next();
                 const drawn = frame.page(
                     frame.titled(rows, type, pager.filter),
-                    shaped.layout,
+                    shaped.view,
                     type,
                     shaped.window,
                 );
@@ -365,7 +361,7 @@ async function page(paging: {
             // draw the page under the pager
             const drawn = frame.page(
                 frame.titled(rows, type, pager.filter),
-                shaped.layout,
+                shaped.view,
                 type,
                 shaped.window,
             );
@@ -488,6 +484,40 @@ function chosenView(noun: CatalogType, name: string | undefined): ObjectView {
     }
 
     return chosen;
+}
+
+/** Change a view by --layout and --group, as a person's change to a view does. */
+function arrangedView(
+    noun: CatalogType,
+    view: ObjectView,
+    asked: string | undefined,
+    group: string | undefined,
+): ObjectView {
+    // take the type's layout of the kind asked, refusing one it does not offer
+    const layout =
+        asked === undefined ? undefined : noun.type.layouts.find((each) => each.kind === asked);
+    if (asked !== undefined && layout === undefined) {
+        const offered = noun.type.layouts.map((each) => each.kind).join(", ");
+        throw CliError.of(
+            "USAGE_INVALID",
+            `layout '${asked}' is invalid: '${noun.plural}' draw as '${offered}'`,
+        );
+    }
+
+    // apply both, refusing a board left without a field grouping it
+    const arranged = ObjectView.safeParse({
+        ...view,
+        ...(layout === undefined ? {} : { layout }),
+        ...(group === undefined ? {} : { groupBy: group }),
+    });
+    if (!arranged.success) {
+        throw CliError.of(
+            "USAGE_INVALID",
+            `view '${view.name}' is invalid: a board groups its objects, so give --group <field>`,
+        );
+    }
+
+    return arranged.data;
 }
 
 /** Build the commands of a noun's objects: create, and per object get, methods and actions. */

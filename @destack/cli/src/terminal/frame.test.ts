@@ -1,7 +1,7 @@
 import { TerminalSize } from "@destack/environment";
 import { space } from "@destack/account/object";
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, field, presentable } from "@destack/object";
+import { defineObject, field, presentable, type Layout, type ObjectView } from "@destack/object";
 import { expect, test } from "@destack/test";
 import { TerminalFixture } from "../test/terminal.ts";
 import { Frame } from "./frame.ts";
@@ -227,7 +227,7 @@ const steps = [
 ];
 
 test("draw steps as a tree under their parents with their key fields, and depths for a program", () => {
-    const tree = { kind: "tree", id: "span", parent: "parent" } as const;
+    const tree = viewOf({ kind: "tree", id: "span", parent: "parent" });
 
     expect({
         person: new Frame(TerminalFixture.terminal(TerminalSize.VT100), NOW, new Map()).draw(
@@ -250,12 +250,12 @@ test("draw steps as a tree under their parents with their key fields, and depths
 });
 
 test("draw steps as a waterfall: a tick axis, eighth-block bars nested under their parents, the critical path", () => {
-    const timeline = {
+    const timeline = viewOf({
         kind: "timeline",
         start: "time",
         end: { duration: "duration" },
         unit: "microsecond",
-    } as const;
+    });
 
     expect(
         new Frame(TerminalFixture.terminal(TerminalSize.VT100), NOW, new Map())
@@ -274,7 +274,7 @@ test("draw steps as a waterfall: a tick axis, eighth-block bars nested under the
 });
 
 test("draw steps on a board by state as cards side by side, and as records for a program", () => {
-    const board = { kind: "board", by: "state", empty: "show" } as const;
+    const board = viewOf({ kind: "board" }, "state");
 
     expect({
         person: new Frame(TerminalFixture.terminal(TerminalSize.VT100), NOW, new Map()).draw(
@@ -287,7 +287,7 @@ test("draw steps on a board by state as cards side by side, and as records for a
         person: [
             "  queued 1                  running 1                 done 2",
             "  commit                    write                     request",
-            "  d · c                     c · a                     a · –",
+            "  d · c                     c · a                     a",
             "                                                      read",
             "                                                      b · a",
         ].join("\n"),
@@ -323,7 +323,7 @@ test("draw issues on a calendar: the month beside its agenda when it fits, else 
             color: null,
         },
     ];
-    const calendar = { kind: "calendar", by: "dueAt" } as const;
+    const calendar = viewOf({ kind: "calendar", by: "dueAt" });
     const window = { start: Date.UTC(2026, 10, 1), end: Date.UTC(2026, 11, 1) };
     const draw = (size: TerminalSize) =>
         new Frame(TerminalFixture.terminal(size), NOW, new Map())
@@ -361,3 +361,13 @@ test("draw issues on a calendar: the month beside its agenda when it fits, else 
         ],
     });
 });
+
+/** Write a view drawing a layout, grouped by a field when given. */
+function viewOf(layout: Layout, groupBy?: string): ObjectView {
+    return {
+        name: layout.kind,
+        title: t`View`,
+        layout,
+        ...(groupBy === undefined ? {} : { groupBy, hasEmptyGroups: true }),
+    };
+}
