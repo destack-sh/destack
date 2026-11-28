@@ -14,7 +14,7 @@ You describe values with schemas:
 Packages share these values:
 
 - `Identifier`: a prefixed UUIDv7 such as `note-0199…`, typed by its prefix.
-- `Version`: a calendar version such as `2026.11.0`, with dev builds before their release.
+- `Version`: a calendar version such as `2026.11.0`, or source on its way to one such as `2026.11.1-dev`.
 - `Instant`, `Duration`, `Period`, `TimeZone`, `PlainDate` and `PlainTime`: time values after Temporal, as JSON.
 - `Week`: the first day, the weekend and the week numbers of a locale.
 - `MonthGrid`, `Segment` and `TimeScale`: the date arithmetic of calendars and timelines.
@@ -84,13 +84,13 @@ An identifier is `<prefix>-<uuid>`, typed by its prefix.
 
 ### Version
 
-A version is a release, `<year>.<month>.<release>` such as `2026.11.0`, or `dev` for unreleased code, as Go's `(devel)`.
+A version is a release, `<year>.<month>.<release>` such as `2026.11.0`, or source on its way to the next one, `<release>-dev` such as `2026.11.1-dev`, as Maven's snapshots.
 
 | Verb                                  | What it does                                             |
 | ------------------------------------- | -------------------------------------------------------- |
-| `Version.compare(left, right)`        | orders versions, dev after every release                 |
+| `Version.compare(left, right)`        | orders versions, source between its releases             |
 | `Version.next(version)`               | reads the next release in the same month                 |
-| `Version.isRelease(version)`          | reports whether a version is a release, not dev          |
+| `Version.isRelease(version)`          | reports whether a version is a release, not source       |
 | `Version.between(keyed, after, upto)` | lists entries keyed by the releases between two versions |
 
 ### Time values
@@ -202,15 +202,15 @@ export function nextDigest(now: number): number {
 }
 ```
 
-### Order dev after releases
+### Order source between releases
 
-`Version.development` is the version of unreleased code, which orders after every release.
+Source carries the version of the release it is on its way to, marked `-dev`.
 
 ```ts
 import { Version } from "@destack/schema";
 
-// order unreleased code after a release
-export const order = Version.compare(Version.development, "2026.11.0");
+// order source after 2026.11.0 before the release it becomes
+export const order = Version.compare(Version.source("2026.11.0", Date.now()), "2026.11.1");
 ```
 
 ### Lay a month out

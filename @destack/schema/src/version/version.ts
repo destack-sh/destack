@@ -1,40 +1,33 @@
-import { satisfies } from "semver";
+import { satisfies, validRange } from "semver";
 import * as z from "zod";
 
-/** A version: dev, or a release's calendar version such as 2026.9.0. */
-const VERSION = /^(?:dev|(\d{4})\.([1-9]|1[0-2])\.(0|[1-9]\d*))$/u;
+/** A version: a calendar release such as 2026.9.0, or source on its way to one: 2026.9.1-dev. */
+const VERSION = /^(\d{4})\.([1-9]|1[0-2])\.(0|[1-9]\d*)(-dev)?$/u;
 
 /** The digits of a version's year. */
 const YEAR_DIGITS = 4;
 
-/** The version of unreleased code, as Go's (devel). */
-const DEVELOPMENT = "dev";
-
 /** The schema of a package version, which the version's verbs write through. */
-const versionSchema = z.string().regex(VERSION);
+const versionSchema = z.string().regex(VERSION, {
+    error: (issue) =>
+        `version '${String(issue.input)}' is invalid: it must be a release such as 2026.9.0 or source such as 2026.9.1-dev`,
+});
 
-/** A package version: a release such as 2026.9.0, or dev for unreleased code. */
+/** A package version: a release such as 2026.9.0, or source on its way to one. */
 export const Version = Object.assign(versionSchema, {
-    /** The version of unreleased code, which orders after every release. */
-    development: DEVELOPMENT,
-
-    /** Report whether a version is a release. */
+    /** Report whether a version is a release, not source on its way to one. */
     isRelease(version: string): boolean {
-        return version !== DEVELOPMENT;
+        return !components(version).isSource;
     },
 
-    /** Report whether a version meets a dependency range, unreleased code meeting any. */
-    meets(version: string, range: string): boolean {
-        return version === DEVELOPMENT || (range !== DEVELOPMENT && satisfies(version, range));
+    /** Report whether a version meets a dependency spec: a range by its release, or any tag. */
+    meets(version: string, spec: string): boolean {
+        // take a spec that is no range as a tag, as npm does, which the registry resolves
+        return validRange(spec) === null || satisfies(version, spec, { includePrerelease: true });
     },
 
-    /** Order versions by release, unreleased code after every release. */
+    /** Order versions by release, source just before the release it is on its way to. */
     compare(left: string, right: string): number {
-        // order unreleased code after every release
-        if (left === DEVELOPMENT || right === DEVELOPMENT) {
-            return Number(left === DEVELOPMENT) - Number(right === DEVELOPMENT);
-        }
-
         // find the first differing calendar number
         const first = components(left);
         const second = components(right);
@@ -43,8 +36,20 @@ export const Version = Object.assign(versionSchema, {
             first.month - second.month,
             first.release - second.release,
         ];
+        const difference = differences.find((each) => each !== 0);
+        if (difference !== undefined) {
+            return Math.sign(difference);
+        }
 
-        return Math.sign(differences.find((difference) => difference !== 0) ?? 0);
+        // order source before its release
+        return Number(second.isSource) - Number(first.isSource);
+    },
+
+    /** Read the release a version is, or the one source is on its way to. */
+    release(version: string): string {
+        const { year, month, release } = components(version);
+
+        return write(year, month, release);
     },
 
     /** Write the first release of the UTC month a time lies in. */
@@ -54,11 +59,22 @@ export const Version = Object.assign(versionSchema, {
         return `${time.getUTCFullYear()}.${time.getUTCMonth() + 1}.0`;
     },
 
-    /** Read the next release in a release's year and month. */
+    /** Read the next release after a release, in its year and month. */
     next(version: string): string {
-        const { year, month, release } = components(version);
+        const { year, month, release, isSource } = components(version);
+        if (isSource) {
+            throw new TypeError(`version '${version}' is not a release`);
+        }
 
         return write(year, month, release + 1);
+    },
+
+    /** Write the version of source after a release, or after none in a time's month. */
+    source(release: string | undefined, at: number): string {
+        // take the release the source is on its way to
+        const upcoming = release === undefined ? Version.first(at) : Version.next(release);
+
+        return `${upcoming}-dev`;
     },
 });
 
@@ -78,13 +94,20 @@ export interface VersionRange {
     readonly newest: Version;
 }
 
-/** Read a release's calendar numbers. */
+/** Read a version's calendar numbers, and whether it is source on its way to that release. */
 function components(version: string) {
-    // read the calendar numbers
-    const [, year, month, release] = VERSION.exec(version) ?? [];
+    // read the calendar numbers and the source mark
+    const [, year, month, release, source] = VERSION.exec(version) ?? [];
     if (year === undefined) {
-        throw new TypeError(`version '${version}' is not a release`);
+        throw new TypeError(
+            `version '${version}' is invalid: it must be a release or source of one`,
+        );
     }
 
-    return { year: Number(year), month: Number(month), release: Number(release) };
+    return {
+        year: Number(year),
+        month: Number(month),
+        release: Number(release),
+        isSource: source !== undefined,
+    };
 }
