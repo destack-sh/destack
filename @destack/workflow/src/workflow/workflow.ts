@@ -231,6 +231,7 @@ export function recorded(value: unknown): JsonValue {
     return schema.json().parse(JSON.parse(canonicalize(value ?? null)));
 }
 
+// TODO #Architecture: store all workflows' runs, steps and triggers in one table each, not one per workflow
 /** Declare a workflow's runs, which their actor controls and the store advances. */
 function declareRun(
     name: string,
