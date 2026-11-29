@@ -25,6 +25,14 @@ export const PackageExport: schema.Schema<PackageExport> = schema.lazy(() =>
     ]),
 );
 
+/** The settings npm publishes a package with, its package.json's `publishConfig`. */
+export const PublishConfiguration = schema.looseObject({
+    /** Whether the package is public or restricted to its owners. */
+    access: schema.enum(["public", "restricted"]).exactOptional(),
+});
+/** The settings npm publishes a package with. */
+export type PublishConfiguration = schema.Infer<typeof PublishConfiguration>;
+
 /** A package's package.json, with its destack.json as its definition. */
 const packageJson = schema.object({
     /** The stable package ID, current name, and version. */
@@ -53,6 +61,8 @@ const packageJson = schema.object({
     devDependencies: REQUIREMENTS,
     /** Which modules run code on import, every one by default, as npm reads it. */
     sideEffects: SideEffects.default(true),
+    /** The settings npm publishes it with, absent for none. */
+    publishConfig: PublishConfiguration.exactOptional(),
 });
 
 /** The start of a range selecting a package of the same workspace, as Bun and pnpm write it. */
