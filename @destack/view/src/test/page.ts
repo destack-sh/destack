@@ -98,7 +98,11 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         // fail at the page's first error or failed script while it loads, naming it
         const { promise: failed, reject: refuse } = Promise.withResolvers<never>();
         const onError = (error: Error) => {
-            refuse(new TypeError(`scenario page threw while loading: ${error.message}`));
+            refuse(
+                new TypeError(`scenario page threw while loading: ${error.message}`, {
+                    cause: error,
+                }),
+            );
         };
         const onResponse = (response: Response) => {
             if (response.request().resourceType() === "script" && response.status() >= 400) {
