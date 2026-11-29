@@ -128,6 +128,48 @@ export const BuildImage = Object.assign(image, {
         return entries;
     },
 
+    /** List the Destack builds the host provides its apps: those its linked images run. */
+    async provided(
+        linked: ReadonlyMap<string, BuildImage>,
+        read: (manifest: Digest) => Promise<BuildManifest>,
+        runtime?: Runtime,
+    ): Promise<Map<string, Digest>> {
+        // take each Destack build of the linked images with an output for the runtime, the first image by name deciding a package two of them build
+        const found = new Map<string, Digest>();
+        const ordered = [...linked].toSorted(([left], [right]) => (left < right ? -1 : 1));
+        for (const [, each] of ordered) {
+            for (const build of BuildImage.builds(each)) {
+                const manifest = await read(build);
+                const isRun =
+                    runtime === undefined || BuildManifest.outputs(manifest, runtime).length > 0;
+                if (
+                    BuildManifest.isPackage(manifest) &&
+                    isRun &&
+                    !found.has(manifest.package.name)
+                ) {
+                    found.set(manifest.package.name, build);
+                }
+            }
+        }
+
+        return found;
+    },
+
+    /** List the builds an image runs: its root and what it reaches past what the host provides. */
+    runs(value: BuildImage, provided: ReadonlySet<string>): Digest[] {
+        // walk the root's dependencies, leaving each provided package to the host's build
+        const reached = new Set<Digest>([value.root]);
+        for (const build of reached) {
+            for (const [name, dependency] of Object.entries(value.builds[build] ?? {})) {
+                if (!provided.has(name)) {
+                    reached.add(dependency);
+                }
+            }
+        }
+
+        return [...reached];
+    },
+
     /** List every build an image has: its root's, then the others in digest order. */
     builds(value: BuildImage): Digest[] {
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- an image keys its builds by digest
@@ -319,6 +361,7 @@ export const BuildImage = Object.assign(image, {
     ): Promise<ImportMap> {
         // read the builds the root's modules import on the runtime, from what it runs or from every export
         const loaded = await BuildImage.loads(value, runtime, read, entries);
+        const provided = await BuildImage.provided(linked, read, runtime);
         const links = [...linked.values()].flatMap((each) => Object.entries(each.builds));
         const builtins = BuildImage.of(value.root, Object.fromEntries(links));
 
@@ -363,6 +406,12 @@ export const BuildImage = Object.assign(image, {
                                   ?.find((each) => Version.meets(each.version, range));
                     if (unit !== undefined) {
                         return [{ name, manifest: unit.digest, isLinked: true }];
+                    }
+
+                    // take the host's build of a package it provides, so the host and its apps share one instance of it
+                    const hosted = isLinked ? undefined : provided.get(name);
+                    if (hosted !== undefined) {
+                        return [{ name, manifest: hosted, isLinked: true }];
                     }
 
                     // take the image's build of a name

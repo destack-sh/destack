@@ -53,6 +53,25 @@ test("digest one image for builds in any order, list its root first, and resolve
     ]).toEqual([true, [APP, ENVIFY, TOKENIZER, TOKENS_4, TOKENS_10], TOKENS_4, TOKENS_10]);
 });
 
+test("list the builds an image runs, leaving a builtin and what only it reaches to the host", () => {
+    // run the app's tokenizer, and the host's envify with the tokens only envify reaches
+    const image = BuildImage.of(APP, {
+        [APP]: { envify: ENVIFY, tokenizer: TOKENIZER },
+        [ENVIFY]: { tokens: TOKENS_4 },
+        [TOKENIZER]: { tokens: TOKENS_10 },
+        [TOKENS_4]: {},
+        [TOKENS_10]: {},
+    });
+
+    expect({
+        hosted: BuildImage.runs(image, new Set(["envify"])).toSorted(),
+        own: BuildImage.runs(image, new Set()).toSorted(),
+    }).toEqual({
+        hosted: [APP, TOKENIZER, TOKENS_10].toSorted(),
+        own: [APP, ENVIFY, TOKENIZER, TOKENS_4, TOKENS_10].toSorted(),
+    });
+});
+
 test("refuse an image resolving to a build it does not list", () => {
     // refuse an app resolving js-tokens to an unlisted build
     const parsed = BuildImage.safeParse({
