@@ -196,6 +196,8 @@ export class Authorizer {
     readonly #isInstalled: boolean;
     /** The effective expression of each permission read so far, by permission key. */
     readonly #expressions = new Map<string, AccessExpression>();
+    /** The scope types each permission reads through, nearest first, by permission key. */
+    readonly #paths = new Map<string, readonly (readonly ObjectTypeReference[])[]>();
     /** The tables the database stores rows of, every mapped one when absent. */
     readonly #tables: ReadonlySet<Table> | undefined;
     /** The object types whose access rows live in this database, rather than as replicas. */
@@ -900,6 +902,77 @@ export class Authorizer {
             },
             ...enclosing.flatMap((permission) => this.#inherit(permission, visiting)),
         ];
+    }
+
+    /** List the scope types a permission reads through, nearest first. */
+    path(permission: PermissionReference): readonly (readonly ObjectTypeReference[])[] {
+        // read the path once per permission, and nothing past its own scope for a type held elsewhere
+        const key = PermissionReference.key(permission);
+        const known = this.#paths.get(key);
+        if (known !== undefined) {
+            return known;
+        } else if (!this.#policies.has(ObjectTypeReference.key(permission))) {
+            return [[]];
+        }
+
+        // start at the scope types the permission's objects live in
+        const path: ObjectTypeReference[][] = [
+            [...(this.policy(permission).definition.scopes ?? [])],
+        ];
+
+        // walk the permission's branches, one scope out per scope relation
+        const visited = new Set<string>();
+        const pending = [{ permission, depth: 0 }];
+        for (const { permission: next, depth } of pending) {
+            const visit = `${PermissionReference.key(next)} ${depth}`;
+            if (visited.has(visit)) {
+                continue;
+            }
+            visited.add(visit);
+            const expression = this.expression(next);
+            const branches = expression.kind === "union" ? expression.expressions : [expression];
+            const policy = this.policy(next);
+            for (const branch of branches) {
+                // follow another permission of the same object at the same depth
+                const relation =
+                    branch.kind === "through"
+                        ? policy.definition.relations[branch.relation]
+                        : undefined;
+                if (branch.kind === "permission") {
+                    pending.push({ permission: { ...next, name: branch.name }, depth });
+                }
+                // follow a permission of the enclosing scope one depth out, noting where that scope lives
+                else if (branch.kind === "through" && relation?.isScope === true) {
+                    const enclosing = this.scopeTypes(policy, branch.relation, branch.permission);
+                    const types = (path[depth + 1] ??= []);
+                    for (const { packageId, type } of enclosing) {
+                        types.push(...(this.policy({ packageId, type }).definition.scopes ?? []));
+                        pending.push({
+                            permission: { packageId, type, name: branch.permission },
+                            depth: depth + 1,
+                        });
+                    }
+                }
+            }
+        }
+        this.#paths.set(key, path);
+
+        return path;
+    }
+
+    /** Report whether a permission reads in a scope of a type, its own or one it reads through. */
+    readsIn(
+        permission: PermissionReference,
+        scope: Pick<ObjectTypeReference, "packageId" | "type">,
+    ): boolean {
+        // read in any scope for objects living in any, else in one of the path's scope types
+        const [own = [], ...enclosing] = this.path(permission);
+        const isType = (type: ObjectTypeReference) =>
+            type.packageId === scope.packageId && type.type === scope.type;
+
+        return (
+            own.length === 0 || own.some(isType) || enclosing.some((types) => types.some(isType))
+        );
     }
 
     /** Read the permissions another derives from, on its object or by a field relation. */

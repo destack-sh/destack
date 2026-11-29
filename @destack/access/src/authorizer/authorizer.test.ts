@@ -947,6 +947,18 @@ test("follow a scope relation of several scope types to the nearest scope only, 
     );
 });
 
+test("list the scope types a permission reads through, one scope out per scope relation", () => {
+    // read badges through the space they live in, and nodes on their own
+    const badge = badgePolicy([space]);
+    const authorizer = new Authorizer([...policies, badge], mappings);
+
+    // expect a badge read in its scope and one out, and a node's edit in its scope alone
+    expect([
+        authorizer.path(badge.permission("read")),
+        authorizer.path(node.permission("edit")),
+    ]).toEqual([[[], []], [[]]]);
+});
+
 databaseTest("remove a space's delegated grants when the space goes", async ({ fixture }) => {
     const { database, authorizer, alice, environment } = fixture;
 

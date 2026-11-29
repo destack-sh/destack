@@ -633,8 +633,8 @@ export class Access {
         object: Pick<ObjectReference, "scope" | "id">,
         related?: Related,
     ): boolean {
-        // allow a permission the credential lists
-        if (GrantPermission.allows(permission, object, this.permissions)) {
+        // allow a permission the grant gives along its scopes
+        if (this.isGranted(permission, object)) {
             return true;
         }
 
@@ -659,6 +659,54 @@ export class Access {
             else {
                 return false;
             }
+        });
+    }
+
+    /** Report whether the grant gives a permission on an object at once, along its scopes. */
+    isGranted(
+        permission: PermissionReference,
+        object: Pick<ObjectReference, "scope" | "id">,
+    ): boolean {
+        return this.#isCovered(permission, object, (at) =>
+            GrantPermission.allows(permission, at, this.permissions),
+        );
+    }
+
+    /** Report whether the grant gives a permission on an object once approved, along its scopes. */
+    isGrantedOnApproval(
+        permission: PermissionReference,
+        object: Pick<ObjectReference, "scope" | "id">,
+    ): boolean {
+        return this.#isCovered(permission, object, (at) =>
+            GrantPermission.allowsOnApproval(permission, at, this.permissions),
+        );
+    }
+
+    /** Report whether the grant gives anything in the scope or along the scopes it reaches. */
+    grantsHere(): boolean {
+        return (this.permissions ?? []).some(
+            (entry) =>
+                entry.scope === undefined ||
+                this.#authorizer
+                    .path(entry)
+                    .some((_, depth) => this.scopes[depth]?.id === entry.scope),
+        );
+    }
+
+    /** Report whether a scope a permission on an object resolves through passes a test. */
+    #isCovered(
+        permission: PermissionReference,
+        object: Pick<ObjectReference, "scope" | "id">,
+        passes: (at: { readonly scope: string; readonly id: string }) => boolean,
+    ): boolean {
+        // take the scopes the type reads through under a grant, else the object's own
+        const isWalked = this.permissions !== undefined && this.scopes[0]?.id === object.scope;
+        const path = isWalked ? this.#authorizer.path(permission) : [[]];
+
+        return path.some((_, depth) => {
+            const scope = depth === 0 ? object.scope : this.scopes[depth]?.id;
+
+            return scope !== undefined && passes({ scope, id: object.id });
         });
     }
 

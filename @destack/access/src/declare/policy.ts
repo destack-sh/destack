@@ -249,6 +249,14 @@ export class Policy<
             ...(input.scope === true ? { scope: true } : {}),
             ...(input.partition === true ? { partition: true } : {}),
             ...(input.isGlobal === true ? { isGlobal: true } : {}),
+            ...(input.scopes === undefined || input.scopes.length === 0
+                ? {}
+                : {
+                      scopes: input.scopes.map((scope) => ({
+                          packageId: scope.definition.packageId,
+                          type: scope.name,
+                      })),
+                  }),
             ...(input.contributes === undefined || input.contributes.length === 0
                 ? {}
                 : {
@@ -431,6 +439,8 @@ interface PolicyFields<Name extends string, Kind extends string> {
     readonly moving?: readonly NoInfer<Name>[];
     /** Whether the type's objects live in the universe, like users. */
     readonly isGlobal?: boolean;
+    /** The scope types the objects live in, any scope when absent. */
+    readonly scopes?: readonly Policy[];
     /** The open relations of other types this type's objects join, as an attachment's parent. */
     readonly contributes?: readonly {
         readonly policy: Policy;
