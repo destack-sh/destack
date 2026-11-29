@@ -92,11 +92,11 @@ export interface LazyIconProperties extends Omit<IconProperties, "name" | "icon"
 
 /** Draw a Phosphor icon chosen at run time, empty at its final size until its module loads. */
 export function LazyIcon(properties: LazyIconProperties): JSX.Element {
-    // load the icon's module, which a server render waits for and the runtime imports once
+    // load the icon's module, which a server render waits for, and start empty again for another name
     const bodies = createMemo(() => IconBodies.load(properties.name));
 
     return (
-        <Loading fallback={<Icon {...properties} icon={EMPTY} />}>
+        <Loading on={properties.name} fallback={<Icon {...properties} icon={EMPTY} />}>
             <Icon {...properties} icon={bodies()} />
         </Loading>
     );
