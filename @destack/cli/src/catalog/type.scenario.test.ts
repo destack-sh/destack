@@ -304,7 +304,7 @@ test("print help for a command line without words as destack help does, and a no
         root: await line(terminal, ["help"]),
         // list the verbs by journey, a line each, then the stores' nouns wrapped under one word
         journeys: [
-            "Destack dev: destack <nouns> to list, destack <noun> <id> [method] to get and call",
+            `Destack ${import.meta.destack.package.version}: destack <nouns> to list, destack <noun> <id> [method] to get and call`,
             "",
             "Usage: destack <command>",
             "",
