@@ -333,6 +333,9 @@ export async function readPackageJson(
         optionalDependencies: field(metadata, "optionalDependencies"),
         devDependencies: field(metadata, "devDependencies"),
         ...(metadata["sideEffects"] === undefined ? {} : { sideEffects: metadata["sideEffects"] }),
+        ...(metadata["publishConfig"] === undefined
+            ? {}
+            : { publishConfig: metadata["publishConfig"] }),
     });
     const definition = packageJson.definition;
 
