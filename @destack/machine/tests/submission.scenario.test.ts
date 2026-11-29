@@ -568,14 +568,21 @@ test("run a package's newer release once its owner updates it, and wait for a pa
     });
     await fixture.simulation.idle();
 
-    // expect the unpublished package waiting for its first release, and the newer release run once updated
+    // expect the unpublished package waiting for its first release, its pages refused at once, and the newer release run once updated
     const waiting = (await readInstalled(fixture.database, unpublished.id)).conditions["Ready"];
+    const served = { spaceId: ids.space, installation: "unclaimed" };
     expect({
         waiting: [waiting?.status, waiting?.reason],
+        refused: await refusal(Installation.requireServed(fixture.database, served)),
         before,
         after: await runningVersion(fixture),
     }).toEqual({
         waiting: ["false", "WaitingForLatest"],
+        refused: [
+            "SERVICE_UNAVAILABLE",
+            "RELEASE_UNAVAILABLE",
+            "installation 'unclaimed' is unavailable: its package has no release yet",
+        ],
         before: "2026.12.0",
         after: "2027.1.0",
     });
