@@ -159,6 +159,18 @@ export class Shape<Parameters extends object = object> {
         };
     }
 
+    /** Read the log a key's replica follows, absent before its first complete snapshot. */
+    async log(
+        database: DatabaseConnection,
+        key: ShapeKey<Parameters>,
+        subject?: Subject,
+    ): Promise<string | undefined> {
+        const name = Shape.replicaName(this.publication, key.scope, subject);
+        const record = await new ReplicaSet(database).find(name, key.scope);
+
+        return record?.log ?? undefined;
+    }
+
     /** Report whether a database's synced replica follows a key's queries. */
     async isSynced(
         database: DatabaseConnection,
