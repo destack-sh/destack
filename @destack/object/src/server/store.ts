@@ -2688,11 +2688,19 @@ export class ObjectStore {
         );
     }
 
+    /** Report whether the store writes a served scope's rows of a type, as it installs the type. */
+    writes(type: ObjectTypeReference, scope: string): boolean {
+        return (
+            this.partitions.slice(1).includes(scope) &&
+            this.#catalog.installed.has(ObjectTypeReference.key(type))
+        );
+    }
+
     /** Decide whether a scope's rows of a type are replicas here, written only by their home. */
     async isReplica(object: ObjectType, snapshot: Snapshot, scope: string): Promise<boolean> {
-        // originate the propagated rows of a scope the store serves, such as a home's account's
+        // write the propagated rows of a scope the store serves, such as a home's account's, of a type it installs
         const isOriginated =
-            object.propagated !== undefined && this.partitions.slice(1).includes(scope);
+            object.propagated !== undefined && this.writes(object.typeReference, scope);
         if (isOriginated || object.storage !== "durable") {
             return false;
         }
