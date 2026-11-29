@@ -152,3 +152,9 @@ function sliced(bytes: Uint8Array<ArrayBuffer>, size: number): ReadableStream<Ui
         },
     });
 }
+
+test("count an entry's length as its header block and its contents padded to blocks", () => {
+    expect([0, 1, 511, 512, 513, 1024].map((size) => TarballEntry.length(size))).toEqual([
+        512, 1024, 1024, 1024, 1536, 1536,
+    ]);
+});

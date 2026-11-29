@@ -39,6 +39,11 @@ export const TarballEntry = {
         };
     },
 
+    /** Count the bytes an entry of a size takes in a tarball, its header block included. */
+    length(size: number): number {
+        return BLOCK_BYTES + Math.ceil(size / BLOCK_BYTES) * BLOCK_BYTES;
+    },
+
     /** Read an entry's whole bytes. */
     async bytes(entry: TarballEntry): Promise<Uint8Array<ArrayBuffer>> {
         // copy each chunk into one array of the entry's size
