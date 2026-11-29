@@ -35,6 +35,7 @@ const tier = defineObject(
                 labels: {},
                 ...Manager.values(null),
                 detachedAt: null,
+                detachedFields: [],
                 scope: spaceId,
                 name: "free",
             },

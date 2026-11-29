@@ -262,6 +262,7 @@ test("guard every column but the identifier, the scope and the shown ones, each 
         createdByScope: "read",
         createdByType: "read",
         detachedAt: "read",
+        detachedFields: "read",
         managerInstallationId: "read",
         managerName: "read",
         managerPackageId: "read",

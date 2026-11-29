@@ -160,6 +160,7 @@ test("insert an object of the calling package's type from another method, as its
         revision: 1,
         labels: {},
         detachedAt: null,
+        detachedFields: [],
         managerInstallationId: null,
         managerName: null,
         managerPackageId: null,

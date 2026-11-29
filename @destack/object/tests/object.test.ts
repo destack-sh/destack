@@ -679,6 +679,96 @@ test("detach a declared note, leave it as its declaration changes, and update it
     });
 });
 
+test("detach a declared note's title, keep it as its declaration changes, and apply it once attached", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(objectDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await openSpace(database, world, spaceId);
+    await database.transaction(
+        async (transaction) =>
+            await transaction
+                .insert(space.table)
+                .values({ id: spaceId, scope: Scope.universe.id, createdAt: 0, updatedAt: 0 }),
+    );
+    const store = await serve(world, database);
+    let last: JsonObject = {};
+    const apply = async (document: JsonObject) => {
+        // apply the document against the one applied last
+        const plan = await new Stack({
+            database,
+            isHome: false,
+            objects: [note],
+            manager,
+            as: spacePrincipal(spaceId),
+            declarer: () => Caller.of(spacePrincipal(spaceId)),
+            scope: spaceId,
+            document,
+            applied: last,
+            store,
+        }).apply(world.clock.now());
+        last = document;
+
+        return plan;
+    };
+    const notes = async () =>
+        (await database.select().from(note.table)).map((row) => [
+            row.managerName,
+            row.detachedAt === null,
+            row.detachedFields,
+            row.title,
+        ]);
+    const call = async (name: "detach" | "attach", id: string) =>
+        await store.mutate(store.as(note), {
+            id: RequestId.create(world),
+            calls: [note.call(name, { ...note.target({ scope: spaceId, id }), fields: ["title"] })],
+        });
+
+    // declare the note, detach its title, and change it as a caller
+    await apply({ notes: { welcome: { title: "Welcome" } } });
+    const declared = single(await database.select().from(note.table));
+    await call("detach", declared.id);
+    await store.mutate(store.as(note), {
+        id: RequestId.create(world),
+        calls: [
+            note.call("update", {
+                ...note.target({ scope: spaceId, id: declared.id }),
+                title: "Mine",
+            }),
+        ],
+    });
+    const detached = await notes();
+
+    // keep the detached title as its declaration changes
+    const left = await apply({ notes: { welcome: { title: "Hello" } } });
+    const kept = await notes();
+
+    // attach the title and apply the declared one
+    await call("attach", declared.id);
+    const updated = await apply({ notes: { welcome: { title: "Hello" } } });
+    expect({ detached, left, kept, updated, notes: await notes() }).toEqual({
+        detached: [["welcome", true, ["title"], "Mine"]],
+        left: { steps: [] },
+        kept: [["welcome", true, ["title"], "Mine"]],
+        updated: {
+            steps: [
+                {
+                    action: "update",
+                    target: "note/welcome",
+                    risk: "safe",
+                    detail: "change declared fields",
+                    fields: { title: { before: "Mine", after: "Hello" } },
+                },
+            ],
+        },
+        notes: [["welcome", true, [], "Hello"]],
+    });
+});
+
 /** Boards stacks declare, trashed on retiring and replaced when their size changes. */
 const board = defineObject(
     {

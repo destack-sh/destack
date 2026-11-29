@@ -1165,22 +1165,25 @@ export class StackPlan {
         }
         const row = isDeleted || isArchived ? await this.#reread(declaration, loaded) : loaded;
 
-        // compare the declared fields with the record as its declaration reads it
+        // compare the declared fields with the record as its declaration reads it, leaving the detached ones
         const current = await this.#declared(declaration, row);
         const created = Object.keys(InputSchema.fields(object.input("create")).shape);
         const byDeclared = new Map(
             created.map((field) => [ObjectType.declaredField(field), field]),
         );
-        const compared = new Set([
-            ...Object.keys(input),
-            ...written.flatMap((field) => {
-                const createdField = byDeclared.get(field);
+        const detached = new Set(row.detachedFields);
+        const compared = new Set(
+            [
+                ...Object.keys(input),
+                ...written.flatMap((field) => {
+                    const createdField = byDeclared.get(field);
 
-                return createdField === undefined || object.supplied.includes(createdField)
-                    ? []
-                    : [createdField];
-            }),
-        ]);
+                    return createdField === undefined || object.supplied.includes(createdField)
+                        ? []
+                        : [createdField];
+                }),
+            ].filter((field) => !detached.has(field)),
+        );
         const defaults = object.table[TABLE].defaults({});
         const fields: Record<string, { before: JsonValue; after: JsonValue }> = {};
         for (const field of compared) {

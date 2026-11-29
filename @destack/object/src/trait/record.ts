@@ -48,28 +48,14 @@ function recordColumns<const Prefix extends string>(prefix: Prefix) {
     };
 }
 
-/** Declare the columns of a durable record's manager: the declaration managing it, if any. */
-function managedColumns() {
-    return {
-        /** The installation that applied the declaration managing the record, null for none. */
-        managerInstallationId: identifier("manager_installation_id", "installation"),
-        /** The package declaring the record. */
-        managerPackageId: identifier("manager_package_id", "package"),
-        /** The declaration's name within the declaring package. */
-        managerName: text("manager_name"),
-        /** The time the declaration stopped managing the record, null while managed. */
-        detachedAt: integer("detached_at"),
-    };
-}
-
 /** The columns of a durable record's manager. */
-export type ManagerColumns = ReturnType<typeof managedColumns>;
+export type ManagerColumns = ReturnType<typeof Manager.columns>;
 
 /** The columns of a declared record in any table: identity, revision and manager. */
 type ManagedColumns = TableColumnMap<
     Pick<RecordBuilderMap, "id" | "createdAt" | "updatedAt" | "revision"> & {
         scope: ColumnBuilder<FieldColumn<string, true, false>>;
-    } & ReturnType<typeof managedColumns>
+    } & ReturnType<typeof Manager.columns>
 >;
 
 /** A table of declared records, a derived object's or another package's. */
@@ -92,7 +78,7 @@ export type RecordBuilderMap<
 
 /** The columns of a durable record's manager. */
 type ManagedBuilderMap<Storage> = Storage extends "durable"
-    ? ReturnType<typeof managedColumns>
+    ? ReturnType<typeof Manager.columns>
     : {};
 
 /** Declare the column with an ephemeral object's writer. */
@@ -126,7 +112,7 @@ export const record: TraitBehavior<{
             : {
                   ...recordColumns(object.identity),
                   ...(object.storage === "ephemeral" ? writerColumns() : {}),
-                  ...(object.storage === "durable" ? managedColumns() : {}),
+                  ...(object.storage === "durable" ? Manager.columns() : {}),
               },
     // check a durable record's manager, and index the event log by time and by each field it declares indexed
     constraints: ({ kind: storage, indexes }, table, columns) =>

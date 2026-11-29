@@ -984,12 +984,13 @@ export const RecordExecution = {
         execution: Execution,
         changed: readonly string[],
     ): void {
-        // leave the fields no declaration sets to their own permissions
+        // leave the fields no declaration sets, and the detached ones, to their own permissions
         if (!context.isDeclarable()) {
             return;
         }
         const declared = context.object.declaredFields();
-        if (changed.some((name) => declared.has(name))) {
+        const detached = new Set(context.target?.detachedFields ?? []);
+        if (changed.some((name) => declared.has(name) && !detached.has(name))) {
             RecordExecution.requireUnmanaged(context, execution);
         }
     },

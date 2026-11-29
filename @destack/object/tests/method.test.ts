@@ -910,6 +910,7 @@ test("prepare external work after the access check, confirm it after commit, can
         managerPackageId: null,
         managerName: null,
         detachedAt: null,
+        detachedFields: [],
         ownerId: users.frank,
         title: `Plan (${reservation})`,
         archived: true,
