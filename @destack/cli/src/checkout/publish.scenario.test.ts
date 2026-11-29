@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { type JsonValue, present, schema } from "@destack/schema";
 import type { Installation } from "@destack/stack/object";
 import { expect, test } from "@destack/test";
+import { testHost } from "@destack/test/host";
 import { TerminalFixture, type TerminalInput } from "../test/terminal.ts";
 import { PUBLISHER } from "@destack/machine/computer/test";
 
@@ -80,6 +81,15 @@ async function notebooks(terminal: TerminalFixture, state: "committed" | "uncomm
     }
 
     return { name, directory };
+}
+
+/** Run git in a working tree, answering its trimmed output. */
+async function git(directory: string, ...command: readonly string[]): Promise<string> {
+    const ran = testHost().process.spawn(["git", "-C", directory, ...command]);
+    const [output, code] = await Promise.all([new Response(ran.stdout).text(), ran.exited]);
+    expect(code).toBe(0);
+
+    return output.trim();
 }
 
 /** Read an installation's name, its version and its readiness, without its change time. */
@@ -185,4 +195,22 @@ test("publish a committed checkout at the registry's next release, and refuse un
             `error  cannot push the HEAD of '${uncommitted.directory}': it has uncommitted changes, so commit them first\n`,
         ],
     });
+});
+
+test("publish a checkout whose universe remote names a missing repository, replacing the remote", async () => {
+    // point a committed checkout's remote of the universe at a repository the universe lacks
+    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], PUBLISHED);
+    const { name, directory } = await notebooks(terminal, "committed");
+    const [remote = "", url = ""] = (await git(directory, "remote", "-v")).split(/\s+/u);
+    const pointed = new URL(`/${name}.git`, url).href;
+    await git(directory, "remote", "set-url", remote, new URL("/@gone/notebooks.git", url).href);
+
+    // publish it
+    const published = Published.parse(await json(terminal, ["publish", directory, "--yes"]));
+
+    // expect the release, and the remote pointing at the package's own repository again
+    expect({
+        version: present(published.releases.at(-1), "the published checkout").package.version,
+        remote: await git(directory, "remote", "get-url", remote),
+    }).toEqual({ version: NEXT_RELEASE, remote: pointed });
 });

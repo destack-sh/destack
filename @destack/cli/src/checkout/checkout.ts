@@ -4,7 +4,8 @@ import { relative, sep } from "node:path";
 import type { PackageJson } from "@destack/package";
 import { PackageName } from "@destack/package";
 import { InstallationTarget } from "../catalog/installation.ts";
-import { PackageDirectory } from "@destack/object";
+import { Claim, PackageDirectory } from "@destack/object";
+import { account } from "@destack/account/object";
 import { GitAuthor } from "@destack/git";
 import type { Commit, Identifier } from "@destack/schema";
 import { RequestId } from "@destack/sync";
@@ -89,7 +90,7 @@ export class LocalCheckout {
             });
         const registered = await register({ kind: "existing" });
 
-        // read the package, and the repository of the universe's remote, else the package's or the fork's
+        // read the package, and the repository of the universe's remote while the universe has it, else the package's or the fork's
         const packageJson = await readPackageJson(canonical, context.environment.files);
         const session = await context.session();
         const universe = new URL(session.universe);
@@ -97,9 +98,10 @@ export class LocalCheckout {
         const author = GitAuthor.of(personal);
         const { handle } = personal;
         const forked = `@${handle}/${PackageName.split(packageJson.package.name).local}`;
-        const name =
-            LocalCheckout.#repository(registered.remote, universe) ??
-            (isFork ? forked : packageJson.package.name);
+        const remembered = LocalCheckout.#repository(registered.remote, universe);
+        const isRemembered =
+            remembered !== undefined && (await LocalCheckout.#isHosted(remembered, context));
+        const name = isRemembered ? remembered : isFork ? forked : packageJson.package.name;
         const { client: registry, home, accountId } = await context.registry(name);
         const local = PackageName.split(name).local;
         const [listed] = (
@@ -265,6 +267,27 @@ export class LocalCheckout {
         return origin?.origin === universe.origin
             ? REPOSITORY_PATH.exec(origin.pathname)?.[1]
             : undefined;
+    }
+
+    /** Report whether the universe hosts a repository: its account holds the handle and has it. */
+    static async #isHosted(name: string, context: CommandContext): Promise<boolean> {
+        // find the account holding the handle, none after the universe forgot it
+        const { handle, local } = PackageName.split(name);
+        const session = await context.session();
+        const owner = await session.accounts().claim.owner(Claim.key(account, "handle", [handle]));
+        if (owner === null) {
+            return false;
+        }
+
+        // find the repository in the account's forge
+        const { client: registry, home, accountId } = await context.registry(name);
+        const { items } = await registry.repository.list({
+            spaceId: home,
+            where: { accountId, name: local },
+            limit: 1,
+        });
+
+        return items.length > 0;
     }
 }
 
