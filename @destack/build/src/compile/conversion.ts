@@ -211,10 +211,11 @@ export class NpmConversion {
                 return undefined;
             }
             for (const specifier of specifiers) {
-                // follow a relative import to the exact module file it names
+                // follow a relative import to the exact module file it names, as a URL names it too
                 if (specifier.startsWith(".")) {
                     const target = posix.normalize(posix.join(posix.dirname(path), specifier));
-                    if (!MODULE_PATTERN.test(target) || !installed.has(target)) {
+                    const isUrl = new URL(specifier, `file:///${path}`).pathname === `/${target}`;
+                    if (!isUrl || !MODULE_PATTERN.test(target) || !installed.has(target)) {
                         return undefined;
                     }
                     if (!kept.has(target) && !pending.includes(target)) {

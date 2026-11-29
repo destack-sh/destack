@@ -14,7 +14,7 @@ const COMPILER_ENTRY = new URL("../main.ts", import.meta.url);
 export const COMPILER_VERSION = 19;
 
 /** The version of the npm conversion's output, bumped whenever the conversion changes. */
-export const CONVERSION_VERSION = 11;
+export const CONVERSION_VERSION = 12;
 
 /** The npm releases converting npm packages: the bundler and the CommonJS lexer. */
 const CONVERSION_RELEASES: ReadonlySet<string> = new Set(["rolldown", "cjs-module-lexer"]);

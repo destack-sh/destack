@@ -219,6 +219,42 @@ test("publish a package of plain ES modules as it is, leaving out its CommonJS t
     });
 });
 
+test("bundle a package of ES modules whose import a URL resolves elsewhere, as khroma's './/index.js'", async () => {
+    // convert a package whose module imports a sibling through an empty path segment
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const files = new Map([
+        [
+            "package.json",
+            encode(
+                JSON.stringify({
+                    name: "empty",
+                    version: "1.0.0",
+                    type: "module",
+                    exports: "./index.js",
+                }),
+            ),
+        ],
+        ["index.js", encode("import { word } from './/word.js';\nexport const said = word;\n")],
+        ["word.js", encode("export const word = 'word';\n")],
+    ]);
+    const converted = await new NpmConversion(
+        "empty",
+        [],
+        [],
+        "browser",
+        "production",
+        environment,
+    ).convert(await install(files, environment), files);
+
+    // expect one bundled module, its import resolved as Node resolves it
+    expect(
+        Object.fromEntries(
+            [...converted.files].map(([path, bytes]) => [path, new TextDecoder().decode(bytes)]),
+        ),
+    ).toEqual({ "index.js": '// index.js\nconst said = "word";\nexport { said };\n' });
+});
+
 test("replace a package's reads of the mode with the conversion's mode, keeping columns", async () => {
     // convert a package of ES modules reading the mode, and naming it in a string, in each mode
     await using simulation = testSimulation();
