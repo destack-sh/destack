@@ -1,7 +1,7 @@
 import { resource, through, union, universe } from "@destack/access";
 import { account, space } from "@destack/account/object";
 import type { Select } from "@destack/db";
-import { defineObject, field } from "@destack/object";
+import { defineObject, field, listed, PackageDescription, presentable } from "@destack/object";
 import { Digest, schema, Version } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import {
@@ -13,16 +13,11 @@ import {
     PackageVersion,
 } from "@destack/package";
 import { Vocabulary } from "@destack/resource";
-import { RegistryError } from "../error/index.ts";
 import { NpmRelease } from "../npm/packument.ts";
-import { validRange } from "semver";
 import { argument, plural, t } from "@destack/locale";
 
 /** The longest package name in an account: npm's 214 minus a 63 character handle, `@` and `/`. */
 const NAME_LENGTH = 149;
-
-/** The longest distribution tag name, as long as the longest version it may stand for. */
-const TAG_LENGTH = 256;
 
 /** Who can read a package: anyone, anyone with its name, or its account alone. */
 const VISIBILITIES = ["public", "unlisted", "private"] as const;
@@ -30,27 +25,8 @@ const VISIBILITIES = ["public", "unlisted", "private"] as const;
 /** Who can read a package and whether it is listed to them. */
 export type PackageVisibility = (typeof VISIBILITIES)[number];
 
-/** The tag installers follow when they request no version. */
+/** The specifier of a package's latest release, and the npm dist-tag naming it. */
 export const LATEST_TAG = "latest";
-
-/** A distribution tag name: lowercase, starting with a letter, as long as the longest version. */
-const tagName = schema
-    .string()
-    .max(TAG_LENGTH)
-    .regex(/^[a-z][a-z0-9._-]*$/u);
-
-/** A distribution tag name, which no version range reads as a range. */
-export const TagName = Object.assign(tagName, {
-    /** Require a tag name that no version range reads as a range. */
-    require(name: string): void {
-        if (validRange(name) !== null) {
-            throw RegistryError.of(
-                "TAG_INVALID",
-                `distribution tag '${name}' is invalid: it must not be a version range`,
-            );
-        }
-    },
-});
 
 /** A pushed image checked for its release, before the release's transaction. */
 export const Candidate = schema.object({
@@ -68,6 +44,13 @@ export const Candidate = schema.object({
     npm: NpmRelease,
     /** The digest of the stored tarball npm clients download. */
     tarball: Digest,
+    /** How its root build presents the package, null for a library. */
+    presentation: PackageDescription.pick({
+        title: true,
+        description: true,
+        icon: true,
+        color: true,
+    }).nullable(),
 });
 /** A pushed image checked for its release, before the release's transaction. */
 export type Candidate = schema.Infer<typeof Candidate>;
@@ -106,6 +89,12 @@ export const packageObject = defineObject(
             role: field.enum(PACKAGE_ROLES),
             /** The terms of the package's releases. */
             vocabulary: field.json(Vocabulary).default({}),
+            /** Its highest published release not yanked, absent before its first. */
+            latest: field.string(Version).optional(),
+            /** The title its last published release declares, absent for a library. */
+            title: field.message().optional(),
+            /** What it does in one sentence, as its last release declares, absent for a library. */
+            description: field.message().optional(),
         },
         indexes: {
             name: {
@@ -139,13 +128,19 @@ export const packageObject = defineObject(
                 publish: through("account", "publish"),
             },
         },
+        traits: [
+            // present it by its last release's title, description, icon and color
+            presentable({ title: "title", subtitle: "description", icon: true }),
+            // list its name, latest release and face in the universe's directory while public
+            listed({ fields: ["name", "latest", "title", "description", "icon", "color"] }),
+        ],
     },
     (method) => ({
         create: method.create("publish", {
             fields: ["accountId", "name", "visibility", "role"],
             onConflict: { key: "id" },
         }),
-        /** Publish an account's packages in a pushed image under a tag, required ones first. */
+        /** Publish an account's packages in a pushed image, required ones first. */
         publish: method.mutation({
             title: t.context("action")`Publish`,
             permission: "publish",
@@ -160,10 +155,6 @@ export const packageObject = defineObject(
                 image: Digest,
                 /** The commit its root compiled, which every release is built from. */
                 commit: schema.string(),
-                /** The distribution tag pointing at each release, latest when absent. */
-                tag: TagName.exactOptional(),
-                /** The further distribution tags to point at each release, as npm dist-tag add. */
-                tags: schema.array(TagName).readonly().exactOptional(),
             }),
             output: schema.object({
                 /** The packages' releases, in the order they published. */
@@ -196,20 +187,9 @@ export const packageObject = defineObject(
                 version: Version,
             }),
         }),
-        /** Point a distribution tag at a published version, creating the tag the first time. */
-        point: method.mutation({
-            title: t.context("action")`Point`,
-            permission: "publish",
-            input: schema.object({
-                /** The distribution tag. */
-                name: TagName,
-                /** The published version. */
-                version: schema.string(),
-            }),
-        }),
         advance: method.update("publish", {
             visibility: "package",
-            fields: ["vocabulary", "role"],
+            fields: ["vocabulary", "role", "latest", "title", "description", "icon", "color"],
         }),
         update: method.update("publish", { fields: ["visibility"] }),
     }),

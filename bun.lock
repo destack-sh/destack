@@ -998,7 +998,6 @@
         "@destack/schema": "workspace:*",
         "@destack/sync": "workspace:*",
         "@types/semver": "7.8.0",
-        "semver": "7.8.5",
       },
       "devDependencies": {
         "@destack/build": "workspace:*",

@@ -5,7 +5,7 @@ import { defineObject, field } from "@destack/object";
 import { PACKAGE_ROLES, PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { NpmRelease } from "../npm/packument.ts";
-import { Candidate, packageObject, TagName } from "./package.ts";
+import { Candidate, packageObject } from "./package.ts";
 import { nested } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
@@ -66,17 +66,14 @@ export const release = defineObject(
     (method) => ({
         get: method.get("read"),
         list: method.list("read"),
-        /** Insert a checked image's release under a tag, which only the package's publish calls. */
+        /** Insert a checked image's release, which only the package's publish calls. */
         create: method.create("publish", {
             visibility: "package",
             isPredicted: false,
             fields: [],
-            input: Candidate.extend({
-                /** The distribution tag pointing at the release, latest when absent. */
-                tag: TagName.exactOptional(),
-            }),
+            input: Candidate,
         }),
-        /** Find a package's published release of a version, or of the version a tag points at. */
+        /** Find a package's published release of a version, or its latest. */
         resolve: method.query({
             title: t.context("action")`Resolve`,
             permission: "read",
@@ -84,7 +81,7 @@ export const release = defineObject(
             input: schema.object({
                 /** The package. */
                 parentId: PackageId,
-                /** The version, or a distribution tag pointing at it, such as latest. */
+                /** The version, or latest for the package's latest release. */
                 release: schema.string().min(1),
             }),
         }),

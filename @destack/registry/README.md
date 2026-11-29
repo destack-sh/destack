@@ -1,6 +1,6 @@
 # @destack/registry
 
-Publish and resolve packages, releases and tags, and push builds and Git, through the registry a space installs.
+Publish and resolve packages and releases, and push builds and Git, through the registry a space installs.
 
 ## Overview
 
@@ -9,9 +9,8 @@ Publish and resolve packages, releases and tags, and push builds and Git, throug
 The registry protocol has object types:
 
 - `repository`: an account's Git repository.
-- `package`: a globally named package an account publishes.
+- `package`: a globally named package an account publishes, with its `latest` release: its highest one not yanked.
 - `release`: one published version of a package, by its image.
-- `tag`: a name such as `latest`, pointing at a version.
 
 Callers call the registry's objects with its object client, in the home of the account that claims the package or repository:
 
@@ -24,7 +23,7 @@ import { packageObject } from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
 import type { Identifier } from "@destack/schema";
 
-/** Resolve the image of a package's release, by its version or a distribution tag. */
+/** Resolve the image of a package's release, by its version or latest. */
 export async function resolveImage(
     directory: Directory,
     home: (account: Identifier<"account">) => Promise<Identifier<"space">>,
@@ -49,30 +48,28 @@ export async function resolveImage(
 
 ### Objects
 
-| Procedure                | What it does                                                                                   |
-| ------------------------ | ---------------------------------------------------------------------------------------------- |
-| `package.publish`        | publishes the account's packages in a pushed image under a tag, required ones first            |
-| `package.point`          | points a distribution tag at a published version, as `npm dist-tag add`                       |
-| `package.resolve`        | finds the package of a global name, `@<handle>/<name>`                                         |
-| `package.next`           | reads the version the next release of a package name takes                                     |
-| `release.resolve`        | finds a package's release by its version or a distribution tag                                 |
-| `release.deprecate`      | deprecates a release, which still resolves with its message                                    |
-| `tag.list`, `tag.get`    | read a package's distribution tags                                                             |
-| `reference.list`, `.get` | read a repository's branches and tags                                                          |
-| `repository.open`        | leases access to a repository's Git                                                            |
+| Procedure                | What it does                                                            |
+| ------------------------ | ----------------------------------------------------------------------- |
+| `package.publish`        | publishes the account's packages in a pushed image, required ones first |
+| `package.resolve`        | finds the package of a global name, `@<handle>/<name>`                  |
+| `package.next`           | reads the version the next release of a package name takes              |
+| `release.resolve`        | finds a package's release by its version, or its latest                 |
+| `release.deprecate`      | deprecates a release, which still resolves with its message             |
+| `reference.list`, `.get` | read a repository's branches and tags                                   |
+| `repository.open`        | leases access to a repository's Git                                     |
 
 `package.publish` takes `visibility` when given, else the `publishConfig.access` of the image's `package.json`, as npm reads it.
-It points `tag` at the release, `latest` when absent, and each of `tags` too.
+A package's `latest` moves to each newer release, and back past a yanked one; npm clients read it as the `latest` dist-tag.
 
 A release's version is a calendar version; the forge refuses publishing `dev`.
 
 ### Mounts
 
-| Mount    | What it serves                                                                                   |
-| -------- | ------------------------------------------------------------------------------------------------ |
-| `builds` | images, builds and their files, pushed and read as `RemoteBuildStore` does, as OCI clients push     |
-| `npm`    | a read-only npm registry: each package's listing and each release's source tarball               |
-| `git`    | Git's smart HTTP protocol, at `/@<handle>/<name>.git`                                            |
+| Mount    | What it serves                                                                                  |
+| -------- | ----------------------------------------------------------------------------------------------- |
+| `builds` | images, builds and their files, pushed and read as `RemoteBuildStore` does, as OCI clients push |
+| `npm`    | a read-only npm registry: each package's listing and each release's source tarball              |
+| `git`    | Git's smart HTTP protocol, at `/@<handle>/<name>.git`                                           |
 
 ## Examples
 
@@ -89,8 +86,8 @@ import registryPackage from "@destack/registry/package";
 import type { Digest, Identifier } from "@destack/schema";
 import { RequestId } from "@destack/sync";
 
-/** Publish a stored image's packages, built from a commit, under the next tag at an account's forge. */
-export async function publishNext(
+/** Publish a stored image's packages, built from a commit, at an account's forge. */
+export async function publish(
     store: BuildStore,
     image: Digest,
     commit: string,
@@ -110,7 +107,6 @@ export async function publishNext(
         accountId: account.id,
         image,
         commit,
-        tag: "next",
     });
 
     return releases;
@@ -137,7 +133,7 @@ Packages, versions and dist-tags follow the npm registry.
 | npm registry          | `@destack/registry`    | Difference                                                   |
 | --------------------- | ---------------------- | ------------------------------------------------------------ |
 | a tarball per version | a release by its image | Builds and images are pushed as an OCI client pushes images. |
-| one registry          | each publisher's       | Any package can implement it, in the publisher's home.    |
+| one registry          | each publisher's       | Any package can implement it, in the publisher's home.       |
 | dist-tags             | `tag`                  | The same.                                                    |
 | `npm deprecate`       | `release.deprecate`    | Deprecated releases still resolve, with a message.           |
 | `npm install`         | the `npm` mount        | Read-only: a listing and each release's source tarball.      |
