@@ -1,4 +1,3 @@
-import { Account } from "@destack/account/object";
 import {
     installation,
     build,
@@ -7,13 +6,13 @@ import {
     Installation,
 } from "@destack/stack/object";
 import { fixtureGraph } from "@destack/build/test";
-import { ObjectReference, RequestId } from "@destack/sync";
+import { RequestId } from "@destack/sync";
 import { BuildImage } from "@destack/package/manifest";
 import { Plan } from "@destack/resource";
 import { expect, refusal, test } from "@destack/test";
 import { Commit, schema, present, Digest, Identifier, type JsonObject } from "@destack/schema";
+import { CallError, type InstallationVersion } from "@destack/object";
 import { tag } from "@destack/registry/object";
-import { CallError } from "@destack/object";
 import { and, eq } from "@destack/db";
 import { PackageVersion, PackageId } from "@destack/package";
 import { MemoryBuild } from "@destack/package/test";
@@ -32,7 +31,6 @@ import {
 } from "../src/test/index.ts";
 import { BuildStore } from "@destack/build/store";
 import stackPackage, { STACK_INSTALLATION } from "@destack/stack/package";
-import { InstallationTarget } from "../src/installation/target.ts";
 import { t } from "@destack/locale";
 
 /** A space whose stack this machine has not applied yet. */
@@ -73,20 +71,14 @@ async function unbuilt(fixture: TestSpace) {
             }),
     );
 
-    return { version: build.reference(ids.space, id) };
+    return { selection: { kind: "build", build: id } } as const;
 }
 
 /** Follow a release of the fixture package by its version, at the forge of a space's world. */
 async function release(fixture: TestSpace, version: string) {
-    return { version: await fixture.releaseRow(ids.package, version) };
-}
+    await fixture.releaseRow(ids.package, version);
 
-/** Write what an installation version as its columns. */
-function following(target: { readonly version: ObjectReference; readonly directory?: string }) {
-    return {
-        ...ObjectReference.columns("version", target.version),
-        directory: target.directory ?? null,
-    };
+    return { selection: { kind: "release", version } } as const;
 }
 
 /** Deploy an installation at a build of the space, as the space's owner. */
@@ -110,7 +102,7 @@ function deployBuild(
 async function refollow(
     fixture: TestSpace,
     id: Identifier<"installation">,
-    target: { readonly version: ObjectReference; readonly directory?: string },
+    target: { readonly selection: InstallationVersion },
     stack: { readonly export?: string; readonly parameters?: JsonObject } = {},
 ) {
     const installer = fixture.as(fixture.owner.subject).client(stackPackage);
@@ -121,7 +113,7 @@ async function refollow(
         id,
         requestId: RequestId.create(fixture.machine.environment),
         revision: current.revision,
-        ...following(target),
+        ...target,
         ...stack,
     });
 }
@@ -132,9 +124,9 @@ function followStack(
     id: Identifier<"installation">,
     built: { readonly build: Identifier<"build"> },
 ) {
-    const version = build.reference(ids.space, built.build);
+    const selection = { kind: "build", build: built.build } as const;
 
-    return refollow(fixture, id, { version }, { export: "personal", parameters: {} });
+    return refollow(fixture, id, { selection }, { export: "personal", parameters: {} });
 }
 
 test("apply a submitted stack build and open its installations' views", async () => {
@@ -181,6 +173,7 @@ test("apply a submitted stack build and open its installations' views", async ()
     const notes = present(listed, "the notes installation");
     await fixture.simulation.idle();
     const revised = await readInstalled(fixture.database, notes.id);
+    expect(revised.conditions["Ready"]?.reason).toBe("Deployed");
     expect(
         await owner.installation.open({
             scope: ids.space,
@@ -275,7 +268,7 @@ test("install an application from a checkout by submitting its build, following 
         scope: ids.space,
         requestId: RequestId.create(fixture.machine.environment),
         packageId: ids.package,
-        ...following(await unbuilt(fixture)),
+        ...(await unbuilt(fixture)),
         name: "notes",
     });
 
@@ -337,7 +330,7 @@ test("refuse submitting a build that has not succeeded or that the space does no
         scope: ids.space,
         requestId: RequestId.create(fixture.machine.environment),
         packageId: ids.package,
-        ...following(await unbuilt(fixture)),
+        ...(await unbuilt(fixture)),
         name: "notes",
     });
     const now = fixture.machine.clock.now();
@@ -400,7 +393,7 @@ test("wait for an approval of an application's upgrade planned from the release 
         scope: ids.space,
         requestId: RequestId.create(fixture.machine.environment),
         packageId: ids.package,
-        ...following(await release(fixture, "2026.9.0")),
+        ...(await release(fixture, "2026.9.0")),
         name: "notes",
     });
     const submit = async (version: string) =>
@@ -486,7 +479,7 @@ test("refuse a build of another package, and deploy a release that is not later 
         scope: ids.space,
         requestId: RequestId.create(fixture.machine.environment),
         packageId: ids.package,
-        ...following(await release(fixture, "2026.9.0")),
+        ...(await release(fixture, "2026.9.0")),
         name: "notes",
     });
     const follow = async (version: string) =>
@@ -529,42 +522,112 @@ test("refuse a build of another package, and deploy a release that is not later 
     ]);
 });
 
-test("wait for a tag that has not reached the space, and for a release under the space's own tag, reporting each", async () => {
-    // install the package following a tag of a home nothing serves here, and an unpublished tag of the space itself
-    const homes = { elsewhere: Account.home(ids.account), own: ids.space };
-    const conditions: Record<string, unknown[]> = {};
-    for (const [where, home] of Object.entries(homes)) {
-        const fixture = await TestSpace.open();
-        await fixture.serve();
-        const installer = fixture.as(fixture.owner.subject).client(stackPackage);
-        const notes = await installer.installation.create({
+test("run a tag of a published package once a publish creates it, and refuse a package nobody claims", async () => {
+    // install the published package at a tag nothing points yet, and a package nobody claims
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    const installer = fixture.as(fixture.owner.subject).client(stackPackage);
+    const unclaimed = PackageId.parse(Identifier.create("package", fixture.machine.environment));
+    const install = (packageId: PackageId, name: string) =>
+        installer.installation.create({
             scope: ids.space,
             requestId: RequestId.create(fixture.machine.environment),
-            packageId: ids.package,
-            ...following({
-                version: tag.reference(home, Identifier.create("tag", fixture.machine.environment)),
-            }),
-            name: "notes",
+            packageId,
+            selection: { kind: "tag", tag: "beta" },
+            name,
         });
+    const waiting = await install(ids.package, "notes");
+    const refused = await refusal(install(unclaimed, "unclaimed"));
 
-        // reconcile its rollout, which finds no release to revise
-        await fixture.simulation.idle();
-        const waiting = await readInstalled(fixture.database, notes.id);
-        const ready = waiting.conditions["Ready"];
-        conditions[where] = [
-            waiting.targetRevisionId,
-            ready?.status,
-            ready?.reason,
-            ready?.message,
-        ];
-    }
+    // reconcile the waiting rollout
+    await fixture.simulation.idle();
+    const read = async (id: Identifier<"installation">) => {
+        const row = await readInstalled(fixture.database, id);
+        const ready = row.conditions["Ready"];
 
-    // wait for the other home's tag to arrive, and report that the space's own tag has no release
-    expect(conditions).toEqual({
-        elsewhere: [null, "false", "WaitingForTag", "waiting for its tag to reach the space"],
-        own: [null, "false", "ReleaseNotPublished", "notes has no release under its tag yet"],
+        return [row.versionType, row.targetRevisionId === null, ready?.status, ready?.reason];
+    };
+    const before = await read(waiting.id);
+
+    // publish a release of the package under the tag, then reconcile the waiting rollout
+    const beta = await fixtureBuild(
+        ids.package,
+        "2027.1.0",
+        fixture.environment.crypto,
+        "@example/notes",
+    );
+    await fixture.publish(beta, [], "beta");
+    await fixture.simulation.idle();
+    const tags = await fixture.database
+        .select({ name: tag.table.name, version: tag.table.version })
+        .from(tag.table)
+        .where(eq(tag.table.parentId, ids.package))
+        .orderBy(tag.table.name);
+
+    // expect the unclaimed package refused, the space following the package's tags, and the tag waited for until published, then followed
+    expect({ refused, tags, before, after: await read(waiting.id) }).toEqual({
+        tags: [
+            { name: "beta", version: "2027.1.0" },
+            { name: "latest", version: "2026.10.0" },
+        ],
+        refused: [
+            "NOT_FOUND",
+            "PUBLISHER_NOT_FOUND",
+            `owning account for '${unclaimed}' not found`,
+        ],
+        before: [null, true, "false", "WaitingForTag"],
+        after: ["tag", false, "true", "Deployed"],
     });
 });
+
+test("run a declared installation's tag once a publish creates it, waiting for it until then", async () => {
+    // declare an installation of the published package at a tag nothing points yet
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    await fixture.apply([], {
+        installations: {
+            pending: {
+                packageId: ids.package,
+                version: { kind: "tag", tag: "beta" },
+                status: "enabled",
+                name: "pending",
+                bindings: {},
+                compute: {},
+                capabilities: [],
+                directories: [],
+                isolation: "sandbox",
+                tags: {},
+            },
+        },
+    });
+    const read = async () => {
+        const [row] = await fixture.database
+            .select()
+            .from(installation.table)
+            .where(eq(installation.table.name, "pending"));
+        const ready = row?.conditions["Ready"];
+
+        return [row?.versionType, ready?.status, ready?.reason];
+    };
+    const before = await read();
+
+    // publish a release under the tag at the forge's home, then reconcile its rollout
+    const beta = await fixtureBuild(
+        ids.package,
+        "2027.1.0",
+        fixture.environment.crypto,
+        "@example/notes",
+    );
+    await fixture.publish(beta, [], "beta");
+    await fixture.simulation.idle();
+
+    // expect it waiting for its tag, then running it though its stack manages it
+    expect({ before, after: await read() }).toEqual({
+        before: [null, "false", "WaitingForTag"],
+        after: ["tag", "true", "Deployed"],
+    });
+});
+
 test("open the build each package's installation in a space version, and none for a package the space does not install", async () => {
     // install two packages at different releases, publishing the second's
     const fixture = await TestSpace.open();
@@ -584,6 +647,7 @@ test("open the build each package's installation in a space version, and none fo
                 scope: ids.space,
                 packageId,
                 name: `notes-${suffix}`,
+                selection: { kind: "release", version },
                 version: await fixture.releaseRow(packageId, version),
                 installer: fixture.owner.subject,
             },
@@ -625,11 +689,7 @@ test("open the build each package's installation in a space version, and none fo
     // open each package's build, and none for a package the space does not install
     const space = await fixture.space;
     const version = (packageId: PackageId) =>
-        InstallationTarget.reader(database.snapshot(), ids.space, packageId, undefined, {
-            space,
-            linked: new Map(),
-            bundled: new Map(),
-        }).then(
+        space.reader(database.snapshot(), ids.space, packageId, undefined).then(
             (reader) => reader?.manifest.package.version,
             (error: unknown) => (error instanceof Error ? error.message : error),
         );
@@ -651,7 +711,7 @@ test("find a served installation by identifier or name, else ask to wait or refu
         scope: ids.space,
         requestId: RequestId.create(fixture.machine.environment),
         packageId: ids.package,
-        ...following(await unbuilt(fixture)),
+        ...(await unbuilt(fixture)),
         name: "notes",
     });
     const recorded = await fixture.recordBuild(
@@ -747,7 +807,7 @@ test("hold a request for an installation until it serves, and refuse one the spa
         scope: ids.space,
         requestId: RequestId.create(fixture.machine.environment),
         packageId: ids.package,
-        ...following(await unbuilt(fixture)),
+        ...(await unbuilt(fixture)),
         name: "notes",
     });
     const read = () =>
@@ -804,7 +864,7 @@ test("find the one installation serving a package, else ask to wait or refuse", 
             scope: ids.space,
             requestId: RequestId.create(fixture.machine.environment),
             packageId,
-            ...following(await unbuilt(fixture)),
+            ...(await unbuilt(fixture)),
             name,
         });
         await fixture
@@ -900,7 +960,7 @@ test("refuse deploying a build needing a setting the space leaves unset", async 
         scope: ids.space,
         requestId: RequestId.create(fixture.machine.environment),
         packageId: ids.package,
-        ...following(await unbuilt(fixture)),
+        ...(await unbuilt(fixture)),
         name: "notes",
     });
 

@@ -1,6 +1,5 @@
 import { installation, bucket } from "@destack/stack/object";
 import { TEST_UNIVERSE } from "@destack/universe/test";
-import { InstallationTarget } from "../installation/target.ts";
 import { testIdentity } from "@destack/object/test";
 import type { ResourceDeclaration } from "@destack/resource";
 import { log, LogData } from "@destack/observability/object";
@@ -304,13 +303,7 @@ async function install(served: Echoing, release: BuildReader, name: string, peer
         scope: space,
         requestId: RequestId.create(computer.environment),
         packageId: released.id,
-        ...ObjectReference.columns(
-            "version",
-            await InstallationTarget.resolveVersion(computer.computer.machine, released.id, {
-                kind: "release",
-                version: released.version,
-            }),
-        ),
+        selection: { kind: "release", version: released.version },
         name,
     });
 

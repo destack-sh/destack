@@ -164,6 +164,7 @@ test("serve an installation only once it is bound", async () => {
             scope: ids.space,
             packageId: ids.package,
             name: "notes",
+            selection: { kind: "release", version: "2026.9.0" },
             version,
             installer: fixture.owner.subject,
         },

@@ -1749,12 +1749,12 @@ export class TestSpace implements AsyncDisposable, TestScope {
 
     /** Read the forge's row of a package's release, which an installation's version names. */
     async releaseRow(packageId: PackageId, version: string): Promise<ObjectReference> {
+        // open the forge's home, then find the release there
         await this.#openedHome();
+        const selection = { kind: "release", version } as const;
+        const { version: row } = await this.machine.select(packageId, selection, this.id);
 
-        return await InstallationTarget.resolveVersion(this.machine, packageId, {
-            kind: "release",
-            version,
-        });
+        return present(row, `the release ${version} of ${packageId}`);
     }
 
     /** Link a build as its package's release on the machine, as a newer distribution does. */
@@ -2371,8 +2371,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
             id: stack.id,
             requestId: RequestId.create(this.machine.environment),
             revision: stack.revision,
-            ...ObjectReference.columns("version", object.build.reference(this.id, recorded.build)),
-            directory: null,
+            selection: { kind: "build", build: recorded.build },
         });
 
         // approve a plan waiting for its approval as the owner

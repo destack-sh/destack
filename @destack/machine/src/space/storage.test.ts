@@ -47,6 +47,7 @@ test("record what each workload deployed before edition 2 answers, the hook work
             scope: ids.space,
             packageId: ids.package,
             name: "notes",
+            selection: { kind: "release", version: "2026.9.0" },
             version: NOTES_RELEASE,
             installer: INSTALLER,
         },

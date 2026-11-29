@@ -330,8 +330,8 @@ async function installNotes(
             scope: ids.space,
             packageId: ids.package,
             name: "notes",
+            selection: { kind: "build", build: built.build },
             version: object.build.reference(ids.space, built.build),
-            directory: ".",
             installer: fixture.owner.subject,
         },
         fixture.machine.clock.now(),
@@ -370,12 +370,12 @@ async function recordBuild(
     await fixture.simulation.sleep(1);
     const built = await fixture.recordBuild(reader, undefined, builds);
 
-    // move each installation of its package to it at its next generation, as a pushed commit moves its followers
+    // select it for each installation of its package at its next generation, as a pushed commit moves its followers
     const { id } = BuildManifest.package(reader.manifest);
-    const version = ObjectReference.columns(
-        "version",
-        object.build.reference(ids.space, built.build),
-    );
+    const version = {
+        selection: { kind: "build", build: built.build } as const,
+        ...ObjectReference.columns("version", object.build.reference(ids.space, built.build)),
+    };
     const moved = await fixture.database
         .select({ id: installation.table.id })
         .from(installation.table)

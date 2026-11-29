@@ -462,7 +462,10 @@ test("stop a moving space's instances once its fence starts", async () => {
     const running = await runNotes(
         space.database,
         release,
-        await space.releaseRow(ids.package, "2026.9.0"),
+        {
+            selection: { kind: "release", version: "2026.9.0" },
+            version: await space.releaseRow(ids.package, "2026.9.0"),
+        },
         space.owner.subject,
         space.machine.environment,
     );
@@ -571,6 +574,7 @@ test("move a space afresh after a cancelled takeover", async () => {
             scope: ids.space,
             packageId: ids.package,
             name: "notes",
+            selection: { kind: "release", version: "2026.9.0" },
             version: await source.releaseRow(ids.package, "2026.9.0"),
             installer: source.owner.subject,
         },

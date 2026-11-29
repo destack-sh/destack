@@ -171,6 +171,7 @@ export async function deployNotes(
         database,
         {
             ...notes,
+            selection: { kind: "release", version: "2026.9.0" },
             version: await space.releaseRow(ids.package, "2026.9.0"),
             installer: space.owner.subject,
         },

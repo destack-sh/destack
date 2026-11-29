@@ -5,13 +5,7 @@ import { user } from "@destack/account/object";
 import { TABLE } from "@destack/db";
 import { ObjectSink } from "@destack/object/server";
 import { Identifier, schema } from "@destack/schema";
-import {
-    type ObjectTypeReference,
-    type Page,
-    RequestId,
-    type Subject,
-    ObjectReference,
-} from "@destack/sync";
+import { type ObjectTypeReference, type Page, RequestId, type Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import stackPackage from "@destack/stack/package";
 import { ids, TestSpace } from "../src/test/index.ts";
@@ -67,11 +61,12 @@ async function serveInstallation() {
     const fixture = await TestSpace.open();
     await fixture.serve();
     const installer = fixture.as(fixture.owner.subject).client(stackPackage);
+    await fixture.releaseRow(ids.package, "2026.9.0");
     const installed = await installer.installation.create({
         scope: ids.space,
         requestId: RequestId.create(fixture.machine.environment),
         packageId: ids.package,
-        ...ObjectReference.columns("version", await fixture.releaseRow(ids.package, "2026.9.0")),
+        selection: { kind: "release", version: "2026.9.0" },
         name: "notes",
     });
     const otherSpace = Identifier.create("space", fixture.environment);

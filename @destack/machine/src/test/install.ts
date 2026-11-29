@@ -16,6 +16,7 @@ import { testSimulation } from "@destack/object/test";
 import { Digest, Identifier, present, schema } from "@destack/schema";
 import { ObjectReference, Scope, type Subject } from "@destack/sync";
 import { release } from "@destack/registry/object";
+import type { InstallationVersion } from "@destack/object";
 import type { PackageId } from "@destack/package";
 import stackPackage from "@destack/stack/package";
 import { SYNCED } from "@destack/object";
@@ -68,7 +69,7 @@ export async function openSpaceDatabase(declared: Database = spaceDatabase): Pro
     return { database, crypto: world.crypto, now };
 }
 
-/** Record an installed package following a row, as installing one does. */
+/** Record an installed package by its selection and the row it resolves to. */
 export async function insertInstallation(
     database: DatabaseConnection,
     installed: {
@@ -76,8 +77,8 @@ export async function insertInstallation(
         readonly scope: Identifier<"space">;
         readonly packageId: PackageId;
         readonly name: string;
+        readonly selection: InstallationVersion;
         readonly version: ObjectReference | undefined;
-        readonly directory?: string;
         readonly installer: Subject;
         readonly capabilities?: readonly string[];
     },
@@ -89,8 +90,8 @@ export async function insertInstallation(
         scope,
         packageId,
         name,
+        selection,
         version,
-        directory,
         installer,
         capabilities = [],
     } = installed;
@@ -104,14 +105,16 @@ export async function insertInstallation(
     };
 
     return await database.transaction(async (transaction) => {
+        // write the selection, the row it resolves to, and a branch's directory
         const [inserted] = await transaction
             .insert(installation.table)
             .values({
                 ...record,
                 packageId,
                 name,
+                selection,
                 ...ObjectReference.columns("version", version),
-                directory: directory ?? null,
+                directory: selection.kind === "repository" ? selection.directory : null,
                 capabilities: [...capabilities],
             })
             .returning();
@@ -249,12 +252,12 @@ export async function runNotes(
         readonly id: Identifier<"build">;
         readonly recorded: Pick<InstallationRevision, "release" | "declarations">;
     },
-    version: ObjectReference,
+    followed: { readonly selection: InstallationVersion; readonly version: ObjectReference },
     installer: Subject,
     environment: Environment,
 ): Promise<Identifier<"instance">> {
     // install the release, deploy it and run its instance
-    const revisionId = await installNotes(database, released, version, installer, environment);
+    const revisionId = await installNotes(database, released, followed, installer, environment);
     await deployNotes(database, revisionId, environment);
 
     return NOTES_INSTANCE;
@@ -267,14 +270,14 @@ async function installNotes(
         readonly id: Identifier<"build">;
         readonly recorded: Pick<InstallationRevision, "release" | "declarations">;
     },
-    version: ObjectReference,
+    followed: { readonly selection: InstallationVersion; readonly version: ObjectReference },
     installer: Subject,
     environment: Environment,
 ): Promise<Identifier<"installation-revision">> {
     // record the notes installation in the space, at the world's time
     const now = environment.clock.now();
     const notes = { id: ids.notes, scope: ids.space, packageId: ids.package, name: "notes" };
-    await insertInstallation(database, { ...notes, version, installer }, now);
+    await insertInstallation(database, { ...notes, ...followed, installer }, now);
 
     // follow the installation's release
     const revisionId = Identifier.create("installation-revision", environment);

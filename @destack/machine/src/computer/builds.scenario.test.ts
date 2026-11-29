@@ -18,7 +18,7 @@ import { reference, referenceShape } from "@destack/registry/object";
 import forgePackage from "@destack/forge/package";
 import { Commit, type Identifier, present, schema } from "@destack/schema";
 import { createClient } from "@destack/object/client";
-import { RequestId, ObjectReference } from "@destack/sync";
+import { RequestId } from "@destack/sync";
 import * as stackObject from "@destack/stack/object";
 import stackPackage from "@destack/stack/package";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
@@ -104,7 +104,7 @@ async function pushHome(published: readonly string[] = []) {
         person.endpoint(stackPackage.id, await device.locate(world.owner.home)),
         device.environment,
     );
-    // follow the main branch as the person
+    // read the main branch, which the person follows
     const follow = async () => {
         const { items } = await owner.reference.list({
             spaceId: forgeHome,
@@ -120,8 +120,12 @@ async function pushHome(published: readonly string[] = []) {
             scope: world.owner.home,
             requestId: RequestId.create(home.environment),
             packageId: SITE,
-            ...ObjectReference.columns("version", await follow()),
-            directory: ".",
+            selection: {
+                kind: "repository",
+                repository: created.id,
+                reference: MAIN,
+                directory: ".",
+            },
             name: "site",
         });
 
@@ -517,8 +521,12 @@ test("deploy each push of a checkout's working tree to the installation followin
         scope: site.space,
         requestId: RequestId.create(environment),
         packageId: SITE,
-        ...ObjectReference.columns("version", reference.reference(site.forgeHome, followed.id)),
-        directory: ".",
+        selection: {
+            kind: "repository",
+            repository: followed.parentId,
+            reference: followed.name,
+            directory: ".",
+        },
         name: "site",
     });
     const served = (await machine.space(site.space)).database;
@@ -636,8 +644,12 @@ test("refuse a checkout reference naming no machine, building nothing", async ()
         scope: site.space,
         requestId: RequestId.create(site.home.environment),
         packageId: SITE,
-        ...ObjectReference.columns("version", reference.reference(site.forgeHome, followed.id)),
-        directory: ".",
+        selection: {
+            kind: "repository",
+            repository: followed.parentId,
+            reference: followed.name,
+            directory: ".",
+        },
         name: "site",
     });
     const served = (await site.home.machine.space(site.space)).database;

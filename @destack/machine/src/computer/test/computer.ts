@@ -30,9 +30,7 @@ import { type Digest, Identifier, nth, schema, present } from "@destack/schema";
 import type { HostListening, HostSocketAttachment, SocketRefusal } from "@destack/object/workload";
 import { type BuildReader, BuildManifest } from "@destack/package/manifest";
 import stackPackage from "@destack/stack/package";
-import { RequestId, Scope, ObjectReference } from "@destack/sync";
-import { InstallationTarget } from "../../installation/target.ts";
-import type { PackageId } from "@destack/package";
+import { RequestId, Scope } from "@destack/sync";
 import { inject, onTestFinished } from "@destack/test";
 import { Universe } from "@destack/universe";
 import { TEST_UNIVERSE, TestUniverse, UniverseWorld } from "@destack/universe/test";
@@ -867,7 +865,7 @@ export class TestComputer implements AsyncDisposable {
             scope: spaceId,
             requestId: RequestId.create(this.environment),
             packageId: released.id,
-            ...(await this.#version(released.id, released.version)),
+            selection: { kind: "release", version: released.version },
             name,
             ...options,
         });
@@ -895,23 +893,11 @@ export class TestComputer implements AsyncDisposable {
             scope: spaceId,
             id: installed.id,
             requestId: RequestId.create(this.environment),
-            ...(await this.#version(installed.packageId, version)),
+            selection: { kind: "release", version },
         });
         await this.#waitInstalled(spaceId, installed.id, name);
 
         return await service.installation.get({ scope: spaceId, id: installed.id });
-    }
-
-    /** Resolve the version row of an installation of a release, the host's for a bundled one. */
-    async #version(packageId: PackageId, version: string) {
-        const { machine } = this.computer;
-        const resolved = await InstallationTarget.resolveDeclared(
-            packageId,
-            { kind: "release", version },
-            machine,
-        );
-
-        return ObjectReference.columns("version", resolved.version);
     }
 
     /** Call the object package of a space as a person signed in on this computer's device. */

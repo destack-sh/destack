@@ -50,6 +50,7 @@ async function installNotes(): ReturnType<typeof openSpaceDatabase> {
             scope: ids.space,
             packageId: ids.package,
             name: "notes",
+            selection: { kind: "release", version: "2026.9.0" },
             version: NOTES_RELEASE,
             installer: INSTALLER,
         },

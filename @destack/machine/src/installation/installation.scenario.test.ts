@@ -2,11 +2,10 @@ import {
     Installation,
     installation,
     PROCESS_RUNTIME,
-    build,
     installationRevision,
 } from "@destack/stack/object";
 import { Plan } from "@destack/resource";
-import { ObjectReference, RequestId, Scope, type Subject } from "@destack/sync";
+import { RequestId, Scope, type Subject } from "@destack/sync";
 import { testBuild, testIdentity } from "@destack/object/test";
 import { expect, refusal, test } from "@destack/test";
 import { eq } from "@destack/db";
@@ -142,10 +141,8 @@ async function readRolled(fixture: TestSpace, id: Identifier<"installation">) {
 test("install an application into a space as its owner, and refuse a stranger whether its name is taken or free", async () => {
     const fixture = await TestSpace.open();
     await fixture.serve();
-    const version = ObjectReference.columns(
-        "version",
-        await fixture.releaseRow(ids.package, "2026.9.0"),
-    );
+    await fixture.releaseRow(ids.package, "2026.9.0");
+    const version = { selection: { kind: "release", version: "2026.9.0" } } as const;
     const create = (user: string | Subject, name = "notes") =>
         fixture
             .as(user)
@@ -203,6 +200,7 @@ test("find and list only the enabled installations not being deleted, as a machi
                 scope: ids.space,
                 packageId: Identifier.create("package", fixture.environment),
                 name,
+                selection: { kind: "host" },
                 version: undefined,
                 installer: fixture.owner.subject,
             },
@@ -282,10 +280,8 @@ test("roll an installation back by following an earlier revision's build, each t
     const install = async (version: string) => {
         // publish the release and run it
         await fixture.publish(await fixtureBuild(ids.package, version, fixture.environment.crypto));
-        const row = ObjectReference.columns(
-            "version",
-            await fixture.releaseRow(ids.package, version),
-        );
+        await fixture.releaseRow(ids.package, version);
+        const row = { selection: { kind: "release", version } } as const;
         const requestId = RequestId.create(fixture.machine.environment);
         installed =
             installed === undefined
@@ -342,8 +338,7 @@ test("roll an installation back by following an earlier revision's build, each t
             id,
             requestId: RequestId.create(fixture.machine.environment),
             revision: current.revision,
-            ...ObjectReference.columns("version", build.reference(ids.space, built)),
-            directory: null,
+            selection: { kind: "build", build: built },
         });
         await fixture.simulation.idle();
 
@@ -493,7 +488,7 @@ test("deploy an installation waiting for a granted type once the space serves it
             scope: ids.space,
             requestId: RequestId.create(fixture.machine.environment),
             packageId: BOARD.id,
-            ...ObjectReference.columns("version", undefined),
+            selection: { kind: "host" },
             name: "board",
         });
     await fixture.simulation.idle();

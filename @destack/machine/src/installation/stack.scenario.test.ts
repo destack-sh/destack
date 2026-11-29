@@ -52,7 +52,7 @@ import {
     ids,
 } from "../test/index.ts";
 import { gauge, meter } from "../test/schema.ts";
-import { RequestId, ObjectReference } from "@destack/sync";
+import { RequestId } from "@destack/sync";
 import { Simulation } from "@destack/environment/simulation";
 import { testWorldOptions } from "@destack/test/world";
 
@@ -87,11 +87,7 @@ async function submit(
         calls: [
             installation.call("update", {
                 ...installation.target(stack),
-                ...ObjectReference.columns(
-                    "version",
-                    object.build.reference(stack.scope, recorded.build),
-                ),
-                directory: null,
+                selection: { kind: "build", build: recorded.build },
                 export: exported,
                 parameters,
             }),
@@ -823,11 +819,7 @@ test("install a package and declare records of its type in one approved plan, ap
         calls: [
             installation.call("update", {
                 ...installation.target(stack),
-                ...ObjectReference.columns(
-                    "version",
-                    object.build.reference(stack.scope, recorded.build),
-                ),
-                directory: null,
+                selection: { kind: "build", build: recorded.build },
                 export: "personal",
                 parameters: {},
             }),
@@ -932,13 +924,13 @@ test("declare a stack's installations as its document lists them, the space deri
         [
             "BAD_REQUEST",
             "DEFINITION_INVALID",
-            "installation 'pages' of 'space' is invalid: it installs a package without a build in the stack's image, so add the package to the stack's dependencies",
+            "installation 'pages' of 'space' is invalid: it pins no version and the stack's image has no build of it, so add the package to the stack's dependencies or pin a version",
         ],
     ]);
 });
 
-test("keep a stack's installation pins as declared, and run an unpinned one at its release in the stack's image", async () => {
-    // publish notes depending on an installable vault, and declare notes following its latest tag beside vault
+test("keep a stack's installation pins as declared, also outside its image, and run an unpinned one at its release in the image", async () => {
+    // publish notes depending on an installable vault, and pages the stack's image lacks, both following their latest tag
     const world = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -946,20 +938,25 @@ test("keep a stack's installation pins as declared, and run an unpinned one at i
     }).environment("test");
     const vault = await fixtureRelease("@example/vault", "2026.10.0", true, [], world);
     const notes = await fixtureRelease("@example/notes", "2026.10.0", true, [vault], world);
+    const pages = await fixtureRelease("@example/pages", "2026.10.0", true, [], world);
     const latest = { kind: "tag", tag: "latest" } as const;
-    const stack = await installingStack([notes, vault], world, { notes: latest });
+    const stack = await installingStack([notes, vault, pages], world, {
+        notes: latest,
+        pages: latest,
+    });
 
-    // run the tag for notes, and vault at the release the stack's image has
+    // run the tags for notes and pages, which resolve through the registry, and vault at the release the stack's image has
     const { installations } = StackDefinition.collections(
         await StackDefinition.declared(stack, Object.values(entriesOf([vault, notes])), "space", {
             settings: {},
             routes: {},
         }),
     );
-    expect([installations["notes"]?.version, installations["vault"]?.version]).toEqual([
-        latest,
-        { kind: "release", version: "2026.10.0" },
-    ]);
+    expect([
+        installations["notes"]?.version,
+        installations["pages"]?.version,
+        installations["vault"]?.version,
+    ]).toEqual([latest, latest, { kind: "release", version: "2026.10.0" }]);
 });
 
 /** A fixture release of a package, with its build. */

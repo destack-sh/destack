@@ -272,6 +272,7 @@ class Space {
                     scope: installed.scope,
                     packageId: installed.packageId,
                     name: `app-${name}`,
+                    selection: { kind: "release", version: MODULE.package.version },
                     ...ObjectReference.columns("version", MODULE_RELEASE),
                     capabilities: [],
                     createdAt: 0,
