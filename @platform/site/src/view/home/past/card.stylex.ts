@@ -13,13 +13,3 @@ export const cardVariables = style.defineVars({
     /** The delay before a card's ink fades. */
     inkDelay: "0ms",
 });
-
-/** The paints of the duct tape across the figure's gaps. */
-export const tape = style.defineConsts({
-    /** The tape's silver strip. */
-    strip: "#cdd3d6",
-    /** The shine along the tape. */
-    shine: "#f1f3f4",
-    /** The label written on the tape. */
-    ink: "#0b1a20",
-});

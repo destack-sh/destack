@@ -38,18 +38,6 @@ export const palette = style.defineConsts({
     night: "#0b2029",
     /** The deep space field behind illustrations. */
     space: "#081723",
-    /** The water of the stack figure and the shallows, by appearance. */
-    water: "light-dark(#2b6f82, #0a2e3a)",
-    /** The water just below the surface, by appearance. */
-    waterShallow: "light-dark(#5fb3c4, #1c5a68)",
-    /** The water at the bottom of the stack figure, by appearance. */
-    waterDeep: "light-dark(#2b6f82, #082a35)",
-    /** The light the water nets into caustics and rays, by appearance. */
-    waterLight: "light-dark(#d9f3f6, #7cc4d0)",
-    /** The sunlit faces of the ice, by appearance. */
-    ice: "light-dark(#fbfdfd, #dcebef)",
-    /** The shaded faces of the ice, by appearance. */
-    iceShadow: "light-dark(#a9cdd6, #7fa9b5)",
     /** The green ink. */
     green: "#3c8f58",
     /** The light green ink. */

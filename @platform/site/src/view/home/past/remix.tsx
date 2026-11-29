@@ -25,11 +25,11 @@ import { requestFrame } from "@destack/view/primitives/raf";
 
 /** The milliseconds each open scene holds before the next one begins. */
 const sceneTime = 5200;
-/** The milliseconds from the water fully draining to the first scene change. */
+/** The milliseconds from the stack fully opening to the first scene change. */
 const firstSceneTime = 1200;
-/** The milliseconds after the stack opens before its apps enter, as the water drains. */
+/** The milliseconds after the stack opens before its apps enter, as its rows open. */
 const openDelay = 280;
-/** The milliseconds after the stack closes before its silos enter, as the ice reforms. */
+/** The milliseconds after the stack closes before its silos enter, as its rows close. */
 const closeDelay = 520;
 
 /** The humans, agents, silos, and apps the scenes arrange. */
@@ -184,17 +184,17 @@ const replacements: Readonly<Record<string, string>> = {
     budget: "ownBudget",
 };
 
-/** The silos each iceberg carries in turn, from the left berg to the right. */
+/** The silos each column carries in turn, from the left column to the right. */
 export const slotApps: readonly (readonly string[])[] = [
     ["notion", "figma", "typeform", "airtable", "dropbox", "github"],
     ["slack", "granola", "calendly", "gdocs", "linear"],
     ["tracker", "portal", "pipeline", "budget"],
 ];
-/** The iceberg each silo rides. */
+/** The column each silo rides. */
 const slots = new Map(
     slotApps.flatMap((apps, slot) => apps.map((id): [string, number] => [id, slot])),
 );
-/** The silos, which ride the icebergs today. */
+/** The silos, which ride the columns today. */
 const vendors = new Set(slots.keys());
 
 /** One arrangement of the top two layers. */

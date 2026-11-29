@@ -2,26 +2,9 @@ import { measure } from "../../layout/measure.stylex";
 import { color, font, motion, stroke } from "@destack/theme/tokens.stylex";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
-import { Shader, type ShaderFailure } from "@destack/shader";
-import {
-    createMemo,
-    createSignal,
-    For,
-    type JSX,
-    onSettled,
-    useEnvironment,
-    useTelemetry,
-} from "@destack/view";
+import { createMemo, createSignal, For, type JSX, onSettled, useEnvironment } from "@destack/view";
 
-import {
-    type Bergs,
-    TRAVEL,
-    WATER_FRAGMENT,
-    WATER_SPILL,
-    type WaterColors,
-    type WaterLayer,
-    Waterline,
-} from "../../effect/water";
+import { Level, TRAVEL } from "../../effect/level";
 import { actionEvents } from "../../layout/action";
 import { lattice } from "../../layout/lattice.stylex";
 import { Crossfade } from "../figure/crossfade";
@@ -30,7 +13,7 @@ import { plate } from "../figure/plate.stylex";
 import { browserStyles } from "../figure/browser";
 import { chrome } from "../figure/chrome.stylex";
 import { cardVariables } from "./card.stylex";
-import { Band, Card, DuctTape, type Entity } from "./card";
+import { Band, Card, Connector, type Entity } from "./card";
 import {
     boardCells,
     columnCentres,
@@ -41,7 +24,6 @@ import {
 } from "./board";
 import { Remix, sceneSources, scenes, slotApps, todayScenes, usesOf } from "./remix";
 import { palette } from "../../palette.stylex";
-import type { TelemetryScope } from "@destack/telemetry";
 import { media } from "@destack/style/media.stylex";
 import { screen } from "../../layout/screen.stylex";
 import { isMotionReduced } from "@destack/view/motion";
@@ -54,13 +36,13 @@ import { requestFrame } from "@destack/view/primitives/raf";
 import { flip } from "../figure/flip";
 import { Cast } from "../figure/cast";
 
-/** The rows above the waterline today. */
+/** The rows above the divide today: the people, and the apps they use. */
 const dryRows = 2;
 
-/** How much faster the dry rows turn than the water travels, done within its first half row. */
+/** How much faster the open rows turn than the divide travels, done within its first half row. */
 const DRY_PACE = 2;
 
-/** How far behind the row above each dry row starts turning, in rows of the water's travel. */
+/** How far behind the row above each open row starts turning, in rows of the divide's travel. */
 const DRY_STAGGER = 0.5;
 
 /** The two configurations the figure compares. */
@@ -173,7 +155,7 @@ const layers: readonly Layer[] = [
 /** The number of layers in the stack. */
 export const layerCount = layers.length;
 
-/** The layers each vendor keeps under water, one per submerged row. */
+/** The layers each vendor keeps hidden below the divide, one per row. */
 const locked: Readonly<Record<string, readonly Entity[]>> = {
     notion: sunk("Theirs", ["API: 10 req/s", "Export: zip", "Closed source", "On AWS"], "aws.svg"),
     figma: sunk(
@@ -330,33 +312,8 @@ const hosts: readonly Entity[] = [
     },
 ];
 
-/** The colors of the water and its ice, following the appearance. */
-const WATER_COLORS: WaterColors = {
-    shallow: palette.waterShallow,
-    deep: palette.waterDeep,
-    caustic: palette.waterLight,
-    foam: palette.cream,
-    ice: palette.ice,
-    iceShadow: palette.iceShadow,
-    ink: palette.ink,
-};
-
-/** The most device pixels the water and ice draw: the desktop figure's 1216 by 602 at 2x. */
-const WATER_PIXELS = 2432 * 1204;
-
-/** The box of the water and ice layers. */
-const spillStyle = {
-    "clip-path": `inset(0 ${WATER_SPILL}px ${WATER_SPILL}px)`,
-    height: `calc(100% + ${WATER_SPILL}px)`,
-    left: `-${WATER_SPILL}px`,
-    width: `calc(100% + ${WATER_SPILL * 2}px)`,
-};
-
-/** How far each strip of duct tape is turned off level, in degrees, one per gap. */
-const tapeTurns: readonly number[] = [-4, 3];
-
-/** The connectors taped between the vendor apps. */
-const tapeLabels = [
+/** The connectors strung between the vendor apps. */
+const connectorLabels = [
     "APIs",
     "Zapier",
     "MCPs",
@@ -369,17 +326,15 @@ const tapeLabels = [
     "Scripts",
     "Plugins",
 ];
-/** The gaps between the three columns that duct tape spans. */
-const tapeGaps = [0, 1];
+/** The gaps between the three columns that connectors span. */
+const connectorGaps = [0, 1];
 
-/** Compare apps today, their lower layers under water, with the open Destack stack drained. */
+/** Compare apps today, their lower layers hidden below a divide, with the open Destack stack. */
 export function StackFigure(properties: { onChange: (isOpen: boolean) => void }) {
-    // hold the chosen stack, the scene, the canvases, the effect timers, and the telemetry
-    const telemetry = useTelemetry();
+    // hold the chosen stack, the scene and the effect timers
     const environment = useEnvironment();
     const { clock } = environment;
     const [stack, setStack] = createSignal<Stack>("today");
-    const [isPainted, setIsPainted] = createSignal(false);
     const [scene, setScene] = createSignal(0);
     const [isLive, setIsLive] = createSignal(false);
     const [today, setToday] = createSignal(0);
@@ -399,74 +354,54 @@ export function StackFigure(properties: { onChange: (isOpen: boolean) => void })
     });
     let figureElement: HTMLElement | undefined;
     let drawingElement: HTMLDivElement | undefined;
-    let waterElement: HTMLDivElement | undefined;
     const settle = new Timeout();
     let isStill = false;
 
-    // hold the waterline, the bergs under it, and a count of its moves that refreshes the shaders
-    const waterline = new Waterline(0);
-    const [bergs, setBergs] = createSignal<Bergs>();
-    const [moves, setMoves] = createSignal(0);
-    const waterValues = (layer: WaterLayer) => {
-        moves();
-
-        return waterline.values(layer, bergs(), WATER_COLORS);
-    };
+    // hold the divide between what shows and what stays hidden, which moves on the figure's clock
+    const level = new Level(0, () => clock.now());
 
     // read the rendered elements or throw when the figure lacks them
     const elements = () => {
-        if (!figureElement || !drawingElement || !waterElement) {
-            throw new TypeError("the stack figure rendered without its drawing and water");
+        if (!figureElement || !drawingElement) {
+            throw new TypeError("the stack figure rendered without its drawing");
         }
 
-        return { figure: figureElement, drawing: drawingElement, water: waterElement };
+        return { figure: figureElement, drawing: drawingElement };
     };
 
-    // hold how far the water has left each row
+    // hold how far each row has opened
     const reveals = layers.map(() => 0);
 
-    // keep the drawing's place within the water canvas, measured only when the layout changes
-    const board = { offset: 0, shift: 0, width: 0, height: 0, depth: 0 };
+    // keep the drawing's place within the figure, measured only when the layout changes
+    const board = { offset: 0, height: 0, depth: 0 };
     const measureBoard = () => {
-        // read the drawing's offset and size within the water canvas
+        // read the drawing's offset and size within the figure
         const bounds = elements().drawing.getBoundingClientRect();
-        const origin = elements().water.getBoundingClientRect();
+        const origin = elements().figure.getBoundingClientRect();
         board.offset = bounds.top - origin.top;
-        board.shift = bounds.left - origin.left;
-        board.width = bounds.width;
         board.height = bounds.height;
-        board.depth = elements().water.clientHeight;
-
-        // stand an iceberg under each column, from the dry rows down to the bottom of the drawing
-        const cell = board.width / boardCells;
-        setBergs({
-            centres: columnCentres.map((centre) => board.shift + cell * centre),
-            half: (cell * columnWidth) / 2,
-            top: board.offset + (board.height * dryRows) / layers.length,
-            bottom: board.offset + board.height,
-            tip: (board.height / layers.length) * 1.6,
-        });
+        board.depth = elements().figure.clientHeight;
     };
 
-    // return the waterline of a configuration in canvas pixels
-    const waterlineOf = (next: Stack) =>
+    // return the divide of a configuration in figure pixels, below the figure once open
+    const levelOf = (next: Stack) =>
         next === "destack"
             ? board.depth + 12
             : board.offset + (board.height * dryRows) / layers.length;
 
-    // reveal each row by how far the waterline has passed it
-    const follow = (level: number) => {
-        // light the rows the waterline has passed
-        setIsPainted(true);
+    // reveal each row by how far the divide has passed it
+    const follow = (at: number) => {
+        // set the divide where it stands
+        elements().figure.style.setProperty("--divide", `${at.toFixed(1)}px`);
         const { offset, height } = board;
         const row = height / layers.length;
         const start = offset + row * dryRows;
         for (const index of reveals.keys()) {
-            // reveal the dry rows as the water starts to move, then each row as the water passes it
+            // reveal the open rows as the divide starts to move, then each row as it passes
             const passed =
                 index < dryRows
-                    ? ((level - start) / row) * DRY_PACE - index * DRY_STAGGER
-                    : (level - offset - row * index) / row;
+                    ? ((at - start) / row) * DRY_PACE - index * DRY_STAGGER
+                    : (at - offset - row * index) / row;
             reveals[index] = Math.max(0, Math.min(1, passed));
         }
 
@@ -484,36 +419,35 @@ export function StackFigure(properties: { onChange: (isOpen: boolean) => void })
         setLit(Math.max(0, Math.min(layers.length - 1, row)));
     };
 
-    // select a configuration, keep the reader's choice, and move the water
+    // select a configuration, keep the reader's choice, and move the divide
     const select = (next: Stack) => {
         // store the choice and tell the page
         setStack(next);
         properties.onChange(next === "destack");
 
-        // bring the open stack to life only once the water has fully drained
+        // bring the open stack to life only once every row has opened
         settle.clear();
         setIsLive(false);
         if (next === "destack") {
             settle.set(() => setIsLive(true), TRAVEL);
         }
 
-        // move the water, at once when motion is reduced, revealing rows as it passes them
+        // move the divide, at once when motion is reduced, revealing rows as it passes them
         if (isStill) {
-            waterline.place(waterlineOf(next));
+            level.place(levelOf(next));
         } else {
-            waterline.moveTo(waterlineOf(next));
+            level.moveTo(levelOf(next));
         }
-        setMoves(moves() + 1);
         trace();
     };
 
-    // follow the waterline frame by frame until its move ends
+    // follow the divide frame by frame until its move ends
     let stopTracing: (() => void) | undefined;
     const trace = () => {
         stopTracing?.();
         const step = () => {
-            follow(waterline.level());
-            if (waterline.progress() < 1) {
+            follow(level.level());
+            if (level.progress() < 1) {
                 stopTracing = requestFrame(step, environment.display);
             }
         };
@@ -527,17 +461,16 @@ export function StackFigure(properties: { onChange: (isOpen: boolean) => void })
         () => flip(() => select(isOpen() ? "today" : "destack"), environment.display),
     );
 
-    // rest the water on its line, and again through resizes
+    // rest the divide on its row, and again through resizes
     const rest = () => {
-        // place the bergs and the waterline, and reveal the rows above it
+        // place the divide, and reveal the rows above it
         measureBoard();
-        waterline.place(waterlineOf(stack()));
-        setMoves(moves() + 1);
-        follow(waterline.level());
+        level.place(levelOf(stack()));
+        follow(level.level());
     };
     const resizes = makeResizeObserver(rest);
 
-    // pause the water and every animation while the figure is off screen
+    // pause every animation while the figure is off screen
     const sight = makeIntersectionObserver([], (entries) => {
         for (const entry of entries) {
             entry.target.toggleAttribute("data-asleep", !entry.isIntersecting);
@@ -551,13 +484,13 @@ export function StackFigure(properties: { onChange: (isOpen: boolean) => void })
         }
     };
 
-    // start the water once the figure is in the page
+    // start the figure once it is in the page
     onSettled(() => {
-        // require the rendered drawing and water, and read the motion preference
+        // require the rendered drawing, and read the motion preference
         const { figure, drawing } = elements();
         isStill = isMotionReduced(figure);
 
-        // swap the silos unless motion is reduced, rest the water, and watch the figure
+        // swap the silos unless motion is reduced, rest the divide, and watch the figure
         const stopSwapping = isStill ? undefined : makeTimer(swap, swapTime, "interval", clock);
         rest();
         resizes.observe(drawing);
@@ -596,6 +529,7 @@ export function StackFigure(properties: { onChange: (isOpen: boolean) => void })
                         onPointerMove={skim}
                         onPointerLeave={() => setLit(undefined)}
                         style={{
+                            "--divide": `calc(${measure.stage} * ${dryRows})`,
                             "--reveal-0": "0",
                             "--reveal-1": "0",
                             "--reveal-2": "0",
@@ -662,18 +596,6 @@ export function StackFigure(properties: { onChange: (isOpen: boolean) => void })
                             )}
                         </For>
 
-                        {/* stand the icebergs behind the cards, riding the waterline */}
-                        <Shader
-                            aria-hidden="true"
-                            fragmentShader={WATER_FRAGMENT}
-                            uniforms={waterValues("ice")}
-                            speed={1}
-                            maxPixelCount={WATER_PIXELS}
-                            style={spillStyle}
-                            xstyle={[styles.ice, !isPainted() && styles.unpainted]}
-                            onFailure={(failure) => reportFailure(failure, telemetry)}
-                        />
-
                         {/* draw both configurations in the six middle columns */}
                         <div
                             ref={drawingElement}
@@ -715,15 +637,17 @@ export function StackFigure(properties: { onChange: (isOpen: boolean) => void })
                                     </div>
                                 )),
                             )}
-                            {tapeGaps.map((index) => (
-                                <DuctTape
-                                    label={tapeLabel(index, present(todayScenes[today()], "scene"))}
+                            {connectorGaps.map((index) => (
+                                <Connector
+                                    label={connectorLabel(
+                                        index,
+                                        present(todayScenes[today()], "scene"),
+                                    )}
                                     gap={index}
-                                    turn={tapeTurns[index] ?? 0}
                                     left={`calc(${measure.cell} * ${(centreOf(index) + centreOf(index + 1)) / 2})`}
                                     xstyle={[
-                                        styles.tape,
-                                        isOpen() ? styles.tapeGone : styles.tapeBack,
+                                        styles.connector,
+                                        isOpen() ? styles.connectorGone : styles.connectorBack,
                                     ]}
                                 />
                             ))}
@@ -756,7 +680,7 @@ export function StackFigure(properties: { onChange: (isOpen: boolean) => void })
                                 today={today()}
                                 isLive={isLive()}
                                 revealOf={(row) => {
-                                    // read how far the water has left a row
+                                    // read how far a row has opened
                                     const reveal = reveals[row];
                                     if (reveal === undefined) {
                                         throw new TypeError(`row '${row}' not found`);
@@ -785,28 +709,11 @@ export function StackFigure(properties: { onChange: (isOpen: boolean) => void })
                             ))}
                         </div>
 
-                        {/* stand in for the water until the shader paints its first frame */}
+                        {/* dim what stays hidden below the divide, which de·stacking moves out of the figure */}
                         <div
                             aria-hidden="true"
-                            {...style.attrs(
-                                styles.pool,
-                                (isPainted() || isOpen()) && styles.poolGone,
-                            )}
-                        />
-                        <Shader
-                            ref={waterElement}
-                            aria-hidden="true"
-                            fragmentShader={WATER_FRAGMENT}
-                            uniforms={waterValues("water")}
-                            speed={1}
-                            maxPixelCount={WATER_PIXELS}
-                            style={spillStyle}
-                            xstyle={[styles.water, !isPainted() && styles.unpainted]}
-                            onMount={(mount) => {
-                                waterline.mount = mount;
-                                setIsPainted(true);
-                            }}
-                            onFailure={(failure) => reportFailure(failure, telemetry)}
+                            style={{ top: "var(--divide)" }}
+                            {...style.attrs(styles.veil)}
                         />
 
                         {/* tint the lit layer across the drawing and its legend row, fading from row to row */}
@@ -818,7 +725,7 @@ export function StackFigure(properties: { onChange: (isOpen: boolean) => void })
                             />
                         ))}
 
-                        {/* draw the legend's rule over the water, so no line breaks where it rises */}
+                        {/* draw the legend's rule over the veil, so no line breaks across it */}
                         <span aria-hidden="true" {...style.attrs(styles.columnRule)} />
                         {/* list the layers' claims under the drawing below desktop, where words over the wires would not read */}
                         <ol data-component="LayerList" {...style.attrs(styles.list)}>
@@ -856,13 +763,6 @@ export function StackFigure(properties: { onChange: (isOpen: boolean) => void })
             </Cast>
         </div>
     );
-}
-
-/** Report the water failing to draw, which leaves the still pool in its place. */
-function reportFailure(failure: ShaderFailure, telemetry: TelemetryScope): void {
-    telemetry.captureException(new Error(`the water shader did not run: '${failure}'`), {
-        tags: { feature: "water" },
-    });
 }
 
 /** Return the items a shared layer lights up in an open scene. */
@@ -913,7 +813,7 @@ function siloOn(scene: (typeof todayScenes)[number], column: number): string {
     return card.id;
 }
 
-/** Return the layer a silo keeps under water at a depth. */
+/** Return the layer a silo keeps hidden at a depth. */
 function lockedLayer(id: string, depth: number): Entity {
     const layer = locked[id]?.[depth];
     if (!layer) {
@@ -944,7 +844,7 @@ function growOutOfPlates(reveal: string): JSX.CSSProperties {
     };
 }
 
-/** Return the four layers a silo keeps under water, each labelled with who holds it. */
+/** Return the four layers a silo keeps hidden, each labelled with who holds it. */
 function sunk(
     role: string,
     [services, storage, source, cloud]: readonly [string, string, string, string],
@@ -960,7 +860,7 @@ function sunk(
     ];
 }
 
-/** Return the four layers a homemade silo rents under water, each with its products' logos. */
+/** Return the four layers a homemade silo rents out of sight, each with its products' logos. */
 function rented(
     services: readonly string[],
     data: readonly string[],
@@ -975,7 +875,7 @@ function rented(
     ];
 }
 
-/** Crossfade a row's text from today to Destack as the water leaves the row. */
+/** Crossfade a row's text from today to Destack as the row opens. */
 function Swap(properties: {
     row: number;
     isOpen: boolean;
@@ -1021,14 +921,14 @@ function Swap(properties: {
     );
 }
 
-/** Return the label taped across a gap between two columns, picked by the silos it joins. */
-function tapeLabel(gap: number, scene: (typeof todayScenes)[number]) {
+/** Return the label of the connector across a gap, picked by the two silos it joins. */
+function connectorLabel(gap: number, scene: (typeof todayScenes)[number]) {
     // place each silo in its column's turn, and step through the labels by coprime strides
     const left = silosOf(gap).indexOf(siloOn(scene, gap));
     const right = silosOf(gap + 1).indexOf(siloOn(scene, gap + 1));
-    const label = tapeLabels[(left + right * 3 + gap * 2) % tapeLabels.length];
+    const label = connectorLabels[(left + right * 3 + gap * 2) % connectorLabels.length];
     if (label === undefined) {
-        throw new TypeError(`no tape label for gap '${gap}'`);
+        throw new TypeError(`no connector label for gap '${gap}'`);
     }
 
     return label;
@@ -1247,7 +1147,7 @@ const styles = style.create({
         transform: "translateY(-50%)",
         zIndex: 1,
     },
-    tape: {
+    connector: {
         top: `calc(${measure.cellRow} * 13.5)`,
         display: { default: null, [media.maxMd]: "none" },
     },
@@ -1282,47 +1182,25 @@ const styles = style.create({
         translate: "0 0.125rem",
         display: { default: "grid", [screen.narrowDesktop]: "none", [media.maxMd]: "none" },
     },
-    pool: {
-        backgroundColor: palette.water,
-        backgroundImage: "linear-gradient(transparent, color-mix(in srgb, black 45%, transparent))",
-        borderTopColor: `color-mix(in srgb, white 85%, transparent)`,
-        borderTopStyle: "solid",
-        borderTopWidth: "2px",
-        bottom: 0,
-        left: 0,
-        opacity: 0.9,
-        pointerEvents: "none",
-        position: "absolute",
-        right: 0,
-        top: `calc(${measure.stage} * ${dryRows} - 1px)`,
-        transition: `opacity ${motion.durationMedium} ${motion.easingStandard}`,
-        zIndex: 2,
-    },
-    poolGone: {
-        opacity: 0,
-    },
-    unpainted: {
-        opacity: 0,
-    },
-    tapeGone: {
+    connectorGone: {
         opacity: 0,
         transition: `opacity ${motion.durationShort} ${motion.easingStandard} 60ms`,
     },
-    tapeBack: {
+    connectorBack: {
         transition: `opacity ${motion.durationShort} ${motion.easingStandard} ${motion.durationMedium}`,
     },
-    ice: {
+    veil: {
+        // dim the drawing below the divide in the page's colour, under one plain rule
+        backgroundColor: `color-mix(in srgb, ${color.card} 62%, transparent)`,
+        borderTopColor: color.border,
+        borderTopStyle: "solid",
+        borderTopWidth: stroke.border,
+        bottom: 0,
+        left: 0,
         pointerEvents: "none",
         position: "absolute",
-        top: 0,
-        transition: `opacity ${motion.durationMedium} ${motion.easingStandard}`,
-        zIndex: 0,
-    },
-    water: {
-        pointerEvents: "none",
-        position: "absolute",
-        top: 0,
-        transition: `opacity ${motion.durationMedium} ${motion.easingStandard}`,
+        // cover the drawing on desktop, leaving the legend beside it as it is
+        right: { default: "calc(100% / 3)", [media.maxLg]: 0 },
         zIndex: 2,
     },
 });

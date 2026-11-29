@@ -1,9 +1,9 @@
 import { measure } from "../../layout/measure.stylex";
-import { font, motion } from "@destack/theme/tokens.stylex";
+import { color, font, motion } from "@destack/theme/tokens.stylex";
 import * as style from "@destack/style";
 import { createMemo, For } from "@destack/view";
 
-import { cardVariables, tape } from "./card.stylex";
+import { cardVariables } from "./card.stylex";
 import { palette } from "../../palette.stylex";
 import { AgentAvatar, isAgent } from "../figure/agent";
 import { Glyph } from "../figure/glyph";
@@ -182,19 +182,15 @@ export function Band(properties: {
     );
 }
 
-/** Render a strip of duct tape with torn ends and a scrawled label. */
-export function DuctTape(properties: {
+/** Render a connector across a gap: a dashed line between two apps, named for what joins them. */
+export function Connector(properties: {
     label: string;
     gap: number;
-    turn: number;
     left: string;
     xstyle?: style.Styles;
 }) {
-    const outline =
-        "M4 3 L2 6 L5 9 L1 12 L4 15 L1 18 L4 21 L3 23 L68 23 L70 20 L67 17 L71 14 L68 11 L71 8 L68 5 L70 3 Z";
-
-    // keep the last strip on while it peels off, alongside the fresh one going on
-    const strips = createMemo<readonly string[]>((previous) => {
+    // keep the last label on while it fades out, alongside the fresh one fading in
+    const labels = createMemo<readonly string[]>((previous) => {
         const last = previous?.at(-1);
 
         return last === undefined || last === properties.label
@@ -206,28 +202,41 @@ export function DuctTape(properties: {
         <svg
             aria-hidden="true"
             viewBox="0 0 72 26"
-            data-tape={properties.gap}
-            style={{ left: properties.left, rotate: `${properties.turn}deg` }}
-            {...style.attrs(styles.tape, properties.xstyle)}
+            data-connector={properties.gap}
+            style={{ left: properties.left }}
+            {...style.attrs(styles.connector, properties.xstyle)}
         >
-            {/* peel the old strip off and slap a fresh one on whenever the label changes */}
-            <For each={strips()}>
+            {/* string a dashed line between the two apps, a star at each end */}
+            <path d="M2 13 H70" {...style.attrs(styles.connectorLine)} />
+            <circle cx={2} cy={13} r={1.75} {...style.attrs(styles.connectorEnd)} />
+            <circle cx={70} cy={13} r={1.75} {...style.attrs(styles.connectorEnd)} />
+
+            {/* name the connector over the line, fading to the next name as the silos change */}
+            <For each={labels()}>
                 {(label, index) => (
                     <g
                         {...style.attrs(
-                            index() < strips().length - 1 ? styles.tapeWorn : styles.tapeFresh,
+                            index() < labels().length - 1
+                                ? styles.connectorOld
+                                : styles.connectorNew,
                         )}
                     >
-                        <path d={outline} {...style.attrs(styles.tapeStrip)} />
-                        <path d="M7 7 H65" {...style.attrs(styles.tapeShine)} />
+                        <rect
+                            x={12}
+                            y={5.5}
+                            width={48}
+                            height={15}
+                            rx={7.5}
+                            {...style.attrs(styles.connectorChip)}
+                        />
                         <text
                             x="36"
-                            y="15.5"
+                            y="13.5"
                             text-anchor="middle"
                             dominant-baseline="central"
-                            textLength={label.length > 6 ? "52" : undefined}
+                            textLength={label.length > 6 ? "40" : undefined}
                             lengthAdjust="spacingAndGlyphs"
-                            {...style.attrs(styles.tapeText)}
+                            {...style.attrs(styles.connectorText)}
                         >
                             {label}
                         </text>
@@ -238,13 +247,13 @@ export function DuctTape(properties: {
     );
 }
 
-/** A fresh strip of duct tape pressed onto a gap from slightly larger. */
-const slap = style.keyframes({
-    from: { opacity: 0, transform: "scale(1.06)" },
+/** A connector's fresh name fading in. */
+const arrive = style.keyframes({
+    from: { opacity: 0 },
 });
 
-/** A worn strip of duct tape fading off as its silo sinks. */
-const peel = style.keyframes({
+/** A connector's old name fading out as its silo leaves. */
+const leave = style.keyframes({
     to: { opacity: 0 },
 });
 
@@ -431,7 +440,7 @@ const styles = style.create({
         fontSize: { default: typeScale.small, [media.maxMd]: typeScale.label },
         fontWeight: 600,
     },
-    tape: {
+    connector: {
         height: "26px",
         left: 0,
         marginLeft: "-36px",
@@ -443,37 +452,37 @@ const styles = style.create({
         width: "72px",
         zIndex: 2,
     },
-    tapeStrip: {
-        fill: tape.strip,
-        stroke: `color-mix(in srgb, ${palette.ink} 60%, transparent)`,
-        strokeLinejoin: "round",
+    connectorLine: {
+        stroke: `color-mix(in srgb, ${palette.ink} 45%, transparent)`,
+        strokeDasharray: "2 3",
         strokeWidth: 1,
         vectorEffect: "non-scaling-stroke",
     },
-    tapeShine: {
-        opacity: 0.8,
-        stroke: tape.shine,
-        strokeWidth: 1.25,
+    connectorEnd: {
+        fill: palette.signal,
+    },
+    connectorChip: {
+        fill: color.background,
+        stroke: `color-mix(in srgb, ${palette.ink} 25%, transparent)`,
+        strokeWidth: 1,
         vectorEffect: "non-scaling-stroke",
     },
-    tapeFresh: {
+    connectorNew: {
         animationDelay: "240ms",
         animationDuration: motion.durationShort,
         animationFillMode: "backwards",
-        animationName: slap,
-        animationTimingFunction: motion.easingEmphasised,
-        transformBox: "fill-box",
-        transformOrigin: "center",
+        animationName: arrive,
+        animationTimingFunction: motion.easingStandard,
     },
-    tapeWorn: {
+    connectorOld: {
         animationDuration: motion.durationShort,
         animationFillMode: "forwards",
-        animationName: peel,
+        animationName: leave,
         animationTimingFunction: motion.easingStandard,
         opacity: { default: null, [media.motionReduce]: 0 },
     },
-    tapeText: {
-        fill: tape.ink,
+    connectorText: {
+        fill: color.mutedForeground,
         fontFamily: font.code,
         fontSize: typeScale.label,
         fontWeight: 600,
