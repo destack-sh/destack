@@ -70,6 +70,7 @@ test("set, recommend and require declared values in the space and refuse undecla
         managerInstallationId: manager.installationId,
         managerPackageId: manager.packageId,
         detachedAt: null,
+        detachedFields: [],
         packageId: notes.id,
         package: null,
         space: null,

@@ -55,6 +55,7 @@ test("write declared values at their placements and refuse invalid, undeclared a
         managerPackageId: null,
         managerName: null,
         detachedAt: null,
+        detachedFields: [],
     };
     expect(rows).toEqual([
         {
