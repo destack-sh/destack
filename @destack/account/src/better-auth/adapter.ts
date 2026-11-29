@@ -97,7 +97,7 @@ export function betterAuthModel(type: ObjectType): BetterAuthModel {
 /** Bind Better Auth's adapter protocol to the account database. */
 export function betterAuthAdapter(
     database: DatabaseConnection,
-    objects: Pick<ObjectStore, "mutate" | "claims" | "authorizer" | "environment">,
+    objects: Pick<ObjectStore, "mutate" | "directory" | "authorizer" | "environment">,
 ): DBAdapterInstance {
     return (options) =>
         createAdapterFactory({
@@ -136,7 +136,7 @@ export function betterAuthAdapter(
 /** Implement atomic authentication reads and writes over portable SQL. */
 function adapter(
     database: DatabaseConnection,
-    objects: Pick<ObjectStore, "mutate" | "claims" | "authorizer" | "environment">,
+    objects: Pick<ObjectStore, "mutate" | "directory" | "authorizer" | "environment">,
 ): CustomAdapter {
     return { ...reads(database), ...writes(database, objects) };
 }
@@ -211,7 +211,7 @@ async function matching(database: DatabaseConnection, where: CleanedWhere[]) {
 /** Create, change, consume and delete authentication rows, each change one statement. */
 function writes(
     database: DatabaseConnection,
-    objects: Pick<ObjectStore, "mutate" | "claims" | "authorizer" | "environment">,
+    objects: Pick<ObjectStore, "mutate" | "directory" | "authorizer" | "environment">,
 ): Omit<CustomAdapter, "findOne" | "findMany" | "count"> {
     const { clock } = objects.environment;
 
@@ -357,7 +357,7 @@ async function incrementRow(
 /** Insert a person as the owner of their scope. */
 async function createUser(
     database: DatabaseConnection,
-    objects: Pick<ObjectStore, "mutate" | "claims" | "authorizer" | "environment">,
+    objects: Pick<ObjectStore, "mutate" | "directory" | "authorizer" | "environment">,
     data: unknown,
     now: number,
 ): Promise<Row> {

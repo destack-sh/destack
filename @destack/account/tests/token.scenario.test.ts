@@ -74,7 +74,7 @@ test("issue a token client with its grant, act through it, and revoke both", asy
         detachedAt: null,
         updatedAt: issued.createdAt,
         revision: 1,
-        tags: {},
+        labels: {},
         scope: owner.id,
         name: "agent",
         kind: "token",

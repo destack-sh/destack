@@ -292,7 +292,7 @@ test("serve an organization's accounts on hostnames below the domains it verifie
         scope: accountId,
         name: "notes.example.com",
         revision: 1,
-        tags: {},
+        labels: {},
         createdAt: fixture.clock.now(),
         ...ObjectReference.columns("createdBy", founder.subject),
         updatedAt: fixture.clock.now(),

@@ -9,7 +9,7 @@ import { implementOperation } from "../server/operation.ts";
 import { and, eq } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { relationship } from "@destack/object";
-import { type ClaimPrimary, ObjectStore, RemoteStore } from "@destack/object/server";
+import { type UniverseDirectory, ObjectStore, RemoteStore } from "@destack/object/server";
 import { Identifier } from "@destack/schema";
 import { serversOf, testCallKey, testEvents, TestObjectStore } from "@destack/object/test";
 import { Scope } from "@destack/sync";
@@ -19,6 +19,7 @@ import { region } from "../object/region.ts";
 import { organization } from "../object/organization.ts";
 import { space } from "../object/space.ts";
 import { claim } from "../object/claim.ts";
+import { listing } from "../object/listing.ts";
 import { machine } from "../object/machine.ts";
 import { implementPlacement } from "../server/placement.ts";
 import { implementSpace } from "../server/space.ts";
@@ -31,8 +32,11 @@ import type { Clock, Environment } from "@destack/environment";
 
 /** The universe's claims, placements and machines as a test writes them. */
 export const TestDirectory = {
-    /** Serve the universe's claims over a test's account database, claimed as the universe. */
-    async claims(database: DatabaseConnection, environment: Environment): Promise<ClaimPrimary> {
+    /** Serve the universe's directory over a test's account database, written as the universe. */
+    async directory(
+        database: DatabaseConnection,
+        environment: Environment,
+    ): Promise<UniverseDirectory> {
         // bind the universe as its owner once
         const { clock } = environment;
         const owner = universe.reference(Scope.universe.id, Scope.universe.id);
@@ -47,13 +51,13 @@ export const TestDirectory = {
             servers: serversOf([claim]),
             policies: [placement, account, region],
             database,
-            claims: { object: claim },
+            directory: { claim },
             callKey: testCallKey,
             events: await testEvents(database, environment),
             origin: { package: PackageVersion.of(accountPackage) },
         });
 
-        return { object: claim, home: RemoteStore.served(store, owner) };
+        return { claim, listing, home: RemoteStore.served(store, owner) };
     },
 
     /** Run the placement calls a machine sends the account package over the universe's database. */
@@ -76,7 +80,7 @@ export const TestDirectory = {
                 relationship,
             ]),
             policies: [account, organization],
-            claims: { object: claim },
+            directory: { claim },
             database,
             callKey: testCallKey,
             events: await testEvents(database, environment),

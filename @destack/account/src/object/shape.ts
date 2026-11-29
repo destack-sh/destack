@@ -3,6 +3,7 @@ import { schema } from "@destack/schema";
 import { account } from "./account.ts";
 import { claim } from "./claim.ts";
 import { endpoint } from "./endpoint.ts";
+import { listing } from "./listing.ts";
 import { identity, operation } from "./identity.ts";
 import { key } from "./key.ts";
 import { machine } from "./machine.ts";
@@ -83,15 +84,16 @@ export const machineShape = defineShape({
     queries: ({ machine: id }) => [assignment.query({ where: { machineId: id } })],
 });
 
-/** The directory machines and routers read: regions, placements, names, machines and endpoints. */
+/** The directory machines and routers read: regions, placements, names, machines, listings. */
 export const directoryShape = defineShape({
     name: "directory",
     parameters: schema.object({}),
-    objects: [region, placement, claim, machine, key, endpoint],
+    objects: [region, placement, claim, machine, key, endpoint, listing],
     queries: () => [
         region.query({ scopes: "every" }),
         placement.query({ scopes: "every" }),
         claim.query({ scopes: "every" }),
+        listing.query({ scopes: "every" }),
         machine.query({ scopes: "every" }),
         // replicate the keys of machines alone, leaving out people's clients
         key.query({

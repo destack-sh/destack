@@ -29,7 +29,7 @@ function claimedDomain(fixture: TestDomain, id: string) {
         name: fixture.name,
         verifiedAt: null,
         revision: 1,
-        tags: {},
+        labels: {},
         createdAt: fixture.clock.now(),
         ...ObjectReference.columns("createdBy", creator),
         updatedAt: fixture.clock.now(),

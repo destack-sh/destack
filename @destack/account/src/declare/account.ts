@@ -1,4 +1,4 @@
-import { TagMap } from "@destack/resource";
+import { LabelMap } from "@destack/resource";
 import { PermissionReference } from "@destack/access/declare";
 import { DeclarationName, ModuleMetadata, type PackageVersion } from "@destack/package";
 import { Instant, schema } from "@destack/schema";
@@ -7,7 +7,7 @@ import { PackageError } from "@destack/package/error";
 /** A stage an account defines. */
 export const StageDefinition = schema.object({
     /** The stage's metadata tags. */
-    tags: TagMap.exactOptional(),
+    labels: LabelMap.exactOptional(),
 });
 
 /** An account role declared in source. */

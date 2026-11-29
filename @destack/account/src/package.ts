@@ -9,6 +9,7 @@ import {
     client,
     domain,
     endpoint,
+    listing,
     stage,
     group,
     hostname,
@@ -73,6 +74,7 @@ export default definePackage({
         placement,
         assignment,
         claim,
+        listing,
     ],
     tables: [
         // the authentication protocols' records

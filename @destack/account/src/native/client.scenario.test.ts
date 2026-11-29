@@ -49,7 +49,7 @@ function loginRow(signedIn: { id: string; clientId: string }, person: TestPerson
         clientId: signedIn.clientId,
         name: EMAIL,
         status: "authenticated",
-        tags: {},
+        labels: {},
         createdAt: NOW,
         ...ObjectReference.columns("createdBy", WRITER),
         updatedAt: NOW,
