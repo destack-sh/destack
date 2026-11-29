@@ -3,7 +3,7 @@ import type { PackageId } from "@destack/package";
 import registryPackage from "@destack/registry/package";
 import { createClient } from "@destack/object/client";
 import { implementPackage } from "@destack/object/server";
-import { provider, tag } from "./declare/setting.ts";
+import { provider } from "./declare/setting.ts";
 import financePackage from "./package.ts";
 import { StripeProvider } from "./provider/stripe/provider.ts";
 import { stripe } from "./declare/connection.ts";
@@ -43,7 +43,7 @@ export default implementPackage(financePackage, (context) => {
             context.environment.crypto,
         );
     };
-    const metering = new Metering(tag.read(context.settings), open, context.environment.telemetry);
+    const metering = new Metering(open, context.environment.telemetry);
 
     return implementFinance(home, metering, charging, context);
 });

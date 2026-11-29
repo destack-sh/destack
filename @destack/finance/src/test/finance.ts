@@ -62,9 +62,6 @@ import { Sku } from "../sku/index.ts";
 /** The region whose home finance serves in. */
 const REGION = "eu";
 
-/** The tag the fixture's releases open at, which answers each package's latest. */
-const RELEASE_TAG = "latest";
-
 /** The origin of the dedicated machines the fixture declares. */
 const DEDICATED_ORIGIN = "https://dedicated.machine.test/";
 
@@ -649,7 +646,6 @@ function financeServer(
 /** Meter usage in a home against the published releases. */
 function metering(context: ServerContext, published: ReadonlyMap<string, BuildReader>): Metering {
     return new Metering(
-        RELEASE_TAG,
         async (packageId, version) =>
             present(
                 published.get(releaseKey(packageId, version)),

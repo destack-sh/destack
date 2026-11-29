@@ -10,15 +10,13 @@ import type { BuildReader } from "@destack/package/manifest";
 import type { Identifier } from "@destack/schema";
 import type { Environment } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
-import { release, tag } from "@destack/registry/object";
+import { LATEST_TAG, packageObject, release } from "@destack/registry/object";
 import { ReleaseReader } from "../release/reader.ts";
 import { type Publisher, Usage } from "../object/index.ts";
 import { Rating } from "./rating.ts";
 
 /** The rating of each paying account's usage against the packages' current releases. */
 export class Metering {
-    /** The distribution tag of each package's current release, such as latest or dev. */
-    readonly tag: string;
     /** Open a package's published build by its manifest's digest. */
     readonly #open: (packageId: PackageId, release: string) => Promise<BuildReader>;
     /** The instruments capturing the uses their declarations or terms refuse. */
@@ -29,12 +27,10 @@ export class Metering {
 
     /** Meter usage against the packages' current builds. */
     constructor(
-        tagName: string,
         open: (packageId: PackageId, release: string) => Promise<BuildReader>,
         telemetry: Environment["telemetry"],
     ) {
-        // store the tag and the builds, capturing on the telemetry
-        this.tag = tagName;
+        // store the builds, capturing on the telemetry
         this.#open = open;
         this.#instruments = TelemetryScope.of(import.meta.destack.package, telemetry);
     }
@@ -45,41 +41,40 @@ export class Metering {
             (await context.query(context.self, claim.call("holder", { handle })))?.payer ?? null;
     }
 
-    /** Defer a declaration until the registry here resolves a package's release at the tag. */
+    /** Defer a declaration until the registry here resolves a package's latest release. */
     async requirePublished(plan: StackPlan, packageId: string): Promise<void> {
-        // defer while the registry serves no release of the package at the tag, rethrowing other failures
+        // defer while the registry serves no release of the package, rethrowing other failures
         const resolving = plan.query(
             release.call("resolve", {
                 ...release.in(plan.stack.scope),
                 parentId: packageId,
-                release: this.tag,
+                release: LATEST_TAG,
             }),
         );
         await resolving.catch((error: unknown) => {
             if (CallError.of(error) !== undefined) {
-                plan.wait(`${packageId} waits for its ${this.tag} release`, tag, {
-                    parentId: packageId,
-                    name: this.tag,
+                plan.wait(`${packageId} waits for its first release`, packageObject, {
+                    id: packageId,
                 });
             }
             throw error;
         });
     }
 
-    /** Read the releases the tag points at for one call, parsing each release once. */
+    /** Read the packages' latest releases for one call, parsing each release once. */
     reader(
         source: Pick<MethodContext, "query">,
         caller: AccessContext,
         scope: string,
     ): ReleaseReader {
         return new ReleaseReader(async (packageId) => {
-            // resolve the version the tag points at
+            // resolve the package's latest version
             const resolved = await source.query(
                 caller,
                 release.call("resolve", {
                     ...release.in(scope),
                     parentId: packageId,
-                    release: this.tag,
+                    release: LATEST_TAG,
                 }),
             );
 

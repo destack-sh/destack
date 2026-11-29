@@ -18,15 +18,3 @@ export const provider = defineSetting({
     overrides: ["installation"],
     apply: "restart",
 });
-
-/** The distribution tag of each package's current release, whose catalog finance sells. */
-export const tag = defineSetting({
-    name: "tag",
-    title: t.context("title")`Release tag`,
-    description: t`The distribution tag of the release of each package whose catalog finance sells.`,
-    schema: schema.string().min(1),
-    default: "latest",
-    scope: "space",
-    overrides: ["installation"],
-    apply: "restart",
-});

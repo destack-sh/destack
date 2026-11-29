@@ -11,7 +11,7 @@ import {
 } from "@destack/account/object";
 import { call, journal } from "@destack/object";
 import { defineDatabase } from "@destack/db";
-import { packageObject, release, tag } from "@destack/registry/object";
+import { packageObject, release } from "@destack/registry/object";
 import { messageTables } from "@destack/message/stack";
 import { notificationTables } from "@destack/notification/stack";
 import {
@@ -49,7 +49,7 @@ export const homeDatabase = defineDatabase({
         ...messageTables,
         ...notificationTables,
         ...[user, installation, installationRevision, build].flatMap((type) => type.tables),
-        ...[packageObject, release, tag, claim].flatMap((type) => type.tables),
+        ...[packageObject, release, claim].flatMap((type) => type.tables),
         journal,
         ...call.tables,
     ],
