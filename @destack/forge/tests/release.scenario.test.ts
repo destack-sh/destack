@@ -24,22 +24,21 @@ async function code(attempt: Promise<unknown>): Promise<string> {
 }
 
 test("publish pushed images as releases", async () => {
-    // publish a package, tagging it latest
+    // publish a package
     const forge = await TestForge.open();
     const answer = await forge.publish((await fixtureBuild("answer")).reader);
     const owner = forge.client(forge.owner);
 
-    // publish the next version under a tag
+    // publish its next version
     const created = {
         requestId: RequestId.create(forge.environment),
         parentId: answer.packageId,
         image: await forge.push((await fixtureBuild("answer", "2026.9.1")).reader),
-        tag: "next",
         commit: TEST_COMMIT,
     };
     const next = await forge.release(created);
 
-    // record each pushed image, and answer the release again for a replayed or repeated request
+    // record each pushed image, answer the release again for a replayed or repeated request, and move latest to it
     expect([
         [answer.release.version, answer.release.commit, answer.release.image],
         [next.version, next.commit, next.image],
@@ -50,22 +49,16 @@ test("publish pushed images as releases", async () => {
                 requestId: RequestId.create(forge.environment),
             })
         ).id,
-        (await owner.tag.list({ spaceId: forge.space })).items.map((entry) => [
-            entry.name,
-            entry.version,
-        ]),
+        (await owner.package.get({ spaceId: forge.space, id: answer.packageId })).latest,
     ]).toEqual([
         ["2026.9.0", TEST_COMMIT, answer.image],
         ["2026.9.1", TEST_COMMIT, created.image],
         next.id,
         next.id,
-        [
-            ["latest", "2026.9.0"],
-            ["next", "2026.9.1"],
-        ],
+        "2026.9.1",
     ]);
 
-    // refuse a tag a range reads
+    // refuse a missing image and a stranger
     const missing = Digest.parse("f".repeat(64));
     const attempt = (input: typeof created, user = forge.owner) =>
         refusal(
@@ -78,27 +71,21 @@ test("publish pushed images as releases", async () => {
             ),
         );
     expect([
-        await attempt({ ...created, tag: "x" }),
         await attempt({ ...created, image: missing }),
         await attempt(created, forge.stranger()),
     ]).toEqual([
-        [
-            "BAD_REQUEST",
-            "TAG_INVALID",
-            "distribution tag 'x' is invalid: it must not be a version range",
-        ],
         ["NOT_FOUND", "BUILD_NOT_FOUND", `image '${missing}' not found`],
         ["FORBIDDEN", "PERMISSION_DENIED", "permission 'publish' is forbidden: it is not granted"],
     ]);
 });
 
-test("find a published release by version, tag, digest and id, and refuse its name to another package", async () => {
+test("find a published release by version, latest, digest and id, and refuse its name to another package", async () => {
     // publish a release, which latest points at, and read releases as its owner
     const forge = await TestForge.open();
     const answer = await forge.publish((await fixtureBuild("answer")).reader);
     const owner = forge.client(forge.owner);
 
-    // name the same image by version and by tag
+    // name the same image by version and as latest
     const { packageId } = answer;
     const spaceId = forge.space;
     const resolve = async (release: string) =>
@@ -156,7 +143,7 @@ test("find a published release by version, tag, digest and id, and refuse its na
     expect(taken).toEqual(["CONFLICT", "NAME_EXISTS", "'name' already exists"]);
 });
 
-test("release one image of a version under each tag, refusing another image of it", async () => {
+test("release one image of a version once, refusing another image of it", async () => {
     // store two builds of answer at one unreleased version with other files
     const forge = await TestForge.open();
     const owner = forge.client(forge.owner);
@@ -174,16 +161,14 @@ test("release one image of a version under each tag, refusing another image of i
     const released = await pushImage("released");
     const other = await pushImage("other");
 
-    // release under next, then the same image under latest, and refuse the other image under next
-    await forge.publishImage(store, released, "next", { commit: TEST_COMMIT });
-    await forge.publishImage(store, released, LATEST_TAG, { commit: TEST_COMMIT });
-    const refused = await refusal(
-        forge.publishImage(store, other, "next", { commit: TEST_COMMIT }),
-    );
+    // release the image twice, and refuse the other image
+    await forge.publishImage(store, released, { commit: TEST_COMMIT });
+    await forge.publishImage(store, released, { commit: TEST_COMMIT });
+    const refused = await refusal(forge.publishImage(store, other, { commit: TEST_COMMIT }));
     const resolve = async (release: string) =>
         (await owner.release.resolve({ spaceId: forge.space, parentId: id, release })).image;
 
-    // keep one release of the released image, which both tags point at
+    // keep one release of the released image, which is latest
     expect([
         refused,
         (await owner.release.list({ spaceId: forge.space })).items.map((entry) => [
@@ -191,11 +176,8 @@ test("release one image of a version under each tag, refusing another image of i
             entry.version,
             entry.image,
         ]),
-        (await owner.tag.list({ spaceId: forge.space })).items
-            .map((entry) => `${entry.name} ${entry.version}`)
-            .toSorted(),
+        (await owner.package.get({ spaceId: forge.space, id })).latest,
         await resolve(UNRELEASED_VERSION),
-        await resolve("next"),
         await resolve(LATEST_TAG),
     ]).toEqual([
         [
@@ -204,8 +186,7 @@ test("release one image of a version under each tag, refusing another image of i
             `release '${UNRELEASED_VERSION}' of '${id}' already exists: another image published it`,
         ],
         [[id, UNRELEASED_VERSION, released]],
-        [`${LATEST_TAG} ${UNRELEASED_VERSION}`, `next ${UNRELEASED_VERSION}`],
-        released,
+        UNRELEASED_VERSION,
         released,
         released,
     ]);
@@ -227,9 +208,7 @@ test("refuse publishing a dev build as a release, even from a commit", async () 
     );
 
     // refuse it, which no release of the version follows
-    expect(
-        await refusal(forge.publishImage(store, image, LATEST_TAG, { commit: TEST_COMMIT })),
-    ).toEqual([
+    expect(await refusal(forge.publishImage(store, image, { commit: TEST_COMMIT }))).toEqual([
         "BAD_REQUEST",
         "BUILD_INVALID",
         `image '${image}' is invalid: its root is a dev build, not a release`,
@@ -262,8 +241,8 @@ test("keep a version's first release when another image of its build publishes",
     const second = await pushImage("second");
 
     // release both images at the version
-    await forge.publishImage(store, first, LATEST_TAG, { commit: TEST_COMMIT });
-    await forge.publishImage(store, second, LATEST_TAG, { commit: TEST_COMMIT });
+    await forge.publishImage(store, first, { commit: TEST_COMMIT });
+    await forge.publishImage(store, second, { commit: TEST_COMMIT });
 
     // keep the one release of the first image, beside the library it released
     expect([
@@ -297,8 +276,8 @@ test("publish an image's builds in dependency order", async () => {
     );
 
     // publish greeting twice, with answer
-    await forge.publishImage(store, image, LATEST_TAG, { commit: TEST_COMMIT });
-    await forge.publishImage(store, image, LATEST_TAG, { commit: TEST_COMMIT });
+    await forge.publishImage(store, image, { commit: TEST_COMMIT });
+    await forge.publishImage(store, image, { commit: TEST_COMMIT });
 
     // record answer's release before greeting's, once each
     const answerId = BuildManifest.package(answer.manifest).id;
@@ -331,7 +310,7 @@ test("publish each package at its publishConfig access", async () => {
     );
 
     // publish both, asking no visibility
-    await forge.publishImage(store, image, LATEST_TAG, { commit: TEST_COMMIT });
+    await forge.publishImage(store, image, { commit: TEST_COMMIT });
 
     // list answer as its package file asks, and greeting unlisted, the default
     const listed = await owner.package.list({ spaceId: forge.space, orderBy: { name: "asc" } });
@@ -341,7 +320,7 @@ test("publish each package at its publishConfig access", async () => {
     ]);
 });
 
-test("point latest at each released version", async () => {
+test("make each released version its package's latest", async () => {
     // image greeting with answer
     const forge = await TestForge.open();
     const owner = forge.client(forge.owner);
@@ -357,28 +336,24 @@ test("point latest at each released version", async () => {
         ),
     );
 
-    // publish both under a stage tag twice, pointing latest too
-    const options = { commit: TEST_COMMIT, tags: [LATEST_TAG] };
-    await forge.publishImage(store, image, "local", options);
-    await forge.publishImage(store, image, "local", options);
+    // publish both twice
+    await forge.publishImage(store, image, { commit: TEST_COMMIT });
+    await forge.publishImage(store, image, { commit: TEST_COMMIT });
 
-    // resolve the stage tag and latest of each to its released version
-    const resolve = async (id: PackageId, release: string) =>
-        (await owner.release.resolve({ spaceId: forge.space, parentId: id, release })).version;
-    const tagged = await Promise.all(
+    // resolve the latest of each to its released version
+    const latest = await Promise.all(
         [answer, greeting].map(async (reader) => {
             const { id, version } = BuildManifest.package(reader.manifest);
+            const resolved = await owner.release.resolve({
+                spaceId: forge.space,
+                parentId: id,
+                release: LATEST_TAG,
+            });
 
-            return {
-                version,
-                local: await resolve(id, "local"),
-                latest: await resolve(id, LATEST_TAG),
-            };
+            return { version, latest: resolved.version };
         }),
     );
-    expect(tagged).toEqual(
-        tagged.map(({ version }) => ({ version, local: version, latest: version })),
-    );
+    expect(latest).toEqual(latest.map(({ version }) => ({ version, latest: version })));
 });
 
 test("release an image's unreleased package of the account before the package requiring it", async () => {
@@ -456,111 +431,33 @@ test("publish a release declaring no terms, leaving its package's vocabulary emp
     expect(read.vocabulary).toEqual({});
 });
 
-test("administer a package's releases and tags as its owner", async () => {
+test("administer a package's releases as its owner", async () => {
     // publish a package into the owner's account
     const forge = await TestForge.open();
-    const answer = await forge.publish((await fixtureBuild("answer")).reader);
+    await forge.publish((await fixtureBuild("answer")).reader);
     const owner = forge.client(forge.owner);
-    const packageId = answer.packageId;
-
-    // read the release, create a tag, replay its request, move it, refuse a stale move and a missing target, and delete it
-    const created = {
-        spaceId: forge.space,
-        requestId: RequestId.create(forge.environment),
-        parentId: packageId,
-        name: "next",
-        version: "2026.9.0",
-    };
     const [published] = (await owner.release.list({ spaceId: forge.space })).items;
     if (published === undefined) {
         throw new TypeError("the owner lists no release");
     }
-    const tag = await owner.tag.create(created);
-    const moved = {
-        spaceId: forge.space,
-        requestId: RequestId.create(forge.environment),
-        id: tag.id,
-        version: "2026.9.0",
-    };
+
+    // expect the release, and a stranger refused it
     expect([
         [published.version, published.commit, published.deprecation, published.yankedAt],
         (await owner.release.get({ spaceId: forge.space, id: published.id })).id,
-        [tag.name, tag.version, tag.revision],
-        (await owner.tag.create(created)).id,
-        (await owner.tag.update({ ...moved, revision: 1 })).revision,
-        await code(
-            owner.tag.update({
-                ...moved,
-                requestId: RequestId.create(forge.environment),
-                revision: 1,
-            }),
-        ),
-        await refusal(
-            owner.tag.update({
-                ...moved,
-                requestId: RequestId.create(forge.environment),
-                revision: 2,
-                version: "2027.1.0",
-            }),
-        ),
-        await refusal(
-            owner.tag.create({
-                ...created,
-                requestId: RequestId.create(forge.environment),
-                name: "v2",
-            }),
-        ),
-        (await owner.tag.list({ spaceId: forge.space })).items.map((entry) => [
-            entry.name,
-            entry.version,
-            entry.revision,
-        ]),
-        await owner.tag.delete({
-            requestId: RequestId.create(forge.environment),
-            spaceId: forge.space,
-            id: tag.id,
-            revision: 2,
-        }),
         await code(
             forge.client(forge.stranger()).release.get({ spaceId: forge.space, id: published.id }),
         ),
-    ]).toEqual([
-        ["2026.9.0", TEST_COMMIT, null, null],
-        published.id,
-        ["next", "2026.9.0", 1],
-        tag.id,
-        2,
-        "CONFLICT",
-        ["NOT_FOUND", "TARGET_NOT_FOUND", "distribution tag target not found"],
-        [
-            "BAD_REQUEST",
-            "TAG_INVALID",
-            "distribution tag 'v2' is invalid: it must not be a version range",
-        ],
-        [
-            ["latest", "2026.9.0", 1],
-            ["next", "2026.9.0", 2],
-        ],
-        {},
-        "NOT_FOUND",
-    ]);
+    ]).toEqual([["2026.9.0", TEST_COMMIT, null, null], published.id, "NOT_FOUND"]);
 
     // audit each caller's change once, failures too, never a nested call or a read
     await forge.simulation.idle();
-    const forgeTypes = ["package.", "release.", "tag."];
+    const forgeTypes = ["package.", "release."];
     const audited = (await auditedCalls(forge.home.database))
         .filter((ended) => ended.execution.category === "activity")
         .filter((ended) => forgeTypes.some((prefix) => ended.method.startsWith(prefix)))
         .map((ended) => [ended.method, ended.execution.outcome.kind]);
-    expect(audited).toEqual([
-        ["package.publish", "success"],
-        ["tag.create", "success"],
-        ["tag.update", "success"],
-        ["tag.update", "failure"],
-        ["tag.update", "failure"],
-        ["tag.create", "failure"],
-        ["tag.delete", "success"],
-    ]);
+    expect(audited).toEqual([["package.publish", "success"]]);
 });
 
 test("deprecate and yank releases", async () => {
@@ -578,9 +475,9 @@ test("deprecate and yank releases", async () => {
             entry.id,
         ]),
     );
-    const tags = async () =>
-        (await owner.tag.list({ spaceId: forge.space })).items
-            .map((entry) => `${named(entry)} ${entry.name} ${entry.version}`)
+    const latest = async () =>
+        (await owner.package.list({ spaceId: forge.space })).items
+            .map((entry) => `${named({ parentId: entry.id })} ${entry.latest}`)
             .toSorted();
     const deprecate = (key: string, message: string | null) =>
         owner.release.deprecate({
@@ -615,26 +512,26 @@ test("deprecate and yank releases", async () => {
         (await resolve(LATEST_TAG)).deprecation,
     ]).toEqual(["use 2026.9.1", "use 2026.9.1", null]);
 
-    // yank the dependency and the newest version, which takes latest off both
+    // yank the dependency and the newest version, which leaves the package no latest
     expect([
         await yank("answer@2026.9.0", true),
         await yank("answer@2026.9.1", true),
         await yank("answer@2026.9.1", true),
-        await tags(),
+        await latest(),
         await refusal(resolve(LATEST_TAG)),
     ]).toEqual([
         true,
         true,
         true,
-        ["greeting latest 2026.9.0"],
+        ["answer null", "greeting 2026.9.0"],
         ["NOT_FOUND", "RELEASE_NOT_FOUND", `release 'latest' of '${answer.packageId}' not found`],
     ]);
 
-    // restore the first version
+    // restore the first version, which becomes latest again
     expect([
         await yank("answer@2026.9.0", false),
-        (await resolve("2026.9.0")).version,
-        await tags(),
+        (await resolve(LATEST_TAG)).version,
+        await latest(),
         await refusal(
             forge.release({
                 requestId: RequestId.create(forge.environment),
@@ -646,7 +543,7 @@ test("deprecate and yank releases", async () => {
     ]).toEqual([
         false,
         "2026.9.0",
-        ["greeting latest 2026.9.0"],
+        ["answer 2026.9.0", "greeting 2026.9.0"],
         [
             "CONFLICT",
             "RELEASE_EXISTS",

@@ -3,14 +3,7 @@ import { Vocabulary } from "@destack/resource";
 import { Version } from "@destack/schema";
 import { ForgeError } from "../error/index.ts";
 import { Forge } from "./forge.ts";
-import {
-    LATEST_TAG,
-    type Candidate,
-    packageObject,
-    release,
-    tag,
-    TagName,
-} from "@destack/registry/object";
+import { LATEST_TAG, type Candidate, packageObject, release } from "@destack/registry/object";
 
 /** Implement releases. */
 export function implementRelease(): typeof release {
@@ -19,26 +12,16 @@ export function implementRelease(): typeof release {
     });
 }
 
-/** Insert a release of an unused version, or answer this image's, and point its tag at it. */
+/** Insert a release of an unused version, or answer this image's. */
 async function create(
     context: MethodContextOf<typeof release, "create">,
     next: NextOf<typeof release, "create">,
 ): Promise<ResultOf<typeof release, "create">> {
     // answer the release this image published at its version
-    const { parentId, tag: pointed, ...packed } = context.input;
+    const { parentId: _parentId, ...packed } = context.input;
     const published = await existing(context, packed);
-    const answered = published ?? (await insert(context, next, packed));
 
-    // point its tag at it
-    await context.mutate(context.caller, [
-        packageObject.call("point", {
-            id: parentId,
-            name: pointed ?? LATEST_TAG,
-            version: packed.version,
-        }),
-    ]);
-
-    return answered;
+    return published ?? (await insert(context, next, packed));
 }
 /** Insert a release of a version after the newest, advancing the vocabulary. */
 async function insert(
@@ -79,21 +62,24 @@ async function existing(
 
     return taken;
 }
-/** Find a package's published release of a version, or of the version a tag points at. */
+/** Find a package's published release of a version, or its latest. */
 async function resolve(
     context: MethodContextOf<typeof release, "resolve">,
 ): Promise<ResultOf<typeof release, "resolve">> {
-    // read the version a distribution tag points at, else the version given
+    // take the package's latest version for latest, else the version given
     const { parentId, release: named } = context.input;
-    const [tagged] = TagName.safeParse(named).success
-        ? await context.read(tag).findMany({ where: { parentId, name: named } })
-        : [];
-    const version = tagged?.version ?? named;
+    const version =
+        named === LATEST_TAG
+            ? (await context.read(packageObject).findFirst({ where: { id: parentId } }))?.latest
+            : named;
 
-    // find the published release of the version
-    const [published] = await context
-        .read(release)
-        .findMany({ where: { parentId, version, yankedAt: { isNull: true } } });
+    // find the published release of the version, none before the package's first
+    const [published] =
+        version === undefined || version === null
+            ? []
+            : await context
+                  .read(release)
+                  .findMany({ where: { parentId, version, yankedAt: { isNull: true } } });
     if (published === undefined) {
         throw ForgeError.of("RELEASE_NOT_FOUND", `release '${named}' of '${parentId}' not found`);
     }
@@ -106,47 +92,25 @@ async function deprecate(
 ): Promise<ResultOf<typeof release, "deprecate">> {
     return context.update({ deprecation: context.input.message });
 }
-/** Yank a release from new installs, moving its tags off it, or restore it. */
+/** Yank a release from new installs, or restore it, and move the package's latest to match. */
 async function yank(
     context: MethodContextOf<typeof release, "yank">,
 ): Promise<ResultOf<typeof release, "yank">> {
-    // restore a yanked release, its tags left where they moved
-    const yanked = context.target;
-    if (!context.input.isYanked) {
-        return context.update({ yankedAt: null });
-    }
-
-    // delete the tags pointing at it
-    const pointing = await context
-        .read(tag)
-        .findMany({ where: { parentId: yanked.parentId, version: yanked.version } });
-    await context.mutate(
-        context.caller,
-        pointing.map((each) => tag.call("delete", { id: each.id })),
-    );
-
-    // point latest at the highest version not yanked, the newest since releases publish in version order
-    const [newest] = await context.read(release).findMany({
-        where: {
-            parentId: yanked.parentId,
-            version: { ne: yanked.version },
-            yankedAt: { isNull: true },
-        },
-        orderBy: { createdAt: "desc", id: "desc" },
-        limit: 1,
+    // read the versions left unyanked once this release is yanked or restored
+    const target = context.target;
+    const { isYanked } = context.input;
+    const kept = await context.read(release).findMany({
+        where: { parentId: target.parentId, id: { ne: target.id }, yankedAt: { isNull: true } },
     });
-    const highest = newest?.version;
-    if (pointing.some((each) => each.name === LATEST_TAG) && highest !== undefined) {
-        await context.mutate(context.caller, [
-            packageObject.call("point", {
-                id: yanked.parentId,
-                name: LATEST_TAG,
-                version: highest,
-            }),
-        ]);
-    }
+    const versions = [...kept.map((each) => each.version), ...(isYanked ? [] : [target.version])];
 
-    return context.update({ yankedAt: yanked.yankedAt ?? context.now });
+    // move the package's latest to the highest of them, none once every release is yanked
+    const [latest] = versions.toSorted((left, right) => Version.compare(right, left));
+    await context.mutate(context.caller, [
+        packageObject.call("advance", { id: target.parentId, latest: latest ?? null }),
+    ]);
+
+    return context.update({ yankedAt: isYanked ? (target.yankedAt ?? context.now) : null });
 }
 /** Refuse a version before the package's newest release. */
 async function requireNextVersion(
@@ -162,7 +126,7 @@ async function requireNextVersion(
         );
     }
 }
-/** Advance the package's vocabulary and role to a release. */
+/** Advance the package's vocabulary, role, latest and look to a release. */
 async function advance(
     context: MethodContextOf<typeof release, "create">,
     packed: Candidate,
@@ -183,6 +147,11 @@ async function advance(
             id: parentId,
             vocabulary: Vocabulary.advance(owner.vocabulary, packed.declarations, packed.version),
             role: packed.role,
+            latest: packed.version,
+            title: packed.presentation?.title ?? null,
+            description: packed.presentation?.description ?? null,
+            icon: packed.presentation === null ? null : { icon: packed.presentation.icon },
+            color: packed.presentation?.color ?? null,
         }),
     ]);
 }

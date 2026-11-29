@@ -3,7 +3,8 @@ import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/ma
 import type { Environment } from "@destack/environment";
 import { Digest, Identifier } from "@destack/schema";
 import { NpmTarball } from "@destack/registry/npm";
-import { LATEST_TAG, packageObject, release, tag } from "@destack/registry/object";
+import { packageObject, release } from "@destack/registry/object";
+import { eq } from "@destack/db";
 
 /** The commit a test release records, the all-zero SHA-1. */
 export const TEST_COMMIT = "0".repeat(40);
@@ -57,23 +58,12 @@ export async function publishBuild(
             }),
     );
 
-    // point the latest tag at it
+    // make it the package's latest
     await database.transaction(
         async (transaction) =>
             await transaction
-                .insert(tag.table)
-                .values({
-                    id: Identifier.create("tag", environment),
-                    scope,
-                    parentId: owner.id,
-                    name: LATEST_TAG,
-                    version: owner.version,
-                    createdAt: now,
-                    updatedAt: now,
-                })
-                .onConflictDoUpdate({
-                    target: [tag.table.parentId, tag.table.name],
-                    set: { version: owner.version, updatedAt: now },
-                }),
+                .update(packageObject.table)
+                .set({ latest: owner.version, updatedAt: now })
+                .where(eq(packageObject.table.id, owner.id)),
     );
 }

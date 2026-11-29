@@ -15,7 +15,7 @@ export default definePackage({
     color: "green",
     // the store of pushed builds, indexed beside the forge's objects
     tables: BUILD_STORE_TABLES,
-    // serve the registry's repositories, references, packages and tags
+    // serve the registry's repositories, references, packages and releases
     protocols: [registryPackage],
     mounts: [
         defineMount({ name: "builds", path: "/builds" }),

@@ -22,7 +22,13 @@ import { PackageName } from "@destack/package";
 import { type Digest, type Identifier, present, schema, Version } from "@destack/schema";
 import { RequestId, type ObjectReference, Scope } from "@destack/sync";
 import type { PackageContext } from "@destack/object/workload";
-import { packageObject, reference, release, repository, tag } from "@destack/registry/object";
+import {
+    LATEST_TAG,
+    packageObject,
+    reference,
+    release,
+    repository,
+} from "@destack/registry/object";
 import { NpmPackument, NpmTarball } from "@destack/registry/npm";
 import forgePackage from "../package.ts";
 import { credentialVault, repositoryStorage } from "../stack/index.ts";
@@ -31,7 +37,6 @@ import { ForgeError, type ForgeReason } from "../error/index.ts";
 import { implementPackageObject } from "./package.ts";
 import { implementRelease } from "./release.ts";
 import { implementRepository, RepositoryHosting } from "./repository.ts";
-import { implementTag } from "./tag.ts";
 
 /** How long the forge follows a read name: an hour, at most 2 renewals and 300 B per name. */
 const CLAIM_TTL = { hours: 1 } as const;
@@ -86,8 +91,6 @@ const NPM_PATH = /\/@([^/]+)\/([^/]+?)(\/-\/[^/]+?-(\d[^/]*)\.tgz)?$/u;
 interface Builtin {
     /** The version npm clients see it at. */
     readonly version: string;
-    /** The tags pointing at it: latest, and dev for a dev build. */
-    readonly tags: Readonly<Record<string, string>>;
     /** The packed tarball and what a listing says of it. */
     readonly packed: Awaited<ReturnType<typeof NpmTarball.pack>>;
 }
@@ -122,7 +125,6 @@ export class Forge {
             reference,
             implementPackageObject(this.store),
             implementRelease(),
-            implementTag(),
         ];
     }
 
@@ -368,7 +370,7 @@ export class Forge {
             }
 
             return Response.json(
-                NpmPackument.of(full, builtin.tags, [
+                NpmPackument.of(full, { [LATEST_TAG]: builtin.version }, [
                     {
                         version: builtin.version,
                         listed: builtin.packed.listed,
@@ -377,7 +379,7 @@ export class Forge {
                 ]),
             );
         }
-        await Forge.conceal("PACKAGE_NOT_FOUND", `package '${full}' not found`, () =>
+        const read = await Forge.conceal("PACKAGE_NOT_FOUND", `package '${full}' not found`, () =>
             objects.query(
                 context.access(found.scope),
                 packageObject.call("get", { spaceId: found.scope, id: found.id }),
@@ -400,14 +402,13 @@ export class Forge {
             });
         }
 
-        // answer the listing from what each release new installs take keeps, with each tag
+        // answer the listing of each release new installs take, with the package's latest
         const published = await snapshot
             .read(release.table)
             .findMany({ where: { parentId, yankedAt: { isNull: true } } });
-        const tags = await snapshot.read(tag.table).findMany({ where: { parentId } });
         const listing = NpmPackument.of(
             full,
-            Object.fromEntries(tags.map((each) => [each.name, each.version])),
+            read.latest === null ? {} : { [LATEST_TAG]: read.latest },
             published.map((each) => ({
                 version: each.version,
                 listed: each.npm,
@@ -436,14 +437,12 @@ export class Forge {
                 // read the release's name and version, npm seeing source as a prerelease
                 const opened = await store.image(image);
                 const { name, version } = (await store.get(opened.root)).package;
-                const tags = { latest: version };
 
                 // pack it on its first ask, once
                 let packing: Promise<Builtin> | undefined;
                 const pack = () => {
                     packing ??= NpmTarball.pack(store, image, environment).then((packed) => ({
                         version,
-                        tags,
                         packed,
                     }));
 

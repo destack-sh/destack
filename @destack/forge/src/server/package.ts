@@ -1,17 +1,15 @@
 import { type BuildStore } from "@destack/build/store";
-import { BuildImage, BuildManifest } from "@destack/package/manifest";
+import { BuildImage, BuildManifest, type BuildReader } from "@destack/package/manifest";
 import { type DependencyRelease, type PackageId, PackageName } from "@destack/package";
-import type { MethodContextOf, ResultOf } from "@destack/object";
+import { type MethodContextOf, PackageDescription, type ResultOf } from "@destack/object";
 import { type Digest, present, schema, Version } from "@destack/schema";
 import { type ObjectReference, RequestId } from "@destack/sync";
 import { NpmTarball } from "@destack/registry/npm";
 import {
-    LATEST_TAG,
     packageObject,
     type PackageVisibility,
     release,
-    tag,
-    TagName,
+    type Candidate,
 } from "@destack/registry/object";
 import { ForgeError } from "../error/index.ts";
 import { Forge } from "./forge.ts";
@@ -52,7 +50,6 @@ export function implementPackageObject(store: BuildStore): typeof packageObject 
                 handle: resolve,
             },
             next,
-            point,
         },
     });
 }
@@ -62,8 +59,7 @@ async function prepare(
     context: MethodContextOf<typeof packageObject, "publish", readonly Publication[] | undefined>,
     store: BuildStore,
 ): Promise<readonly Publication[]> {
-    // refuse a tag a range reads, and lease the pushed image through the publish
-    TagName.require(context.input.tag ?? LATEST_TAG);
+    // lease the pushed image through the publish
     const { image } = context.input;
     const request = present(context.requestId, "the release's request");
     const until = new Date(RequestId.expiry(request, context.now));
@@ -93,7 +89,7 @@ async function prepare(
     const publishing = new Set<string>();
     const candidates: Publication[] = [];
     for (const { digest, manifest } of owned) {
-        // leave a required package's version released before alone, tags included
+        // leave a required package's version released before alone
         const required = BuildManifest.package(manifest);
         const [taken] = await context.read(release).findMany({
             where: { parentId: required.id, version: required.version },
@@ -205,9 +201,24 @@ async function check(
             declarations: await contents.declarations(),
             npm: listed,
             tarball,
+            presentation: await presentationOf(contents),
         },
     };
 }
+/** Read how a build presents its package, none for a library, which declares no package. */
+async function presentationOf(contents: BuildReader): Promise<Candidate["presentation"]> {
+    const declared = await PackageDescription.of(contents);
+
+    return declared === undefined
+        ? null
+        : {
+              title: declared.title,
+              description: declared.description,
+              icon: declared.icon,
+              color: declared.color,
+          };
+}
+
 /** Refuse a hosted locked package whose locked version is unreleased or yanked, like Cargo. */
 async function requirePublished(
     context: MethodContextOf<typeof packageObject, "publish", readonly Publication[] | undefined>,
@@ -255,11 +266,10 @@ async function publish(
     context: MethodContextOf<typeof packageObject, "publish">,
 ): Promise<ResultOf<typeof packageObject, "publish">> {
     // publish each package in the order its checks ran, required ones first
-    const { accountId, tags = [] } = context.input;
-    const pointed = context.input.tag;
+    const { accountId } = context.input;
     for (const published of context.prepared) {
         // create the package the first time, readable as asked, else as its package file asks
-        const { id, name, version } = published.package;
+        const { id, name } = published.package;
         const visibility = context.input.visibility ?? published.visibility;
         await context.mutate(context.caller, [
             packageObject.call("create", {
@@ -271,20 +281,10 @@ async function publish(
             }),
         ]);
 
-        // insert the release, which advances the package's role and vocabulary
+        // insert the release, which advances the package's role, vocabulary and latest
         await context.mutate(context.self, [
-            release.call("create", {
-                parentId: id,
-                ...published.release,
-                ...(pointed === undefined ? {} : { tag: pointed }),
-            }),
+            release.call("create", { parentId: id, ...published.release }),
         ]);
-
-        // point each further tag at it
-        await context.mutate(
-            context.caller,
-            tags.map((each) => packageObject.call("point", { id, name: each, version })),
-        );
     }
 
     return {
@@ -333,24 +333,4 @@ async function next(
         newest === undefined || Version.compare(newest, first) < 0 ? first : Version.next(newest);
 
     return { version: Version.parse(version) };
-}
-/** Point a package's distribution tag at a version, creating the tag the first time. */
-async function point(
-    context: MethodContextOf<typeof packageObject, "point">,
-): Promise<ResultOf<typeof packageObject, "point">> {
-    // find the package's tag of the name
-    const { name, version } = context.input;
-    const parentId = context.target.id;
-    const [existing] = await context.read(tag).findMany({ where: { parentId, name } });
-
-    // create the tag
-    if (existing === undefined) {
-        await context.mutate(context.caller, [tag.call("create", { parentId, name, version })]);
-    }
-    // move the tag
-    else {
-        await context.mutate(context.caller, [tag.call("update", { id: existing.id, version })]);
-    }
-
-    return context.target;
 }

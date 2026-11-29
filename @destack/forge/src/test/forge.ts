@@ -297,7 +297,7 @@ export class TestForge {
         return { reader, packageId, manifest, image, release };
     }
 
-    /** Publish a pushed image of a package as a person, answering the release its tag points at. */
+    /** Publish a pushed image of a package as a person, answering its latest release. */
     async release(
         input: {
             readonly parentId: PackageId;
@@ -305,7 +305,6 @@ export class TestForge {
             readonly image: Digest;
             readonly requestId?: string;
             readonly commit: string;
-            readonly tag?: string;
         },
         person: TestPerson = this.owner,
     ): Promise<Release> {
@@ -317,23 +316,20 @@ export class TestForge {
             accountId: input.accountId ?? ACCOUNT_ID,
             image: input.image,
             commit: input.commit,
-            ...(input.tag === undefined ? {} : { tag: input.tag }),
         });
 
         return await client.release.resolve({
             spaceId: this.space,
             parentId: input.parentId,
-            release: input.tag ?? LATEST_TAG,
+            release: LATEST_TAG,
         });
     }
 
-    /** Push a stored image as the owner, then publish the account's packages in it under a tag. */
+    /** Push a stored image as the owner, then publish the account's packages in it. */
     async publishImage(
         store: BuildStore,
         image: Digest,
-        tag: string,
-        options: Pick<MethodInput<typeof packageObject, "publish">, "commit"> &
-            Partial<Pick<MethodInput<typeof packageObject, "publish">, "tags">>,
+        options: Pick<MethodInput<typeof packageObject, "publish">, "commit">,
     ): Promise<readonly PackageRelease[]> {
         // push the image's objects below the account's handle, then publish once
         await this.builds(ACCOUNT_HANDLE).push(store, [image]);
@@ -342,7 +338,6 @@ export class TestForge {
             requestId: RequestId.create(this.environment),
             accountId: ACCOUNT_ID,
             image,
-            tag,
             ...options,
         });
 
