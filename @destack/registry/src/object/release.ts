@@ -65,6 +65,7 @@ export const release = defineObject(
     },
     (method) => ({
         get: method.get("read"),
+        list: method.list("read"),
         /** Insert a checked image's release under a tag, which only the package's publish calls. */
         create: method.create("publish", {
             visibility: "package",
