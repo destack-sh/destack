@@ -305,8 +305,19 @@ const styles = style.create({
     },
     active: {
         color: swatch.accentSolid,
-        "::before": { color: swatch.accentSolid, content: '"[ "' },
-        "::after": { color: swatch.accentSolid, content: '" ]"' },
+        position: "relative",
+        // mark the current page with a small body under its name, as the thumb index marks a section
+        "::after": {
+            backgroundColor: swatch.accentSolid,
+            borderRadius: "50%",
+            bottom: "-0.5rem",
+            content: '""',
+            height: "4px",
+            left: "50%",
+            position: "absolute",
+            transform: "translateX(-50%)",
+            width: "4px",
+        },
     },
     tool: {
         width: "20px",

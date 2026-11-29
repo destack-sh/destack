@@ -1,19 +1,18 @@
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { font, motion, swatch } from "@destack/theme/tokens.stylex";
+import { color, font, motion, swatch } from "@destack/theme/tokens.stylex";
 
 import { measure } from "../../layout/measure.stylex";
 import { present } from "@destack/schema";
 import { createMemo } from "@destack/view";
 import { createFolio, folioNumber } from "../../layout/folio";
-import { palette } from "../../palette.stylex";
 import { typeScale } from "../../layout/type.stylex";
 import { anchorOf, type Form } from "./entry";
 
 /** The windows wide enough for the index in the margin beside the page. */
 const WIDE = "@media (min-width: 1400px)";
 
-/** The windows whose margin holds a tab slid out to its whole form: a 1280px page and 11rem. */
+/** The windows whose margin holds the current section's name: a 1280px page and 11rem. */
 const ROOMY = "@media (min-width: 1632px)";
 
 /** A tab's height and the gap under it, in CSS pixels: 2.75rem and 3px. */
@@ -51,7 +50,8 @@ export function ThumbIndex(properties: { forms: readonly Form[] }) {
 
         return { section, top: LINE + lead - TAB / 2 - section * STEP };
     });
-    const current = createMemo(() => Math.round(place()?.section ?? -1));
+    // mark the first section until the page is measured, as the page opens on it
+    const current = createMemo(() => Math.round(place()?.section ?? 0));
 
     return (
         <nav
@@ -69,9 +69,11 @@ export function ThumbIndex(properties: { forms: readonly Form[] }) {
                     title={form.partOfSpeech}
                     {...style.attrs(styles.tab, current() === index && styles.current)}
                 >
-                    {/* the number, and the form it slides out to show */}
+                    {/* the number, and the name the current section shows beside it */}
                     <span>{folioNumber(index + 1)}</span>
-                    <span {...style.attrs(styles.form)}>{form.syllables.join("·")}</span>
+                    <span {...style.attrs(styles.form, current() === index && styles.named)}>
+                        {form.syllables.join("·")}
+                    </span>
                 </a>
             ))}
         </nav>
@@ -86,6 +88,16 @@ const styles = style.create({
         position: "fixed",
         right: `calc(50% + ${measure.width} / 2)`,
         rowGap: "3px",
+        // run the orbit the bodies sit on down the frame's edge
+        "::before": {
+            backgroundColor: color.border,
+            bottom: "1.375rem",
+            content: '""',
+            position: "absolute",
+            right: 0,
+            top: "1.375rem",
+            width: "1px",
+        },
         // rest tab 01 level with the first headword before the page is measured: the top bar,
         //  the entry's padding and half the headword's line, less half a tab
         top: `calc(${LINE}px + 2.75rem + ${typeScale.display} * 0.575 - ${TAB / 2}px)`,
@@ -93,38 +105,57 @@ const styles = style.create({
     },
     tab: {
         alignItems: "center",
-        backgroundColor: palette.space,
         color: {
-            default: `color-mix(in srgb, ${palette.cream} 80%, transparent)`,
-            ":hover": { default: null, [media.hover]: palette.cream },
+            default: color.mutedForeground,
+            ":hover": { default: null, [media.hover]: color.foreground },
         },
-        columnGap: "0.875rem",
+        columnGap: "0.75rem",
         display: "flex",
         fontFamily: font.code,
-        fontSize: "0.8125rem",
+        fontSize: "0.75rem",
         fontWeight: 600,
         height: "2.75rem",
         letterSpacing: "0.1em",
         flexDirection: "row-reverse",
-        overflow: "hidden",
-        paddingInlineEnd: "0.875rem",
+        paddingInlineEnd: "1.25rem",
+        position: "relative",
         textDecorationLine: "none",
         transitionDuration: motion.durationShort,
-        transitionProperty: "width, background-color, color",
+        transitionProperty: "color",
         transitionTimingFunction: motion.easingStandard,
         whiteSpace: "nowrap",
-        width: {
-            default: "2.75rem",
-            ":hover": { default: null, [media.hover]: { default: "3.25rem", [ROOMY]: "11rem" } },
+        // draw the section as a small body on the index's orbit
+        "::after": {
+            backgroundColor: color.background,
+            borderColor: "currentColor",
+            borderRadius: "50%",
+            borderStyle: "solid",
+            borderWidth: "1.5px",
+            boxSizing: "border-box",
+            content: '""',
+            height: "9px",
+            position: "absolute",
+            right: "-4.5px",
+            transitionDuration: motion.durationShort,
+            transitionProperty: "transform, background-color, border-color",
+            transitionTimingFunction: motion.easingStandard,
+            width: "9px",
         },
     },
+    named: {
+        display: { default: "none", [ROOMY]: "inline" },
+    },
     current: {
-        backgroundColor: swatch.accentSolid,
-        color: palette.space,
-        width: { default: "3.25rem", [ROOMY]: "11rem" },
+        color: color.foreground,
+        "::after": {
+            backgroundColor: swatch.accentSolid,
+            borderColor: swatch.accentSolid,
+            boxShadow: `0 0 0 4px color-mix(in srgb, ${swatch.accentSolid} 20%, transparent)`,
+            transform: "scale(1.35)",
+        },
     },
     form: {
-        display: { default: "none", [ROOMY]: "inline" },
+        display: "none",
         fontFamily: font.text,
         fontSize: "0.9375rem",
         fontWeight: 600,
