@@ -663,8 +663,14 @@ export class Machine {
         packageId: PackageId,
         selection: Extract<InstallationVersion, { readonly kind: "release" | "latest" }>,
     ): Promise<ObjectReference | undefined> {
-        // find the publisher's home, refusing a package nobody claims, and the version selected
-        const home = await findPublisherHome(this, packageObject, packageId);
+        // find the publisher's home, none while nobody has published the package yet
+        const publisher = await this.directory.owner(packageObject, packageId);
+        if (publisher === undefined) {
+            return undefined;
+        }
+        const home = Account.home(publisher);
+
+        // find the version selected, none before its first release
         const version =
             selection.kind === "release" ? selection.version : await this.latest(packageId);
         if (version === undefined) {

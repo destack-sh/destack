@@ -33,6 +33,7 @@ import { listing } from "@destack/account/object";
 import { BuildStore } from "@destack/build/store";
 import stackPackage, { STACK_INSTALLATION } from "@destack/stack/package";
 import { t } from "@destack/locale";
+import registryPackage from "@destack/registry/package";
 
 /** A space whose stack this machine has not applied yet. */
 const UNAPPLIED_SPACE = "space-01996ab0-0000-7000-8000-0000000000f4";
@@ -537,8 +538,8 @@ test("refuse a build of another package, and deploy a release that is not later 
     ]);
 });
 
-test("run a package's newer release once its owner updates it, and refuse a package nobody claims", async () => {
-    // install the published package at its latest release, and a package nobody claims
+test("run a package's newer release once its owner updates it, and wait for a package nobody published", async () => {
+    // install the published package at its latest release, and a package nobody published
     const fixture = await TestSpace.open();
     await fixture.serve();
     const installer = fixture.as(fixture.owner.subject).client(stackPackage);
@@ -552,7 +553,7 @@ test("run a package's newer release once its owner updates it, and refuse a pack
             name,
         });
     const notes = await install(ids.package, "notes");
-    const refused = await refusal(install(unclaimed, "unclaimed"));
+    const unpublished = await install(unclaimed, "unclaimed");
     await fixture.simulation.idle();
     const before = await runningVersion(fixture);
 
@@ -567,15 +568,48 @@ test("run a package's newer release once its owner updates it, and refuse a pack
     });
     await fixture.simulation.idle();
 
-    // expect the unclaimed package refused, and the newer release run once updated
-    expect({ refused, before, after: await runningVersion(fixture) }).toEqual({
-        refused: [
-            "NOT_FOUND",
-            "PUBLISHER_NOT_FOUND",
-            `owning account for '${unclaimed}' not found`,
-        ],
+    // expect the unpublished package waiting for its first release, and the newer release run once updated
+    const waiting = (await readInstalled(fixture.database, unpublished.id)).conditions["Ready"];
+    expect({
+        waiting: [waiting?.status, waiting?.reason],
+        before,
+        after: await runningVersion(fixture),
+    }).toEqual({
+        waiting: ["false", "WaitingForLatest"],
         before: "2026.12.0",
         after: "2027.1.0",
+    });
+});
+
+test("answer a package the space does not serve as unavailable while an installation waits, else not found", async () => {
+    // call the registry, which this space serves no installation of, once the space settled
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    await fixture.simulation.idle();
+    const registry = fixture.as(fixture.owner.subject).client(registryPackage);
+    const call = () => refusal(registry.package.list({ spaceId: ids.space }));
+    const settled = await call();
+
+    // install a package nobody published, which waits, then call again
+    const installer = fixture.as(fixture.owner.subject).client(stackPackage);
+    await installer.installation.create({
+        scope: ids.space,
+        requestId: RequestId.create(fixture.machine.environment),
+        packageId: PackageId.parse(Identifier.create("package", fixture.machine.environment)),
+        selection: { kind: "latest" },
+        name: "unpublished",
+    });
+    await fixture.simulation.idle();
+
+    // expect not found in the settled space, and unavailable while the installation waits
+    const named = `installation serving package '${registryPackage.id}'`;
+    expect({ settled, waiting: await call() }).toEqual({
+        settled: ["NOT_FOUND", "INSTALLATION_NOT_FOUND", `${named} in this space not found`],
+        waiting: [
+            "SERVICE_UNAVAILABLE",
+            "INSTALLATION_UNAVAILABLE",
+            `${named} is unavailable: this space does not serve it yet`,
+        ],
     });
 });
 
