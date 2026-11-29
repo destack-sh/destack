@@ -9,7 +9,7 @@ import {
     type BuildReader,
     MODULE_TYPE,
     ModuleResolution,
-    PackageManifest,
+    BuildManifest,
 } from "@destack/package/manifest";
 import { present, schema } from "@destack/schema";
 import type { TestProject } from "@destack/test";
@@ -40,15 +40,15 @@ export default async function setup(project: TestProject): Promise<() => Promise
 
     // build each builtin member into the image a machine links for it, then the package's image
     const linked = new Map<string, BuildImage>();
-    for (const unit of workspace.units.filter(
+    for (const builtin of workspace.members.filter(
         (each) => each.packageJson.definition.role === "builtin",
     )) {
-        const member = await (await Workspace.open(unit.directory, compilers)).package();
+        const member = await (await Workspace.open(builtin.directory, compilers)).package();
         const built = await member.build({
-            outputs: outputsOf(unit.packageJson),
+            outputs: outputsOf(builtin.packageJson),
             isUnreleased: true,
         });
-        linked.set(unit.name, await store.image(await member.image(await built.digest())));
+        linked.set(builtin.name, await store.image(await member.image(await built.digest())));
     }
     const image = await store.image(await workspace.image(await reader.digest()));
 
@@ -62,7 +62,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
         map,
         image.root,
         { builds: base, modules: `${OriginPath.module}/` },
-        async (build) => PackageManifest.dependencies(await store.get(build), "browser"),
+        async (build) => BuildManifest.dependencies(await store.get(build), "browser"),
         host.crypto,
     );
     const example = present(

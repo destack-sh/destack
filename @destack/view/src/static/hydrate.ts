@@ -5,6 +5,7 @@ import type { JsonObject } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import { reportToDevtools, startTelemetry } from "@destack/telemetry/browser";
 import { OtlpExporter } from "@destack/telemetry/otlp";
+import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import type { ThemeDescription } from "@destack/theme";
 import { type Component, createComponent } from "solid-js";
 import { hydrate } from "@solidjs/web";
@@ -154,7 +155,7 @@ function startPageTelemetry(
             ? {
                   name: view.package.name,
                   version: view.package.version,
-                  metrics: {},
+                  meters: () => TelemetryMeterProvider.none(),
                   signals: () => ({ traces: {}, logs: {} }),
                   report: reportToDevtools,
               }
@@ -165,7 +166,7 @@ function startPageTelemetry(
                       fetch: (request) => environment.network.fetch(request),
                   },
                   reportToDevtools,
-              ).options(view.package);
+              ).options(view.package, { meters: () => TelemetryMeterProvider.none() });
 
     return startTelemetry(options, environment, window);
 }

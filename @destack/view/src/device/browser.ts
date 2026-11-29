@@ -13,6 +13,7 @@ import {
     startWorkerTelemetry,
 } from "@destack/telemetry/browser";
 import { OtlpExporter } from "@destack/telemetry/otlp";
+import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import type {} from "@destack/package/import-meta";
 import { ScopePath } from "../declare/context.ts";
 import { DeviceRequest, DeviceRole } from "../browser/request.ts";
@@ -42,7 +43,7 @@ export function serveDevice(
                 reportToDevtools,
             );
             const telemetry = await startWorkerTelemetry(
-                exporter.options(source),
+                exporter.options(source, { meters: () => TelemetryMeterProvider.none() }),
                 environment,
                 scope,
             );

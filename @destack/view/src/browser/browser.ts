@@ -15,6 +15,7 @@ import { principal } from "@destack/access";
 import { type Endpoint, ObjectConnection, type ObjectNode } from "@destack/object/client";
 import { reportToDevtools, startTelemetry } from "@destack/telemetry/browser";
 import { OtlpExporter } from "@destack/telemetry/otlp";
+import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import {
     BUILD_PARAMETER,
     CONTEXT_ELEMENT,
@@ -85,7 +86,10 @@ export async function mount(
         reportToDevtools,
     );
     const telemetry = await startTelemetry(
-        exporter.options({ name: view.package.name, version: release }),
+        exporter.options(
+            { name: view.package.name, version: release },
+            { meters: () => TelemetryMeterProvider.none() },
+        ),
         environment,
         window,
     );

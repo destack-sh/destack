@@ -13,14 +13,11 @@ import { viewExtension } from "./build.ts";
 import { viewPlugins } from "./plugin.ts";
 import { Toolchain } from "@destack/check/toolchain";
 
-/** The notebook package, whose view module declares its notebooks view. */
+/** The notebook package, which declares a notebooks view. */
 const NOTEBOOK = fileURLToPath(new URL("../../tests/fixture/notebook/", import.meta.url));
 
-/** The notes app, the notebook's views in an installable app. */
+/** The notes app, which installs the notebook's views. */
 const NOTES = fileURLToPath(new URL("../../tests/fixture/notes/", import.meta.url));
-
-/** The cipher app, which bundles the npm cipher the database builtin bundles too. */
-const CIPHER = fileURLToPath(new URL("../../tests/fixture/cipher/", import.meta.url));
 
 /** Flatten plugin options into their plugins, refusing pending ones. */
 function flatten(options: readonly PluginOption[]): Plugin[] {
@@ -57,7 +54,7 @@ function invoke(
 }
 
 test("split each view into a browser chunk, starting the device worker from its start module alone", async () => {
-    // build the notebook package's browser output on its stored dependency builds, the router's JSX on view's runtime
+    // build the notebook package's browser output
     await using simulation = testSimulation();
     await using store = await testStore();
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
@@ -72,14 +69,14 @@ test("split each view into a browser chunk, starting the device worker from its 
         }),
     );
 
-    // describe the view by its generated chunk, exported under its entrypoint, and the development build's example page
+    // describe the view's chunk, its export and the example page
     const output = build.manifest.outputs["browser"];
     if (output === undefined) {
         throw new TypeError("missing browser output");
     }
     const entrypoint = output.views["notebooks"]?.entrypoint ?? "";
 
-    // list the device worker's own modules: its start alone, which loads the device module through the import map
+    // list the device worker's own modules
     const workers = (await build.files())
         .map((file) => file.path)
         .filter((path) => path.startsWith("output/browser/asset/") && path.endsWith(".js"))
@@ -93,37 +90,6 @@ test("split each view into a browser chunk, starting the device worker from its 
     ]).toEqual([["notebooks"], true, true, true, ["worker"]]);
 });
 
-test("share an npm package an app's release and a builtin it links both take in", async () => {
-    // release the cipher app, whose cipher the database builtin takes in too
-    await using simulation = testSimulation();
-    await using store = await testStore();
-    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    const version = Version.first(simulation.environment("test").clock.now());
-    const workspace = await Workspace.open(CIPHER, compilers, { version });
-    const units = await (await workspace.package()).imageUnits({});
-
-    // read the cipher packages each release imports and inlines
-    const ciphers = async (name: string) => {
-        const { manifest } = await store.root(present(units.get(name), name).image);
-        const browser = present(manifest.outputs["browser"], `the browser output of ${name}`);
-        const imports = Object.values(browser.exports).flatMap((each) => each.imports);
-
-        return {
-            imports: [...new Set(imports.filter((each) => each.startsWith("@noble/")))].toSorted(),
-            inlined: Object.keys(browser.inlined).filter((each) => each.startsWith("@noble/")),
-        };
-    };
-
-    // expect both to import the one shared cipher build, neither inlining a copy
-    expect({
-        app: await ciphers("@destack/view-cipher-fixture"),
-        db: await ciphers("@destack/db"),
-    }).toEqual({
-        app: { imports: ["@noble/ciphers/aes.js"], inlined: [] },
-        db: { imports: ["@noble/ciphers/aes.js"], inlined: [] },
-    });
-});
-
 test("derive the view workload rendering an app's client views on each server output", async () => {
     // build the notes app, whose views render on the client
     await using simulation = testSimulation();
@@ -131,11 +97,11 @@ test("derive the view workload rendering an app's client views on each server ou
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const version = Version.first(simulation.environment("test").clock.now());
     const workspace = await Workspace.open(NOTES, compilers, { version });
-    const units = await (await workspace.package()).imageUnits({});
-    const { image } = present(units.get("@destack/view-notes-fixture"), "the app's image");
+    const images = await (await workspace.package()).images({});
+    const { image } = present(images.get("@destack/view-notes-fixture"), "the app's image");
     const { manifest } = await store.root(image);
 
-    // describe a view workload and export its entry on Bun and workerd, and none in the browser
+    // expect a view workload on Bun and workerd, and none in the browser
     const workloads = Object.fromEntries(
         Object.values(manifest.outputs).map((output) => [
             output.runtime,
@@ -152,49 +118,18 @@ test("derive the view workload rendering an app's client views on each server ou
     });
 });
 
-test("bundle an app's release image, its browser output importing builtins alone", async () => {
-    // build the notes app and make its release image on its stored dependency builds
+test("link an app's image, inlining the builtins it runs with", async () => {
+    // build and link the notes app
     await using simulation = testSimulation();
     await using store = await testStore();
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const version = Version.first(simulation.environment("test").clock.now());
     const workspace = await Workspace.open(NOTES, compilers, { version });
-    const units = await (await workspace.package()).imageUnits({});
-    const { image } = present(units.get("@destack/view-notes-fixture"), "the app's image");
+    const images = await (await workspace.package()).images({});
+    const { image } = present(images.get("@destack/view-notes-fixture"), "the app's image");
     const root = await store.root(image);
 
-    // read the npm packages each builtin's release imports
-    const shared: Record<string, readonly string[]> = {};
-    for (const [name, unit] of units) {
-        const { manifest } = await store.root(unit.image);
-        const browser = manifest.outputs["browser"];
-        if (manifest.role === "builtin" && browser !== undefined) {
-            const imports = Object.values(browser.exports).flatMap((each) => each.imports);
-            const npm = imports.filter((each) => !each.startsWith("@destack/"));
-            if (npm.length > 0) {
-                shared[name] = [...new Set(npm)].toSorted();
-            }
-        }
-    }
-
-    // expect builtins to import only the npm units two or more of them keep, inlining the rest such as schema's zod
-    expect(shared).toEqual({
-        "@destack/environment": [
-            "@opentelemetry/api",
-            "@opentelemetry/core",
-            "@opentelemetry/sdk-logs",
-            "@opentelemetry/sdk-trace",
-        ],
-        "@destack/package": ["destack:distribution"],
-        "@destack/telemetry": [
-            "@opentelemetry/api",
-            "@opentelemetry/core",
-            "@opentelemetry/sdk-logs",
-            "@opentelemetry/sdk-trace",
-        ],
-    });
-
-    // read the browser modules the release root ships and the ones it maps to their sources
+    // read the linked root's browser modules and source maps
     const scripts = (await root.files()).filter(
         (file) => file.path.startsWith("output/browser/") && /\.[cm]?js$/u.test(file.path),
     );
@@ -202,14 +137,15 @@ test("bundle an app's release image, its browser output importing builtins alone
     const unmapped = scripts
         .filter((file) => file.size > 0 && !mapped.has(file.path))
         .map((file) => file.path);
-    // expect every module with code mapped but the export facades, which only re-export shared chunks, and the device worker's start, which its build ships unmapped
+    // expect source maps for all but the facades and the worker start
     expect(unmapped).toEqual([
         "output/browser/asset/worker-CkluHXXU.js",
+        "output/browser/shared/P3Pd_6ND.js",
         "output/browser/src/object/index.js",
         "output/browser/src/view/index.js",
     ]);
 
-    // expect the exports to import builtins alone, every other module bundled in
+    // expect the exports to import nothing, every builtin inlined
     const output = present(root.manifest.outputs["browser"], "the browser output");
     const imported = Object.values(output.exports).flatMap((each) => each.imports);
     expect({
@@ -217,38 +153,12 @@ test("bundle an app's release image, its browser output importing builtins alone
         imported: [...new Set(imported)].toSorted(),
     }).toEqual({
         exports: ["./device", "./object", "./objects", "./package", "./view", "./view/notebooks"],
-        imported: [
-            "@destack/access",
-            "@destack/account/address",
-            "@destack/account/browser",
-            "@destack/account/object",
-            "@destack/db",
-            "@destack/db/browser",
-            "@destack/environment/baseline",
-            "@destack/environment/browser",
-            "@destack/error",
-            "@destack/locale",
-            "@destack/object",
-            "@destack/object/client",
-            "@destack/object/client/browser",
-            "@destack/object/device",
-            "@destack/object/device/browser",
-            "@destack/package",
-            "@destack/package/declare",
-            "@destack/package/manifest",
-            "@destack/schema",
-            "@destack/setting/declare",
-            "@destack/setting/object",
-            "@destack/sync",
-            "@destack/telemetry",
-            "@destack/telemetry/browser",
-            "@destack/telemetry/otlp",
-        ],
+        imported: [],
     });
 });
 
 test("generate a view's mount with its theme, actions and capabilities", async () => {
-    // compile a browser output of a package declaring one view, a theme, two actions calling methods and one its view handles, using the network and the camera
+    // compile a package with a view, a theme, three actions, the network and the camera
     const owner = PackageVersion.parse({
         id: "package-01996ab0-0000-7000-8000-00000000000c",
         name: "@example/app",
@@ -356,14 +266,14 @@ test("generate a view's mount with its theme, actions and capabilities", async (
         throw new TypeError("expected the view's and the device's module sources");
     }
 
-    // describe the view with only the camera, leaving the network to the workloads' sandbox
+    // expect the view to use only the camera
     const described = viewExtension.describe(compilation, {
         exports: { "./view/main": "output/browser/view-main.js" },
         declarations: () => [],
         stylesheets: () => ["output/browser/view-main.css"],
     });
 
-    // import the declaring module and mount its view with the package's own theme, method actions and one device worker
+    // expect the mount's theme, actions and device worker
     const actions = [
         {
             packageId: owner.id,
