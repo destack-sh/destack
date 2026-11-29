@@ -1,15 +1,10 @@
 import { Installation, installation, bucket, database } from "@destack/stack/object";
-import { GitReference } from "@destack/git";
 import { RelationalQuery } from "@destack/object/client";
 import { principal } from "@destack/access";
 import { approval, type Progress, type Resource, Status } from "@destack/object";
 import { Plan, type Risk, type StepKind } from "@destack/resource";
 import type { Identifier } from "@destack/schema";
 import objectPackage from "@destack/object/package";
-import registryPackage from "@destack/registry/package";
-import { createClient } from "@destack/object/client";
-import { reference, release, tag } from "@destack/registry/object";
-import { schema } from "@destack/schema";
 import { ObjectReference, RequestId } from "@destack/sync";
 import { vault } from "@destack/vault/object";
 import type { EventState, ListState, Terminal, Tone } from "../terminal/index.ts";
@@ -173,7 +168,7 @@ export class InstallationStatus {
             if (described?.id !== installed.versionId) {
                 described = {
                     id: installed.versionId,
-                    version: await describeVersion(installed, context),
+                    version: describeVersion(installed),
                 };
             }
             yield new InstallationStatus({
@@ -385,65 +380,16 @@ export class InstallationStatus {
     }
 }
 
-/** Describe the row of an installation's version at its home, else the host's release. */
-async function describeVersion(
-    installed: Pick<
-        Installation,
-        "versionPackageId" | "versionType" | "versionScope" | "versionId" | "directory"
-    >,
-    context: CommandContext,
-): Promise<string> {
-    // describe the directory within a repository or checkout
-    const at =
-        installed.directory === null || installed.directory === "."
-            ? ""
-            : ` at ${installed.directory}`;
-    const forged: readonly string[] = [tag.name, release.name, reference.name];
-    const isForged = installed.versionType !== null && forged.includes(installed.versionType);
-
-    // describe the host's release without a version row
-    if (installed.versionId === null) {
+/** Describe what an installation runs: the host's release, a build, a release or the latest. */
+function describeVersion(installed: Pick<Installation, "selection">): string {
+    const { selection } = installed;
+    if (selection.kind === "host") {
         return "shipped with Destack · updates with it";
+    } else if (selection.kind === "build") {
+        return `build ${selection.build} · pinned`;
+    } else if (selection.kind === "release") {
+        return `${selection.version} · pinned`;
     }
-    // describe a build by its identifier
-    else if (!isForged) {
-        return `build ${installed.versionId}${at} · pinned`;
-    }
 
-    // read the tag, release or reference at its home's forge
-    const row = ObjectReference.at("version", installed);
-    const home = schema.identifier("space").parse(row.scope);
-    const session = await context.session();
-    const endpoint = session.endpoint(
-        registryPackage.id,
-        await (await context.native()).locate(home),
-    );
-    const forge = createClient(registryPackage, endpoint, (await context.native()).environment);
-    const read = { spaceId: home };
-
-    // describe a tag, a release or a reference
-    if (row.type === tag.name) {
-        const tagged = await forge.tag.get({
-            ...read,
-            id: schema.identifier("tag").parse(row.id),
-        });
-
-        return `${tagged.name} · updates automatically`;
-    } else if (row.type === release.name) {
-        const released = await forge.release.get({
-            ...read,
-            id: schema.identifier("release").parse(row.id),
-        });
-
-        return `${released.version} · pinned`;
-    } else {
-        const referenced = await forge.reference.get({
-            ...read,
-            id: schema.identifier("reference").parse(row.id),
-        });
-        const repository = await forge.repository.get({ ...read, id: referenced.parentId });
-        const branch = GitReference.short(referenced.name);
-
-        return `${repository.name}#${branch}${at} · updates on push`;
-    }
+    return "latest · updates automatically";
 }

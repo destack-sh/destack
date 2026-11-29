@@ -1,20 +1,16 @@
-import { GitReference } from "@destack/git";
-import { join } from "node:path";
-import { type InstallationVersion, PackageDirectory } from "@destack/object";
+import type { InstallationVersion } from "@destack/object";
 import objectPackage from "@destack/object/package";
-import { PackageDefinition, type PackageId, PackageName } from "@destack/package";
+import { type PackageId, PackageName } from "@destack/package";
 import { MAIN_DATABASE } from "@destack/stack/declare";
 import { database } from "@destack/stack/object";
 import { ForgeError } from "@destack/forge/error";
 import { LATEST_TAG } from "@destack/registry/object";
-import { GitLease } from "@destack/git/local";
-import type { Lease } from "@destack/resource";
-import { type Identifier, type JsonObject, present, schema, Version } from "@destack/schema";
+import { type Identifier, type JsonObject, present, schema } from "@destack/schema";
 import stackPackage, { STACK_INSTALLATION } from "@destack/stack/package";
 import { RequestId } from "@destack/sync";
 import { type CommandBody, type CommandCall, CommandOption } from "../command/command.ts";
 import { HOME_INSTALLATION } from "@destack/account/object";
-import type { CommandContext, CommandEnvironment } from "../command/context.ts";
+import type { CommandContext } from "../command/context.ts";
 import { CliError } from "../error/index.ts";
 import { InstallationStatus } from "./status.ts";
 import { Catalog } from "./catalog.ts";
@@ -22,9 +18,6 @@ import { LocalCheckout } from "../checkout/checkout.ts";
 
 /** The separator of a package specifier's version or tag. */
 const VERSION_SEPARATOR = "@";
-
-/** The separator of a repository specifier's branch. */
-const BRANCH_SEPARATOR = "#";
 
 /** A directory argument: one starting with `.` or `/`, such as `.`, `./site` or `/work/site`. */
 const DIRECTORY_PATTERN = /^[./]/u;
@@ -36,7 +29,7 @@ const INSTALLATION_ARGUMENT = {
     default: STACK_INSTALLATION,
 } as const;
 
-/** What install reads: a release or tag, or a package directory of a branch or a checkout. */
+/** What install reads: a release or tag, or a package directory of a checkout. */
 export type PackageSpecifier =
     | {
           /** A package's release by version, or the release a tag points at. */
@@ -47,16 +40,6 @@ export type PackageSpecifier =
           readonly release: string;
       }
     | {
-          /** A repository branch's package directory. */
-          readonly kind: "branch";
-          /** The repository's name, such as @ada/apps. */
-          readonly repository: string;
-          /** The package directory within it, its root by default. */
-          readonly directory: string;
-          /** The branch. */
-          readonly branch: string;
-      }
-    | {
           /** A package directory of a checkout on this computer. */
           readonly kind: "checkout";
           /** The directory, relative to the working directory or absolute. */
@@ -65,33 +48,14 @@ export type PackageSpecifier =
 
 /** Read package specifiers. */
 export const PackageSpecifier = {
-    /** Read `@scope/name[@version|@tag]`, `@handle/repository[/directory]#branch` or `./dir`. */
+    /** Read `@scope/name[@version|@tag]` or `./dir`. */
     read(text: string): PackageSpecifier {
         // read a checkout's directory by its path
         if (DIRECTORY_PATTERN.test(text)) {
             return { kind: "checkout", directory: text };
         }
-        // read a repository's branch after its separator
-        else if (text.includes(BRANCH_SEPARATOR)) {
-            const [path = "", branch = ""] = text.split(BRANCH_SEPARATOR);
-            const [handle = "", name = "", ...below] = path.split("/");
-            const repository = `${handle}/${name}`;
-            if (!PackageName.safeParse(repository).success || branch === "") {
-                throw CliError.of(
-                    "USAGE_INVALID",
-                    `repository '${text}' is invalid: use @handle/repository[/directory]#branch`,
-                );
-            }
 
-            return {
-                kind: "branch",
-                repository,
-                directory: below.length === 0 ? "." : below.join("/"),
-                branch,
-            };
-        }
-
-        // read a package's version or tag after its name's leading separator
+        // read a package's version, or latest, after its name's leading separator
         const separator = text.lastIndexOf(VERSION_SEPARATOR);
         const name = separator > 0 ? text.slice(0, separator) : text;
         if (!PackageName.safeParse(name).success) {
@@ -108,7 +72,7 @@ export const PackageSpecifier = {
         };
     },
 
-    /** Read `@scope/name[@version|@tag]`, refusing a repository's branch. */
+    /** Read `@scope/name[@version|@latest]`, refusing a checkout. */
     release(text: string): Extract<PackageSpecifier, { readonly kind: "release" }> {
         const specifier = PackageSpecifier.read(text);
         if (specifier.kind !== "release") {
@@ -177,15 +141,11 @@ export const installCommand: CommandBody = {
         const named = CommandOption.string(options["name"], "name");
         const read = PackageSpecifier.read(specifier);
         let target: InstallationTarget;
-        // push a checkout and follow its reference
+        // push a checkout and install its build
         if (read.kind === "checkout") {
             target = await (
                 await LocalCheckout.open(read.directory, false, context)
             ).target(context);
-        }
-        // follow a repository's branch
-        else if (read.kind === "branch") {
-            target = await InstallationTarget.branch(read, context);
         }
         // follow a release or a tag
         else {
@@ -435,12 +395,12 @@ export class InstallationTarget {
         this.detail = fields.detail;
     }
 
-    /** Resolve a package's release or tag: a version pins its release, else the tag updates it. */
+    /** Resolve a package's release or latest: a version pins its release, latest follows it. */
     static async release(
         specifier: Extract<PackageSpecifier, { readonly kind: "release" }>,
         context: CommandContext,
     ): Promise<InstallationTarget> {
-        // take the package's name and the release or tag asked for
+        // take the package's name and the release asked for, or latest
         const { name: packageName, release: asked } = specifier;
 
         // resolve the release at the package's forge
@@ -461,78 +421,20 @@ export class InstallationTarget {
             });
         const released = resolved.version;
 
-        // pin the release for a version, else run the tag
-        const isPinned = Version.safeParse(asked).success;
-        const tagged = isPinned ? null : asked;
-        const updates = tagged === null ? "pinned" : `${tagged}, updates automatically`;
+        // follow the latest for latest, else pin the release
+        const isLatest = asked === LATEST_TAG;
+        const updates = isLatest ? "latest, updates automatically" : "pinned";
 
         return new InstallationTarget({
             packageId: found.id,
-            selection: isPinned
-                ? { kind: "release", version: released }
-                : { kind: "tag", tag: asked },
+            selection: isLatest ? { kind: "latest" } : { kind: "release", version: released },
             fallback: PackageName.split(packageName).local,
-            output: { package: packageName, version: released, tag: tagged },
+            output: {
+                package: packageName,
+                version: released,
+                follows: isLatest ? LATEST_TAG : null,
+            },
             detail: `${packageName} ${released} · ${updates}`,
-        });
-    }
-
-    /** Resolve the package at a repository branch's directory, which updates on each push. */
-    static async branch(
-        specifier: Extract<PackageSpecifier, { readonly kind: "branch" }>,
-        context: CommandContext,
-    ): Promise<InstallationTarget> {
-        // find the repository at its account's forge
-        const { repository: named, directory, branch } = specifier;
-        const { client, home, accountId } = await context.registry(named);
-        const local = PackageName.split(named).local;
-        const repositories = await client.repository.list({
-            spaceId: home,
-            where: { accountId, name: local },
-            limit: 1,
-        });
-        const [found] = repositories.items;
-        if (found === undefined) {
-            throw CliError.of("REPOSITORY_NOT_FOUND", `repository '${named}' not found`);
-        }
-
-        // find the branch's reference
-        const references = await client.reference.list({
-            spaceId: home,
-            where: {
-                parentId: found.id,
-                name: GitReference.branch(branch),
-                deletedAt: { isNull: true },
-            },
-            limit: 1,
-        });
-        const [row] = references.items;
-        if (row === undefined) {
-            throw CliError.of("BRANCH_NOT_FOUND", `branch '${branch}' of '${named}' not found`);
-        }
-
-        // read the package at the branch through a read lease
-        const lease = await client.repository.pull({ spaceId: home, id: found.id });
-        const read = (path: string) =>
-            readAtBranch(lease, branch, join(directory, path), context.environment);
-        const definition = PackageDefinition.read(
-            await read("destack.json"),
-            `${found.name}#${branch}:${join(directory, "destack.json")}`,
-        );
-        const manifest = schema.looseObject({ name: PackageName });
-        const packageName = manifest.parse(JSON.parse(await read("package.json"))).name;
-
-        return new InstallationTarget({
-            packageId: definition.id,
-            selection: {
-                kind: "repository",
-                repository: found.id,
-                reference: GitReference.branch(branch),
-                directory: PackageDirectory.of(directory),
-            },
-            fallback: PackageName.split(packageName).local,
-            output: { package: packageName, repository: named, branch, directory },
-            detail: `${packageName} from ${named}#${branch} · updates on push`,
         });
     }
 
@@ -616,24 +518,6 @@ export class InstallationTarget {
 
             return { id: installed.id, name };
         }
-    }
-}
-
-/** Read a file at a branch's head through a read lease, fetching that commit alone. */
-async function readAtBranch(
-    lease: Lease,
-    branch: string,
-    path: string,
-    environment: CommandEnvironment,
-): Promise<string> {
-    // check the branch's head out into a new directory, removing it after
-    const directory = await environment.files.makeTemporaryDirectory("destack-branch-");
-    try {
-        await GitLease.branch(lease, branch, directory, environment, new AbortController().signal);
-
-        return await environment.files.readTextFile(join(directory, path));
-    } finally {
-        await environment.files.remove(directory, { recursive: true });
     }
 }
 

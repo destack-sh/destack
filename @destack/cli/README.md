@@ -36,14 +36,14 @@ Each type the space installs adds a plural and a singular, such as `notebooks` a
 
 `destack` without words lists the verbs by journey, as this table does.
 
-| Journey  | Verbs                                                                  |
-| -------- | ---------------------------------------------------------------------- |
-| you      | `login`, `logout`, `whoami`, `self`, `completion`                      |
-| spaces   | `switch`                                                               |
-| apps     | `install`, `uninstall`, `open`, `apply`, `plan`, `approve`, `reject`   |
-| share    | `share`, `invited`, `accept`                                           |
-| build    | `new`, `dev`, `check`, `fix`, `test`, `build`, `publish`, `tag`, `git` |
-| settings | `setting`, `settings`                                                  |
+| Journey  | Verbs                                                                |
+| -------- | -------------------------------------------------------------------- |
+| you      | `login`, `logout`, `whoami`, `self`, `completion`                    |
+| spaces   | `switch`                                                             |
+| apps     | `install`, `uninstall`, `open`, `apply`, `plan`, `approve`, `reject` |
+| share    | `share`, `invited`, `accept`                                         |
+| build    | `new`, `dev`, `check`, `fix`, `test`, `build`, `publish`, `git`      |
+| settings | `setting`, `settings`                                                |
 
 ### Flags
 
@@ -70,11 +70,10 @@ A failed command prints one error and exits with a status.
 
 ### Install a package
 
-`install` follows a tag, or stays on a version, and `uninstall` removes the installation with its resources.
+`install` follows a package's latest release, or stays on a version, and `uninstall` removes the installation with its resources.
 
 ```sh
 destack install @example/notebooks                         # follow latest
-destack install @example/notebooks@next                    # follow next
 destack install @example/notebooks@2026.10.0 --name notes  # stay on 2026.10.0
 destack uninstall @example/notebooks
 ```
@@ -91,14 +90,14 @@ destack approve notes --plan 9a2e…
 
 ### Develop and publish a package
 
-`new` makes a package from a template, `dev` pushes its working tree on each save to the installation following it, and `publish` releases it under a tag.
+`new` makes a package from a template, `dev` pushes its working tree on each save to the installation following it, and `publish` releases it as its package's latest.
 
 ```sh
 destack new @example/notebooks
 destack dev ./notebooks
 destack check ./notebooks
 destack test ./notebooks --tier unit
-destack publish ./notebooks --tag latest
+destack publish ./notebooks
 ```
 
 ### Push a repository with git

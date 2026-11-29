@@ -95,23 +95,20 @@ function isReady(target: Installation): boolean {
     return Status.progress(target) === "current";
 }
 
-test("follow a published release's tag, then pin the installation to the release", async () => {
+test("follow a package's latest release, then pin the installation to the release", async () => {
     // open the owner's terminal in the world publishing the starter template
     const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], PUBLISHED);
 
-    // publish a committed checkout under latest, allowing the stack to publish, then tag its version stable
+    // publish a committed checkout, allowing the stack to publish
     const { name, directory } = await notebooks(terminal, "committed");
     const published = Published.parse(
-        await json(terminal, ["publish", directory, "--tag", "latest"], { stdin: "yes\n" }),
+        await json(terminal, ["publish", directory], { stdin: "yes\n" }),
     );
     const released = present(published.releases.at(-1), "the published checkout");
     const specifier = `${name}@${released.package.version}`;
-    const tagged = await terminal.printed(["tag", specifier, "stable"]);
 
-    // install the notebooks following stable
-    const following = Created.parse(
-        await json(terminal, ["install", `${name}@stable`, "--name", "notebooks"]),
-    );
+    // install the notebooks following their latest release
+    const following = Created.parse(await json(terminal, ["install", name, "--name", "notebooks"]));
     const converged = await terminal.installed(following.id, isReady);
 
     // pin it to the release instead, until it runs it at the new generation
@@ -120,10 +117,10 @@ test("follow a published release's tag, then pin the installation to the release
     await json(terminal, ["install", specifier, "--name", "notebooks"]);
     const settled = await terminal.installed(
         following.id,
-        (target) => isReady(target) && target.versionType === "release",
+        (target) => isReady(target) && target.selection.kind === "release",
     );
 
-    // run the one release, following stable and then pinned, on a build of the release
+    // run the one release, following latest and then pinned, on a build of the release
     const builds = [await build(terminal, converged), await build(terminal, settled)];
     const { files } = terminal.native.environment;
     const declared = schema
@@ -137,15 +134,13 @@ test("follow a published release's tag, then pin the installation to the release
         message: "0 workloads deployed",
     };
     expect({
-        tagged: [tagged.code, tagged.output, tagged.error],
         version,
         installations: [readiness(converged), readiness(settled)],
         builds,
     }).toEqual({
-        tagged: [0, `Tagged  release '${name}@${version}' stable\n`, ""],
         version: NEXT_RELEASE,
         installations: [
-            { name: "notebooks", versionType: "tag", ready },
+            { name: "notebooks", versionType: "release", ready },
             {
                 name: "notebooks",
                 versionType: "release",

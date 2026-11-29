@@ -40,7 +40,10 @@ function pushes(output: string) {
 const Installation = schema.looseObject({
     name: schema.string(),
     versionType: schema.string().nullable(),
-    directory: schema.string().nullable(),
+    versionId: schema.string().nullable(),
+    conditions: schema
+        .record(schema.string(), schema.looseObject({ message: schema.string().exactOptional() }))
+        .exactOptional(),
 });
 
 /** A build as `builds --json` lists it. */
@@ -75,7 +78,7 @@ async function notes() {
         return Installation.array()
             .parse(JSON.parse(listed.output))
             .filter((row) => row.name === "notes")
-            .map((row) => [row.versionType, row.directory]);
+            .map((row) => row.versionType);
     };
 
     return { terminal, directory, name, versions };
@@ -99,8 +102,8 @@ test("build a checkout's working tree at the commit its push answers, until the 
     ]);
 });
 
-test("develop a checkout: follow its reference, push each change, and stop on an interrupt", async () => {
-    // develop the new package's checkout, which installs it following the checkout's reference
+test("develop a checkout: build each pushed change, run its build, and stop on an interrupt", async () => {
+    // develop the new package's checkout, which installs the build of its first push
     const { terminal, directory, versions } = await notes();
     const job = terminal.start(["--space", "home", "dev", directory, "--json"]);
     const pushed = async (count: number) => {
@@ -137,7 +140,7 @@ test("develop a checkout: follow its reference, push each change, and stop on an
         installations: [first?.id, first?.id],
         commits: [true, false],
         parent: head,
-        developing: [["reference", "."]],
+        developing: ["build"],
     });
 });
 
@@ -174,10 +177,28 @@ test("build a pushed commit again when its last build failed", async () => {
         .take()
         .map((exception) => exception.message.replaceAll(mirror, "'<mirror>/"))
         .toSorted();
+    const listedInstallations = await terminal.printed([
+        "--space",
+        "home",
+        "installations",
+        "--json",
+    ]);
+    const installed = Installation.array()
+        .parse(JSON.parse(listedInstallations.output))
+        .find((row) => row.name === "notes");
+
+    // expect both builds failed, and the installation refusing the one it selects, reported once
     const invalid = "module '<mirror>/src/note.ts' is invalid: Unexpected token";
-    expect({ built: built.code, builds: builds.map((build) => build.state), captured }).toEqual({
+    const selected = installed?.versionId;
+    expect({
+        built: built.code,
+        builds: builds.map((build) => build.state),
+        captured,
+        synced: installed?.conditions?.["Synced"]?.message?.replaceAll(mirror, "'<mirror>/"),
+    }).toEqual({
         built: 1,
         builds: ["failed", "failed"],
-        captured: [`cannot deploy commit '${head}' of 'notes': its build failed: ${invalid}`],
+        captured: [`cannot deploy build '${selected}' of 'notes': it failed: ${invalid}`],
+        synced: `@destack/stack BUILD_BLOCKED: cannot deploy build '${selected}' of 'notes': it failed: ${invalid}`,
     });
 });

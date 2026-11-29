@@ -4,11 +4,10 @@ import { relative, sep } from "node:path";
 import type { PackageJson } from "@destack/package";
 import { PackageName } from "@destack/package";
 import { InstallationTarget } from "../catalog/installation.ts";
-import { reference } from "@destack/registry/object";
 import { PackageDirectory } from "@destack/object";
 import { GitAuthor } from "@destack/git";
-import { type Commit, type Identifier, present } from "@destack/schema";
-import { type ObjectReference, RequestId } from "@destack/sync";
+import type { Commit, Identifier } from "@destack/schema";
+import { RequestId } from "@destack/sync";
 import { TelemetryScope } from "@destack/telemetry";
 import type { CommandContext } from "../command/context.ts";
 import type { WorkingTreeSource } from "@destack/machine/checkout";
@@ -140,14 +139,7 @@ export class LocalCheckout {
     }
 
     /** Push the working tree as it is, or HEAD with no uncommitted change, to the reference. */
-    async push(
-        context: CommandContext,
-        of: "tree" | "head",
-    ): Promise<{
-        readonly commit: Commit;
-        readonly reference: ObjectReference;
-        readonly name: string;
-    }> {
+    async push(context: CommandContext, of: "tree" | "head"): Promise<{ readonly commit: Commit }> {
         // lease the repository to write as the person, and push with the lease
         const client = await context.native();
         const { client: registry, home } = await context.registry(this.name);
@@ -161,70 +153,36 @@ export class LocalCheckout {
             author: this.author,
         });
 
-        // observe the repository's references again, then read the pushed one
-        await registry.repository.refresh({
-            spaceId: home,
-            id: this.repository,
-            requestId: RequestId.create(client.environment),
-        });
-        const [row] = (
-            await registry.reference.list({
-                spaceId: home,
-                where: { parentId: this.repository, name: pushed.reference },
-                limit: 1,
-            })
-        ).items;
-        const recorded = present(row, `the reference '${pushed.reference}' of '${this.name}'`);
-
-        return {
-            commit: pushed.commit,
-            reference: reference.reference(recorded.scope, recorded.id),
-            name: pushed.reference,
-        };
+        return { commit: pushed.commit };
     }
 
-    /** Build a pushed commit again when its last build in the space failed. */
-    async retry(commit: Commit, context: CommandContext): Promise<void> {
-        // read the commit's last build in the space
+    /** Build a pushed commit in the space, again when its last build failed. */
+    async build(commit: Commit, context: CommandContext): Promise<Identifier<"build">> {
+        // create the build in the space, which answers a live build of the same source
         const space = await context.requireSpace();
         const native = await context.native();
         const stack = await context.package(stackPackage, await native.locate(space));
-        const [last] = (
-            await stack.build.list({
-                spaceId: space,
-                where: { commit },
-                orderBy: { startedAt: "desc" },
-                limit: 1,
-            })
-        ).items;
+        const created = await stack.build.create({
+            spaceId: space,
+            requestId: RequestId.create(native.environment),
+            source: { kind: "commit", repository: this.repository, commit, directory: this.path },
+        });
 
-        // create it again from the same source when it failed
-        if (last?.state === "failed") {
-            await stack.build.create({
-                spaceId: space,
-                requestId: RequestId.create(native.environment),
-                source: last.source,
-            });
-        }
+        return created.id;
     }
 
-    /** Push the working tree, and describe the installation following its reference. */
+    /** Push the working tree, and describe the installation of its build. */
     async target(context: CommandContext): Promise<InstallationTarget> {
-        // push the working tree, building its commit again when its last build failed
-        const { commit, name: followed } = await this.push(context, "tree");
-        await this.retry(commit, context);
+        // push the working tree and build its commit in the space
+        const { commit } = await this.push(context, "tree");
+        const built = await this.build(commit, context);
 
-        // follow the pushed reference
+        // install that build
         const { id, name } = this.package;
 
         return new InstallationTarget({
             packageId: id,
-            selection: {
-                kind: "repository",
-                repository: this.repository,
-                reference: followed,
-                directory: this.path,
-            },
+            selection: { kind: "build", build: built },
             fallback: PackageName.split(name).local,
             output: { package: name, repository: this.name, commit, directory: this.path },
             detail: `${name} from checkout '${this.path}' · updates on each push`,

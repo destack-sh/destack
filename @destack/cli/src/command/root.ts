@@ -13,7 +13,7 @@ const JOURNEYS = [
     { title: "share", commands: ["share", "invited", "accept"] },
     {
         title: "build",
-        commands: ["new", "dev", "check", "fix", "test", "build", "publish", "tag", "git"],
+        commands: ["new", "dev", "check", "fix", "test", "build", "publish", "git"],
     },
     { title: "settings", commands: ["setting", "settings"] },
 ] as const;
@@ -148,11 +148,6 @@ const COMMANDS = {
         description: "Build a checkout's package in the space and publish it to the registry",
         load: async (context) =>
             (await context.module(() => import("../checkout/dev.ts"))).publishCommand,
-    },
-    tag: {
-        description: "Point a package's distribution tag at one of its releases",
-        load: async (context) =>
-            (await context.module(() => import("../catalog/package.ts"))).tagCommand,
     },
     git: {
         description: "Push and pull Destack repositories with git as you",

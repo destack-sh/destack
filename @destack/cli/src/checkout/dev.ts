@@ -99,10 +99,20 @@ export const devCommand: CommandBody = {
                 await live.show(status.show(json, context));
             }
         })();
+        const stack = await context.package(stackPackage, place);
         const watching = checkout.watch(context, interrupt.signal, async (commit) => {
-            // build the pushed commit again when its last build failed
-            await checkout.retry(commit, context);
+            // build the pushed commit, and select that build, which the installation runs once it succeeds
+            const built = await checkout.build(commit, context);
+            const current = await stack.installation.get({ scope: spaceId, id });
+            await stack.installation.update({
+                scope: spaceId,
+                id,
+                requestId: RequestId.create(native.environment),
+                revision: current.revision,
+                selection: { kind: "build", build: built },
+            });
 
+            // print the push
             await terminal.print(
                 json
                     ? JSON.stringify({ id, name, commit })
@@ -151,11 +161,6 @@ export const publishCommand: CommandBody = {
     isJson: true,
     options: {
         ...OUTPUTS_OPTION,
-        tag: {
-            type: "string",
-            description: "The distribution tag pointing at the release, latest by default",
-            argument: "name",
-        },
         yes: { type: "boolean", description: "Allow the space's stack to publish as you" },
     },
     async run({ arguments: { package: directory }, options, isJson: json }, context) {
@@ -183,13 +188,11 @@ async function publish(
     // publish the build and the account's builds it pins that the forge lacks, as the person
     const consent = values["yes"] === true ? "approve" : "ask";
     const stack = await context.package(stackPackage, await native.locate(home), consent);
-    const tag = CommandOption.string(values["tag"], "tag");
     const published = await stack.build.publish({
         spaceId: built.space,
         id: built.id,
         requestId: RequestId.create(native.environment),
         account: accountId,
-        ...(tag === undefined ? {} : { tag }),
     });
 
     // print each release, its dependencies before it

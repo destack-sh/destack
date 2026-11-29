@@ -312,7 +312,7 @@ test("print help for a command line without words as destack help does, and a no
             "  spaces    switch",
             "  apps      install  uninstall  purge  open  apply  plan  approve  reject",
             "  share     share  invited  accept",
-            "  build     new  dev  check  fix  test  build  publish  tag  git",
+            "  build     new  dev  check  fix  test  build  publish  git",
             "  settings  setting  settings",
             "  objects   computers  machine:visits  sign-ins  windows  distributions",
             "            checkouts  users  account:sessions  user-logins  passkeys",
