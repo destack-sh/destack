@@ -119,12 +119,7 @@ export const Failure = Object.assign(failureSchema, {
             };
         }
         // read a failed connection as the peer being unavailable
-        else if (
-            error instanceof Error &&
-            "code" in error &&
-            typeof error.code === "string" &&
-            UNAVAILABLE_CODES.has(error.code)
-        ) {
+        else if (Failure.isUnavailable(error)) {
             return Failure.http("SERVICE_UNAVAILABLE", error.message);
         }
         // read an error with only an HTTP status by the status's code
@@ -148,6 +143,16 @@ export const Failure = Object.assign(failureSchema, {
         const failure = Failure.declared(error);
 
         return failure !== undefined && failure.code !== "INTERNAL_SERVER_ERROR";
+    },
+
+    /** Report whether a thrown value is a failed connection, the peer being unavailable. */
+    isUnavailable(error: unknown): error is Error & { readonly code: string } {
+        return (
+            error instanceof Error &&
+            "code" in error &&
+            typeof error.code === "string" &&
+            UNAVAILABLE_CODES.has(error.code)
+        );
     },
 
     /** Report whether a thrown value refuses for good: declared, and no later attempt succeeds. */
