@@ -31,7 +31,6 @@ import {
     SYNCED_DECISION,
     type ObjectType,
     PackageDescription,
-    PackageDirectory,
     propagated,
     presentable,
     shareable,
@@ -57,7 +56,6 @@ import {
 } from "@destack/sync";
 import { space, Space } from "@destack/account/object";
 import { StackError } from "../error/index.ts";
-import { EditOperation, EditSource } from "./edit.ts";
 import { InstallationWait } from "./wait.ts";
 import { Failure } from "@destack/error";
 import { InstallationRevision, installationRevision } from "./revision.ts";
@@ -118,12 +116,12 @@ export const installation = defineObject(
         fields: {
             /** The installed package. */
             packageId: field.string(PackageId),
-            /** The version it selects: a release, a tag, the host's, a reference or a build. */
+            /** The version it selects: a release, its package's latest, the host's or a build. */
             selection: field.json(InstallationVersion),
             /** The row its selection resolves to, which its controller observes. */
             version: field.object().optional(),
-            /** The package directory within a followed repository or checkout. */
-            directory: field.string(PackageDirectory).optional(),
+            /** When it last checked its package's latest release, absent unless it follows it. */
+            checkedAt: field.time().optional(),
             /** The targets it selects for its package's declarations. */
             bindings: field.json(InstallationBindings).default({}).guard({ read: "update" }),
             /** The stack its package exports for its space, absent for an application. */
@@ -249,7 +247,6 @@ export const installation = defineObject(
                 apply: none(),
                 open: none(),
                 // let the space's managers commit changes to the branch an installation follows
-                edit: through("scope", "manage"),
             },
             reserved: ["replicate", "run"],
         },
@@ -305,19 +302,6 @@ export const installation = defineObject(
             title: t.context("action")`Allow`,
             permission: "allow",
             input: schema.object({ capability: DeclarationName }),
-        }),
-        /** Commit a change to the branch the installation follows, as the caller. */
-        edit: method.mutation({
-            title: t.context("action")`Edit`,
-            permission: "edit",
-            input: schema.object({
-                /** The changes, applied in order. */
-                operations: schema.array(EditOperation).min(1),
-                /** The message of the commit. */
-                message: schema.string().min(1),
-            }),
-            output: schema.object({ run: schema.identifier("run") }),
-            prepared: EditSource,
         }),
         /** Withdraw an optional capability allowed at the installation's request. */
         disallow: method.mutation({
@@ -458,7 +442,7 @@ export const WaitingReason = schema.enum([
     "WaitingForSpace",
     "WaitingForStack",
     "WaitingForBuild",
-    "WaitingForTag",
+    "WaitingForLatest",
     "WaitingForRelease",
 ]);
 /** Why an installation is not ready yet. */
@@ -511,9 +495,9 @@ export const Installation = {
         return Installation.waiting("WaitingForBuild", message);
     },
 
-    /** Describe an installation's condition waiting for the tag it follows to reach its space. */
-    waitingForTag(): Decision {
-        return Installation.waiting("WaitingForTag", "waiting for its tag to reach the space");
+    /** Describe an installation's condition waiting for its package's first release. */
+    waitingForLatest(): Decision {
+        return Installation.waiting("WaitingForLatest", "waiting for its package's first release");
     },
 
     /** Describe an installation's condition waiting for its selected release to be published. */

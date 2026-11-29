@@ -6,15 +6,15 @@ import {
     InstallationName,
     InstallationVersion,
     type Package,
+    Latest,
     Release,
-    Tag,
 } from "@destack/object";
 import { StackError } from "../error/index.ts";
 
 /** The build a submission selects. */
 export const BuildReference = schema.discriminatedUnion("kind", [
     Release,
-    Tag,
+    Latest,
     schema.object({
         /** A succeeded build of the space. */
         kind: schema.literal("build"),
@@ -47,7 +47,7 @@ export const InstallationDefinition = schema
         /** How its server is isolated: a sandbox, or the machine's own process once trusted. */
         isolation: schema.enum(["sandbox", "host"]),
         /** User-defined labels. */
-        tags: schema.record(schema.string().min(1), schema.string()),
+        labels: schema.record(schema.string().min(1), schema.string()),
     })
     .refine(
         (installed) => installed.isolation !== "host" || installed.version?.kind === "host",
@@ -79,7 +79,7 @@ export interface InstallOptions {
     /** Where its server runs, a sandbox by default. */
     readonly isolation?: InstallationDefinition["isolation"];
     /** User-defined labels. */
-    readonly tags?: InstallationDefinition["tags"];
+    readonly labels?: InstallationDefinition["labels"];
     /** The version it runs, the build the stack's image has by default. */
     readonly version?: InstallationDefinition["version"];
 }
@@ -149,7 +149,7 @@ export function install<
         name: options.name ?? handle.name.slice(handle.name.lastIndexOf("/") + 1),
         bindings: bound,
         compute: options.compute ?? {},
-        tags: options.tags ?? {},
+        labels: options.labels ?? {},
         capabilities: options.capabilities ?? [],
         directories: options.directories ?? [],
         isolation: options.isolation ?? "sandbox",

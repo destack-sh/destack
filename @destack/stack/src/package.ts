@@ -3,7 +3,6 @@ import { principal } from "@destack/access";
 import { BUILD_STORE_TABLES } from "@destack/build/table";
 import { defineMount, definePackage } from "@destack/object";
 import { catalog, declaration, module, symbol } from "./object/graph.ts";
-import { edit } from "./object/edit.ts";
 import {
     build,
     compile,
@@ -49,7 +48,6 @@ export default definePackage({
         restore,
         build,
         ...compile.objects,
-        ...edit.objects,
         route,
         socket,
         module,

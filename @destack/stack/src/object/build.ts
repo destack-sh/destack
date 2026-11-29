@@ -205,8 +205,6 @@ export const build = defineObject(
             input: schema.object({
                 /** The account publishing the build's package. */
                 account: schema.identifier("account"),
-                /** The tag the release takes, latest by default. */
-                tag: schema.string().min(1).exactOptional(),
             }),
             output: schema.object({ releases: schema.array(PackageRelease) }),
             prepared: schema.object({ releases: schema.array(PackageRelease) }),
