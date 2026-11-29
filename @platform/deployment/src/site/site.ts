@@ -87,7 +87,7 @@ async function siteImage(platform: PlatformBuild): Promise<Digest> {
     );
     const workspace = await Workspace.open(CHECKOUT, compilers, { version: platform.version });
     const site = await workspace.package(join(CHECKOUT, SITE));
-    const units = await site.imageUnits({});
+    const images = await site.images({});
 
-    return found(units, SITE).image;
+    return found(images, SITE).image;
 }
