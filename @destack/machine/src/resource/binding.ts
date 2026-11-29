@@ -605,7 +605,7 @@ export class Binder {
             applied: {},
             store,
             isHome: false,
-            ...(store.claims === undefined ? {} : { claims: store.claims }),
+            ...(store.directory === undefined ? {} : { directory: store.directory }),
         });
         await StackPlan.open(stack, context.now, transaction);
     }

@@ -14,9 +14,6 @@ import {
 import { MemoryBuild } from "@destack/package/test";
 import { BuildStore } from "@destack/build/store";
 
-/** The releases the fixture's distribution tags point at, as the forge resolves `<name>@<tag>`. */
-export const TAGS: Readonly<Record<string, string>> = { latest: "2026.10.0" };
-
 /** The workload every fixture build's server output has. */
 export const workload = {
     kind: "call" as const,

@@ -6,7 +6,7 @@ import { claim, organization } from "@destack/account/object";
 import { entitlementShape } from "@destack/finance/object";
 import { identityKey } from "@destack/account/identity";
 import { spaceReplicated, spaceTables } from "@destack/stack/stack";
-import { reference, tag } from "@destack/registry/object";
+import { packageObject } from "@destack/registry/object";
 import type { CatalogueBucketHost } from "@destack/bucket/provider";
 import type { S3Credentials } from "@destack/bucket/s3";
 import { defineDatabase, type Table } from "@destack/db";
@@ -25,8 +25,7 @@ const KERNEL_REPLICATED: readonly Table[] = [
     ...spaceReplicated,
     organization.table,
     ...entitlementShape.objects.map((type) => type.table),
-    reference.table,
-    tag.table,
+    packageObject.table,
     claim.table,
 ];
 

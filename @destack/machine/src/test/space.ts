@@ -96,17 +96,10 @@ import {
 import type { ClientOf } from "@destack/object/client";
 import objectPackage from "@destack/object/package";
 import stackPackage, { PUSH_PATH } from "@destack/stack/package";
-import {
-    fixtureBuild,
-    FIXTURE_VERSIONS,
-    fixtureOutputs,
-    imageBuild,
-    imageOf,
-    TAGS,
-} from "./build.ts";
+import { fixtureBuild, FIXTURE_VERSIONS, fixtureOutputs, imageBuild, imageOf } from "./build.ts";
 import { FORGE_HOME_OPTIONS, FORGE_HOME_STACK, FORGE_HOME_TYPES } from "./home.ts";
 import { callRegistry } from "../machine/registry.ts";
-import { LATEST_TAG, reference } from "@destack/registry/object";
+import { reference } from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
 import { TestSpaceStorage } from "./storage.ts";
 import { TestGateway } from "./gateway.ts";
@@ -743,7 +736,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         // publish the releases the space's birth resolves at the fixtures' forge
         const home = await TestSpace.#home(world, options, hosting);
         for (const release of options.releases ?? []) {
-            await TestSpace.#publish(home, release, [], LATEST_TAG);
+            await TestSpace.#publish(home, release, []);
         }
 
         // create the space in the account as the owner, born with the given stack or the universe's, leaving the account's home its creation made
@@ -1470,12 +1463,26 @@ export class TestSpace implements AsyncDisposable, TestScope {
     }
 
     /** Publish a build with the builds it runs with to the region's forge as its owner. */
-    async publish(
-        build: BuildReader,
-        builds: readonly BuildReader[] = [],
-        tag: string = LATEST_TAG,
-    ): Promise<Digest> {
-        return await TestSpace.#publish(await this.#openedHome(), build, builds, tag);
+    async publish(build: BuildReader, builds: readonly BuildReader[] = []): Promise<Digest> {
+        return await TestSpace.#publish(await this.#openedHome(), build, builds);
+    }
+
+    /** Set a package's visibility at the region's forge as its owner. */
+    async visibility(
+        packageId: PackageId,
+        visibility: "public" | "unlisted" | "private",
+    ): Promise<void> {
+        // update the package at its current revision as its owner
+        const home = await this.#openedHome();
+        const registry = callRegistry(home.machine, home.id, TestSpace.#fetchAs(home));
+        const current = await registry.package.get({ spaceId: home.id, id: packageId });
+        await registry.package.update({
+            spaceId: home.id,
+            id: packageId,
+            requestId: RequestId.create(home.machine.environment),
+            revision: current.revision,
+            visibility,
+        });
     }
 
     /** Report whether the region's forge stores an object below the fixtures' handle. */
@@ -1543,7 +1550,6 @@ export class TestSpace implements AsyncDisposable, TestScope {
         await universe.simulation.idle();
 
         // host its home as the owner with its forge
-        const home = accountObject.Account.home(FIXTURE_ACCOUNT.id);
         const fixtures = await TestSpace.#hostHome(
             world,
             owner,
@@ -1561,22 +1567,10 @@ export class TestSpace implements AsyncDisposable, TestScope {
         // publish the space stack and the fixture package's versions, each once
         const { crypto } = universe.environment;
         const { space } = await TestSpace.releases(crypto);
-        await TestSpace.#publish(fixtures, space, [], LATEST_TAG);
+        await TestSpace.#publish(fixtures, space, []);
         for (const version of FIXTURE_VERSIONS) {
             const build = await fixtureBuild(ids.package, version, crypto);
-            await TestSpace.#publish(fixtures, build, [], LATEST_TAG);
-        }
-
-        // point the fixture package's tags
-        const registry = callRegistry(fixtures.machine, home, TestSpace.#fetchAs(fixtures));
-        for (const [name, version] of Object.entries(TAGS)) {
-            await registry.package.point({
-                spaceId: home,
-                id: ids.package,
-                requestId: RequestId.create(universe.environment),
-                name,
-                version,
-            });
+            await TestSpace.#publish(fixtures, build, []);
         }
 
         return fixtures;
@@ -1630,12 +1624,11 @@ export class TestSpace implements AsyncDisposable, TestScope {
         }
     }
 
-    /** Publish a build in an image hoisted with its builds under a tag, once per image. */
+    /** Publish a build in an image hoisted with its builds, once per image. */
     static async #publish(
         home: TestSpace,
         build: BuildReader,
         builds: readonly BuildReader[],
-        tag: string,
     ): Promise<Digest> {
         // store the builds in an image hoisted by package name
         const { machine } = home;
@@ -1669,7 +1662,6 @@ export class TestSpace implements AsyncDisposable, TestScope {
             accountId: FIXTURE_ACCOUNT.id,
             image,
             commit: FIXTURE_COMMIT,
-            tag,
         });
 
         return image;
@@ -2437,7 +2429,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
             capabilities: options.capabilities ?? [],
             directories: [],
             isolation: options.isolation ?? "sandbox",
-            tags: {},
+            labels: {},
         };
         const { installations } = StackDefinition.collections(this.#stack);
         await this.apply([], { installations: { ...installations, [name]: declared } });

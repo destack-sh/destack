@@ -270,7 +270,7 @@ test("apply a waiting stack again once its resources turn ready, without waking 
         capabilities: [],
         directories: [],
         isolation: "host",
-        tags: {},
+        labels: {},
     };
     const installing = { ...evaluatePersonal(), installations: { notes } };
     const store = await serve(fixture);
@@ -324,7 +324,7 @@ test("leave an unchanged declared installation unwritten when its stack applies 
         capabilities: [],
         directories: [],
         isolation: "sandbox",
-        tags: {},
+        labels: {},
     };
     const store = await serve(fixture);
     const stack = await readStack(database);
@@ -388,7 +388,7 @@ test("run a stack's host installation at the release the machine links, as it ve
         capabilities: [],
         directories: [],
         isolation: "host",
-        tags: {},
+        labels: {},
     };
     const store = await serve(fixture);
     await submit(fixture, store, await readStack(database), {
@@ -440,7 +440,7 @@ test("run a host installation at a restarted machine's linked release, then revi
         capabilities: [],
         directories: [],
         isolation: "host",
-        tags: {},
+        labels: {},
     };
     const store = await serve(fixture);
     await submit(fixture, store, await readStack(database), {
@@ -504,7 +504,7 @@ test("hold a host installation of a package this machine does not provide", asyn
         capabilities: [],
         directories: [],
         isolation: "host",
-        tags: {},
+        labels: {},
     };
     const pinned = InstallationDefinition.safeParse({
         ...notes,
@@ -568,7 +568,7 @@ test("replace an installation's owned bucket binding with its stack's, releasing
         capabilities: [],
         directories: [],
         isolation: "sandbox",
-        tags: {},
+        labels: {},
     };
     const stack = await readStack(database);
     const submission = {
@@ -649,7 +649,7 @@ test("bind a declaration to another space's installation by name, refusing a pin
             capabilities: [],
             directories: [],
             isolation: "sandbox",
-            tags: {},
+            labels: {},
         };
 
         return await submit(fixture, store, stack, {
@@ -808,7 +808,7 @@ test("install a package and declare records of its type in one approved plan, ap
         capabilities: [],
         directories: [],
         isolation: "sandbox",
-        tags: {},
+        labels: {},
     };
     const definition = { installations: { notes }, meters: { main: {} } };
     const stack = await readStack(database);
@@ -939,13 +939,13 @@ test("keep a stack's installation pins as declared, also outside its image, and 
     const vault = await fixtureRelease("@example/vault", "2026.10.0", true, [], world);
     const notes = await fixtureRelease("@example/notes", "2026.10.0", true, [vault], world);
     const pages = await fixtureRelease("@example/pages", "2026.10.0", true, [], world);
-    const latest = { kind: "tag", tag: "latest" } as const;
+    const latest = { kind: "latest" } as const;
     const stack = await installingStack([notes, vault, pages], world, {
         notes: latest,
         pages: latest,
     });
 
-    // run the tags for notes and pages, which resolve through the registry, and vault at the release the stack's image has
+    // run the latest of notes and pages, which resolve through the registry, and vault at the release the stack's image has
     const { installations } = StackDefinition.collections(
         await StackDefinition.declared(stack, Object.values(entriesOf([vault, notes])), "space", {
             settings: {},
@@ -1023,11 +1023,11 @@ async function fixtureRelease(
     return { kind: "destack" as const, package: owner, manifest, build };
 }
 
-/** Build a stack installing some releases, resolving them, some following a tag by name. */
+/** Build a stack installing some releases, resolving them, some following their latest by name. */
 function installingStack(
     installed: readonly FixtureRelease[],
     environment: Environment,
-    tags: Readonly<Record<string, { readonly kind: "tag"; readonly tag: string }>> = {},
+    followed: Readonly<Record<string, { readonly kind: "latest" }>> = {},
 ): Promise<BuildReader> {
     // declare the stack's package and an installation of each release
     const owner = PackageVersion.parse({
@@ -1038,7 +1038,7 @@ function installingStack(
     const installations = Object.fromEntries(
         installed.map((each) => {
             const name = each.package.name.slice(each.package.name.lastIndexOf("/") + 1);
-            const version = tags[name];
+            const version = followed[name];
             const options = version === undefined ? {} : { version };
 
             return [name, install({ ...each.package, resources: {}, secrets: {} }, {}, options)];

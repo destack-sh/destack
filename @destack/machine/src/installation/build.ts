@@ -1,6 +1,5 @@
 import type { RevisionOptions } from "./target.ts";
 import { Caller, principal } from "@destack/access";
-import { LATEST_TAG } from "@destack/registry/object";
 import { setting, SettingValue } from "@destack/setting/object";
 import { buildRetention } from "@destack/stack/setting";
 import { BuildStore } from "@destack/build/store";
@@ -43,7 +42,6 @@ export interface BuildOptions {
         store: BuildStore,
         image: Digest,
         account: Identifier<"account">,
-        tag: string,
         commit: string,
         caller: Caller,
         requested: GrantRequest,
@@ -241,7 +239,6 @@ export function implementBuild(options: BuildOptions) {
                                 options.space.builds,
                                 Build.image(context.target),
                                 context.input.account,
-                                context.input.tag ?? LATEST_TAG,
                                 source.commit,
                                 context.caller,
                                 await publishRequest(context),

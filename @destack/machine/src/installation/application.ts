@@ -17,7 +17,6 @@ import {
     InstallationPresentation,
 } from "@destack/stack/object";
 import { type RevisionOptions, InstallationTarget } from "./target.ts";
-import { hasTag } from "./follow.ts";
 import { account, space } from "@destack/account/object";
 import { planOf } from "../space/entitlement.ts";
 import {
@@ -532,21 +531,13 @@ export class ApplicationInstallation {
                 active.map((entry) => Deployment.drain(entry)),
             );
 
-            // report a tag the space has not synced yet, which it reads its release from
             const kind = target.selection.kind;
             const isUnrevised = !isDeleted && target.status === "enabled" && revision === undefined;
-            const { database } = call.execution.store;
-            const isTagPending = isUnrevised && kind === "tag" && !(await hasTag(database, target));
-            if (isTagPending) {
-                await call.observe(installation, target, {
-                    conditions: { Ready: Installation.waitingForTag() },
-                });
-            }
-            // report a tag nothing is published under yet, or a pinned release not published yet
-            else if (isUnrevised && (kind === "release" || kind === "tag")) {
+            // report a package with no release yet, or a pinned release not published yet
+            if (isUnrevised && (kind === "release" || kind === "latest")) {
                 const message =
-                    kind === "tag"
-                        ? `${target.name} has no release under its tag yet`
+                    kind === "latest"
+                        ? `${target.name} has no release yet`
                         : `${target.name} runs a release that is not published yet`;
                 await call.observe(installation, target, {
                     conditions: {

@@ -224,7 +224,7 @@ test("record each start of the computer under one identifier", async () => {
             startedAt,
             tunnel: "none",
             enrollment: null,
-            tags: {},
+            labels: {},
             ...ObjectReference.columns("createdBy", writer),
             ...ObjectReference.columns("updatedBy", writer),
             ...Manager.values(null),

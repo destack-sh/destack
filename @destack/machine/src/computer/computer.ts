@@ -77,14 +77,12 @@ import { LocalSpaceStorage } from "./storage.ts";
 import { computer, type MachineEnrollment, signIn, visit } from "./device/object/index.ts";
 import { MachineProcess, LOCK_FILE, UniverseHome } from "./process/index.ts";
 import { Builder } from "./build.ts";
-import { Edit } from "./edit.ts";
 import { Runner } from "./runner.ts";
-import { EDIT_PUSH } from "../installation/edit.ts";
 import { BUILD_COMPILE } from "../installation/compile.ts";
 import { computerServer, machineWorkload, deviceWorkload } from "./server/workload.ts";
 import { Environment, HostAddress } from "@destack/environment";
 import { LineExporter } from "@destack/environment/line";
-import { DEPLOYING_WAIT_MILLISECONDS, PartitionRequest, Space } from "../space/index.ts";
+import { DEPLOYING_WAIT_MILLISECONDS, PartitionRequest } from "../space/index.ts";
 
 /** The origin the machine's own exports are addressed below until its owner's home is located. */
 const OWN_TELEMETRY_ORIGIN = "http://machine.local";
@@ -193,9 +191,7 @@ export class Computer implements AsyncDisposable {
         }),
         // replicate the universe's directory and the steps placed on this machine
         replicated: [
-            ...Space.functions.flatMap(({ workflow }) =>
-                workflow.placed.objects.map((object) => object.table),
-            ),
+            ...BUILD_COMPILE.workflow.placed.objects.map((object) => object.table),
             ...Machine.replicated,
         ],
     });
@@ -474,11 +470,6 @@ export class Computer implements AsyncDisposable {
                 const runner = new Runner(
                     machine,
                     {
-                        [EDIT_PUSH.name]: {
-                            workflow: EDIT_PUSH.workflow,
-                            run: (input, context) =>
-                                new Edit(EDIT_PUSH.workflow.input.parse(input), context).push(),
-                        },
                         [BUILD_COMPILE.name]: {
                             workflow: BUILD_COMPILE.workflow,
                             run: (input, context) =>

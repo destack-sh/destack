@@ -10,7 +10,6 @@ import settingPackage from "@destack/setting/package";
 import { RequestId } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { testSimulation } from "@destack/object/test";
-import { ObjectReference } from "@destack/sync";
 import stackPackage from "@destack/stack/package";
 import { ids, imageOf, spaceDatabase, TestSpace } from "../src/test/index.ts";
 import { t } from "@destack/locale";
@@ -204,7 +203,7 @@ test("retain a person's own apply of a placed space's stack, and submit the spac
             id,
             requestId: RequestId.create(fixture.machine.environment),
             revision: current.revision,
-            ...ObjectReference.columns("version", await fixture.releaseRow(next.id, next.version)),
+            selection: { kind: "release", version: next.version },
             export: "home",
             parameters: {},
         });

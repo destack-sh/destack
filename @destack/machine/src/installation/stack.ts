@@ -412,7 +412,7 @@ export interface StackApplicationOptions extends Pick<RevisionOptions, "space"> 
         | "query"
         | "authorizeHere"
         | "clock"
-        | "claims"
+        | "directory"
         | "isReplica"
         | "environment"
         | "release"
@@ -450,7 +450,7 @@ function stackApplication(
         document,
         applied,
         policies: [space.policy],
-        ...(options.store.claims === undefined ? {} : { claims: options.store.claims }),
+        ...(options.store.directory === undefined ? {} : { directory: options.store.directory }),
         ...options,
     });
 }

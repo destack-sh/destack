@@ -37,8 +37,6 @@ import {
     Version,
 } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
-import { followedReference, followedVersion } from "./follow.ts";
-import { release, tag } from "@destack/registry/object";
 import { callRegistry } from "../machine/registry.ts";
 import type { Binder } from "../resource/binding.ts";
 import { space } from "@destack/account/object";
@@ -56,18 +54,14 @@ export interface RevisionOptions {
         | "root"
         | "pull"
         | "read"
-        | "requireFollowable"
-        | "requireRepository"
         | "exchange"
         | "isPulled"
         | "author"
         | "runner"
-        | "builder"
         | "requested"
         | "requirements"
         | "reader"
         | "settings"
-        | "branch"
     >;
     /** The space's blobs, storing the states its revisions require. */
     readonly blobs: BlobStore;
@@ -110,7 +104,7 @@ export class InstallationTarget {
     static isPinned(installed: Pick<Installation, "selection">): boolean {
         const kind = installed.selection.kind;
 
-        return kind === "host" || kind === "release" || kind === "tag" || kind === "build";
+        return kind === "host" || kind === "release" || kind === "latest" || kind === "build";
     }
 
     /** Whether it runs the host's build: the host's, or a release the machine carries. */
@@ -135,26 +129,20 @@ export class InstallationTarget {
 
     /** Resolve the row its selection names: itself once it runs one, none while unpublished. */
     async resolve(): Promise<InstallationTarget | undefined> {
-        // take one that runs its row, or the host's release, which has none
-        if (!this.isPending) {
+        // take one that runs its row, or the host's release, which has none, resolving the latest again
+        if (!this.isPending && this.row.selection.kind !== "latest") {
             return this;
         }
 
-        // resolve the row its selection names: a branch as the space, any other at the machine
+        // resolve the row its selection names at the machine
         const { selection, packageId, scope } = this.row;
-        const resolved =
-            selection.kind === "repository"
-                ? { version: await this.space.branch(selection), directory: selection.directory }
-                : await this.space.machine.select(packageId, selection, scope);
+        const resolved = await this.space.machine.select(packageId, selection, scope);
         if (resolved.version === undefined) {
             return undefined;
         }
 
         // take it at the resolved row
-        const fields = {
-            ...ObjectReference.columns("version", resolved.version),
-            directory: resolved.directory,
-        };
+        const fields = ObjectReference.columns("version", resolved.version);
 
         return new InstallationTarget({ ...this.row, ...fields }, this.space);
     }
@@ -163,27 +151,24 @@ export class InstallationTarget {
     async select(
         call: MethodContextOf<typeof installation, "reconcile">,
     ): Promise<Installation | undefined> {
-        // report it waiting while its selection names nothing published: its release, else its tag
+        // report it waiting while its selection names nothing published: its release, else its latest
         const resolved = await this.resolve();
         if (resolved === undefined) {
             const { selection } = this.row;
             const waiting =
                 selection.kind === "release"
                     ? Installation.waitingForRelease(selection.version)
-                    : Installation.waitingForTag();
+                    : Installation.waitingForLatest();
             await call.observe(installation, this.row, { conditions: { Ready: waiting } });
 
             return undefined;
         }
         // record a newly resolved row as its status
-        else if (resolved !== this) {
-            const { version, row } = resolved;
+        else if (resolved.row.versionId !== this.row.versionId) {
+            const { version } = resolved;
             await call.observe(installation, this.row, {
                 conditions: {},
-                fields: {
-                    ...ObjectReference.columns("version", version),
-                    directory: row.directory,
-                },
+                fields: ObjectReference.columns("version", version),
             });
         }
 
@@ -201,26 +186,15 @@ export class InstallationTarget {
             return false;
         }
         const kind = this.row.selection.kind;
-        const { isRunner } = this.space.machine;
         const released = current.source.kind === "release" ? current.source.version : undefined;
 
-        // compare its release's or tag's version where the space has its registry's rows
-        if (!this.isHosted && (kind === "release" || kind === "tag")) {
-            const id = present(this.row.versionId, "its version's row");
-            const version =
-                kind === "tag"
-                    ? await followedVersion(reader, id)
-                    : !isRunner
-                      ? undefined
-                      : (
-                            await reader.read(release.table).findFirst({
-                                where: { id: schema.identifier("release").parse(id) },
-                            })
-                        )?.version;
+        // compare its release's or latest version at its registry
+        if (!this.isHosted && (kind === "release" || kind === "latest")) {
+            const version = await readVersion(this.space.machine, this.row);
 
-            return version !== undefined && version === released;
+            return version === released;
         }
-        // compare the build the host, a pin, a reference or a checkout selects
+        // compare the build the host or a pin selects
         else {
             const selected = await selectBuild(reader, this, undefined);
 
@@ -290,13 +264,13 @@ export class InstallationTarget {
         return { ...chosen, ...described };
     }
 
-    /** Pull the release it follows, none while its tag is unset. */
+    /** Pull the release it follows, none before its package has a release. */
     async pull(reader: Pick<Snapshot, "read">): Promise<SelectedBuild | undefined> {
         // leave an installation following a build of the space
         const installed = this.row;
         const { packageId } = installed;
         const kind = this.row.selection.kind;
-        if ((!this.isHosted && kind !== "release" && kind !== "tag") || this.isPending) {
+        if ((!this.isHosted && kind !== "release" && kind !== "latest") || this.isPending) {
             return undefined;
         }
 
@@ -306,25 +280,23 @@ export class InstallationTarget {
             return undefined;
         }
 
-        // leave a tag still pointing at the targeted release while the machine holds its image
+        // leave the latest while it is still the targeted release and the machine holds its image
         const current =
             this.row.targetRevisionId === null
                 ? undefined
                 : await InstallationRevision.build(reader, this.row.targetRevisionId);
-        const tagged =
-            kind === "tag"
-                ? await followedVersion(reader, present(this.row.versionId, "its version's tag"))
-                : undefined;
+        const latest =
+            kind === "latest" ? await readVersion(this.space.machine, this.row) : undefined;
         if (
-            tagged !== undefined &&
+            latest !== undefined &&
             current?.source.kind === "release" &&
-            current.source.version === tagged &&
+            current.source.version === latest &&
             (await this.space.isPulled(current.source.image))
         ) {
             return undefined;
         }
 
-        // resolve the host's release, or its release or tag at its registry
+        // resolve the host's release, or its release or latest at its registry
         const resolved = hosted ?? (await selectedRelease(reader, this, this.space));
         if (resolved === undefined) {
             return undefined;
@@ -481,7 +453,7 @@ export class InstallationTarget {
         });
     }
 
-    /** Resolve the release or tag it follows to its version and image, none while unset. */
+    /** Resolve the release or latest it follows to its version and image, none if unpublished. */
     release(
         reader: Pick<Snapshot, "read">,
     ): Promise<{ readonly version: string; readonly image: Digest } | undefined> {
@@ -510,7 +482,6 @@ async function selectBuild(
     const row = installed;
     const options = { space: target.space };
     const { packageId } = installed;
-    const kind = target.row.selection.kind;
 
     // take the release the machine provides for one following the host's, reusing its current build
     if (target.isHosted) {
@@ -527,53 +498,32 @@ async function selectBuild(
 
         return { image, source: { kind: "release", package: packageId, version, image } };
     }
-    // leave a release or tag version to its pull
-    else if (kind === "release" || kind === "tag") {
+    // leave a release or latest version to its pull
+    else if (installed.selection.kind !== "build") {
         return undefined;
     }
-    // take the build pinned by a rollback once it succeeded
-    else if (installed.selection.kind === "build") {
-        const pinned = await Build.get(
+    // take the selected build once it succeeded, refusing one that failed
+    else {
+        const selected = await Build.get(
             snapshot,
             Installation.space(row),
             installed.selection.build,
         );
-
-        return pinned.state === "succeeded"
-            ? { image: Build.image(pinned), source: pinned.source, build: pinned.id }
-            : undefined;
-    }
-    // take the succeeded build of the commit its reference points at
-    else {
-        const followed = options.space.machine.isRunner
-            ? await followedReference(
-                  snapshot,
-                  present(installed.versionId, "its version's reference"),
-              )
-            : undefined;
-        if (followed?.commit === undefined) {
-            return undefined;
+        if (selected.state === "failed") {
+            const { message } = present(selected.failure, `the failure of build '${selected.id}'`);
+            throw StackError.of(
+                "BUILD_BLOCKED",
+                `cannot deploy build '${selected.id}' of '${installed.name}': it failed: ${message}`,
+            );
         }
-        const source = {
-            kind: "commit" as const,
-            repository: followed.repository,
-            commit: followed.commit,
-            directory: present(installed.directory, "its version's directory"),
-        };
-        const found = await Build.find(snapshot, Installation.space(row), {
-            source,
-            outputs: null,
-            version: null,
-            destack: options.space.machine.destack.newest,
-        });
 
-        return found?.state === "succeeded"
-            ? { image: Build.image(found), source, build: found.id }
+        return selected.state === "succeeded"
+            ? { image: Build.image(selected), source: selected.source, build: selected.id }
             : undefined;
     }
 }
 
-/** Resolve a followed release or tag to its version and image, none while its tag is unset. */
+/** Resolve a followed release or latest to its version and image, none while unpublished. */
 async function selectedRelease(
     snapshot: Pick<Snapshot, "read">,
     target: InstallationTarget,
@@ -584,29 +534,16 @@ async function selectedRelease(
         return undefined;
     }
 
-    // read the version a tag points at in the space's replica of its registry
-    const installed = target.row;
-    const { packageId } = installed;
+    // read the version its release or latest names at its registry, and that release's image
+    const { packageId } = target.row;
     const { machine } = served;
-    const followed = ObjectReference.at("version", installed);
-    const kind = target.row.selection.kind;
-    if (kind === "tag") {
-        const version = await followedVersion(snapshot, followed.id);
+    const version = await readVersion(machine, target.row);
+    const image = version === undefined ? undefined : await published(machine, packageId, version);
 
-        return version === undefined
-            ? undefined
-            : { version, image: await machine.resolve(packageId, version) };
-    }
-    // read a release's version at its registry
-    else {
-        const version = await readVersion(machine, followed);
-        const image = await published(machine, packageId, version);
-
-        return image === undefined ? undefined : { version, image };
-    }
+    return version === undefined || image === undefined ? undefined : { version, image };
 }
 
-/** Find a published release's image by version or tag, absent while none is published. */
+/** Find a published release's image by version or as latest, absent while none is published. */
 async function published(
     machine: Pick<Machine, "resolve">,
     packageId: PackageId,
@@ -753,21 +690,24 @@ async function declaredStates(
     return states;
 }
 
-/** Read the version a followed release or tag points at, at the registry in its home. */
-async function readVersion(machine: Machine, followed: ObjectReference): Promise<string> {
-    // read the tag, or the release itself, by its identifier where it lives
-    const home = schema.identifier("space").parse(followed.scope);
-    const client = callRegistry(machine, home);
-    const row =
-        followed.type === tag.name
-            ? await client.tag.get({
-                  spaceId: home,
-                  id: schema.identifier("tag").parse(followed.id),
-              })
-            : await client.release.get({
-                  spaceId: home,
-                  id: schema.identifier("release").parse(followed.id),
-              });
+/** Read the version a release or latest selection names at its registry, none before a release. */
+async function readVersion(
+    machine: Machine,
+    row: Pick<
+        Installation,
+        "packageId" | "selection" | "versionType" | "versionScope" | "versionId"
+    >,
+): Promise<string | undefined> {
+    // read the package's latest now
+    if (row.selection.kind === "latest") {
+        return await machine.latest(PackageId.parse(row.packageId));
+    }
+    // read the pinned release's version
+    else {
+        const followed = ObjectReference.at("version", row);
+        const home = schema.identifier("space").parse(followed.scope);
+        const id = schema.identifier("release").parse(followed.id);
 
-    return row.version;
+        return (await callRegistry(machine, home).release.get({ spaceId: home, id })).version;
+    }
 }

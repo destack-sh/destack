@@ -6,7 +6,7 @@ import { RequestId } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { OWNER_EMAIL, TestComputer } from "../src/computer/test/index.ts";
 
-/** The tag a change after the restart sets on the home's start installation. */
+/** The label a change after the restart sets on the home's start installation. */
 const RESUMED = { resumed: "yes" };
 
 test("deliver a home change to a laptop replica soon after the home restarts", async () => {
@@ -27,7 +27,7 @@ test("deliver a home change to a laptop replica soon after the home restarts", a
     const first = await world.simulation.wait(watched.next());
     const before = present(startOf(first), "the home's start installation");
 
-    // restart the home's computer, then tag the start page as the owner once it serves the home again
+    // restart the home's computer, then label the start page as the owner once it serves the home again
     const restarted = await home.restart();
     await restarted.ready(world.owner.home);
     const ready = world.simulation.clock.now();
@@ -41,15 +41,15 @@ test("deliver a home change to a laptop replica soon after the home restarts", a
         scope: world.owner.home,
         id: before.id,
         requestId: RequestId.create(restarted.environment),
-        tags: RESUMED,
+        labels: RESUMED,
     });
 
-    // wait until the laptop's replica has the tag
+    // wait until the laptop's replica has the label
     let elapsed: number | undefined;
     while (elapsed === undefined) {
         const next = await world.simulation.wait(watched.next());
         const row = startOf(next);
-        if (row !== undefined && JSON.stringify(row.tags) === JSON.stringify(RESUMED)) {
+        if (row !== undefined && JSON.stringify(row.labels) === JSON.stringify(RESUMED)) {
             elapsed = world.simulation.clock.now() - ready;
         }
     }

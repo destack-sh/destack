@@ -12,7 +12,6 @@ import { Plan } from "@destack/resource";
 import { expect, refusal, test } from "@destack/test";
 import { Commit, schema, present, Digest, Identifier, type JsonObject } from "@destack/schema";
 import { CallError, type InstallationVersion } from "@destack/object";
-import { tag } from "@destack/registry/object";
 import { and, eq } from "@destack/db";
 import { PackageVersion, PackageId } from "@destack/package";
 import { MemoryBuild } from "@destack/package/test";
@@ -29,6 +28,8 @@ import {
     insertInstallation,
     TestSpace,
 } from "../src/test/index.ts";
+import { CHECK_INTERVAL_MILLISECONDS } from "../src/installation/installation.ts";
+import { listing } from "@destack/account/object";
 import { BuildStore } from "@destack/build/store";
 import stackPackage, { STACK_INSTALLATION } from "@destack/stack/package";
 import { t } from "@destack/locale";
@@ -129,6 +130,19 @@ function followStack(
     return refollow(fixture, id, { selection }, { export: "personal", parameters: {} });
 }
 
+/** Read the version of the build the space runs for the fixture's package. */
+async function runningVersion(fixture: TestSpace): Promise<string | undefined> {
+    const space = await fixture.space;
+    const reader = await space.reader(
+        fixture.database.snapshot(),
+        ids.space,
+        ids.package,
+        undefined,
+    );
+
+    return reader?.manifest.package.version;
+}
+
 test("apply a submitted stack build and open its installations' views", async () => {
     const fixture = await TestSpace.open();
     await fixture.serve();
@@ -149,7 +163,7 @@ test("apply a submitted stack build and open its installations' views", async ()
                 capabilities: [],
                 directories: [],
                 isolation: "sandbox",
-                tags: {},
+                labels: {},
             },
         },
     };
@@ -399,6 +413,7 @@ test("wait for an approval of an application's upgrade planned from the release 
     const submit = async (version: string) =>
         refollow(fixture, notes.id, await release(fixture, version));
     const read = () => readInstalled(fixture.database, notes.id);
+    await fixture.simulation.idle();
 
     // apply the first release and wait on the upgrade to the last
     const deploy = async () => {
@@ -522,8 +537,8 @@ test("refuse a build of another package, and deploy a release that is not later 
     ]);
 });
 
-test("run a tag of a published package once a publish creates it, and refuse a package nobody claims", async () => {
-    // install the published package at a tag nothing points yet, and a package nobody claims
+test("run a package's newer release once its owner updates it, and refuse a package nobody claims", async () => {
+    // install the published package at its latest release, and a package nobody claims
     const fixture = await TestSpace.open();
     await fixture.serve();
     const installer = fixture.as(fixture.owner.subject).client(stackPackage);
@@ -533,98 +548,115 @@ test("run a tag of a published package once a publish creates it, and refuse a p
             scope: ids.space,
             requestId: RequestId.create(fixture.machine.environment),
             packageId,
-            selection: { kind: "tag", tag: "beta" },
+            selection: { kind: "latest" },
             name,
         });
-    const waiting = await install(ids.package, "notes");
+    const notes = await install(ids.package, "notes");
     const refused = await refusal(install(unclaimed, "unclaimed"));
-
-    // reconcile the waiting rollout
     await fixture.simulation.idle();
-    const read = async (id: Identifier<"installation">) => {
-        const row = await readInstalled(fixture.database, id);
-        const ready = row.conditions["Ready"];
+    const before = await runningVersion(fixture);
 
-        return [row.versionType, row.targetRevisionId === null, ready?.status, ready?.reason];
-    };
-    const before = await read(waiting.id);
-
-    // publish a release of the package under the tag, then reconcile the waiting rollout
-    const beta = await fixtureBuild(
-        ids.package,
-        "2027.1.0",
-        fixture.environment.crypto,
-        "@example/notes",
+    // publish a newer release, then update the installation as its owner
+    await fixture.publish(
+        await fixtureBuild(ids.package, "2027.1.0", fixture.environment.crypto, "@example/notes"),
     );
-    await fixture.publish(beta, [], "beta");
+    await installer.installation.reconcile({
+        scope: ids.space,
+        id: notes.id,
+        requestId: RequestId.create(fixture.machine.environment),
+    });
     await fixture.simulation.idle();
-    const tags = await fixture.database
-        .select({ name: tag.table.name, version: tag.table.version })
-        .from(tag.table)
-        .where(eq(tag.table.parentId, ids.package))
-        .orderBy(tag.table.name);
 
-    // expect the unclaimed package refused, the space following the package's tags, and the tag waited for until published, then followed
-    expect({ refused, tags, before, after: await read(waiting.id) }).toEqual({
-        tags: [
-            { name: "beta", version: "2027.1.0" },
-            { name: "latest", version: "2026.10.0" },
-        ],
+    // expect the unclaimed package refused, and the newer release run once updated
+    expect({ refused, before, after: await runningVersion(fixture) }).toEqual({
         refused: [
             "NOT_FOUND",
             "PUBLISHER_NOT_FOUND",
             `owning account for '${unclaimed}' not found`,
         ],
-        before: [null, true, "false", "WaitingForTag"],
-        after: ["tag", false, "true", "Deployed"],
+        before: "2026.12.0",
+        after: "2027.1.0",
     });
 });
 
-test("run a declared installation's tag once a publish creates it, waiting for it until then", async () => {
-    // declare an installation of the published package at a tag nothing points yet
+test("run a declared installation's newer release once its next check finds it", async () => {
+    // declare an installation of the published package at its latest release
     const fixture = await TestSpace.open();
     await fixture.serve();
     await fixture.apply([], {
         installations: {
-            pending: {
+            notes: {
                 packageId: ids.package,
-                version: { kind: "tag", tag: "beta" },
+                version: { kind: "latest" },
                 status: "enabled",
-                name: "pending",
+                name: "notes",
                 bindings: {},
                 compute: {},
                 capabilities: [],
                 directories: [],
                 isolation: "sandbox",
-                tags: {},
+                labels: {},
             },
         },
     });
-    const read = async () => {
-        const [row] = await fixture.database
-            .select()
-            .from(installation.table)
-            .where(eq(installation.table.name, "pending"));
-        const ready = row?.conditions["Ready"];
+    await fixture.simulation.idle();
+    const before = await runningVersion(fixture);
 
-        return [row?.versionType, ready?.status, ready?.reason];
-    };
-    const before = await read();
-
-    // publish a release under the tag at the forge's home, then reconcile its rollout
-    const beta = await fixtureBuild(
-        ids.package,
-        "2027.1.0",
-        fixture.environment.crypto,
-        "@example/notes",
+    // publish a newer release, then let the installation check its latest again
+    await fixture.publish(
+        await fixtureBuild(ids.package, "2027.1.0", fixture.environment.crypto, "@example/notes"),
     );
-    await fixture.publish(beta, [], "beta");
+    await fixture.simulation.sleep(CHECK_INTERVAL_MILLISECONDS);
     await fixture.simulation.idle();
 
-    // expect it waiting for its tag, then running it though its stack manages it
-    expect({ before, after: await read() }).toEqual({
-        before: [null, "false", "WaitingForTag"],
-        after: ["tag", "true", "Deployed"],
+    // expect the newer release run though its stack manages the installation
+    expect({ before, after: await runningVersion(fixture) }).toEqual({
+        before: "2026.12.0",
+        after: "2027.1.0",
+    });
+});
+
+test("list a public package on every machine, run its latest from the listing, and withdraw it once unlisted", async () => {
+    // publish a newer release, then make the package public
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    await fixture.publish(
+        await fixtureBuild(ids.package, "2027.1.0", fixture.environment.crypto, "@example/notes"),
+    );
+    await fixture.visibility(ids.package, "public");
+    await fixture.simulation.idle();
+    const listed = async () => {
+        const row = await fixture.machine.directory.snapshot
+            .read(listing.table)
+            .findFirst({ where: { objectId: ids.package } });
+
+        return row === undefined
+            ? undefined
+            : [row.accountId, row.fields["name"], row.fields["latest"]];
+    };
+    const shown = await listed();
+
+    // install it at its latest, which the machine resolves from the listing
+    const installer = fixture.as(fixture.owner.subject).client(stackPackage);
+    await installer.installation.create({
+        scope: ids.space,
+        requestId: RequestId.create(fixture.machine.environment),
+        packageId: ids.package,
+        selection: { kind: "latest" },
+        name: "notes",
+    });
+    await fixture.simulation.idle();
+    const run = await runningVersion(fixture);
+
+    // make it unlisted again
+    await fixture.visibility(ids.package, "unlisted");
+    await fixture.simulation.idle();
+
+    // expect its listing with its name and latest, the installation running it, then no listing
+    expect({ shown, run, withdrawn: await listed() }).toEqual({
+        shown: [ids.account, "notes", "2027.1.0"],
+        run: "2027.1.0",
+        withdrawn: undefined,
     });
 });
 

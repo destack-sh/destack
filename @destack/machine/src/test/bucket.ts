@@ -26,7 +26,13 @@ import {
     type Client,
     type ObjectProcedures,
 } from "@destack/object";
-import { Health, Journal, Server, type ClaimPrimary, ObjectStore } from "@destack/object/server";
+import {
+    Health,
+    Journal,
+    Server,
+    type UniverseDirectory,
+    ObjectStore,
+} from "@destack/object/server";
 import { testEvents, serversOf, testCallKey } from "@destack/object/test";
 import type { EventStore } from "@destack/event/store";
 import { LocalBucket } from "@destack/bucket/bun";
@@ -125,7 +131,7 @@ export class TestBucket implements AsyncDisposable {
     private constructor(
         database: DatabaseConnection,
         files: LocalBucket,
-        claims: ClaimPrimary,
+        directory: UniverseDirectory,
         events: EventStore,
         close: () => Promise<void>,
         environment: Environment,
@@ -154,7 +160,7 @@ export class TestBucket implements AsyncDisposable {
         });
 
         // serve the bucket's files under the member's bearer identity
-        const objects = this.#serveObjects(database, claims);
+        const objects = this.#serveObjects(database, directory);
         this.#store = objects;
         this.server = Server.start({
             environment: this.environment,
@@ -190,7 +196,7 @@ export class TestBucket implements AsyncDisposable {
     }
 
     /** Serve the bucket object over the spaces database and the universe's claims. */
-    #serveObjects(database: DatabaseConnection, claims: ClaimPrimary): ObjectStore {
+    #serveObjects(database: DatabaseConnection, directory: UniverseDirectory): ObjectStore {
         return new ObjectStore({
             blobs: new MemoryBlobStorage(this.environment.crypto),
             chain: async () => undefined,
@@ -218,7 +224,7 @@ export class TestBucket implements AsyncDisposable {
                 }),
             ]),
             policies: [space],
-            claims,
+            directory,
             database,
             callKey: testCallKey,
             events: this.#events,
@@ -411,19 +417,19 @@ export class TestBucket implements AsyncDisposable {
         database: DatabaseConnection,
         environment: Environment<"files">,
     ): Promise<TestBucket> {
-        // open the bucket's directory, and the universe's database with its name claims
-        const directory = await environment.files.makeTemporaryDirectory("destack-bucket-files-");
-        const files = await LocalBucket.open(directory, "space-test", environment);
+        // open the bucket's files directory, and the universe's database with its directory
+        const root = await environment.files.makeTemporaryDirectory("destack-bucket-files-");
+        const files = await LocalBucket.open(root, "space-test", environment);
         const universe = await TestDatabase.create(TestAccount.database, {
             environment,
             isMigrated: true,
         });
-        const claims = await TestDirectory.claims(universe.database, environment);
+        const directory = await TestDirectory.directory(universe.database, environment);
         const events = await testEvents(database, environment);
         const release = async () => {
             await files[Symbol.asyncDispose]();
             await universe.close();
-            await environment.files.remove(directory, { recursive: true });
+            await environment.files.remove(root, { recursive: true });
         };
 
         // serve the files as the space's own, releasing the bucket when it fails to start
@@ -433,7 +439,7 @@ export class TestBucket implements AsyncDisposable {
         };
         let fixture: TestBucket;
         try {
-            fixture = new TestBucket(database, files, claims, events, release, environment, ids);
+            fixture = new TestBucket(database, files, directory, events, release, environment, ids);
         } catch (error) {
             await release();
             throw error;

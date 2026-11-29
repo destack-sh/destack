@@ -59,13 +59,13 @@ The gateway routes each call to the deployment whose `Destack-Version` header ma
 
 ### MachineProcess and Device
 
-| Verb                                  | What it does                                               |
-| ------------------------------------- | ---------------------------------------------------------- |
-| `MachineProcess.current(environment)` | addresses the current release's machine process            |
-| `start(entry)`, `stop()`              | starts the machine through launchd or systemd, or stops it |
-| `Device.current(environment)`         | opens this computer's device                               |
+| Verb                                  | What it does                                                |
+| ------------------------------------- | ----------------------------------------------------------- |
+| `MachineProcess.current(environment)` | addresses the current release's machine process             |
+| `start(entry)`, `stop()`              | starts the machine through launchd or systemd, or stops it  |
+| `Device.current(environment)`         | opens this computer's device                                |
 | `session(login)`, `launch(…)`         | calls as a signed-in person, and opens a view at its origin |
-| `signIn(…)`                           | signs a person in through the machine                      |
+| `signIn(…)`                           | signs a person in through the machine                       |
 
 ## Examples
 

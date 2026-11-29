@@ -21,7 +21,6 @@ import {
     PackageRelease,
 } from "@destack/package";
 import { BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
-import { LATEST_TAG } from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
 import { Digest, found, present, schema, Version } from "@destack/schema";
 import { inject, onTestFinished } from "@destack/test";
@@ -330,7 +329,6 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             requestId: RequestId.create(environment),
             accountId,
             image,
-            tag: LATEST_TAG,
             commit: TEST_COMMIT,
         });
 

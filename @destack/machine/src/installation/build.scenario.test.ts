@@ -3,13 +3,7 @@ import { Commit, Identifier, schema, Digest } from "@destack/schema";
 import { expect, Recording, test } from "@destack/test";
 import { TestDatabase } from "@destack/db/test";
 import { Build, build, installationRevision } from "@destack/stack/object";
-import {
-    FIXTURE_BRANCH,
-    fixtureSource,
-    ids,
-    insertInstallation,
-    TestSpace,
-} from "../test/index.ts";
+import { NOTES_RELEASE, fixtureSource, ids, insertInstallation, TestSpace } from "../test/index.ts";
 
 /** The builds the stress test records in one space, enough that a read per build shows. */
 const STRESS_BUILDS = 2000;
@@ -71,13 +65,8 @@ test("retain each source's latest builds and every build a revision applies", as
             scope: ids.space,
             packageId: ids.package,
             name: "notes",
-            selection: {
-                kind: "repository",
-                repository: ids.repository,
-                reference: "refs/heads/main",
-                directory: ".",
-            },
-            version: FIXTURE_BRANCH,
+            selection: { kind: "release", version: "2026.9.0" },
+            version: NOTES_RELEASE,
             installer: fixture.owner.subject,
         },
         now,

@@ -43,7 +43,6 @@ import { implementSpace } from "./placement.ts";
 import { implementTransfer, type TransferOptions, SpaceTransfer } from "../transfer/transfer.ts";
 import { handoffMount } from "../transfer/handoff.ts";
 import { implementBuild, pushMount } from "../installation/build.ts";
-import { implementEdit } from "../installation/edit.ts";
 import { implementCompile } from "../installation/compile.ts";
 import type { Space, SpaceStart } from "./space.ts";
 import { hookMount } from "../installation/hook.ts";
@@ -76,7 +75,7 @@ function stackServer(
         // follow the space's row, and its account's plan on a primary
         follows: [
             ...(isPrimary || isStandby ? spaceFollows(space, start) : []),
-            ...(isPrimary ? [entitlementFollow, ...start.follows] : []),
+            ...(isPrimary ? [entitlementFollow] : []),
         ],
         // answer moving spaces' targets and installations' hook sessions
         mounts: {
@@ -113,7 +112,7 @@ export function openStore(
         policies: [hostname],
         // know the built-in types the installations refer to, such as the identities a relay follows
         known: KNOWN_TYPES,
-        claims: start.claims,
+        directory: start.directory,
         callKey: () => space.callKey(),
         environment: space.machine.environment,
         events: space.volume.events,
@@ -276,7 +275,6 @@ function ownObjects(
         implementInstance(),
         implementBuild({ space, publish: space.publish.bind(space) }),
         ...implementCompile(space).objects,
-        ...implementEdit(space).objects,
         implementTransfer(transfers),
         implementRoute(space.machine.isServingHostnames, space.universe),
     ];

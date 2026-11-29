@@ -114,7 +114,6 @@ export async function insertInstallation(
                 name,
                 selection,
                 ...ObjectReference.columns("version", version),
-                directory: selection.kind === "repository" ? selection.directory : null,
                 capabilities: [...capabilities],
             })
             .returning();

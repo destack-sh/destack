@@ -22,11 +22,8 @@ import {
     StoreProvider,
 } from "@destack/stack/object";
 import { TelemetryScope } from "@destack/telemetry";
-import { reference, repository } from "@destack/registry/object";
-import { GitReference } from "@destack/git";
-import { referenceFollow, packageFollow } from "../installation/follow.ts";
-import { callRegistry, findPublisherHome } from "../machine/registry.ts";
-import { RegistryError } from "@destack/registry/error";
+import { reference } from "@destack/registry/object";
+import { callRegistry } from "../machine/registry.ts";
 import type * as packageRuntime from "@destack/package/runtime";
 import {
     type defineDatabase,
@@ -41,7 +38,7 @@ import {
 import { Failure } from "@destack/error";
 import { openStore, ownServers, spaceProviders } from "./store.ts";
 import {
-    type ClaimPrimary,
+    type UniverseDirectory,
     type ExternalStorage,
     type Voucher,
     Health,
@@ -54,7 +51,6 @@ import {
     RemoteStore,
 } from "@destack/object/server";
 import {
-    type Follow,
     ObjectType,
     CallKey,
     type CursorPage,
@@ -63,7 +59,6 @@ import {
     Isolate,
     InstallationBinding,
     InstallationMount,
-    type InstallationVersion,
     ObjectDescription,
     type Package,
     PackageDescription,
@@ -142,7 +137,7 @@ import {
 } from "@destack/object/client";
 import { type Credential, Session } from "@destack/account/client";
 import { type graph, PackageId, PackageRelease, Sandbox } from "@destack/package";
-import { Commit, Digest, type Identifier, type JsonValue, present, schema } from "@destack/schema";
+import { Digest, type Identifier, type JsonValue, present, schema } from "@destack/schema";
 import {
     ObjectReference,
     REQUEST_LIFETIME_MILLISECONDS,
@@ -166,7 +161,6 @@ import { S3Credentials, type S3Server } from "@destack/bucket/s3";
 import connectionPackage from "@destack/connection/client";
 import type { ConnectionLease } from "@destack/connection/object";
 import { BUILD_COMPILE } from "../installation/compile.ts";
-import { EDIT_PUSH } from "../installation/edit.ts";
 import { PartitionRemote } from "./remote.ts";
 import { BuildStore } from "@destack/build/store";
 import type { Volume } from "./storage.ts";
@@ -312,11 +306,9 @@ export interface SpaceStart {
     /** The account package's remote of this start, signed as the space or its installations. */
     readonly remote: ObjectRemote;
     /** The claim type of unique index names, and the universe that serves it. */
-    readonly claims: ClaimPrimary;
+    readonly directory: UniverseDirectory;
     /** The graphs of the space's builds, served as external objects. */
     readonly external: ExternalStorage;
-    /** The shapes the start follows beside the space's own, such as the registry's references. */
-    readonly follows: readonly Follow[];
     /** The start's own controllers: the space's reconcile and a rated primary's meter. */
     readonly controllers: readonly ((store: ObjectStore) => Controller)[];
     /** The start's own cursors, such as a rated primary's readings. */
@@ -350,9 +342,6 @@ interface ServerRead {
 
 /** A space a machine hosts: its identity, storage, placement, installations and workload. */
 export class Space {
-    /** The functions the space's workflows place on runners, each with its workflow. */
-    static readonly functions = [BUILD_COMPILE, EDIT_PUSH] as const;
-
     /** The space. */
     readonly id: Identifier<"space">;
     /** The machine hosting the space. */
@@ -540,16 +529,13 @@ export class Space {
                     buckets,
                     s3: serveS3(buckets, this.database, machine.environment),
                     remote,
-                    // claim the names of the space's objects as the space, for whom its machine acts
-                    claims: {
-                        object: accountObject.claim,
+                    // claim names and list public objects as the space
+                    directory: {
+                        claim: accountObject.claim,
+                        listing: accountObject.listing,
                         home: RemoteStore.of(remote, Scope.universe.id, Caller.of(this.principal)),
                     },
                     external: volume.graphs(this.builds),
-                    follows: [
-                        ...(machine.isRunner ? [referenceFollow] : []),
-                        packageFollow(machine),
-                    ],
                     controllers: [
                         () => this.controller(),
                         () => this.builds.cache.controller(),
@@ -867,7 +853,7 @@ export class Space {
         // resolve a planned installation's release
         else if (
             target !== undefined &&
-            (target.row.selection.kind === "release" || target.row.selection.kind === "tag")
+            (target.row.selection.kind === "release" || target.row.selection.kind === "latest")
         ) {
             const selected = await (await target.resolve())?.release(snapshot);
             if (selected !== undefined) {
@@ -2402,12 +2388,12 @@ export class Space {
                     path: [ASSIGNMENT_PLACEMENT],
                     on: { id: "spaceId" },
                 },
-                // take the space of a placed step or a deployment
-                ...Space.functions.map(({ workflow }) => ({
-                    table: workflow.step.table,
+                // take the space of a placed compile or a deployment
+                {
+                    table: BUILD_COMPILE.workflow.step.table,
                     fields: ["runnerId", "completedAt"],
                     on: { id: "scope" },
-                })),
+                },
                 { table: deployment.table, fields: ["status", "machineId"], on: { id: "scope" } },
                 // take the space of an installation following a machine's checkout, and of its reference once it arrives
                 {
@@ -2725,24 +2711,21 @@ export class Space {
         return rows.map((row) => row.machineId);
     }
 
-    /** List the machines working in a space: runners, deployments and followed checkouts. */
+    /** List the machines working in a space: its compiles' runners and deployments' machines. */
     async #working(scope: Identifier<"space">): Promise<Identifier<"machine">[]> {
-        // read the open steps' runners, the live deployments' machines and the followed references
-        const [runners, deployments, followed] = await Promise.all([
-            Promise.all(
-                Space.functions.map(({ workflow }) =>
-                    this.database
-                        .select({ runnerId: workflow.step.table.runnerId })
-                        .from(workflow.step.table)
-                        .where(
-                            and(
-                                eq(workflow.step.table.scope, scope),
-                                isNotNull(workflow.step.table.function),
-                                isNull(workflow.step.table.completedAt),
-                            ),
-                        ),
+        // read the open compiles' runners and the live deployments' machines
+        const steps = BUILD_COMPILE.workflow.step.table;
+        const [runners, deployments] = await Promise.all([
+            this.database
+                .select({ runnerId: steps.runnerId })
+                .from(steps)
+                .where(
+                    and(
+                        eq(steps.scope, scope),
+                        isNotNull(steps.function),
+                        isNull(steps.completedAt),
+                    ),
                 ),
-            ),
             this.database
                 .select({ machineId: deployment.table.machineId })
                 .from(deployment.table)
@@ -2753,32 +2736,13 @@ export class Space {
                         isNotNull(deployment.table.machineId),
                     ),
                 ),
-            this.database
-                .select({ name: reference.table.name })
-                .from(installation.table)
-                .innerJoin(reference.table, eq(reference.table.id, installation.table.versionId))
-                .where(
-                    and(
-                        eq(installation.table.scope, scope),
-                        eq(installation.table.versionType, reference.name),
-                        isNull(installation.table.deletedAt),
-                    ),
-                ),
         ]);
 
-        // keep the machines whose checkouts the installations follow, which build their saves
-        const checkouts = await this.#checkoutMachines(followed.map((row) => row.name));
-
         return [
-            ...runners
-                .flat()
-                .map((row) =>
-                    schema
-                        .identifier("machine")
-                        .parse(present(row.runnerId, "a placed step's runner")),
-                ),
+            ...runners.map((row) =>
+                schema.identifier("machine").parse(present(row.runnerId, "a placed step's runner")),
+            ),
             ...deployments.flatMap((row) => (row.machineId === null ? [] : [row.machineId])),
-            ...checkouts,
         ];
     }
 
@@ -3232,7 +3196,6 @@ export class Space {
         store: BuildStore,
         image: Digest,
         account: Identifier<"account">,
-        tag: string,
         commit: string,
         caller: Caller,
         requested: GrantRequest,
@@ -3247,7 +3210,6 @@ export class Space {
             requestId: RequestId.create(environment),
             accountId: account,
             image,
-            tag,
             commit,
         });
 
@@ -3313,46 +3275,6 @@ export class Space {
         return GitAuthor.of(personal);
     }
 
-    /** Read the machine building a reference's commits: its checkout's machine, else the runner. */
-    async builder(name: string): Promise<Identifier<"machine">> {
-        // build a branch or tag on the space's runner
-        if (!GitReference.isCheckout(name)) {
-            return this.runner();
-        }
-
-        // build a checkout's commits on its machine, refusing a malformed reference or a cloud machine
-        const [machineId] = await this.#checkoutMachines([name]);
-        if (machineId === undefined) {
-            throw StackError.of(
-                "RUNNER_BLOCKED",
-                `cannot build reference '${name}': it must name a personal machine, as refs/checkouts/<machine>/<checkout>`,
-            );
-        }
-
-        return machineId;
-    }
-
-    /** List the machines checkout references name, leaving malformed ones and other runners. */
-    async #checkoutMachines(names: readonly string[]): Promise<Identifier<"machine">[]> {
-        // read the named machines
-        const named = names.flatMap((name) => {
-            const machine = GitReference.machine(name);
-
-            return machine === undefined ? [] : [schema.identifier("machine").parse(machine)];
-        });
-
-        // read the named managed machines, which build any commit, as a self-hosted one builds only its own checkouts' commits
-        const clouds = await this.database
-            .snapshot()
-            .read(accountObject.machine.table)
-            .findMany({ where: { id: { in: named }, kind: "managed" } });
-
-        // keep the named machines no other space's runner is, this space's own runner among them
-        const foreign = new Set(clouds.map((row) => row.id).filter((id) => id !== this.machine.id));
-
-        return named.filter((machine) => !foreign.has(machine));
-    }
-
     /** Identify the machine running the space's work, refusing a space without a runner. */
     runner(): Identifier<"machine"> {
         // refuse work no machine of the space runs
@@ -3361,74 +3283,6 @@ export class Space {
         }
 
         return this.machine.id;
-    }
-
-    /** Refuse a repository outside the space's account. */
-    async requireRepository(repositoryId: Identifier<"repository">): Promise<void> {
-        // refuse any on a machine following no repositories
-        if (!this.machine.isRunner) {
-            throw StackError.of(
-                "REPOSITORIES_BLOCKED",
-                "cannot follow a repository: this machine does not follow any repositories",
-            );
-        }
-
-        // refuse one another account owns or none claims
-        const owner = await this.machine.directory.owner(repository, repositoryId);
-        if (owner !== (await this.account())) {
-            throw StackError.of(
-                "REPOSITORY_NOT_FOUND",
-                `repository '${repositoryId}' of the space's account not found`,
-            );
-        }
-    }
-
-    /** Refuse following a reference of a repository outside the space's account. */
-    async requireFollowable(selection: InstallationVersion): Promise<void> {
-        if (selection.kind === "repository") {
-            await this.requireRepository(selection.repository);
-        }
-    }
-
-    /** Find the reference a repository selection names at its registry's home, as the space. */
-    async branch(
-        selection: Extract<InstallationVersion, { readonly kind: "repository" }>,
-    ): Promise<ObjectReference> {
-        // read the reference by its name at the repository's home
-        const home = await findPublisherHome(this.machine, repository, selection.repository);
-        const { items } = await this.#registry(home).reference.list({
-            spaceId: home,
-            where: { parentId: selection.repository, name: selection.reference },
-            limit: 1,
-        });
-        const [row] = items;
-        if (row === undefined) {
-            throw RegistryError.of(
-                "RELEASE_NOT_FOUND",
-                `reference '${selection.reference}' of repository '${selection.repository}' not found`,
-            );
-        }
-
-        return reference.reference(row.scope, row.id);
-    }
-
-    /** Read a followed reference at its registry's home as the space. */
-    async reference(followed: ObjectReference): Promise<{
-        readonly repository: Identifier<"repository">;
-        readonly name: string;
-        readonly commit: Commit | undefined;
-    }> {
-        // read the reference by its identifier at its home
-        const home = schema.identifier("space").parse(followed.scope);
-        const row = await this.#registry(home).reference.get({
-            spaceId: home,
-            id: schema.identifier("reference").parse(followed.id),
-        });
-
-        // read its commit, absent before its first push
-        const commit = row.commit === null ? undefined : Commit.parse(row.commit);
-
-        return { repository: row.parentId, name: row.name, commit };
     }
 
     /** Call the registry in a home as the space, a peer call to the home's stack. */

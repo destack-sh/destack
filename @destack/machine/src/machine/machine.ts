@@ -37,7 +37,7 @@ import {
     untilAborted,
     WebSocketUpgrade,
 } from "@destack/environment";
-import { packageObject, release, tag } from "@destack/registry/object";
+import { packageObject, release } from "@destack/registry/object";
 import { StackError } from "@destack/stack/error";
 import registryPackage from "@destack/registry/package";
 import { RegistryError } from "@destack/registry/error";
@@ -72,7 +72,13 @@ import {
     type TunnelStatus,
 } from "@destack/tunnel";
 import { Bearer, type PartitionId, SPACE_KEY, TokenVerifier } from "@destack/access/token";
-import { ObjectReference, RequestId, Scope, type Publisher } from "@destack/sync";
+import {
+    ObjectReference,
+    ObjectTypeReference,
+    RequestId,
+    Scope,
+    type Publisher,
+} from "@destack/sync";
 import {
     type EphemeralHost,
     HibernationHost,
@@ -109,6 +115,9 @@ const OWN_MACHINE = "http://machine.invalid";
 
 /** How long this machine's own calls as itself to its spaces last: a minute, one call's latency. */
 const MACHINE_CALL_MILLISECONDS = 60_000;
+
+/** The latest release a public package's listing carries, null before its first. */
+const LISTED_LATEST = schema.looseObject({ latest: schema.string().nullable() });
 
 /** The prefix of the root retaining a space's builds in its machine's builds. */
 const SPACE_ROOT_PREFIX = "space:";
@@ -600,60 +609,77 @@ export class Machine {
     /** Resolve what a selection of a package in a scope names: its row, or the host's image. */
     async select(
         packageId: PackageId,
-        selection: Exclude<InstallationVersion, { readonly kind: "repository" }>,
+        selection: InstallationVersion,
         scope: string,
     ): Promise<{
         readonly version: ObjectReference | undefined;
-        readonly directory: string | null;
         /** The host's image it runs, absent unless this machine carries the selected release. */
         readonly hostImage: Digest | null;
     }> {
         // run the host's release, or a release this machine carries, without a registry row
         const carried = this.carries(packageId, selection);
         if (carried !== undefined || selection.kind === "host") {
-            return { version: undefined, directory: null, hostImage: carried?.image ?? null };
+            return { version: undefined, hostImage: carried?.image ?? null };
         }
 
-        // take a build of the scope, else find a release or tag at its registry's home
+        // take a build of the scope, else find a release or the latest at its registry's home
         const row =
             selection.kind === "build"
                 ? stackObject.build.reference(scope, selection.build)
                 : await this.#published(packageId, selection);
 
-        return { version: row, directory: null, hostImage: null };
+        return { version: row, hostImage: null };
     }
 
-    /** Find the release or tag a selection names at its registry's home, none while unpublished. */
+    /** Read a package's latest release: its listing here while public, else its home. */
+    async latest(packageId: PackageId): Promise<string | undefined> {
+        // read the listing this machine replicates of a public package
+        const listed = await this.#listing(packageId);
+        if (listed !== undefined) {
+            return listed.latest ?? undefined;
+        }
+
+        // read the package at its publisher's home
+        const home = await findPublisherHome(this, packageObject, packageId);
+        const row = await callRegistry(this, home).package.get({ spaceId: home, id: packageId });
+
+        return row.latest ?? undefined;
+    }
+
+    /** Read the listing this machine replicates of a public package, none for another. */
+    async #listing(packageId: PackageId): Promise<schema.Infer<typeof LISTED_LATEST> | undefined> {
+        const listed = await this.directory.snapshot.read(accountObject.listing.table).findFirst({
+            where: {
+                objectType: ObjectTypeReference.key(packageObject.typeReference),
+                objectId: packageId,
+            },
+        });
+
+        return listed === undefined ? undefined : LISTED_LATEST.parse(listed.fields);
+    }
+
+    /** Find the release or latest a selection names at its registry's home, none if unpublished. */
     async #published(
         packageId: PackageId,
-        selection: Extract<InstallationVersion, { readonly kind: "release" | "tag" }>,
+        selection: Extract<InstallationVersion, { readonly kind: "release" | "latest" }>,
     ): Promise<ObjectReference | undefined> {
-        // find the publisher's home, refusing a package nobody claims
+        // find the publisher's home, refusing a package nobody claims, and the version selected
         const home = await findPublisherHome(this, packageObject, packageId);
-        const registry = callRegistry(this, home);
-
-        // find the release by its version
-        if (selection.kind === "release") {
-            const { items } = await registry.release.list({
-                spaceId: home,
-                where: { parentId: packageId, version: selection.version },
-                limit: 1,
-            });
-            const [row] = items;
-
-            return row === undefined ? undefined : release.reference(row.scope, row.id);
+        const version =
+            selection.kind === "release" ? selection.version : await this.latest(packageId);
+        if (version === undefined) {
+            return undefined;
         }
-        // find the tag by its name
-        else {
-            const { items } = await registry.tag.list({
-                spaceId: home,
-                where: { parentId: packageId, name: selection.tag },
-                limit: 1,
-            });
-            const [row] = items;
 
-            return row === undefined ? undefined : tag.reference(row.scope, row.id);
-        }
+        // find the release of the version at the home
+        const { items } = await callRegistry(this, home).release.list({
+            spaceId: home,
+            where: { parentId: packageId, version },
+            limit: 1,
+        });
+        const [row] = items;
+
+        return row === undefined ? undefined : release.reference(row.scope, row.id);
     }
 
     /** The images of the releases the machine runs in its process: those it ships or links. */

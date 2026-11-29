@@ -1,4 +1,3 @@
-import { GitReference } from "@destack/git";
 import {
     Installation,
     installation,
@@ -6,7 +5,6 @@ import {
     deployment,
     installationRevision,
     Build,
-    edit,
     InstallationPresentation,
 } from "@destack/stack/object";
 import { InstallationDefinition } from "@destack/stack/declare";
@@ -23,7 +21,7 @@ import {
     type PermissionSet,
     principal,
 } from "@destack/access";
-import { type Relation, TABLE } from "@destack/db";
+import { Now, type Relation, TABLE } from "@destack/db";
 import {
     type MethodContext,
     type MethodContextOf,
@@ -45,12 +43,17 @@ import { type ApplicationOptions, ApplicationInstallation } from "./application.
 import { Approval } from "./approval.ts";
 import { waitedTypes } from "./wait.ts";
 import { checkout } from "../computer/checkout/object/index.ts";
-import { CommitBuild } from "./follow.ts";
-import { reference, repository, tag } from "@destack/registry/object";
 import { StackInstallation } from "./stack.ts";
 import type { TokenIssuer } from "@destack/access/token";
 import { StackError } from "@destack/stack/error";
 import { InstallationTarget, type RevisionOptions } from "./target.ts";
+
+/**
+ * How long an installation following its package's latest waits to check it again, in milliseconds.
+ *
+ * An hour, as browsers check extensions every few hours: a local listing read per installation.
+ */
+export const CHECK_INTERVAL_MILLISECONDS = 3_600_000;
 
 /** The options a machine serves installations with. */
 export interface InstallationOptions extends RevisionOptions, ApplicationOptions {
@@ -66,7 +69,7 @@ export interface InstallationOptions extends RevisionOptions, ApplicationOptions
 export function implementInstallations(options: InstallationOptions) {
     return installation.implement({
         // reconcile each installation once its spec changes, and again once what it waits on arrives
-        controllers: [reconcileController(options)],
+        controllers: [reconcileController(options), checkController()],
         // make the name other installations address a declared one by immutable, and resolve its bindings' targets
         declaration: {
             // follow the types its bindings target, retired before them
@@ -90,14 +93,10 @@ export function implementInstallations(options: InstallationOptions) {
         },
         methods: {
             create: async (call, next) => {
-                // refuse another account's repository
-                const { name, selection } = call.input;
-                await options.space.requireFollowable(selection);
-
                 // identify it by its scope and name, as readers derive it, then roll it out as its installer
                 const id = await InstallationId.of(
                     { id: call.scope },
-                    name,
+                    call.input.name,
                     call.environment.crypto,
                 );
                 const created = await next(call.identify(id));
@@ -105,9 +104,8 @@ export function implementInstallations(options: InstallationOptions) {
                 return await deployed(call, created);
             },
             update: async (call, next) => {
-                // refuse another account's repository, then apply its version now
+                // apply its version now
                 const { selection } = call.input;
-                await options.space.requireFollowable(selection ?? call.target.selection);
                 const updated = await next(call);
 
                 // deploy a changed selection unresolved, which its reconcile resolves again
@@ -115,10 +113,7 @@ export function implementInstallations(options: InstallationOptions) {
                     selection !== undefined &&
                     canonicalize(selection) !== canonicalize(call.target.selection);
                 if (isMoved) {
-                    const unresolved = {
-                        ...ObjectReference.columns("version", undefined),
-                        directory: null,
-                    };
+                    const unresolved = ObjectReference.columns("version", undefined);
                     await call.observe(installation, updated, {
                         conditions: {},
                         fields: unresolved,
@@ -146,45 +141,6 @@ export function implementInstallations(options: InstallationOptions) {
                 call.update({
                     allowed: call.target.allowed.filter((name) => name !== call.input.capability),
                 }),
-            edit: {
-                prepare: async (call) => {
-                    // read the followed branch's package directory
-                    const branch = await followedBranch(call, call.target);
-                    const source = {
-                        repository: { scope: branch.scope, id: branch.parentId },
-                        branch: GitReference.short(branch.name),
-                        directory: present(
-                            call.target.directory,
-                            `the directory of '${call.target.name}'`,
-                        ),
-                    };
-
-                    // ask the caller's consent to the space's push and refresh while they are here
-                    const pushed = repository.target({ scope: branch.scope, id: branch.parentId });
-                    const calls = [
-                        repository.call("push", pushed),
-                        repository.call("refresh", pushed),
-                    ];
-                    await options.space.exchange(call.caller, await options.space.requested(calls));
-
-                    return source;
-                },
-                handle: async (call) => {
-                    // start the edit of the prepared source for the caller, as the package's code
-                    const started = edit.start(
-                        {
-                            source: call.prepared,
-                            operations: call.input.operations,
-                            message: call.input.message,
-                            author: await options.space.author(call.caller.subject),
-                        },
-                        { actor: call.caller.subject },
-                    );
-                    const [run] = await call.mutate(call.self, [started]);
-
-                    return { run: present(run, "the started run").id };
-                },
-            },
             open: async (call) => open(call, call.target, options),
             request: async (call) => request(call, call.target, options),
             plan: async (call) => {
@@ -196,6 +152,18 @@ export function implementInstallations(options: InstallationOptions) {
                 return { plan, digest, approval: await Approval.asked(call, call.target, digest) };
             },
             reconcile: async (call) => {
+                // record a check of the latest once its interval passed, cleared once it selects no latest
+                const checked = call.target.checkedAt;
+                const isDue = checked === null || call.now - checked >= CHECK_INTERVAL_MILLISECONDS;
+                const isLatest = call.target.selection.kind === "latest";
+                const checkedAt = isLatest ? (isDue ? call.now : checked) : null;
+                if (checkedAt !== checked) {
+                    await call.observe(installation, call.target, {
+                        conditions: {},
+                        fields: { checkedAt },
+                    });
+                }
+
                 // run the row its selection names, leaving one waiting while it is unpublished
                 const target = await new InstallationTarget(call.target, options.space).select(
                     call,
@@ -259,6 +227,19 @@ export function implementInstallations(options: InstallationOptions) {
     });
 }
 
+/** Check each installation's latest release again once an interval passed since it last did. */
+function checkController(): ObjectController<typeof installation> {
+    return {
+        name: "check",
+        when: {
+            deletedAt: { isNull: true },
+            checkedAt: { lte: new Now().minus({ milliseconds: CHECK_INTERVAL_MILLISECONDS }) },
+        },
+        by: ["id"],
+        call: "reconcile",
+    };
+}
+
 /** Reconcile an installation written directly, leaving a declared one to its stack. */
 async function applyDirect(
     call: MethodContext,
@@ -316,6 +297,13 @@ function reconcileController(options: InstallationOptions): ObjectController<typ
                 fields: ["generation", "syncedGeneration"],
                 on: { id: "id" },
             },
+            // the installation once its version resolves to another row, which its pull reads
+            {
+                table: installation.table,
+                fields: ["versionId"],
+                isObserving: true,
+                on: { id: "id" },
+            },
             // a stack without a target once it follows its space's stack
             {
                 table: installation.table,
@@ -333,9 +321,6 @@ function reconcileController(options: InstallationOptions): ObjectController<typ
                 on: { id: "id" },
             },
             ...resumeWatches(waitedTypes(options)),
-            // the installations of a package once one of its tags arrives or moves, as each publish moves one
-            { table: tag.table, fields: ["version"], path: [PACKAGED], on: { id: "id" } },
-            ...(options.space.machine.isRunner ? followedWatches() : []),
         ],
         reports: REPORTS,
         reconcile: async (reconciliation) => {
@@ -442,19 +427,6 @@ async function resume(
         return;
     }
 
-    // then build the commit its reference points at
-    const { versionId, directory } = current;
-    const isFollowing = current.selection.kind === "repository";
-    if (options.space.machine.isRunner && isFollowing) {
-        const followed = {
-            id: present(versionId, "its version's reference"),
-            directory: present(directory, "its version's directory"),
-        };
-        await telemetry.span("destack.installation.build", attributes, () =>
-            new CommitBuild(current, followed, options).reconcile(reconciliation),
-        );
-    }
-
     // keep one change request open for the plan it waits on now, none once none waits
     await telemetry.span("destack.installation.approval", attributes, async () => {
         const waiting = await Approval.of(
@@ -504,18 +476,11 @@ async function removeUnrequired(
     }
 }
 
-/** The installations whose version is a moved tag or reference, by that row. */
+/** The installations whose version is a row, by that row. */
 const FOLLOWERS: Relation = {
     table: installation.table,
     cardinality: "many",
     on: { kind: "key", column: "versionId", parent: "id" },
-};
-
-/** The installations of the package a tag belongs to. */
-const PACKAGED: Relation = {
-    table: installation.table,
-    cardinality: "many",
-    on: { kind: "key", column: "packageId", parent: "parentId" },
 };
 
 /** The spaces of the account a subscription or quota of its plan limits. */
@@ -537,28 +502,6 @@ const UNAPPLIED: Relation = {
         ],
     },
 };
-
-/** Wake the followers of a moved reference. */
-function followedWatches(): ObjectWatch[] {
-    return [
-        { table: reference.table, fields: ["commit"], path: [FOLLOWERS], on: { id: "id" } },
-        // the followers of a reference once the build of its commit succeeds or fails
-        {
-            table: build.table,
-            where: { state: { in: ["succeeded", "failed"] } },
-            fields: ["state"],
-            path: [
-                {
-                    table: reference.table,
-                    cardinality: "many",
-                    on: { kind: "key", column: "commit", parent: "commit" },
-                },
-                FOLLOWERS,
-            ],
-            on: { id: "id" },
-        },
-    ];
-}
 
 /** Wake an installation once something outside it that it waits on arrives. */
 function resumeWatches(waited: readonly ObjectType[]): ObjectWatch[] {
@@ -599,10 +542,10 @@ function resumeWatches(waited: readonly ObjectType[]): ObjectWatch[] {
             fields: ["status"],
             on: { id: "installationId" },
         },
-        // the installations pinned to a build once it succeeds
+        // the installations selecting a build once it succeeds or fails
         {
             table: build.table,
-            where: { state: "succeeded" },
+            where: { state: { in: ["succeeded", "failed"] } },
             fields: ["state"],
             path: [FOLLOWERS],
             on: { id: "id" },
@@ -792,27 +735,4 @@ async function open(
         home,
         permissions,
     };
-}
-
-/** Read the branch an installation follows, refusing one following no branch. */
-async function followedBranch(
-    context: Pick<MethodContextOf<typeof installation, "edit">, "read">,
-    target: Installation,
-) {
-    // read the reference the installation's version names, refusing a release or a checkout
-    const version = target.versionId === null ? undefined : ObjectReference.at("version", target);
-    const followed =
-        version === undefined || version.type !== reference.name
-            ? undefined
-            : await context
-                  .read(reference.table)
-                  .findFirst({ where: { id: schema.identifier("reference").parse(version.id) } });
-    if (followed === undefined || !GitReference.isBranch(followed.name)) {
-        throw StackError.of(
-            "EDIT_BLOCKED",
-            `cannot edit installation '${target.name}': it follows no branch`,
-        );
-    }
-
-    return followed;
 }
