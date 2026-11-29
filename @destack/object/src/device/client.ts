@@ -507,8 +507,9 @@ export class ObjectClient<
         }
     }
 
-    /** Let the keys an earlier client's live queries left lapse. */
+    /** Let the keys an earlier client's live queries and access follows left lapse. */
     async #lapseLeft(): Promise<void> {
+        // let each live query's keys lapse
         const left = (await this.store.followKeys()).filter(
             (key) => key.follower === CLIENT_FOLLOWER && key.expiresAt === null,
         );
@@ -520,6 +521,13 @@ export class ObjectClient<
                 }));
             await this.store.unfollow(CLIENT_FOLLOWER, follow, keys, QUERY_TTL);
         }
+
+        // let the access of every scope an earlier client followed lapse, as each client follows its own again
+        const access = ObjectStore.ACCESS_FOLLOW;
+        const scopes = left
+            .filter((key) => key.shape === access.shape.name)
+            .map(({ scope }) => ({ key: { scope } }));
+        await this.store.unfollow(CLIENT_FOLLOWER, access, scopes, QUERY_TTL);
     }
 
     /** Open a client over a database and a connection only it uses, until the stack closes. */
