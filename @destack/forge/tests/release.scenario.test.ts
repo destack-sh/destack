@@ -5,7 +5,7 @@ import { expect, refusal, test } from "@destack/test";
 import { Digest, found, Identifier, present } from "@destack/schema";
 import { RequestId } from "@destack/sync";
 import { PackageVersion, PackageId } from "@destack/package";
-import { BuildImage, PackageManifest } from "@destack/package/manifest";
+import { BuildImage, BuildManifest } from "@destack/package/manifest";
 import { TestBuildStore } from "@destack/build/test";
 import { MemoryBuild } from "@destack/package/test";
 import { RemoteBuildStore } from "@destack/build/store";
@@ -161,7 +161,7 @@ test("release one image of a version under each tag, refusing another image of i
     const forge = await TestForge.open();
     const owner = forge.client(forge.owner);
     const { crypto } = forge.environment;
-    const { id, name } = PackageManifest.package((await fixtureBuild("answer")).reader.manifest);
+    const { id, name } = BuildManifest.package((await fixtureBuild("answer")).reader.manifest);
     const version = PackageVersion.parse({ id, name, version: UNRELEASED_VERSION });
     await using store = await TestBuildStore.create(forge.environment);
     const pushImage = async (notes: string) => {
@@ -215,7 +215,7 @@ test("refuse publishing a dev build as a release, even from a commit", async () 
     // store a dev build of answer
     const forge = await TestForge.open();
     const { crypto } = forge.environment;
-    const { id, name } = PackageManifest.package((await fixtureBuild("answer")).reader.manifest);
+    const { id, name } = BuildManifest.package((await fixtureBuild("answer")).reader.manifest);
     const version = PackageVersion.parse({
         id,
         name,
@@ -241,7 +241,7 @@ test("keep a version's first release when another image of its build publishes",
     const forge = await TestForge.open();
     const owner = forge.client(forge.owner);
     const { crypto } = forge.environment;
-    const { id, name } = PackageManifest.package((await fixtureBuild("answer")).reader.manifest);
+    const { id, name } = BuildManifest.package((await fixtureBuild("answer")).reader.manifest);
     const version = PackageVersion.parse({ id, name, version: UNRELEASED_VERSION });
     const library = PackageVersion.parse({
         id: "package-01996ab0-0000-7000-8000-0000000000f1",
@@ -301,7 +301,7 @@ test("publish an image's builds in dependency order", async () => {
     await forge.publishImage(store, image, LATEST_TAG, { commit: TEST_COMMIT });
 
     // record answer's release before greeting's, once each
-    const answerId = PackageManifest.package(answer.manifest).id;
+    const answerId = BuildManifest.package(answer.manifest).id;
     const listed = await owner.release.list({ spaceId: forge.space });
     expect(
         listed.items.map((entry) => [
@@ -367,7 +367,7 @@ test("point latest at each released version", async () => {
         (await owner.release.resolve({ spaceId: forge.space, parentId: id, release })).version;
     const tagged = await Promise.all(
         [answer, greeting].map(async (reader) => {
-            const { id, version } = PackageManifest.package(reader.manifest);
+            const { id, version } = BuildManifest.package(reader.manifest);
 
             return {
                 version,
@@ -390,7 +390,7 @@ test("release an image's unreleased package of the account before the package re
     await owner.package.create({
         spaceId: forge.space,
         accountId: ACCOUNT_ID,
-        id: PackageManifest.package(answer.manifest).id,
+        id: BuildManifest.package(answer.manifest).id,
         requestId: RequestId.create(forge.environment),
         name: "answer",
         role: answer.manifest.role,
@@ -401,7 +401,7 @@ test("release an image's unreleased package of the account before the package re
     const listed = await owner.release.list({ spaceId: forge.space });
     expect(
         listed.items.map((entry) => [
-            entry.parentId === PackageManifest.package(answer.manifest).id ? "answer" : "greeting",
+            entry.parentId === BuildManifest.package(answer.manifest).id ? "answer" : "greeting",
             entry.version,
         ]),
     ).toEqual([
@@ -790,7 +790,7 @@ test("publish builtins under the platform's account alone", async () => {
             crypto,
             { role: "builtin" },
         );
-        const packageId = PackageManifest.package(build.manifest).id;
+        const packageId = BuildManifest.package(build.manifest).id;
         const image = await at.push(build, person);
 
         // release it as the manager in its account's forge

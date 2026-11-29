@@ -1,5 +1,5 @@
 import type { DatabaseConnection } from "@destack/db/database";
-import { type BuildReader, BuildImage, PackageManifest } from "@destack/package/manifest";
+import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
 import type { Environment } from "@destack/environment";
 import { Digest, Identifier } from "@destack/schema";
 import { NpmTarball } from "@destack/registry/npm";
@@ -18,7 +18,7 @@ export async function publishBuild(
 ): Promise<void> {
     // store the package under its name, public to every reader, at the environment's time
     const now = environment.clock.now();
-    const owner = PackageManifest.package(build.manifest);
+    const owner = BuildManifest.package(build.manifest);
     const manifest = await Digest.json(build.manifest, environment.crypto);
     const image = await BuildImage.digest(BuildImage.of(manifest), environment.crypto);
     await database.transaction(

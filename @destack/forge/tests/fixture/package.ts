@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { CompilerPool, outputsOf, type PackageBuildOptions } from "@destack/build";
 import { readPackageJson } from "@destack/build/local";
 import type { DependencyRelease } from "@destack/package";
-import { PackageManifest } from "@destack/package/manifest";
+import { BuildManifest } from "@destack/package/manifest";
 import { Digest, schema, Version } from "@destack/schema";
 import { testHost } from "@destack/test/host";
 
@@ -115,10 +115,10 @@ async function resolveReleases(
         if (release === undefined) {
             throw new TypeError(`fixture has no release of '${name}'`);
         }
-        const bytes = PackageManifest.serialize(release.manifest);
+        const bytes = BuildManifest.serialize(release.manifest);
         resolved[name] = {
             kind: "destack",
-            package: PackageManifest.package(release.manifest),
+            package: BuildManifest.package(release.manifest),
             manifest: await Digest.of(bytes, testHost().crypto),
         };
     }

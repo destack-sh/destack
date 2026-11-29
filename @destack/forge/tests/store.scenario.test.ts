@@ -3,7 +3,7 @@ import type { TestPerson } from "@destack/account/test";
 import { expect, refusal, test } from "@destack/test";
 import { BuildObject, BuildStore, RemoteBuildStore } from "@destack/build/store";
 import { TestBuildStore } from "@destack/build/test";
-import { BuildImage, PackageManifest } from "@destack/package/manifest";
+import { BuildImage, BuildManifest } from "@destack/package/manifest";
 import { Digest } from "@destack/schema";
 import { RequestId } from "@destack/sync";
 import { UNRELEASED_MILLISECONDS } from "../src/server/index.ts";
@@ -95,7 +95,7 @@ test("stage a machine's push without releasing it", async () => {
     await forge.publish((await fixtureBuild("answer")).reader);
     const build = await fixtureBuild("answer", "2026.9.1");
     const digest = await Digest.of(
-        PackageManifest.serialize(build.manifest),
+        BuildManifest.serialize(build.manifest),
         forge.environment.crypto,
     );
 
@@ -127,7 +127,7 @@ test("authorize manifest pushes by the account's publisher relation", async () =
     const forge = await TestForge.open();
     await forge.publish((await fixtureBuild("answer")).reader);
     const build = await fixtureBuild("answer", "2026.9.1");
-    const manifest = PackageManifest.serialize(build.manifest);
+    const manifest = BuildManifest.serialize(build.manifest);
     const digest = await Digest.of(manifest, forge.environment.crypto);
     const stranger = forge.stranger();
     const handle = PackageName.split(build.reader.manifest.package.name).handle;
@@ -288,7 +288,7 @@ test("serve and retain a release's npm units and Bun output", async () => {
         {
             role: "app",
             package: TINY,
-            outputs: { bun: { ...output, exports: {}, peers: {}, inlined: {} } },
+            outputs: { bun: { ...output, exports: {}, peers: {} } },
         },
         crypto,
     );
@@ -299,7 +299,6 @@ test("serve and retain a release's npm units and Bun output", async () => {
             bun: {
                 ...output,
                 exports: { ".": { path: "bun/index.js", imports: ["tiny"] } },
-                inlined: {},
                 peers: {},
             },
         },

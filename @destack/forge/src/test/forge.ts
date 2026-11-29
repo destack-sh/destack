@@ -1,9 +1,4 @@
-import {
-    BuildLayer,
-    type BuildReader,
-    BuildImage,
-    PackageManifest,
-} from "@destack/package/manifest";
+import { BuildLayer, type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
 import { Account, account, type RegionCode } from "@destack/account/object";
 import accountPackage from "@destack/account/package";
 import type { TestPerson } from "@destack/account/test";
@@ -282,7 +277,7 @@ export class TestForge {
     ): Promise<Published> {
         // push its image
         const publisher = this.client(this.owner);
-        const { id: packageId, version } = PackageManifest.package(reader.manifest);
+        const { id: packageId, version } = BuildManifest.package(reader.manifest);
         const image = await this.push(reader, this.owner, builds);
         await publisher.package.publish({
             spaceId: this.space,

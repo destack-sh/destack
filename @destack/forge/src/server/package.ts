@@ -1,5 +1,5 @@
 import { type BuildStore } from "@destack/build/store";
-import { BuildImage, PackageManifest } from "@destack/package/manifest";
+import { BuildImage, BuildManifest } from "@destack/package/manifest";
 import { type DependencyRelease, type PackageId, PackageName } from "@destack/package";
 import type { MethodContextOf, ResultOf } from "@destack/object";
 import { type Digest, present, schema, Version } from "@destack/schema";
@@ -76,13 +76,13 @@ async function prepare(
     const read = await store.image(image);
 
     // take the packages of the root's handle within the image, required ones first
-    const root = PackageManifest.package(await store.get(read.root));
+    const root = BuildManifest.package(await store.get(read.root));
     const { handle } = PackageName.split(root.name);
-    const owned: { readonly digest: Digest; readonly manifest: PackageManifest }[] = [];
+    const owned: { readonly digest: Digest; readonly manifest: BuildManifest }[] = [];
     for (const digest of BuildImage.layers(read).flat()) {
         const manifest = await store.get(digest);
         if (
-            PackageManifest.isPackage(manifest) &&
+            BuildManifest.isPackage(manifest) &&
             PackageName.split(manifest.package.name).handle === handle
         ) {
             owned.push({ digest, manifest });
@@ -94,7 +94,7 @@ async function prepare(
     const candidates: Publication[] = [];
     for (const { digest, manifest } of owned) {
         // leave a required package's version released before alone, tags included
-        const required = PackageManifest.package(manifest);
+        const required = BuildManifest.package(manifest);
         const [taken] = await context.read(release).findMany({
             where: { parentId: required.id, version: required.version },
             limit: 1,
@@ -126,7 +126,7 @@ async function check(
     const contents = await store.contents(read.root);
 
     // require the root build's graph, which every release carries for its readers
-    const released = PackageManifest.package(contents.manifest);
+    const released = BuildManifest.package(contents.manifest);
     const { id, name, version } = released;
     if (!(await store.isIndexed(read.root))) {
         throw ForgeError.of(
