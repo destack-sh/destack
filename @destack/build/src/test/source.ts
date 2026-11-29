@@ -9,15 +9,15 @@ import { BuildError } from "../error/index.ts";
 import { readLockfile, readPackageJson } from "../source/index.ts";
 import { LocalBuildStore } from "../store/local.ts";
 
-/** A package copied for one test, built on its workspace closure's stored units. */
+/** A package copied for one test, built on its workspace closure's stored members. */
 export class PackageCopy implements AsyncDisposable {
     /** The temporary directory with the copy, its builds and their trees. */
     readonly directory: string;
     /** The copied package. */
     readonly source: string;
-    /** The builds of the units it depends on, as its build takes them. */
+    /** The builds of the members it depends on, as its build takes them. */
     readonly dependencies: Readonly<Record<string, DependencyRelease>>;
-    /** The store of the units' builds. */
+    /** The store of the members' builds. */
     readonly store: LocalBuildStore;
     /** The compilers building the copy into the store. */
     readonly #compilers: WorkspaceCompilers;
@@ -37,7 +37,7 @@ export class PackageCopy implements AsyncDisposable {
         this.#compilers = compilers;
     }
 
-    /** Copy a package beside its workspace's lockfile, linking its members, and store its units. */
+    /** Copy a package beside its workspace's lockfile and store its members. */
     static async open(fixture: URL, compilers: WorkspaceCompilers): Promise<PackageCopy> {
         // copy the package without its installed tree, beside a link to its workspace's lockfile
         const { files } = compilers.store.environment;
@@ -70,7 +70,7 @@ export class PackageCopy implements AsyncDisposable {
             await files.symlink(member, link);
         }
 
-        // store the units it depends on
+        // store the members it depends on
         const workspacePackage = await (await Workspace.open(source, compilers)).package();
         const dependencies = await workspacePackage.storeDependencies({});
 

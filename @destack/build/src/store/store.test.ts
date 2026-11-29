@@ -13,7 +13,7 @@ import {
     BuildWriter,
     type PackageOutput,
     BuildImage,
-    PackageManifest,
+    BuildManifest,
     BuildListCache,
 } from "@destack/package/manifest";
 import { CallError } from "@destack/object";
@@ -59,14 +59,14 @@ async function temporary(files: FileSystem): Promise<string> {
 }
 
 /** The package the stored builds build, unless one names another. */
-const ANSWER: PackageManifest["package"] = {
+const ANSWER: BuildManifest["package"] = {
     id: PackageId.parse("package-00000000-0000-7000-8000-00000000a001"),
     name: "@example/answer",
     version: "2026.9.0",
 };
 
-/** The npm release the tiny unit builds. */
-const TINY: PackageManifest["package"] = {
+/** The npm release the tiny package builds. */
+const TINY: BuildManifest["package"] = {
     name: "tiny",
     version: "1.0.0",
     integrity: "sha512-tiny",
@@ -77,7 +77,7 @@ async function written(
     sources: Readonly<Record<string, string>>,
     crypto: Crypto,
     outputs: Readonly<Record<string, PackageOutput>> = {},
-    built: PackageManifest["package"] = ANSWER,
+    built: BuildManifest["package"] = ANSWER,
 ): Promise<BuildReader> {
     // write each source file, then the lists and the manifest
     const bytes = new Map<string, Uint8Array<ArrayBuffer>>();
@@ -140,7 +140,6 @@ function bunOutputs(
             directory: "bun",
             exports,
             peers: {},
-            inlined: {},
         },
     };
 }
@@ -1045,14 +1044,14 @@ test("evict the least recently used builds until the store fits its size, keepin
 });
 
 test("retain a rooted image with every build it lists", async () => {
-    // store a library importing an npm unit and another library
+    // store a library importing an npm package and another library
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     await using opened = await openStore(await temporary(environment.files), environment);
     const { store } = opened;
     const { crypto } = environment;
-    const unit = await store.put(
-        await written({ "src/unit.ts": "export {};\n" }, crypto, {}, TINY),
+    const npmPackage = await store.put(
+        await written({ "src/npmPackage.ts": "export {};\n" }, crypto, {}, TINY),
     );
     const heavy = await store.put(await written({ "src/heavy.ts": "export {};\n" }, crypto));
     const middle = await store.put(
@@ -1072,7 +1071,11 @@ test("retain a rooted image with every build it lists", async () => {
         ),
     );
     const image = await store.putImage(
-        imageOf(application, { "@example/heavy": heavy, "@example/middle": middle, tiny: unit }),
+        imageOf(application, {
+            "@example/heavy": heavy,
+            "@example/middle": middle,
+            tiny: npmPackage,
+        }),
     );
     await store.retain("space-a", new Set([image]));
     await simulation.jump(simulation.clock.now() + LEASE_MILLISECONDS);
@@ -1081,7 +1084,7 @@ test("retain a rooted image with every build it lists", async () => {
     // keep the image
     expect({
         collected,
-        stored: await store.has([image, application, middle, heavy, unit]),
+        stored: await store.has([image, application, middle, heavy, npmPackage]),
     }).toEqual({
         collected: { manifests: [], next: undefined },
         stored: [true, true, true, true, true],

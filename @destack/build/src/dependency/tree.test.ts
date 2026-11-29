@@ -8,7 +8,7 @@ import { copy, hoisted, writeStore } from "./test/store.ts";
 import { BuildTree } from "./tree.ts";
 import { LocalBuildStore } from "../store/local.ts";
 
-/** The toolchain identity the units key by. */
+/** The toolchain identity the packages key by. */
 const CONTEXT = Digest.parse("802596258260ddeb8be4565d4ec5b9afd34a32b950022f39c64bcda3ac575316");
 
 /** The default export of a module. */
@@ -27,7 +27,7 @@ function attempt(tree: BuildTree, specifier: string) {
 /** The scope of a compile's tree. */
 const COMPILE = { kind: "compile" } as const;
 
-test("place npm units of an image beside their peers, refusing a missing required peer", async () => {
+test("place npm packages of an image beside their peers, refusing a missing required peer", async () => {
     // install a renderer
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -116,8 +116,8 @@ test("place npm units of an image beside their peers, refusing a missing require
     });
 });
 
-test("place a running tree's npm units as their Bun outputs under runtime roots, listing each root", async () => {
-    // install a store unit depending on a list unit, each shipping its types beside its module
+test("place a running tree's npm packages as their Bun outputs under runtime roots, listing each root", async () => {
+    // install a store package depending on a list package, each shipping its types beside its module
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
@@ -144,17 +144,22 @@ test("place a running tree's npm units as their Bun outputs under runtime roots,
     await using store = await LocalBuildStore.temporary(environment);
     const installation = new NpmInstallation(locked, store, CONTEXT, (run) => run(), environment);
     const opened = await installation.open(copy(root, "store"));
-    const unit = await installation.store(opened);
+    const npmPackage = await installation.store(opened);
     const lists = await installation.store(present(opened.dependencies.get("lists"), "lists"));
 
-    // materialize both units
+    // materialize both packages
     const directory = join(root, "run");
-    const tree = await BuildTree.materialize(store, ...hoisted({ store: unit, lists }), directory, {
-        kind: "run",
-        runtime: "bun",
-        closure: new Set([unit.manifest, lists.manifest]),
-    });
-    const placed = present(tree.directories["store"], "the store unit");
+    const tree = await BuildTree.materialize(
+        store,
+        ...hoisted({ store: npmPackage, lists }),
+        directory,
+        {
+            kind: "run",
+            runtime: "bun",
+            closure: new Set([npmPackage.manifest, lists.manifest]),
+        },
+    );
+    const placed = present(tree.directories["store"], "the store npmPackage");
 
     // place the module but not its types, under roots named by the runtime, and list both roots
     expect({
@@ -166,7 +171,7 @@ test("place a running tree's npm units as their Bun outputs under runtime roots,
         isTyped: false,
         roots: [
             `${lists.manifest}.bun`,
-            `${unit.manifest}+${await Digest.json([`${unit.manifest} lists ${lists.manifest}`], environment.crypto)}.bun`,
+            `${npmPackage.manifest}+${await Digest.json([`${npmPackage.manifest} lists ${lists.manifest}`], environment.crypto)}.bun`,
         ].toSorted(),
     });
 });

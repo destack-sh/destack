@@ -1,5 +1,5 @@
 {
-    "name": "@destack/build-unit-library-fixture",
+    "name": "@destack/build-member-library-fixture",
     "type": "module",
     "exports": {
         ".": "./src/index.ts"

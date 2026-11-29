@@ -4,6 +4,8 @@ import { dirname, join, posix, relative, sep } from "node:path";
 import * as lexer from "cjs-module-lexer";
 import MagicString from "magic-string";
 import { type Plugin, rolldown } from "rolldown";
+import { type ESTree, parseSync } from "rolldown/utils";
+import { children } from "@destack/package/vite";
 import { DependencyName } from "@destack/package";
 import { HostModuleResolver, isHostModule, runtimeConditions } from "@destack/package/build";
 import { present, schema } from "@destack/schema";
@@ -21,6 +23,9 @@ const URL_REFERENCE = /new URL\(\s*(["'`])(\.{1,2}\/[^"'`]+)\1\s*,\s*import\.met
 
 /** A license file at a package's root, which a redistributed copy keeps. */
 const LICENSE_PATTERN = /^(?:licen[cs]e|copying|notice)(?:[.-][^/]*)?$/iu;
+
+/** A file an ES module importer never takes from a published package: CommonJS or types. */
+const UNIMPORTED_PATTERN = /\.(?:cjs|d\.[cm]?ts)$/u;
 
 /** A bare specifier, which names another package or a runtime module and stays external. */
 const BARE_PATTERN = /^[^./\0#]/u;
@@ -119,8 +124,14 @@ export class NpmConversion {
         const { files, scheduler } = this.#environment;
         const root = await files.realPath(directory);
 
-        // convert every module its exports import, noting the files they import that JavaScript does not load
+        // publish a package of plain ES modules as it is, which a link then reads as its source
         const exports = this.#exports(installed);
+        const published = this.#publishMaybe(installed, exports);
+        if (published !== undefined) {
+            return published;
+        }
+
+        // convert every other package's modules its exports import, noting the files they import that JavaScript does not load
         const targets = [...new Set(exports.values())].toSorted();
         const modules = targets.filter((path) => MODULE_PATTERN.test(path));
         const imported = new Set<string>();
@@ -147,6 +158,124 @@ export class NpmConversion {
         NpmConversion.#keepReferenced(converted, installed);
 
         return { files: converted, exports: Object.fromEntries(exports), imported };
+    }
+
+    /** Publish a package as it is when its exports reach plain ES modules alone. */
+    #publishMaybe(
+        installed: ReadonlyMap<string, Uint8Array<ArrayBuffer>>,
+        exports: ReadonlyMap<string, string>,
+    ): ConvertedPackage | undefined {
+        // convert a package whose browser field maps its files
+        const manifest = EntryManifest.parse(
+            JSON.parse(
+                new TextDecoder().decode(present(installed.get("package.json"), "package.json")),
+            ),
+        );
+        if (typeof manifest.browser === "object" && manifest.browser !== null) {
+            return undefined;
+        }
+
+        // leave out exports of CommonJS files and type declarations
+        const published = new Map(
+            [...exports].filter(([, target]) => !UNIMPORTED_PATTERN.test(target)),
+        );
+
+        // follow the modules the exports reach, refusing any a link cannot read as it is
+        const targets = [...new Set(published.values())].toSorted();
+        const kept = new Map<string, Uint8Array<ArrayBuffer>>();
+        const imported = new Set<string>();
+        const pending = targets.filter((path) => MODULE_PATTERN.test(path));
+        for (let path = pending.pop(); path !== undefined; path = pending.pop()) {
+            // refuse a module the installed copy lacks
+            const bytes = installed.get(path);
+            if (bytes === undefined) {
+                return undefined;
+            }
+            kept.set(path, bytes);
+
+            // take its imports, refusing a module without ES module syntax or with a require
+            const specifiers = NpmConversion.#moduleImports(path, new TextDecoder().decode(bytes));
+            if (specifiers === undefined) {
+                return undefined;
+            }
+            for (const specifier of specifiers) {
+                // follow a relative import to the exact module file it names
+                if (specifier.startsWith(".")) {
+                    const target = posix.normalize(posix.join(posix.dirname(path), specifier));
+                    if (!MODULE_PATTERN.test(target) || !installed.has(target)) {
+                        return undefined;
+                    }
+                    if (!kept.has(target) && !pending.includes(target)) {
+                        pending.push(target);
+                    }
+                }
+                // take an installed package or peer, refusing a host module and anything else
+                else {
+                    const name = DependencyName.of(specifier);
+                    const isKnown = this.dependencies.has(name) || this.peers.has(name);
+                    if (isHostModule(specifier) || !BARE_PATTERN.test(specifier) || !isKnown) {
+                        return undefined;
+                    }
+                    imported.add(name);
+                }
+            }
+        }
+
+        // keep exported data, referenced files and licenses beside the modules
+        const data = targets.filter((path) => !MODULE_PATTERN.test(path));
+        const licenses = [...installed.keys()].filter((path) => LICENSE_PATTERN.test(path));
+        for (const path of [...data, ...licenses]) {
+            kept.set(path, present(installed.get(path), `${this.name}'s ${path}`));
+        }
+        NpmConversion.#keepReferenced(kept, installed);
+
+        return { files: kept, exports: Object.fromEntries(published), imported };
+    }
+
+    /** List an ES module's imports, absent without module syntax or with a require. */
+    static #moduleImports(path: string, code: string): string[] | undefined {
+        // read the module's static imports and re-exports
+        const { program } = parseSync(path, code, { lang: "js", sourceType: "module" });
+        const specifiers: string[] = [];
+        let isModule = code.includes("import.meta");
+        for (const statement of program.body) {
+            const isDeclaration =
+                statement.type === "ImportDeclaration" ||
+                statement.type === "ExportAllDeclaration" ||
+                statement.type === "ExportNamedDeclaration" ||
+                statement.type === "ExportDefaultDeclaration";
+            isModule ||= isDeclaration;
+            if (
+                isDeclaration &&
+                "source" in statement &&
+                statement.source !== null &&
+                statement.source !== undefined
+            ) {
+                specifiers.push(statement.source.value);
+            }
+        }
+
+        // read its dynamic imports, refusing a computed one and a require
+        const pending: ESTree.Node[] = [program];
+        for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+            const isRequire =
+                node.type === "CallExpression" &&
+                node.callee.type === "Identifier" &&
+                node.callee.name === "require";
+            if (isRequire) {
+                return undefined;
+            }
+            // take a literal dynamic import
+            else if (node.type === "ImportExpression") {
+                if (node.source.type !== "Literal" || typeof node.source.value !== "string") {
+                    return undefined;
+                }
+                specifiers.push(node.source.value);
+            }
+            pending.push(...children(node));
+        }
+
+        return isModule ? specifiers : undefined;
     }
 
     /** Keep each installed file a kept module loads by its URL, and those its files load. */
@@ -319,9 +448,9 @@ export class NpmConversion {
         return null;
     }
 
-    /** The conditions the package's imports resolve under, as Wrangler and bundlers read them. */
+    /** The conditions the package's imports resolve under, as an ES module importer's. */
     get conditions(): string[] {
-        return [...runtimeConditions(this.runtime), "import", "require", "default"];
+        return [...runtimeConditions(this.runtime), "import", "default"];
     }
 
     /** Map each export subpath to the file it resolves to under the runtime's conditions. */
@@ -559,7 +688,7 @@ export class NpmConversion {
             plugins: [this.#plugin(root, files, imported, foreign)],
         });
         try {
-            // key each export's chunk by its module's path below the root, and shared chunks below the helpers' directory
+            // key each export's chunk by its module's path, and shared chunks below the helpers' directory
             const rooted = `${root}${sep}`.replaceAll(/[^\w]/gu, "_");
             const shared = (name: string) =>
                 `${HELPER_DIRECTORY}/${name.replaceAll(/[^\w]/gu, "_").replace(rooted, "")}-[hash].js`;

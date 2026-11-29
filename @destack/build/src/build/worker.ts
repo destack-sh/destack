@@ -35,7 +35,7 @@ import {
     type SourceOptions,
 } from "../source/index.ts";
 import { type BundleMode, ModuleOutput, type OutputBuild } from "../compile/output.ts";
-import type { Bundle } from "../compile/bundle.ts";
+import type { BuildWatch } from "../compile/watch.ts";
 import { loadExtensions } from "../compile/extension.ts";
 import { checkInputs } from "../compile/runtime.ts";
 import { Template } from "../template/index.ts";
@@ -124,7 +124,7 @@ export class CompilerWorker {
     /** The warm outputs of the package in development, by output name, with their inputs. */
     readonly #outputs = new Map<string, { readonly key: string; readonly output: ModuleOutput }>();
     /** The warm bundles of the package's evaluated entries in development, by generated source. */
-    readonly #evaluations = new Map<string, Bundle>();
+    readonly #evaluations = new Map<string, BuildWatch>();
     /** The last definitions evaluated, by the transformer's inputs and the modules' digests. */
     #evaluated:
         | {
@@ -334,7 +334,7 @@ export class CompilerWorker {
         const mode = await this.#mode(options, packageJson);
         const { declarations } = await Evaluation.evaluate([...evaluated.values()], catalog, {
             transformer: opened.transformer,
-            ...(mode === "release" ? {} : { bundles: this.#evaluations }),
+            ...(mode === "release" ? {} : { watches: this.#evaluations }),
         });
 
         return [...declarations];
@@ -514,8 +514,8 @@ export class CompilerWorker {
 
         // drop the warm outputs and bundles of other inputs
         if (this.#warm !== undefined && this.#warm !== warm) {
-            for (const bundle of this.#evaluations.values()) {
-                await bundle[Symbol.asyncDispose]();
+            for (const watch of this.#evaluations.values()) {
+                await watch[Symbol.asyncDispose]();
             }
             for (const { output } of this.#outputs.values()) {
                 await output[Symbol.asyncDispose]();

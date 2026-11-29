@@ -9,7 +9,7 @@ import {
     BuildReader,
     MODULE_TYPE,
     ModuleResolution,
-    PackageManifest,
+    BuildManifest,
     type PackageOutput,
     parseImports,
 } from "@destack/package/manifest";
@@ -22,11 +22,11 @@ import { COMPILER_VERSION } from "../cache/fingerprint.ts";
 import { BuildDirectory } from "../build/directory.ts";
 import type { LocalBuildStore } from "../store/local.ts";
 
-/** The suffix of a bundled CommonJS-named module's id: npm units ship ES modules under `.cjs`. */
+/** The suffix of a `.cjs` module's bundler id, since npm builds ship ES modules under `.cjs`. */
 const MODULE_SUFFIX = ".mjs";
 
-/** The format of a release bundle's cache entry, bumped whenever release bundling changes. */
-const RELEASE_FORMAT = 12;
+/** The format of a link's cache entry, bumped whenever linking changes. */
+const LINK_FORMAT = 13;
 
 /** The directory of a bundle's assets, below its browser output's. */
 const ASSET_DIRECTORY = "asset";
@@ -34,34 +34,30 @@ const ASSET_DIRECTORY = "asset";
 /** The directory of a bundle's shared chunks, below its browser output's. */
 const SHARED_DIRECTORY = "shared";
 
-/** The URL prefixes a release image's modules are bundled under, as an origin serves them. */
+/** The URL prefixes of an image's builds and modules, as an origin serves them. */
 const PREFIXES = { builds: "/.destack/build/", modules: "/.destack/module/" };
 
-/** How a bundle reads modules, which it leaves to the page, and where it shares chunks. */
-export interface ImageBundleOptions {
-    /** The directory below the bundle its shared chunks go in. */
+/** How a bundle reads modules and where it writes chunks. */
+export interface BuildLinkOptions {
+    /** The directory of the bundle's chunks. */
     readonly directory: string;
-    /** Read a module's code by its module URL, absent for a URL naming no module of the image. */
+    /** Read a module's code by its URL, absent for a URL outside the image. */
     readonly load: (url: string) => Promise<string | undefined>;
-    /** Read a module's source map by its module URL, absent for a module without one. */
+    /** Read a module's source map by its URL, absent for a module without one. */
     readonly map: (url: string) => Promise<string | undefined>;
-    /** Read a file a module names by URL, by its module URL, absent for a file the image lacks. */
+    /** Read a file a module refers to by URL, absent for a file outside the image. */
     readonly asset: (url: string) => Promise<Uint8Array<ArrayBuffer> | undefined>;
-    /** Report whether a module runs code on import, as its build's manifest declares it. */
+    /** Report whether a module runs code on import, as its build's manifest declares. */
     readonly hasSideEffects: (url: string) => Promise<boolean>;
-    /** Read the specifier an external module is imported by, absent to bundle the module. */
-    readonly external: (url: string, specifier: string) => string | undefined;
-    /** The packages the page links, whose imports the image leaves unresolved. */
-    readonly linked: ReadonlySet<string>;
 }
 
-/** A chunk of a bundle: its path, its code and map, and the chunks and modules it imports. */
+/** A chunk of a bundle. */
 export interface BundleChunk {
     /** The chunk's path below the bundle. */
     readonly path: string;
     /** The chunk's code. */
     readonly code: string;
-    /** The chunk's source map, chained to its modules' own maps, absent for an empty chunk. */
+    /** The chunk's source map, absent for an empty chunk. */
     readonly map: string | undefined;
     /** The chunks and external specifiers it imports statically. */
     readonly imports: readonly string[];
@@ -69,7 +65,7 @@ export interface BundleChunk {
     readonly dynamicImports: readonly string[];
 }
 
-/** A file a bundle emits beside its chunks, which a module names by URL. */
+/** A file a bundle emits beside its chunks. */
 export interface BundleAsset {
     /** The asset's path below the bundle. */
     readonly path: string;
@@ -77,20 +73,16 @@ export interface BundleAsset {
     readonly source: Uint8Array<ArrayBuffer>;
 }
 
-/**
- * An image's modules bundled from entries: a chunk per entry at its build's path, the rest shared.
- *
- * The files modules name by URL go beside the chunks, their URLs rewritten to them.
- */
-export class ImageBundle {
+/** An image's modules bundled from entries, with a chunk per entry and shared chunks. */
+export class BuildLink {
     /** The chunks, entries among them. */
     readonly chunks: readonly BundleChunk[];
-    /** The files the chunks name by URL. */
+    /** The files the chunks refer to by URL. */
     readonly assets: readonly BundleAsset[];
-    /** The builds whose modules the chunks took in, their code rendered. */
+    /** The builds whose code the chunks contain. */
     readonly builds: ReadonlySet<Digest>;
 
-    /** Hold a bundle's chunks, assets and the builds they took in. */
+    /** Store a bundle's chunks, assets and builds. */
     private constructor(
         chunks: readonly BundleChunk[],
         assets: readonly BundleAsset[],
@@ -101,24 +93,22 @@ export class ImageBundle {
         this.builds = builds;
     }
 
-    /** Bundle an image's modules from entries, each named by its module URL. */
+    /** Bundle an image's modules from entry URLs. */
     static async of(
         resolution: ModuleResolution,
         entries: readonly string[],
-        options: ImageBundleOptions,
-    ): Promise<ImageBundle> {
-        // name each entry by its path within its build
+        options: BuildLinkOptions,
+    ): Promise<BuildLink> {
+        // map each entry to its path within its build
         const pathOf = (url: string) => present(resolution.locate(url), `module '${url}'`).path;
         const named = new Map(entries.map((url) => [url, pathOf(url)]));
 
-        // bundle the entries minified, the modules they name by URL emitted beside them
+        // bundle the entries minified
         const build = await rolldown({
-            input: Object.fromEntries(
-                [...named].map(([url, path]) => [path, ImageBundle.#id(url)]),
-            ),
+            input: Object.fromEntries([...named].map(([url, path]) => [path, BuildLink.#id(url)])),
             platform: "browser",
             logLevel: "silent",
-            plugins: [ImageBundle.#plugin(resolution, options)],
+            plugins: [BuildLink.#plugin(resolution, options)],
         });
         try {
             const generated = await build.generate({
@@ -128,7 +118,7 @@ export class ImageBundle {
                 entryFileNames: (chunk) =>
                     present(
                         named.get(
-                            ImageBundle.#url(present(chunk.facadeModuleId, "the entry's module")),
+                            BuildLink.#url(present(chunk.facadeModuleId, "the entry's module")),
                         ),
                         "the entry's path",
                     ),
@@ -136,7 +126,7 @@ export class ImageBundle {
                 assetFileNames: `${options.directory}/${ASSET_DIRECTORY}/[name]-[hash][extname]`,
             });
 
-            // take the chunks with the imports their code keeps, as rolldown also lists dropped external ones
+            // keep the imports each chunk's code still has
             const outputs = generated.output.filter((file) => file.type === "chunk");
             const paths = new Set(outputs.map((chunk) => chunk.fileName));
             const chunks = await Promise.all(
@@ -164,13 +154,13 @@ export class ImageBundle {
                             : Uint8Array.from(asset.source),
                 }));
 
-            // note the builds whose modules render code into a chunk
+            // collect the builds with code in a chunk
             const builds = new Set(
                 outputs.flatMap((chunk) =>
                     Object.entries(chunk.modules).flatMap(([id, module]) => {
                         const located =
                             module.renderedLength > 0 && !id.startsWith("\0")
-                                ? resolution.locate(ImageBundle.#url(id))
+                                ? resolution.locate(BuildLink.#url(id))
                                 : undefined;
 
                         return located === undefined ? [] : [located.build];
@@ -178,94 +168,73 @@ export class ImageBundle {
                 ),
             );
 
-            return new ImageBundle(chunks, assets, builds);
+            return new BuildLink(chunks, assets, builds);
         } finally {
             await build.close();
         }
     }
 
-    /** Bundle a release image's browser output into its root build, answering the release image. */
-    static async release(
+    /** Link an image's browser output into its root build. */
+    static async link(
         image: Digest,
         store: LocalBuildStore,
-        linked: {
-            /** The builtin packages the page links, whose imports the image leaves unresolved. */
-            readonly builtins: ReadonlySet<string>;
-            /** The builds several builtins link, which stay their own builds. */
-            readonly shared: ReadonlySet<Digest>;
-            /** The npm units the platform links, by name, with the subpaths each exports. */
-            readonly platform: ReadonlyMap<string, ReadonlySet<string>>;
-            /** The exports to bundle: every one, or the subpaths the build's importers import. */
-            readonly exports: "every" | ReadonlySet<string>;
-            /** The host's builtin images the bundle inlines, by package name. */
-            readonly hosted: ReadonlyMap<string, BuildImage>;
-        },
+        builtins: ReadonlyMap<string, BuildImage>,
     ): Promise<Digest> {
-        // bundle in a span naming the root's package, logged with its duration
+        // link in a span
         const value = await store.image(image);
         const root = await store.contents(value.root);
         const scope = TelemetryScope.of(import.meta.destack.package, store.environment.telemetry);
         const attributes = { "destack.package.name": root.manifest.package.name };
-
-        // bundle it in its span
-        const released = await scope.span(
-            "destack.bundle.release",
+        const linked = await scope.span(
+            "destack.bundle.link",
             attributes,
-            (span) => ImageBundle.#release(image, value, root, store, linked, { scope, span }),
+            (span) => BuildLink.#link(image, value, root, store, builtins, { scope, span }),
             { level: "info" },
         );
 
-        // give the bundled root the source root's graph, as both declare the same modules
-        const bundled = (await store.image(released)).root;
+        // copy the source root's graph to the linked root
+        const bundled = (await store.image(linked)).root;
         if (bundled !== value.root && (await store.isIndexed(value.root))) {
             await store.attachGraph(bundled, await store.graph(value.root));
         }
 
-        return released;
+        return linked;
     }
 
-    /** Bundle a release image's browser output, recording each step in its own span. */
-    static async #release(
+    /** Link an image's browser output, one span per step. */
+    static async #link(
         image: Digest,
         value: BuildImage,
         root: BuildReader,
         store: LocalBuildStore,
-        linked: Parameters<typeof ImageBundle.release>[2],
+        builtins: ReadonlyMap<string, BuildImage>,
         telemetry: { readonly scope: TelemetryScope; readonly span: Span },
     ): Promise<Digest> {
-        // take the root's browser output, leaving an image without one as it is
+        // leave an image without a browser output as it is
         const { scope, span } = telemetry;
-        const [output] = PackageManifest.outputs(root.manifest, "browser");
+        const [output] = BuildManifest.outputs(root.manifest, "browser");
         if (output === undefined) {
             return image;
         }
 
-        // take the bundled build the cache keeps for the image and what it links
+        // reuse a cached link
         const key = await Digest.json(
             {
-                kind: "release",
-                format: RELEASE_FORMAT,
+                kind: "link",
+                format: LINK_FORMAT,
                 compiler: COMPILER_VERSION,
                 image,
-                builtins: [...linked.builtins].toSorted(),
-                shared: [...linked.shared].toSorted(),
-                platform: [...linked.platform.keys()]
-                    .toSorted()
-                    .map((name) => [name, [...(linked.platform.get(name) ?? [])].toSorted()]),
-                exports: linked.exports === "every" ? "every" : [...linked.exports].toSorted(),
-                hosted: [...linked.hosted.values()].map((hosted) => hosted.root).toSorted(),
+                builtins: [...builtins.values()].map((builtin) => builtin.root).toSorted(),
             },
             store.environment.crypto,
         );
         const cached = await store.cache.get(key);
         span.setAttribute("destack.bundle.cached", cached?.kind === "build");
         if (cached?.kind === "build") {
-            return await store.putImage(
-                await ImageBundle.#rooted(value, cached.manifest, linked, store),
-            );
+            return await store.putImage(await BuildLink.#rooted(value, cached.manifest, store));
         }
 
-        // resolve the image's browser modules, its builtins left to the page that links them
+        // resolve the browser modules of the image and its builtins
         const { crypto } = store.environment;
         const read = (digest: Digest) => store.get(digest);
         const resolution = await scope.span("destack.bundle.resolve", {}, async () => {
@@ -273,7 +242,7 @@ export class ImageBundle {
                 value,
                 "browser",
                 PREFIXES.builds,
-                linked.hosted,
+                builtins,
                 read,
                 "export",
             );
@@ -282,28 +251,22 @@ export class ImageBundle {
                 map,
                 value.root,
                 PREFIXES,
-                async (build) => PackageManifest.dependencies(await read(build), "browser"),
+                async (build) => BuildManifest.dependencies(await read(build), "browser"),
                 crypto,
             );
         });
-        // read the image's modules, their maps and the files they name
-        const reading = ImageBundle.#reading(resolution, store);
+        const reading = BuildLink.#reading(resolution, store);
 
-        // bundle the kept exports and the views, each from its module
-        const kept = Object.fromEntries(
-            Object.entries(output.exports).filter(
-                ([subpath]) => linked.exports === "every" || linked.exports.has(subpath),
-            ),
-        );
+        // bundle from the exports and views
         const paths = [
-            ...Object.values(kept).map((exported) => exported.path),
+            ...Object.values(output.exports).map((exported) => exported.path),
             ...Object.values(output.views).map((view) => view.entrypoint),
         ];
         const entries = [...new Set(paths)].map((path) => resolution.url(value.root, path));
         const bundle = await scope.span("destack.bundle.rolldown", {}, async (bundling) => {
-            const bundled = await ImageBundle.#bundle(resolution, entries, output, linked, {
+            const bundled = await BuildLink.of(resolution, entries, {
+                directory: output.directory,
                 ...reading,
-                root: value.root,
             });
             bundling.setAttributes({
                 "destack.bundle.modules": reading.count(),
@@ -313,24 +276,17 @@ export class ImageBundle {
             return bundled;
         });
 
-        // write the root's build again with the bundle for its kept exports' modules, keeping it under the key
-        const requires = await ImageBundle.#ranges(value, bundle, root, store);
-        const inlined = await ImageBundle.#inlined(bundle, store);
+        // write the linked build and cache it
+        const requires = await BuildLink.#ranges(value, bundle, root, store);
         const bundled = await scope.span("destack.bundle.write", {}, () =>
-            ImageBundle.#write(
-                root,
-                { ...output, exports: kept, inlined },
-                bundle,
-                requires,
-                store,
-            ),
+            BuildLink.#write(root, output, bundle, requires, store),
         );
         await store.cache.set(key, { kind: "build", manifest: bundled });
 
-        return await store.putImage(await ImageBundle.#rooted(value, bundled, linked, store));
+        return await store.putImage(await BuildLink.#rooted(value, bundled, store));
     }
 
-    /** Tell whether a build's path holds a module of an output or its map, outside its assets. */
+    /** Report whether a path holds a module or source map of an output. */
     static #isModule(path: string, output: PackageOutput): boolean {
         const below = `${output.directory}/`;
 
@@ -341,17 +297,17 @@ export class ImageBundle {
         );
     }
 
-    /** Read an image's modules, their maps and the files they name, counting the modules. */
+    /** Read an image's modules, source maps and files, counting the modules. */
     static #reading(
         resolution: ModuleResolution,
         store: LocalBuildStore,
-    ): Pick<ImageBundleOptions, "load" | "map" | "asset" | "hasSideEffects"> & {
+    ): Omit<BuildLinkOptions, "directory"> & {
         readonly count: () => number;
     } {
         // read each build of the image once
         const readers = new Map<Digest, Promise<BuildReader>>();
         const contents = (url: string) => {
-            // locate the URL's build, reading it once
+            // locate the URL's build
             const located = present(resolution.locate(url), `module '${url}'`);
             const reading = readers.get(located.build) ?? store.contents(located.build);
             readers.set(located.build, reading);
@@ -362,7 +318,7 @@ export class ImageBundle {
 
         return {
             load: async (url) => {
-                // read a module's code, absent for a URL naming no listed module
+                // read a module's code
                 loaded += 1;
                 const { reading, path } = contents(url);
                 const build = await reading;
@@ -373,7 +329,7 @@ export class ImageBundle {
                     : undefined;
             },
             map: async (url) => {
-                // read a module's source map beside it, absent for a module without one
+                // read a module's source map
                 const { reading, path } = contents(url);
                 const build = await reading;
                 const mapped = `${path}.map`;
@@ -383,14 +339,14 @@ export class ImageBundle {
                     : undefined;
             },
             asset: async (url) => {
-                // read a file a module names by URL
+                // read a file
                 const { reading, path } = contents(url);
                 const build = await reading;
 
                 return (await build.has(path)) ? await build.load(path) : undefined;
             },
             hasSideEffects: async (url) => {
-                // match the module's path below its output against the build's declared side effects
+                // match the module's path against the build's side effects
                 const { reading, path } = contents(url);
                 const { manifest } = await reading;
                 const output = present(
@@ -409,14 +365,13 @@ export class ImageBundle {
         };
     }
 
-    /** Root an image at its bundled build, linking the builds its bundle leaves external. */
+    /** Root an image at its bundled build. */
     static async #rooted(
         value: BuildImage,
         bundled: Digest,
-        linked: Parameters<typeof ImageBundle.release>[2],
         store: LocalBuildStore,
     ): Promise<BuildImage> {
-        // read the packages the bundled build's browser modules import
+        // read the packages the bundled build imports
         const reader = await store.contents(bundled);
         const imported = new Set(
             [...(await reader.specifiers("browser"))].map((specifier) =>
@@ -424,8 +379,8 @@ export class ImageBundle {
             ),
         );
 
-        // link each to the one build the builds taken in link it to, beside the root's own links for every runtime
-        const taken = BuildImage.builds(value).filter((build) => !linked.shared.has(build));
+        // link each package to its one build in the image
+        const taken = BuildImage.builds(value);
         const carried: Record<string, Digest> = {};
         for (const name of imported) {
             const targets = new Set(taken.flatMap((build) => value.builds[build]?.[name] ?? []));
@@ -449,46 +404,14 @@ export class ImageBundle {
         });
     }
 
-    /** Bundle a release's entries, leaving shared builds and platform units to their builds. */
-    static #bundle(
-        resolution: ModuleResolution,
-        entries: readonly string[],
-        output: PackageOutput,
-        linked: Parameters<typeof ImageBundle.release>[2],
-        read: Pick<ImageBundleOptions, "load" | "map" | "asset" | "hasSideEffects"> & {
-            readonly root: Digest;
-        },
-    ): Promise<ImageBundle> {
-        const { load, map, asset, hasSideEffects, root } = read;
-
-        return ImageBundle.of(resolution, entries, {
-            directory: output.directory,
-            load,
-            map,
-            asset,
-            hasSideEffects,
-            external: (url, specifier) => {
-                // leave a module of another shared build, or a subpath a platform unit exports, to that build
-                const { build } = present(resolution.locate(url), `module '${url}'`);
-                const isShared = build !== root && linked.shared.has(build);
-                const exported = linked.platform.get(DependencyName.of(specifier));
-                const isPlatform =
-                    build !== root && exported?.has(DependencyName.subpath(specifier)) === true;
-
-                return isShared || isPlatform ? specifier : undefined;
-            },
-            linked: linked.builtins,
-        });
-    }
-
-    /** Read the ranges the root requires with those of the packages its bundle leaves external. */
+    /** Read the version ranges of the root and of its bundle's external packages. */
     static async #ranges(
         value: BuildImage,
-        bundle: ImageBundle,
+        bundle: BuildLink,
         root: BuildReader,
         store: LocalBuildStore,
     ): Promise<Readonly<Record<string, string>>> {
-        // take each external package's range from a build of the image that requires it
+        // take each external package's range from a build that requires it
         const names = new Set(
             bundle.chunks
                 .flatMap((chunk) => bundle.externals(chunk.path))
@@ -508,16 +431,16 @@ export class ImageBundle {
         return { ...ranges, ...root.manifest.requires };
     }
 
-    /** Write a build's files again, its browser output's modules replaced by a bundle's chunks. */
+    /** Write a build again with its browser modules replaced by a bundle's chunks. */
     static async #write(
         root: BuildReader,
         output: PackageOutput,
-        bundle: ImageBundle,
+        bundle: BuildLink,
         requires: Readonly<Record<string, string>>,
         store: LocalBuildStore,
     ): Promise<Digest> {
-        // keep every file the bundle leaves: all but the output's modules and maps
-        const isReplaced = (path: string) => ImageBundle.#isModule(path, output);
+        // keep every file except the output's modules and maps
+        const isReplaced = (path: string) => BuildLink.#isModule(path, output);
         const { environment } = store;
         const directory = await environment.files.makeTemporaryDirectory("destack-bundle-");
         const written = new BuildDirectory(directory, environment);
@@ -527,7 +450,7 @@ export class ImageBundle {
             }
         }
 
-        // write the chunks, each export importing the builtins its chunks reach
+        // write the assets, chunks and exports
         const encoder = new TextEncoder();
         for (const asset of bundle.assets) {
             await written.write(asset.path, asset.source);
@@ -545,14 +468,12 @@ export class ImageBundle {
             ]),
         );
 
-        // finish the build with the root's lists, its browser output importing builtins alone
+        // finish the build with the root's lists
         const { manifest } = root;
         const outputs = Object.fromEntries(
             Object.entries(manifest.outputs).map(([name, each]) => [
                 name,
-                each.directory === output.directory
-                    ? { ...each, exports, inlined: output.inlined }
-                    : each,
+                each.directory === output.directory ? { ...each, exports } : each,
             ]),
         );
         await written.finish({
@@ -574,7 +495,7 @@ export class ImageBundle {
             relationships: await root.relationships(),
             tables: await root.tables(),
         });
-        // read the kept files from the root build, which the store holds already
+        // read the kept files from the stored root build
         const reader = await BuildReader.openDirectory(
             directory,
             environment.files,
@@ -586,9 +507,9 @@ export class ImageBundle {
         return await store.put(reader);
     }
 
-    /** List the external specifiers a chunk reaches through its static and dynamic imports. */
+    /** List the external specifiers a chunk reaches through its imports. */
     externals(path: string): string[] {
-        // follow each chunk's imports once, taking the specifiers no chunk is
+        // follow each chunk's imports once
         const chunks = new Map(this.chunks.map((chunk) => [chunk.path, chunk]));
         const reached = new Set<string>();
         const external = new Set<string>();
@@ -608,57 +529,50 @@ export class ImageBundle {
         return [...external].toSorted();
     }
 
-    /** Resolve and load an image's modules, emitting the modules entries name by URL as entries. */
-    static #plugin(resolution: ModuleResolution, options: ImageBundleOptions): Plugin {
+    /** Resolve and load an image's modules for rolldown. */
+    static #plugin(resolution: ModuleResolution, options: BuildLinkOptions): Plugin {
         const emitted = new Map<string, string>();
 
         return {
             name: "@destack/build/image",
             async resolveId(specifier, importer) {
-                // take an entry's module as it is
+                // keep an entry as it is
                 if (importer === undefined) {
                     return { id: specifier };
                 }
 
-                // resolve through the image, importing an external module by its specifier, refusing an unresolved one neither the page, its runtime nor its host links
-                const resolved = resolution.resolve(specifier, ImageBundle.#url(importer));
-                const isLinked =
-                    specifier.startsWith(DESTACK_MODULE_SCHEME) ||
-                    isHostModule(specifier) ||
-                    options.linked.has(DependencyName.of(specifier));
-                if (resolved === undefined && !isLinked) {
+                // resolve through the image, refusing an unknown module
+                const resolved = resolution.resolve(specifier, BuildLink.#url(importer));
+                const isProvided =
+                    specifier.startsWith(DESTACK_MODULE_SCHEME) || isHostModule(specifier);
+                if (resolved === undefined && !isProvided) {
                     throw BuildError.of(
                         "DEPENDENCY_INVALID",
                         `import '${specifier}' of '${importer}' is invalid: the image has no module for it`,
                     );
                 }
-                const external =
-                    resolved === undefined ? specifier : options.external(resolved, specifier);
 
-                // let rolldown drop an unused import of a module without side effects
-                const moduleSideEffects =
-                    resolved === undefined || (await options.hasSideEffects(resolved));
-
-                return external === undefined
-                    ? {
-                          id: ImageBundle.#id(present(resolved, "the resolved module")),
-                          moduleSideEffects,
-                      }
-                    : { id: external, external: true, moduleSideEffects };
+                // leave runtime and host modules external, and mark pure modules
+                return resolved === undefined
+                    ? { id: specifier, external: true, moduleSideEffects: true }
+                    : {
+                          id: BuildLink.#id(resolved),
+                          moduleSideEffects: await options.hasSideEffects(resolved),
+                      };
             },
             async load(loaded) {
-                // read a module's code and map, loading it as an ES module whatever its extension
-                const id = ImageBundle.#url(loaded);
+                // load a module's code and map as an ES module
+                const id = BuildLink.#url(loaded);
                 const code = present(await options.load(id), `module '${id}' of the image`);
                 const map = await options.map(id);
 
                 return { code, moduleType: "js", ...(map === undefined ? {} : { map }) };
             },
             async transform(code, loaded) {
-                // emit each file a module names by URL once
-                const id = ImageBundle.#url(loaded);
+                // emit each file a module refers to by URL
+                const id = BuildLink.#url(loaded);
                 const emit = async (url: string) => {
-                    // tell a module outside the output's asset directory from any other file
+                    // tell modules from assets
                     const located = resolution.locate(url);
                     const directory = `${options.directory}/${ASSET_DIRECTORY}/`;
                     const isAsset = located?.path.startsWith(directory) === true;
@@ -668,11 +582,11 @@ export class ImageBundle {
                         (await options.load(url)) !== undefined;
                     const source = isModule ? undefined : await options.asset(url);
 
-                    // emit a module or a hashed asset at its build's path, any other file by its name
+                    // emit a module or hashed asset at its path, and any other file by name
                     const chunk = () =>
                         this.emitFile({
                             type: "chunk",
-                            id: ImageBundle.#id(url),
+                            id: BuildLink.#id(url),
                             fileName: present(located, `module '${url}'`).path,
                         });
                     const file = (bytes: Uint8Array<ArrayBuffer>) =>
@@ -693,29 +607,14 @@ export class ImageBundle {
                     return reference;
                 };
 
-                return await ImageBundle.#relocated(code, id, emit);
+                return await BuildLink.#relocated(code, id, emit);
             },
         };
     }
 
-    /** Name a module URL as an id the bundler parses as an ES module. */
+    /** Map a module URL to a bundler id that parses as an ES module. */
     static #id(url: string): string {
         return url.endsWith(".cjs") ? `${url}${MODULE_SUFFIX}` : url;
-    }
-
-    /** Read the npm packages a bundle took in, by name, at their versions. */
-    static async #inlined(
-        bundle: ImageBundle,
-        store: LocalBuildStore,
-    ): Promise<Readonly<Record<string, string>>> {
-        // take the npm units among the builds the bundle took in
-        const manifests = await Promise.all([...bundle.builds].map((build) => store.get(build)));
-        const units = manifests
-            .filter((manifest) => !PackageManifest.isPackage(manifest))
-            .map(({ package: { name, version } }) => [name, version] as const)
-            .toSorted(([left], [right]) => (left < right ? -1 : Number(left > right)));
-
-        return Object.fromEntries(units);
     }
 
     /** Read the module URL of a bundler id. */
@@ -723,7 +622,7 @@ export class ImageBundle {
         return id.endsWith(`.cjs${MODULE_SUFFIX}`) ? id.slice(0, -MODULE_SUFFIX.length) : id;
     }
 
-    /** Rewrite each file a module names by a literal URL to the file the bundle emits for it. */
+    /** Rewrite each literal file URL in a module to the file the bundle emits. */
     static async #relocated(
         code: string,
         url: string,
@@ -735,7 +634,7 @@ export class ImageBundle {
             [];
         const pending: ESTree.Node[] = [parsed.program];
         for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
-            // read the literal a `new URL(…, import.meta.url)` names, a quoted or a plain template one
+            // read the literal of a `new URL(…, import.meta.url)`
             const [first, second] = node.type === "NewExpression" ? node.arguments : [];
             const literal =
                 first?.type === "Literal" && typeof first.value === "string"
@@ -753,7 +652,7 @@ export class ImageBundle {
                 second.property.type === "Identifier" &&
                 second.property.name === "url";
 
-            // note the file it names, else look inside it
+            // collect its file, else look inside it
             if (isNamed && typeof literal === "string") {
                 const target = new URL(literal, `file://${url}`).pathname;
                 named.push({ start: node.start, end: node.end, target });
@@ -762,10 +661,12 @@ export class ImageBundle {
             }
         }
 
-        // emit each named file and rewrite its URL to the emitted one, leaving a module naming none as it is
+        // leave a module without file URLs as it is
         if (named.length === 0) {
             return null;
         }
+
+        // emit each file and rewrite its URL
         const edited = new MagicString(code);
         for (const each of named) {
             const reference = await emit(each.target);

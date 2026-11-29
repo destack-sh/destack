@@ -1,0 +1,10 @@
+{
+    "name": "@destack/build-member-application-fixture",
+    "type": "module",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "dependencies": {
+        "@destack/build-member-library-fixture": "workspace:*"
+    }
+}

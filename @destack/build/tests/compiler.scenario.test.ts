@@ -3,8 +3,8 @@ import { expect, refusal, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PackageBuild, Compiler } from "../src/index.ts";
-import type { PackageManifest } from "@destack/package/manifest";
+import { BuildCopy, Compiler } from "../src/index.ts";
+import type { BuildManifest } from "@destack/package/manifest";
 import { request } from "./fixture/library/request.ts";
 import { expectFiles, importBuilt, isNoteModule, type NoteModule } from "./fixture.ts";
 import { present } from "@destack/schema";
@@ -66,7 +66,7 @@ test("rebuild edited source and restore distributed output", async () => {
         // remove source access before loading the distributed package
         await build.writeDirectory(destination, files);
         await files.remove(source, { recursive: true });
-        const restored = await PackageBuild.read(destination, environment);
+        const restored = await BuildCopy.read(destination, environment);
         expect(restored.manifest).toEqual(build.manifest);
 
         // preserve an existing distribution when the caller repeats a write
@@ -75,12 +75,10 @@ test("rebuild edited source and restore distributed output", async () => {
             "FILE_EXISTS",
             `cannot create ${destination}: EEXIST`,
         ]);
-        expect((await PackageBuild.read(destination, environment)).manifest).toEqual(
-            build.manifest,
-        );
+        expect((await BuildCopy.read(destination, environment)).manifest).toEqual(build.manifest);
 
         // refuse writing a file of a restored copy whose bytes of the same size no longer match its digest
-        await using copied = await PackageBuild.restore(
+        await using copied = await BuildCopy.restore(
             store,
             await BuildStore.digest(build.manifest, environment.crypto),
             join(directory, "copied"),
@@ -122,7 +120,7 @@ test("rebuild edited source and restore distributed output", async () => {
 
         // preserve the retained distribution on disposal
         await restored[Symbol.asyncDispose]();
-        expect((await PackageBuild.read(destination, environment)).manifest).toEqual(
+        expect((await BuildCopy.read(destination, environment)).manifest).toEqual(
             restored.manifest,
         );
     } finally {
@@ -338,7 +336,7 @@ test("write each warm rebuild's current stylesheets, fonts and workers in develo
             { ...font, "asset/note-*.css": zero.replace("0;", "1px;") },
             { ...font, "asset/note-*.css": zero.replace("0;", "2px;") },
             {},
-            { "asset/note-*.css": ".card {\n  color: green;\n}" },
+            { "asset/card-*.css": ".card {\n  color: green;\n}" },
         ]);
 
         // expect one worker kept across an edit beside it, replaced by its edit and dropped with its import
@@ -829,7 +827,7 @@ function unhashed(text: string): string {
 }
 
 /** Read the file an output exports at its root, failing when the manifest lacks it. */
-function rootExport(manifest: PackageManifest, output: string): string {
+function rootExport(manifest: BuildManifest, output: string): string {
     const path = manifest.outputs[output]?.exports["."]?.path;
     if (path === undefined) {
         throw new Error(`the manifest has no root export of '${output}'`);

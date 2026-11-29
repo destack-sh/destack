@@ -20,7 +20,7 @@ import {
     BuildReader,
     BuildImage,
     MANIFEST_PATH,
-    PackageManifest,
+    BuildManifest,
 } from "@destack/package/manifest";
 import type { Runtime } from "@destack/package/runtime";
 import { BuildError } from "../error/index.ts";
@@ -215,7 +215,7 @@ export const BuildAttachment = schema.object({
 export type BuildAttachment = schema.Infer<typeof BuildAttachment>;
 
 /** The package a build is of and the releases it requires. */
-export type BuildRequirements = Pick<PackageManifest, "package" | "requires">;
+export type BuildRequirements = Pick<BuildManifest, "package" | "requires">;
 
 /** A cache key's build, and how the cache answered: stored, built now, or joined. */
 /** An object with its bytes, as a store packs it. */
@@ -268,7 +268,7 @@ export class BuildStore<
     /** The parsed lists of the builds it opens, shared by their readers within a byte budget. */
     readonly lists = new BuildListCache();
     /** The manifest of each build its users read, parsed once, by digest. */
-    readonly #manifests = new Map<Digest, Promise<PackageManifest>>();
+    readonly #manifests = new Map<Digest, Promise<BuildManifest>>();
     /** The source keeping each build of an image read through it, which keeps the image whole. */
     readonly #located = new Map<Digest, BuildStore>();
     /** The images read so far, by digest, as images never change. */
@@ -319,8 +319,8 @@ export class BuildStore<
     }
 
     /** Identify a build by the digest of its manifest, as a store stores it. */
-    static async digest(manifest: PackageManifest, crypto: DigestCrypto): Promise<Digest> {
-        const bytes = PackageManifest.serialize(manifest);
+    static async digest(manifest: BuildManifest, crypto: DigestCrypto): Promise<Digest> {
+        const bytes = BuildManifest.serialize(manifest);
 
         return Digest.of(bytes, crypto);
     }
@@ -384,7 +384,7 @@ export class BuildStore<
             : await this.#storeFiles(
                   source,
                   digest,
-                  PackageManifest.serialize(source.manifest),
+                  BuildManifest.serialize(source.manifest),
                   write,
               );
     }
@@ -852,7 +852,7 @@ export class BuildStore<
         return bytes === undefined
             ? await this.contents(build)
             : new BuildReader(
-                  PackageManifest.parse(BuildStore.#json(bytes)),
+                  BuildManifest.parse(BuildStore.#json(bytes)),
                   stream,
                   this.environment.crypto,
                   this.lists,
@@ -944,7 +944,7 @@ export class BuildStore<
     }
 
     /** Read the root build and manifest of each package bundled in the store's layer. */
-    #bundled(): Promise<{ readonly root: Digest; readonly manifest: PackageManifest }[]> {
+    #bundled(): Promise<{ readonly root: Digest; readonly manifest: BuildManifest }[]> {
         return Promise.all(
             this.layer.releases.map(async (image) => {
                 const { root } = await this.image(image);
@@ -1173,7 +1173,7 @@ export class BuildStore<
     }
 
     /** Read a build's manifest, verified and parsed once. */
-    async get(digest: Digest): Promise<PackageManifest> {
+    async get(digest: Digest): Promise<BuildManifest> {
         return (await this.contents(digest)).manifest;
     }
 
@@ -1183,7 +1183,7 @@ export class BuildStore<
     }
 
     /** Read a stored build's manifest, absent for a build the store does not record. */
-    async find(digest: Digest): Promise<PackageManifest | undefined> {
+    async find(digest: Digest): Promise<BuildManifest | undefined> {
         return (await this.#find(digest))?.manifest;
     }
 
@@ -1212,7 +1212,7 @@ export class BuildStore<
         if (manifest === undefined) {
             manifest =
                 placed.source === undefined
-                    ? this.file(placed.head).then((bytes) => PackageManifest.deserialize(bytes))
+                    ? this.file(placed.head).then((bytes) => BuildManifest.deserialize(bytes))
                     : placed.source.get(digest);
             this.#manifests.set(digest, manifest);
             manifest.catch(() => this.#manifests.delete(digest));
@@ -1242,7 +1242,7 @@ export class BuildStore<
     }
 
     /** Open a build's reader over its manifest's listed files. */
-    #open(manifest: PackageManifest, head: PackageFile): BuildReader {
+    #open(manifest: BuildManifest, head: PackageFile): BuildReader {
         const reader: BuildReader = new BuildReader(
             manifest,
             async (path, signal) => {
@@ -1647,7 +1647,7 @@ export class BuildStore<
         const sizes = new Map<Digest, number>();
         for (const { digest } of objects.filter((object) => object.kind === "manifest")) {
             const bytes = await this.#bytesOf(digest, buffers);
-            const manifest = PackageManifest.parse(BuildStore.#json(bytes));
+            const manifest = BuildManifest.parse(BuildStore.#json(bytes));
             const stream = async (path: string) => this.#streamList(buffers, readers, digest, path);
             readers.set(
                 digest,

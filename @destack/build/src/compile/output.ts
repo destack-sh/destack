@@ -54,7 +54,7 @@ import { sourcePlugin, mapSource } from "./source.ts";
 import { dependencyPlugin, modulePath, type ModuleSource } from "./dependency.ts";
 import { ASSET, assetPlugin, directoryPlugin, moduleScriptPlugin, rawPlugin } from "./asset.ts";
 import { transformPlugins } from "./extension.ts";
-import { Bundle, type BundleOutput } from "./bundle.ts";
+import { BuildWatch, type BuildWatchOutput } from "./watch.ts";
 import { BundleRecorder } from "./recorder.ts";
 
 /** The directory of the chunks entries share, below an output's directory. */
@@ -112,7 +112,7 @@ export type BundleMode = "release" | "development";
 /** An output's warm bundle and the state its plugins keep across its rebuilds. */
 interface Session {
     /** The warm bundle. */
-    readonly bundle: Bundle;
+    readonly watch: BuildWatch;
     /** The build the plugins record loaded files, captured assets and the inspection into. */
     readonly state: OutputBuild;
     /** The module starting each entry's chunk. */
@@ -126,7 +126,7 @@ interface Session {
     /** The recorder of a browser bundle's stylesheets, absent for a server bundle. */
     readonly recorder: BundleRecorder | undefined;
     /** The output of the build that started the session, taken by the first rebuild. */
-    first: BundleOutput | undefined;
+    first: BuildWatchOutput | undefined;
 }
 
 /** The resolved dependencies, sources, destination and entries one compilation reads. */
@@ -350,7 +350,7 @@ export class ModuleOutput implements Compilation {
     async #latest(
         dependencies: Readonly<Record<string, DependencyRelease>>,
         entries: readonly string[],
-    ): Promise<[Session, BundleOutput]> {
+    ): Promise<[Session, BuildWatchOutput]> {
         // take the running bundle's output, started once
         const start = () =>
             this.#scope.span("destack.bundle.start", {}, () =>
@@ -374,13 +374,13 @@ export class ModuleOutput implements Compilation {
     }
 
     /** Take a session's first output, else its bundle's newest, stopping a broken bundle. */
-    async #output(session: Session): Promise<BundleOutput> {
+    async #output(session: Session): Promise<BuildWatchOutput> {
         try {
             const output = await this.#scope.span("destack.bundle.latest", {}, async (span) => {
                 // take the output, recording how many builds it took
-                const before = session.bundle.builds;
-                const taken = session.first ?? (await session.bundle.latest());
-                span.setAttribute("destack.bundle.builds", session.bundle.builds - before);
+                const before = session.watch.builds;
+                const taken = session.first ?? (await session.watch.latest());
+                span.setAttribute("destack.bundle.builds", session.watch.builds - before);
 
                 return taken;
             });
@@ -401,7 +401,7 @@ export class ModuleOutput implements Compilation {
         const session = this.#session;
         this.#session = undefined;
         if (session !== undefined) {
-            await session.bundle[Symbol.asyncDispose]();
+            await session.watch[Symbol.asyncDispose]();
             await this.project.environment.files.remove(session.directory, { recursive: true });
         }
     }
@@ -449,10 +449,10 @@ export class ModuleOutput implements Compilation {
         if (this.runtime !== "browser") {
             const options = await this.#serverOptions(state, facades, plugins, input);
             const { output, ...rest } = options;
-            const bundle = await Bundle.start(rest, output, this.directory, files, recorder);
+            const watch = await BuildWatch.start(rest, output, this.directory, files, recorder);
 
             return {
-                bundle,
+                watch,
                 state,
                 facades,
                 sources,
@@ -490,10 +490,10 @@ export class ModuleOutput implements Compilation {
             throw BuildError.of("INVARIANT_BROKEN", "vite built without its bundler options");
         }
         recorder.clear();
-        const bundle = await Bundle.start(options, output, this.directory, files, recorder);
+        const watch = await BuildWatch.start(options, output, this.directory, files, recorder);
         const first = { generated, modules, stylesheets: importedStylesheets(generated) };
 
-        return { bundle, state, facades, sources, assets, directory, recorder, first };
+        return { watch, state, facades, sources, assets, directory, recorder, first };
     }
 
     /** Read the output's stylesheets and pages, returning its module entries if it has any. */
@@ -556,7 +556,6 @@ export class ModuleOutput implements Compilation {
             directory: `output/${this.name}`,
             exports: {},
             peers: {},
-            inlined: {},
         };
 
         return {
@@ -831,7 +830,10 @@ export class ModuleOutput implements Compilation {
                 format: "esm",
                 // preserve function and class names in minified server modules, as error families and telemetry read them
                 keepNames: !isBrowser,
-                // bundle each entry at its path, sharing chunks between entries, other packages left to the import map
+                // keep each browser module at its own path, so a link drops the modules nothing imports
+                preserveModules: isBrowser,
+                preserveModulesRoot: project.directory,
+                // name each entry and module by its path, other packages left to the import map
                 entryFileNames: "[name].js",
                 chunkFileNames: `${CHUNK_DIRECTORY}/[name]-[hash].js`,
                 // name each asset by its file's name alone, wherever its source lives
@@ -1048,15 +1050,15 @@ export class ModuleOutput implements Compilation {
             }
             compiled.destack.add(dependency);
         }
-        // leave an npm package to the dependency tree, which links its unit
+        // leave an npm package to the dependency tree, which links it
         else if (selected === undefined) {
             compiled.npm.add(dependency);
         }
-        // refuse an npm unit's build selected as a dependency, which the tree links instead
+        // refuse an npm package's build selected as a dependency, which the tree links instead
         else {
             throw BuildError.of(
                 "DEPENDENCY_INVALID",
-                `runtime dependency '${dependency}' is invalid: it is an npm unit, which the dependency tree links`,
+                `runtime dependency '${dependency}' is invalid: it is an npm package, which the dependency tree links`,
             );
         }
 

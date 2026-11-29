@@ -1,7 +1,7 @@
 import { testSimulation } from "../src/test/world.ts";
 import { refusal, test } from "@destack/test";
 import { join } from "node:path";
-import { PackageBuild } from "../src/index.ts";
+import { BuildCopy } from "../src/index.ts";
 import { COMPILER_VERSION } from "../src/cache/fingerprint.ts";
 import { Digest } from "@destack/schema";
 import {
@@ -33,7 +33,7 @@ test.concurrent("relocate the library build and call its exports, refusing corru
     const destination = join(input.directory, "build");
     await build.writeDirectory(destination, files);
     await files.remove(input.source, { recursive: true });
-    const restored = await PackageBuild.read(destination, environment);
+    const restored = await BuildCopy.read(destination, environment);
     expect(restored.manifest).toEqual(build.manifest);
     await expectFiles(restored.reader, build);
     await expectManifest(build, destination, environment);
@@ -119,7 +119,7 @@ test.concurrent("pin the compiler's version to the output it compiles", async ({
 
     // pair the version with its output: changed output takes a new COMPILER_VERSION and this digest
     expect({ version: COMPILER_VERSION, output }).toEqual({
-        version: 15,
-        output: "59dd323c2300a9bf5ad1a3c7e3d1fceef8626571c7bfb7acd8ac3e9352846230",
+        version: 16,
+        output: "7bdab072834d76416e4ef6c8f9a52b22f9cb188f4b4d93964472eb44b2e7ad92",
     });
 });

@@ -12,7 +12,7 @@ import {
 import {
     type BuildReader,
     MANIFEST_PATH,
-    PackageManifest,
+    BuildManifest,
     type PackageOutput,
 } from "@destack/package/manifest";
 import type { PackageFile } from "@destack/package/file";
@@ -98,7 +98,7 @@ interface TreeVisit {
 
 /** The builds of a package's Destack dependencies, materialized as a node_modules tree. */
 export class BuildTree {
-    /** The directory of each dependency's build or npm unit, by package name. */
+    /** The directory of each dependency's build or npm package, by package name. */
     readonly directories: Readonly<Record<string, string>>;
     /** The id of each placed Destack build, by package name. */
     readonly ids: ReadonlyMap<string, PackageId>;
@@ -293,9 +293,9 @@ export class BuildTree {
         );
     }
 
-    /** List the packages a build requires at run time: an npm unit's requirements and peers. */
+    /** List the packages a build requires at run time: an npm package's requirements and peers. */
     static async #required(reader: BuildReader, entry: DependencyRelease): Promise<string[]> {
-        // take an npm unit's requirements and the peers its host output declares
+        // take an npm package's requirements and the peers its host output declares
         if (entry.kind === "npm") {
             const peers = Object.keys(reader.manifest.outputs[HOST_RUNTIME]?.peers ?? {});
 
@@ -364,7 +364,7 @@ export class BuildTree {
             );
         }
 
-        // place an npm unit's host output
+        // place an npm package's host output
         if (entry.kind === "npm") {
             const output = present(
                 reader.manifest.outputs[HOST_RUNTIME],
@@ -412,7 +412,7 @@ export class BuildTree {
             );
             await files.writeFile(
                 join(target, MANIFEST_PATH),
-                PackageManifest.serialize(reader.manifest),
+                BuildManifest.serialize(reader.manifest),
             );
             const authored = await BuildTree.#authored(reader);
             for (const [each, path] of visit.installed) {

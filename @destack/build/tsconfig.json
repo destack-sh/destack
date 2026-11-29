@@ -41,8 +41,8 @@
         "coverage",
         "out",
         "tests/fixture/library/source",
-        "tests/fixture/template/notes/expected",
-        "tests/fixture/unit-application/source",
-        "tests/fixture/unit-library/source"
+        "tests/fixture/member-application/source",
+        "tests/fixture/member-library/source",
+        "tests/fixture/template/notes/expected"
     ]
 }

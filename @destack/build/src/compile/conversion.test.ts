@@ -156,3 +156,54 @@ test("keep the converted modules with the files they load and the license, leavi
         urls: ["engine.wasm", "worker.js"],
     });
 });
+
+test("publish a package of plain ES modules as it is, leaving out its CommonJS twins", async () => {
+    // convert a package whose pattern export matches ES modules and their CommonJS twins
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const index =
+        'export * as locales from "./locales/en.js";\nexport { greet } from "./greet.js";\n';
+    const files = new Map([
+        [
+            "package.json",
+            encode(
+                JSON.stringify({
+                    name: "hello",
+                    version: "1.0.0",
+                    type: "module",
+                    exports: { ".": "./index.js", "./locales/*": "./locales/*" },
+                }),
+            ),
+        ],
+        ["index.js", encode(index)],
+        ["greet.js", encode('import { word } from "words";\nexport const greet = () => word;\n')],
+        ["locales/en.js", encode("export const hello = 'hello';\n")],
+        ["locales/en.cjs", encode("exports.hello = 'hello';\n")],
+        ["LICENSE", encode("MIT")],
+    ]);
+    const converted = await new NpmConversion(
+        "hello",
+        ["words"],
+        [],
+        "browser",
+        environment,
+    ).convert(await install(files, environment), files);
+
+    // expect the original files byte for byte, the ES module exports and the package they import
+    expect({
+        exports: converted.exports,
+        files: Object.fromEntries(
+            [...converted.files].map(([path, bytes]) => [path, new TextDecoder().decode(bytes)]),
+        ),
+        imported: [...converted.imported],
+    }).toEqual({
+        exports: { ".": "index.js", "./locales/en.js": "locales/en.js" },
+        files: {
+            "index.js": index,
+            "greet.js": 'import { word } from "words";\nexport const greet = () => word;\n',
+            "locales/en.js": "export const hello = 'hello';\n",
+            LICENSE: "MIT",
+        },
+        imported: ["words"],
+    });
+});

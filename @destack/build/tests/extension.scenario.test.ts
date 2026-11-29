@@ -295,7 +295,7 @@ test("compile a package through a listed extension and leave a development depen
     ]);
 });
 
-test("load a listed package's extension without walking its dependencies, and build a listed member as a unit", async () => {
+test("load a listed package's extension without walking its dependencies, and build a listed member as a member", async () => {
     // write a tool requiring the leaf and declaring an extension, which the site requires in development
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -344,12 +344,12 @@ test("load a listed package's extension without walking its dependencies, and bu
         );
     await using store = await LocalBuildStore.temporary(environment);
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    const units = async () =>
-        (await (await Workspace.open(directory, compilers)).package()).units.map(
-            (unit) => unit.name,
+    const members = async () =>
+        (await (await Workspace.open(directory, compilers)).package()).members.map(
+            (member) => member.name,
         );
-    // build the development dependencies as no units
-    const developed = await units();
+    // build the development dependencies as no members
+    const developed = await members();
 
     // refuse a listed package declaring no extension
     await listExtensions(directory, ["@fixture/other"], files);
@@ -365,7 +365,7 @@ test("load a listed package's extension without walking its dependencies, and bu
         ["leaf", "middle", "other", "application", "tool", "site", "gone"],
         files,
     );
-    expect(await refusal(units())).toEqual([
+    expect(await refusal(members())).toEqual([
         "NOT_FOUND",
         "MEMBER_NOT_FOUND",
         `workspace member '@fixture/gone' at '${join(root, "gone")}' not found`,
@@ -374,7 +374,7 @@ test("load a listed package's extension without walking its dependencies, and bu
 
     // refuse a listed extension that is not installed
     await listExtensions(directory, ["@fixture/absent"], files);
-    expect(await refusal(units())).toEqual([
+    expect(await refusal(members())).toEqual([
         "BAD_REQUEST",
         "DEPENDENCY_INVALID",
         "dependency '@fixture/absent' of '@fixture/site' is invalid: it is missing",
@@ -383,11 +383,11 @@ test("load a listed package's extension without walking its dependencies, and bu
     // load the tool's extension, not the leaf's it requires, and build the tool's closure first
     await listExtensions(directory, ["@fixture/tool"], files);
     const loaded = await extensions();
-    const listed = await units();
+    const listed = await members();
 
-    // build no unit of a package the lockfile does not list as a member
+    // build no member of a package the lockfile does not list as a member
     await writeLockfile(root, ["leaf", "middle", "other", "application", "site"], files);
-    const released = await units();
+    const released = await members();
     expect({
         developed,
         loaded: loaded.map((entry) => entry.directory),

@@ -5,7 +5,7 @@ import { testSimulation } from "../src/test/world.ts";
 import { test } from "@destack/test";
 import { join } from "node:path";
 import { graph } from "@destack/package";
-import { PackageManifest } from "@destack/package/manifest";
+import { BuildManifest } from "@destack/package/manifest";
 import { present, schema } from "@destack/schema";
 import { Fixture } from "./fixture.ts";
 import * as library from "./fixture/library/request.ts";
@@ -249,7 +249,7 @@ test.concurrent("declare each example showing its symbol with the properties its
     const loud = module.declarations.find((declaration) => declaration.kind === "example");
 
     // describe each as the card package's message of its sentence
-    const owner = PackageManifest.package(build.manifest).id;
+    const owner = BuildManifest.package(build.manifest).id;
     const sentence = (source: string) => ({
         package: owner,
         id: Message.identify(source, ""),
@@ -275,7 +275,7 @@ test.concurrent("declare each example showing its symbol with the properties its
                 description: {
                     description: sentence("Complete a card."),
                     interaction: graph.Moniker.of({
-                        packageId: PackageManifest.package(build.manifest).id,
+                        packageId: BuildManifest.package(build.manifest).id,
                         module: "src/card.interaction.ts",
                         name: "cardInteraction",
                     }),

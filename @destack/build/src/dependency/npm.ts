@@ -27,34 +27,34 @@ const DESTACK_VERSION = import.meta.destack.package.version;
 /** The files read at once, 64: well under macOS's default limit of 256 open files. */
 const CONCURRENT_READS = 64;
 
-/** The package.json fields an npm unit reads: its release, its requirements and side effects. */
+/** The package.json fields an npm copy reads: its release, its requirements and side effects. */
 const Manifest = RuntimeRequirements.extend({
     name: schema.string().min(1),
     version: schema.string().min(1),
     sideEffects: SideEffects.default(true),
 });
 
-/** An npm dependency taken by its unit's build. */
+/** An npm dependency, taken by its copy's build. */
 export type NpmDependency = Extract<DependencyRelease, { readonly kind: "npm" }>;
 
-/** The npm packages a lockfile locks, each opened and stored once as a unit. */
+/** The npm packages a lockfile locks, each opened and stored once. */
 export class NpmInstallation {
     /** The npm releases the lockfile locks, by `name@version`. */
     readonly locked: Readonly<Record<string, NpmRelease>>;
-    /** The store of the units' builds. */
+    /** The store of the copies' builds. */
     readonly #store: BuildStore;
-    /** The identity of the conversion building the units, which keys their builds. */
+    /** The identity of the conversion building the copies, which keys their builds. */
     readonly conversion: Digest;
     /** The files the installed copies are read from, and the crypto keying their builds. */
     readonly #environment: Environment<"files">;
-    /** The units opened so far, by their copy in Bun's store. */
-    readonly #opened = new Map<string, NpmUnit>();
-    /** The last open, after which the next one runs, so concurrent units open each copy once. */
+    /** The copies opened so far, by their directory in Bun's store. */
+    readonly #opened = new Map<string, NpmCopy>();
+    /** The last open, which the next one waits for, so each copy opens once. */
     #opening: Promise<unknown> = Promise.resolve();
     /** Schedule a conversion on the machine's cores. */
     readonly #schedule: <Result>(work: () => Promise<Result>) => Promise<Result>;
 
-    /** Store the locked releases, and the store and conversion the units build with. */
+    /** Store the locked releases, and the store and conversion the copies build with. */
     constructor(
         locked: Readonly<Record<string, NpmRelease>>,
         store: BuildStore,
@@ -62,7 +62,7 @@ export class NpmInstallation {
         schedule: <Result>(work: () => Promise<Result>) => Promise<Result>,
         environment: Environment<"files">,
     ) {
-        // store the locked releases, what the units build with, and how their conversions are scheduled
+        // store the locked releases, the store, the conversion and its scheduler
         this.locked = locked;
         this.#store = store;
         this.conversion = conversion;
@@ -71,7 +71,7 @@ export class NpmInstallation {
     }
 
     /** Open the npm package installed in a directory and every package it requires, once each. */
-    open(directory: string): Promise<NpmUnit> {
+    open(directory: string): Promise<NpmCopy> {
         const opened = this.#opening.then(() => this.#open(directory, new Set()));
         this.#opening = opened.catch(() => undefined);
 
@@ -79,8 +79,8 @@ export class NpmInstallation {
     }
 
     /** Open an installed package and the packages it requires, refusing a cycle through them. */
-    async #open(directory: string, visiting: ReadonlySet<string>): Promise<NpmUnit> {
-        // take an opened unit, refusing a cycle through one being opened
+    async #open(directory: string, visiting: ReadonlySet<string>): Promise<NpmCopy> {
+        // take an opened copy, refusing a cycle
         const known = this.#opened.get(directory);
         if (known !== undefined) {
             return known;
@@ -107,7 +107,7 @@ export class NpmInstallation {
             this.#environment.files,
             import.meta.destack.package.version,
         );
-        const dependencies = new Map<string, NpmUnit>();
+        const dependencies = new Map<string, NpmCopy>();
         const required = Object.keys({
             ...manifest.dependencies,
             ...manifest.optionalDependencies,
@@ -148,7 +148,7 @@ export class NpmInstallation {
                 dependencies.set(peer, await this.#open(real, next));
             }
         }
-        const unit = new NpmUnit(
+        const npmPackage = new NpmCopy(
             release,
             directory,
             dependencies,
@@ -156,9 +156,9 @@ export class NpmInstallation {
             manifest.sideEffects,
             this.#environment,
         );
-        this.#opened.set(directory, unit);
+        this.#opened.set(directory, npmPackage);
 
-        return unit;
+        return npmPackage;
     }
 
     /** Report whether an installed package requires another, directly or transitively. */
@@ -197,16 +197,16 @@ export class NpmInstallation {
         return false;
     }
 
-    /** Store a unit's build once, an output per runtime, keyed by release and closure. */
-    async store(unit: NpmUnit): Promise<NpmDependency> {
+    /** Store a copy's build once, keyed by release and closure. */
+    async store(npmPackage: NpmCopy): Promise<NpmDependency> {
         // key the build by what decides its bytes
-        const { package: released, integrity } = unit.release;
+        const { package: released, integrity } = npmPackage.release;
         const key = await Digest.json(
             {
                 kind: "npm",
                 conversion: this.conversion,
                 package: { ...released, integrity },
-                closure: unit
+                closure: npmPackage
                     .closure()
                     .map((each) => `${each.release.package.name}@${each.release.package.version}`)
                     .toSorted(),
@@ -220,7 +220,7 @@ export class NpmInstallation {
                 "destack.npm.build",
                 { "destack.npm.package": released.name },
                 async () => {
-                    const built = await unit.build(
+                    const built = await npmPackage.build(
                         (each) => this.store(each),
                         (work) => this.#schedule(work),
                     );
@@ -234,28 +234,28 @@ export class NpmInstallation {
     }
 }
 
-/** An npm package in the workspace's Bun store, built as one unit with an output per runtime. */
-export class NpmUnit {
+/** An npm package in the workspace's Bun store, built with an output per runtime. */
+export class NpmCopy {
     /** The release the lockfile locks. */
     readonly release: NpmRelease;
     /** The installed copy in Bun's store. */
     readonly directory: string;
     /** The installed packages it requires and the peers its install linked, by import name. */
-    readonly dependencies: ReadonlyMap<string, NpmUnit>;
+    readonly dependencies: ReadonlyMap<string, NpmCopy>;
     /** The dependencies, optional dependencies and peers its package.json declares. */
     readonly requirements: RuntimeRequirements;
     /** Which of its modules run code on import, as its package.json declares them. */
     readonly sideEffects: SideEffects;
     /** The files the installed copy is read from, and the crypto digesting its build. */
     readonly #environment: Environment<"files">;
-    /** The runtimes the unit runs on, read once. */
+    /** The copy's runtimes, read once. */
     readonly #runtimes = new Once<readonly Runtime[]>();
 
     /** Store an installed package's release, copy, dependencies and requirements. */
     constructor(
         release: NpmRelease,
         directory: string,
-        dependencies: ReadonlyMap<string, NpmUnit>,
+        dependencies: ReadonlyMap<string, NpmCopy>,
         requirements: RuntimeRequirements,
         sideEffects: SideEffects,
         environment: Environment<"files">,
@@ -280,14 +280,14 @@ export class NpmUnit {
     }
 
     /** List the dependencies it imports, and those it installs as their required peers. */
-    #provided(imported: ReadonlySet<string>): [string, NpmUnit][] {
-        // take the imported ones, then each required peer of theirs that this unit installs
+    #provided(imported: ReadonlySet<string>): [string, NpmCopy][] {
+        // take the imported packages, then each required peer this copy installs
         const included = new Set(
             [...this.dependencies.keys()].filter((each) => imported.has(each)),
         );
         for (const name of included) {
-            const unit = this.dependencies.get(name);
-            for (const peer of unit?.requiredPeers ?? []) {
+            const npmPackage = this.dependencies.get(name);
+            for (const peer of npmPackage?.requiredPeers ?? []) {
                 if (this.dependencies.has(peer)) {
                     included.add(peer);
                 }
@@ -297,33 +297,33 @@ export class NpmUnit {
         return [...this.dependencies].filter(([each]) => included.has(each));
     }
 
-    /** List this unit and every unit it requires, each once. */
-    closure(): NpmUnit[] {
+    /** List this copy and every copy it requires, once each. */
+    closure(): NpmCopy[] {
         // walk the dependencies once each
-        const units = new Set<NpmUnit>();
-        const pending: NpmUnit[] = [this];
-        for (let unit = pending.pop(); unit !== undefined; unit = pending.pop()) {
-            if (!units.has(unit)) {
-                units.add(unit);
-                pending.push(...unit.dependencies.values());
+        const npmPackages = new Set<NpmCopy>();
+        const pending: NpmCopy[] = [this];
+        for (let npmPackage = pending.pop(); npmPackage !== undefined; npmPackage = pending.pop()) {
+            if (!npmPackages.has(npmPackage)) {
+                npmPackages.add(npmPackage);
+                pending.push(...npmPackage.dependencies.values());
             }
         }
 
-        return [...units];
+        return [...npmPackages];
     }
 
-    /** Read the runtimes the unit runs on: Bun alone once it or a dependency has a native addon. */
+    /** Read the copy's runtimes: Bun alone when it or a dependency has a native addon. */
     runtimes(): Promise<readonly Runtime[]> {
         return this.#runtimes.get(async () => {
             // run on Bun alone with a native addon of its own
-            const paths = await NpmUnit.paths(this.directory, this.#environment.files);
+            const paths = await NpmCopy.paths(this.directory, this.#environment.files);
             if (paths.some((path) => PackageFile.isAddon(path))) {
                 return [HOST_RUNTIME];
             }
 
             // run where every dependency runs
             const depended = await Promise.all(
-                [...this.dependencies.values()].map(async (unit) => unit.runtimes()),
+                [...this.dependencies.values()].map(async (npmPackage) => npmPackage.runtimes()),
             );
 
             return Runtime.options.filter((runtime) =>
@@ -332,13 +332,13 @@ export class NpmUnit {
         });
     }
 
-    /** Build the unit in memory, converted to ES modules, with an output per runtime it runs on. */
+    /** Build the copy in memory as ES modules, with an output per runtime. */
     async build(
-        store: (dependency: NpmUnit) => Promise<NpmDependency>,
+        store: (dependency: NpmCopy) => Promise<NpmDependency>,
         schedule: <Result>(work: () => Promise<Result>) => Promise<Result>,
     ): Promise<BuildReader> {
-        // read the files, and the runtimes the unit runs on
-        const files = await NpmUnit.files(this.directory, this.#environment.files);
+        // read the files and the copy's runtimes
+        const files = await NpmCopy.files(this.directory, this.#environment.files);
         const runtimes = await this.runtimes();
 
         // write each runtime's conversion below the runtime
@@ -348,22 +348,22 @@ export class NpmUnit {
             this.#environment.crypto,
         );
         const outputs: Record<string, PackageOutput> = {};
-        const required = new Map<string, NpmUnit>();
+        const required = new Map<string, NpmCopy>();
         for (const runtime of runtimes) {
             const { output, imported } = await schedule(() =>
                 this.#convert(files, runtime, writer),
             );
             outputs[runtime] = output;
-            for (const [each, unit] of imported) {
-                required.set(each, unit);
+            for (const [each, npmPackage] of imported) {
+                required.set(each, npmPackage);
             }
         }
 
-        // store the units its modules import
-        await Promise.all([...required.values()].map((unit) => store(unit)));
+        // store the copies its modules import
+        await Promise.all([...required.values()].map((npmPackage) => store(npmPackage)));
         const requires = Object.fromEntries(
             [...required]
-                .map(([each, unit]) => [each, unit.release.package.version] as const)
+                .map(([each, npmPackage]) => [each, npmPackage.release.package.version] as const)
                 .toSorted(([left], [right]) => (left < right ? -1 : Number(left > right))),
         );
         const { integrity } = this.release;
@@ -384,12 +384,12 @@ export class NpmUnit {
         );
     }
 
-    /** Write the unit for one runtime: published files for Bun, else converted ones. */
+    /** Write the copy for one runtime: published files for Bun, else converted ones. */
     async #convert(
         files: ReadonlyMap<string, Uint8Array<ArrayBuffer>>,
         runtime: Runtime,
         writer: BuildWriter,
-    ): Promise<{ readonly output: PackageOutput; readonly imported: [string, NpmUnit][] }> {
+    ): Promise<{ readonly output: PackageOutput; readonly imported: [string, NpmCopy][] }> {
         // keep the published files for the host, else convert them
         const converted =
             runtime === HOST_RUNTIME
@@ -416,7 +416,6 @@ export class NpmUnit {
             emit: true,
             workloads: {},
             views: {},
-            inlined: {},
             directory: runtime,
             exports: Object.fromEntries(
                 Object.entries(converted.exports).map(([subpath, module]) => [
@@ -468,7 +467,7 @@ export class NpmUnit {
         files: FileSystem,
     ): Promise<Map<string, Uint8Array<ArrayBuffer>>> {
         // read the files a bounded number at a time
-        const paths = await NpmUnit.paths(directory, files);
+        const paths = await NpmCopy.paths(directory, files);
         const contents = new Map<string, Uint8Array<ArrayBuffer>>();
         for (let start = 0; start < paths.length; start += CONCURRENT_READS) {
             const batch = paths.slice(start, start + CONCURRENT_READS);

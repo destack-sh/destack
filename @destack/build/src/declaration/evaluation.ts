@@ -39,7 +39,7 @@ import { selectExport } from "../source/source.ts";
 import { loadExtensions, transformPlugins } from "../compile/extension.ts";
 import { assetPlugin } from "../compile/asset.ts";
 import { BundleRecorder } from "../compile/recorder.ts";
-import { Bundle } from "../compile/bundle.ts";
+import { BuildWatch } from "../compile/watch.ts";
 
 /** An installed JavaScript module, imported as the host loads it, without a query such as ?url. */
 const INSTALLED_MODULE = /\.[cm]?js$/u;
@@ -129,7 +129,7 @@ export interface EvaluationOptions {
     /** The build's module transformer, which its compilations reuse. */
     readonly transformer: ModuleTransformer;
     /** The warm bundles of a package in development, by generated entry, absent in a release. */
-    readonly bundles?: Map<string, Bundle>;
+    readonly watches?: Map<string, BuildWatch>;
 }
 
 /** The declarations a package exports. */
@@ -539,13 +539,13 @@ async function bundleAndEvaluate(
     // bundle the entry once, or on its warm bundle while the package develops
     const scope = TelemetryScope.of(import.meta.destack.package, project.environment.telemetry);
     const generated = await scope.span("destack.evaluate.bundle", {}, async () =>
-        options.bundles === undefined
+        options.watches === undefined
             ? await bundleOnce(
                   await scope.span("destack.evaluate.prepare", {}, () =>
                       entryOptions(source, project, options.transformer),
                   ),
               )
-            : await bundleWarm(source, project, options.transformer, options.bundles),
+            : await bundleWarm(source, project, options.transformer, options.watches),
     );
     const chunks = generated.filter((file) => file.type === "chunk");
     const [chunk] = chunks;
@@ -581,18 +581,18 @@ async function bundleWarm(
     source: string,
     project: Project,
     transformer: ModuleTransformer,
-    bundles: Map<string, Bundle>,
+    watches: Map<string, BuildWatch>,
 ): Promise<readonly (OutputChunk | OutputAsset)[]> {
     // start the entry's bundle once
-    let bundle = bundles.get(source);
-    if (bundle === undefined) {
+    let watch = watches.get(source);
+    if (watch === undefined) {
         const input = await entryOptions(source, project, transformer);
         const { files } = project.environment;
-        bundle = await Bundle.start(input, ENTRY_OUTPUT, project.directory, files, undefined);
-        bundles.set(source, bundle);
+        watch = await BuildWatch.start(input, ENTRY_OUTPUT, project.directory, files, undefined);
+        watches.set(source, watch);
     }
 
-    return (await bundle.latest()).generated;
+    return (await watch.latest()).generated;
 }
 
 /** Configure the bundle of a generated entry with the modules it imports. */

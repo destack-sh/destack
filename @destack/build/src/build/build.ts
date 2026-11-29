@@ -15,16 +15,16 @@ import {
     BuildListCache,
     BuildReader,
     MANIFEST_PATH,
-    PackageManifest,
+    BuildManifest,
 } from "@destack/package/manifest";
 import type { PackageFile } from "@destack/package/file";
 import { digestFile } from "./directory.ts";
 import { PackageError } from "@destack/package/error";
 
 /** A build in a directory: its manifest, its files and their reader. */
-export class PackageBuild implements AsyncDisposable {
+export class BuildCopy implements AsyncDisposable {
     /** The package build manifest. */
-    readonly manifest: PackageManifest;
+    readonly manifest: BuildManifest;
     /** Directory containing the complete distribution. */
     readonly directory: string;
     /** Whether disposal removes the result directory. */
@@ -61,7 +61,7 @@ export class PackageBuild implements AsyncDisposable {
         store: LocalBuildStore,
         digest: Digest,
         destination: string,
-    ): Promise<PackageBuild> {
+    ): Promise<BuildCopy> {
         // clone the files, then write the manifest listing them
         const { files } = store.environment;
         const reader = await store.contents(digest);
@@ -72,13 +72,9 @@ export class PackageBuild implements AsyncDisposable {
                 destination: join(destination, file.path),
             })),
         );
-        await files.writeFile(
-            join(destination, MANIFEST_PATH),
-            PackageManifest.serialize(manifest),
-            {
-                createNew: true,
-            },
-        );
+        await files.writeFile(join(destination, MANIFEST_PATH), BuildManifest.serialize(manifest), {
+            createNew: true,
+        });
 
         // read the written build back
         const written = await BuildReader.openDirectory(
@@ -88,11 +84,11 @@ export class PackageBuild implements AsyncDisposable {
             new BuildListCache(),
         );
 
-        return new PackageBuild(written, destination, "temporary", files);
+        return new BuildCopy(written, destination, "temporary", files);
     }
 
     /** Read a distributed build and verify its files. */
-    static async read(directory: string, environment: Environment<"files">): Promise<PackageBuild> {
+    static async read(directory: string, environment: Environment<"files">): Promise<BuildCopy> {
         // follow verified file references without retaining source or executable contents
         const { files, crypto } = environment;
         const reader = await BuildReader.openDirectory(
@@ -133,7 +129,7 @@ export class PackageBuild implements AsyncDisposable {
             }
         }
 
-        return new PackageBuild(reader, directory, "retained", files);
+        return new BuildCopy(reader, directory, "retained", files);
     }
 }
 
@@ -173,7 +169,7 @@ function requireDistinctPaths(list: readonly PackageFile[]): Set<string> {
 }
 
 /** Refuse outputs sharing or nesting directories, or a directory that is a file. */
-function requireSeparateOutputs(manifest: PackageManifest, paths: ReadonlySet<string>): void {
+function requireSeparateOutputs(manifest: BuildManifest, paths: ReadonlySet<string>): void {
     // refuse two outputs in one directory
     const directories = new Set<string>();
     for (const output of Object.values(manifest.outputs)) {
@@ -207,8 +203,8 @@ function requireSeparateOutputs(manifest: PackageManifest, paths: ReadonlySet<st
 
 /** List an output's exported files, refusing one outside its directory. */
 function exportedPaths(
-    manifest: PackageManifest,
-    output: PackageManifest["outputs"][string],
+    manifest: BuildManifest,
+    output: BuildManifest["outputs"][string],
 ): string[] {
     // refuse exports outside the output's directory
     const exported = Object.values(output.exports).map((entry) => entry.path);

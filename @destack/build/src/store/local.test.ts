@@ -7,7 +7,7 @@ import {
     BuildReader,
     BuildWriter,
     BuildImage,
-    PackageManifest,
+    BuildManifest,
     BuildListCache,
 } from "@destack/package/manifest";
 import { Digest, found, present } from "@destack/schema";
@@ -75,7 +75,6 @@ async function written(
                 directory: "src",
                 exports: { ".": { path: "src/answer.ts", imports: Object.keys(requires) } },
                 peers: {},
-                inlined: {},
             },
         },
         requires,
@@ -98,7 +97,7 @@ async function imageAlone(store: BuildStore, root: Digest): Promise<Digest> {
 function entryOf(reader: BuildReader, manifest: Digest) {
     return {
         kind: "destack" as const,
-        package: PackageManifest.package(reader.manifest),
+        package: BuildManifest.package(reader.manifest),
         manifest,
     };
 }
@@ -450,7 +449,7 @@ test("link a running tree's build to its closure's builds alone, never reading o
 
         return {
             kind: "destack" as const,
-            package: PackageManifest.package(reader.manifest),
+            package: BuildManifest.package(reader.manifest),
             manifest: isStored
                 ? await store.put(reader)
                 : await BuildStore.digest(reader.manifest, crypto),

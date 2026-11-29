@@ -15,7 +15,7 @@ import {
     ImportMap,
     LOADED_RUNTIMES,
     MANIFEST_PATH,
-    PackageManifest,
+    BuildManifest,
     BuildLayer,
     LAYER_BLOBS,
     LAYER_FORMAT,
@@ -465,7 +465,7 @@ export class LocalBuildStore
         const placed = new Map<Digest, BuildLayerFile>();
         const listed = new Map<Digest, PackageFile[]>();
         for (const [digest, reader] of readers) {
-            sizes[digest] = PackageManifest.serialize(reader.manifest).byteLength;
+            sizes[digest] = BuildManifest.serialize(reader.manifest).byteLength;
             const distributed = await reader.references();
             listed.set(digest, distributed);
             for (const file of distributed) {
@@ -534,7 +534,7 @@ export class LocalBuildStore
         for (const image of images.values()) {
             const { manifest } = await this.contents(image.root);
             if (manifest.role === "builtin") {
-                linked.set(PackageManifest.package(manifest).name, image);
+                linked.set(BuildManifest.package(manifest).name, image);
             }
         }
 
@@ -566,7 +566,7 @@ export class LocalBuildStore
         const listed = new Map<Digest, PackageFile[]>();
         for (const { digest } of objects.filter((object) => object.kind === "manifest")) {
             const reader = await this.contents(digest);
-            const manifest = PackageManifest.serialize(reader.manifest);
+            const manifest = BuildManifest.serialize(reader.manifest);
             await files.writeFile(join(blobs, digest), manifest);
             sizes[digest] = manifest.byteLength;
 
@@ -656,7 +656,7 @@ export class LocalBuildStore
         );
 
         // make the build readable only after every file is written
-        const manifest = PackageManifest.serialize(reader.manifest);
+        const manifest = BuildManifest.serialize(reader.manifest);
         await files.writeFile(join(directory, MANIFEST_PATH), manifest, { createNew: true });
     }
 

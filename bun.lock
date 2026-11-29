@@ -169,14 +169,14 @@
     "@destack/build/tests/fixture/library/source": {
       "name": "@destack/build-library-fixture",
     },
-    "@destack/build/tests/fixture/unit-application/source": {
-      "name": "@destack/build-unit-application-fixture",
+    "@destack/build/tests/fixture/member-application/source": {
+      "name": "@destack/build-member-application-fixture",
       "dependencies": {
-        "@destack/build-unit-library-fixture": "workspace:*",
+        "@destack/build-member-library-fixture": "workspace:*",
       },
     },
-    "@destack/build/tests/fixture/unit-library/source": {
-      "name": "@destack/build-unit-library-fixture",
+    "@destack/build/tests/fixture/member-library/source": {
+      "name": "@destack/build-member-library-fixture",
     },
     "@destack/check": {
       "name": "@destack/check",
@@ -1589,17 +1589,6 @@
         "vite",
       ],
     },
-    "@destack/view/tests/fixture/cipher": {
-      "name": "@destack/view-cipher-fixture",
-      "dependencies": {
-        "@destack/locale": "workspace:*",
-        "@destack/object": "workspace:*",
-        "@noble/ciphers": "2.4.0",
-      },
-      "devDependencies": {
-        "@destack/build": "workspace:*",
-      },
-    },
     "@destack/view/tests/fixture/notebook": {
       "name": "@destack/view-notebook-fixture",
       "dependencies": {
@@ -1983,9 +1972,9 @@
 
     "@destack/build-library-fixture": ["@destack/build-library-fixture@workspace:@destack/build/tests/fixture/library/source"],
 
-    "@destack/build-unit-application-fixture": ["@destack/build-unit-application-fixture@workspace:@destack/build/tests/fixture/unit-application/source"],
+    "@destack/build-member-application-fixture": ["@destack/build-member-application-fixture@workspace:@destack/build/tests/fixture/member-application/source"],
 
-    "@destack/build-unit-library-fixture": ["@destack/build-unit-library-fixture@workspace:@destack/build/tests/fixture/unit-library/source"],
+    "@destack/build-member-library-fixture": ["@destack/build-member-library-fixture@workspace:@destack/build/tests/fixture/member-library/source"],
 
     "@destack/check": ["@destack/check@workspace:@destack/check"],
 
@@ -2076,8 +2065,6 @@
     "@destack/vault": ["@destack/vault@workspace:@destack/vault"],
 
     "@destack/view": ["@destack/view@workspace:@destack/view"],
-
-    "@destack/view-cipher-fixture": ["@destack/view-cipher-fixture@workspace:@destack/view/tests/fixture/cipher"],
 
     "@destack/view-notebook-fixture": ["@destack/view-notebook-fixture@workspace:@destack/view/tests/fixture/notebook"],
 

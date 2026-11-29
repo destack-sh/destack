@@ -16,7 +16,7 @@ import type { BundleManifest, BundleRecorder, ChunkStylesheets } from "./recorde
 const BUILD_REPORT = /^(?:vite:license|vite:ssr-manifest|native:manifest|native:reporter)/u;
 
 /** A bundle's output with the modules of the graph it was built from. */
-export interface BundleOutput {
+export interface BuildWatchOutput {
     /** The chunks and every asset they reference. */
     readonly generated: readonly (OutputChunk | OutputAsset)[];
     /** The modules of the graph, as the build that made the output left it. */
@@ -36,7 +36,7 @@ interface EngineOutput {
 }
 
 /** A warm bundle that rebuilds the modules its watcher sees change. */
-export class Bundle implements AsyncDisposable {
+export class BuildWatch implements AsyncDisposable {
     /** The engine that rebuilds the bundle on file changes. */
     readonly #engine: DevEngine;
     /** The files the bundle's modules come from. */
@@ -75,7 +75,7 @@ export class Bundle implements AsyncDisposable {
         directory: string,
         files: FileSystem,
         recorder: BundleRecorder | undefined,
-    ): Promise<Bundle> {
+    ): Promise<BuildWatch> {
         // read and watch each package file the bundle loads, leaving the load to the other plugins
         const read = new Map<string, Uint8Array>();
         const reading: Plugin = {
@@ -106,11 +106,11 @@ export class Bundle implements AsyncDisposable {
                 watch: { skipWrite: true },
             },
         );
-        const bundle = new Bundle(engine, files, read, recorder);
-        received.take = (result) => bundle.#take(result);
+        const watch = new BuildWatch(engine, files, read, recorder);
+        received.take = (result) => watch.#take(result);
         await engine.run();
 
-        return bundle;
+        return watch;
     }
 
     /** The number of outputs the engine produced, a full build or a rebuild each. */
@@ -119,7 +119,7 @@ export class Bundle implements AsyncDisposable {
     }
 
     /** Take the newest output once it reflects the files on disk, unless a rebuild restyled it. */
-    async latest(): Promise<BundleOutput> {
+    async latest(): Promise<BuildWatchOutput> {
         // wait for the newest output
         await this.#settle();
 

@@ -13,44 +13,44 @@ import { copySource } from "../src/test/source.ts";
 import { Toolchain } from "@destack/check/toolchain";
 import { COMPILER_VERSION } from "../src/cache/fingerprint.ts";
 
-/** One module output per unit, its dependencies external. */
+/** One module output per member, its dependencies external. */
 const OUTPUTS = { bun: { kind: "module", runtime: "bun" } } as const;
 
 /** The integrity a fixture lockfile records for its npm release, which the build requires. */
 const FIXTURE_INTEGRITY = "sha512-fixture";
 
-/** The library unit's package name, as the application requires it. */
-const LIBRARY = "@destack/build-unit-library-fixture";
+/** The library member's package name, as the application requires it. */
+const LIBRARY = "@destack/build-member-library-fixture";
 
-/** The application unit's package name. */
-const APPLICATION = "@destack/build-unit-application-fixture";
+/** The application member's package name. */
+const APPLICATION = "@destack/build-member-application-fixture";
 
-/** The release the pinned image stamps its units at, apart from the run's source version. */
+/** The release the pinned image stamps its members at, apart from the run's source version. */
 const PINNED_RELEASE = "2026.1.0";
 
-/** Copy a unit fixture's source into a workspace directory. */
+/** Copy a member fixture's source into a workspace directory. */
 async function copyUnit(name: string, destination: string, files: FileSystem): Promise<void> {
     const source = fileURLToPath(new URL(`./fixture/${name}/source/`, import.meta.url));
     await copySource(source, destination, files);
 }
 
-/** Lay out a git workspace whose application links its library unit. */
+/** Lay out a git workspace whose application links its library member. */
 async function layOut(environment: Environment<"files" | "process">) {
-    // copy both units into one workspace
+    // copy both members into one workspace
     const { files } = environment;
-    const directory = await files.makeTemporaryDirectory("destack-build-unit-");
+    const directory = await files.makeTemporaryDirectory("destack-build-member-");
     const workspace = join(directory, "workspace");
     const library = join(workspace, "library");
     const application = join(workspace, "application");
-    await copyUnit("unit-library", library, files);
-    await copyUnit("unit-application", application, files);
+    await copyUnit("member-library", library, files);
+    await copyUnit("member-application", application, files);
 
     // link the library into the application, and make the workspace a checkout of both
     await files.mkdir(join(application, "node_modules", "@destack"), { recursive: true });
     await files.symlink(library, join(application, "node_modules", LIBRARY));
     await initializeWorkspace(
         workspace,
-        { library: LIBRARY, application: "@destack/build-unit-application-fixture" },
+        { library: LIBRARY, application: "@destack/build-member-application-fixture" },
         environment,
     );
 
@@ -108,7 +108,7 @@ function isGreeter(value: unknown): value is () => unknown {
 }
 
 test("pin the compiler's version to the workspace image it compiles", async () => {
-    // build the application with its library unit and its npm release, then make an image of them
+    // build the application with its library member and its npm release, then make an image of them
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { application } = await layOut(environment);
@@ -122,31 +122,31 @@ test("pin the compiler's version to the workspace image it compiles", async () =
 
     // pair the version with its image: changed output takes a new COMPILER_VERSION and this digest
     expect({ version: COMPILER_VERSION, image }).toEqual({
-        version: 15,
-        image: "88638ad18f42155225a3529c228e3f42058a3b4dc5556427ae902688a6493109",
+        version: 16,
+        image: "431000237e9761d8caf23a5b1e23818248adfab6e8181d3cc2cc6b32fe837997",
     });
 });
 
-test("build each unit once, rebuilding only an edited library", async () => {
-    // lay out a workspace whose application links its library unit
+test("build each member once, rebuilding only an edited library", async () => {
+    // lay out a workspace whose application links its library member
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
     const { directory, workspace, library, application } = await layOut(environment);
     await using store = await LocalBuildStore.temporary(environment);
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    const units = await (await Workspace.open(application, compilers)).package();
+    const members = await (await Workspace.open(application, compilers)).package();
     const build = async () => {
         const opened = await (await Workspace.open(application, compilers)).package();
         const built = await opened.build({ outputs: OUTPUTS });
         const inputs = await opened.storeDependencies({});
-        const unit = present(inputs[LIBRARY], "the library unit");
+        const member = present(inputs[LIBRARY], "the library member");
         const image = await store.image(await opened.image(await built.digest()));
 
-        return { built, library: unit.manifest, image };
+        return { built, library: member.manifest, image };
     };
 
-    // build both units and make an image of them
+    // build both members and make an image of them
     const first = await build();
     const stored = await countObjects(store);
     const restored = await build();
@@ -184,7 +184,7 @@ test("build each unit once, rebuilding only an edited library", async () => {
         BuildImage.resolve(image, image.root, LIBRARY),
     );
     expect({
-        units: units.units.map((unit) => unit.name),
+        members: members.members.map((member) => member.name),
         written: unchanged - stored,
         roots: [restored.image.root, edited.image.root],
         libraries,
@@ -192,7 +192,7 @@ test("build each unit once, rebuilding only an edited library", async () => {
         imports: first.built.manifest.outputs["bun"]?.exports["."]?.imports,
         requires: first.built.manifest.requires,
     }).toEqual({
-        units: [LIBRARY, "@destack/build-unit-application-fixture"],
+        members: [LIBRARY, "@destack/build-member-application-fixture"],
         written: 0,
         roots: [first.image.root, first.image.root],
         libraries: [first.library, first.library, edited.library],
@@ -206,7 +206,7 @@ test("build each unit once, rebuilding only an edited library", async () => {
     });
 });
 
-test("refuse to cache a unit whose sources changed while it built", async () => {
+test("refuse to cache a member whose sources changed while it built", async () => {
     // commit the workspace, open it, then edit a committed library file
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -266,7 +266,7 @@ test("build a package against an outside release, refusing it without a resolver
     const directory = await files.makeTemporaryDirectory("destack-build-release-");
     const library = join(directory, "library", "library");
     const application = join(directory, "application", "application");
-    await copyUnit("unit-library", library, files);
+    await copyUnit("member-library", library, files);
     await initializeWorkspace(join(directory, "library"), { library: LIBRARY }, environment);
     await using store = await LocalBuildStore.temporary(environment);
     const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
@@ -276,12 +276,12 @@ test("build a package against an outside release, refusing it without a resolver
     const release = await releasing.image(manifest);
 
     // install it into an application whose workspace has no library member
-    await copyUnit("unit-application", application, files);
+    await copyUnit("member-application", application, files);
     await files.mkdir(join(application, "node_modules", "@destack"), { recursive: true });
     await files.symlink(library, join(application, "node_modules", LIBRARY));
     await initializeWorkspace(
         join(directory, "application"),
-        { application: "@destack/build-unit-application-fixture" },
+        { application: "@destack/build-member-application-fixture" },
         environment,
     );
 
@@ -322,9 +322,9 @@ test("build a package against an outside release, refusing it without a resolver
     });
 });
 
-/** Declare a unit a builtin, as the platform's own packages are. */
-async function declareBuiltin(unit: string, files: FileSystem): Promise<void> {
-    const definition = join(unit, "destack.json");
+/** Declare a member a builtin, as the platform's own packages are. */
+async function declareBuiltin(member: string, files: FileSystem): Promise<void> {
+    const definition = join(member, "destack.json");
     const declared = schema.looseObject({}).parse(JSON.parse(await files.readTextFile(definition)));
     await files.writeFile(
         definition,
@@ -340,7 +340,7 @@ test("require a builtin release, leaving it out of the image", async () => {
     const directory = await files.makeTemporaryDirectory("destack-build-builtin-");
     const library = join(directory, "library", "library");
     const application = join(directory, "application", "application");
-    await copyUnit("unit-library", library, files);
+    await copyUnit("member-library", library, files);
     await declareBuiltin(library, files);
     await initializeWorkspace(join(directory, "library"), { library: LIBRARY }, environment);
     await using store = await LocalBuildStore.temporary(environment);
@@ -350,12 +350,12 @@ test("require a builtin release, leaving it out of the image", async () => {
     const release = await releasing.image(await BuildStore.digest(released.manifest, crypto));
 
     // build an application against it
-    await copyUnit("unit-application", application, files);
+    await copyUnit("member-application", application, files);
     await files.mkdir(join(application, "node_modules", "@destack"), { recursive: true });
     await files.symlink(library, join(application, "node_modules", LIBRARY));
     await initializeWorkspace(
         join(directory, "application"),
-        { application: "@destack/build-unit-application-fixture" },
+        { application: "@destack/build-member-application-fixture" },
         environment,
     );
     const resolving = await (
@@ -377,7 +377,7 @@ test("require a builtin release, leaving it out of the image", async () => {
 });
 
 test("require a builtin member, leaving it out of the image", async () => {
-    // lay out a workspace whose application links its builtin library unit from source
+    // lay out a workspace whose application links its builtin library member from source
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { library, application } = await layOut(environment);
@@ -385,7 +385,7 @@ test("require a builtin member, leaving it out of the image", async () => {
     await using store = await LocalBuildStore.temporary(environment);
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
 
-    // build both units
+    // build both members
     const opened = await (await Workspace.open(application, compilers)).package();
     const built = await opened.build({ outputs: OUTPUTS });
     const root = await built.digest();
@@ -398,7 +398,7 @@ test("require a builtin member, leaving it out of the image", async () => {
     });
 });
 
-test("trace each unit's build: a compile on a miss, the cache on a hit", async () => {
+test("trace each member's build: a compile on a miss, the cache on a hit", async () => {
     // lay out a workspace, then build its application twice
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -412,7 +412,7 @@ test("trace each unit's build: a compile on a miss, the cache on a hit", async (
     await build();
     await build();
 
-    // read how often each of the build's spans ran, a unit's build by its cache answer, and its own counts
+    // read how often each of the build's spans ran, a member's build by its cache answer, and its own counts
     const names = simulation.telemetry.spans
         .filter((span) => span.instrumentationScope.name === "@destack/build")
         .map((span) => {
@@ -432,7 +432,7 @@ test("trace each unit's build: a compile on a miss, the cache on a hit", async (
         ),
     );
 
-    // expect each unit compiled once by its own started compiler, then taken from the cache
+    // expect each member compiled once by its own started compiler, then taken from the cache
     expect({ spans, counts }).toEqual({
         spans: {
             "destack.build.move": 2,
@@ -525,7 +525,7 @@ test("materialize a library's tree once per checkout, linking that checkout's np
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const opened = await (await Workspace.open(first.application, compilers)).package();
     const inputs = await opened.storeDependencies({});
-    const built = present(inputs[LIBRARY], "the library unit");
+    const built = present(inputs[LIBRARY], "the library member");
 
     // materialize its tree for each checkout into the store's shared trees
     const linked: string[] = [];

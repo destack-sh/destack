@@ -7,7 +7,7 @@ import { testSimulation } from "../test/world.ts";
 import { copy, moduleFailure, writeStore } from "./test/store.ts";
 import { LocalBuildStore } from "../store/local.ts";
 
-/** The toolchain identity the units key by, as one call's workspace reads it. */
+/** The toolchain identity the packages key by, as one call's workspace reads it. */
 const CONTEXT = Digest.parse("802596258260ddeb8be4565d4ec5b9afd34a32b950022f39c64bcda3ac575316");
 
 /** The exports of a module. */
@@ -22,7 +22,7 @@ function call(value: unknown, ...parameters: unknown[]): unknown {
     return Reflect.apply(value, undefined, parameters);
 }
 
-/** Place a unit's output for a runtime in a node_modules directory, its modules read as ESM. */
+/** Place a package's output for a runtime in a node_modules directory, its modules read as ESM. */
 async function place(
     store: LocalBuildStore,
     manifest: Digest,
@@ -61,12 +61,12 @@ async function place(
     }
 }
 
-/** List the runtimes a stored unit's build has outputs for. */
+/** List the runtimes a stored package's build has outputs for. */
 async function runtimesOf(store: LocalBuildStore, manifest: Digest): Promise<string[]> {
     return Object.keys((await store.contents(manifest)).manifest.outputs);
 }
 
-test("build an npm unit with an output per runtime and the side effects its package.json declares", async () => {
+test("build an npm package with an output per runtime and the side effects its package.json declares", async () => {
     // install a package requiring another
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -87,10 +87,10 @@ test("build an npm unit with an output per runtime and the side effects its pack
     );
     await using store = await LocalBuildStore.temporary(environment);
     const installation = new NpmInstallation(locked, store, CONTEXT, (run) => run(), environment);
-    const unit = await installation.open(copy(root, "greeting"));
-    const stored = await installation.store(unit);
+    const npmPackage = await installation.open(copy(root, "greeting"));
+    const stored = await installation.store(npmPackage);
     const word = await installation.store(
-        present(unit.dependencies.get("word"), "the unit of word"),
+        present(npmPackage.dependencies.get("word"), "the package of word"),
     );
     const reopened = new NpmInstallation(locked, store, CONTEXT, (run) => run(), environment);
     const again = await reopened.store(await reopened.open(copy(root, "greeting")));
@@ -222,8 +222,8 @@ test("convert a CommonJS module with a binding named like its rolldown wrapper",
     );
     await using store = await LocalBuildStore.temporary(environment);
     const installation = new NpmInstallation(locked, store, CONTEXT, (run) => run(), environment);
-    const unit = await installation.open(copy(root, "colliding"));
-    const built = await installation.store(unit);
+    const npmPackage = await installation.open(copy(root, "colliding"));
+    const built = await installation.store(npmPackage);
 
     // run workerd's module, exported by name
     await place(store, built.manifest, "colliding", "workerd", join(root, "placed"));
@@ -368,7 +368,7 @@ test("require a linked required peer, leaving an optional one to dependents", as
 });
 
 test("build a native addon and its importer for Bun alone, and refuse a missing dependency or a cycle", async () => {
-    // install a native addon, a unit importing it, a missing dependency and a cycle
+    // install a native addon, a package importing it, a missing dependency and a cycle
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;

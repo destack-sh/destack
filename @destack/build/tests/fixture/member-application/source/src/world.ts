@@ -1,4 +1,4 @@
-import { greet, type Greeting } from "@destack/build-unit-library-fixture";
+import { greet, type Greeting } from "@destack/build-member-library-fixture";
 
 /** Greet the world, through the library. */
 export function greetWorld(): Greeting {
