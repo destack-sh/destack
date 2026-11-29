@@ -292,36 +292,23 @@ export class PlatformBuild implements AsyncDisposable {
         return { registry, home, accountId, url, fetch };
     }
 
-    /** Locate a space's mount at the machine serving it once it is ready, following one move. */
+    /** Locate a space's mount at the machine serving it, following one move. */
     static async #locate(
         address: string,
         network: Pick<Network, "fetch">,
         clock: Clock,
     ): Promise<string> {
-        // ask while the home starts, at its address and at the machine it moves to, under one deadline
+        // ask while the home starts, leaving the answer's body unread
         const deadline = clock.now() + SERVE_MILLISECONDS;
-        const ask = async (url: string) => {
-            // send again while it starts, leaving the answer's body unread
-            const send = () => network.fetch(new Request(url, { redirect: "manual" }));
-            const response = await RetryAfter.wait(send, clock, deadline);
-            await response.body?.cancel();
+        const send = () => network.fetch(new Request(address, { redirect: "manual" }));
+        const response = await RetryAfter.wait(send, clock, deadline);
+        await response.body?.cancel();
 
-            return response;
-        };
-        const response = await ask(address);
+        // follow a move to the machine serving it
         const location = response.headers.get("location");
         const isMoved = response.status === PLACED_STATUS && location !== null;
-        const moved = isMoved ? new URL(location, address).href : address;
 
-        // wait until the space is ready at the machine serving it, refusing one that is not
-        const ready = await ask(`${moved}/readyz`);
-        if (!ready.ok) {
-            throw new Error(
-                `space '${moved}' is not ready: its readiness answered '${ready.status}'`,
-            );
-        }
-
-        return moved;
+        return isMoved ? new URL(location, address).href : address;
     }
 
     /** Group releases by handle, each handle after the handles its releases require. */
