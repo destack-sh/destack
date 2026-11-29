@@ -1,7 +1,8 @@
 import { join } from "node:path";
 import type { Environment, HostCapability } from "@destack/environment";
 import { CHECKOUT, developDistribution } from "@platform/distribution";
-import { LocalUniverse } from "./local.ts";
+import { LocalUniverse, OPERATOR } from "./local.ts";
+import { PrintedMail } from "./mail.ts";
 
 /** Serve a local universe until an interrupt: `local serve [<flags of LocalUniverse>]`. */
 export async function serveLocal(
@@ -63,6 +64,44 @@ export async function cliLocal(
     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
         forwarded.use(process.on(signal, () => child.kill(signal)));
     }
+    process.exitCode = await child.exited;
+}
+
+/** Sign the operator in on a local universe's device: `local login [<flags of LocalUniverse>]`. */
+export async function loginLocal(
+    environment: Environment<HostCapability>,
+    arguments_: readonly string[],
+): Promise<void> {
+    // run the cli's login as the operator, signing them up the first time
+    const local = await LocalUniverse.of(arguments_, environment);
+    const mail = new PrintedMail(local.directory, environment.files);
+    const printed = (await mail.lines()).length;
+    const { process, clock } = environment;
+    const { email, handle, name, region } = OPERATOR;
+    const login = [
+        "login",
+        "--email",
+        email,
+        "--handle",
+        handle,
+        "--name",
+        name,
+        "--region",
+        region,
+    ];
+    const child = process.spawn([process.executable, "run", "src/main.ts", ...login], {
+        workingDirectory: join(CHECKOUT, "@destack/cli"),
+        variables: { ...process.variables, ...local.variables },
+        stdin: "pipe",
+        stdout: "inherit",
+        stderr: "inherit",
+    });
+
+    // answer the code the universe mails, then wait for the login to end
+    const code = await mail.code(printed, clock);
+    const writer = child.stdin.getWriter();
+    await writer.write(new TextEncoder().encode(`${code}\n`));
+    await writer.close();
     process.exitCode = await child.exited;
 }
 

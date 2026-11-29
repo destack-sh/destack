@@ -11,7 +11,14 @@ import {
     sealCustody,
     validatePlatform,
 } from "./deployment/command.ts";
-import { cliLocal, desktopLocal, publishLocal, resetLocal, serveLocal } from "./local/command.ts";
+import {
+    cliLocal,
+    desktopLocal,
+    loginLocal,
+    publishLocal,
+    resetLocal,
+    serveLocal,
+} from "./local/command.ts";
 import { deploySite } from "./site/site.ts";
 
 /** The deployment commands by their noun and verb, each checking its own arguments. */
@@ -33,6 +40,7 @@ const COMMANDS: Readonly<Record<string, Command>> = {
     "local publish": publishLocal,
     "local desktop": desktopLocal,
     "local cli": cliLocal,
+    "local login": loginLocal,
 };
 
 // run the command the noun and verb select

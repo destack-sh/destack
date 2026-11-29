@@ -88,8 +88,13 @@ const PORTS_FILE = "ports.json";
 /** The ports file: the universe's port, which its other services follow. */
 const Ports = schema.object({ universe: schema.number().int().positive() });
 
-/** The operator a local universe declares as its platform organization's owner. */
-const OPERATOR = "operator@destack.test";
+/** The person a local universe declares as its organization's owner, as they sign up. */
+export const OPERATOR = {
+    email: "operator@destack.test",
+    handle: "florian",
+    name: "Florian",
+    region: "eu",
+} as const;
 
 /** The root keys of the local universe, which only this computer uses. */
 const UNIVERSE_ROOT_KEY =
@@ -322,7 +327,7 @@ export class LocalUniverse {
         stack.defer(async () => issuing.stop(true));
 
         // declare the universe trusting that client to publish, and write the distribution its machines ship
-        const declared = deployment.definition(OPERATOR, custody, build);
+        const declared = deployment.definition(OPERATOR.email, custody, build);
         const definition = {
             ...declared,
             platform: { ...declared.platform, clients: [publisher.client] },
@@ -335,7 +340,7 @@ export class LocalUniverse {
         this.scope.log.info("platform.distribution.written", { "file.path": this.distribution });
 
         // start the universe and its managed machines, the platform region's at the universe's port, until a signal
-        const mail = new PrintedMail();
+        const mail = new PrintedMail(this.directory, environment.files);
         const started = async () =>
             stack.use(
                 this.runtime === "bun"
@@ -478,9 +483,9 @@ export class LocalUniverse {
                 providers: deployment.providers(
                     (id) => environment.process.variables[Deployment.providerSecret(id)],
                 ),
-                mail: new PrintTransport((text) => {
-                    mail.push(text);
+                mail: new PrintTransport(async (text) => {
                     this.print("mail", text);
+                    await mail.push(text);
                 }),
                 directory: join(this.directory, "universe"),
                 report: (error) => Computer.capture(environment.telemetry, "universe", error),
@@ -754,7 +759,12 @@ export class LocalUniverse {
 
                                 // read the universe's sign-in codes from its lines
                                 if (script.target.kind === "universe") {
-                                    mail.push(line);
+                                    mail.push(line).catch((error: unknown) => {
+                                        this.print(
+                                            name,
+                                            `cannot keep the printed mail: ${String(error)}`,
+                                        );
+                                    });
                                 }
                             },
                         },
