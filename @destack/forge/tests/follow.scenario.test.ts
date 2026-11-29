@@ -14,7 +14,7 @@ import { PackageId } from "@destack/package";
 import type { DatabaseConnection } from "@destack/db/database";
 import { reference, referenceShape } from "@destack/registry/object";
 import { Commit, present } from "@destack/schema";
-import { ObjectReference, RequestId } from "@destack/sync";
+import { RequestId } from "@destack/sync";
 import { build } from "@destack/stack/object";
 import stackPackage from "@destack/stack/package";
 import { ids, reconcile, TestSpace } from "@destack/machine/test";
@@ -92,8 +92,12 @@ async function serveCommits() {
             scope: ids.space,
             requestId: RequestId.create(environment),
             packageId,
-            ...ObjectReference.columns("version", await follows(followed)),
-            directory: ".",
+            selection: {
+                kind: "repository",
+                repository: repositoryId,
+                reference: followed,
+                directory: ".",
+            },
             name,
         });
 
@@ -155,11 +159,6 @@ async function serveCommits() {
     };
 }
 
-/** Describe the refusal of a reference the space cannot read. */
-function unreadable(id: string): [string, string, string] {
-    return ["NOT_FOUND", "NOT_FOUND", `reference '${id}' not found`];
-}
-
 test("request one replica of the references a space's installations follow", async () => {
     // follow the main branch from two packages and a tag from a third
     const { store, follows, install, move, point, home } = await serveCommits();
@@ -212,22 +211,29 @@ test("refuse an installation following another account's reference", async () =>
         where: { parentId: created.id, name: MAIN },
         limit: 1,
     });
-    const foreign = reference.reference(
-        publisherHome.id,
-        present(items[0], "the foreign branch").id,
-    );
+    const branch = present(items[0], "the foreign branch");
+    const foreign = {
+        kind: "repository",
+        repository: branch.parentId,
+        reference: branch.name,
+        directory: ".",
+    } as const;
+    const refused = [
+        "NOT_FOUND",
+        "REPOSITORY_NOT_FOUND",
+        `repository '${created.id}' of the space's account not found`,
+    ];
 
     // refuse it, and create one following the account's own repository
-    const create = (followed: ObjectReference) =>
+    const create = (selection: typeof foreign) =>
         owner.installation.create({
             scope: ids.space,
             requestId: RequestId.create(environment),
             packageId: ids.package,
-            ...ObjectReference.columns("version", followed),
-            directory: ".",
+            selection,
             name: "foreign",
         });
-    expect(await refusal(create(foreign))).toEqual(unreadable(foreign.id));
+    expect(await refusal(create(foreign))).toEqual(refused);
     const installed = await install("site");
 
     // refuse moving it to another account's repository
@@ -236,9 +242,9 @@ test("refuse an installation following another account's reference", async () =>
         id: installed.id,
         requestId: RequestId.create(environment),
         revision: installed.revision,
-        ...ObjectReference.columns("version", foreign),
+        selection: foreign,
     });
-    expect(await refusal(update)).toEqual(unreadable(foreign.id));
+    expect(await refusal(update)).toEqual(refused);
 });
 
 test("build each commit a followed branch moves to once", async () => {
