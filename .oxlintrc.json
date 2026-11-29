@@ -550,12 +550,12 @@
                     "name": "@destack/build-library-fixture"
                 },
                 {
-                    "directory": "@destack/build/tests/fixture/unit-application/source",
-                    "name": "@destack/build-unit-application-fixture"
+                    "directory": "@destack/build/tests/fixture/member-application/source",
+                    "name": "@destack/build-member-application-fixture"
                 },
                 {
-                    "directory": "@destack/build/tests/fixture/unit-library/source",
-                    "name": "@destack/build-unit-library-fixture"
+                    "directory": "@destack/build/tests/fixture/member-library/source",
+                    "name": "@destack/build-member-library-fixture"
                 },
                 { "directory": "@destack/machine/tests/fixture/apps", "name": "@example/apps" },
                 { "directory": "@destack/machine/tests/fixture/binder", "name": "@example/binder" },
@@ -592,10 +592,6 @@
                 {
                     "directory": "@destack/view/tests/fixture/notebook",
                     "name": "@destack/view-notebook-fixture"
-                },
-                {
-                    "directory": "@destack/view/tests/fixture/cipher",
-                    "name": "@destack/view-cipher-fixture"
                 },
                 {
                     "directory": "@destack/view/tests/fixture/notes",
@@ -708,8 +704,8 @@
                 "@platform/site": "app",
                 "@platform/stack": "library",
                 "@destack/build-library-fixture": "library",
-                "@destack/build-unit-application-fixture": "library",
-                "@destack/build-unit-library-fixture": "library",
+                "@destack/build-member-application-fixture": "library",
+                "@destack/build-member-library-fixture": "library",
                 "@example/apps": "app",
                 "@example/binder": "app",
                 "@example/board": "app",
@@ -721,7 +717,6 @@
                 "@example/notebooks": "app",
                 "@example/starter": "app",
                 "@destack/view-notebook-fixture": "library",
-                "@destack/view-cipher-fixture": "app",
                 "@destack/view-notes-fixture": "app"
             }
         }
