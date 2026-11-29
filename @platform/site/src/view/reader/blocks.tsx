@@ -24,7 +24,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { palette } from "../palette.stylex";
 import { media } from "@destack/style/media.stylex";
 import { ImageMetadata, Picture } from "@destack/view/media";
-import { lattice } from "../layout/lattice.stylex";
 import { typeScale, tracking } from "../layout/type.stylex";
 
 /** The components that stand in for the elements of the site's articles. */
@@ -116,7 +115,7 @@ function Figure(properties: ContentElementProperties) {
                     style={
                         width === undefined ? undefined : { "max-width": `min(100%, ${width}px)` }
                     }
-                    {...style.attrs(lattice.crop, styles.frame)}
+                    {...style.attrs(styles.frame)}
                 >
                     {kind === "animation" ? (
                         <AnimationIsland
@@ -395,6 +394,7 @@ const styles = style.create({
     },
     frame: {
         backgroundColor: color.muted,
+        position: "relative",
         borderColor: color.border,
         borderStyle: "solid",
         borderWidth: stroke.border,

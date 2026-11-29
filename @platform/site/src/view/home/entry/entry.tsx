@@ -298,7 +298,7 @@ const styles = style.create({
         width: "1px",
     },
     rule: {
-        backgroundImage: `repeating-linear-gradient(to bottom, ${color.border} 0 4px, transparent 0 8px)`,
+        backgroundColor: color.border,
         bottom: 0,
         display: { default: "block", [media.maxLg]: "none" },
         insetInlineStart: `calc(${measure.inset} + ${measure.word} + 1rem)`,

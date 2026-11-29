@@ -8,17 +8,20 @@ import { screen } from "./screen.stylex";
 /** The rule colour: a faint, opaque tint of the text, so rules that cross or overlap stay even. */
 const RULE = `color-mix(in srgb, ${color.foreground} 10%, ${color.background})`;
 
-/** The ink of the rails, a little stronger than the rules so their dash and dot still read. */
-const RAIL_INK = `color-mix(in srgb, ${color.foreground} 20%, ${color.background})`;
+/** The ink of the rails, the graticule's meridians, as faint as the rules. */
+const RAIL_INK = `color-mix(in srgb, ${color.foreground} 12%, ${color.background})`;
 
-/** A rail as a drawing's centre line: a long dash, a gap, a dot, a gap, down the page. */
-const CHAIN = `repeating-linear-gradient(to bottom, ${RAIL_INK} 0 18px, transparent 0 22px, ${RAIL_INK} 0 24px, transparent 0 28px)`;
+/** A rail as a line of a star chart's graticule, solid down the page. */
+const CHAIN = `linear-gradient(${RAIL_INK}, ${RAIL_INK})`;
 
 /** The two hairlines edging a band, eight pixels apart, the band's height. */
 const BAND_EDGES = `linear-gradient(to bottom, ${RULE} 0 1px, transparent 0 7px, ${RULE} 0 8px, transparent 0)`;
 
-/** The ink of a mark where two rules cross: the signal orange. */
-const MARK_INK = swatch.accentSolid;
+/** The ink of a star's arms where two graticule lines cross. */
+const MARK_INK = `color-mix(in srgb, ${color.foreground} 45%, ${color.background})`;
+
+/** The ink of a star's core: the signal orange. */
+const STAR_INK = swatch.accentSolid;
 
 /** The length of each arm pair of a crossing mark, odd so it centres on a hairline. */
 const MARK = "13px";
@@ -26,50 +29,30 @@ const MARK = "13px";
 /** How far an interval overlaps its neighbours, half a mark less half a hairline. */
 const EDGE = "6px";
 
-/** The ink of the hatching in the gap between two sections. */
-const HATCH_INK = `color-mix(in srgb, ${color.foreground} 14%, ${color.background})`;
-
-/** The hatching of the gap between two sections, in the band's lines and pitch at a lighter ink. */
-const HATCH = `repeating-linear-gradient(-45deg, ${HATCH_INK} 0 1.5px, transparent 0 5px)`;
-
-/** The spacing of the margins' dot grid. */
-const MARGIN_DOT_GRID = "32px";
+/** The sizes of the margins' three star tiles, uneven so their stars never line up. */
+const STAR_TILES = "97px 97px, 167px 113px, 389px 271px";
 
 /** The ink of a ruler's ticks along a running head's top rule. */
-const TICK_INK = `color-mix(in srgb, ${color.foreground} 32%, ${color.background})`;
+const TICK_INK = `color-mix(in srgb, ${color.foreground} 22%, ${color.background})`;
 
-/** A ruler's ticks across the frame: one per column, and quarter columns between. */
-const TICKS = {
-    column: `repeating-linear-gradient(to right, ${TICK_INK} 0 ${stroke.border}, transparent 0 calc(${measure.width} / ${frame.columns}))`,
-    quarter: `repeating-linear-gradient(to right, ${TICK_INK} 0 ${stroke.border}, transparent 0 calc(${measure.width} / ${frame.columns} / 4))`,
-};
-
-/** A crop mark's stroke, in the ruler's ink. */
-const CROP_LINE = `linear-gradient(${TICK_INK}, ${TICK_INK})`;
-
-/** The length of a crop mark at a figure's corner. */
-const CROP = "9px";
-
-/** How far a crop mark's frame reaches past the figure, its mark plus a gap of three pixels. */
-const CROP_GAP = "12px";
+/** A chart's coordinate ticks across the frame, one per column. */
+const TICKS = `repeating-linear-gradient(to right, ${TICK_INK} 0 ${stroke.border}, transparent 0 calc(${measure.width} / ${frame.columns}))`;
 
 /** The blank gap that closes a section before the next one's running head. */
-const GAP = "3rem";
+const GAP = "6rem";
 
-/** The height of the hatched band that carries a section's running head. */
+/** The height of the band that carries a section's running head. */
 const BAND = "2.5rem";
 
-/** A paper grain of faint ink specks, noise baked into a tile so no filter renders on scroll. */
-const GRAIN = `url("/grain.webp")`;
+/** The ink of the margins' stars, a little stronger than the rules so single stars still read. */
+const STAR_FIELD_INK = `color-mix(in srgb, ${color.foreground} 22%, ${color.background})`;
 
-/** The size the grain's tile is shown at, half its pixels for sharp grain on dense screens. */
-const GRAIN_SIZE = "180px 180px";
-
-/** The ink of the dot grid, a little stronger than the rules so single dots still read. */
-const DOT_INK = `color-mix(in srgb, ${color.foreground} 22%, ${color.background})`;
-
-/** The dot grid of the page margins: one dot at the corner of each tile. */
-const DOTS = `radial-gradient(circle at 1px 1px, ${DOT_INK} 0.9px, transparent 1.25px)`;
+/** The star field of the page margins: a star in each of three tiles, the last one orange. */
+const STAR_FIELD = [
+    `radial-gradient(circle at 23px 61px, ${STAR_FIELD_INK} 0.8px, transparent 1.3px)`,
+    `radial-gradient(circle at 131px 17px, ${STAR_FIELD_INK} 1.1px, transparent 1.6px)`,
+    `radial-gradient(circle at 74px 149px, color-mix(in srgb, ${swatch.accentSolid} 70%, transparent) 1px, transparent 1.6px)`,
+].join(", ");
 
 /** A row of crossing marks' horizontal arms, one centred on each rail. */
 const MARK_ARMS = `linear-gradient(to right, ${MARK_INK} ${MARK}, transparent 0 calc(100% - ${MARK}), ${MARK_INK} 0)`;
@@ -77,11 +60,11 @@ const MARK_ARMS = `linear-gradient(to right, ${MARK_INK} ${MARK}, transparent 0 
 /** A row of crossing marks' vertical arms, one on each rail. */
 const MARK_STEMS = `linear-gradient(to right, ${MARK_INK} ${stroke.border}, transparent 0 calc(100% - ${stroke.border}), ${MARK_INK} 0)`;
 
-/** A crossing mark's ring around a rail, centred on its arms like a registration mark. */
-const RING_START = `radial-gradient(circle at calc(${MARK} / 2) 50%, transparent 3px, ${MARK_INK} 3.5px 4.25px, transparent 4.75px)`;
+/** A star's core where its arms cross on the left rail, with a faint halo. */
+const CORE_START = `radial-gradient(circle at calc(${MARK} / 2) 50%, ${STAR_INK} 1.5px, color-mix(in srgb, ${STAR_INK} 25%, transparent) 2.5px, transparent 5px)`;
 
-/** The ring of the crossing mark on the right rail. */
-const RING_END = `radial-gradient(circle at calc(100% - ${MARK} / 2) 50%, transparent 3px, ${MARK_INK} 3.5px 4.25px, transparent 4.75px)`;
+/** The star's core on the right rail. */
+const CORE_END = `radial-gradient(circle at calc(100% - ${MARK} / 2) 50%, ${STAR_INK} 1.5px, color-mix(in srgb, ${STAR_INK} 25%, transparent) 2.5px, transparent 5px)`;
 
 /** The width of a row of crossing marks' arms, reaching half an arm past each rail. */
 const ARMS_WIDTH = `calc(${measure.width} + ${MARK} - ${stroke.border})`;
@@ -89,10 +72,10 @@ const ARMS_WIDTH = `calc(${measure.width} + ${MARK} - ${stroke.border})`;
 /** The width of each margin beside the frame. */
 const MARGIN = `calc((100% - ${measure.width}) / 2)`;
 
-/** A margin of the dot grid beside the frame, under the page's content, tiled from the rails. */
+/** A margin of the star field beside the frame, under the page's content, tiled from the rails. */
 const margin = {
-    backgroundImage: DOTS,
-    backgroundSize: `${MARGIN_DOT_GRID} ${MARGIN_DOT_GRID}`,
+    backgroundImage: STAR_FIELD,
+    backgroundSize: STAR_TILES,
     bottom: 0,
     content: '""',
     pointerEvents: "none",
@@ -102,22 +85,18 @@ const margin = {
     zIndex: -1,
 } as const;
 
-/** The page under every site page: grain, and dot grid in the margins beside the frame. */
+/** The page under every site page: its ground, and the star field in the margins. */
 export const paper = style.create({
     /** The page's ground. */
     ground: {
         backgroundColor: color.background,
-        backgroundImage: GRAIN,
-        backgroundSize: GRAIN_SIZE,
         "::before": { ...margin, backgroundPosition: "right top", left: 0 },
         "::after": { ...margin, backgroundPosition: "left top", right: 0 },
     },
 
-    /** A patch of page over what scrolls under it, grained like the page. */
+    /** A patch of page over what scrolls under it. */
     patch: {
         backgroundColor: color.background,
-        backgroundImage: GRAIN,
-        backgroundSize: GRAIN_SIZE,
     },
 });
 
@@ -127,13 +106,13 @@ export const surface = style.defineVars({
     cell: color.background,
 });
 
-/** The rules other site styles draw: the hairline colour, the hatched band and the stave. */
+/** The rules other site styles draw: the hairline colour, the band and the stave. */
 export const rule = style.defineConsts({
     /** The colour of every grid rule. */
     color: "color-mix(in srgb, var(--destack-color-foreground) 10%, var(--destack-color-background))",
-    /** A heavy rule as a hatched band, drawn across a strip at the band's height. */
-    band: "repeating-linear-gradient(-45deg, color-mix(in srgb, var(--destack-color-foreground) 32%, transparent) 0 1.5px, transparent 0 5px)",
-    /** The height of a hatched band. */
+    /** A heavy rule as a faint strip, drawn across the band's height. */
+    band: "linear-gradient(color-mix(in srgb, var(--destack-color-foreground) 5%, transparent), color-mix(in srgb, var(--destack-color-foreground) 5%, transparent))",
+    /** The height of a band. */
     bandHeight: "8px",
     /** A stack of hairlines spreading apart downwards, as layers come off a stack. */
     stave: "linear-gradient(to bottom, color-mix(in srgb, var(--destack-color-foreground) 24%, transparent) 0 1px, transparent 0 3px, color-mix(in srgb, var(--destack-color-foreground) 24%, transparent) 0 4px, transparent 0 8px, color-mix(in srgb, var(--destack-color-foreground) 24%, transparent) 0 9px, transparent 0 15px, color-mix(in srgb, var(--destack-color-foreground) 24%, transparent) 0 16px, transparent 0 24px, color-mix(in srgb, var(--destack-color-foreground) 24%, transparent) 0 25px, transparent 0)",
@@ -163,7 +142,7 @@ export const lattice = style.create({
         height: { default: measure.section, [media.maxLg]: "auto" },
     },
 
-    /** A band whose cells sit a hatched band apart. */
+    /** A band whose cells sit a band apart. */
     ruled: {
         backgroundClip: "padding-box",
         backgroundImage: rule.band,
@@ -173,20 +152,16 @@ export const lattice = style.create({
     /** A ruled band's cell in the page colour, its band's hairlines run across the window. */
     cell: {
         backgroundColor: surface.cell,
-        backgroundImage: GRAIN,
-        backgroundSize: GRAIN_SIZE,
         borderImageOutset: `${rule.bandHeight} 100vw 0`,
         borderImageSlice: "8 0 0 0",
-        // edge the band with hairlines that run on across the margins, the hatch staying in the frame
+        // edge the band with hairlines that run on across the margins, its strip staying in the frame
         borderImageSource: { default: BAND_EDGES, ":first-child": "none" },
         borderImageWidth: `${rule.bandHeight} 0 0 0`,
         minWidth: 0,
     },
 
-    /** A figure cell of a ruled band, grained like the page and unrendered off screen. */
+    /** A figure cell of a ruled band, unrendered off screen. */
     figureCell: {
-        backgroundImage: GRAIN,
-        backgroundSize: GRAIN_SIZE,
         containIntrinsicSize: "auto 32rem",
         contentVisibility: { default: "auto", ":is([data-near] *)": "visible" },
         display: "grid",
@@ -196,17 +171,17 @@ export const lattice = style.create({
         padding: `1.5rem ${measure.inset}`,
     },
 
-    /** The space between two sections: a closing rule, a hatched gap, then the next head. */
+    /** The space between two sections: a closing rule, open sky, then the next head. */
     interval: {
         backgroundImage: {
             default: [
                 // mark the rails where the closing rule and both band rules cross them
-                RING_START,
-                RING_END,
-                RING_START,
-                RING_END,
-                RING_START,
-                RING_END,
+                CORE_START,
+                CORE_END,
+                CORE_START,
+                CORE_END,
+                CORE_START,
+                CORE_END,
                 MARK_ARMS,
                 MARK_ARMS,
                 MARK_ARMS,
@@ -217,11 +192,8 @@ export const lattice = style.create({
                 `linear-gradient(${RULE}, ${RULE})`,
                 `linear-gradient(${RULE}, ${RULE})`,
                 `linear-gradient(${RULE}, ${RULE})`,
-                // hatch the gap between the close and the band
-                HATCH,
-                // measure the band's top rule like a ruler, by column and quarter column
-                TICKS.column,
-                TICKS.quarter,
+                // tick the band's top rule at each column, as a chart marks its coordinates
+                TICKS,
             ].join(", "),
             [media.maxMd]: [
                 `linear-gradient(${RULE}, ${RULE})`,
@@ -246,8 +218,6 @@ export const lattice = style.create({
                 `center top ${EDGE}`,
                 `center top calc(${EDGE} + ${GAP})`,
                 `center bottom ${EDGE}`,
-                `center top calc(${EDGE} + ${stroke.border})`,
-                `center top calc(${EDGE} + ${GAP} + ${stroke.border})`,
                 `center top calc(${EDGE} + ${GAP} + ${stroke.border})`,
             ].join(", "),
             [media.maxMd]: [
@@ -274,9 +244,7 @@ export const lattice = style.create({
                 `100% ${stroke.border}`,
                 `100% ${stroke.border}`,
                 `100% ${stroke.border}`,
-                `calc(${measure.width} - 2 * ${stroke.border}) calc(${GAP} - ${stroke.border})`,
                 `${measure.width} 8px`,
-                `${measure.width} 4px`,
             ].join(", "),
             [media.maxMd]: [
                 `100% ${stroke.border}`,
@@ -308,7 +276,7 @@ export const lattice = style.create({
         },
     },
 
-    /** The section cut of an interval: a hatched block and a letter at each rail. */
+    /** The section cut of an interval: a star and its name at each rail. */
     cut: {
         alignItems: "center",
         bottom: `calc(${EDGE} + ${BAND})`,
@@ -336,14 +304,12 @@ export const lattice = style.create({
         left: `calc(50% + ${measure.width} / 2 + 8px)`,
     },
 
-    /** The end of a cut line: a short hatched block in the signal orange. */
+    /** The end of a cut line: a small four-point star in the signal orange. */
     cutStroke: {
-        backgroundImage: `repeating-linear-gradient(-45deg, currentColor 0 1.5px, transparent 0 5px)`,
-        borderColor: "currentColor",
-        borderStyle: "solid",
-        borderWidth: stroke.border,
-        height: "7px",
-        width: "1.5rem",
+        backgroundColor: "currentColor",
+        clipPath: "polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%)",
+        height: "11px",
+        width: "11px",
     },
 
     /** A stave along the top of a band, its hairlines spreading apart into the band. */
@@ -358,15 +324,15 @@ export const lattice = style.create({
         top: 0,
     },
 
-    /** The zone strip along a sheet's edge: the twelve columns numbered over a ruler. */
+    /** The zone strip along a sheet's edge: its twelve columns ticked as a chart's coordinates. */
     zones: {
         backgroundImage: {
-            default: `${TICKS.column}, ${TICKS.quarter}, ${rule.band}`,
+            default: `${TICKS}, ${rule.band}`,
             [media.maxMd]: "none",
         },
-        backgroundPosition: `left bottom ${rule.bandHeight}, left bottom ${rule.bandHeight}, left bottom`,
+        backgroundPosition: `left bottom ${rule.bandHeight}, left bottom`,
         backgroundRepeat: "no-repeat",
-        backgroundSize: `100% 8px, 100% 4px, 100% ${rule.bandHeight}`,
+        backgroundSize: `100% 8px, 100% ${rule.bandHeight}`,
         display: { default: "grid", [media.maxMd]: "none" },
         gridTemplateColumns: `repeat(${frame.columns}, minmax(0, 1fr))`,
         height: "1.75rem",
@@ -374,17 +340,7 @@ export const lattice = style.create({
 
     /** A zone strip under a sheet's bottom edge, its ruler hung from the top. */
     zonesBottom: {
-        backgroundPosition: `left top ${rule.bandHeight}, left top ${rule.bandHeight}, left top`,
-    },
-
-    /** A zone's number, centred in its column. */
-    zone: {
-        alignSelf: "center",
-        color: TICK_INK,
-        fontFamily: font.code,
-        fontSize: "0.625rem",
-        letterSpacing: "0.1em",
-        textAlign: "center",
+        backgroundPosition: `left top ${rule.bandHeight}, left top`,
     },
 
     /** The running head of an interval, set on the frame's width over the dots. */
@@ -426,7 +382,7 @@ export const lattice = style.create({
 
     /** A row of crossing marks where a full-width edge meets both rails, laid over the edge. */
     crossings: {
-        backgroundImage: `${RING_START}, ${RING_END}, ${MARK_ARMS}, ${MARK_STEMS}`,
+        backgroundImage: `${CORE_START}, ${CORE_END}, ${MARK_ARMS}, ${MARK_STEMS}`,
         backgroundPosition: "center",
         backgroundRepeat: "no-repeat",
         backgroundSize: `${ARMS_WIDTH} ${MARK}, ${ARMS_WIDTH} ${MARK}, ${ARMS_WIDTH} ${stroke.border}, ${measure.width} ${MARK}`,
@@ -446,48 +402,6 @@ export const lattice = style.create({
     /** Crossing marks on a band's top edge. */
     crossingsTop: {
         top: `calc(-1 * ${EDGE})`,
-    },
-
-    /** A figure's frame with crop marks at its corners, as a print sheet trims its plates. */
-    crop: {
-        position: "relative",
-        "::before": {
-            backgroundImage: [
-                CROP_LINE,
-                CROP_LINE,
-                CROP_LINE,
-                CROP_LINE,
-                CROP_LINE,
-                CROP_LINE,
-                CROP_LINE,
-                CROP_LINE,
-            ].join(", "),
-            backgroundPosition: [
-                `left 0 top ${CROP_GAP}`,
-                `left ${CROP_GAP} top 0`,
-                `right 0 top ${CROP_GAP}`,
-                `right ${CROP_GAP} top 0`,
-                `left 0 bottom ${CROP_GAP}`,
-                `left ${CROP_GAP} bottom 0`,
-                `right 0 bottom ${CROP_GAP}`,
-                `right ${CROP_GAP} bottom 0`,
-            ].join(", "),
-            backgroundRepeat: "no-repeat",
-            backgroundSize: [
-                `${CROP} ${stroke.border}`,
-                `${stroke.border} ${CROP}`,
-                `${CROP} ${stroke.border}`,
-                `${stroke.border} ${CROP}`,
-                `${CROP} ${stroke.border}`,
-                `${stroke.border} ${CROP}`,
-                `${CROP} ${stroke.border}`,
-                `${stroke.border} ${CROP}`,
-            ].join(", "),
-            content: '""',
-            inset: `calc(-1 * ${CROP_GAP})`,
-            pointerEvents: "none",
-            position: "absolute",
-        },
     },
 
     /** A rule along the right edge of a cell. */
