@@ -1,4 +1,4 @@
-import { check, integer, json, Table, text, type Check, textEnum } from "@destack/db";
+import { check, integer, json, Table, TABLE, text, type Check, textEnum } from "@destack/db";
 import { Plan, RISKS } from "@destack/resource";
 import { Digest, schema } from "@destack/schema";
 import { t } from "@destack/locale";
@@ -94,12 +94,21 @@ export const Controlled = {
             }),
         })
         .handle(async (context) => {
-            // refuse an observation of a generation the record has not arrived at
+            // refuse an observation of a generation the record has not arrived at, or of a field it lacks
             const { observedGeneration, conditions, fields } = context.input;
+            const columns = new Set(context.object.table[TABLE].entries.map(([name]) => name));
+            const unknown = Object.keys(fields ?? {}).find((name) => !columns.has(name));
             if (observedGeneration > context.target.generation) {
                 throw ObjectError.of(
                     "GENERATION_CONFLICT",
                     `cannot reconcile ${context.object.name} at generation '${observedGeneration}': it is at '${context.target.generation}'`,
+                );
+            }
+            // refuse a field the object lacks, which writing would drop
+            else if (unknown !== undefined) {
+                throw ObjectError.of(
+                    "OBSERVATION_INVALID",
+                    `field '${unknown}' is invalid: it must be a field of ${context.object.name}`,
                 );
             }
 
