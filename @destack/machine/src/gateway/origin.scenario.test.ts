@@ -159,6 +159,16 @@ const tasksPackage = definePackage(
     { package: tasks },
 );
 
+/** The tasks package asking to read tasks in the account, where tasks are never read. */
+const misplacedTasksPackage = definePackage(
+    {
+        ...testIdentity,
+        objects: [task],
+        access: { permissions: { user: { account: [task.permission("read")] } } },
+    },
+    { package: tasks },
+);
+
 /** A row's identifier. */
 const Identified = schema.looseObject({ id: schema.string() });
 
@@ -202,7 +212,10 @@ function notesBuild(crypto: Crypto, built: PackageVersion = notes): Promise<Buil
 }
 
 /** Write the tasks build with its board view, which declares the stack service. */
-function tasksBuild(crypto: Crypto): Promise<BuildReader> {
+function tasksBuild(
+    crypto: Crypto,
+    described: typeof tasksPackage = tasksPackage,
+): Promise<BuildReader> {
     const board = {
         entrypoint: "browser/board.js",
         stylesheets: [],
@@ -226,7 +239,7 @@ function tasksBuild(crypto: Crypto): Promise<BuildReader> {
             kind: "package",
             kindPackageId: objectDefinition.id,
             name: "default",
-            description: describePackage(tasksPackage),
+            description: describePackage(described),
         },
         {
             kind: "view",
@@ -1211,6 +1224,25 @@ test("rate-limit anonymous writes by the first proxy's address", async () => {
         ],
         other: "done",
     });
+});
+
+test("refuse opening a view whose package asks for a permission where its type is never read", async () => {
+    // install tasks asking to read tasks in the account
+    const home = await openHome();
+    const build = await tasksBuild(home.computer.environment.crypto, misplacedTasksPackage);
+    await install(home, build, "tasks");
+
+    // launch its board as the owner
+    const { device: native } = home.computer;
+    const session = await native.session(home.login);
+    const address = { space: home.address, installation: "tasks", view: "board", path: "/" };
+
+    // refuse the launch, naming the permission and its placement
+    expect(await refusal(launch(native, session, address))).toEqual([
+        "BAD_REQUEST",
+        "DEFINITION_INVALID",
+        "permission 'task.read' is invalid: its type is never read through its placement 'account'",
+    ]);
 });
 
 test("call a page's package and its space's packages under its grant only", async () => {

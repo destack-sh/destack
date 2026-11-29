@@ -15,7 +15,7 @@ import type { ClientOf } from "@destack/object/client";
 import { Plan } from "@destack/resource";
 import { setting } from "@destack/setting/object";
 import { ObjectReference, ObjectTypeReference, Subject } from "@destack/sync";
-import { canonicalize, present, schema } from "@destack/schema";
+import { canonicalize, nth, present, schema } from "@destack/schema";
 import {
     InstallationId,
     PermissionReference,
@@ -38,7 +38,7 @@ import {
     type ResultOf,
     changeRequest,
 } from "@destack/object";
-import { Space, space } from "@destack/account/object";
+import { account, Space, space } from "@destack/account/object";
 import { quota, subscription } from "@destack/finance/object";
 import { ViewDescription } from "@destack/package/manifest";
 import { type ApplicationOptions, ApplicationInstallation } from "./application.ts";
@@ -694,11 +694,11 @@ async function request(
         );
     }
 
-    return (await describeAsked(context, target, asked, options)).permissions;
+    return (await requested(context, target, asked, options)).permissions;
 }
 
-/** Describe what an installation asks its opener for, in the space, their home and the account. */
-async function describeAsked(
+/** Describe the permissions an installation requests of its opener, in the scopes they place. */
+async function requested(
     context: MethodContextOf<typeof installation, "open" | "request">,
     target: Installation,
     asked: PermissionSet,
@@ -720,6 +720,32 @@ async function describeAsked(
         { space: target.scope, home: [opener.id, home], account: placed.scope },
         [...context.objects, ...options.known],
     );
+
+    // refuse a permission placed where its type is never read through
+    const kinds = new Map<string, ObjectTypeReference>([
+        [target.scope, principal.space.typeReference],
+        [home, principal.space.typeReference],
+        [opener.id, principal.user.typeReference],
+        [placed.scope, account.typeReference],
+    ]);
+    const placements = Map.groupBy(
+        permissions.filter((entry) => entry.scope !== undefined),
+        (entry) => `${PermissionReference.key(entry)} ${entry.within}`,
+    );
+    for (const entries of placements.values()) {
+        const first = nth(entries, 0);
+        const isRead = entries.some((entry) => {
+            const kind = kinds.get(present(entry.scope, "a placed permission's scope"));
+
+            return kind !== undefined && context.authorizer.readsIn(entry, kind);
+        });
+        if (!isRead) {
+            throw StackError.of(
+                "DEFINITION_INVALID",
+                `permission '${first.type}.${first.name}' is invalid: its type is never read through its placement '${first.within}'`,
+            );
+        }
+    }
 
     return { home, permissions };
 }
@@ -753,7 +779,7 @@ async function open(
     // describe what the opening person lends the installation, as its package and enabled capabilities ask
     const declared = await PackageDescription.of(reader);
     const asked = Installation.permissions(target, declared, "user");
-    const { home, permissions } = await describeAsked(context, target, asked, options);
+    const { home, permissions } = await requested(context, target, asked, options);
 
     return {
         installationId: target.id,
