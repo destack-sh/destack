@@ -1,6 +1,6 @@
 import { type Identifier, schema } from "@destack/schema";
 import { PackageId } from "@destack/package";
-import { check, type Column, uniqueIndex } from "@destack/db";
+import { check, type Column, identifier, integer, json, text, uniqueIndex } from "@destack/db";
 import { AccessError } from "../error/index.ts";
 
 /** The schema of the stack declaration managing a record. */
@@ -25,6 +25,8 @@ export interface ManagerColumns {
     readonly managerName: string | null;
     /** When the manager detached the record, null while it manages it. */
     readonly detachedAt: number | null;
+    /** The declared fields the manager detached, which its applies leave as they are. */
+    readonly detachedFields: string[];
 }
 
 /** The stack declaration managing a record. */
@@ -50,6 +52,7 @@ export const Manager = {
             managerPackageId: manager?.packageId ?? null,
             managerName: manager?.name ?? null,
             detachedAt: null,
+            detachedFields: [],
         };
     },
 
@@ -78,6 +81,24 @@ export const Manager = {
             managerName: manager.name,
             detachedAt: { isNull: true },
         } as const;
+    },
+
+    /** Declare a managed table's columns: the declaration managing a row, and what it let go of. */
+    columns() {
+        return {
+            /** The installation whose declaration manages the row, null for one made at runtime. */
+            managerInstallationId: identifier("manager_installation_id", "installation"),
+            /** The package of the managing declaration. */
+            managerPackageId: identifier("manager_package_id", "package"),
+            /** The managing declaration's name within its package. */
+            managerName: text("manager_name"),
+            /** When the declaration stopped managing the row, null while it manages it. */
+            detachedAt: integer("detached_at"),
+            /** The declared fields the declaration detached, which its applies leave. */
+            detachedFields: json("detached_fields", schema.array(schema.string()))
+                .notNull()
+                .default([]),
+        };
     },
 
     /** Declare a managed table's constraints: a full manager or none, one row per declaration. */

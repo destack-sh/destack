@@ -25,7 +25,12 @@ import { accessRelationship, type RelationshipColumnMap, type RoleBinding } from
 /** A relationship as its row encodes it, before a manager and revision apply. */
 type EncodedRelationship = Omit<
     Select<typeof accessRelationship>,
-    "revision" | "managerInstallationId" | "managerPackageId" | "managerName" | "detachedAt"
+    | "revision"
+    | "managerInstallationId"
+    | "managerPackageId"
+    | "managerName"
+    | "detachedAt"
+    | "detachedFields"
 >;
 
 /** A relationship apart from its relation or role, which each kind of relationship extends. */

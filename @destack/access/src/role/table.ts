@@ -27,14 +27,7 @@ export const accessRole = defineTable(
         updatedAt: integer("updated_at").notNull(),
         /** The revision that conditional updates compare against. */
         revision: integer("revision").notNull().default(1),
-        /** The installation whose declaration manages it, absent if defined at runtime. */
-        managerInstallationId: identifier("manager_installation_id", "installation"),
-        /** The package of the managing declaration. */
-        managerPackageId: identifier("manager_package_id", "package"),
-        /** The managing declaration's name within its package. */
-        managerName: text("manager_name"),
-        /** When the declaration stopped managing the role, null while it manages it. */
-        detachedAt: integer("detached_at"),
+        ...Manager.columns(),
         /** The scope defining the role, routing its changes. */
         scope: text("scope").notNull(),
         /** The name, unique within the scope. */

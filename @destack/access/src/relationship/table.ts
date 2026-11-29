@@ -25,14 +25,7 @@ export const accessRelationship = defineTable(
         updatedAt: integer("updated_at").notNull(),
         /** The revision a declaration's reconciliation advances. */
         revision: integer("revision").notNull().default(1),
-        /** The installation whose declaration manages it, absent if granted at runtime. */
-        managerInstallationId: identifier("manager_installation_id", "installation"),
-        /** The package of the managing declaration. */
-        managerPackageId: identifier("manager_package_id", "package"),
-        /** The managing declaration's name within its package. */
-        managerName: text("manager_name"),
-        /** When the declaration stopped managing the relationship, null while it manages it. */
-        detachedAt: integer("detached_at"),
+        ...Manager.columns(),
         /** The scope the relationship lives in and routes changes to. */
         scope: text("scope").notNull(),
         /** The package declaring the object's type. */
