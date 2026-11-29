@@ -1,3 +1,4 @@
+import { HOME_INSTALLATION } from "@destack/account/object";
 import { PLAN_PACKAGE, TEST_UNIVERSE } from "@destack/universe/test";
 import { describedTables, testIdentity } from "@destack/object/test";
 import { KNOWN_TYPES } from "@destack/stack/stack";
@@ -56,7 +57,7 @@ import {
     EXAMPLE_VIEW,
     RELOAD_EVENT,
     ScopePath,
-    ViewAddress,
+    OpenRequest,
     ViewContext,
 } from "@destack/view/declare";
 import viewPackage from "@destack/view/destack.json" with { type: "json" };
@@ -233,6 +234,7 @@ function tasksBuild(crypto: Crypto): Promise<BuildReader> {
             name: "board",
             description: {
                 name: "board",
+                title: t`Board`,
                 presents: [],
                 opens: [],
                 categories: [],
@@ -348,6 +350,7 @@ function articlesBuild(crypto: Crypto): Promise<BuildReader> {
             name: "reader",
             description: {
                 name: "reader",
+                title: t`Reader`,
                 presents: [],
                 opens: [],
                 categories: [],
@@ -952,7 +955,7 @@ test("sign a signed-out page load in at the issuer", async () => {
     });
 });
 
-test("sign a page load with a foreign session in again, and open a view at its own origin", async () => {
+test("sign a page load with a foreign session in again, and open a view or a space's front at its own origin", async () => {
     // install notes in the owner's home
     const opened = await openHome();
     const { computer } = opened;
@@ -973,21 +976,36 @@ test("sign a page load with a foreign session in again, and open a view at its o
     );
 
     // open notes' view through the open path of an installation's origin, at its own origin
-    const path = ViewAddress.openPath({
-        space: opened.address,
-        installation: "notes",
-        view: "home",
-        path: "/",
+    const path = OpenRequest.path({
+        kind: "view",
+        address: { space: opened.address, installation: "notes", view: "home", path: "/" },
     });
     const redirected = await listener.fetch(new Request(`${origin}${path}`));
+
+    // open the space's front, and refuse a path naming an installation without its view
+    const front = await listener.fetch(
+        new Request(`${origin}${OpenRequest.path({ kind: "space", space: opened.address })}`),
+    );
+    const invalid = await listener.fetch(
+        new Request(`${origin}/.destack/open?space=${opened.address}&installation=notes`),
+    );
+    const home = InstallationOrigin.format({
+        ...SpaceAddress.origin(opened.address),
+        name: HOME_INSTALLATION,
+    });
 
     expect({
         loaded: [loaded.status, new URL(header(loaded, "location")).pathname],
         redirected: [redirected.status, header(redirected, "location")],
+        front: [front.status, header(front, "location")],
+        invalid: invalid.status,
     }).toEqual({
         loaded: [302, "/oauth/oauth2/authorize"],
         // at the origin of the machine's public endpoint, where the directory locates the space
         redirected: [303, `https://${notesLabel(opened.address)}.destack.space/home`],
+        // at the root of the space's main installation, which serves its main view
+        front: [303, `https://${home}.destack.space/`],
+        invalid: 400,
     });
 });
 

@@ -49,12 +49,14 @@ import type { PackageFile } from "@destack/package/file";
 import { Bookmark, createClient, type ClientOf } from "@destack/object/client";
 import {
     BUILD_PARAMETER,
-    INSTALLATION_PARAMETER,
+    HOST_PARAMETER,
     LINK_PARAMETER,
     RELOAD_EVENT,
     ScopePath,
     TARGET_PARAMETER,
     TOKEN_PARAMETER,
+    OpenRequest,
+    SPACE_PARAMETER,
     ViewAddress,
     EXAMPLE_VIEW,
     ViewContext,
@@ -216,11 +218,8 @@ export class InstallationOriginServer {
             else if (OtlpSignal.at(url.pathname) !== undefined) {
                 return await this.#pageTelemetry(request, url, page);
             }
-            // open another installation's view at its own origin
-            else if (
-                url.pathname === OriginPath.open &&
-                url.searchParams.has(INSTALLATION_PARAMETER)
-            ) {
+            // open another installation's view, or a space's front, at its own origin
+            else if (url.pathname === OriginPath.open && url.searchParams.has(SPACE_PARAMETER)) {
                 return await this.#open(url);
             }
 
@@ -247,33 +246,41 @@ export class InstallationOriginServer {
         }
     }
 
-    /** Send a page load to an installation's view at its own origin, which signs the person in. */
+    /** Send a page load to a view, or a space's front, at its own origin. */
     async #open(url: URL): Promise<Response> {
-        // read the view the address names, refusing an incomplete one
-        const address = ViewAddress.safeParseOpenPath(url);
-        if (!address.success) {
+        // read what the path asks to open, refusing an incomplete request
+        const request = OpenRequest.read(url);
+        if (request === undefined) {
             throw MachineError.of(
                 "REQUEST_INVALID",
-                "request is invalid: it must name a space, an installation and a view",
+                "request is invalid: it must name a space, or an installation's view in a space",
             );
         }
 
         // find the machine serving the space, then the installation's origin on it
         const { machine } = this.#space;
-        const view = address.data;
+        const space = request.kind === "view" ? request.address.space : request.space;
+        const name =
+            request.kind === "view"
+                ? request.address.installation
+                : accountObject.HOME_INSTALLATION;
         const located = await machine.directory.resolve(
             accountObject.space,
-            view.space,
+            space,
             machine.clock.now(),
         );
         const origin = this.#space.universe.installation(
-            { ...SpaceAddress.origin(view.space), name: view.installation },
+            { ...SpaceAddress.origin(space), name },
             located.url,
         );
 
+        // open the view, else the space's main installation at its root, which serves its main view
+        const location =
+            request.kind === "view" ? ViewAddress.url(request.address, origin) : `${origin}/`;
+
         return new Response(null, {
             status: 303,
-            headers: { location: ViewAddress.url(view, origin), "cache-control": "no-store" },
+            headers: { location, "cache-control": "no-store" },
         });
     }
 
@@ -1489,7 +1496,7 @@ export class InstallationOriginServer {
         document.headers.set("supports-loading-mode", "credentialed-prerender");
 
         // let the page's own origin frame it, and another installation of its space that it names as its host
-        const host = URL.parse(url.searchParams.get("host") ?? "");
+        const host = URL.parse(url.searchParams.get(HOST_PARAMETER) ?? "");
         const ancestors =
             host !== null && InstallationOrigin.isSameSpace(url, host)
                 ? `'self' ${host.origin}`
