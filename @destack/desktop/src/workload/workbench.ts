@@ -15,7 +15,7 @@ import type {} from "@destack/package/import-meta";
 import { type Identifier, present, schema } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import { startTelemetry } from "@destack/telemetry/bun";
-import { OtlpExporter } from "@destack/telemetry/otlp";
+import { OtlpExporter, OtlpMetricExporter } from "@destack/telemetry/otlp";
 import type { Telemetry } from "@destack/telemetry/sdk";
 import { type DESKTOP_OBJECTS, window, type WindowRow } from "../object/index.ts";
 import { Link } from "../link/index.ts";
@@ -211,7 +211,9 @@ export class Workbench {
             (error) => desktop.local.captureException(error, { isEscaped: true }),
         );
         const telemetry = await startTelemetry(
-            exporter.options(import.meta.destack.package),
+            exporter.options(import.meta.destack.package, {
+                meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
+            }),
             desktop.environment,
         );
         opened.defer(() => telemetry.shutdown());

@@ -10,6 +10,7 @@ import { testSimulation } from "@destack/object/test";
 import { Identifier, present, schema } from "@destack/schema";
 import { setting } from "@destack/setting/object";
 import { startSilentTelemetry } from "@destack/telemetry/test";
+import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import { expect, test } from "@destack/test";
 import type { Address } from "@destack/view/declare";
 import { Link } from "../link/index.ts";
@@ -130,7 +131,7 @@ async function signedIn(
                 {
                     name: "desktop",
                     version: "0.0.0",
-                    metrics: {},
+                    meters: () => TelemetryMeterProvider.none(),
                     signals: () => ({ traces: {}, logs: {} }),
                     report: (error) => {
                         throw error;
