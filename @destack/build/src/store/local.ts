@@ -68,6 +68,9 @@ const DIRECTORY_ROOT_PREFIX = "directory:";
 /** The files placed at once: well below the default limit of 256 open files on macOS. */
 const PLACE_BATCH = 64;
 
+/** The version of how realized trees resolve names, which keys them. */
+const REALIZED_FORMAT = 3;
+
 /** The file every process using a store locks shared. */
 const STORE_LOCK = "store.lock";
 
@@ -680,6 +683,7 @@ export class LocalBuildStore
         // open the tree the same image, runtime and builtins realized before
         const { files, crypto, random } = this.environment;
         const inputs = {
+            format: REALIZED_FORMAT,
             image,
             runtime,
             builtins: [...builtins].toSorted(([left], [right]) => (left < right ? -1 : 1)),
@@ -707,7 +711,7 @@ export class LocalBuildStore
         runtime: Runtime,
         builtins: ReadonlyMap<string, BuildImage>,
     ): Promise<BuildTree> {
-        // read the closures of the image and the builtins it reaches
+        // read builds from the store, refusing one it lacks
         const find = async (needed: Digest) => {
             const stored = await this.find(needed);
             if (stored === undefined) {
@@ -719,28 +723,36 @@ export class LocalBuildStore
 
             return stored;
         };
-        const map = await BuildImage.imports(image, runtime, LAYER_BASE, builtins, find);
-        const mapped = ImportMap.builds(map, LAYER_BASE);
-        const images = [image, ...[...builtins.values()].filter((each) => mapped.has(each.root))];
-        const loads = await Promise.all(
-            images.map((each) => BuildImage.loads(each, runtime, find, "export")),
-        );
-        const closure = new Set(loads.flatMap((each) => [...each]));
+
+        // resolve a package the host provides to the host's build, which its apps share, else a name through its image
+        const hosts = [...builtins.values()];
+        const images = [image, ...hosts];
+        const provided = await BuildImage.provided(builtins, find, runtime);
+        const resolve = (build: Digest, name: string) => {
+            // read a build's names through the host's images, else through the image
+            const listing = [...hosts, image].find((each) => BuildImage.lists(each, build));
+            const pinned =
+                listing === undefined ? undefined : BuildImage.resolve(listing, build, name);
+
+            return provided.get(name) ?? pinned;
+        };
+
+        // take what the image loads with every provided name at the host's build, a build's other edges as its image lists them
+        const hosted = Object.fromEntries(provided);
+        const edges: Record<string, Record<string, Digest>> = {};
+        for (const each of [...hosts, image]) {
+            for (const [build, links] of Object.entries(each.builds)) {
+                edges[build] ??= { ...links, ...hosted };
+            }
+        }
+        const merged = BuildImage.of(image.root, edges);
+        const closure = await BuildImage.loads(merged, runtime, find, "export");
 
         // list each image's releases once
         const listed = await Promise.all(
             images.map((each) => BuildImage.releases(each, (digest) => this.get(digest))),
         );
         const releases = [...new Map(listed.flat().map((each) => [each.manifest, each])).values()];
-
-        // resolve a name through its image, else to its builtin
-        const resolve = (build: Digest, name: string) => {
-            const listing = images.find((each) => BuildImage.lists(each, build));
-            const pinned =
-                listing === undefined ? undefined : BuildImage.resolve(listing, build, name);
-
-            return pinned ?? builtins.get(name)?.root;
-        };
 
         return await BuildTree.materialize(this, releases, resolve, this.trees, {
             kind: "run",
