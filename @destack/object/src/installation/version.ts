@@ -22,12 +22,10 @@ export const Release = schema.object({
     version: Version,
 });
 
-/** The release a distribution tag points at. */
-export const Tag = schema.object({
-    /** The release a distribution tag points at. */
-    kind: schema.literal("tag"),
-    /** The distribution tag, such as latest. */
-    tag: schema.string().min(1),
+/** The package's latest release: its highest one not yanked, which moves as it publishes. */
+export const Latest = schema.object({
+    /** Follow the package's latest release. */
+    kind: schema.literal("latest"),
 });
 
 /** The release its host provides, which moves as the host upgrades. */
@@ -36,15 +34,15 @@ export const Host = schema.object({
     kind: schema.literal("host"),
 });
 
-/** The release an installation runs: by version, by a tag, or as its host provides it. */
-export const ReleaseVersion = schema.discriminatedUnion("kind", [Release, Tag, Host]);
+/** The release an installation runs: by version, its package's latest, or as its host provides. */
+export const ReleaseVersion = schema.discriminatedUnion("kind", [Release, Latest, Host]);
 /** The release an installation runs. */
 export type ReleaseVersion = schema.Infer<typeof ReleaseVersion>;
 
 /** The schema of the version an installation runs. */
 const versions = schema.discriminatedUnion("kind", [
     Release,
-    Tag,
+    Latest,
     Host,
     schema.object({
         /** Run a build of the installation's space. */
@@ -53,11 +51,11 @@ const versions = schema.discriminatedUnion("kind", [
         build: schema.identifier("build"),
     }),
 ]);
-/** The version an installation runs: a release, a tag, the host's or a build. */
+/** The version an installation runs: a release, its package's latest, the host's or a build. */
 export const InstallationVersion = Object.assign(versions, {
-    /** Report whether a version resolves to a release: by version, by tag, or the host's. */
+    /** Report whether a version resolves to a release: by version, the latest, or the host's. */
     isRelease(version: InstallationVersion): boolean {
-        return version.kind === "release" || version.kind === "tag" || version.kind === "host";
+        return version.kind === "release" || version.kind === "latest" || version.kind === "host";
     },
 });
 /** The version an installation runs. */
