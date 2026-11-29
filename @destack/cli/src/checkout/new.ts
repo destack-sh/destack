@@ -24,7 +24,7 @@ export const newCommand: CommandBody = {
         template: {
             type: "string",
             description: `The template's package, ${DEFAULT_TEMPLATE} by default`,
-            argument: "@scope/name[@version|@tag]",
+            argument: "@scope/name[@version]",
         },
     },
     isJson: true,

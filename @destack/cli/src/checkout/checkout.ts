@@ -120,6 +120,7 @@ export class LocalCheckout {
                 accountId,
                 requestId: RequestId.create(client.environment),
                 name: local,
+                visibility: packageJson.publishConfig?.access === "public" ? "public" : "private",
                 hosting: "platform",
             }));
         const remote = new URL(`/${name}.git`, universe).href;

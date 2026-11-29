@@ -48,7 +48,7 @@ export type PackageSpecifier =
 
 /** Read package specifiers. */
 export const PackageSpecifier = {
-    /** Read `@scope/name[@version|@tag]` or `./dir`. */
+    /** Read `@scope/name[@version]` or `./dir`. */
     read(text: string): PackageSpecifier {
         // read a checkout's directory by its path
         if (DIRECTORY_PATTERN.test(text)) {
@@ -122,7 +122,7 @@ export const installCommand: CommandBody = {
     arguments: [
         {
             name: "package",
-            usage: "@scope/name[@version|@tag], @handle/repository[/directory]#branch or ./directory",
+            usage: "@scope/name[@version] or ./directory",
         },
     ],
     options: {
