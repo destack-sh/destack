@@ -83,6 +83,7 @@ function readText(locale: LocaleTag, environment: BrowserEnvironment): string {
         actions: new ActionRegistry(),
         mount: {
             context: CONTEXT,
+            signal: new AbortController().signal,
             clients: () => new Map(),
             packages: new Map(),
             open: noSpace,
@@ -184,6 +185,7 @@ test("call a package the view declares where the host mounts it, and refuse it t
         actions: new ActionRegistry(),
         mount: {
             context: CONTEXT,
+            signal: new AbortController().signal,
             clients: () => new Map(),
             packages,
             open: noSpace,
@@ -217,6 +219,7 @@ test("call a package the view declares where the host mounts it, and refuse it t
             actions: new ActionRegistry(),
             mount: {
                 context: CONTEXT,
+                signal: new AbortController().signal,
                 clients: () => new Map(),
                 packages: new Map(),
                 open: noSpace,
@@ -251,6 +254,7 @@ test("show the time on the view's clock, moving on each second until the view go
         actions: new ActionRegistry(),
         mount: {
             context: CONTEXT,
+            signal: new AbortController().signal,
             clients: () => new Map(),
             packages: new Map(),
             open: noSpace,

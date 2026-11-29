@@ -2,6 +2,14 @@ import { ExchangeSubject } from "@destack/access/token";
 import { schema } from "@destack/schema";
 import { ViewContext } from "./context.ts";
 
+/**
+ * The longest a page's server render runs before it fails, in milliseconds.
+ *
+ * A render reads in-process replicas of the visitor's scopes, which open and sync in milliseconds.
+ * 5 s is three orders above that and half of Bun's 10 s idle timeout, so the failure is ours.
+ */
+export const RENDER_DEADLINE = 5000;
+
 /** What a page's head links: its entry, stylesheets, preloads, telemetry endpoint and context. */
 export const PageHead = schema.object({
     /** The module the page loads. */

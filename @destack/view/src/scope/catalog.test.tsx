@@ -99,6 +99,7 @@ test("list a type's views with saved ones in place of declared ones, each as the
                     catalogs: [],
                     user: USER,
                 },
+                signal: new AbortController().signal,
                 clients: () =>
                     new Map<string, ObjectClient>([
                         [SPACE_ID, space],

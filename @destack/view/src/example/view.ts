@@ -132,6 +132,7 @@ async function openSample(
         mount: {
             context,
             clients: () => clients,
+            signal,
             open: (scope, closing) =>
                 openScope(scope, view.opens(space), context.user, environment, closing),
             packages,

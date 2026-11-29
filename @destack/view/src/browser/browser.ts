@@ -195,6 +195,7 @@ export async function mount(
                 packages,
                 origin: call,
                 connect,
+                signal: stopping.signal,
             };
             const dispose = await instruments.span("destack.page.hydrate", {}, () =>
                 hydrate(

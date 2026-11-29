@@ -11,6 +11,9 @@ import {
     type Subscriber,
 } from "@destack/object/client";
 import { type ContextScope, ViewContext } from "../declare/context.ts";
+import { RENDER_DEADLINE } from "../declare/render.ts";
+import { abortable } from "@destack/environment";
+import { ViewError } from "../error/error.ts";
 import { useEnvironment, useMount } from "../page/context.ts";
 import { type Accessor, createMemo, onCleanup } from "../solid/reactive.ts";
 import { isServer } from "../solid/component.ts";
@@ -51,31 +54,39 @@ export function useQuery<const Objects extends Readonly<Record<string, ObjectTyp
         const built = query(ObjectQueryBuilder.of(subscriber, objects));
 
         // follow it on its type's node until it or what it reads changes, or the component goes
-        const scoped = nodeOf(built.object, options, useMount());
+        const mount = useMount();
+        const scoped = nodeOf(built.object, options, mount);
+        const { view } = mount.context;
         if (scoped.kind === "open") {
             node = scoped.node;
 
-            return follow(built, scoped.signal, render);
+            return follow(built, { node, view }, scoped.signal, render);
         }
 
         // else follow it once the node opens, as the mount's clients replace the opening node
         const opening = scoped.node.then((opened) => {
             node = opened;
+
+            return opened;
         });
 
-        return following(opening, built, scoped.signal, render);
+        // observe a refused open, which a rerun of the memo may abandon
+        opening.catch(() => undefined);
+
+        return following(opening, built, view, scoped.signal, render);
     });
 }
 
 /** Follow a query once its node opens. */
 async function* following<Value>(
-    opening: Promise<void>,
+    opening: Promise<ObjectNode>,
     query: RelationalQuery<Value>,
+    view: string,
     signal: AbortSignal,
     render: (value: Value) => void,
 ): AsyncGenerator<Value, void> {
-    await opening;
-    yield* follow(query, signal, render);
+    const node = await opening;
+    yield* follow(query, { node, view }, signal, render);
 }
 
 /** Call an object type's mutating method on the view's node of its scope, predicted there first. */
@@ -147,22 +158,19 @@ function nodeOf(
         return node;
     };
 
-    // stop once the scope changes or the component goes
+    // stop once the scope changes, the component goes or the mount ends
     const stopping = new AbortController();
     onCleanup(() => stopping.abort());
+    const signal = AbortSignal.any([stopping.signal, mount.signal]);
 
     // take an opened node of the scope, else open it
     const scope = scopeOf(mount.context, object, options);
     const opened = mount.clients().get(scope);
     if (opened !== undefined) {
-        return { kind: "open", node: held(opened), signal: stopping.signal };
+        return { kind: "open", node: held(opened), signal };
     }
 
-    return {
-        kind: "opening",
-        node: mount.open(scope, stopping.signal).then(held),
-        signal: stopping.signal,
-    };
+    return { kind: "opening", node: mount.open(scope, signal).then(held), signal };
 }
 
 /** Read the scope a hook reads and writes: the one asked, else the one the object type lives in. */
@@ -188,23 +196,57 @@ export function scopeOf(view: ViewContext, object: ObjectType, options: ScopeOpt
 /** Follow one query until the signal aborts, or read it once complete in a server render. */
 async function* follow<Value>(
     query: RelationalQuery<Value>,
+    read: { readonly node: ObjectNode; readonly view: string },
     signal: AbortSignal,
     render: (value: Value) => void,
 ): AsyncGenerator<Value> {
-    const live = query.subscribe();
-    try {
-        // render one complete snapshot on the server, which ends the page's stream
-        if (isServer) {
-            await live.ready;
-            yield await live.read();
-        }
-        // else follow it live
-        else {
+    // render one complete snapshot on the server, which ends the page's stream
+    if (isServer) {
+        yield await readOnce(query, read, signal);
+    }
+    // else follow it live until aborted
+    else {
+        const live = query.subscribe();
+        try {
             for await (const value of live.watch(signal)) {
                 render(value);
                 yield value;
             }
+        } finally {
+            await live.close();
         }
+    }
+}
+
+/** Read a query once on the server, refusing it at the step it is at once the signal aborts. */
+async function readOnce<Value>(
+    query: RelationalQuery<Value>,
+    { node, view }: { readonly node: ObjectNode; readonly view: string },
+    signal: AbortSignal,
+): Promise<Value> {
+    // step past access once the node holds the caller's access rows
+    const live = query.subscribe();
+    let step = "read access";
+    node.ready.then(
+        () => {
+            step = step === "read access" ? "replicate query" : step;
+        },
+        () => undefined,
+    );
+
+    // refuse the read at its step once the signal aborts
+    const refuse = () =>
+        ViewError.of(
+            "RENDER_UNAVAILABLE",
+            `render of view '${view}' is unavailable: its query of '${query.object.name}' in scope '${node.scope}' is still at step '${step}' after ${RENDER_DEADLINE} ms`,
+        );
+
+    // read the rows once the replica has them, then close the query
+    try {
+        await abortable(live.ready, signal, refuse);
+        step = "read rows";
+
+        return await abortable(live.read(), signal, refuse);
     } finally {
         await live.close();
     }

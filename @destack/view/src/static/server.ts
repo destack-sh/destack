@@ -1,4 +1,4 @@
-import type { Environment } from "@destack/environment";
+import { abortable, type Environment, yieldToEventLoop } from "@destack/environment";
 import { BrowserEnvironment } from "@destack/environment/browser";
 import { account, space } from "@destack/account/object";
 import { ObjectType } from "@destack/object";
@@ -9,11 +9,14 @@ import { present } from "@destack/schema";
 import type { ThemeDescription } from "@destack/theme";
 import type { StaticSite, View } from "../declare/view.ts";
 import { CONTEXT_ELEMENT } from "../declare/context.ts";
-import { type PageHead, RenderRequest } from "../declare/render.ts";
+import { type PageHead, RENDER_DEADLINE, RenderRequest } from "../declare/render.ts";
 import { ViewError } from "../error/error.ts";
 import type { ViewMount } from "../page/context.ts";
 import { createRequestEvent, createSSRResponse, renderToStream } from "@solidjs/web";
 import { TELEMETRY_META, ViewPage } from "./page.ts";
+
+/** The origin a render addresses its packages at, which no call reaches (RFC 6761 .invalid). */
+const UNRENDERED_ORIGIN = "https://render.invalid";
 
 /** A view on a server: its page's endpoints and HTML, and its renders as a visitor. */
 export class ViewServer {
@@ -87,8 +90,12 @@ export class ViewServer {
         };
     }
 
-    /** Answer a request: an endpoint's file at its path, else the page's HTML under a mount. */
-    async respond(request: Request, head: PageHead, mount: ViewMount | null): Promise<Response> {
+    /** Answer a request: an endpoint's file at its path, else the page's HTML under its mount. */
+    async respond(
+        request: Request,
+        head: PageHead,
+        mount: ((lifetime: AbortSignal) => ViewMount) | null,
+    ): Promise<Response> {
         // answer a static view's endpoint at its path
         const { page } = this;
         const { view } = page;
@@ -118,12 +125,16 @@ export class ViewServer {
             `<script type="module" src="${escape(head.script)}" async></script>`,
         ].join("");
 
+        // start the render's deadline, the mount's lifetime
+        const deadline = this.#deadline();
+        const mounted = mount === null ? null : mount(deadline.signal);
+
         // stream the page under the request, refusing a document without a head
         const { provideRequestEvent } = await import("@solidjs/web/storage");
         const event = createRequestEvent(request);
         let failure: { readonly error: unknown } | undefined;
         const stream = provideRequestEvent(event, () =>
-            renderToStream(() => page.render(mount, page.root(rendered)), {
+            renderToStream(() => page.render(mounted, page.root(rendered)), {
                 // report each render error, keeping the first for a page that renders no shell
                 onError: (error: unknown) => {
                     failure ??= { error };
@@ -144,8 +155,39 @@ export class ViewServer {
         let isLinked = false;
         let isEnded = false;
         const flushed = Promise.withResolvers<void>();
+
+        // end the page once: by the render, or by its deadline
+        const end = () => {
+            isEnded = true;
+            writable?.end();
+            flushed.resolve();
+        };
+
+        // fail a render that passes its deadline
+        const lifetime = deadline.signal;
+        const expire = () => {
+            // report the render unavailable, the failure of a page without a shell
+            const error: unknown = lifetime.reason;
+            failure ??= { error };
+            globalThis.reportError(error);
+
+            // end the page on the next turn, after the refused waits report
+            void yieldToEventLoop().then(() => {
+                if (!isEnded) {
+                    end();
+                }
+            });
+        };
+        lifetime.addEventListener("abort", expire, { once: true });
+
+        // stream the chunks into the response
         stream.pipe({
             write: (chunk: string) => {
+                // drop what a render writes after the page ended
+                if (isEnded) {
+                    return;
+                }
+
                 // link the head once, into the chunk closing it
                 const isClosing = !isLinked && chunk.includes("</head>");
                 isLinked ||= isClosing;
@@ -160,9 +202,12 @@ export class ViewServer {
                 flushed.resolve();
             },
             end: () => {
-                isEnded = true;
-                writable?.end();
-                flushed.resolve();
+                // stop the deadline, and end the page unless it ended
+                lifetime.removeEventListener("abort", expire);
+                deadline.clear();
+                if (!isEnded) {
+                    end();
+                }
             },
         });
         await flushed.promise;
@@ -205,7 +250,7 @@ export class ViewServer {
             const answered = await this.respond(
                 new Request(asked.url),
                 { ...asked.head, context: asked.context },
-                this.#mount(asked, { remote, ephemeral }, opened),
+                (lifetime) => this.#mount(asked, { remote, ephemeral }, opened, lifetime),
             );
 
             return await ViewServer.#closing(answered, opened);
@@ -227,6 +272,7 @@ export class ViewServer {
         asked: RenderRequest,
         reached: { readonly remote: ObjectConnection; readonly ephemeral: EphemeralHost },
         stack: AsyncDisposableStack,
+        signal: AbortSignal,
     ): ViewMount {
         // refuse what a render must not do: call packages, the page's origin, or other stores
         const { view } = this.page;
@@ -240,28 +286,57 @@ export class ViewServer {
         // open each scope's replica once for the whole render, as every node of the scope shares it
         const replicas = new Map<string, Promise<ObjectClient>>();
         const open = (scope: string) => {
-            const opening = replicas.get(scope) ?? this.#replica(scope, asked, reached, stack);
+            const opening =
+                replicas.get(scope) ?? this.#replica(scope, asked, reached, stack, signal);
             replicas.set(scope, opening);
 
             return opening;
         };
 
+        // address each declared package at no origin, refusing its calls
+        const packages = new Map(
+            view.packages.map((handle) => [
+                handle.id,
+                { url: UNRENDERED_ORIGIN, fetch: refuse(`package ${handle.name}`) },
+            ]),
+        );
+
         return {
             context: asked.context,
             clients: () => new Map(),
             open,
-            packages: new Map(),
+            packages,
             origin: refuse("origin"),
             connect: refuse("connect"),
+            signal,
         };
     }
 
-    /** Open a memory replica of a scope's objects the view opens, until the render ends. */
+    /** Start a render's deadline: a signal aborting at RENDER_DEADLINE, until cleared. */
+    #deadline(): { readonly signal: AbortSignal; readonly clear: () => void } {
+        // abort the render once the deadline passes
+        const { clock } = this.environment;
+        const { name } = this.page.view;
+        const controller = new AbortController();
+        const timer = clock.setTimeout(() => {
+            controller.abort(
+                ViewError.of(
+                    "RENDER_UNAVAILABLE",
+                    `render of view '${name}' is unavailable: it has not ended within ${RENDER_DEADLINE} ms`,
+                ),
+            );
+        }, RENDER_DEADLINE);
+
+        return { signal: controller.signal, clear: () => clock.clearTimeout(timer) };
+    }
+
+    /** Open a memory replica of a scope's objects the view opens, until the render's deadline. */
     async #replica(
         scope: string,
         asked: Pick<RenderRequest, "context" | "visitor">,
         reached: { readonly remote: ObjectConnection; readonly ephemeral: EphemeralHost },
         stack: AsyncDisposableStack,
+        signal: AbortSignal,
     ): Promise<ObjectClient> {
         // keep the types the view opens in the scope's role in memory, refusing a scope it opens none in
         const { view } = this.page;
@@ -274,11 +349,22 @@ export class ViewServer {
         }
         const named = ObjectType.keyed(opened);
 
+        // refuse the open at its step once the signal aborts
+        const refuse = (step: string) => () =>
+            ViewError.of(
+                "RENDER_UNAVAILABLE",
+                `render of view '${view.name}' is unavailable: scope '${scope}' is still at step '${step}' after ${RENDER_DEADLINE} ms`,
+            );
+
         // open the replica on its own stack, which closes what it opened should the open fail
         await using replica = new AsyncDisposableStack();
-        const database = await reached.ephemeral.open(ObjectClient.tables(named));
+        const database = await abortable(
+            reached.ephemeral.open(ObjectClient.tables(named)),
+            signal,
+            refuse("open database"),
+        );
         replica.defer(() => database.close());
-        const client = await ObjectClient.start(
+        const starting = ObjectClient.start(
             {
                 database,
                 objects: named,
@@ -289,6 +375,7 @@ export class ViewServer {
             },
             replica,
         );
+        const client = await abortable(starting, signal, refuse("start client"));
 
         // follow the scope as the visitor until the render ends, closing a replica opened after it ended
         if (stack.disposed) {
