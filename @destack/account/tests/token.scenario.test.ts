@@ -72,6 +72,7 @@ test("issue a token client with its grant, act through it, and revoke both", asy
         managerPackageId: null,
         managerName: null,
         detachedAt: null,
+        detachedFields: [],
         updatedAt: issued.createdAt,
         revision: 1,
         labels: {},

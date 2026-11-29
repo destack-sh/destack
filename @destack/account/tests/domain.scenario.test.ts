@@ -38,6 +38,7 @@ function claimedDomain(fixture: TestDomain, id: string) {
         managerPackageId: null,
         managerName: null,
         detachedAt: null,
+        detachedFields: [],
     };
 }
 

@@ -301,6 +301,7 @@ test("serve an organization's accounts on hostnames below the domains it verifie
         managerPackageId: null,
         managerName: null,
         detachedAt: null,
+        detachedFields: [],
     });
 });
 
