@@ -10,7 +10,7 @@ import {
     SimpleSpanProcessor,
     type SpanExporter,
 } from "@opentelemetry/sdk-trace";
-import type { TelemetryOptions } from "../sdk/index.ts";
+import { TelemetryMeterProvider, type TelemetryOptions } from "../sdk/index.ts";
 
 /** Exports a browser's log records and spans to the developer tools console. */
 export class DevtoolsExporter {
@@ -63,7 +63,7 @@ export class DevtoolsExporter {
                 traces: { spanProcessors: [new SimpleSpanProcessor({ exporter: this.traces })] },
                 logs: { processors: [new SimpleLogRecordProcessor({ exporter: this.logs })] },
             }),
-            metrics: {},
+            meters: () => TelemetryMeterProvider.none(),
             report: reportToDevtools,
         };
     }

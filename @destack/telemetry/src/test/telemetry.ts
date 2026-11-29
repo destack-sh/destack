@@ -3,7 +3,7 @@ import type { ReadableLogRecord } from "@opentelemetry/sdk-logs";
 import type { Environment } from "@destack/environment";
 import type { SimulatedTelemetry } from "@destack/environment/simulation";
 import { schema } from "@destack/schema";
-import { Telemetry, type TelemetryOptions } from "../sdk/index.ts";
+import { Telemetry, TelemetryMeterProvider, type TelemetryOptions } from "../sdk/index.ts";
 
 /** The one reader of each world's telemetry, which every part of a test world shares. */
 const READERS = new WeakMap<Pick<SimulatedTelemetry, "logs">, TestTelemetry>();
@@ -142,7 +142,11 @@ export function startSilentTelemetry(
     options: TelemetryOptions,
     environment: Pick<Environment, "clock" | "random">,
 ): Promise<Telemetry> {
-    const silent = { ...options, metrics: {}, signals: () => ({ traces: {}, logs: {} }) };
+    const silent = {
+        ...options,
+        meters: () => TelemetryMeterProvider.none(),
+        signals: () => ({ traces: {}, logs: {} }),
+    };
 
     return Telemetry.start(silent, new AsyncLocalStorageContextManager(), environment);
 }

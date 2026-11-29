@@ -1,15 +1,16 @@
 import {
     type ContextManager,
     type Counter,
+    createNoopMeter,
     type Logger,
+    type MeterProvider,
     SeverityNumber,
     type TextMapPropagator,
     ValueType,
 } from "@opentelemetry/api";
 import {} from "@opentelemetry/core";
-import { resourceFromAttributes } from "@opentelemetry/resources";
+import { type Resource, resourceFromAttributes } from "@opentelemetry/resources";
 import { LoggerProvider, type LoggerProviderOptions } from "@opentelemetry/sdk-logs";
-import { MeterProvider, type MeterProviderOptions } from "@opentelemetry/sdk-metrics";
 import {
     type ReadableSpan,
     type SpanProcessor,
@@ -35,6 +36,26 @@ import {
 /** The three OpenTelemetry signals, which a full flush exports. */
 const SIGNALS: readonly OtlpSignal[] = ["traces", "metrics", "logs"];
 
+/** A realm's meter provider: an exporting one on a server, and none in a browser. */
+export interface TelemetryMeterProvider extends MeterProvider {
+    /** Export the recorded metrics. */
+    readonly forceFlush: () => Promise<void>;
+    /** Export the recorded metrics and stop. */
+    readonly shutdown: () => Promise<void>;
+}
+
+/** The meter providers of a realm. */
+export const TelemetryMeterProvider = {
+    /** Record no metrics, as browsers do, whose spans and logs are their measure. */
+    none(): TelemetryMeterProvider {
+        return {
+            getMeter: () => createNoopMeter(),
+            forceFlush: async () => {},
+            shutdown: async () => {},
+        };
+    },
+};
+
 /** Configure one application's identity and its three telemetry providers. */
 export interface TelemetryOptions {
     /** The running service or frontend name. */
@@ -43,10 +64,10 @@ export interface TelemetryOptions {
     readonly version: string;
     /** The HTTP propagator, W3C trace context and baggage by default. */
     readonly propagator?: TextMapPropagator;
-    /** Metric readers, aggregation, and limits. */
-    readonly metrics: Omit<MeterProviderOptions, "resource">;
+    /** Make the application's meter provider for its resource. */
+    readonly meters: (resource: Resource) => TelemetryMeterProvider;
     /** Build the trace and log setup, which may count on the application's meters. */
-    readonly signals: (meters: MeterProvider) => TelemetrySetup;
+    readonly signals: (meters: TelemetryMeterProvider) => TelemetrySetup;
     /** Report the SDK's own warnings and failures, such as dropped spans. */
     readonly report: (error: Error) => void;
 }
@@ -73,7 +94,7 @@ export class Telemetry {
     /** The trace provider. */
     readonly tracers: TracerProvider;
     /** The metric provider. */
-    readonly meters: MeterProvider;
+    readonly meters: TelemetryMeterProvider;
     /** The structured log provider. */
     readonly loggers: LoggerProvider;
     /** The clock the sessions start on and the spans and log records are stamped on. */
@@ -120,7 +141,7 @@ export class Telemetry {
             "service.name": options.name,
             "service.version": options.version,
         });
-        this.meters = new MeterProvider({ ...options.metrics, resource });
+        this.meters = options.meters(resource);
         const { traces, logs } = options.signals(this.meters);
         this.#spanProcessors = [this.#sessionProcessor.spans, ...(traces.spanProcessors ?? [])];
         this.tracers = new TracerProvider({

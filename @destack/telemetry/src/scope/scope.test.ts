@@ -6,6 +6,7 @@ import { schema } from "@destack/schema";
 import { startTelemetry } from "../bun/index.ts";
 import { OtlpExporter } from "../otlp/index.ts";
 import { exceptionAttributes, markCaptured } from "./scope.ts";
+import { OtlpMetricExporter } from "../otlp/index.ts";
 
 /** The instrumented package. */
 const source = {
@@ -71,7 +72,12 @@ test("declare metrics whose attributes take only their declared values, and expo
             throw error;
         },
     );
-    const telemetry = await startTelemetry(exporter.options(source), environment);
+    const telemetry = await startTelemetry(
+        exporter.options(source, {
+            meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
+        }),
+        environment,
+    );
 
     // count saves by notebook, refusing undeclared values and attributes at compile time
     try {
@@ -159,7 +165,12 @@ test("capture handled failures and messages as exceptions with their error type 
             throw error;
         },
     );
-    const telemetry = await startTelemetry(exporter.options(source), environment);
+    const telemetry = await startTelemetry(
+        exporter.options(source, {
+            meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
+        }),
+        environment,
+    );
 
     // capture a handled failure with a tag, a refusal of its caller, and a warning message with its own fingerprint
     try {
@@ -270,7 +281,12 @@ test("record visits and actions as the platform's destack.visit and destack.acti
             throw error;
         },
     );
-    const telemetry = await startTelemetry(exporter.options(source), environment);
+    const telemetry = await startTelemetry(
+        exporter.options(source, {
+            meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
+        }),
+        environment,
+    );
 
     // record a visit and an action, then try a log record outside the package's scope
     let refused: unknown;

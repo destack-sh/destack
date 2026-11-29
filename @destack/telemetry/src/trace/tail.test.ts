@@ -11,6 +11,7 @@ import { startTelemetry } from "../bun/index.ts";
 import { OtlpExporter } from "../otlp/index.ts";
 import { RatioSampler } from "./sampler.ts";
 import { TailSampler } from "./tail.ts";
+import { TelemetryMeterProvider } from "../sdk/index.ts";
 
 /** The instrumented package. */
 const source = {
@@ -92,7 +93,7 @@ async function exportThroughTail(
                     logs: { processors: [tail.logs] },
                 };
             },
-            metrics: {},
+            meters: () => TelemetryMeterProvider.none(),
             report: (error) => {
                 throw error;
             },

@@ -6,6 +6,7 @@ import { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { startTelemetry } from "../bun/index.ts";
 import { OtlpExporter, type OtlpSignal } from "./exporter.ts";
+import { OtlpMetricExporter } from "./metric.ts";
 
 /** The instrumented package. */
 const source = {
@@ -49,7 +50,12 @@ test("export a log record inside its span as OTLP/JSON, correlated by trace", as
             throw error;
         },
     );
-    const telemetry = await startTelemetry(exporter.options(source), environment);
+    const telemetry = await startTelemetry(
+        exporter.options(source, {
+            meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
+        }),
+        environment,
+    );
 
     // log inside a span and export both
     try {
@@ -247,7 +253,12 @@ test("post each signal below a target's endpoint through the target's fetch", as
             throw error;
         },
     );
-    const telemetry = await startTelemetry(exporter.options(source), environment);
+    const telemetry = await startTelemetry(
+        exporter.options(source, {
+            meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
+        }),
+        environment,
+    );
 
     // log once and export it
     try {
@@ -288,7 +299,12 @@ test("export a captured exception with the frames its build's symbolicator resol
             },
         },
     );
-    const telemetry = await startTelemetry(exporter.options(source), environment);
+    const telemetry = await startTelemetry(
+        exporter.options(source, {
+            meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
+        }),
+        environment,
+    );
 
     // capture an exception thrown in the package
     const error = new RangeError("page 9 of 3");

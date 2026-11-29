@@ -1,2 +1,3 @@
 export * from "./exporter.ts";
+export * from "./metric.ts";
 export * from "./request.ts";

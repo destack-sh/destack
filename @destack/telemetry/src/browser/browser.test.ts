@@ -5,6 +5,7 @@ import { OriginPath, PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { OtlpExporter } from "../otlp/index.ts";
 import { startTelemetry } from "./browser.ts";
+import { OtlpMetricExporter } from "../otlp/index.ts";
 
 /** The origin of the page, whose server receives its exports. */
 const ORIGIN = "https://notes.test";
@@ -151,7 +152,13 @@ test("export a page's uncaught errors and unhandled rejections to its origin at 
         },
     );
     const environment = simulation.environment("page");
-    const telemetry = await startTelemetry(exporter.options(source), environment, page);
+    const telemetry = await startTelemetry(
+        exporter.options(source, {
+            meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
+        }),
+        environment,
+        page,
+    );
     try {
         // fail with an uncaught error and with an unhandled rejection
         page.dispatchEvent(new ErrorEvent("error", { error: new TypeError("note is missing") }));

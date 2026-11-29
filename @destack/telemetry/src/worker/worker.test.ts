@@ -4,6 +4,7 @@ import { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { OtlpExporter, type OtlpSignal } from "../otlp/index.ts";
 import { withTelemetry } from "./worker.ts";
+import { OtlpMetricExporter } from "../otlp/index.ts";
 
 /** The instrumented package. */
 const source = {
@@ -54,7 +55,9 @@ test("record a handler's thrown error before throwing it on, exporting it before
 
     // run a handler that fails
     const handled = withTelemetry(
-        exporter.options(source),
+        exporter.options(source, {
+            meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
+        }),
         () => {
             throw new TypeError("note is missing");
         },

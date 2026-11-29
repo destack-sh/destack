@@ -5,6 +5,7 @@ import { PackageId } from "@destack/package";
 import { nth } from "@destack/schema";
 import { OtlpExporter } from "../otlp/index.ts";
 import { startTelemetry } from "../bun/index.ts";
+import { OtlpMetricExporter } from "../otlp/index.ts";
 
 /** The instrumented package. */
 const source = {
@@ -15,10 +16,14 @@ const source = {
 
 /** Build options exporting nowhere and keeping each reported failure. */
 function options(reported: string[] = []) {
-    return new OtlpExporter(
+    const exporter = new OtlpExporter(
         async () => {},
         (error) => reported.push(nth(error.message.split("\n"), 0)),
-    ).options(source);
+    );
+
+    return exporter.options(source, {
+        meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
+    });
 }
 
 test("pass the SDK's warnings to every running telemetry, and to the rest once one shuts down", async () => {
@@ -82,7 +87,12 @@ test("export spans and log records at a request's flush, and metrics only at the
         },
         () => {},
     );
-    const telemetry = await startTelemetry(exporter.options(source), environment);
+    const telemetry = await startTelemetry(
+        exporter.options(source, {
+            meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
+        }),
+        environment,
+    );
     telemetry.tracers.getTracer(source.name).startSpan("answer").end();
     telemetry.loggers.getLogger(source.name).emit({ eventName: "answered" });
     telemetry.meters.getMeter(source.name).createCounter("answers").add(1);
@@ -111,7 +121,12 @@ test("join flushes asked while one runs into the one queued behind it, a full fl
         },
         () => {},
     );
-    const telemetry = await startTelemetry(exporter.options(source), environment);
+    const telemetry = await startTelemetry(
+        exporter.options(source, {
+            meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
+        }),
+        environment,
+    );
     const span = () => telemetry.tracers.getTracer(source.name).startSpan("answer").end();
     span();
 

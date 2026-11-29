@@ -4,7 +4,7 @@ import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-ho
 import { present, schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import { OtlpExporter } from "../otlp/index.ts";
+import { OtlpExporter, OtlpMetricExporter } from "../otlp/index.ts";
 import { Telemetry } from "../sdk/index.ts";
 import { observeProcess } from "./bun.ts";
 
@@ -15,14 +15,14 @@ const root = fileURLToPath(new URL("../..", import.meta.url));
 const failing = `
 import { BunEnvironment } from ${JSON.stringify(fileURLToPath(import.meta.resolve("@destack/environment/bun")))};
 import { startTelemetry } from ${JSON.stringify(fileURLToPath(new URL("index.ts", import.meta.url)))};
-import { OtlpExporter } from ${JSON.stringify(fileURLToPath(new URL("../otlp/index.ts", import.meta.url)))};
+import { OtlpExporter, OtlpMetricExporter } from ${JSON.stringify(fileURLToPath(new URL("../otlp/index.ts", import.meta.url)))};
 
 const exporter = new OtlpExporter(async (signal, body) => {
     if (signal === "logs") {
         process.stdout.write(new TextDecoder().decode(body) + "\\n");
     }
 }, () => {});
-await startTelemetry(exporter.options({ name: "@example/notes", version: "2026.9.0" }), BunEnvironment.system);
+await startTelemetry(exporter.options({ name: "@example/notes", version: "2026.9.0" }, { meters: (resource) => new OtlpMetricExporter(exporter).provider(resource) }), BunEnvironment.system);
 if (process.env.FAILURE === "rejection") {
     void Promise.reject(new TypeError("note sync rejected"));
 } else {
@@ -305,7 +305,9 @@ test("export the process's user and system CPU seconds as a delta process.cpu.ti
     );
     await using simulation = testSimulation();
     const telemetry = new Telemetry(
-        exporter.options(source),
+        exporter.options(source, {
+            meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
+        }),
         new AsyncLocalStorageContextManager(),
         simulation.environment("test"),
     );

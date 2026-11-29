@@ -1,26 +1,15 @@
 import { OriginPath } from "@destack/package";
 import { type Digest, type Identifier, schema } from "@destack/schema";
+import type { Resource } from "@opentelemetry/resources";
 import { type ExportResult, ExportResultCode } from "@opentelemetry/core";
-import {
-    JsonLogsSerializer,
-    JsonMetricsSerializer,
-    JsonTraceSerializer,
-} from "@opentelemetry/otlp-transformer";
+import { JsonLogsSerializer, JsonTraceSerializer } from "@opentelemetry/otlp-transformer";
 import {
     BatchLogRecordProcessor,
     type LogRecordExporter,
     type ReadableLogRecord,
 } from "@opentelemetry/sdk-logs";
-import {
-    AggregationTemporality,
-    AggregationType,
-    InstrumentType,
-    PeriodicExportingMetricReader,
-    type PushMetricExporter,
-    type ResourceMetrics,
-} from "@opentelemetry/sdk-metrics";
 import { BatchSpanProcessor, type ReadableSpan, type SpanExporter } from "@opentelemetry/sdk-trace";
-import type { TelemetryOptions } from "../sdk/index.ts";
+import type { TelemetryMeterProvider, TelemetryOptions } from "../sdk/index.ts";
 import { RatioSampler } from "../trace/sampler.ts";
 import { TailSampler } from "../trace/tail.ts";
 import { StackFrame, type Symbolicator } from "@destack/package/stack";
@@ -37,9 +26,6 @@ const ENDPOINT_VARIABLE = "OTEL_EXPORTER_OTLP_ENDPOINT";
 
 /** The variable setting how long spans batch before an export, as OpenTelemetry names it. */
 const DELAY_VARIABLE = "OTEL_BSP_SCHEDULE_DELAY";
-
-/** How often metrics export: once a minute, the resolution observability stores points at. */
-const METRIC_INTERVAL_MILLISECONDS = 60_000;
 
 /** An OTLP/HTTP export response, reporting rejected items in its partial success. */
 const ExportResponse = schema.looseObject({
@@ -133,34 +119,21 @@ export class OtlpExporter {
     readonly logs: LogRecordExporter = {
         export: (records: ReadableLogRecord[], done: (result: ExportResult) => void) => {
             const exporting = this.#symbolicate(records).then(() =>
-                this.#export("logs", JsonLogsSerializer.serializeRequest(records), done),
+                this.deliver("logs", JsonLogsSerializer.serializeRequest(records), done),
             );
             this.#pending.add(exporting);
             void exporting.finally(() => this.#pending.delete(exporting));
         },
-        shutdown: () => this.#drain(),
-        forceFlush: () => this.#drain(),
+        shutdown: () => this.drain(),
+        forceFlush: () => this.drain(),
     };
 
     /** The span exporter. */
     readonly traces: SpanExporter = {
         export: (spans: ReadableSpan[], done: (result: ExportResult) => void) =>
-            this.#export("traces", JsonTraceSerializer.serializeRequest(spans), done),
-        shutdown: () => this.#drain(),
-        forceFlush: () => this.#drain(),
-    };
-
-    /** The metric exporter, exporting deltas and histograms as base-2 exponential histograms. */
-    readonly metrics: PushMetricExporter = {
-        export: (metrics: ResourceMetrics, done: (result: ExportResult) => void) =>
-            this.#export("metrics", JsonMetricsSerializer.serializeRequest(metrics), done),
-        shutdown: () => this.#drain(),
-        forceFlush: () => this.#drain(),
-        selectAggregationTemporality: () => AggregationTemporality.DELTA,
-        selectAggregation: (instrument: InstrumentType) =>
-            instrument === InstrumentType.HISTOGRAM
-                ? { type: AggregationType.EXPONENTIAL_HISTOGRAM }
-                : { type: AggregationType.DEFAULT },
+            this.deliver("traces", JsonTraceSerializer.serializeRequest(spans), done),
+        shutdown: () => this.drain(),
+        forceFlush: () => this.drain(),
     };
 
     /** Export through a delivery, reporting its failures, symbolicating through a build. */
@@ -305,17 +278,20 @@ export class OtlpExporter {
     options(
         owner: { readonly name: string; readonly version: string },
         options: {
+            /** Make the application's meter provider, an exporting one on a server. */
+            readonly meters: (resource: Resource) => TelemetryMeterProvider;
             readonly ratio?: number;
             /** The process's own log, printing every record beside the export. */
             readonly local?: LineExporter;
             /** How long spans and records batch before an export, in milliseconds, else 5 s. */
             readonly delay?: number;
-        } = {},
+        },
     ): TelemetryOptions {
         return {
             name: owner.name,
             version: owner.version,
             report: this.#report,
+            meters: options.meters,
             signals: (meters) => {
                 // sample a ratio of traces and every failed or slow one, batched by the delay
                 const scheduledDelayMillis = options.delay ?? OtlpExporter.DEFAULT_DELAY;
@@ -341,19 +317,11 @@ export class OtlpExporter {
                     },
                 };
             },
-            metrics: {
-                readers: [
-                    new PeriodicExportingMetricReader({
-                        exporter: this.metrics,
-                        exportIntervalMillis: METRIC_INTERVAL_MILLISECONDS,
-                    }),
-                ],
-            },
         };
     }
 
     /** Deliver one serialized request and complete the export with its outcome. */
-    #export(
+    deliver(
         signal: OtlpSignal,
         body: Uint8Array | undefined,
         done: (result: ExportResult) => void,
@@ -408,7 +376,7 @@ export class OtlpExporter {
     }
 
     /** Wait for the deliveries in flight. */
-    async #drain(): Promise<void> {
+    async drain(): Promise<void> {
         await Promise.all(this.#pending);
     }
 }
