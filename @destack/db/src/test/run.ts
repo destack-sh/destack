@@ -41,7 +41,7 @@ const READ_BATCH = 64;
 const WorkspaceManifest = schema.looseObject({ workspaces: schema.array(schema.string()) });
 
 /** The fields of a package's manifest the key reads. */
-const PackageManifest = schema.looseObject({
+const BuildManifest = schema.looseObject({
     name: schema.string(),
     dependencies: schema.record(schema.string(), schema.string()).exactOptional(),
     devDependencies: schema.record(schema.string(), schema.string()).exactOptional(),
@@ -426,7 +426,7 @@ class ImageCache {
             for (const directory of await ImageCache.#expand(root, pattern.split("/"))) {
                 const manifest = join(directory, "package.json");
                 if (await HOST.files.exists(manifest)) {
-                    const { name } = PackageManifest.parse(await readJson(manifest));
+                    const { name } = BuildManifest.parse(await readJson(manifest));
                     named.set(name, directory);
                 }
             }
@@ -437,7 +437,7 @@ class ImageCache {
         const visited = new Set<string>([start]);
         const pending = [start];
         for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
-            const manifest = PackageManifest.parse(await readJson(join(next, "package.json")));
+            const manifest = BuildManifest.parse(await readJson(join(next, "package.json")));
             const dependencies = Object.entries({
                 ...manifest.peerDependencies,
                 ...manifest.devDependencies,
