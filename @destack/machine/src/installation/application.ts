@@ -50,7 +50,6 @@ import {
     PackageDefinition,
     type PackageId,
     type DependencyRelease,
-    type PackageRelease,
 } from "@destack/package";
 import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
 import { ServerRuntime } from "@destack/package/runtime";
@@ -72,7 +71,6 @@ import {
     Version,
     type VersionRange,
 } from "@destack/schema";
-import { ObjectReference } from "@destack/sync";
 import type { FamilyError } from "@destack/error";
 import { StackError, type StackReason } from "@destack/stack/error";
 import { ResourceError, UnreachablePlan } from "@destack/resource/error";
@@ -102,12 +100,6 @@ export interface ApplicationOptions {
     readonly isEnforcingEntitlements: boolean;
     /** The space's database, with the replicas of its account's entitlements. */
     readonly database: DatabaseConnection;
-    /** The release the machine links of each package, by package. */
-    readonly linked: ReadonlyMap<PackageId, PackageRelease>;
-    /** The releases the machine ships, by package. */
-    readonly bundled: ReadonlyMap<PackageId, PackageRelease>;
-    /** The images of the releases the machine runs in its process: those it ships or links. */
-    readonly trusted: ReadonlySet<Digest>;
     /** The space's blobs, storing the states its revisions require. */
     readonly blobs: BlobStore;
     /** The types every space knows beside those it serves, which descriptions refer to. */
@@ -176,7 +168,7 @@ export class ApplicationInstallation {
     #span<Result>(step: string, work: () => Promise<Result>): Promise<Result> {
         return this.#options.space.machine.scope.span(
             `destack.installation.${step}`,
-            InstallationTarget.attributes(this.#target),
+            new InstallationTarget(this.#target, this.#options.space).attributes,
             work,
         );
     }
@@ -276,7 +268,11 @@ export class ApplicationInstallation {
         const chosen =
             target.deletedAt === null
                 ? await this.#span("choose", () =>
-                      InstallationTarget.choose(reader, target, requested, this.#options),
+                      new InstallationTarget(target, this.#options.space).choose(
+                          reader,
+                          requested,
+                          this.#options,
+                      ),
                   )
                 : undefined;
 
@@ -434,8 +430,7 @@ export class ApplicationInstallation {
 
         // retain the revision once per digest
         const [revision] = await call.mutate(call.self, [
-            await InstallationTarget.create(
-                target,
+            await new InstallationTarget(target, this.#options.space).revision(
                 { id: built.id, image: built.image },
                 input,
                 input.evaluation,
@@ -537,15 +532,11 @@ export class ApplicationInstallation {
                 active.map((entry) => Deployment.drain(entry)),
             );
 
-            // report a tag the space has not synced yet, which a runner reads its release from
-            const kind = InstallationTarget.kind(target);
+            // report a tag the space has not synced yet, which it reads its release from
+            const kind = target.selection.kind;
             const isUnrevised = !isDeleted && target.status === "enabled" && revision === undefined;
             const { database } = call.execution.store;
-            const isTagPending =
-                isUnrevised &&
-                kind === "tag" &&
-                this.#options.space.machine.isRunner &&
-                !(await hasTag(database, target, call));
+            const isTagPending = isUnrevised && kind === "tag" && !(await hasTag(database, target));
             if (isTagPending) {
                 await call.observe(installation, target, {
                     conditions: { Ready: Installation.waitingForTag() },
@@ -638,7 +629,7 @@ export class ApplicationInstallation {
             revision.scope,
             revision.buildId,
         );
-        if (Installation.isSuperseded(target, built.image, this.#options.trusted)) {
+        if (Installation.isSuperseded(target, built.image, this.#options.space.machine.trusted)) {
             const message = `waiting for the space's stack to move it to a release this machine runs`;
             await call.observe(installation, target, {
                 conditions: {
@@ -846,7 +837,8 @@ export class ApplicationInstallation {
         const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
         const isRefused = Installation.servingFailure(this.#target) !== undefined;
         const isSynced =
-            !isRefused && (await InstallationTarget.isCurrent(reader, this.#target, this.#options));
+            !isRefused &&
+            (await new InstallationTarget(this.#target, this.#options.space).isCurrent(reader));
 
         // observe it deployed, bound, and waiting for nothing
         await call.observe(installation, this.#target, {
@@ -866,7 +858,7 @@ export class ApplicationInstallation {
     /** Describe an image's build requiring a newer release of a builtin than the machine links. */
     async #describeOutdated(image: Digest): Promise<Refusal | undefined> {
         // index the version of each builtin the machine links by package name
-        const { linked } = this.#options;
+        const { linked } = this.#options.space.machine;
         const builtins = new Map(
             [...linked.values()].map((release) => [release.package.name, release.package.version]),
         );
@@ -914,7 +906,10 @@ export class ApplicationInstallation {
             return StackError.of("RELEASE_UNSUPPORTED", message);
         }
         // refuse a host installation of a build the machine neither ships nor links
-        else if (this.#target.isolation === "host" && !this.#options.trusted.has(image)) {
+        else if (
+            this.#target.isolation === "host" &&
+            !this.#options.space.machine.trusted.has(image)
+        ) {
             const message = `${name} runs on the host, which only releases the machine ships or links may`;
 
             return StackError.of("PROCESS_ISOLATION_DENIED", message);
@@ -1013,11 +1008,7 @@ export class ApplicationInstallation {
     ): Promise<Refusal | undefined> {
         // read the space's installations, what they require, and the releases they run
         const target = this.#target;
-        const { installed, requirements } = await InstallationTarget.requirements(
-            call,
-            target.scope,
-            this.#options,
-        );
+        const { installed, requirements } = await this.#options.space.requirements(call);
         const resolved = Installation.resolve(installed, requirements);
         const applied = installed.flatMap((row) =>
             row.appliedRevisionId === null ? [] : [row.appliedRevisionId],
@@ -1039,26 +1030,18 @@ export class ApplicationInstallation {
             }
         }
 
-        // install the missing at the requiring build's release, and remove the unrequired
-        const machine = this.#options.space.machine;
-        const installs = await Promise.all(
-            resolved.missing.map(async (requirement) => {
-                const { version } = await InstallationTarget.resolveDeclared(
-                    requirement.package.id,
-                    { kind: "release", version: requirement.package.version },
-                    machine,
-                );
-                const { name } = requirement.package;
+        // install the missing at the requiring build's release, selected by its version, and remove the unrequired
+        const installs = resolved.missing.map((requirement) => {
+            const { name } = requirement.package;
 
-                return installation.call("create", {
-                    ...installation.in(target.scope),
-                    packageId: requirement.package.id,
-                    name: name.slice(name.lastIndexOf("/") + 1),
-                    ...ObjectReference.columns("version", version),
-                    kind: "dependency",
-                });
-            }),
-        );
+            return installation.call("create", {
+                ...installation.in(target.scope),
+                packageId: requirement.package.id,
+                name: name.slice(name.lastIndexOf("/") + 1),
+                selection: { kind: "release", version: requirement.package.version },
+                kind: "dependency",
+            });
+        });
         const removals = resolved.unrequired.map((row) =>
             installation.call("delete", installation.target(row)),
         );
@@ -1378,7 +1361,7 @@ export class ApplicationInstallation {
         packageId: PackageId,
     ): Promise<Digest> {
         // take the builtin the machine links, as every build resolves a linked package to it
-        const { linked } = this.#options;
+        const { linked } = this.#options.space.machine;
         const builtin = linked.get(packageId);
         if (builtin !== undefined) {
             await this.#options.space.pull(packageId, builtin.image);
@@ -1404,7 +1387,7 @@ export class ApplicationInstallation {
         const installed = this.#target;
 
         return (
-            this.#options.linked.get(installed.packageId)?.image === image ||
+            this.#options.space.machine.linked.get(installed.packageId)?.image === image ||
             installed.isolation === "host"
         );
     }

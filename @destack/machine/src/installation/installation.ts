@@ -7,6 +7,7 @@ import {
     installationRevision,
     Build,
     edit,
+    InstallationPresentation,
 } from "@destack/stack/object";
 import { InstallationDefinition } from "@destack/stack/declare";
 import type accountPackage from "@destack/account/package";
@@ -14,7 +15,7 @@ import type { ClientOf } from "@destack/object/client";
 import { Plan } from "@destack/resource";
 import { setting } from "@destack/setting/object";
 import { ObjectReference, ObjectTypeReference, Subject } from "@destack/sync";
-import { present, schema } from "@destack/schema";
+import { canonicalize, present, schema } from "@destack/schema";
 import {
     InstallationId,
     PermissionReference,
@@ -31,6 +32,7 @@ import {
     type ObjectReport,
     type ObjectType,
     type ObjectWatch,
+    Observation,
     PackageDescription,
     type ResourceType,
     type ResultOf,
@@ -73,19 +75,13 @@ export function implementInstallations(options: InstallationOptions) {
             // read it as a stack declares it
             schema: InstallationDefinition,
             resolve: async (_name, declared, plan) => {
-                // run the row the declared version names, and resolve the bindings' targets
+                // declare the version it selects, which its controller resolves, and resolve the bindings
                 const { version, bindings, ...rest } = InstallationDefinition.parse(declared);
-                const resolved = await InstallationTarget.resolveDeclared(
-                    rest.packageId,
-                    present(version, `the version of installation '${rest.name}'`),
-                    options.space.machine,
-                );
-                const { directory } = resolved;
+                const selection = present(version, `the version of installation '${rest.name}'`);
 
                 return {
                     ...rest,
-                    ...ObjectReference.columns("version", resolved.version),
-                    directory,
+                    selection,
                     ...(bindings === undefined
                         ? {}
                         : { bindings: await options.binder.resolve(bindings, plan) }),
@@ -95,8 +91,8 @@ export function implementInstallations(options: InstallationOptions) {
         methods: {
             create: async (call, next) => {
                 // refuse another account's repository
-                const { name } = call.input;
-                await options.space.requireFollowable(InstallationTarget.version(call.input));
+                const { name, selection } = call.input;
+                await options.space.requireFollowable(selection);
 
                 // identify it by its scope and name, as readers derive it, then roll it out as its installer
                 const id = await InstallationId.of(
@@ -110,10 +106,26 @@ export function implementInstallations(options: InstallationOptions) {
             },
             update: async (call, next) => {
                 // refuse another account's repository, then apply its version now
-                await options.space.requireFollowable(
-                    InstallationTarget.version({ ...call.target, ...call.input }),
-                );
+                const { selection } = call.input;
+                await options.space.requireFollowable(selection ?? call.target.selection);
                 const updated = await next(call);
+
+                // deploy a changed selection unresolved, which its reconcile resolves again
+                const isMoved =
+                    selection !== undefined &&
+                    canonicalize(selection) !== canonicalize(call.target.selection);
+                if (isMoved) {
+                    const unresolved = {
+                        ...ObjectReference.columns("version", undefined),
+                        directory: null,
+                    };
+                    await call.observe(installation, updated, {
+                        conditions: {},
+                        fields: unresolved,
+                    });
+
+                    return await deployed(call, { ...updated, ...unresolved });
+                }
 
                 return await deployed(call, updated);
             },
@@ -184,8 +196,15 @@ export function implementInstallations(options: InstallationOptions) {
                 return { plan, digest, approval: await Approval.asked(call, call.target, digest) };
             },
             reconcile: async (call) => {
+                // run the row its selection names, leaving one waiting while it is unpublished
+                const target = await new InstallationTarget(call.target, options.space).select(
+                    call,
+                );
+                if (target === undefined) {
+                    return stored(call);
+                }
+
                 // reconcile a stack with what its document declares, or an application
-                const target = call.target;
                 if (target.export !== null) {
                     await new StackInstallation(target, options).reconcile(call, call.input.build);
                 } else {
@@ -314,6 +333,8 @@ function reconcileController(options: InstallationOptions): ObjectController<typ
                 on: { id: "id" },
             },
             ...resumeWatches(waitedTypes(options)),
+            // the installations of a package once one of its tags arrives or moves, as each publish moves one
+            { table: tag.table, fields: ["version"], path: [PACKAGED], on: { id: "id" } },
             ...(options.space.machine.isRunner ? followedWatches() : []),
         ],
         reports: REPORTS,
@@ -350,12 +371,28 @@ async function resume(
     // span each step by its space and installation
     const snapshot = reconciliation.database.snapshot();
     const { scope: telemetry } = options.space.machine;
-    const attributes = InstallationTarget.attributes(target);
+    const selected = new InstallationTarget(target, options.space);
+    const { attributes } = selected;
 
-    // pull the release it runs onto the machine
-    const pulled = await telemetry.span("destack.installation.pull", attributes, () =>
-        InstallationTarget.pull(snapshot, target, options),
-    );
+    // pull the release its selection resolves to onto the machine
+    const pulled = await telemetry.span("destack.installation.pull", attributes, async () => {
+        const resolved = await selected.resolve();
+
+        return await resolved?.pull(snapshot);
+    });
+
+    // present one nothing has applied yet as the pulled release's package does, none for a build declaring no package
+    const presentation =
+        pulled === undefined || target.appliedRevisionId !== null
+            ? null
+            : await InstallationPresentation.of(
+                  await options.space.root(target.packageId, pulled.image),
+              );
+    if (presentation !== null) {
+        await reconciliation.mutate([
+            Observation.call(installation, target, { conditions: {}, fields: { ...presentation } }),
+        ]);
+    }
 
     // record a pulled release as the space's build
     const released =
@@ -407,7 +444,7 @@ async function resume(
 
     // then build the commit its reference points at
     const { versionId, directory } = current;
-    const isFollowing = InstallationTarget.kind(current) === "reference";
+    const isFollowing = current.selection.kind === "repository";
     if (options.space.machine.isRunner && isFollowing) {
         const followed = {
             id: present(versionId, "its version's reference"),
@@ -435,7 +472,7 @@ async function refuseDependents(
     target: Installation,
     options: Pick<InstallationOptions, "space">,
 ): Promise<void> {
-    const { requirements } = await InstallationTarget.requirements(call, target.scope, options);
+    const { requirements } = await options.space.requirements(call);
     const dependent = requirements.find(
         (requirement) =>
             requirement.package.id === target.packageId &&
@@ -457,7 +494,7 @@ async function removeUnrequired(
     scope: string,
     options: Pick<InstallationOptions, "space">,
 ): Promise<void> {
-    const { installed, requirements } = await InstallationTarget.requirements(call, scope, options);
+    const { installed, requirements } = await options.space.requirements(call);
     const unrequired = Installation.resolve(installed, requirements).unrequired;
     if (unrequired.length > 0) {
         await call.mutate(
@@ -472,6 +509,13 @@ const FOLLOWERS: Relation = {
     table: installation.table,
     cardinality: "many",
     on: { kind: "key", column: "versionId", parent: "id" },
+};
+
+/** The installations of the package a tag belongs to. */
+const PACKAGED: Relation = {
+    table: installation.table,
+    cardinality: "many",
+    on: { kind: "key", column: "packageId", parent: "parentId" },
 };
 
 /** The spaces of the account a subscription or quota of its plan limits. */
@@ -494,10 +538,9 @@ const UNAPPLIED: Relation = {
     },
 };
 
-/** Wake the followers of a moved tag or reference. */
+/** Wake the followers of a moved reference. */
 function followedWatches(): ObjectWatch[] {
     return [
-        { table: tag.table, fields: ["version"], path: [FOLLOWERS], on: { id: "id" } },
         { table: reference.table, fields: ["commit"], path: [FOLLOWERS], on: { id: "id" } },
         // the followers of a reference once the build of its commit succeeds or fails
         {

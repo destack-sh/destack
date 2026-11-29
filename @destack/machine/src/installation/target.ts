@@ -9,31 +9,22 @@ import {
     InstallationRevision,
     installationRevision,
     type RevisionDescription,
-    type PackageRequirement,
 } from "@destack/stack/object";
 import type { Machine } from "../machine/machine.ts";
-import { callRegistry, findPublisherHome } from "../machine/registry.ts";
 import type { Space } from "../space/space.ts";
 import { Failure } from "@destack/error";
-import { DeclarationReference } from "@destack/package/declare";
-import {
-    BOOTSTRAP_PACKAGES,
-    installableBuilds,
-    MAIN_DATABASE,
-    StackDefinition,
-} from "@destack/stack/declare";
+import { installableBuilds, MAIN_DATABASE, StackDefinition } from "@destack/stack/declare";
 import { TABLE, DatabaseState, replicatedState, Table, TableState } from "@destack/db";
-import type { BlobStore, DatabaseConnection, Snapshot } from "@destack/db/database";
+import type { BlobStore, Snapshot } from "@destack/db/database";
 import {
     InstallationBindingSpec,
     type InstallationBindingState,
     InstallationKind,
     ObjectType,
     PackageDescription,
-    type InstallationVersion,
-    type MethodContext,
+    type MethodContextOf,
 } from "@destack/object";
-import { type DependencyRelease, PackageId, PackageRelease } from "@destack/package";
+import { type DependencyRelease, PackageId } from "@destack/package";
 import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
 import { ResourceDescription } from "@destack/resource";
 import {
@@ -46,11 +37,9 @@ import {
     Version,
 } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
-import { Setting } from "@destack/setting";
-import { SettingValue } from "@destack/setting/object";
 import { followedReference, followedVersion } from "./follow.ts";
-import { packageObject, release, reference, repository, tag } from "@destack/registry/object";
-import { RegistryError } from "@destack/registry/error";
+import { release, tag } from "@destack/registry/object";
+import { callRegistry } from "../machine/registry.ts";
 import type { Binder } from "../resource/binding.ts";
 import { space } from "@destack/account/object";
 import { StackError } from "@destack/stack/error";
@@ -75,17 +64,15 @@ export interface RevisionOptions {
         | "runner"
         | "builder"
         | "requested"
+        | "requirements"
+        | "reader"
+        | "settings"
+        | "branch"
     >;
     /** The space's blobs, storing the states its revisions require. */
     readonly blobs: BlobStore;
     /** The types every space knows beside those it serves, which descriptions refer to. */
     readonly known: readonly ObjectType[];
-    /** The release the machine links of each package, which its spaces run before any revision. */
-    readonly linked: ReadonlyMap<PackageId, PackageRelease>;
-    /** The releases the machine ships, by package. */
-    readonly bundled: ReadonlyMap<PackageId, PackageRelease>;
-    /** The images of the releases the machine runs in its process: those it ships or links. */
-    readonly trusted: ReadonlySet<Digest>;
 }
 
 /** A build chosen for an installation, with what its revision records of it. */
@@ -101,281 +88,159 @@ export interface SelectedBuild {
     readonly source: BuildSource;
 }
 
-/** The kind of row an installation's version is, or the host's release without one. */
-export type VersionKind = "host" | "release" | "tag" | "reference" | "build";
+/** An installation as its space runs it: its selection, the row it resolves to, and its build. */
+export class InstallationTarget {
+    /** The installation. */
+    readonly row: Installation;
+    /** The space running it, through to its machine's builds and registries. */
+    readonly space: RevisionOptions["space"];
 
-/** The revision an installation targets: its build selected, its stack evaluated, recorded. */
-export const InstallationTarget = {
-    /** Report whether an installation targets the build its version names, by its space's rows. */
-    async isCurrent(
-        reader: Pick<Snapshot, "read">,
-        installed: Installation,
-        options: RevisionOptions,
-    ): Promise<boolean> {
+    /** Take an installation in the space running it. */
+    constructor(installed: Installation, served: RevisionOptions["space"]) {
+        this.row = installed;
+        this.space = served;
+    }
+
+    /** The row its version is, absent for the host's release. */
+    get version(): ObjectReference | undefined {
+        return this.row.versionId === null ? undefined : ObjectReference.at("version", this.row);
+    }
+
+    /** Report whether an installation's build resolves without a build here: a release or a pin. */
+    static isPinned(installed: Pick<Installation, "selection">): boolean {
+        const kind = installed.selection.kind;
+
+        return kind === "host" || kind === "release" || kind === "tag" || kind === "build";
+    }
+
+    /** Whether it runs the host's build: the host's, or a release the machine carries. */
+    get isHosted(): boolean {
+        const { packageId, selection } = this.row;
+
+        return (
+            selection.kind === "host" ||
+            this.space.machine.carries(packageId, selection) !== undefined
+        );
+    }
+
+    /** Whether its selection resolves to a row it does not run yet. */
+    get isPending(): boolean {
+        return this.row.versionId === null && !this.isHosted;
+    }
+
+    /** The span attributes of a reconcile step: the space and the installation. */
+    get attributes() {
+        return { "destack.space.id": this.row.scope, "destack.id": this.row.id };
+    }
+
+    /** Resolve the row its selection names: itself once it runs one, none while unpublished. */
+    async resolve(): Promise<InstallationTarget | undefined> {
+        // take one that runs its row, or the host's release, which has none
+        if (!this.isPending) {
+            return this;
+        }
+
+        // resolve the row its selection names: a branch as the space, any other at the machine
+        const { selection, packageId, scope } = this.row;
+        const resolved =
+            selection.kind === "repository"
+                ? { version: await this.space.branch(selection), directory: selection.directory }
+                : await this.space.machine.select(packageId, selection, scope);
+        if (resolved.version === undefined) {
+            return undefined;
+        }
+
+        // take it at the resolved row
+        const fields = {
+            ...ObjectReference.columns("version", resolved.version),
+            directory: resolved.directory,
+        };
+
+        return new InstallationTarget({ ...this.row, ...fields }, this.space);
+    }
+
+    /** Record the row its selection resolves to, reporting it waiting while unpublished. */
+    async select(
+        call: MethodContextOf<typeof installation, "reconcile">,
+    ): Promise<Installation | undefined> {
+        // report it waiting while its selection names nothing published: its release, else its tag
+        const resolved = await this.resolve();
+        if (resolved === undefined) {
+            const { selection } = this.row;
+            const waiting =
+                selection.kind === "release"
+                    ? Installation.waitingForRelease(selection.version)
+                    : Installation.waitingForTag();
+            await call.observe(installation, this.row, { conditions: { Ready: waiting } });
+
+            return undefined;
+        }
+        // record a newly resolved row as its status
+        else if (resolved !== this) {
+            const { version, row } = resolved;
+            await call.observe(installation, this.row, {
+                conditions: {},
+                fields: {
+                    ...ObjectReference.columns("version", version),
+                    directory: row.directory,
+                },
+            });
+        }
+
+        return resolved.row;
+    }
+
+    /** Report whether it targets the build its version names, by its space's rows. */
+    async isCurrent(reader: Pick<Snapshot, "read">): Promise<boolean> {
         // follow nothing without a targeted build
         const current =
-            installed.targetRevisionId === null
+            this.row.targetRevisionId === null
                 ? undefined
-                : await InstallationRevision.build(reader, installed.targetRevisionId);
+                : await InstallationRevision.build(reader, this.row.targetRevisionId);
         if (current === undefined) {
             return false;
         }
-        const kind = InstallationTarget.kind(installed);
-        const { isRunner } = options.space.machine;
+        const kind = this.row.selection.kind;
+        const { isRunner } = this.space.machine;
         const released = current.source.kind === "release" ? current.source.version : undefined;
 
         // compare its release's or tag's version where the space has its registry's rows
-        if (kind === "release" || kind === "tag") {
-            const id = present(installed.versionId, "its version's row");
-            const version = !isRunner
-                ? undefined
-                : kind === "tag"
-                  ? await followedVersion(reader, id)
-                  : (
-                        await reader
-                            .read(release.table)
-                            .findFirst({ where: { id: schema.identifier("release").parse(id) } })
-                    )?.version;
+        if (!this.isHosted && (kind === "release" || kind === "tag")) {
+            const id = present(this.row.versionId, "its version's row");
+            const version =
+                kind === "tag"
+                    ? await followedVersion(reader, id)
+                    : !isRunner
+                      ? undefined
+                      : (
+                            await reader.read(release.table).findFirst({
+                                where: { id: schema.identifier("release").parse(id) },
+                            })
+                        )?.version;
 
             return version !== undefined && version === released;
         }
         // compare the build the host, a pin, a reference or a checkout selects
         else {
-            const selected = await selectBuild(reader, installed, undefined, options);
+            const selected = await selectBuild(reader, this, undefined);
 
             return selected?.image === current.image;
         }
-    },
+    }
 
-    /** Read the kind of row an installation's version is, the host's release without one. */
-    kind(installed: Pick<Installation, "versionType">): VersionKind {
-        // run the host's release without a version row
-        const type = installed.versionType;
-        if (type === null) {
-            return "host";
-        }
-
-        // name the version row's type, refusing a type no version is
-        const kinds: Readonly<Record<string, VersionKind>> = {
-            [release.name]: "release",
-            [tag.name]: "tag",
-            [reference.name]: "reference",
-            [build.name]: "build",
-        };
-        const kind = kinds[type];
-        if (kind === undefined) {
-            throw new TypeError(`an installation cannot follow a ${type}`);
-        }
-
-        return kind;
-    },
-
-    /** Read the row an installation's version is, absent for the host's release. */
-    version(columns: {
-        readonly versionPackageId?: string | null;
-        readonly versionType?: string | null;
-        readonly versionScope?: string | null;
-        readonly versionId?: string | null;
-    }): ObjectReference | undefined {
-        return columns.versionId === undefined || columns.versionId === null
-            ? undefined
-            : ObjectReference.at("version", columns);
-    },
-
-    /** Read a space's live installations and what each one's targeted revision requires. */
-    async requirements(
-        call: Pick<MethodContext, "read">,
-        scope: string,
-        options: Pick<RevisionOptions, "space">,
-    ): Promise<{
-        readonly installed: readonly Installation[];
-        readonly requirements: readonly PackageRequirement[];
-    }> {
-        // read the live installations, their targeted revisions and those revisions' builds
-        const rows = await call.read(installation.table).findMany({ where: { scope } });
-        const installed = rows.filter((row) => row.deletedAt === null);
-
-        // leave out stacks' requirements: a stack's image carries every package any of its stacks installs, and its declarations are the roots
-        const targeted = installed.flatMap((row) =>
-            row.targetRevisionId === null || row.export !== null ? [] : [row.targetRevisionId],
-        );
-        const revisions = await call
-            .read(installationRevision.table)
-            .findMany({ where: { id: { in: targeted } } });
-        const builds = await call
-            .read(build.table)
-            .findMany({ where: { id: { in: revisions.map((each) => each.buildId) } } });
-
-        // list what each requires, by its package description, but the space's own packages
-        const own = new Set<PackageId>(Object.values(BOOTSTRAP_PACKAGES).map((each) => each.id));
-        const requirements: PackageRequirement[] = [];
-        for (const row of installed) {
-            const revision = revisions.find((each) => each.id === row.targetRevisionId);
-            const built = builds.find((each) => each.id === revision?.buildId);
-            if (revision !== undefined && built !== undefined) {
-                const reader = await options.space.root(row.packageId, Build.image(built));
-                const description = await PackageDescription.of(reader);
-                const required = Installation.requires(row, revision, description);
-                requirements.push(...required.filter((each) => !own.has(each.package.id)));
-            }
-        }
-
-        return { installed, requirements };
-    },
-
-    /** Resolve the row a declared version names, or the host's image for a bundled release. */
-    async resolveDeclared(
-        packageId: PackageId,
-        version: InstallationVersion,
-        options: Machine,
-    ): Promise<{
-        readonly version: ObjectReference | undefined;
-        readonly directory: string | null;
-        /** The host's image it runs, absent unless the host provides its package. */
-        readonly hostImage: Digest | null;
-    }> {
-        // run a release the host ships as the host's build of it, which needs no registry row
-        const bundled = options.bundled.get(packageId)?.package.version;
-        if (
-            version.kind === "host" ||
-            (version.kind === "release" && version.version === bundled)
-        ) {
-            const provided = InstallationTarget.provided(packageId, options);
-
-            return { version: undefined, directory: null, hostImage: provided?.image ?? null };
-        }
-
-        // read a release, tag or reference at its registry's home
-        const row = await InstallationTarget.resolveVersion(options, packageId, version);
-
-        return {
-            version: row,
-            directory: version.kind === "repository" ? version.directory : null,
-            hostImage: null,
-        };
-    },
-
-    /** Find the release, tag or repository reference a version names, at its registry's home. */
-    async resolveVersion(
-        machine: Machine,
-        packageId: PackageId,
-        selection: Exclude<InstallationVersion, { readonly kind: "host" }>,
-    ): Promise<ObjectReference> {
-        // take the release a version names at its package's registry
-        if (selection.kind === "release") {
-            const home = await findPublisherHome(machine, packageObject, packageId);
-            const found = await callRegistry(machine, home).release.resolve({
-                spaceId: home,
-                parentId: packageId,
-                release: selection.version,
-            });
-
-            return release.reference(found.scope, found.id);
-        }
-        // find the package's tag by its name
-        else if (selection.kind === "tag") {
-            const home = await findPublisherHome(machine, packageObject, packageId);
-            const { items } = await callRegistry(machine, home).tag.list({
-                spaceId: home,
-                where: { parentId: packageId, name: selection.tag },
-                limit: 1,
-            });
-            const [row] = items;
-            if (row === undefined) {
-                throw RegistryError.of(
-                    "RELEASE_NOT_FOUND",
-                    `tag '${selection.tag}' of '${packageId}' not found`,
-                );
-            }
-
-            return tag.reference(row.scope, row.id);
-        }
-        // find the repository's reference by its name
-        else {
-            const home = await findPublisherHome(machine, repository, selection.repository);
-            const { items } = await callRegistry(machine, home).reference.list({
-                spaceId: home,
-                where: { parentId: selection.repository, name: selection.reference },
-                limit: 1,
-            });
-            const [row] = items;
-            if (row === undefined) {
-                throw RegistryError.of(
-                    "RELEASE_NOT_FOUND",
-                    `reference '${selection.reference}' of repository '${selection.repository}' not found`,
-                );
-            }
-
-            return reference.reference(row.scope, row.id);
-        }
-    },
-
-    /** Report whether an installation's build resolves without a build here: a release or a pin. */
-    isPinned(installed: Pick<Installation, "versionType">): boolean {
-        const kind = InstallationTarget.kind(installed);
-
-        return kind === "host" || kind === "release" || kind === "tag" || kind === "build";
-    },
-
-    /** Attribute a reconcile step's span to the target's space and installation. */
-    attributes(target: Pick<Installation, "scope" | "id">) {
-        return {
-            "destack.space.id": target.scope,
-            "destack.id": target.id,
-        };
-    },
-
-    /** Read the release this machine links or ships of a package, none for one it lacks. */
-    provided(
-        packageId: PackageId,
-        options: Pick<RevisionOptions, "linked" | "bundled">,
-    ): PackageRelease | undefined {
-        return options.linked.get(packageId) ?? options.bundled.get(packageId);
-    },
-
-    /** Read the release this machine provides of a package, which one following the host's runs. */
-    host(
-        packageId: PackageId,
-        options: Pick<RevisionOptions, "linked" | "bundled">,
-    ): PackageRelease {
-        const provided = InstallationTarget.provided(packageId, options);
-        if (provided === undefined) {
-            throw StackError.of(
-                "TARGET_BLOCKED",
-                `cannot follow the host's release of '${packageId}': this machine provides none`,
-            );
-        }
-
-        return provided;
-    },
-
-    /** Resolve the image an installation runs, undefined for a host release the machine lacks. */
-    running(
-        installed: Pick<Installation, "packageId" | "versionType">,
-        recorded: Digest,
-        options: Pick<RevisionOptions, "linked" | "bundled">,
-    ): Digest | undefined {
-        const { packageId } = installed;
-
-        return InstallationTarget.kind(installed) === "host"
-            ? InstallationTarget.provided(packageId, options)?.image
-            : (options.linked.get(packageId)?.image ?? recorded);
-    },
-
-    /** Choose the build an installation runs and describe its revision, none while none is here. */
+    /** Choose the build it runs and describe its revision, none while none is here. */
     async choose(
         reader: Pick<Snapshot, "read">,
-        row: Installation,
         requested: Identifier<"build"> | undefined,
-        options: RevisionOptions,
+        describing: Pick<RevisionOptions, "blobs" | "known">,
     ): Promise<ChosenBuild | undefined> {
         // read the build its targeted revision evaluates
         const revision =
-            row.targetRevisionId === null
+            this.row.targetRevisionId === null
                 ? undefined
                 : await reader
                       .read(installationRevision.table)
-                      .findFirst({ where: { id: row.targetRevisionId } });
+                      .findFirst({ where: { id: this.row.targetRevisionId } });
         const built =
             revision === undefined
                 ? undefined
@@ -383,18 +248,20 @@ export const InstallationTarget = {
         const current = built === undefined ? undefined : Build.of(built);
 
         // take the requested build, else its version's build, else its targeted one
-        const { scope } = options.space.machine;
-        const attributes = InstallationTarget.attributes(row);
+        const { scope } = this.space.machine;
+        const attributes = this.attributes;
         const selected =
             requested === undefined
                 ? await scope.span("destack.installation.select", attributes, () =>
-                      selectBuild(reader, row, current, options),
+                      selectBuild(reader, this, current),
                   )
-                : await Build.require(reader, Installation.space(row), requested).then((found) => ({
-                      build: found.id,
-                      image: found.image,
-                      source: found.source,
-                  }));
+                : await Build.require(reader, Installation.space(this.row), requested).then(
+                      (found) => ({
+                          build: found.id,
+                          image: found.image,
+                          source: found.source,
+                      }),
+                  );
         const targeted =
             current === undefined
                 ? undefined
@@ -402,12 +269,12 @@ export const InstallationTarget = {
         const chosen = selected ?? targeted;
 
         // choose none without a build, or with one whose image the machine lacks
-        if (chosen === undefined || !(await options.space.isPulled(chosen.image))) {
+        if (chosen === undefined || !(await this.space.isPulled(chosen.image))) {
             return undefined;
         }
 
         // describe its revision, reusing the targeted one's for the same build
-        const image = await options.space.builds.image(chosen.image);
+        const image = await this.space.builds.image(chosen.image);
         const described =
             revision !== undefined && revision.buildId === chosen.build
                 ? {
@@ -417,143 +284,89 @@ export const InstallationTarget = {
                       declarations: revision.declarations,
                   }
                 : await scope.span("destack.installation.describe", attributes, () =>
-                      InstallationTarget.describe(image, options),
+                      InstallationTarget.describe(image, { space: this.space, ...describing }),
                   );
 
         return { ...chosen, ...described };
-    },
+    }
 
-    /** Pull the release an installation follows, none while its tag is unset. */
-    async pull(
-        reader: Pick<Snapshot, "read">,
-        row: Installation,
-        options: RevisionOptions,
-    ): Promise<SelectedBuild | undefined> {
+    /** Pull the release it follows, none while its tag is unset. */
+    async pull(reader: Pick<Snapshot, "read">): Promise<SelectedBuild | undefined> {
         // leave an installation following a build of the space
-        const installed = row;
+        const installed = this.row;
         const { packageId } = installed;
-        const kind = InstallationTarget.kind(installed);
-        if (kind !== "host" && kind !== "release" && kind !== "tag") {
+        const kind = this.row.selection.kind;
+        if ((!this.isHosted && kind !== "release" && kind !== "tag") || this.isPending) {
             return undefined;
         }
 
         // leave a host's release already on the machine
-        const { isRunner } = options.space.machine;
-        const hosted = kind === "host" ? InstallationTarget.host(packageId, options) : undefined;
-        if (hosted !== undefined && (await options.space.isPulled(hosted.image))) {
+        const hosted = this.isHosted ? this.space.machine.hosted(packageId) : undefined;
+        if (hosted !== undefined && (await this.space.isPulled(hosted.image))) {
             return undefined;
         }
 
-        // leave a tag still pointing at the targeted release
+        // leave a tag still pointing at the targeted release while the machine holds its image
         const current =
-            row.targetRevisionId === null
+            this.row.targetRevisionId === null
                 ? undefined
-                : await InstallationRevision.build(reader, row.targetRevisionId);
+                : await InstallationRevision.build(reader, this.row.targetRevisionId);
         const tagged =
-            kind === "tag" && isRunner
-                ? await followedVersion(reader, present(installed.versionId, "its version's tag"))
+            kind === "tag"
+                ? await followedVersion(reader, present(this.row.versionId, "its version's tag"))
                 : undefined;
         if (
             tagged !== undefined &&
             current?.source.kind === "release" &&
-            current.source.version === tagged
+            current.source.version === tagged &&
+            (await this.space.isPulled(current.source.image))
         ) {
             return undefined;
         }
 
         // resolve the host's release, or its release or tag at its registry
-        const resolved = hosted ?? (await selectedRelease(reader, installed, options));
+        const resolved = hosted ?? (await selectedRelease(reader, this, this.space));
         if (resolved === undefined) {
             return undefined;
         }
 
         // pull its image onto the machine
         const { image } = resolved;
-        const pulled = await options.space.pull(packageId, image);
-        const version = (await options.space.builds.get(pulled.root)).package.version;
+        const pulled = await this.space.pull(packageId, image);
+        const version = (await this.space.builds.get(pulled.root)).package.version;
 
         return { image, source: { kind: "release", package: packageId, version, image } };
-    },
+    }
 
-    /** Read the build an installation follows, else the linked release, else its selection. */
-    async reader(
-        snapshot: Pick<Snapshot, "read">,
-        spaceId: Identifier<"space">,
-        packageId: PackageId,
-        installationId: Identifier<"installation"> | undefined,
-        options: Pick<RevisionOptions, "linked" | "bundled"> & {
-            readonly space: Pick<Space, "builds" | "machine" | "root" | "pull" | "read">;
-        },
-    ): Promise<BuildReader | undefined> {
-        // read the package's installations, refusing several unless one is named
-        const installed = await snapshot.read(installation.table).findMany({
-            where: {
-                scope: spaceId,
-                packageId,
-                ...(installationId === undefined ? {} : { id: installationId }),
-            },
+    /** Read what its stack's evaluation reads: its export, arguments and settings. */
+    async inputs(snapshot: Pick<Snapshot, "read">): Promise<Omit<StackEvaluation, "definition">> {
+        // read the export and its arguments, which every stack installation has
+        const exported = present(this.row.export, `the export of ${this.row.packageId}`);
+        const parameters = present(this.row.parameters, `the arguments of ${exported}`);
+
+        // take the settings and routes the space's stack places while the installation follows its package
+        const [owner] = await snapshot.read(space.table).findMany({
+            where: { id: schema.identifier("space").parse(this.row.scope) },
+            limit: 1,
         });
-        const rows = await snapshot
-            .read(installation.table)
-            .findMany({ where: { id: { in: installed.map((row) => row.id) } } });
-        const [found] = rows;
-        const [only] = installed.length === 1 ? installed : [];
-        const linked = options.linked.get(packageId);
-        const followed = installed.find((row) => row.id === found?.id);
-        const following = followed ?? only;
-        const kind = following === undefined ? undefined : InstallationTarget.kind(following);
-        if (rows.length > 1) {
-            throw StackError.of(
-                "TARGET_BLOCKED",
-                "cannot pick an installation: several installations in this space follow builds of this package",
-            );
-        }
-        // answer none for a package the space neither installs nor links
-        else if (installed.length === 0 && linked === undefined) {
-            return undefined;
-        }
-        // read the release the machine provides for one following the host's
-        else if (kind === "host") {
-            return options.space.root(packageId, InstallationTarget.host(packageId, options).image);
-        }
-        // read the revision's build
-        else if (found?.targetRevisionId !== undefined && found.targetRevisionId !== null) {
-            return InstallationRevision.reader(
-                snapshot,
-                found.targetRevisionId,
-                packageId,
-                options.space,
-            );
-        }
-        // read the release the machine links, which runs until a revision replaces it
-        else if (linked !== undefined) {
-            return options.space.root(packageId, linked.image);
-        }
-        // resolve a planned installation's release
-        else if (following !== undefined && (kind === "release" || kind === "tag")) {
-            const resolved = await selectedRelease(snapshot, following, options);
-            if (resolved !== undefined) {
-                return options.space.root(packageId, resolved.image);
-            }
-        }
+        const stack = present(owner, `the space ${this.row.scope}`).stack;
+        const isFollowing = stack.packageId === this.row.packageId;
 
-        // refuse an installation following nothing yet
-        throw StackError.of(
-            "INSTALLATION_NOT_FOUND",
-            "installation in this space following a build of this package not found",
-        );
-    },
+        return {
+            export: exported,
+            parameters,
+            settings: isFollowing ? stack.settings : {},
+            routes: isFollowing ? stack.routes : {},
+        };
+    }
 
-    /** Evaluate a locked build's stack at an export, with the builds its image has. */
+    /** Evaluate its stack at a locked build's image, with the builds that image has. */
     async evaluate(
         inputs: Omit<StackEvaluation, "definition">,
         image: BuildImage,
-        options: {
-            readonly space: Pick<Space, "builds" | "machine" | "root" | "pull" | "read">;
-        },
     ): Promise<StackEvaluation> {
         // take the builds the machine links, then the image's
-        const { machine } = options.space;
+        const { machine } = this.space;
         const images = await machine.linkedImages();
         const linked = [...machine.linked.values()].map((provided) => {
             const { root } = present(
@@ -570,71 +383,22 @@ export const InstallationTarget = {
         });
         const releases = [
             ...linked,
-            ...(await BuildImage.releases(image, (digest) => options.space.builds.get(digest))),
+            ...(await BuildImage.releases(image, (digest) => this.space.builds.get(digest))),
         ];
 
         // read the stack the image's root declares at the export
         const definition = await StackDefinition.declared(
-            await options.space.builds.contents(image.root),
+            await this.space.builds.contents(image.root),
             releases,
             inputs.export,
             inputs,
         );
 
         return { ...inputs, definition };
-    },
+    }
 
-    /** Read what a stack installation's evaluation reads: its export, arguments and settings. */
-    async inputs(
-        snapshot: Pick<Snapshot, "read">,
-        installed: Pick<Installation, "scope" | "packageId" | "export" | "parameters">,
-    ): Promise<Omit<StackEvaluation, "definition">> {
-        // read the export and its arguments, which every stack installation has
-        const exported = present(installed.export, `the export of ${installed.packageId}`);
-        const parameters = present(installed.parameters, `the arguments of ${exported}`);
-
-        // take the settings and routes the space's stack places while the installation follows its package
-        const [owner] = await snapshot.read(space.table).findMany({
-            where: { id: schema.identifier("space").parse(installed.scope) },
-            limit: 1,
-        });
-        const stack = present(owner, `the space ${installed.scope}`).stack;
-        const isFollowing = stack.packageId === installed.packageId;
-
-        return {
-            export: exported,
-            parameters,
-            settings: isFollowing ? stack.settings : {},
-            routes: isFollowing ? stack.routes : {},
-        };
-    },
-
-    /** Resolve an installation's value of each space setting its build declares, by setting key. */
-    async settings(
-        database: DatabaseConnection,
-        reader: BuildReader,
-        target: {
-            readonly scope: Identifier<"space">;
-            readonly installation: Identifier<"installation">;
-        },
-    ): Promise<Record<string, JsonValue>> {
-        // resolve each space setting the build declares for the installation
-        const declared = await Setting.list(reader);
-        const placed = declared.filter((setting) => setting.definition.scope === "space");
-        const resolved = await Promise.all(
-            placed.map(async (setting): Promise<[string, JsonValue]> => [
-                DeclarationReference.key(setting.reference),
-                schema
-                    .json()
-                    .parse(await SettingValue.resolve(database.snapshot(), setting, target)),
-            ]),
-        );
-
-        return Object.fromEntries(resolved);
-    },
-
-    /** Describe a build's revision of an installation: its dependencies and required states. */
-    async describe(
+    /** Describe a build's revision: its dependencies and the states it requires. */
+    static async describe(
         image: BuildImage,
         options: Pick<RevisionOptions, "space" | "blobs" | "known">,
     ): Promise<RevisionDescription> {
@@ -686,11 +450,10 @@ export const InstallationTarget = {
             release: reader.manifest.package.version,
             declarations,
         };
-    },
+    }
 
-    /** Describe the call that records a space's build and its stack evaluation as a revision. */
-    async create(
-        target: Pick<Installation, "id" | "scope" | "packageId" | "generation">,
+    /** Describe the call that records a build of it and its stack evaluation as a revision. */
+    async revision(
         evaluated: { readonly id: Identifier<"build">; readonly image: Digest },
         described: RevisionDescription,
         evaluation: StackEvaluation | undefined,
@@ -698,9 +461,9 @@ export const InstallationTarget = {
         crypto: DigestCrypto,
     ) {
         return installationRevision.call("create", {
-            ...installationRevision.in(target.scope),
-            installationId: target.id,
-            packageId: target.packageId,
+            ...installationRevision.in(this.row.scope),
+            installationId: this.row.id,
+            packageId: this.row.packageId,
             buildId: evaluated.id,
             dependencies: described.dependencies,
             states: described.states,
@@ -708,7 +471,7 @@ export const InstallationTarget = {
             declarations: described.declarations,
             ...(evaluation === undefined ? {} : { definition: evaluation.definition }),
             bindings: [...bindings],
-            generation: target.generation,
+            generation: this.row.generation,
             digest: await InstallationRevision.digest(
                 evaluated.image,
                 evaluation,
@@ -716,24 +479,42 @@ export const InstallationTarget = {
                 crypto,
             ),
         });
-    },
-};
+    }
+
+    /** Resolve the release or tag it follows to its version and image, none while unset. */
+    release(
+        reader: Pick<Snapshot, "read">,
+    ): Promise<{ readonly version: string; readonly image: Digest } | undefined> {
+        return selectedRelease(reader, this, this.space);
+    }
+
+    /** Read the image it runs, none for a host release the machine lacks. */
+    image(recorded: Digest): Digest | undefined {
+        const { packageId } = this.row;
+        const { machine } = this.space;
+
+        return this.isHosted
+            ? machine.release(packageId)?.image
+            : (machine.linked.get(packageId)?.image ?? recorded);
+    }
+}
 
 /** Resolve what an installation follows to its build, none until built or pulled. */
 async function selectBuild(
     snapshot: Pick<Snapshot, "read">,
-    row: Installation,
+    target: InstallationTarget,
     current: Build | undefined,
-    options: RevisionOptions,
 ): Promise<SelectedBuild | undefined> {
     // read its version
-    const installed = row;
+    const installed = target.row;
+    const row = installed;
+    const options = { space: target.space };
     const { packageId } = installed;
-    const kind = InstallationTarget.kind(installed);
+    const kind = target.row.selection.kind;
 
     // take the release the machine provides for one following the host's, reusing its current build
-    if (kind === "host") {
-        const { image } = InstallationTarget.host(packageId, options);
+    if (target.isHosted) {
+        const { image } = options.space.machine.hosted(packageId);
         const source = current?.source;
         if (source?.kind === "release" && current !== undefined && Build.image(current) === image) {
             return { image, source, build: current.id };
@@ -751,11 +532,11 @@ async function selectBuild(
         return undefined;
     }
     // take the build pinned by a rollback once it succeeded
-    else if (kind === "build") {
+    else if (installed.selection.kind === "build") {
         const pinned = await Build.get(
             snapshot,
             Installation.space(row),
-            schema.identifier("build").parse(installed.versionId),
+            installed.selection.build,
         );
 
         return pinned.state === "succeeded"
@@ -795,27 +576,28 @@ async function selectBuild(
 /** Resolve a followed release or tag to its version and image, none while its tag is unset. */
 async function selectedRelease(
     snapshot: Pick<Snapshot, "read">,
-    installed: Pick<
-        Installation,
-        "versionPackageId" | "versionType" | "versionScope" | "versionId" | "packageId"
-    >,
-    options: {
-        readonly space: Pick<Space, "builds" | "machine" | "root" | "pull" | "read">;
-    },
+    target: InstallationTarget,
+    served: Pick<Space, "machine">,
 ): Promise<{ readonly version: string; readonly image: Digest } | undefined> {
+    // resolve nothing for a selection not published yet
+    if (target.isPending) {
+        return undefined;
+    }
+
     // read the version a tag points at in the space's replica of its registry
+    const installed = target.row;
     const { packageId } = installed;
-    const { machine } = options.space;
+    const { machine } = served;
     const followed = ObjectReference.at("version", installed);
-    const kind = InstallationTarget.kind(installed);
-    if (kind === "tag" && machine.isRunner) {
+    const kind = target.row.selection.kind;
+    if (kind === "tag") {
         const version = await followedVersion(snapshot, followed.id);
 
         return version === undefined
             ? undefined
             : { version, image: await machine.resolve(packageId, version) };
     }
-    // read a release's version, or a tag's on a machine replicating no tags, at its registry
+    // read a release's version at its registry
     else {
         const version = await readVersion(machine, followed);
         const image = await published(machine, packageId, version);

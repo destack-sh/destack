@@ -48,7 +48,7 @@ export class StackInstallation {
     #span<Result>(step: string, row: Installation, work: () => Promise<Result>): Promise<Result> {
         return this.#options.space.machine.scope.span(
             `destack.installation.${step}`,
-            InstallationTarget.attributes(row),
+            new InstallationTarget(row, this.#options.space).attributes,
             work,
         );
     }
@@ -87,20 +87,30 @@ export class StackInstallation {
         let isMoved = false;
         for (const row of managed) {
             const moved = await this.#step(call, row, async () => {
+                // reconcile a stack it declares whole
                 if (row.export !== null) {
                     await new StackInstallation(row, this.#options).reconcile(call, undefined);
 
                     return "reconciled";
                 }
 
-                return await this.#span("target", row, () =>
-                    new ApplicationInstallation(row, this.#options).target(call, undefined),
+                // resolve its selection, leaving one waiting while unpublished
+                const resolved = await new InstallationTarget(row, this.#options.space).select(
+                    call,
                 );
+                if (resolved === undefined) {
+                    return "waiting";
+                }
+
+                // target the revision of the build it selects
+                const isTargetMoved = await this.#span("target", resolved, () =>
+                    new ApplicationInstallation(resolved, this.#options).target(call, undefined),
+                );
+                targeted.push(resolved);
+
+                return isTargetMoved;
             });
-            if (typeof moved === "boolean") {
-                targeted.push(row);
-                isMoved ||= moved;
-            }
+            isMoved ||= moved === true;
         }
 
         // establish the types their revisions declare, before a server of the space serves them
@@ -155,7 +165,8 @@ export class StackInstallation {
         // choose the build the stack runs: the requested one, else its version's
         const target = this.#target;
         const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
-        const chosen = await InstallationTarget.choose(reader, target, requested, this.#options);
+        const selected = new InstallationTarget(target, this.#options.space);
+        const chosen = await selected.choose(reader, requested, this.#options);
         if (chosen === undefined) {
             return;
         }
@@ -169,8 +180,8 @@ export class StackInstallation {
         // record a chosen release as the space's build, and evaluate its export at its inputs
         const built = chosen.build ?? (await application.record(call, chosen.source)).id;
         const image = await this.#options.space.builds.image(chosen.image);
-        const inputs = await InstallationTarget.inputs(reader, target);
-        const evaluation = await InstallationTarget.evaluate(inputs, image, this.#options);
+        const inputs = await selected.inputs(reader);
+        const evaluation = await selected.evaluate(inputs, image);
 
         // target the revision of the evaluation
         const revision = await application.revise(call, {
@@ -249,7 +260,10 @@ export class StackInstallation {
         // observe an applied revision at the installation's latest generation
         else if (stack.appliedRevisionId === revision.id) {
             if (!Status.isCurrent(stack, "Ready")) {
-                const isFollowed = await InstallationTarget.isCurrent(reader, stack, this.#options);
+                const isFollowed = await new InstallationTarget(
+                    stack,
+                    this.#options.space,
+                ).isCurrent(reader);
                 await call.observe(installation, stack, readyApplied(isFollowed, {}));
             }
 
@@ -316,11 +330,14 @@ export class StackInstallation {
             await call.observe(
                 installation,
                 stack,
-                readyApplied(await InstallationTarget.isCurrent(reader, stack, this.#options), {
-                    plan: null,
-                    approvedPlan: null,
-                    ...InstallationWait.none,
-                }),
+                readyApplied(
+                    await new InstallationTarget(stack, this.#options.space).isCurrent(reader),
+                    {
+                        plan: null,
+                        approvedPlan: null,
+                        ...InstallationWait.none,
+                    },
+                ),
             );
             await call.mutate(call.self, [
                 Observation.call(installation, stack, {
@@ -386,10 +403,7 @@ async function appliedDefinition(
 }
 
 /** Where a stack revision applies. */
-export interface StackApplicationOptions extends Pick<
-    RevisionOptions,
-    "space" | "linked" | "bundled"
-> {
+export interface StackApplicationOptions extends Pick<RevisionOptions, "space"> {
     /** The object store running the handlers' calls as its principal. */
     readonly store: Pick<
         ObjectStore,
@@ -460,18 +474,17 @@ async function readDescriptions(
     snapshot: Pick<Snapshot, "read">,
     stack: Installation,
     following: readonly Installation[],
-    options: Pick<StackApplicationOptions, "space" | "linked" | "bundled">,
+    options: Pick<StackApplicationOptions, "space">,
 ): Promise<ObjectDescription[][]> {
     return await Promise.all(
         following.map(async (entry) => {
             const { packageId } = entry;
             const reader = present(
-                await InstallationTarget.reader(
+                await options.space.reader(
                     snapshot,
                     Installation.space(stack),
                     packageId,
                     entry.id,
-                    options,
                 ),
                 `the release ${entry.id} follows`,
             );

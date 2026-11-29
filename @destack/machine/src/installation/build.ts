@@ -135,11 +135,15 @@ export function implementBuild(options: BuildOptions) {
                     const destack = options.space.machine.destack.newest;
                     const key = Build.key({ source, outputs, version, destack });
 
-                    // record a release its caller pulled, refusing another package or version, with nothing to run
+                    // record a release its caller pulled, or its machine holds in a layer, refusing another package or version
                     if (source.kind === "release") {
                         const { image } = source;
-                        const { builds: store, targets } = options.space.machine;
-                        if (!(await store.isPulled({ kind: "image", digest: image }, targets))) {
+                        const { builds, targets } = options.space.machine;
+                        const store = await builds.storeOf(
+                            { kind: "image", digest: image },
+                            targets,
+                        );
+                        if (store === undefined) {
                             throw StackError.of(
                                 "RELEASE_BLOCKED",
                                 `cannot create a build of release '${image}': pull it into the build store first`,
