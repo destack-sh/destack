@@ -1,7 +1,7 @@
 import { field } from "@destack/object";
 import { type Message, t } from "@destack/locale";
 import * as style from "@destack/style";
-import { type Accessor, createSignal, type JSX } from "@destack/view";
+import { createMemo, type JSX, Loading } from "@destack/view";
 import { IconBodies, type IconName, type IconWeight } from "@destack/icon";
 import {
     type ComponentProperties,
@@ -84,9 +84,6 @@ export type IconProperties = ComponentProperties<typeof Icon>;
 /** The bodies of an icon whose module has not arrived yet. */
 const EMPTY: IconBodies = { thin: "", light: "", regular: "", bold: "", fill: "", duotone: "" };
 
-/** The bodies of each requested icon, undefined until its module loads. */
-const icons = new Map<IconName, Accessor<IconBodies | undefined>>();
-
 /** The properties of an icon chosen at run time. */
 export interface LazyIconProperties extends Omit<IconProperties, "name" | "icon"> {
     /** The Phosphor icon to draw. */
@@ -95,21 +92,12 @@ export interface LazyIconProperties extends Omit<IconProperties, "name" | "icon"
 
 /** Draw a Phosphor icon chosen at run time, empty at its final size until its module loads. */
 export function LazyIcon(properties: LazyIconProperties): JSX.Element {
-    return <Icon {...properties} icon={readIcon(properties.name) ?? EMPTY} />;
-}
+    // load the icon's module, which a server render waits for and the runtime imports once
+    const bodies = createMemo(() => IconBodies.load(properties.name));
 
-/** Read an icon's bodies, loading its module on first use. */
-function readIcon(name: IconName): IconBodies | undefined {
-    // reuse the icon once requested
-    const existing = icons.get(name);
-    if (existing !== undefined) {
-        return existing();
-    }
-
-    // track the icon and fill it when its module arrives
-    const [bodies, setBodies] = createSignal<IconBodies | undefined>(undefined);
-    icons.set(name, bodies);
-    void IconBodies.load(name).then((loaded) => setBodies(() => loaded));
-
-    return bodies();
+    return (
+        <Loading fallback={<Icon {...properties} icon={EMPTY} />}>
+            <Icon {...properties} icon={bodies()} />
+        </Loading>
+    );
 }
