@@ -13,7 +13,7 @@ import type { Connector, ResourceDeclaration } from "@destack/resource";
 import { ResourceContext } from "@destack/resource/context";
 import { TelemetryScope } from "@destack/telemetry";
 import type { Telemetry, TelemetryOptions } from "@destack/telemetry/sdk";
-import { OtlpExporter } from "@destack/telemetry/otlp";
+import { OtlpExporter, OtlpMetricExporter } from "@destack/telemetry/otlp";
 import type {} from "@destack/package/import-meta";
 import { BuildLayer, type BuildReader } from "@destack/package/manifest";
 import type { Package } from "../declare/package.ts";
@@ -253,6 +253,7 @@ export class WorkloadRunner implements AsyncDisposable {
             ratio: start.telemetry.sampling,
             local: runner.log,
             delay: start.telemetry.delay,
+            meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
         });
     }
 

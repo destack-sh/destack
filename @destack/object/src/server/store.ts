@@ -8,7 +8,7 @@ import type { BlobStorage } from "@destack/resource";
 import { ObjectError, refuseInput } from "../error/error.ts";
 import { CallError } from "../error/call.ts";
 import { PackageVersion, type PackageId } from "@destack/package";
-import { type BuildReader, PackageManifest } from "@destack/package/manifest";
+import { type BuildReader, BuildManifest } from "@destack/package/manifest";
 import type { EventStore } from "@destack/event/store";
 import {
     AccessContext,
@@ -1062,7 +1062,7 @@ export class ObjectStore {
             this.#catalog.isolates
                 .filter((isolate) => !described.has(isolate.server.installation))
                 .map(async ({ server }) => ({
-                    packageId: PackageManifest.package(server.build.manifest).id,
+                    packageId: BuildManifest.package(server.build.manifest).id,
                     scope: server.scope,
                     installation: { id: server.installation, name: server.name },
                     types: [],

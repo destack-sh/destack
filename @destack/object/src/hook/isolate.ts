@@ -1,5 +1,5 @@
 import type { FamilyFailure } from "@destack/error";
-import { PackageManifest } from "@destack/package/manifest";
+import { BuildManifest } from "@destack/package/manifest";
 import { ObjectError } from "../error/error.ts";
 import { AccessContext, Caller, principal, Decision } from "@destack/access";
 import { BranchEntry } from "../branch/entry.ts";
@@ -132,7 +132,7 @@ export class Isolate {
                 caller,
                 asked.call,
                 asked.mutates,
-                PackageManifest.package(this.server.build.manifest).id,
+                BuildManifest.package(this.server.build.manifest).id,
             );
 
             return schema.json().parse(result ?? null);

@@ -7,7 +7,7 @@ import {
     type DurableObjectStorage,
     durableObjectConnector,
 } from "@destack/db/cloudflare";
-import { BuildListCache, BuildReader, PackageManifest } from "@destack/package/manifest";
+import { BuildListCache, BuildReader, BuildManifest } from "@destack/package/manifest";
 import { present, schema } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import { startTelemetry } from "@destack/telemetry/worker";
@@ -45,7 +45,7 @@ export const DurableObjectStart = schema.object({
     /** The machine's start of the workload. */
     start: WorkloadStart,
     /** The manifest of the build the workload runs. */
-    manifest: PackageManifest,
+    manifest: BuildManifest,
 });
 /** The start the hosting object hands its workload. */
 export type DurableObjectStart = schema.Infer<typeof DurableObjectStart>;

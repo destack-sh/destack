@@ -14,7 +14,7 @@ import { schema, Uuid } from "@destack/schema";
 import { RequestId } from "@destack/sync";
 import { testCallKey } from "@destack/object/test";
 import { startTelemetry } from "@destack/telemetry/bun";
-import { OtlpExporter } from "@destack/telemetry/otlp";
+import { OtlpExporter, OtlpMetricExporter } from "@destack/telemetry/otlp";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { openSpace, space, spacePrincipal } from "../src/test/space.ts";
 import { userContext, users } from "./fixture/user.ts";
@@ -69,13 +69,16 @@ test("leave a sensitive input out of the rows, the journal, the audit events, th
     );
     onTestFinished(() => storage.close());
     const exported: string[] = [];
+    const exporter = new OtlpExporter(
+        async (_signal, body) => {
+            exported.push(JSON.stringify(body));
+        },
+        () => {},
+    );
     const telemetry = await startTelemetry(
-        new OtlpExporter(
-            async (_signal, body) => {
-                exported.push(JSON.stringify(body));
-            },
-            () => {},
-        ).options(holder.package),
+        exporter.options(holder.package, {
+            meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
+        }),
         world,
     );
     onTestFinished(() => telemetry.shutdown());

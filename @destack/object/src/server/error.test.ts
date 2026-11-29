@@ -6,6 +6,7 @@ import { expect, refusal, test } from "@destack/test";
 import { FileSystemError } from "@destack/environment";
 import { AccessError } from "@destack/access";
 import { startTelemetry } from "@destack/telemetry/bun";
+import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import { createClient } from "../client/index.ts";
 import { Health } from "./health.ts";
 import { Procedure } from "../procedure/index.ts";
@@ -44,7 +45,7 @@ test("capture a handler's unknown failure once where it happens, and never again
             report: (error) => {
                 throw error;
             },
-            metrics: {},
+            meters: () => TelemetryMeterProvider.none(),
             signals: () => ({
                 traces: {},
                 logs: {
@@ -133,7 +134,7 @@ test("answer a host family's failure as an internal error without its message, c
             report: (error) => {
                 throw error;
             },
-            metrics: {},
+            meters: () => TelemetryMeterProvider.none(),
             signals: () => ({
                 traces: {},
                 logs: {

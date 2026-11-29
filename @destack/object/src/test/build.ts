@@ -1,7 +1,7 @@
 import type { DatabaseState } from "@destack/db";
 import type { Crypto } from "@destack/environment";
 import { type PackageId, PackageVersion } from "@destack/package";
-import { type BuildReader, type PackageOutput, PackageManifest } from "@destack/package/manifest";
+import { type BuildReader, type PackageOutput, BuildManifest } from "@destack/package/manifest";
 import { MemoryBuild } from "@destack/package/test";
 import { ResourceDeclaration } from "@destack/resource";
 import {
@@ -27,7 +27,6 @@ const SERVER_OUTPUT: PackageOutput = {
     views: {},
     directory: "server",
     exports: { [SERVER_EXPORT]: { path: "server/index.js", imports: [] } },
-    inlined: {},
     peers: {},
 };
 
@@ -77,7 +76,7 @@ export async function testBuild(
     // require each dependency at its version
     const requires = Object.fromEntries(
         dependencies.map((dependency) => {
-            const owner = PackageManifest.package(dependency.manifest);
+            const owner = BuildManifest.package(dependency.manifest);
 
             return [owner.name, owner.version] as const;
         }),

@@ -1,4 +1,4 @@
-import { PackageManifest } from "@destack/package/manifest";
+import { BuildManifest } from "@destack/package/manifest";
 import type { ObjectRemote } from "../replica/remote.ts";
 import { graph, PackageVersion } from "@destack/package";
 import { RelationGraph } from "../query/query.ts";
@@ -821,7 +821,7 @@ export class Catalog {
                 .filter((declared) => declared instanceof ObjectType)
                 .map((type) => [ObjectTypeReference.key(type.typeReference), type]),
         );
-        const owner = PackageManifest.package(server.build.manifest);
+        const owner = BuildManifest.package(server.build.manifest);
         const local = declarations.filter(
             (entry) => graph.Moniker.packageId(entry.symbol) === owner.id,
         );
