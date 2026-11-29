@@ -42,6 +42,7 @@ test("drop unused imports of modules without side effects", async () => {
     // bundle the root, the pure package declared free of side effects
     const bundle = await BuildLink.of(resolution, [resolution.url(ROOT, "index.js")], {
         directory: "output/browser",
+        isMinified: true,
         load: async (url) => MODULES.get(buildOf(url) ?? ROOT),
         map: async () => undefined,
         asset: async () => undefined,
@@ -80,6 +81,7 @@ test("keep each hashed asset at its build's path and hash the name of any other 
         [resolution.url(ROOT, "output/browser/index.js")],
         {
             directory: "output/browser",
+            isMinified: true,
             load: async (url) => (url.endsWith("index.js") ? code : undefined),
             map: async () => undefined,
             asset: async () => bytes,

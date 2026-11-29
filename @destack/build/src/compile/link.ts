@@ -2,7 +2,7 @@ import { posix } from "node:path";
 import MagicString, { type SourceMap } from "magic-string";
 import { type ESTree, parseSync } from "rolldown/utils";
 import { type Plugin, rolldown } from "rolldown";
-import { Digest, present } from "@destack/schema";
+import { Digest, present, Version } from "@destack/schema";
 import {
     BuildImage,
     BuildListCache,
@@ -26,7 +26,7 @@ import type { LocalBuildStore } from "../store/local.ts";
 const MODULE_SUFFIX = ".mjs";
 
 /** The format of a link's cache entry, bumped whenever linking changes. */
-const LINK_FORMAT = 13;
+const LINK_FORMAT = 14;
 
 /** The directory of a bundle's assets, below its browser output's. */
 const ASSET_DIRECTORY = "asset";
@@ -41,6 +41,8 @@ const PREFIXES = { builds: "/.destack/build/", modules: "/.destack/module/" };
 export interface BuildLinkOptions {
     /** The directory of the bundle's chunks. */
     readonly directory: string;
+    /** Whether the chunks are minified, as a release's are. */
+    readonly isMinified: boolean;
     /** Read a module's code by its URL, absent for a URL outside the image. */
     readonly load: (url: string) => Promise<string | undefined>;
     /** Read a module's source map by its URL, absent for a module without one. */
@@ -103,7 +105,7 @@ export class BuildLink {
         const pathOf = (url: string) => present(resolution.locate(url), `module '${url}'`).path;
         const named = new Map(entries.map((url) => [url, pathOf(url)]));
 
-        // bundle the entries minified
+        // bundle the entries, minified for a release
         const build = await rolldown({
             input: Object.fromEntries([...named].map(([url, path]) => [path, BuildLink.#id(url)])),
             platform: "browser",
@@ -113,7 +115,7 @@ export class BuildLink {
         try {
             const generated = await build.generate({
                 format: "esm",
-                minify: true,
+                minify: options.isMinified,
                 sourcemap: true,
                 entryFileNames: (chunk) =>
                     present(
@@ -229,9 +231,9 @@ export class BuildLink {
             store.environment.crypto,
         );
         const cached = await store.cache.get(key);
-        span.setAttribute("destack.bundle.cached", cached?.kind === "build");
-        if (cached?.kind === "build") {
-            return await store.putImage(await BuildLink.#rooted(value, cached.manifest, store));
+        span.setAttribute("destack.bundle.cached", cached?.kind === "image");
+        if (cached?.kind === "image") {
+            return cached.image;
         }
 
         // resolve the browser modules of the image and its builtins
@@ -266,6 +268,7 @@ export class BuildLink {
         const bundle = await scope.span("destack.bundle.rolldown", {}, async (bundling) => {
             const bundled = await BuildLink.of(resolution, entries, {
                 directory: output.directory,
+                isMinified: Version.isRelease(root.manifest.package.version),
                 ...reading,
             });
             bundling.setAttributes({
@@ -281,9 +284,10 @@ export class BuildLink {
         const bundled = await scope.span("destack.bundle.write", {}, () =>
             BuildLink.#write(root, output, bundle, requires, store),
         );
-        await store.cache.set(key, { kind: "build", manifest: bundled });
+        const linked = await store.putImage(await BuildLink.#rooted(value, bundled, store));
+        await store.cache.set(key, { kind: "image", image: linked });
 
-        return await store.putImage(await BuildLink.#rooted(value, bundled, store));
+        return linked;
     }
 
     /** Report whether a path holds a module or source map of an output. */
@@ -301,7 +305,7 @@ export class BuildLink {
     static #reading(
         resolution: ModuleResolution,
         store: LocalBuildStore,
-    ): Omit<BuildLinkOptions, "directory"> & {
+    ): Omit<BuildLinkOptions, "directory" | "isMinified"> & {
         readonly count: () => number;
     } {
         // read each build of the image once

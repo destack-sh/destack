@@ -119,7 +119,7 @@ test.concurrent("pin the compiler's version to the output it compiles", async ({
 
     // pair the version with its output: changed output takes a new COMPILER_VERSION and this digest
     expect({ version: COMPILER_VERSION, output }).toEqual({
-        version: 17,
+        version: 19,
         output: "7bdab072834d76416e4ef6c8f9a52b22f9cb188f4b4d93964472eb44b2e7ad92",
     });
 });
