@@ -908,7 +908,9 @@ export class Space {
     async isPulled(image: Digest): Promise<boolean> {
         const root = { kind: "image", digest: image } as const;
 
-        return (await this.builds.storeOf(root, this.machine.targets)) !== undefined;
+        const provided = await this.machine.provided();
+
+        return (await this.builds.storeOf(root, this.machine.targets, provided)) !== undefined;
     }
 
     /** Pull an image with the builds it loads into the machine's builds once. */
@@ -932,7 +934,11 @@ export class Space {
         // pull a published image from its forge, unless it is pulled for what the machine runs
         if (!(await this.builds.contains(image))) {
             const root = { kind: "image", digest: image } as const;
-            if ((await this.machine.builds.storeOf(root, this.machine.targets)) === undefined) {
+            const provided = await this.machine.provided();
+            if (
+                (await this.machine.builds.storeOf(root, this.machine.targets, provided)) ===
+                undefined
+            ) {
                 await this.machine.pull(packageId, root);
             }
 

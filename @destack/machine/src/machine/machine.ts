@@ -1,6 +1,6 @@
 import { Failure } from "@destack/error";
 import { ObjectError } from "@destack/object/error";
-import { type BuildImage, BuildManifest } from "@destack/package/manifest";
+import { BuildImage, BuildManifest } from "@destack/package/manifest";
 import { BuildObject, type BuildStore, RemoteBuildStore } from "@destack/build/store";
 import type { WorkspaceRegistry } from "@destack/build";
 import type * as packageRuntime from "@destack/package/runtime";
@@ -245,6 +245,8 @@ export class Machine {
     readonly #relay = new Once<ProcessRelay | undefined>();
     /** The images of the linked releases, pulled once, by package name. */
     #linkedImages: Promise<ReadonlyMap<string, BuildImage>> | undefined;
+    /** The names of the packages it provides its apps, read once. */
+    #provided: Promise<ReadonlySet<string>> | undefined;
     /** The releases the machine ships, by package. */
     readonly bundled: ReadonlyMap<PackageId, PackageRelease>;
     /** The URL the machine answers at: a cloud machine's declared origin, else its local one. */
@@ -523,6 +525,21 @@ export class Machine {
                 await this.builds.forget(name);
             }
         }
+    }
+
+    /** Read the names of the packages the machine provides its apps, once. */
+    provided(): Promise<ReadonlySet<string>> {
+        this.#provided ??= this.linkedImages().then(
+            async (linked) =>
+                new Set(
+                    (await BuildImage.provided(linked, (digest) => this.builds.get(digest))).keys(),
+                ),
+        );
+        this.#provided.catch(() => {
+            this.#provided = undefined;
+        });
+
+        return this.#provided;
     }
 
     /** Pull the images of the releases the machine links once, by package name. */

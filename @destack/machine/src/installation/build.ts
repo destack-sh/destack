@@ -135,13 +135,15 @@ export function implementBuild(options: BuildOptions) {
                     const destack = options.space.machine.destack.newest;
                     const key = Build.key({ source, outputs, version, destack });
 
-                    // record a release its caller pulled, or its machine holds in a layer, refusing another package or version
+                    // record a release its space holds as pulled, as the space's own check reads it, refusing another package or version
                     if (source.kind === "release") {
                         const { image } = source;
-                        const { builds, targets } = options.space.machine;
-                        const store = await builds.storeOf(
+                        const { targets } = options.space.machine;
+                        const provided = await options.space.machine.provided();
+                        const store = await options.space.builds.storeOf(
                             { kind: "image", digest: image },
                             targets,
+                            provided,
                         );
                         if (store === undefined) {
                             throw StackError.of(
