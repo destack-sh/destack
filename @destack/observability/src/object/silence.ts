@@ -87,9 +87,7 @@ export class Silence {
 
         // require every matcher to hold on the alert's labels
         const isMatched = this.row.matchers.every((matcher) => {
-            const value = covered.labels[matcher.label];
-            const isEqual =
-                value !== undefined && value !== null && String(value) === matcher.value;
+            const isEqual = covered.labels[matcher.label] === matcher.value;
 
             return matcher.operator === "=" ? isEqual : !isEqual;
         });
