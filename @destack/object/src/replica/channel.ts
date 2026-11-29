@@ -630,7 +630,7 @@ export class ChannelRemote implements ObjectRemote {
         };
     }
 
-    /** Yield a send's pages or values in order until it ends, rethrowing its failure. */
+    /** Yield a send's pages or values in order until it ends or aborts, rethrowing its failure. */
     async *#iterate<Value>(
         send: Send,
         signal: AbortSignal,
@@ -654,7 +654,12 @@ export class ChannelRemote implements ObjectRemote {
                 wake?.();
             },
             (error: unknown) => {
-                ended = { error: error instanceof Error ? error : new Error(String(error)) };
+                // end at the caller's own abort, as every watch does, else keep the failure
+                if (signal.aborted && error === signal.reason) {
+                    ended = {};
+                } else {
+                    ended = { error: error instanceof Error ? error : new Error(String(error)) };
+                }
                 wake?.();
             },
         );
