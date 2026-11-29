@@ -11,7 +11,7 @@ import {
     CompilerPool,
     LocalBuildStore,
     Workspace,
-    type WorkspaceUnitOptions,
+    type WorkspaceMemberOptions,
 } from "@destack/build";
 import { CLOUD_RUNTIMES } from "@destack/machine/cloudflare";
 import type { Clock, Environment, Network } from "@destack/environment";
@@ -22,7 +22,7 @@ import {
     DistributionPlatform,
     PackageName,
 } from "@destack/package";
-import { type BuildReader, LAYER_INDEX, PackageManifest } from "@destack/package/manifest";
+import { type BuildReader, LAYER_INDEX, BuildManifest } from "@destack/package/manifest";
 import { Runtime } from "@destack/package/runtime";
 import { Digest, found, present, schema, Version } from "@destack/schema";
 import { RemoteBuildStore } from "@destack/build/store";
@@ -133,9 +133,9 @@ export class PlatformBuild implements AsyncDisposable {
         const store = opened.use(await LocalBuildStore.open(join(root, RELEASES_DIRECTORY), host));
         await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
 
-        // stamp the units at the version, unreleased ones at dev
+        // stamp the members at the version, unreleased ones as source
         const { version } = options;
-        const unitOptions: WorkspaceUnitOptions = { isUnreleased: !Version.isRelease(version) };
+        const shared: WorkspaceMemberOptions = { isUnreleased: !Version.isRelease(version) };
 
         // read the workspace once at the release's version, and the packages of the stacks, the desktop and the template
         const workspace = await Workspace.open(root, compilers, { version });
@@ -145,13 +145,11 @@ export class PlatformBuild implements AsyncDisposable {
             await workspace.package(join(root, TEMPLATE)),
         ];
 
-        // build and make an image of each unit, a unit the packages share once, the image attaching its graph
+        // build an image of each member once, linking apps
         const releases = new Map<string, BuildReader>();
         const images = new Map<string, Digest>();
-        const imaged = await Promise.all(
-            packages.map((unitPackage) => unitPackage.imageUnits(unitOptions)),
-        );
-        for (const [name, { build, image }] of imaged.flatMap((units) => [...units])) {
+        const imaged = await Promise.all(packages.map((each) => each.images(shared)));
+        for (const [name, { build, image }] of imaged.flatMap((made) => [...made])) {
             releases.set(name, await store.contents(build.manifest));
             images.set(name, image);
         }
@@ -431,7 +429,7 @@ export class PlatformBuild implements AsyncDisposable {
     /** List every release the build keeps with its role and its image on a platform. */
     distribution(platform: DistributionPlatform): DistributionManifest {
         const releases = [...this.releases].map(([name, reader]) => ({
-            package: PackageManifest.package(reader.manifest),
+            package: BuildManifest.package(reader.manifest),
             role: reader.manifest.role,
             images: { [platform]: found(this.images, name) },
         }));
@@ -445,7 +443,7 @@ export class PlatformBuild implements AsyncDisposable {
         const bundled = this.#bundle(SERVER_EXPORT);
         const { inProcess } = PlatformBuild.#installed();
         for (const { manifest } of this.readers) {
-            const { id, name } = PackageManifest.package(manifest);
+            const { id, name } = BuildManifest.package(manifest);
             if (inProcess.has(id) && bundled[name] === undefined) {
                 throw new Error(`'${name}' is installed on the host but exports no server`);
             }
@@ -467,7 +465,7 @@ export class PlatformBuild implements AsyncDisposable {
         // map each such release exporting the subpath
         const bundled: Record<string, string> = {};
         for (const { manifest } of this.readers) {
-            const { id, name } = PackageManifest.package(manifest);
+            const { id, name } = BuildManifest.package(manifest);
             const isExporting = Object.values(manifest.outputs).some(
                 (output) => output.exports[subpath] !== undefined,
             );
@@ -563,7 +561,7 @@ export class PlatformBuild implements AsyncDisposable {
         const stack = present(this.releases.get(STACK), `the release of ${STACK}`);
 
         return {
-            packageId: PackageManifest.package(stack.manifest).id,
+            packageId: BuildManifest.package(stack.manifest).id,
             version: { kind: "host" },
             export: exported,
             settings: {},
@@ -578,7 +576,7 @@ export class PlatformBuild implements AsyncDisposable {
     ): StackRelease {
         // select the stack package's built release by its version
         const stack = present(this.releases.get(STACK), `the release of ${STACK}`);
-        const { id, version } = PackageManifest.package(stack.manifest);
+        const { id, version } = BuildManifest.package(stack.manifest);
 
         return {
             packageId: id,

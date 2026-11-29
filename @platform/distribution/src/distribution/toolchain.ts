@@ -23,7 +23,7 @@ const RUNTIME_FILES: ReadonlyMap<string, PackagePlace> = new Map([
 const TOOLCHAIN_EXPRESSION = `(process.env.DESTACK_TOOLCHAIN ?? (() => { throw new Error("DESTACK_TOOLCHAIN is not set"); })())`;
 
 /** The fields of a package.json the toolchain reads. */
-const PackageManifest = schema
+const BuildManifest = schema
     .object({
         type: schema.string().exactOptional(),
         dependencies: schema.record(schema.string(), schema.string()).exactOptional(),
@@ -340,7 +340,7 @@ class NodeModules {
         await releasePackage(destination, this.#version, files);
 
         // copy its dependencies
-        const manifest = PackageManifest.parse(
+        const manifest = BuildManifest.parse(
             JSON.parse(await files.readTextFile(join(real, "package.json"))),
         );
         const below = [...ancestors, join(destination, "node_modules")];
@@ -422,7 +422,7 @@ function installation(
 
 /** Report whether a package's modules are ECMAScript modules. */
 async function isModulePackage(directory: string, files: FileSystem): Promise<boolean> {
-    const manifest = PackageManifest.parse(
+    const manifest = BuildManifest.parse(
         JSON.parse(await files.readTextFile(join(directory, "package.json"))),
     );
 
