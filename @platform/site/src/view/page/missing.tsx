@@ -3,12 +3,12 @@ import { media } from "@destack/style/media.stylex";
 import { text } from "@destack/theme/text";
 import { color, font, stroke, weight, swatch } from "@destack/theme/tokens.stylex";
 
-import { httpStatus } from "@destack/view";
+import { httpStatus, useLocale } from "@destack/view";
+import { ViewState } from "@destack/view/declare";
 import * as style from "@destack/style";
 import { Metadata } from "@destack/view/document";
 
 import { lattice } from "../layout/lattice.stylex";
-import { Shallows } from "../effect/shallows";
 import { typeScale, tracking } from "../layout/type.stylex";
 
 /** Properties for a missing page notice. */
@@ -45,21 +45,23 @@ export function MissingPage(properties: MissingPageProperties) {
                         ← {properties.backLabel}
                     </a>
                 </div>
-                <Shallows xstyle={styles.shallows} />
             </section>
         </>
     );
 }
 
-/** Render the page for a route the site has none for. */
+/** Render the page for a route the site has none for, in the words of the not-found state. */
 export function Missing() {
+    const locale = useLocale();
+    const described = ViewState.describe("not-found");
+
     return (
         <MissingPage
             backHref="/"
             backLabel="back to destack"
-            description="This page does not exist."
+            description={locale.render(described.description)}
             label="404"
-            title="this page does not exist"
+            title={locale.render(described.title)}
         />
     );
 }
@@ -68,7 +70,7 @@ export function Missing() {
 const styles = style.create({
     page: {
         flexGrow: 1,
-        gridTemplateRows: "1fr auto",
+        gridTemplateRows: "1fr",
         minHeight: `calc(${measure.column} * 3)`,
     },
     label: {
@@ -88,9 +90,6 @@ const styles = style.create({
         gap: "1.25rem",
         gridColumn: { default: "4 / span 9", [media.maxMd]: "1 / -1" },
         padding: measure.inset,
-    },
-    shallows: {
-        gridColumn: "1 / -1",
     },
     title: {
         fontFamily: font.text,
