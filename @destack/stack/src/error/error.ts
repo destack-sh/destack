@@ -106,6 +106,7 @@ export const StackError = defineErrorFamily({
         CAPTURE_UNAVAILABLE: {},
         INSTALLATION_UNAVAILABLE: { data: RetryAfter },
         INSTANCE_UNAVAILABLE: {},
+        RELEASE_UNAVAILABLE: {},
         RESOURCE_UNAVAILABLE: {},
 
         // unreachable

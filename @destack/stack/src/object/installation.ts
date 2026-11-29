@@ -909,7 +909,23 @@ export const Installation = {
         if (served !== undefined) {
             return served;
         }
+
+        // read the installation not served yet: its status and its readiness
         const id = await identify(database, spaceId, installed.installation);
+        const [row] =
+            id === undefined
+                ? []
+                : await database
+                      .select({
+                          status: installation.table.status,
+                          conditions: installation.table.conditions,
+                      })
+                      .from(installation.table)
+                      .where(and(installation.inScope(spaceId), eq(installation.table.id, id)));
+        const ready = row?.conditions["Ready"];
+        const isAwaiting =
+            ready?.status === "false" &&
+            (ready.reason === "WaitingForLatest" || ready.reason === "WaitingForRelease");
 
         // answer a moving space's installation with where it moves
         const moved =
@@ -927,11 +943,20 @@ export const Installation = {
             );
         }
         // refuse a suspended installation at once, as it serves again only once enabled
-        else if (id !== undefined && (await isSuspended(database, spaceId, id))) {
+        else if (row?.status === "suspended") {
             throw StackError.of(
                 "INSTALLATION_BLOCKED",
                 `cannot reach installation '${installed.installation}': it is suspended`,
             );
+        }
+        // refuse at once an installation waiting for a release nobody published, which no wait serves
+        else if (isAwaiting) {
+            const { installation: name } = installed;
+            const message =
+                ready.reason === "WaitingForLatest"
+                    ? `installation '${name}' is unavailable: its package has no release yet`
+                    : `installation '${name}' is unavailable: its release is not published yet`;
+            throw StackError.of("RELEASE_UNAVAILABLE", message);
         }
         // retry an installation the space does not serve yet
         else if (
@@ -1042,20 +1067,6 @@ export const Installation = {
         return select(database, [installation.inScope(spaceId)], state);
     },
 };
-
-/** Report whether an installation of a space is suspended. */
-async function isSuspended(
-    database: DatabaseConnection,
-    spaceId: Identifier<"space">,
-    id: Identifier<"installation">,
-): Promise<boolean> {
-    const [found] = await database
-        .select({ status: installation.table.status })
-        .from(installation.table)
-        .where(and(installation.inScope(spaceId), eq(installation.table.id, id)));
-
-    return found?.status === "suspended";
-}
 
 /** Select the installations a machine launches meeting some conditions in a state, oldest first. */
 async function select(
