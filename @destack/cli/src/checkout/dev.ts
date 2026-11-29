@@ -1,3 +1,4 @@
+import { Manager } from "@destack/access";
 import { outputsOf } from "@destack/build";
 import { readPackageJson } from "@destack/build/local";
 import { type PackageJson, PackageName } from "@destack/package";
@@ -64,19 +65,45 @@ export const devCommand: CommandBody = {
             );
         }
 
-        // install the checkout's package, or switch its installation to the checkout
+        // open the checkout and its build, and the space's installations
         const isFork = options["fork"] === true;
         const checkout = await LocalCheckout.open(specifier.directory, isFork, context);
         const target = await checkout.target(context);
+        const spaceId = await context.requireSpace();
+        const native = await context.native();
+        const place = await native.locate(spaceId);
+        const stack = await context.package(stackPackage, place);
+        const { items } = await stack.installation.list({
+            scope: spaceId,
+            where: { packageId: checkout.package.id },
+            limit: 1,
+        });
+        const declared = items.find((row) => Manager.isManaged(row));
+
+        // detach a declared installation's selection and select the checkout's build, else install it
         const parent = InstallationParentOption.read(options);
-        const { id, name } = await target.install(undefined, undefined, parent, context);
+        if (declared !== undefined) {
+            await stack.installation.detach({
+                scope: spaceId,
+                id: declared.id,
+                requestId: RequestId.create(native.environment),
+                fields: ["selection"],
+            });
+            const detached = await stack.installation.get({ scope: spaceId, id: declared.id });
+            await stack.installation.update({
+                scope: spaceId,
+                id: declared.id,
+                requestId: RequestId.create(native.environment),
+                revision: detached.revision,
+                selection: target.selection,
+            });
+        }
+        const { id, name } =
+            declared ?? (await target.install(undefined, undefined, parent, context));
         const { terminal } = context;
 
         // print where the installation answers, as a development server prints its address
         const session = await context.session();
-        const spaceId = await context.requireSpace();
-        const native = await context.native();
-        const place = await native.locate(spaceId);
         const url = await native
             .lookup(session)
             .origin(await context.address(spaceId), name, place);
@@ -99,7 +126,6 @@ export const devCommand: CommandBody = {
                 await live.show(status.show(json, context));
             }
         })();
-        const stack = await context.package(stackPackage, place);
         const watching = checkout.watch(context, interrupt.signal, async (commit) => {
             // build the pushed commit, and select that build, which the installation runs once it succeeds
             const built = await checkout.build(commit, context);
@@ -128,8 +154,19 @@ export const devCommand: CommandBody = {
             live.release();
         });
 
-        // end with the first failure of either, reported as the command's own
-        await Promise.all([showing, watching]);
+        // end with the first failure of either, attaching a detached selection, which the declaration applies again
+        try {
+            await Promise.all([showing, watching]);
+        } finally {
+            if (declared !== undefined) {
+                await stack.installation.attach({
+                    scope: spaceId,
+                    id: declared.id,
+                    requestId: RequestId.create(native.environment),
+                    fields: ["selection"],
+                });
+            }
+        }
         interrupt.require();
     },
 };
