@@ -7,6 +7,7 @@ import { ClaimLookup, claimTable } from "@destack/object";
 import type { StackDocument } from "@destack/stack/declare";
 import { found, type Identifier, nth, present, schema } from "@destack/schema";
 import { RequestId } from "@destack/sync";
+import { Account } from "@destack/account/object";
 import { fixtureBuild } from "./build.ts";
 import { ids, TestSpace, type AccountSpace, type TestSpaceOptions } from "./space.ts";
 
@@ -43,6 +44,7 @@ const SPACES: readonly AccountSpace[] = [
         account: OTHER_ACCOUNT,
         name: "rival",
     },
+    { id: Account.home(ids.account), account: ids.account, name: "home" },
 ];
 
 /** What the route world's copies share: each space's installation and each account's hostname. */
@@ -78,7 +80,7 @@ export const ROUTE_TEMPLATE = TestSpace.template(
     },
 );
 
-/** Two spaces of an account and one of another, each with an installation serving notes. */
+/** Spaces of two accounts, the first one's home among them, each serving notes. */
 export class TestRoute implements AsyncDisposable {
     /** The account of the first two spaces. */
     readonly accountId = ids.account;
@@ -86,6 +88,8 @@ export class TestRoute implements AsyncDisposable {
     readonly otherId = OTHER_ACCOUNT;
     /** The two spaces of the account and the space of the other account. */
     readonly spaceIds: readonly [Identifier<"space">, Identifier<"space">, Identifier<"space">];
+    /** The home of the fixture's account, which serves the account's partition beside its own. */
+    readonly homeId = Account.home(ids.account);
     /** The hostname the owner created for each account, by account. */
     readonly hostnames = new Map<
         string,

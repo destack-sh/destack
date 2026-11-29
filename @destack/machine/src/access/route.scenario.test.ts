@@ -153,6 +153,34 @@ test("reconcile a space's routes on its account's hostnames, one per hostname pa
     });
 });
 
+test("serve a route in the account's home on the account's hostname, which the universe propagates to it", async () => {
+    // serve the home's installation on the account's hostname
+    await using fixture = await TestRoute.open();
+    const { homeId } = fixture;
+    const hostname = found(fixture.hostnames, fixture.accountId);
+    const installationId = found(fixture.installations, homeId);
+    await fixture.apply(homeId, {
+        home: {
+            hostname: hostname.name,
+            path: "/",
+            match: "prefix",
+            installation: { id: installationId },
+            rules: [{ entry: { kind: "view", view: "notes" } }],
+        },
+    });
+
+    // expect the home's route on the hostname
+    const routes = await fixture
+        .database(homeId)
+        .select({
+            scope: route.table.scope,
+            hostname: route.table.hostname,
+            installationId: route.table.installationId,
+        })
+        .from(route.table);
+    expect(routes).toEqual([{ scope: homeId, hostname: hostname.name, installationId }]);
+});
+
 test("refuse a route on a machine the account's hostname requests do not reach", async () => {
     // serve the spaces on a machine the account's hostnames do not reach, as a managed machine before the edge provisions them
     await using fixture = await TestRoute.open({ isServingHostnames: false });
