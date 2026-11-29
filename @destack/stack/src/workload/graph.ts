@@ -3,7 +3,7 @@ import type { DatabaseConnection } from "@destack/db/database";
 import type { BuildStore } from "@destack/build/store";
 import { graph } from "@destack/package";
 import { Catalog } from "@destack/locale";
-import { PackageManifest } from "@destack/package/manifest";
+import { BuildManifest } from "@destack/package/manifest";
 import { Digest, type DigestCrypto, type Identifier, present, schema } from "@destack/schema";
 import { build, Build } from "../object/build.ts";
 import { catalog, declaration, module, Relationship, symbol } from "../object/graph.ts";
@@ -101,7 +101,7 @@ export class BuildGraph {
         const files = await builds.graph(this.manifest);
 
         // derive the module, declaration and symbol objects of every module, each identified within the manifest
-        const packageId = PackageManifest.package(reader.manifest).id;
+        const packageId = BuildManifest.package(reader.manifest).id;
         const index: IndexContext = {
             scope: this.build,
             createdAt: this.finishedAt,
