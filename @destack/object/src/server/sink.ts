@@ -777,7 +777,6 @@ export class ObjectSink {
                 parameters: {
                     scopes: chain,
                     local: [...this.store.authorizer.local],
-                    // leave out the propagated rows of a scope the store serves beside its own, which it originates
                     replicated: replicated.map((scope) => ({
                         scope,
                         types: isScoped ? this.#propagatedTypes(scope) : [],
@@ -847,16 +846,12 @@ export class ObjectSink {
         ];
     }
 
-    /** List the replicated types a scope propagates to the store, less those it originates. */
+    /** List the replicated types a scope propagates to the store, less those it writes. */
     #propagatedTypes(scope: string): ObjectTypeReference[] {
-        // originate the propagated rows of a scope served beside the store's own, as isReplica decides
-        const { authorizer, partitions } = this.store;
-        const isServed = partitions.slice(1).includes(scope);
+        const { authorizer } = this.store;
 
         return authorizer.replicated.filter(
-            (type) =>
-                authorizer.propagates(type, scope) &&
-                !(isServed && authorizer.requireMapping(type).propagated !== undefined),
+            (type) => authorizer.propagates(type, scope) && !this.store.writes(type, scope),
         );
     }
 
