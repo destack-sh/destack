@@ -58,18 +58,18 @@ export const ResourcePlacement = schema.object({
 export type ResourcePlacement = schema.Infer<typeof ResourcePlacement>;
 
 /** User-defined labels indexed by name. */
-export const TagMap = schema.record(schema.string().min(1).max(128), schema.string().max(256));
+export const LabelMap = schema.record(schema.string().min(1).max(128), schema.string().max(256));
 /** User-defined labels indexed by name. */
-export type TagMap = schema.Infer<typeof TagMap>;
+export type LabelMap = schema.Infer<typeof LabelMap>;
 
-/** How a stack declares a resource: its placement, retention and tags. */
+/** How a stack declares a resource: its placement, retention and labels. */
 export interface ResourceProvisionOptions {
     /** The requested placement. */
     readonly placement?: ResourcePlacement;
     /** What deleting the resource does to its content. */
     readonly retention?: ResourceRetention;
     /** User-defined labels. */
-    readonly tags?: TagMap;
+    readonly labels?: LabelMap;
 }
 
 /** A provisioned resource in a space. */

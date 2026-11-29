@@ -51,7 +51,7 @@ await jobs.get(context).send("resize photo-1");
 | Verb                                              | What it does                                                                   |
 | ------------------------------------------------- | ------------------------------------------------------------------------------ |
 | `get(context)`                                    | reads the client bound to the current call                                     |
-| `provision(options)`                              | describes the resource a stack creates, with its placement, retention and tags |
+| `provision(options)`                              | describes the resource a stack creates, with its placement, retention and labels |
 | `describe()`                                      | describes the declaration as its kind does: its name and spec                  |
 | `state()`                                         | describes the state the resource must hold                                     |
 | `toJSON()`, `ResourceDeclaration.fromJSON(value)` | writes and reads the declaration as JSON                                       |
@@ -62,7 +62,7 @@ await jobs.get(context).send("resize photo-1");
 | ----------- | --------------------------------------------------------------------------------------- |
 | `placement` | `{ provider, location, machine }`, where the resource lives                             |
 | `retention` | `"delete"`, `"forever"` or `{ within: duration }`, what deleting it does to its content |
-| `tags`      | labels by name                                                                          |
+| `labels`    | labels by name                                                                          |
 
 ### ResourceContext
 
@@ -131,7 +131,7 @@ const jobs = new ResourceDeclaration(import.meta.destack.package, QueueKind, {
 export const provisioned = jobs.provision({
     placement: { provider: "local" },
     retention: { within: { days: 30 } },
-    tags: { team: "billing" },
+    labels: { team: "billing" },
 });
 ```
 
