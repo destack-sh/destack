@@ -56,7 +56,7 @@ function mention(id: string, body: string, isDelivered = false): Banner {
 
 /** The columns every stored row has, written and managed by nobody at the occurrence. */
 const AUDIT = {
-    tags: {},
+    labels: {},
     revision: 1,
     createdAt: OCCURRED_AT,
     createdByPackageId: null,
