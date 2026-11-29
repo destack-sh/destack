@@ -404,6 +404,20 @@ test("share an object, accept invitations and narrow agents to their grants", as
     });
     await delegate(agent, [{ ...task.permission("read"), scope: spaceId }]);
     expect((await execute("get", { id: created.id })).title).toBe("Ship the plan");
+    const planned = Identifier.create("task", environment);
+    expect(
+        await refusal(
+            execute("create", {
+                requestId: RequestId.create(environment),
+                id: planned,
+                title: "Planned",
+            }),
+        ),
+    ).toEqual([
+        "FORBIDDEN",
+        "GRANT_DENIED",
+        `'write' on task '${planned}' is forbidden: grant '${grantId}' does not give it`,
+    ]);
     expect(
         await refusal(
             execute("update", {

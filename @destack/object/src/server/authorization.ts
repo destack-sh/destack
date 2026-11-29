@@ -363,7 +363,7 @@ export class Authorization extends access.Authorization {
         if (refused !== undefined) {
             throw refused;
         }
-        await this.#requireGranted(context, id, permission, governing, select);
+        await this.requireWithinGrant(context, id, permission, governing, select);
 
         // hide the object from others than its readers
         const isReadable =
@@ -446,7 +446,7 @@ export class Authorization extends access.Authorization {
     }
 
     /** Refuse a target the caller's subject may access but its grant does not cover. */
-    async #requireGranted(
+    async requireWithinGrant(
         context: MethodContext,
         id: string,
         permission: Permission,

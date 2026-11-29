@@ -805,6 +805,14 @@ export const RecordExecution = {
             throw refused;
         }
 
+        // refuse a grant giving less than its subject has openly to a caller seeing the scope
+        if (await authorization.sees([context.object])) {
+            const id = schema.string().parse(row["id"]);
+            await authorization.requireWithinGrant(context, id, permission, access, async (each) =>
+                (await allows(each)) ? [row] : [],
+            );
+        }
+
         // refuse openly, or hide an object the caller cannot read
         const reading = context.object.reading;
         const isReadable =
