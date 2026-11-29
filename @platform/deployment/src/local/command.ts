@@ -74,7 +74,7 @@ export async function publishLocal(
     const local = await LocalUniverse.of(arguments_, environment);
     await local.publish();
     local.scope.log.info("platform.release.published", {
-        "platform.release.tag": local.deployment.tag,
+        "platform.release.universe": local.deployment.name,
     });
 }
 

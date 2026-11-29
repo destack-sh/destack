@@ -1,7 +1,6 @@
 import type { Environment, HostCapability } from "@destack/environment";
 import { IssuerCredential, Session } from "@destack/account/client";
 import { Bookmark } from "@destack/object/client";
-import { LATEST_TAG } from "@destack/registry/object";
 import {
     CHECKOUT,
     PlatformBuild,
@@ -95,15 +94,12 @@ export async function publishPlatform(
         { universe: deployment.universe.origin, send, bookmark: new Bookmark(), environment },
     );
 
-    // publish the checkout's releases of its commit under the universe's tag, pointing latest, which installs follow
+    // publish the checkout's releases of its commit, each its package's latest, which installs follow
     const commit = await readReleaseCommit(CHECKOUT, environment);
     await using build = await PlatformBuild.build(CHECKOUT, environment, {
         version: releaseVersion(environment),
     });
-    await build.publish(session, deployment.universe.origin, deployment.tag, {
-        commit,
-        tags: [LATEST_TAG],
-    });
+    await build.publish(session, deployment.universe.origin, { commit });
 }
 
 /** Build the checkout's first-party releases into its store. */

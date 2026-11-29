@@ -39,7 +39,6 @@ import { BuildLayer } from "@destack/package/manifest";
 import { type Identifier, present, schema } from "@destack/schema";
 import type { UniverseDefinition } from "@destack/universe";
 import { BunUniverse } from "@destack/universe/bun";
-import { LATEST_TAG } from "@destack/registry/object";
 import { Profile } from "@destack/update/release";
 import {
     CHECKOUT,
@@ -374,10 +373,9 @@ export class LocalUniverse {
             version,
         });
 
-        // publish them at the checkout's commit, pointing latest
-        await build.publish(session, deployment.universe.origin, deployment.tag, {
+        // publish them at the checkout's commit
+        await build.publish(session, deployment.universe.origin, {
             commit: await readCommit(CHECKOUT, environment),
-            tags: [LATEST_TAG],
         });
     }
 
@@ -595,7 +593,7 @@ export class LocalUniverse {
                 machineId: id,
                 enrollment,
                 process: {
-                    version: deployment.tag,
+                    version: deployment.name,
                     pid: environment.process.id,
                     startedAt: environment.clock.now(),
                 },

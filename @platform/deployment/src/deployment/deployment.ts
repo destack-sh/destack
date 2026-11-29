@@ -9,9 +9,8 @@ import type { PlatformDefinition } from "@destack/account/server";
 import type { Jurisdiction } from "@destack/db/cloudflare";
 import type { Environment, HostCapability } from "@destack/environment";
 import type { LogFormat } from "@destack/environment/line";
-import { provider, tag } from "@destack/finance/declare";
+import { provider } from "@destack/finance/declare";
 import type { MailSender } from "@destack/mail/sender";
-import { LATEST_TAG } from "@destack/registry/object";
 import { type JsonValue, present } from "@destack/schema";
 import type { UniverseDefinition } from "@destack/universe";
 import type { PlatformBuild } from "@platform/distribution";
@@ -108,8 +107,6 @@ export class Deployment {
     readonly name: string;
     /** The universe's address: its origin, such as https://destack.app, and its domains. */
     readonly universe: UniverseOrigin;
-    /** The distribution tag the first-party releases are published at. */
-    readonly tag: string;
     /** Each region's managed machine's origin, by region code. */
     readonly machines: Readonly<Record<RegionCode, string>>;
     /** Each region's relay origin, where machines open their tunnels, by region code. */
@@ -133,7 +130,6 @@ export class Deployment {
             Deployment,
             | "name"
             | "universe"
-            | "tag"
             | "machines"
             | "relays"
             | "jurisdictions"
@@ -146,7 +142,6 @@ export class Deployment {
         // keep the values, the host and its telemetry
         this.name = values.name;
         this.universe = values.universe;
-        this.tag = values.tag;
         this.machines = values.machines;
         this.relays = values.relays;
         this.jurisdictions = values.jurisdictions;
@@ -175,7 +170,6 @@ export class Deployment {
             {
                 name,
                 universe,
-                tag: LATEST_TAG,
                 machines: Deployment.#regions((region) =>
                     universe.url(`${region.machine.name}--platform.${machine}`),
                 ),
@@ -184,7 +178,7 @@ export class Deployment {
                 ),
                 jurisdictions: Deployment.#regions((region) => region.jurisdiction),
                 mail: { kind: "ses", region: MAIL_REGION, from: MAIL_FROM },
-                settings: Deployment.#settings(LATEST_TAG, "stripe"),
+                settings: Deployment.#settings("stripe"),
                 logFormat: "json",
             },
             environment,
@@ -204,7 +198,6 @@ export class Deployment {
                     `http://${LOCAL_DOMAIN}:${ports.universe}`,
                     LOCAL_DOMAINS,
                 ),
-                tag: LOCAL,
                 machines: Deployment.#regions((region) => `http://${LOOPBACK}:${port(region)}`),
                 relays: Deployment.#regions(
                     (region) =>
@@ -212,7 +205,7 @@ export class Deployment {
                 ),
                 jurisdictions: Deployment.#regions(() => "none"),
                 mail: { kind: "print" },
-                settings: Deployment.#settings(LOCAL, "none"),
+                settings: Deployment.#settings("none"),
                 logFormat: "line",
             },
             environment,
@@ -346,13 +339,9 @@ export class Deployment {
         return Object.fromEntries(REGIONS.map((region) => [region.code, value(region)]));
     }
 
-    /** List the settings the platform home's stack places: tag and payments provider. */
-    static #settings(
-        following: string,
-        payments: "stripe" | "none",
-    ): Readonly<Record<string, JsonValue>> {
+    /** List the settings the platform home's stack places: its payments provider. */
+    static #settings(payments: "stripe" | "none"): Readonly<Record<string, JsonValue>> {
         return {
-            [DeclarationReference.key(tag.reference)]: following,
             [DeclarationReference.key(provider.reference)]: payments,
         };
     }
