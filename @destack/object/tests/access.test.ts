@@ -267,7 +267,7 @@ test("guard every column but the identifier, the scope and the shown ones, each 
         managerPackageId: "read",
         note: "manage",
         revision: "read",
-        tags: "read",
+        labels: "read",
         updatedAt: "read",
         updatedById: "read",
         updatedByPackageId: "read",

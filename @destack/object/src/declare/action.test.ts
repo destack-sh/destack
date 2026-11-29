@@ -288,8 +288,8 @@ test("read the inputs a method's own action asks for, and whether it removes its
         read(draft, "delete"),
         read(job, "delete"),
     ]).toEqual([
-        ["target", ["target", "status", "priority", "tags"], false],
-        [undefined, ["title", "tags"], false],
+        ["target", ["target", "status", "priority", "labels"], false],
+        [undefined, ["title", "labels"], false],
         ["target", ["target"], true],
         ["target", ["target"], false],
         ["target", ["target"], true],
@@ -868,7 +868,7 @@ test("label the inputs of a method's own action by the fields they write, with w
         ["assignee", t`Assignee`, "person"],
         ["projectId", t`Project`, "object"],
         ["dueAt", t`Due`, "time"],
-        ["tags", undefined, "json"],
+        ["labels", undefined, "json"],
     ]);
 });
 

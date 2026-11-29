@@ -248,7 +248,7 @@ test("apply declared objects in dependency order, wait, leave released and retir
     expect(await titles()).toEqual([[null, "second"]]);
 });
 
-test("plan nothing when a document is applied again unchanged, tags and references included", async () => {
+test("plan nothing when a document is applied again unchanged, labels and references included", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -267,7 +267,7 @@ test("plan nothing when a document is applied again unchanged, tags and referenc
     );
     const store = await serve(world, database);
     const document = {
-        notes: { one: { title: "first", tags: { team: "design" } } },
+        notes: { one: { title: "first", labels: { team: "design" } } },
         labels: { urgent: { note: "one", text: "urgent" } },
     };
     const apply = (applied: JsonObject) =>

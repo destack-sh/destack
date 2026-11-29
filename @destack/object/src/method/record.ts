@@ -1,7 +1,7 @@
 import type { Creation } from "@destack/access";
 import { type InsertValue, Row, Scalar, Table } from "@destack/db";
 
-import { TagMap } from "@destack/resource";
+import { LabelMap } from "@destack/resource";
 import { type JsonObject, present, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import type * as sync from "@destack/sync";
@@ -24,7 +24,7 @@ export const BatchIds = schema.object({ ids: schema.array(schema.string()) });
 export const BatchItem = schema.jsonObject();
 
 /** The labels a creation or an update writes beside the fields, every record's. */
-export const TagFields = { tags: TagMap.exactOptional() };
+export const LabelFields = { labels: LabelMap.exactOptional() };
 
 /** The field values a bulk update matches objects by, by field name. */
 export const MATCH = schema.record(schema.string(), Scalar);
@@ -64,7 +64,7 @@ export const ObjectRecord = {
             ...schemas.parent,
             ...schemas.replay,
             ...written,
-            ...TagFields,
+            ...LabelFields,
             ...filled,
             ...(options.visibility !== undefined && options.visibility !== "client"
                 ? schemas.callers

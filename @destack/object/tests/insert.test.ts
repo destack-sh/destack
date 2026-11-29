@@ -158,7 +158,7 @@ test("insert an object of the calling package's type from another method, as its
         parentId: boardId,
         label: "Ship",
         revision: 1,
-        tags: {},
+        labels: {},
         detachedAt: null,
         managerInstallationId: null,
         managerName: null,

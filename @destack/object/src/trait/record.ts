@@ -10,7 +10,7 @@ import {
     text,
 } from "@destack/db";
 import { eventColumns } from "@destack/event";
-import { TagMap } from "@destack/resource";
+import { LabelMap } from "@destack/resource";
 import { present } from "@destack/schema";
 import type { FieldColumn } from "../field/field.ts";
 import { ObjectType, type ObjectStorage } from "../object/object.ts";
@@ -44,7 +44,7 @@ function recordColumns<const Prefix extends string>(prefix: Prefix) {
         /** The revision used by conditional updates. */
         revision: integer("revision").notNull().default(1),
         /** User-defined labels. */
-        tags: json("tags", TagMap).notNull().default({}),
+        labels: json("labels", LabelMap).notNull().default({}),
     };
 }
 

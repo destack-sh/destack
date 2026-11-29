@@ -37,7 +37,7 @@ import type { ObjectType, CreatedField } from "../object/object.ts";
 
 import type { StoreExecution } from "./execution.ts";
 
-import { BatchIds, ObjectRecord, TagFields } from "./record.ts";
+import { BatchIds, ObjectRecord, LabelFields } from "./record.ts";
 
 import type { MethodLimits } from "./limits.ts";
 import { Transitions } from "../trait/transition.ts";
@@ -305,7 +305,7 @@ export type RecordProcedures<Object extends ObjectType, Declaration extends Meth
                 ReplayFields<Object> &
                 typeof RevisionFields &
                 WrittenFields<Object, Declaration, true> &
-                typeof TagFields &
+                typeof LabelFields &
                 InputFields<Declaration>
         >,
         RowSchema<Object>
@@ -353,7 +353,7 @@ type CreateFields<Object extends ObjectType, Declaration extends Method> = Scope
     ParentFields<Object> &
     ReplayFields<Object> &
     WrittenFields<Object, Declaration, false> &
-    typeof TagFields &
+    typeof LabelFields &
     InputFields<Declaration>;
 
 /** The items of a bulk creation, each a creation's chosen identifier, parent and fields. */
@@ -625,7 +625,7 @@ export class MethodBuilder<
                     ...schemas.replay,
                     ...RevisionFields,
                     ...schemas.written(options.fields, true),
-                    ...TagFields,
+                    ...LabelFields,
                     ...ObjectRecord.fields(options.input),
                 }),
                 output: schemas.row,

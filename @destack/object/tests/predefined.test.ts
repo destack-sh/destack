@@ -32,7 +32,7 @@ const tier = defineObject(
                 updatedAt: 0,
                 ...ObjectReference.columns("updatedBy", undefined),
                 revision: 1,
-                tags: {},
+                labels: {},
                 ...Manager.values(null),
                 detachedAt: null,
                 scope: spaceId,

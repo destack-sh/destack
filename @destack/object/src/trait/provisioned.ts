@@ -292,7 +292,7 @@ function resourceMethods() {
                 "retention",
                 "provider",
                 "reference",
-                "tags",
+                "labels",
             ],
         }),
         update: method.update("declare", {

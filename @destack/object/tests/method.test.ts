@@ -118,7 +118,7 @@ test("derive routes and describe each method with its permission, input and audi
         })
         .parse(toJsonSchema(present(update.inputSchema, "the update input")));
     expect([Object.keys(updateInput.properties), updateInput.required]).toEqual([
-        ["spaceId", "id", "requestId", "revision", "title", "estimate", "currentId", "tags"],
+        ["spaceId", "id", "requestId", "revision", "title", "estimate", "currentId", "labels"],
         ["id", "requestId", "spaceId"],
     ]);
 });
@@ -903,7 +903,7 @@ test("prepare external work after the access check, confirm it after commit, can
         ...ObjectReference.columns("updatedBy", author),
         ...ObjectReference.columns("deletedBy", undefined),
         revision: 2,
-        tags: {},
+        labels: {},
         scope: spaceId,
         deletedAt: null,
         managerInstallationId: null,
