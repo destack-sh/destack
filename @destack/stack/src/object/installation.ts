@@ -933,10 +933,10 @@ export const Installation = {
                 `cannot reach installation '${installed.installation}': it is suspended`,
             );
         }
-        // let a caller wait for an installation not served yet, such as one still deploying or one the space's stack may still create
+        // retry an installation the space does not serve yet
         else if (
             (id !== undefined && served === undefined) ||
-            (await isStackPending(database, spaceId))
+            (await Installation.isSettling(database, spaceId))
         ) {
             throw StackError.of(
                 "INSTALLATION_UNAVAILABLE",
@@ -951,6 +951,20 @@ export const Installation = {
                 `installation '${installed.installation}' served by this machine in this space not found`,
             );
         }
+    },
+
+    /** Report whether a space may still install more: no stack yet, or one not current. */
+    async isSettling(database: DatabaseConnection, spaceId: Identifier<"space">): Promise<boolean> {
+        // read the space's enabled installations, its stack among them
+        const installed = await database
+            .snapshot()
+            .read(installation.table)
+            .findMany({
+                where: { scope: spaceId, status: "enabled", deletedAt: { isNull: true } },
+            });
+        const isStacked = installed.some((row) => row.name === STACK_INSTALLATION);
+
+        return !isStacked || installed.some((row) => Status.progress(row) !== "current");
     },
 
     /** Read the one installation a machine serves of a package, or of one serving its protocols. */
@@ -977,8 +991,8 @@ export const Installation = {
             );
         const [only] = installed;
 
-        // let a caller wait while the space's stack may still install one, else refuse none
-        if (only === undefined && (await isStackPending(database, spaceId))) {
+        // retry while the space may still install one, else refuse
+        if (only === undefined && (await Installation.isSettling(database, spaceId))) {
             throw StackError.of(
                 "INSTALLATION_UNAVAILABLE",
                 `installation serving package '${packageId}' is unavailable: this space does not serve it yet`,
@@ -1041,19 +1055,6 @@ async function isSuspended(
         .where(and(installation.inScope(spaceId), eq(installation.table.id, id)));
 
     return found?.status === "suspended";
-}
-
-/** Determine whether a space's stack may still create installations, before or during a pass. */
-async function isStackPending(
-    database: DatabaseConnection,
-    spaceId: Identifier<"space">,
-): Promise<boolean> {
-    const stack = await database
-        .snapshot()
-        .read(installation.table)
-        .findFirst({ where: { scope: spaceId, name: STACK_INSTALLATION } });
-
-    return stack === undefined || Status.progress(stack) === "waiting";
 }
 
 /** Select the installations a machine launches meeting some conditions in a state, oldest first. */
