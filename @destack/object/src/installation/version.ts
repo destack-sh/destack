@@ -47,23 +47,13 @@ const versions = schema.discriminatedUnion("kind", [
     Tag,
     Host,
     schema.object({
-        /** Follow committed repository history. */
-        kind: schema.literal("repository"),
-        /** The registered repository. */
-        repository: schema.identifier("repository"),
-        /** The full branch, tag or checkout reference. */
-        reference: schema.string().regex(/^refs\/(heads|tags|checkouts)\/.+$/u),
-        /** The package directory within the repository. */
-        directory: PackageDirectory,
-    }),
-    schema.object({
         /** Run a build of the installation's space. */
         kind: schema.literal("build"),
         /** The build. */
         build: schema.identifier("build"),
     }),
 ]);
-/** The version an installation runs: a release, a tag, the host's, a reference or a build. */
+/** The version an installation runs: a release, a tag, the host's or a build. */
 export const InstallationVersion = Object.assign(versions, {
     /** Report whether a version resolves to a release: by version, by tag, or the host's. */
     isRelease(version: InstallationVersion): boolean {
@@ -72,8 +62,6 @@ export const InstallationVersion = Object.assign(versions, {
 });
 /** The version an installation runs. */
 export type InstallationVersion = schema.Infer<typeof versions>;
-/** An installation's version at a repository reference. */
-export type RepositoryVersion = Extract<InstallationVersion, { readonly kind: "repository" }>;
 
 /** A bindable object a binding targets. */
 export const BindingTarget = schema.union([
