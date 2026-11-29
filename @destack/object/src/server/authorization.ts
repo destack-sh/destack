@@ -406,11 +406,7 @@ export class Authorization extends access.Authorization {
         const { scope, id } = target;
         const isOnApproval =
             governing.context.grants.length > 0 &&
-            access.GrantPermission.allowsOnApproval(
-                permission,
-                { scope, id },
-                governing.permissions,
-            );
+            governing.isGrantedOnApproval(permission, { scope, id });
         if (isOnApproval) {
             const { subject } = governing.context;
             const alone = await this.authorizer.resolve(this.snapshot, governing.scope, {
@@ -466,12 +462,7 @@ export class Authorization extends access.Authorization {
         const governingScope = this.authorizer.governingScope(object.reference(scope, id));
         const alone = await this.authorizer.resolve(this.snapshot, governingScope, subject);
         const isSubjects = (await select(alone)).length > 0;
-        const permissions = governing.permissions;
-        const isOnApproval = access.GrantPermission.allowsOnApproval(
-            permission,
-            { scope, id },
-            permissions,
-        );
+        const isOnApproval = governing.isGrantedOnApproval(permission, { scope, id });
         if (isSubjects && !isOnApproval) {
             throw ObjectError.of(
                 "GRANT_DENIED",
@@ -520,9 +511,7 @@ export class Authorization extends access.Authorization {
             isScope &&
             (permissions === undefined
                 ? await this.#sees(first, (bound) => this.in(bound))
-                : permissions.some((entry) =>
-                      access.GrantPermission.overlaps(entry.scope, scope),
-                  ) &&
+                : this.access.grantsHere() &&
                   (await this.#sees(first, (bound) =>
                       this.authorizer.resolve(this.snapshot, bound, subject),
                   )))
