@@ -66,7 +66,7 @@ test("set, recommend and require declared values in the space and refuse undecla
         ...ObjectReference.columns("updatedBy", served.store.principal),
         scope: spaceId,
         revision: 1,
-        tags: {},
+        labels: {},
         managerInstallationId: manager.installationId,
         managerPackageId: manager.packageId,
         detachedAt: null,

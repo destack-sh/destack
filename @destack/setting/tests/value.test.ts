@@ -50,7 +50,7 @@ test("write declared values at their placements and refuse invalid, undeclared a
         package: null,
         space: null,
         revision: 1,
-        tags: {},
+        labels: {},
         managerInstallationId: null,
         managerPackageId: null,
         managerName: null,
