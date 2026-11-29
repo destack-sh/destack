@@ -371,6 +371,77 @@ test("leave an unchanged declared installation unwritten when its stack applies 
     ]);
 });
 
+test("detach a declared installation's selection and apply it again once attached", async () => {
+    const fixture = await TestSpace.open();
+    const { database } = fixture;
+
+    // apply a stack declaring notes at a release
+    const notes = {
+        packageId: ids.package,
+        version: { kind: "release", version: "2026.9.0" },
+        status: "enabled",
+        name: "notes",
+        bindings: {},
+        compute: {},
+        capabilities: [],
+        directories: [],
+        isolation: "sandbox",
+        labels: {},
+    };
+    const store = await serve(fixture);
+    const stack = await readStack(database);
+    await submit(fixture, store, stack, {
+        version: FIXTURE_BRANCH,
+        directory: ".",
+        stack: {
+            export: "personal",
+            parameters: {},
+            definition: { ...evaluatePersonal(), installations: { notes } },
+        },
+    });
+    const read = async () => {
+        const [row] = await database
+            .select()
+            .from(installation.table)
+            .where(eq(installation.table.name, "notes"));
+
+        return present(row, "the notes installation");
+    };
+    const call = async (...calls: Parameters<typeof store.mutate>[1]["calls"]) => {
+        await store.mutate(store.as(installation), {
+            id: RequestId.create(fixture.machine.environment),
+            calls,
+        });
+        await fixture.simulation.idle();
+    };
+
+    // detach its selection and select the latest release instead
+    const declared = await read();
+    await call(
+        installation.call("detach", { ...installation.target(declared), fields: ["selection"] }),
+    );
+    await call(
+        installation.call("update", {
+            ...installation.target(await read()),
+            selection: { kind: "latest" },
+        }),
+    );
+    const detached = await read();
+
+    // attach it, which the stack applies again
+    await call(
+        installation.call("attach", { ...installation.target(detached), fields: ["selection"] }),
+    );
+    const returned = await read();
+    expect({
+        detached: [detached.detachedFields, detached.selection],
+        returned: [returned.detachedFields, returned.selection],
+    }).toEqual({
+        detached: [["selection"], { kind: "latest" }],
+        returned: [[], { kind: "release", version: "2026.9.0" }],
+    });
+});
+
 test("run a stack's host installation at the release the machine links, as it version the host's", async () => {
     // link a newer release of the fixture package, as a machine shipping it does
     const linked = await fixtureBuild(ids.package, "2026.10.0", testHost().crypto);

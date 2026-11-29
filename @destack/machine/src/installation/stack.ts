@@ -257,18 +257,6 @@ export class StackInstallation {
         else if (revision === undefined) {
             return [];
         }
-        // observe an applied revision at the installation's latest generation
-        else if (stack.appliedRevisionId === revision.id) {
-            if (!Status.isCurrent(stack, "Ready")) {
-                const isFollowed = await new InstallationTarget(
-                    stack,
-                    this.#options.space,
-                ).isCurrent(reader);
-                await call.observe(installation, stack, readyApplied(isFollowed, {}));
-            }
-
-            return [];
-        }
 
         // require an evaluated revision of this stack
         const { definition } = revision;
@@ -322,8 +310,19 @@ export class StackInstallation {
             });
 
         // observe a plan waiting for its approval
+        const isApplied = stack.appliedRevisionId === revision.id;
         if (outcome.waiting !== undefined) {
             await call.observe(installation, stack, outcome.waiting);
+        }
+        // observe an applied revision whose records already match it
+        else if (isApplied && outcome.steps.length === 0 && outcome.deferred === undefined) {
+            if (!Status.isCurrent(stack, "Ready")) {
+                const isFollowed = await new InstallationTarget(
+                    stack,
+                    this.#options.space,
+                ).isCurrent(reader);
+                await call.observe(installation, stack, readyApplied(isFollowed, {}));
+            }
         }
         // observe it applied and forget its plan
         else if (outcome.deferred === undefined) {

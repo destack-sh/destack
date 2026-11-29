@@ -312,6 +312,13 @@ function reconcileController(options: InstallationOptions): ObjectController<typ
                 isObserving: true,
                 on: { id: "id" },
             },
+            // a stack once a record it manages detaches or attaches, which it applies again
+            {
+                table: installation.table,
+                fields: ["detachedAt", "detachedFields"],
+                isObserving: true,
+                on: { id: "managerInstallationId" },
+            },
             // an installation following the host once the host's image of its package changes
             {
                 table: installation.table,
