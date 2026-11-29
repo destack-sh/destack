@@ -5,6 +5,7 @@ import type { PackageJson } from "@destack/package";
 import { PackageName } from "@destack/package";
 import { InstallationTarget } from "../catalog/installation.ts";
 import { reference } from "@destack/registry/object";
+import { PackageDirectory } from "@destack/object";
 import { GitAuthor } from "@destack/git";
 import { type Commit, type Identifier, present } from "@destack/schema";
 import { type ObjectReference, RequestId } from "@destack/sync";
@@ -29,7 +30,7 @@ export class LocalCheckout {
     /** The machine administering the checkout. */
     readonly machine: Identifier<"machine">;
     /** The directory's path below the checkout's root, `.` for the root. */
-    readonly path: string;
+    readonly path: PackageDirectory;
     /** The directory's canonical absolute path on this computer. */
     readonly directory: string;
     /** The root of the checkout's working tree on this computer. */
@@ -128,7 +129,7 @@ export class LocalCheckout {
         return new LocalCheckout({
             id: opened.id,
             machine: machineId,
-            path: below === "" ? "." : below,
+            path: PackageDirectory.of(below),
             directory: canonical,
             root: opened.directory,
             package: packageJson.package,
@@ -142,7 +143,11 @@ export class LocalCheckout {
     async push(
         context: CommandContext,
         of: "tree" | "head",
-    ): Promise<{ readonly commit: Commit; readonly reference: ObjectReference }> {
+    ): Promise<{
+        readonly commit: Commit;
+        readonly reference: ObjectReference;
+        readonly name: string;
+    }> {
         // lease the repository to write as the person, and push with the lease
         const client = await context.native();
         const { client: registry, home } = await context.registry(this.name);
@@ -174,6 +179,7 @@ export class LocalCheckout {
         return {
             commit: pushed.commit,
             reference: reference.reference(recorded.scope, recorded.id),
+            name: pushed.reference,
         };
     }
 
@@ -205,7 +211,7 @@ export class LocalCheckout {
     /** Push the working tree, and describe the installation following its reference. */
     async target(context: CommandContext): Promise<InstallationTarget> {
         // push the working tree, building its commit again when its last build failed
-        const { commit, reference: version } = await this.push(context, "tree");
+        const { commit, name: followed } = await this.push(context, "tree");
         await this.retry(commit, context);
 
         // follow the pushed reference
@@ -213,8 +219,12 @@ export class LocalCheckout {
 
         return new InstallationTarget({
             packageId: id,
-            version,
-            directory: this.path,
+            selection: {
+                kind: "repository",
+                repository: this.repository,
+                reference: followed,
+                directory: this.path,
+            },
             fallback: PackageName.split(name).local,
             output: { package: name, repository: this.name, commit, directory: this.path },
             detail: `${name} from checkout '${this.path}' · updates on each push`,

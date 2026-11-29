@@ -1,16 +1,17 @@
 import { GitReference } from "@destack/git";
 import { join } from "node:path";
+import { type InstallationVersion, PackageDirectory } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { PackageDefinition, type PackageId, PackageName } from "@destack/package";
 import { MAIN_DATABASE } from "@destack/stack/declare";
 import { database } from "@destack/stack/object";
 import { ForgeError } from "@destack/forge/error";
-import { LATEST_TAG, reference, release, tag } from "@destack/registry/object";
+import { LATEST_TAG } from "@destack/registry/object";
 import { GitLease } from "@destack/git/local";
 import type { Lease } from "@destack/resource";
 import { type Identifier, type JsonObject, present, schema, Version } from "@destack/schema";
 import stackPackage, { STACK_INSTALLATION } from "@destack/stack/package";
-import { ObjectReference, RequestId } from "@destack/sync";
+import { RequestId } from "@destack/sync";
 import { type CommandBody, type CommandCall, CommandOption } from "../command/command.ts";
 import { HOME_INSTALLATION } from "@destack/account/object";
 import type { CommandContext, CommandEnvironment } from "../command/context.ts";
@@ -406,14 +407,12 @@ export interface InstallationStack {
     readonly parameters: JsonObject;
 }
 
-/** The version an installation runs: the package, its version's row there, and what to report. */
+/** The version an installation selects: the package, the selection, and what to report. */
 export class InstallationTarget {
     /** The installed package. */
     readonly packageId: PackageId;
-    /** The release, tag or branch reference it runs. */
-    readonly version: ObjectReference;
-    /** The package's directory in a followed repository, absent for a release. */
-    readonly directory: string | null;
+    /** The version it is installed at by name. */
+    readonly selection: InstallationVersion;
     /** The installation's name unless one is asked for. */
     readonly fallback: string;
     /** What the JSON output reports of it. */
@@ -425,13 +424,12 @@ export class InstallationTarget {
     constructor(
         fields: Pick<
             InstallationTarget,
-            "packageId" | "version" | "directory" | "fallback" | "output" | "detail"
+            "packageId" | "selection" | "fallback" | "output" | "detail"
         >,
     ) {
         // set the package, its version and what to report
         this.packageId = fields.packageId;
-        this.version = fields.version;
-        this.directory = fields.directory;
+        this.selection = fields.selection;
         this.fallback = fields.fallback;
         this.output = fields.output;
         this.detail = fields.detail;
@@ -465,16 +463,14 @@ export class InstallationTarget {
 
         // pin the release for a version, else run the tag
         const isPinned = Version.safeParse(asked).success;
-        const version = isPinned
-            ? release.reference(resolved.scope, resolved.id)
-            : await taggedRow(client, home, found.id, asked);
         const tagged = isPinned ? null : asked;
         const updates = tagged === null ? "pinned" : `${tagged}, updates automatically`;
 
         return new InstallationTarget({
             packageId: found.id,
-            version,
-            directory: null,
+            selection: isPinned
+                ? { kind: "release", version: released }
+                : { kind: "tag", tag: asked },
             fallback: PackageName.split(packageName).local,
             output: { package: packageName, version: released, tag: tagged },
             detail: `${packageName} ${released} · ${updates}`,
@@ -528,8 +524,12 @@ export class InstallationTarget {
 
         return new InstallationTarget({
             packageId: definition.id,
-            version: reference.reference(row.scope, row.id),
-            directory,
+            selection: {
+                kind: "repository",
+                repository: found.id,
+                reference: GitReference.branch(branch),
+                directory: PackageDirectory.of(directory),
+            },
             fallback: PackageName.split(packageName).local,
             output: { package: packageName, repository: named, branch, directory },
             detail: `${packageName} from ${named}#${branch} · updates on push`,
@@ -549,7 +549,7 @@ export class InstallationTarget {
         const stacks = await context.package(stackPackage, await context.locate());
         const find = async (where: { readonly packageId: PackageId } | { readonly name: string }) =>
             (await stacks.installation.list({ scope: space, where, limit: 1 })).items[0];
-        const { packageId, version, directory } = this;
+        const { packageId, selection } = this;
         const installed = await find({ packageId });
         const name = asked ?? installed?.name ?? this.fallback;
 
@@ -586,8 +586,7 @@ export class InstallationTarget {
                 scope: space,
                 requestId: RequestId.create(environment),
                 packageId,
-                ...ObjectReference.columns("version", version),
-                ...(directory === null ? {} : { directory }),
+                selection,
                 ...stack,
                 ...(found === undefined ? {} : { parentId: found.id }),
                 name,
@@ -609,8 +608,7 @@ export class InstallationTarget {
                 id: installed.id,
                 requestId: RequestId.create(environment),
                 revision: installed.revision,
-                ...ObjectReference.columns("version", version),
-                directory,
+                selection,
                 ...stack,
                 ...placed,
                 kind: "requested",
@@ -637,27 +635,6 @@ async function readAtBranch(
     } finally {
         await environment.files.remove(directory, { recursive: true });
     }
-}
-
-/** Read the tag of a package an installation runs, refusing a tag the package lacks. */
-async function taggedRow(
-    client: Awaited<ReturnType<CommandContext["registry"]>>["client"],
-    home: string,
-    packageId: PackageId,
-    name: string,
-): Promise<ObjectReference> {
-    // read the tag by its name at the package's forge
-    const { items } = await client.tag.list({
-        spaceId: home,
-        where: { parentId: packageId, name },
-        limit: 1,
-    });
-    const [tagged] = items;
-    if (tagged === undefined) {
-        throw CliError.of("RELEASE_NOT_FOUND", `tag '${name}' of '${packageId}' not found`);
-    }
-
-    return tag.reference(tagged.scope, tagged.id);
 }
 
 /** Drop the tables the space's main database keeps of a package. */
