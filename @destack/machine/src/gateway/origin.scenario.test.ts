@@ -631,6 +631,43 @@ test("stream a page's reload once its installation serves another build", async 
     ]);
 });
 
+test("sign a session launched under an earlier revision in again on a page load", async () => {
+    // install notes in the owner's home and launch its view onto a session cookie
+    const opened = await openHome();
+    const { computer, spaceId } = opened;
+    const { device: native, world } = computer;
+    const listener = computer.computer;
+    await install(opened, await notesBuild(computer.environment.crypto), "notes");
+    const login = await native.session(opened.login);
+    const address = { space: opened.address, installation: "notes", view: "home", path: "/" };
+    const launched = await launch(native, login, address);
+    const traded = await listener.fetch(new Request(launched.url));
+    const cookie = nth(header(traded, "set-cookie").split(";"), 0);
+    const page = new URL(header(traded, "location"), launched.url).href;
+    const navigate = { cookie, "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" };
+    const before = await listener.fetch(new Request(page, { headers: navigate }));
+    const loaded = ViewContext.parse(await contextOf(before));
+
+    // move notes to its next release, whose package may ask for more, and load the page once it serves it
+    const origin = new URL(page).origin;
+    const reload = `${origin}${OriginPath.reload}?${BUILD_PARAMETER}=${loaded.build}`;
+    const reloading = listener.fetch(new Request(reload)).then((response) => response.text());
+    const next = await notesBuild(computer.environment.crypto, { ...notes, version: "2026.9.1" });
+    await opened.cloud.publish(await world.distribution.image(next, []), world.owner);
+    await computer.update(opened.login, spaceId, "notes", next);
+    await reloading;
+    const after = await listener.fetch(new Request(page, { headers: navigate }));
+
+    // serve the page under the launched revision, then send the person to sign in for the next one
+    expect({
+        before: before.status,
+        after: [after.status, new URL(header(after, "location")).pathname],
+    }).toEqual({
+        before: 200,
+        after: [302, "/oauth/oauth2/authorize"],
+    });
+});
+
 test("launch a view onto a session cookie serving its document", async () => {
     // install notes in the owner's home
     const opened = await openHome();

@@ -593,6 +593,7 @@ export class InstallationOriginServer {
             credential: within.data,
             grant,
             installation: found.id,
+            revision: found.appliedRevisionId,
             exp: now + SESSION_SECONDS,
         });
         url.searchParams.delete(TOKEN_PARAMETER);
@@ -766,9 +767,14 @@ export class InstallationOriginServer {
         // read the session the space signed for this installation
         const session = await this.#read(PageSession, cookie);
         const isForeign = session === undefined || session.installation !== found.id;
+        const isOutdated = session !== undefined && session.revision !== found.appliedRevisionId;
 
         // load a page with an expired or foreign session as a visitor, who signs in again
         if (isForeign && ViewState.isPageLoad(request)) {
+            return ANONYMOUS_VISITOR;
+        }
+        // load a page launched under an earlier revision as a visitor, who signs in again
+        else if (isOutdated && ViewState.isPageLoad(request)) {
             return ANONYMOUS_VISITOR;
         }
         // refuse any other request with it
@@ -1928,6 +1934,8 @@ const PageSession = schema.object({
     grant: GrantClaim,
     /** The installation whose origin sets the session. */
     installation: schema.identifier("installation"),
+    /** The installation's applied revision at launch, whose package asked for the grant. */
+    revision: schema.identifier("installation-revision").nullable(),
     /** When the session expires, in seconds since the epoch (RFC 7519 exp). */
     exp: schema.number().int(),
 });
