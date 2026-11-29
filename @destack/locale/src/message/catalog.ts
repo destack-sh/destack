@@ -1,5 +1,5 @@
 import { PackageId } from "@destack/package";
-import { type BuildReader, CATALOG_DIRECTORY, PackageManifest } from "@destack/package/manifest";
+import { type BuildReader, CATALOG_DIRECTORY, BuildManifest } from "@destack/package/manifest";
 import { schema } from "@destack/schema";
 import { LocaleTag } from "../locale/locale.ts";
 import { MESSAGE_CONTEXTS } from "./message.ts";
@@ -67,7 +67,7 @@ export const Catalog = Object.assign(catalogSchema, {
 
     /** Read the catalogs a build ships: its own and those of its unpublished dependencies. */
     async read(reader: BuildReader): Promise<Catalog[]> {
-        const owner = PackageManifest.package(reader.manifest).id;
+        const owner = BuildManifest.package(reader.manifest).id;
         const files = (await reader.files()).filter((file) => Catalog.isPath(file.path));
 
         return Promise.all(
