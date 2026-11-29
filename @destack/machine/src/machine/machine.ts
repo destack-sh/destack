@@ -37,7 +37,8 @@ import {
     untilAborted,
     WebSocketUpgrade,
 } from "@destack/environment";
-import { packageObject } from "@destack/registry/object";
+import { packageObject, release, tag } from "@destack/registry/object";
+import { StackError } from "@destack/stack/error";
 import registryPackage from "@destack/registry/package";
 import { RegistryError } from "@destack/registry/error";
 import type { Keyring } from "@destack/identity";
@@ -46,6 +47,7 @@ import {
     ClaimLookup,
     claimTable,
     type Fetch,
+    type InstallationVersion,
     type Follow,
     type MethodInput,
     type Package,
@@ -70,7 +72,7 @@ import {
     type TunnelStatus,
 } from "@destack/tunnel";
 import { Bearer, type PartitionId, SPACE_KEY, TokenVerifier } from "@destack/access/token";
-import { RequestId, Scope, type Publisher } from "@destack/sync";
+import { ObjectReference, RequestId, Scope, type Publisher } from "@destack/sync";
 import {
     type EphemeralHost,
     HibernationHost,
@@ -548,6 +550,93 @@ export class Machine {
     /** The releases of the packages the machine links, by package. */
     get linked(): ReadonlyMap<PackageId, PackageRelease> {
         return this.#linked;
+    }
+
+    /** Read the release this machine carries of a package: the linked one, else the shipped one. */
+    release(packageId: PackageId): PackageRelease | undefined {
+        return this.#linked.get(packageId) ?? this.bundled.get(packageId);
+    }
+
+    /** Read the release this runs for a selection: the host's, or one at a version it carries. */
+    carries(packageId: PackageId, selection: InstallationVersion): PackageRelease | undefined {
+        const carried = this.release(packageId);
+        const isCarried =
+            selection.kind === "host" ||
+            (selection.kind === "release" && selection.version === carried?.package.version);
+
+        return isCarried ? carried : undefined;
+    }
+
+    /** Read the release an installation following the host's runs, refusing one this lacks. */
+    hosted(packageId: PackageId): PackageRelease {
+        const carried = this.release(packageId);
+        if (carried === undefined) {
+            throw StackError.of(
+                "TARGET_BLOCKED",
+                `cannot follow the host's release of '${packageId}': this machine provides none`,
+            );
+        }
+
+        return carried;
+    }
+
+    /** Resolve what a selection of a package in a scope names: its row, or the host's image. */
+    async select(
+        packageId: PackageId,
+        selection: Exclude<InstallationVersion, { readonly kind: "repository" }>,
+        scope: string,
+    ): Promise<{
+        readonly version: ObjectReference | undefined;
+        readonly directory: string | null;
+        /** The host's image it runs, absent unless this machine carries the selected release. */
+        readonly hostImage: Digest | null;
+    }> {
+        // run the host's release, or a release this machine carries, without a registry row
+        const carried = this.carries(packageId, selection);
+        if (carried !== undefined || selection.kind === "host") {
+            return { version: undefined, directory: null, hostImage: carried?.image ?? null };
+        }
+
+        // take a build of the scope, else find a release or tag at its registry's home
+        const row =
+            selection.kind === "build"
+                ? stackObject.build.reference(scope, selection.build)
+                : await this.#published(packageId, selection);
+
+        return { version: row, directory: null, hostImage: null };
+    }
+
+    /** Find the release or tag a selection names at its registry's home, none while unpublished. */
+    async #published(
+        packageId: PackageId,
+        selection: Extract<InstallationVersion, { readonly kind: "release" | "tag" }>,
+    ): Promise<ObjectReference | undefined> {
+        // find the publisher's home, refusing a package nobody claims
+        const home = await findPublisherHome(this, packageObject, packageId);
+        const registry = callRegistry(this, home);
+
+        // find the release by its version
+        if (selection.kind === "release") {
+            const { items } = await registry.release.list({
+                spaceId: home,
+                where: { parentId: packageId, version: selection.version },
+                limit: 1,
+            });
+            const [row] = items;
+
+            return row === undefined ? undefined : release.reference(row.scope, row.id);
+        }
+        // find the tag by its name
+        else {
+            const { items } = await registry.tag.list({
+                spaceId: home,
+                where: { parentId: packageId, name: selection.tag },
+                limit: 1,
+            });
+            const [row] = items;
+
+            return row === undefined ? undefined : tag.reference(row.scope, row.id);
+        }
     }
 
     /** The images of the releases the machine runs in its process: those it ships or links. */
