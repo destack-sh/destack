@@ -10,8 +10,10 @@ import {
     deployment,
     Deployment,
     installationRevision,
+    InstallationRevision,
     PROCESS_RUNTIME,
     Installation,
+    type PackageRequirement,
     ObjectBindingKind,
     type Serving,
     type ServingReason,
@@ -22,8 +24,9 @@ import {
 import { TelemetryScope } from "@destack/telemetry";
 import { reference, repository } from "@destack/registry/object";
 import { GitReference } from "@destack/git";
-import { referenceFollow, tagFollow } from "../installation/follow.ts";
-import { callRegistry } from "../machine/registry.ts";
+import { referenceFollow, packageFollow } from "../installation/follow.ts";
+import { callRegistry, findPublisherHome } from "../machine/registry.ts";
+import { RegistryError } from "@destack/registry/error";
 import type * as packageRuntime from "@destack/package/runtime";
 import {
     type defineDatabase,
@@ -55,10 +58,12 @@ import {
     ObjectType,
     CallKey,
     type CursorPage,
+    type MethodContext,
     Egress,
     Isolate,
     InstallationBinding,
     InstallationMount,
+    type InstallationVersion,
     ObjectDescription,
     type Package,
     PackageDescription,
@@ -91,7 +96,10 @@ import {
     type Snapshot,
     type Transaction,
 } from "@destack/db/database";
-import { MAIN_DATABASE } from "@destack/stack/declare";
+import { BOOTSTRAP_PACKAGES, MAIN_DATABASE } from "@destack/stack/declare";
+import { DeclarationReference } from "@destack/package/declare";
+import { Setting } from "@destack/setting";
+import { SettingValue } from "@destack/setting/object";
 import stackPackage, { STACK_INSTALLATION } from "@destack/stack/package";
 import {
     HostAddress,
@@ -134,7 +142,7 @@ import {
 } from "@destack/object/client";
 import { type Credential, Session } from "@destack/account/client";
 import { type graph, PackageId, PackageRelease, Sandbox } from "@destack/package";
-import { Commit, Digest, type Identifier, present, schema } from "@destack/schema";
+import { Commit, Digest, type Identifier, type JsonValue, present, schema } from "@destack/schema";
 import {
     ObjectReference,
     REQUEST_LIFETIME_MILLISECONDS,
@@ -538,7 +546,10 @@ export class Space {
                         home: RemoteStore.of(remote, Scope.universe.id, Caller.of(this.principal)),
                     },
                     external: volume.graphs(this.builds),
-                    follows: machine.isRunner ? [referenceFollow, tagFollow] : [],
+                    follows: [
+                        ...(machine.isRunner ? [referenceFollow] : []),
+                        packageFollow(machine),
+                    ],
                     controllers: [
                         () => this.controller(),
                         () => this.builds.cache.controller(),
@@ -628,12 +639,8 @@ export class Space {
         version?: string,
     ): Promise<BuildReader | undefined> {
         // read the installed release and the distribution's
-        const { linked, bundled } = this.machine;
-        const installed = await InstallationTarget.reader(view, spaceId, packageId, undefined, {
-            linked,
-            bundled,
-            space: this,
-        });
+        const { bundled } = this.machine;
+        const installed = await this.reader(view, spaceId, packageId, undefined);
         const distributed = bundled.get(packageId);
         const isInstalled =
             installed !== undefined &&
@@ -778,6 +785,123 @@ export class Space {
     /** Read the key the space's identity derives for fingerprinting sensitive call inputs. */
     async callKey(): Promise<CryptoKey> {
         return CallKey.of(await this.identity(), this.machine.environment.crypto);
+    }
+
+    /** Read the space's live installations and what each one's targeted revision requires. */
+    async requirements(call: Pick<MethodContext, "read">): Promise<{
+        readonly installed: readonly Installation[];
+        readonly requirements: readonly PackageRequirement[];
+    }> {
+        // read the live installations, their targeted revisions and those revisions' builds
+        const rows = await call.read(installation.table).findMany({ where: { scope: this.id } });
+        const installed = rows.filter((row) => row.deletedAt === null);
+
+        // leave out stacks' requirements: a stack's image carries every package any of its stacks installs, and its declarations are the roots
+        const targeted = installed.flatMap((row) =>
+            row.targetRevisionId === null || row.export !== null ? [] : [row.targetRevisionId],
+        );
+        const revisions = await call
+            .read(installationRevision.table)
+            .findMany({ where: { id: { in: targeted } } });
+        const builds = await call
+            .read(build.table)
+            .findMany({ where: { id: { in: revisions.map((each) => each.buildId) } } });
+
+        // list what each requires, by its package description, but the space's own packages
+        const own = new Set<PackageId>(Object.values(BOOTSTRAP_PACKAGES).map((each) => each.id));
+        const requirements: PackageRequirement[] = [];
+        for (const row of installed) {
+            const revision = revisions.find((each) => each.id === row.targetRevisionId);
+            const built = builds.find((each) => each.id === revision?.buildId);
+            if (revision !== undefined && built !== undefined) {
+                const reader = await this.root(row.packageId, Build.image(built));
+                const description = await PackageDescription.of(reader);
+                const required = Installation.requires(row, revision, description);
+                requirements.push(...required.filter((each) => !own.has(each.package.id)));
+            }
+        }
+
+        return { installed, requirements };
+    }
+
+    /** Read the build a package's installation runs, else its linked or selected release. */
+    async reader(
+        snapshot: Pick<Snapshot, "read">,
+        scope: Identifier<"space">,
+        packageId: PackageId,
+        installationId: Identifier<"installation"> | undefined,
+    ): Promise<BuildReader | undefined> {
+        // read the package's installations in the scope, refusing several unless one is named
+        const installed = await snapshot.read(installation.table).findMany({
+            where: {
+                scope,
+                packageId,
+                ...(installationId === undefined ? {} : { id: installationId }),
+            },
+        });
+        const [found] = installed;
+        const linked = this.machine.linked.get(packageId);
+        const target = found === undefined ? undefined : new InstallationTarget(found, this);
+        if (installed.length > 1) {
+            throw StackError.of(
+                "TARGET_BLOCKED",
+                "cannot pick an installation: several installations in this space follow builds of this package",
+            );
+        }
+        // answer none for a package the space neither installs nor links
+        else if (installed.length === 0 && linked === undefined) {
+            return undefined;
+        }
+        // read the release the machine carries for one following the host's
+        else if (target?.isHosted === true) {
+            return this.root(packageId, this.machine.hosted(packageId).image);
+        }
+        // read the revision's build
+        else if (found !== undefined && found.targetRevisionId !== null) {
+            return InstallationRevision.reader(snapshot, found.targetRevisionId, packageId, this);
+        }
+        // read the release the machine links, which runs until a revision replaces it
+        else if (linked !== undefined) {
+            return this.root(packageId, linked.image);
+        }
+        // resolve a planned installation's release
+        else if (
+            target !== undefined &&
+            (target.row.selection.kind === "release" || target.row.selection.kind === "tag")
+        ) {
+            const selected = await (await target.resolve())?.release(snapshot);
+            if (selected !== undefined) {
+                return this.root(packageId, selected.image);
+            }
+        }
+
+        // refuse an installation following nothing yet
+        throw StackError.of(
+            "INSTALLATION_NOT_FOUND",
+            "installation in this space following a build of this package not found",
+        );
+    }
+
+    /** Resolve an installation's value of each space setting its build declares, by setting key. */
+    async settings(
+        connection: DatabaseConnection,
+        reader: BuildReader,
+        installationId: Identifier<"installation">,
+    ): Promise<Record<string, JsonValue>> {
+        // resolve each space setting the build declares for the installation
+        const target = { scope: this.id, installation: installationId };
+        const declared = await Setting.list(reader);
+        const placed = declared.filter((setting) => setting.definition.scope === "space");
+        const resolved = await Promise.all(
+            placed.map(async (setting): Promise<[string, JsonValue]> => [
+                DeclarationReference.key(setting.reference),
+                schema
+                    .json()
+                    .parse(await SettingValue.resolve(connection.snapshot(), setting, target)),
+            ]),
+        );
+
+        return Object.fromEntries(resolved);
     }
 
     /** Report whether an image is pulled for what the space's machine runs. */
@@ -1226,7 +1350,7 @@ export class Space {
                 try {
                     const server = await this.machine.scope.span(
                         "destack.space.serve.import",
-                        InstallationTarget.attributes(row),
+                        new InstallationTarget(row, this).attributes,
                         () => this.machine.server(image),
                     );
 
@@ -1267,7 +1391,7 @@ export class Space {
                     : await this.machine.scope
                           .span(
                               "destack.space.serve.start",
-                              InstallationTarget.attributes(entry.installation),
+                              new InstallationTarget(entry.installation, this).attributes,
                               () =>
                                   this.#serve(entry, load, {
                                       signal,
@@ -1375,7 +1499,7 @@ export class Space {
             Installation.follow(
                 store,
                 this.id,
-                (packageId) => InstallationTarget.provided(packageId, this.machine)?.image,
+                (packageId) => this.machine.release(packageId)?.image,
             ),
         );
 
@@ -1461,7 +1585,7 @@ export class Space {
                         `the installation of revision ${revision.id}`,
                     );
                     const recorded = Build.image(built);
-                    const image = InstallationTarget.running(installed, recorded, this.machine);
+                    const image = new InstallationTarget(installed, this).image(recorded);
                     const reader =
                         image === undefined ? undefined : await open(installed.packageId, image);
                     if (image === undefined || reader === undefined) {
@@ -2013,7 +2137,7 @@ export class Space {
             },
             distribution: this.machine.builds.layer,
             settings: await machine.scope.span("destack.space.serve.context.settings", {}, () =>
-                InstallationTarget.settings(this.database, reader, { scope, installation: id }),
+                this.settings(this.database, reader, id),
             ),
             remote: stack,
             connectAs: (subject) =>
@@ -2370,11 +2494,19 @@ export class Space {
             .findMany({ where: { id: spaceId } });
         const { stack } = present(declared, `the row of ${spaceId}`);
         const digest = await Digest.json(stack, this.machine.environment.crypto);
-        const { version, hostImage } = await InstallationTarget.resolveDeclared(
+        const { version, hostImage } = await this.machine.select(
             stack.packageId,
             stack.version,
-            this.machine,
+            spaceId,
         );
+
+        // refuse a stack whose release is not published, as the space runs nothing without it
+        if (version === undefined && hostImage === null && stack.version.kind !== "host") {
+            throw StackError.of(
+                "STACK_NOT_FOUND",
+                `stack '${stack.packageId}' of '${spaceId}' not found: it has no release at its version yet`,
+            );
+        }
 
         return { digest, version, hostImage };
     }
@@ -2486,12 +2618,8 @@ export class Space {
             );
         }
 
-        // install the stack package once, else follow the changed release and export
-        const followed = {
-            ...ObjectReference.columns("version", resolved.version),
-            directory: null,
-            export: stack.export,
-        };
+        // install the stack package once at the release it selects, else follow the changed selection and export
+        const followed = { selection: stack.version, export: stack.export };
         const [created] = await store.mutate(
             store.as(installation),
             {
@@ -3250,10 +3378,32 @@ export class Space {
     }
 
     /** Refuse following a reference of a repository outside the space's account. */
-    async requireFollowable(followed: ObjectReference | undefined): Promise<void> {
-        if (followed?.type === reference.name) {
-            await this.requireRepository((await this.reference(followed)).repository);
+    async requireFollowable(selection: InstallationVersion): Promise<void> {
+        if (selection.kind === "repository") {
+            await this.requireRepository(selection.repository);
         }
+    }
+
+    /** Find the reference a repository selection names at its registry's home, as the space. */
+    async branch(
+        selection: Extract<InstallationVersion, { readonly kind: "repository" }>,
+    ): Promise<ObjectReference> {
+        // read the reference by its name at the repository's home
+        const home = await findPublisherHome(this.machine, repository, selection.repository);
+        const { items } = await this.#registry(home).reference.list({
+            spaceId: home,
+            where: { parentId: selection.repository, name: selection.reference },
+            limit: 1,
+        });
+        const [row] = items;
+        if (row === undefined) {
+            throw RegistryError.of(
+                "RELEASE_NOT_FOUND",
+                `reference '${selection.reference}' of repository '${selection.repository}' not found`,
+            );
+        }
+
+        return reference.reference(row.scope, row.id);
     }
 
     /** Read a followed reference at its registry's home as the space. */

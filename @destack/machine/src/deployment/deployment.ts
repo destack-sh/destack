@@ -13,7 +13,7 @@ import {
     dependency,
     type ObjectBindingKind,
 } from "@destack/stack/object";
-import { type RevisionOptions, InstallationTarget } from "../installation/target.ts";
+import type { RevisionOptions } from "../installation/target.ts";
 import {
     InstallationName,
     type ObjectReconciliation,
@@ -560,10 +560,11 @@ class Reconcile {
                 resources: resources
                     .filter((entry) => Reconcile.#isUsed(current.description, entry))
                     .map((entry) => this.#workloadResource(entry)),
-                settings: await InstallationTarget.settings(this.#reconciliation.database, reader, {
-                    scope: current.scope,
-                    installation: current.installationId,
-                }),
+                settings: await this.#options.space.settings(
+                    this.#reconciliation.database,
+                    reader,
+                    current.installationId,
+                ),
             },
             (exit) => this.#recordExit(recorded.id, exit),
         );

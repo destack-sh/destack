@@ -308,9 +308,6 @@ function installationOptions(
         issuer: space.keystore.issuer(space.database, space.principal.id),
         isEnforcingEntitlements: space.machine.isEnforcingEntitlements,
         database: space.database,
-        linked: space.machine.linked,
-        bundled: space.machine.bundled,
-        trusted: space.machine.trusted,
     };
 }
 
