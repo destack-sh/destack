@@ -12,7 +12,7 @@ import type { MailTransport } from "@destack/mail/transport";
 import { IdentityKeystore, IdentityRegistry } from "@destack/account/identity";
 import { OAuthError } from "@destack/account/authentication";
 import { Bookmark } from "@destack/object/client";
-import { account, Account, claim, Region } from "@destack/account/object";
+import { account, Account, claim, listing, Region } from "@destack/account/object";
 import { Entitlement, financeShape } from "@destack/finance/object";
 import type { EntitlementUse } from "@destack/account/server";
 import registryPackage from "@destack/registry/package";
@@ -323,7 +323,7 @@ export class Universe implements AsyncDisposable {
             partitions: [Scope.universe.id],
             database,
             blobs: options.blobs,
-            claims: { object: claim },
+            directory: { claim, listing },
             environment: options.environment,
             callKey,
             events,
