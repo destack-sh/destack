@@ -5,7 +5,14 @@ import { AccessName } from "@destack/sync";
 import { InstallationName } from "./name.ts";
 
 /** A package directory within a repository or checkout, or its root. */
-export const PackageDirectory = schema.union([schema.literal("."), PackagePath]);
+export const PackageDirectory = Object.assign(schema.union([schema.literal("."), PackagePath]), {
+    /** Read a path relative to the repository's root as a package directory, the root as `.`. */
+    of(path: string): PackageDirectory {
+        return PackageDirectory.parse(path === "" ? "." : path);
+    },
+});
+/** A package directory within a repository or checkout, or its root. */
+export type PackageDirectory = schema.Infer<typeof PackageDirectory>;
 
 /** A published registry release by version, immutable once published. */
 export const Release = schema.object({
@@ -49,8 +56,14 @@ const versions = schema.discriminatedUnion("kind", [
         /** The package directory within the repository. */
         directory: PackageDirectory,
     }),
+    schema.object({
+        /** Run a build of the installation's space. */
+        kind: schema.literal("build"),
+        /** The build. */
+        build: schema.identifier("build"),
+    }),
 ]);
-/** The version an installation runs: a release, a tag, the host's, or a repository reference. */
+/** The version an installation runs: a release, a tag, the host's, a reference or a build. */
 export const InstallationVersion = Object.assign(versions, {
     /** Report whether a version resolves to a release: by version, by tag, or the host's. */
     isRelease(version: InstallationVersion): boolean {
