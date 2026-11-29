@@ -14,6 +14,7 @@ import { type Environment, FileSystemError } from "@destack/environment";
 import { RequestId } from "@destack/sync";
 import machinePackage from "../../package.ts";
 import { MachineError } from "../../error/index.ts";
+import { Failure } from "@destack/error";
 import type { computer } from "../device/object/index.ts";
 
 /** The file a running machine publishes its endpoint in, within its directory. */
@@ -180,8 +181,7 @@ export class Loopback {
             );
         } catch (error) {
             // refuse a call nothing listens for, or whose connection the machine closed, as a stopped machine
-            const code = error instanceof TypeError && "code" in error ? error.code : undefined;
-            if (code === "ConnectionRefused" || code === "ConnectionClosed") {
+            if (Failure.isUnavailable(error)) {
                 throw MachineError.of(
                     "MACHINE_UNAVAILABLE",
                     "the local machine is unavailable: it cannot be reached",
