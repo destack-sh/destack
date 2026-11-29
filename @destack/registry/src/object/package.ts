@@ -19,11 +19,11 @@ import { argument, plural, t } from "@destack/locale";
 /** The longest package name in an account: npm's 214 minus a 63 character handle, `@` and `/`. */
 const NAME_LENGTH = 149;
 
-/** Who can read a package: anyone, anyone with its name, or its account alone. */
-const VISIBILITIES = ["public", "unlisted", "private"] as const;
+/** Who can read a package or a repository: anyone, anyone with its name, or its account alone. */
+export const VISIBILITIES = ["public", "unlisted", "private"] as const;
 
-/** Who can read a package and whether it is listed to them. */
-export type PackageVisibility = (typeof VISIBILITIES)[number];
+/** Who can read a package or a repository, and whether a package is listed to them. */
+export type Visibility = (typeof VISIBILITIES)[number];
 
 /** The specifier of a package's latest release, and the npm dist-tag naming it. */
 export const LATEST_TAG = "latest";

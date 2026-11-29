@@ -1,4 +1,12 @@
-import { permission, principal, relation, through, union, universe } from "@destack/access";
+import {
+    permission,
+    principal,
+    relation,
+    resource,
+    through,
+    union,
+    universe,
+} from "@destack/access";
 import { account, space } from "@destack/account/object";
 import type { Select } from "@destack/db";
 import { defineObject, field } from "@destack/object";
@@ -8,6 +16,7 @@ import { GitListing, GitReference } from "@destack/git";
 import type {} from "@destack/package/import-meta";
 import { RepositoryName } from "@destack/package";
 import { RegistryError } from "../error/index.ts";
+import { VISIBILITIES } from "./package.ts";
 import { recoverable } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
@@ -133,7 +142,7 @@ export const GitRemoteCredential = schema.object({
 /** The user and password a Git remote takes over Basic authentication. */
 export type GitRemoteCredential = schema.Infer<typeof GitRemoteCredential>;
 
-/** A Git repository of an account, read and pulled by the account's spaces. */
+/** A Git repository of an account, which its spaces read and pull, and anyone once public. */
 export const repository = defineObject(
     {
         name: "repository",
@@ -146,6 +155,8 @@ export const repository = defineObject(
             account: field.reference(account).relate("account"),
             /** The account-local name. */
             name: field.string(RepositoryName),
+            /** Who can read and pull it: anyone, anyone with its name, or its account alone. */
+            visibility: field.enum(VISIBILITIES).default("private"),
             /** Where the authoritative history lives. */
             hosting: field.enum(HOSTINGS),
             /** The machine that hosts a machine repository and reports its references. */
@@ -226,8 +237,13 @@ export const repository = defineObject(
             },
         },
         access: {
+            attributes: { visibility: "string" },
             permissions: {
-                read: union(relation("machine"), through("account", "read")),
+                read: union(
+                    resource({ visibility: { in: ["public", "unlisted"] } }),
+                    relation("machine"),
+                    through("account", "read"),
+                ),
                 create: through("account", "manage"),
                 update: through("account", "manage"),
                 // the account's servers, observing the origin
@@ -235,7 +251,10 @@ export const repository = defineObject(
                 report: relation("machine"),
                 record: union(permission("refresh"), permission("report")),
                 delete: through("account", "manage"),
-                pull: through("account", "read"),
+                pull: union(
+                    resource({ visibility: { in: ["public", "unlisted"] } }),
+                    through("account", "read"),
+                ),
                 push: through("account", "manage"),
             },
             reserved: ["report"],
@@ -252,7 +271,7 @@ export const repository = defineObject(
     (method) => ({
         create: method.create("create", {
             isPredicted: false,
-            fields: ["accountId", "name", ...ORIGIN_FIELDS],
+            fields: ["accountId", "name", "visibility", ...ORIGIN_FIELDS],
             input: schema.object({
                 /** The credential of a Git remote authenticating by credential, written once. */
                 credential: schema.sensitive(GitRemoteCredential).exactOptional(),
@@ -288,7 +307,7 @@ export const repository = defineObject(
             input: GitListing,
         }),
         update: method.update("update", {
-            fields: ["name", ...MOVABLE_ORIGIN_FIELDS],
+            fields: ["name", "visibility", ...MOVABLE_ORIGIN_FIELDS],
             input: schema.object({
                 /** A new credential of a Git remote authenticating by credential, written once. */
                 credential: schema.sensitive(GitRemoteCredential).exactOptional(),
