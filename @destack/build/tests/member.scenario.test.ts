@@ -122,7 +122,7 @@ test("pin the compiler's version to the workspace image it compiles", async () =
 
     // pair the version with its image: changed output takes a new COMPILER_VERSION and this digest
     expect({ version: COMPILER_VERSION, image }).toEqual({
-        version: 16,
+        version: 17,
         image: "431000237e9761d8caf23a5b1e23818248adfab6e8181d3cc2cc6b32fe837997",
     });
 });
