@@ -7,7 +7,7 @@ import type { Machine } from "./machine.ts";
 import { Account } from "@destack/account/object";
 
 /** Find the home of the account claiming an object, such as a package, as a machine. */
-export async function findPublisherHome(
+export async function findOwnerHome(
     machine: Pick<Machine, "directory">,
     type: ObjectType,
     id: string,

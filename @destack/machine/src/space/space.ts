@@ -22,8 +22,8 @@ import {
     StoreProvider,
 } from "@destack/stack/object";
 import { TelemetryScope } from "@destack/telemetry";
-import { reference } from "@destack/registry/object";
-import { callRegistry } from "../machine/registry.ts";
+import { reference, repository } from "@destack/registry/object";
+import { callRegistry, findOwnerHome } from "../machine/registry.ts";
 import type * as packageRuntime from "@destack/package/runtime";
 import {
     type defineDatabase,
@@ -3216,9 +3216,9 @@ export class Space {
         return published.releases;
     }
 
-    /** Lease a repository of the space's account to read as the space. */
+    /** Lease a repository to read as the space, at the home of the account owning it. */
     async lease(repositoryId: Identifier<"repository">): Promise<Lease> {
-        const home = Account.home(await this.account());
+        const home = await findOwnerHome(this.machine, repository, repositoryId);
 
         return this.#registry(home).repository.pull({ spaceId: home, id: repositoryId });
     }
