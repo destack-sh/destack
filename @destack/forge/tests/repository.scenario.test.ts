@@ -457,7 +457,7 @@ test("delete, restore and purge a repository through the trash", async () => {
     expect(await state()).toEqual([[], [], [], []]);
 });
 
-test("lease checkouts of platform and anonymous repositories by permission", async () => {
+test("lease checkouts of platform and anonymous repositories by permission and visibility", async () => {
     const forge = await TestForge.open();
     const tenant = await forge.tenant();
     const owner = tenant.forge.client(tenant.owner);
@@ -495,6 +495,22 @@ test("lease checkouts of platform and anonymous repositories by permission", asy
         ["FORBIDDEN", "PERMISSION_DENIED", "permission 'push' is forbidden: it is not granted"],
         local("write"),
         ["NOT_FOUND", "NOT_FOUND", `repository '${site.id}' not found`],
+    ]);
+
+    // make the platform repository public: strangers then pull it, and still push nothing
+    await owner.repository.update({
+        spaceId: tenant.forge.space,
+        id: site.id,
+        requestId: RequestId.create(tenant.forge.environment),
+        revision: site.revision,
+        visibility: "public",
+    });
+    expect([
+        await stranger.repository.pull({ spaceId: tenant.forge.space, id: site.id }),
+        await refusal(stranger.repository.push({ spaceId: tenant.forge.space, id: site.id })),
+    ]).toEqual([
+        local("read"),
+        ["FORBIDDEN", "PERMISSION_DENIED", "permission 'push' is forbidden: it is not granted"],
     ]);
 
     // pull an anonymous remote unchanged and push to it without a platform credential

@@ -1,16 +1,16 @@
 import { type BuildStore } from "@destack/build/store";
 import { BuildImage, BuildManifest, type BuildReader } from "@destack/package/manifest";
-import { type DependencyRelease, type PackageId, PackageName } from "@destack/package";
+import {
+    type DependencyRelease,
+    type PackageId,
+    PackageName,
+    PublishConfiguration,
+} from "@destack/package";
 import { type MethodContextOf, PackageDescription, type ResultOf } from "@destack/object";
 import { type Digest, present, schema, Version } from "@destack/schema";
 import { type ObjectReference, RequestId } from "@destack/sync";
 import { NpmTarball } from "@destack/registry/npm";
-import {
-    packageObject,
-    type PackageVisibility,
-    release,
-    type Candidate,
-} from "@destack/registry/object";
+import { packageObject, type Visibility, release, type Candidate } from "@destack/registry/object";
 import { ForgeError } from "../error/index.ts";
 import { Forge } from "./forge.ts";
 
@@ -20,18 +20,13 @@ const PACKAGE_FILE = "package.json";
 /** The visibility each of npm's access levels publishes a package at. */
 const NPM_ACCESS = { public: "public", restricted: "private" } as const satisfies Record<
     string,
-    PackageVisibility
+    Visibility
 >;
 
 /** The part of a package file asking its access, as npm reads it at publish. */
 const PackageAccess = schema.looseObject({
     /** The settings npm publishes with. */
-    publishConfig: schema
-        .looseObject({
-            /** Whether the package is public or restricted to its owners. */
-            access: schema.enum(["public", "restricted"]).exactOptional(),
-        })
-        .exactOptional(),
+    publishConfig: PublishConfiguration.exactOptional(),
 });
 
 /** A package a publish releases, checked before its transaction. */
