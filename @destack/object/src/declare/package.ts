@@ -106,6 +106,7 @@ export interface Package<Options extends PackageOptions = PackageOptions> extend
     readonly actions: ByName<Options["actions"]>;
     /** The mounts serving protocols others define below the package, by name. */
     readonly mounts: ByName<Options["mounts"]>;
+    // TODO #Architecture: remove Package.follows, it duplicates what the package's code reads
     /** The types the package reads from other scopes, replicated on demand. */
     readonly follows: readonly Shape[];
     /** The resources the package uses, by name. */
