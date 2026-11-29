@@ -289,7 +289,6 @@ test("keep a reached module that shares bytes with an unreached one", async () =
         views: {},
         exports: {},
         peers: {},
-        inlined: {},
     } as const;
     const shared = moduleBytes("export const web = 1;");
     const kit = await MemoryBuild.write(

@@ -5,7 +5,7 @@ import { Digest, present } from "@destack/schema";
 import { PackageId } from "../definition/index.ts";
 import { MemoryBuild } from "../test/memory.ts";
 import { BuildImage, IMAGE_FORMAT } from "./image.ts";
-import { type PackageManifest } from "./manifest.ts";
+import { type BuildManifest } from "./manifest.ts";
 import { ImportMap, type PackageOutput } from "./output.ts";
 import type { BuildReader } from "./reader.ts";
 
@@ -78,7 +78,7 @@ test("layer an image with a cycle, leaving the edge back into it", () => {
 });
 
 /** The package the written builds build, unless one names another. */
-const ANSWER: PackageManifest["package"] = {
+const ANSWER: BuildManifest["package"] = {
     id: PackageId.parse("package-00000000-0000-7000-8000-00000000a001"),
     name: "@example/answer",
     version: "2026.9.0",
@@ -95,7 +95,7 @@ function written(
     sources: Readonly<Record<string, string>>,
     crypto: Crypto,
     outputs: Readonly<Record<string, PackageOutput>> = {},
-    built: PackageManifest["package"] = ANSWER,
+    built: BuildManifest["package"] = ANSWER,
     requires: Readonly<Record<string, string>> = {},
 ): Promise<BuildReader> {
     const files = Object.entries(sources).map(
@@ -167,7 +167,6 @@ function browserOutputs(
             directory: "browser",
             exports,
             peers: {},
-            inlined: {},
         },
     };
 }

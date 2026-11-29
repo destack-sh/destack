@@ -2,7 +2,7 @@ import type { Environment, FileSystem } from "@destack/environment";
 import type { PackageFile } from "../file/index.ts";
 import { PackageError } from "../error/index.ts";
 import { BuildImage } from "./image.ts";
-import { PackageManifest } from "./manifest.ts";
+import { BuildManifest } from "./manifest.ts";
 import { BuildListCache, BuildReader, MANIFEST_PATH } from "./reader.ts";
 import { Digest, present, schema } from "@destack/schema";
 
@@ -567,7 +567,7 @@ export class BuildLayer {
         }
 
         // open one in assets by its manifest
-        const manifest = PackageManifest.parse(
+        const manifest = BuildManifest.parse(
             await BuildLayer.#fetchJson(source.assets, this.#manifestPath(digest)),
         );
         const reader: BuildReader = new BuildReader(

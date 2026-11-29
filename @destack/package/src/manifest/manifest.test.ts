@@ -1,5 +1,5 @@
 import { expect, refusal, test } from "@destack/test";
-import { MANIFEST_FORMAT, PackageManifest } from "./manifest.ts";
+import { MANIFEST_FORMAT, BuildManifest } from "./manifest.ts";
 
 /** A manifest's fields beside its package. */
 const FIELDS = {
@@ -48,7 +48,7 @@ const FIELDS = {
 
 test("read a Destack package's build as its package, refusing an npm unit's build", async () => {
     // read a package's manifest, then an npm unit's
-    const destack = PackageManifest.parse({
+    const destack = BuildManifest.parse({
         ...FIELDS,
         package: {
             id: "package-01996ab0-0000-7000-8000-0000000000a1",
@@ -56,14 +56,14 @@ test("read a Destack package's build as its package, refusing an npm unit's buil
             version: "2026.9.0",
         },
     });
-    const npm = PackageManifest.parse({
+    const npm = BuildManifest.parse({
         ...FIELDS,
         package: { name: "zod", version: "4.6.5", integrity: "sha512-fixture" },
     });
 
     expect([
-        PackageManifest.package(destack),
-        await refusal(Promise.resolve().then(() => PackageManifest.package(npm))),
+        BuildManifest.package(destack),
+        await refusal(Promise.resolve().then(() => BuildManifest.package(npm))),
     ]).toEqual([
         {
             id: "package-01996ab0-0000-7000-8000-0000000000a1",

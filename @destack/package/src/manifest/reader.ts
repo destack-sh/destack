@@ -5,7 +5,7 @@ import { SourceMapReference } from "../source/map.ts";
 import { Declaration } from "../graph/declaration.ts";
 import { Edge } from "../graph/edge.ts";
 import { PackageError } from "../error/index.ts";
-import { PackageLocation, PackageManifest } from "./manifest.ts";
+import { PackageLocation, BuildManifest } from "./manifest.ts";
 import type { Runtime } from "../runtime/runtime.ts";
 import { parseImports } from "./output.ts";
 
@@ -84,7 +84,7 @@ export class BuildListCache {
 /** A build's manifest and files, read through a file transport. */
 export class BuildReader {
     /** Manifest describing the stored package. */
-    readonly manifest: PackageManifest;
+    readonly manifest: BuildManifest;
     /** Stream one package file by its relative path, without keeping it whole in memory. */
     readonly stream: (path: string, signal?: AbortSignal) => Promise<ReadableStream<Uint8Array>>;
     /** The file list, read once. */
@@ -104,7 +104,7 @@ export class BuildReader {
 
     /** Bind a manifest to file access, verifying with the crypto and sharing parsed lists. */
     constructor(
-        manifest: PackageManifest,
+        manifest: BuildManifest,
         stream: BuildReader["stream"],
         crypto: Crypto,
         lists: BuildListCache,
@@ -119,7 +119,7 @@ export class BuildReader {
     /** Take the digest of the build's manifest, its address in every store, once. */
     digest(): Promise<Digest> {
         return this.#digest.get(() =>
-            Digest.of(PackageManifest.serialize(this.manifest), this.#crypto),
+            Digest.of(BuildManifest.serialize(this.manifest), this.#crypto),
         );
     }
 
@@ -127,7 +127,7 @@ export class BuildReader {
     async modules(runtime: Runtime): Promise<ReadonlySet<string>> {
         // name each JavaScript module below the build's output directories on the runtime
         const build = await this.digest();
-        const directories = PackageManifest.outputs(this.manifest, runtime).map(
+        const directories = BuildManifest.outputs(this.manifest, runtime).map(
             (output) => `${output.directory}/`,
         );
         const names = (await this.files())
@@ -163,7 +163,7 @@ export class BuildReader {
     async entries(runtime: Runtime): Promise<string[]> {
         // take every module of an output that starts workloads or mounts views, as documents name them by URL
         const build = await this.digest();
-        const running = PackageManifest.outputs(this.manifest, runtime)
+        const running = BuildManifest.outputs(this.manifest, runtime)
             .filter(
                 (output) =>
                     Object.keys(output.workloads).length > 0 ||
@@ -393,7 +393,7 @@ export class BuildReader {
         }
 
         // make the build readable only after every file is written
-        const manifest = PackageManifest.serialize(this.manifest);
+        const manifest = BuildManifest.serialize(this.manifest);
         await files.writeFile(`${directory}/${MANIFEST_PATH}`, manifest, { createNew: true });
     }
 
@@ -407,7 +407,7 @@ export class BuildReader {
     ): Promise<BuildReader> {
         // read the manifest, then stream each file it lists from the directory, else from where the caller keeps it
         const bytes = await files.readFile(`${directory}/${MANIFEST_PATH}`);
-        const manifest = PackageManifest.parse(decode(bytes));
+        const manifest = BuildManifest.parse(decode(bytes));
         const stream: BuildReader["stream"] = async (path, signal) => {
             const file = `${directory}/${PackagePath.parse(path)}`;
 
@@ -444,7 +444,7 @@ export class BuildReader {
             bytes,
             crypto,
         );
-        const manifest = PackageManifest.parse(
+        const manifest = BuildManifest.parse(
             JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)),
         );
 

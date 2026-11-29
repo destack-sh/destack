@@ -150,7 +150,6 @@ function output(runtime: "bun" | "browser") {
         directory: runtime,
         exports: {},
         peers: {},
-        inlined: {},
     };
 }
 

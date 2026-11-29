@@ -7,7 +7,7 @@ import { PackageError } from "../error/error.ts";
 import { PackageFile } from "../file/file.ts";
 import { MediaType } from "../file/media.ts";
 import type { SourceMapReference } from "../source/map.ts";
-import { CATALOG_DIRECTORY, MANIFEST_FORMAT, PackageManifest } from "./manifest.ts";
+import { CATALOG_DIRECTORY, MANIFEST_FORMAT, BuildManifest } from "./manifest.ts";
 import { PackageOutput } from "./output.ts";
 import { MANIFEST_PATH } from "./reader.ts";
 
@@ -134,7 +134,7 @@ export class BuildWriter {
     }
 
     /** Write the lists, then the manifest listing them, and return it. */
-    async finish(contents: BuildContent): Promise<PackageManifest> {
+    async finish(contents: BuildContent): Promise<BuildManifest> {
         // write the lists, with the list of every file before them
         const files = [...this.#files.values()].toSorted((left, right) =>
             left.path < right.path ? -1 : Number(left.path > right.path),
@@ -154,8 +154,8 @@ export class BuildWriter {
         };
 
         // check each output, and list the files its runtime loads
-        const outputs: PackageManifest["outputs"] = {};
-        const loads: PackageManifest["lists"]["outputs"] = {};
+        const outputs: BuildManifest["outputs"] = {};
+        const loads: BuildManifest["lists"]["outputs"] = {};
         for (const [name, output] of Object.entries(contents.outputs ?? {})) {
             const loaded = files.filter((file) =>
                 BuildWriter.#isLoaded(file.path, output.directory),
@@ -186,7 +186,7 @@ export class BuildWriter {
         );
 
         // write the manifest last, which makes the build readable
-        const manifest: PackageManifest = {
+        const manifest: BuildManifest = {
             formatVersion: MANIFEST_FORMAT,
             package: contents.package,
             role: contents.role,
@@ -198,7 +198,7 @@ export class BuildWriter {
             interface: interfaceDigest,
             outputs,
         };
-        await this.#storage.write(MANIFEST_PATH, PackageManifest.serialize(manifest));
+        await this.#storage.write(MANIFEST_PATH, BuildManifest.serialize(manifest));
 
         return manifest;
     }

@@ -57,22 +57,20 @@ const manifest = schema.object({
 });
 
 /** The portable structure of a package build manifest. */
-export const PackageManifest = Object.assign(manifest, {
+export const BuildManifest = Object.assign(manifest, {
     /** Report whether a build builds a Destack package, not an npm unit. */
-    isPackage(
-        value: PackageManifest,
-    ): value is PackageManifest & { readonly package: PackageVersion } {
+    isPackage(value: BuildManifest): value is BuildManifest & { readonly package: PackageVersion } {
         return "id" in value.package;
     },
 
     /** List a build's outputs on a runtime. */
-    outputs(value: PackageManifest, runtime: Runtime): PackageOutput[] {
+    outputs(value: BuildManifest, runtime: Runtime): PackageOutput[] {
         return Object.values(value.outputs).filter((output) => output.runtime === runtime);
     },
 
     /** List the packages a build imports on a runtime. */
-    dependencies(value: PackageManifest, runtime: Runtime): string[] {
-        const imported = PackageManifest.outputs(value, runtime).flatMap((output) => [
+    dependencies(value: BuildManifest, runtime: Runtime): string[] {
+        const imported = BuildManifest.outputs(value, runtime).flatMap((output) => [
             ...Object.keys(output.peers),
             ...Object.values(output.exports).flatMap((exported) =>
                 exported.imports.map((specifier) => DependencyName.of(specifier)),
@@ -83,9 +81,9 @@ export const PackageManifest = Object.assign(manifest, {
     },
 
     /** Read the Destack package a build builds, refusing an npm unit's build. */
-    package(value: PackageManifest): PackageVersion {
+    package(value: BuildManifest): PackageVersion {
         // refuse an npm unit's build, which names no Destack package
-        if (!PackageManifest.isPackage(value)) {
+        if (!BuildManifest.isPackage(value)) {
             const { name, version } = value.package;
             throw PackageError.of(
                 "BUILD_INVALID",
@@ -97,21 +95,21 @@ export const PackageManifest = Object.assign(manifest, {
     },
 
     /** Serialize a manifest as its canonical bytes, whose digest identifies the build. */
-    serialize(value: PackageManifest): Uint8Array<ArrayBuffer> {
+    serialize(value: BuildManifest): Uint8Array<ArrayBuffer> {
         return new TextEncoder().encode(canonicalize(value));
     },
 
     /** Read a manifest's bytes from a store that verified their digest, as its build wrote them. */
-    deserialize(bytes: Uint8Array<ArrayBuffer>): PackageManifest {
+    deserialize(bytes: Uint8Array<ArrayBuffer>): BuildManifest {
         const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the verified digest fixes the bytes a parsed manifest wrote
-        return JSON.parse(text) as PackageManifest;
+        return JSON.parse(text) as BuildManifest;
     },
 });
 
 /** A package build description. */
-export type PackageManifest = schema.Infer<typeof manifest>;
+export type BuildManifest = schema.Infer<typeof manifest>;
 
 /** An immutable package's retrieval endpoint and manifest digest. */
 export const PackageLocation = schema.object({
