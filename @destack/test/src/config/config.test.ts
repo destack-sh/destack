@@ -22,14 +22,18 @@ const SCENARIO = {
     expect: { poll: { interval: 5, timeout: 60_000 } },
 };
 
-/** Run a world whose person's cache directory is pinned, as the configuration reads it. */
+/** Run a world with a pinned cache directory and source version, as the configuration reads. */
 function cachedSimulation(variables: Readonly<Record<string, string>> = {}) {
     const host = testHost();
 
     return testSimulation(TEST_START, {
         process: {
             arguments: [],
-            variables: { XDG_CACHE_HOME: "/cache", ...variables },
+            variables: {
+                XDG_CACHE_HOME: "/cache",
+                DESTACK_VERSION: import.meta.destack.package.version,
+                ...variables,
+            },
             workingDirectory: "/",
             id: 1,
             userId: host.process.userId,
