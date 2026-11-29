@@ -668,6 +668,10 @@ export class ObjectSource {
         const audience = await AccessAudience.of(this.store, scope, reader);
         const isHome = await this.store.authorizer.isHome(this.store.database.snapshot(), scope);
 
+        // resume only under the access that decided the replica's rows, else start over
+        const access = await audience.digest(this.store.environment.crypto);
+        const isResumed = subscription.access === access;
+
         // compile a request's queries over the scope's chain now, noting whether it left some out
         let isPartial = false;
         const compile = (parameters: JsonObject) => {
@@ -705,8 +709,8 @@ export class ObjectSource {
                 generation,
                 compile,
                 ...(demand === undefined ? {} : { reshaped: demand.take }),
-                after,
-                previous,
+                after: isResumed ? after : undefined,
+                previous: isResumed ? previous : undefined,
                 requested,
                 drain: AbortSignal.any([context.closing, recompile.signal]),
                 signal: context.request.signal,
@@ -738,7 +742,7 @@ export class ObjectSource {
         // take the asked queries before the first page, letting go of them however the stream ends
         try {
             await demand?.take(subscription.parameters);
-            yield* pages();
+            yield* ObjectSource.#decidedBy(pages(), access);
         } finally {
             serving.removeEventListener("abort", onServing);
             await demand?.end();
@@ -956,11 +960,11 @@ export class ObjectSource {
         try {
             // follow until access changes, or to a completed page once the caller lapses
             yield* this.#decided(
-                scope,
+                subscription,
                 follower,
                 context,
                 "ephemeral",
-                (audience, signal, isFirst) => {
+                (audience, signal, isResumed) => {
                     const options = this.#feedOptions(
                         subscription,
                         audience,
@@ -969,12 +973,12 @@ export class ObjectSource {
                         {
                             requested,
                             compile,
-                            previous: isFirst ? reflected : undefined,
+                            previous: isResumed ? reflected : undefined,
                         },
                     );
                     const pages = store.feed.subscribe(
                         compiled,
-                        isFirst ? after : undefined,
+                        isResumed ? after : undefined,
                         signal,
                         options,
                     );
@@ -1016,15 +1020,21 @@ export class ObjectSource {
         const reflected = earlier && graph.queries(earlier, [scope]);
 
         // follow until access changes, or to a completed page once the caller lapses
-        yield* this.#decided(scope, follower, context, "external", (audience, signal, isFirst) => {
-            const options = this.#feedOptions(subscription, audience, audience.chain, context, {
-                requested,
-                compile,
-                previous: isFirst ? reflected : undefined,
-            });
+        yield* this.#decided(
+            subscription,
+            follower,
+            context,
+            "external",
+            (audience, signal, isResumed) => {
+                const options = this.#feedOptions(subscription, audience, audience.chain, context, {
+                    requested,
+                    compile,
+                    previous: isResumed ? reflected : undefined,
+                });
 
-            return feed.subscribe(compiled, isFirst ? after : undefined, signal, options);
-        });
+                return feed.subscribe(compiled, isResumed ? after : undefined, signal, options);
+            },
+        );
     }
 
     /** Follow the access rows the caller's checks read in a scope's chain. */
@@ -1035,52 +1045,65 @@ export class ObjectSource {
         requested: Recorded | undefined,
     ): AsyncGenerator<sync.Page> {
         // follow until access changes
-        const { scope, after } = subscription;
-        yield* this.#decided(scope, follower, context, "durable", (audience, signal, isFirst) => {
-            // replicate the chain's scopes and roles, and the caller's subjects' relationships
-            const { chain } = audience;
-            const subjects = audience.authorization.access.authority.subjects;
-            const queries: Record<string, sync.Query> = {
-                scopes: { table: Scope.table, scopes: chain },
-                roles: { table: accessRole, scopes: chain },
-                permissions: { table: accessRolePermission, scopes: chain },
-                relationships: {
-                    table: accessRelationship,
-                    scopes: chain,
-                    where: Relationship.heldBy(subjects),
-                },
-            };
-            const options = this.#feedOptions(subscription, syncDataflow.EVERYONE, chain, context, {
-                requested,
-                compile: () => queries,
-                previous: undefined,
-            });
-            const pages = this.store.feed.subscribe(
-                queries,
-                isFirst ? after : undefined,
-                signal,
-                options,
-            );
+        const { after } = subscription;
+        yield* this.#decided(
+            subscription,
+            follower,
+            context,
+            "durable",
+            (audience, signal, isResumed) => {
+                // replicate the chain's scopes and roles, and the caller's subjects' relationships
+                const { chain } = audience;
+                const subjects = audience.authorization.access.authority.subjects;
+                const queries: Record<string, sync.Query> = {
+                    scopes: { table: Scope.table, scopes: chain },
+                    roles: { table: accessRole, scopes: chain },
+                    permissions: { table: accessRolePermission, scopes: chain },
+                    relationships: {
+                        table: accessRelationship,
+                        scopes: chain,
+                        where: Relationship.heldBy(subjects),
+                    },
+                };
+                const options = this.#feedOptions(
+                    subscription,
+                    syncDataflow.EVERYONE,
+                    chain,
+                    context,
+                    {
+                        requested,
+                        compile: () => queries,
+                        previous: undefined,
+                    },
+                );
+                const pages = this.store.feed.subscribe(
+                    queries,
+                    isResumed ? after : undefined,
+                    signal,
+                    options,
+                );
 
-            return ObjectSource.#marking(pages, {
-                scopes: [...chain],
-                subjects: [...subjects],
-            });
-        });
+                return ObjectSource.#marking(pages, {
+                    scopes: [...chain],
+                    subjects: [...subjects],
+                });
+            },
+        );
     }
 
-    /** Follow pages decided for a follower, restarting from a snapshot on chain access changes. */
+    /** Follow pages decided for a follower, restarting from a snapshot on access changes. */
     async *#decided(
-        scope: string,
+        subscription: Pick<sync.Subscription, "scope" | "access">,
         follower: ReplicaFollower,
         context: RequestContext,
         storage: ObjectStorage,
         follow: (
             audience: AccessAudience,
             signal: AbortSignal,
-            isFirst: boolean,
+            isResumed: boolean,
         ) => AsyncGenerator<sync.Page>,
     ): AsyncGenerator<sync.Page> {
+        const { scope } = subscription;
         let isFirst = true;
         while (!context.closing.aborted) {
             // open the audience and watch access rows until the request closes or access changes
@@ -1097,9 +1120,13 @@ export class ObjectSource {
             );
             const watching = this.#watchAccess(audience, since, revised, signal);
 
+            // resume only under the access that decided the replica's rows, marking the first page with it
+            const access = await audience.digest(this.store.environment.crypto);
+            const isResumed = isFirst && subscription.access === access;
+
             // follow until access changes, and from a snapshot after, ending the watch however the follow ends
             try {
-                yield* follow(audience, signal, isFirst);
+                yield* ObjectSource.#decidedBy(follow(audience, signal, isResumed), access);
             } finally {
                 revised.abort();
                 await watching;
@@ -1995,6 +2022,18 @@ export class ObjectSource {
     ): AsyncGenerator<sync.Page> {
         for await (const page of pages) {
             yield { ...page, ...marks };
+        }
+    }
+
+    /** Mark a follow's first page with the access deciding its rows, which the replica records. */
+    static async *#decidedBy(
+        pages: AsyncIterable<sync.Page>,
+        access: string,
+    ): AsyncGenerator<sync.Page> {
+        let isFirst = true;
+        for await (const page of pages) {
+            yield isFirst ? { ...page, access } : page;
+            isFirst = false;
         }
     }
 

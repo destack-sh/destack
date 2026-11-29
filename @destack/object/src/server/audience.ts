@@ -31,7 +31,7 @@ import {
     type LogPosition,
 } from "@destack/db";
 import { Transaction } from "@destack/db/database";
-import { canonicalize } from "@destack/schema";
+import { canonicalize, Digest, type DigestCrypto } from "@destack/schema";
 import { type ObjectStorage, ObjectType } from "../object/object.ts";
 import type { Authorization } from "./authorization.ts";
 import type { ObjectStore } from "./store.ts";
@@ -290,6 +290,22 @@ export class AccessAudience implements Audience {
         });
 
         return this.#key;
+    }
+
+    /** Digest what decides the caller's rows: scope, caller, roles, subjects and chain. */
+    async digest(crypto: DigestCrypto): Promise<Digest> {
+        // canonicalize the caller's access as the rows are decided by it
+        const access = this.#authorization.access;
+        const { actors, groups, grants, linkSecrets } = access.context;
+        const decided = canonicalize({
+            scope: this.#scope,
+            caller: { subject: access.context.subject, actors, groups, grants, linkSecrets },
+            roles: access.grantedRoles,
+            subjects: access.authority.subjects.map((subject) => Subject.key(subject)).toSorted(),
+            chain: access.chainKey,
+        });
+
+        return await Digest.of(decided, crypto);
     }
 
     /** Decide which rows the caller may list, under a query's permission too. */

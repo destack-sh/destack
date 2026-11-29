@@ -526,6 +526,45 @@ test("share one device between tabs, letting a closed tab's queries lapse, handi
     await second.close();
 });
 
+test("end a tab's undo watch once aborted", async () => {
+    const simulation = testSimulation();
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+
+    // open a tab over a device
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const objects = { notebook, note };
+    const caller = principal.user.reference("universe", users.alice);
+    const worker = deviceWorker({
+        database: await deviceDatabase(objects, environment),
+        objects,
+        caller,
+        device: principal.device.reference("universe", "device-browser"),
+        remote: (scope: string) => connection(users.alice).at(scope),
+        environment,
+    });
+    const tab = BrowserTab.open({
+        environment,
+        name: "notes",
+        objects,
+        scope: spaceId,
+        caller,
+        election: openElection(worker, environment),
+    });
+    await tab.ready;
+
+    // watch its undo stack, aborting after the first state
+    const stopping = new AbortController();
+    const states: unknown[] = [];
+    for await (const state of tab.undoStack.watch(stopping.signal)) {
+        states.push(state);
+        stopping.abort();
+    }
+    await tab.close();
+
+    // expect the watch ended after the first state, without the abort as its failure
+    expect(states).toEqual([{ canUndo: false, canRedo: false }]);
+});
+
 test("reject a tab's write the home refuses after its device queued it, with the home's failure", async () => {
     const simulation = testSimulation();
     const { connect, connection } = await serveNotes({ simulation, node: "browser" });
@@ -658,7 +697,7 @@ test("decide checks on a device as the server decides them, for a group its auth
     expect(device.errors).toEqual([]);
 });
 
-test("resume a store stream after a page's position without a new snapshot", async () => {
+test("resume a store stream after a page's position under its access, starting over under other access", async () => {
     // run in a world of its own
     const simulation = testSimulation();
     const { connect, connection, environment } = await serveNotes({ simulation });
@@ -678,29 +717,42 @@ test("resume a store stream after a page's position without a new snapshot", asy
         revision: FOLLOWER_REVISION,
     };
 
-    // read a stream's first complete page, from a position or from a snapshot
-    const complete = async (after?: Page["position"]) => {
+    // read a stream's first complete page and the access its first page marks, from a position or from a snapshot
+    const complete = async (resumed?: {
+        readonly position: Page["position"];
+        readonly access: string | undefined;
+    }) => {
         const controller = new AbortController();
         const pages = await store.stream(
-            after === undefined ? subscription : { ...subscription, after },
+            resumed === undefined
+                ? subscription
+                : {
+                      ...subscription,
+                      after: resumed.position,
+                      ...(resumed.access === undefined ? {} : { access: resumed.access }),
+                  },
             { signal: controller.signal },
         );
+        let access: string | undefined;
         for await (const page of pages) {
+            access ??= page.access;
             if (page.complete) {
                 controller.abort();
 
-                return { reset: page.reset, position: page.position };
+                return { reset: page.reset, position: page.position, access };
             }
         }
         throw new TypeError("the stream ended before a complete page");
     };
 
-    // resume a second stream after the first one's position, without starting over
+    // resume a second stream after the first one's position under its access, and a third under other access
     const first = await complete();
-    const resumed = await complete(first.position);
-    expect([first, resumed]).toEqual([
+    const resumed = await complete(first);
+    const other = await complete({ position: first.position, access: "other" });
+    expect([first, resumed, other].map(({ reset, position }) => ({ reset, position }))).toEqual([
         { reset: true, position: first.position },
         { reset: false, position: first.position },
+        { reset: true, position: first.position },
     ]);
 });
 
