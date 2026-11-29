@@ -1,6 +1,6 @@
 import * as style from "@destack/style";
 import type { JSX } from "../solid/component.ts";
-import { ViewAddress } from "../declare/address.ts";
+import { OpenRequest, type ViewAddress } from "../declare/address.ts";
 import { createEffect } from "../solid/reactive.ts";
 
 /** The styles of a framed view: it fills its box, without the frame's own border. */
@@ -32,7 +32,7 @@ export function Frame(properties: {
         (revision) => {
             if (frame !== undefined && revision !== opened) {
                 opened = revision;
-                frame.src = ViewAddress.openPath(properties.address);
+                frame.src = OpenRequest.path({ kind: "view", address: properties.address });
             }
         },
     );
@@ -40,7 +40,7 @@ export function Frame(properties: {
     return (
         <iframe
             ref={frame}
-            src={ViewAddress.openPath(properties.address)}
+            src={OpenRequest.path({ kind: "view", address: properties.address })}
             title={properties.title}
             allow="clipboard-read; clipboard-write; fullscreen"
             {...style.attrs([styles.frame, properties.xstyle])}

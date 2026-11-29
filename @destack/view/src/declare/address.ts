@@ -34,31 +34,65 @@ export const ViewAddress = Object.assign(viewAddress, {
 
         return new URL(`${origin}/${address.view}${path}`).href;
     },
+});
+/** A view of an installation in a space. */
+export type ViewAddress = schema.Infer<typeof viewAddress>;
 
-    /** Write the same-origin path where the host sends a page load on to the view's origin. */
-    openPath(address: ViewAddress): string {
-        const query = new URLSearchParams({
-            [SPACE_PARAMETER]: address.space,
-            [INSTALLATION_PARAMETER]: address.installation,
-            [VIEW_PARAMETER]: address.view,
-            [PATH_PARAMETER]: address.path,
-        });
+/** What a page load asks its host to open: a view of an installation, or a space's front. */
+export type OpenRequest =
+    | {
+          /** A view of an installation. */
+          readonly kind: "view";
+          /** The view's address. */
+          readonly address: ViewAddress;
+      }
+    | {
+          /** A space's front: its main installation's main view. */
+          readonly kind: "space";
+          /** The space's address. */
+          readonly space: SpaceAddress;
+      };
+
+/** What a page load asks its host to open. */
+export const OpenRequest = {
+    /** Write the same-origin path where the host sends a page load on to what it opens. */
+    path(request: OpenRequest): string {
+        // name a view by its space, installation, view and location, else the space alone
+        const query = new URLSearchParams(
+            request.kind === "view"
+                ? {
+                      [SPACE_PARAMETER]: request.address.space,
+                      [INSTALLATION_PARAMETER]: request.address.installation,
+                      [VIEW_PARAMETER]: request.address.view,
+                      [PATH_PARAMETER]: request.address.path,
+                  }
+                : { [SPACE_PARAMETER]: request.space },
+        );
 
         return `${OriginPath.open}?${query.toString()}`;
     },
 
-    /** Read the view and location an open path's query addresses. */
-    safeParseOpenPath(url: URL): ReturnType<typeof viewAddress.safeParse> {
-        return viewAddress.safeParse({
-            space: url.searchParams.get(SPACE_PARAMETER),
-            installation: url.searchParams.get(INSTALLATION_PARAMETER),
-            view: url.searchParams.get(VIEW_PARAMETER),
-            path: url.searchParams.get(PATH_PARAMETER),
-        });
+    /** Read what an open path asks for: a view where it names an installation, else a space. */
+    read(url: URL): OpenRequest | undefined {
+        // read a view where the query names an installation
+        if (url.searchParams.has(INSTALLATION_PARAMETER)) {
+            const address = viewAddress.safeParse({
+                space: url.searchParams.get(SPACE_PARAMETER),
+                installation: url.searchParams.get(INSTALLATION_PARAMETER),
+                view: url.searchParams.get(VIEW_PARAMETER),
+                path: url.searchParams.get(PATH_PARAMETER),
+            });
+
+            return address.success ? { kind: "view", address: address.data } : undefined;
+        }
+        // read a space alone
+        else {
+            const space = SpaceAddress.safeParse(url.searchParams.get(SPACE_PARAMETER));
+
+            return space.success ? { kind: "space", space: space.data } : undefined;
+        }
     },
-});
-/** A view of an installation in a space. */
-export type ViewAddress = schema.Infer<typeof viewAddress>;
+};
 
 /** An object of a space, opened in the view presenting its type, or in the view asked for. */
 const objectAddress = schema.object({

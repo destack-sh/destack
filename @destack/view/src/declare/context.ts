@@ -59,6 +59,9 @@ export const TOKEN_PARAMETER = "token";
 /** The query parameter of a view's address with a share link's secret. */
 export const LINK_PARAMETER = "link";
 
+/** The query parameter of a page with the origin of the installation of its space framing it. */
+export const HOST_PARAMETER = "host";
+
 /** The query parameter of a reload stream with the image of the page's build. */
 export const BUILD_PARAMETER = "build";
 
