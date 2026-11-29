@@ -381,12 +381,12 @@ export class InstallationTarget {
         const entries = await scope.span("destack.installation.describe.entries", {}, () =>
             BuildImage.entries(image, (digest) => options.space.builds.get(digest)),
         );
-        const read = (dependency: PackageId, manifest: Digest) =>
+        const readBuild = (dependency: PackageId, manifest: Digest) =>
             options.space.read(dependency, manifest);
         const dependencies = await scope.span(
             "destack.installation.describe.dependencies",
             {},
-            () => installableBuilds(entries, BuildManifest.package(reader.manifest).id, read),
+            () => installableBuilds(entries, BuildManifest.package(reader.manifest).id, readBuild),
         );
 
         // describe the state each declaration requires: main's tables, an installation's release, a resource's own
@@ -414,7 +414,12 @@ export class InstallationTarget {
         );
 
         // record the release and declarations the next upgrade plans from
-        const declarations = await blobs.writeJson(await reader.declarations());
+        const read = await scope.span("destack.installation.describe.declarations", {}, () =>
+            reader.declarations(),
+        );
+        const declarations = await scope.span("destack.installation.describe.record", {}, () =>
+            blobs.writeJson(read),
+        );
 
         return {
             dependencies,
