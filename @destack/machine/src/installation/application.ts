@@ -52,7 +52,7 @@ import {
     type DependencyRelease,
     type PackageRelease,
 } from "@destack/package";
-import { type BuildReader, BuildImage, PackageManifest } from "@destack/package/manifest";
+import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
 import { ServerRuntime } from "@destack/package/runtime";
 import {
     Address,
@@ -353,7 +353,7 @@ export class ApplicationInstallation {
         const target = this.#target;
         const image = await this.#options.space.builds.image(digest);
         const reader = await this.#options.space.builds.contents(image.root);
-        const built = PackageManifest.package(reader.manifest);
+        const built = BuildManifest.package(reader.manifest);
         if (built.id !== target.packageId) {
             throw StackError.of(
                 "PACKAGE_INVALID",
@@ -1260,7 +1260,7 @@ export class ApplicationInstallation {
             vocabulary: Vocabulary.advance({}, declarations, from),
         };
         const { name } = this.#target;
-        const owner = PackageManifest.package(next.manifest);
+        const owner = BuildManifest.package(next.manifest);
         const opened = await this.#options.space.builds.image(image);
         let upgrade: Upgrade;
         try {
@@ -1315,7 +1315,7 @@ export class ApplicationInstallation {
         const entries = await BuildImage.entries(image, (digest) =>
             this.#options.space.builds.get(digest),
         );
-        const owner = PackageManifest.package(next.manifest);
+        const owner = BuildManifest.package(next.manifest);
         const [runtime] = this.#options.runtimes;
         const compared = new Map<string, Plan>();
         const isEnabledSame = canonicalize(enabledFrom) === canonicalize(enabledTo);
@@ -1653,7 +1653,7 @@ function describeRequirement(
     declaration: Awaited<ReturnType<BuildReader["declarations"]>>[number],
 ): ResourceRequirement {
     // split a resource's description into its kind and specification
-    const owner = PackageManifest.package(build.manifest);
+    const owner = BuildManifest.package(build.manifest);
     if (declaration.provisioned === true) {
         const { name, spec } = ResourceDescription.catchall(schema.json()).parse(
             declaration.description,

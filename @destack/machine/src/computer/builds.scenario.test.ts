@@ -7,7 +7,7 @@ import { Failure } from "@destack/error";
 import { BuildError } from "@destack/build/error";
 import { testHost } from "@destack/test/host";
 import registryPackage from "@destack/registry/package";
-import { PackageManifest } from "@destack/package/manifest";
+import { BuildManifest } from "@destack/package/manifest";
 import type { FileSystem } from "@destack/environment";
 import { join } from "node:path";
 import { and, eq } from "@destack/db";
@@ -340,7 +340,7 @@ test("build and deploy each commit a push moves main to", async () => {
             const image = present(row.image, "the image");
             const reader = await (await machine.space(space)).builds.root(image);
 
-            return PackageManifest.package(reader.manifest).id;
+            return BuildManifest.package(reader.manifest).id;
         }),
     );
 

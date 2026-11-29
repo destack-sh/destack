@@ -53,7 +53,7 @@ import { ProcessRuntime } from "../runtime/process.ts";
 import type { Runtime } from "../runtime/runtime.ts";
 import { SeverityNumber, TelemetryScope } from "@destack/telemetry";
 import { startTelemetry } from "@destack/telemetry/bun";
-import { OtlpExporter } from "@destack/telemetry/otlp";
+import { OtlpExporter, OtlpMetricExporter } from "@destack/telemetry/otlp";
 import stackPackage from "@destack/stack/package";
 import type { DistributionHost } from "@destack/update/server";
 import {
@@ -1379,7 +1379,13 @@ export class Computer implements AsyncDisposable {
             (error) => own.captureException(error, { isEscaped: true }),
         );
 
-        return startTelemetry(exporter.options(MACHINE_PACKAGE, { local }), environment);
+        return startTelemetry(
+            exporter.options(MACHINE_PACKAGE, {
+                local,
+                meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
+            }),
+            environment,
+        );
     }
 
     /** Stop serving and close what the machine opened, last opened first. */

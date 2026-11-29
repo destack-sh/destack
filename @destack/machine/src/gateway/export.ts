@@ -8,7 +8,7 @@ import {
     BuildImage,
     MODULE_TYPE,
     ModuleResolution,
-    PackageManifest,
+    BuildManifest,
     ViewDescription,
 } from "@destack/package/manifest";
 import { OriginPath, Sandbox } from "@destack/package";
@@ -79,7 +79,7 @@ export class StaticExport {
             map,
             opened.root,
             { builds: prefix, modules: `${OriginPath.module}/` },
-            async (build) => PackageManifest.dependencies(await this.#builds.get(build), "browser"),
+            async (build) => BuildManifest.dependencies(await this.#builds.get(build), "browser"),
             this.#environment.crypto,
         );
         const page = (text: string) => resolution.document(text, "");
@@ -164,7 +164,7 @@ export class StaticExport {
     }
 
     /** List the files of a build a browser may load: all but its other runtimes' outputs. */
-    static #browserFiles(manifest: PackageManifest, files: readonly PackageFile[]): PackageFile[] {
+    static #browserFiles(manifest: BuildManifest, files: readonly PackageFile[]): PackageFile[] {
         const others = Object.values(manifest.outputs)
             .filter((output) => output.runtime !== "browser")
             .map((output) => `${output.directory}/`);
@@ -173,7 +173,7 @@ export class StaticExport {
     }
 
     /** Compose the browser features the build's views allow, as an installation without grants. */
-    static #policy(manifest: PackageManifest): string {
+    static #policy(manifest: BuildManifest): string {
         const views = Object.values(ViewDescription.list(manifest));
 
         return Sandbox.policy(Sandbox.merge(...views.map((view) => view.sandbox)));

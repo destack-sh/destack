@@ -8,7 +8,7 @@ import type { DatabaseConnection } from "@destack/db/database";
 import { connectBunSqlite } from "@destack/db/bun";
 import { type Clock, type Environment, World } from "@destack/environment";
 import { ObjectType, PackageMount, role, SpaceMount } from "@destack/object";
-import { PackageManifest } from "@destack/package/manifest";
+import { BuildManifest } from "@destack/package/manifest";
 import type { PackageId } from "@destack/package";
 import type { Given, SetStep } from "@destack/package/declare";
 import {
@@ -313,7 +313,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         await this.home.install(this.login, world.owner.home, build, fixture);
 
         // record its object types by name
-        const packageId = PackageManifest.package(build.manifest).id;
+        const packageId = BuildManifest.package(build.manifest).id;
         const module: unknown = await world.simulation.scheduler.run(
             () => import(`${new TestFixture(fixture).directory}src/package.ts`),
         );

@@ -34,7 +34,7 @@ import {
     schema,
     type JsonValue,
 } from "@destack/schema";
-import { type BuildReader, PackageManifest } from "@destack/package/manifest";
+import { type BuildReader, BuildManifest } from "@destack/package/manifest";
 import { describeObject, describePackage } from "@destack/object/inspect";
 import { type DependencyRelease, PackageVersion } from "@destack/package";
 import { MemoryBuild } from "@destack/package/test";
@@ -885,7 +885,7 @@ test("install a package and declare records of its type in one approved plan, ap
 
     // link notes and restart the machine
     const image = await fixture.machine.resolve(ids.package, "2027.1.0");
-    fixture.machine.link({ package: PackageManifest.package(release.manifest), image });
+    fixture.machine.link({ package: BuildManifest.package(release.manifest), image });
     await fixture.restart({});
     await fixture.simulation.idle();
     const applied = await readStack(database);

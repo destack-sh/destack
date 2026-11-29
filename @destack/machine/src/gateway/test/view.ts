@@ -12,7 +12,7 @@ import { describePackage } from "@destack/object/inspect";
 import { graph, type PackageVersion } from "@destack/package";
 import {
     type BuildReader,
-    PackageManifest,
+    BuildManifest,
     type PackageOutput,
     type ViewDescription,
     type ViewRender,
@@ -118,7 +118,7 @@ export const TestViewBuild = {
 
         // require the Destack packages it depends on at their versions
         const given = options.dependencies ?? [];
-        const direct = given.map((each) => PackageManifest.package(each.manifest));
+        const direct = given.map((each) => BuildManifest.package(each.manifest));
         const requires = Object.fromEntries(direct.map((each) => [each.name, each.version]));
 
         // export the main module and each view's, each importing the direct dependencies
@@ -153,7 +153,6 @@ export const TestViewBuild = {
                     ...(options.example === undefined ? {} : { example: options.example }),
                     directory: "browser",
                     exports,
-                    inlined: {},
                     peers: {},
                 },
                 ...rendering?.outputs,
@@ -191,7 +190,6 @@ export const TestViewBuild = {
                             imports: ["@destack/object/bun", "@destack/object/workload"],
                         },
                     },
-                    inlined: {},
                     peers: {},
                 },
             },

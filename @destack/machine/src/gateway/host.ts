@@ -1,5 +1,5 @@
 import { OriginPath } from "@destack/package";
-import { type BuildReader, type PackageManifest, ViewDescription } from "@destack/package/manifest";
+import { type BuildReader, type BuildManifest, ViewDescription } from "@destack/package/manifest";
 import type { Digest } from "@destack/schema";
 import type { PackageFile } from "@destack/package/file";
 import { Catalog } from "@destack/locale";
@@ -185,7 +185,7 @@ export class StaticHost {
 
     /** Index a build's public files by path: its browser outputs' and its own catalogs. */
     static publicFiles(
-        manifest: PackageManifest,
+        manifest: BuildManifest,
         files: readonly PackageFile[],
     ): ReadonlyMap<string, PackageFile> {
         // take the files below a browser output's directory, and the build's own catalogs
@@ -204,7 +204,7 @@ export class StaticHost {
 
     /** Open the static site of a build's view: the route's, else the build's one. */
     static async open(
-        manifest: PackageManifest,
+        manifest: BuildManifest,
         files: ReadonlyMap<string, PackageFile>,
         view: string | undefined,
         load: (file: PackageFile) => Promise<Uint8Array<ArrayBuffer>>,

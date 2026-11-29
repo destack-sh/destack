@@ -20,7 +20,7 @@ import {
     PackageName,
     PackageRelease,
 } from "@destack/package";
-import { BuildReader, BuildImage, PackageManifest } from "@destack/package/manifest";
+import { BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
 import { LATEST_TAG } from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
 import { Digest, found, present, schema, Version } from "@destack/schema";
@@ -91,7 +91,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
     readonly stacks: PlatformDefinition["stacks"];
     /** The stack each region's home runs. */
     readonly home: StackRelease;
-    /** The root builds of the bundled releases: the platform's units, stacks and given builds. */
+    /** The root builds of the bundled releases: the platform's members, stacks and given builds. */
     readonly builds: readonly BuildReader[];
     /** The manifest of the releases the distribution ships, each with its role. */
     readonly manifest: DistributionManifest;
@@ -157,7 +157,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
                 const root = await store.get((await store.image(image)).root);
 
                 return {
-                    package: PackageManifest.package(root),
+                    package: BuildManifest.package(root),
                     role: root.role,
                     images: { [target]: image },
                 };
@@ -189,7 +189,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         const root = await store.contents(previous.root);
         const manifest = {
             ...root.manifest,
-            package: { ...PackageManifest.package(root.manifest), version },
+            package: { ...BuildManifest.package(root.manifest), version },
         };
         const reader = new BuildReader(
             manifest,
@@ -301,7 +301,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         const build = await this.#store.root(image);
 
         // wait until the machine's replica of the directory has the account of the package's scope
-        const { name } = PackageManifest.package(build.manifest);
+        const { name } = BuildManifest.package(build.manifest);
         const parsed = PackageName.split(name);
         const isListed = async () => (await directory.account(parsed.handle)) !== undefined;
         const listing = environment.clock.timeout(DIRECTORY_MILLISECONDS);
@@ -354,7 +354,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         ];
         const images = [...named.map((name) => imageOf(name)), ...given];
 
-        // ship every builtin's and library's image too, as a platform build releases each unit
+        // ship every builtin's and library's image too, as a platform build does
         for (const image of Object.values(built)) {
             const root = await store.get((await store.image(image)).root);
             if (root.role !== "app") {
@@ -451,25 +451,25 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         );
     }
 
-    /** Build and image every unit of a package at a version, beside the run's bundled ones. */
+    /** Build an image of every member of a package at a version. */
     static async compile(
         workspace: Workspace,
         directory: string,
         version: Version,
         bundled: Readonly<Record<string, Version>>,
-    ): Promise<{ readonly image: Digest; readonly units: ReadonlyMap<string, Digest> }> {
-        // build and make an image of each unit, the bundled packages it reaches at their versions
+    ): Promise<{ readonly image: Digest; readonly members: ReadonlyMap<string, Digest> }> {
+        // build an image of each member at its version
         const opened = await workspace.package(directory);
         const versions = { ...bundled, [opened.root.name]: version };
-        const imaged = await opened.imageUnits({ versions });
-        const units = new Map([...imaged].map(([name, { image }]) => [name, image] as const));
+        const imaged = await opened.images({ versions });
+        const members = new Map([...imaged].map(([name, { image }]) => [name, image] as const));
 
-        return { image: found(units, opened.root.name), units };
+        return { image: found(members, opened.root.name), members };
     }
 
     /** Select a stack's export at a build's release by its version. */
     static released(reader: BuildReader, exported: string): StackRelease {
-        const { id, version } = PackageManifest.package(reader.manifest);
+        const { id, version } = BuildManifest.package(reader.manifest);
 
         return {
             packageId: id,

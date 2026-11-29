@@ -28,7 +28,7 @@ import { MemoryKeychain } from "@destack/identity";
 import { createClient } from "@destack/object/client";
 import { type Digest, Identifier, nth, schema, present } from "@destack/schema";
 import type { HostListening, HostSocketAttachment, SocketRefusal } from "@destack/object/workload";
-import { type BuildReader, PackageManifest } from "@destack/package/manifest";
+import { type BuildReader, BuildManifest } from "@destack/package/manifest";
 import stackPackage from "@destack/stack/package";
 import { RequestId, Scope, ObjectReference } from "@destack/sync";
 import { InstallationTarget } from "../../installation/target.ts";
@@ -708,7 +708,7 @@ export class TestComputer implements AsyncDisposable {
                         simulation.environment(FILES_NODE),
                         defer,
                     );
-                    const { id } = PackageManifest.package(build.manifest);
+                    const { id } = BuildManifest.package(build.manifest);
                     if (!sent.has(fixture) && !home.machine.bundled.has(id)) {
                         sent.add(fixture);
                         await home.publish(TestDistribution.imageOf(fixture), owner);
@@ -861,7 +861,7 @@ export class TestComputer implements AsyncDisposable {
         options: { readonly isolation?: "sandbox" | "host" } = {},
     ): Promise<InstanceOf<typeof installation>> {
         // install the build's release as the person, until the space applies it
-        const released = PackageManifest.package(build.manifest);
+        const released = BuildManifest.package(build.manifest);
         const service = await this.#objects(login, spaceId);
         const created = await service.installation.create({
             scope: spaceId,
@@ -884,7 +884,7 @@ export class TestComputer implements AsyncDisposable {
         build: BuildReader,
     ): Promise<InstanceOf<typeof installation>> {
         // select the release for the named installation as the person, until the space applies it
-        const { version } = PackageManifest.package(build.manifest);
+        const { version } = BuildManifest.package(build.manifest);
         const service = await this.#objects(login, spaceId);
         const { items } = await service.installation.list({ scope: spaceId });
         const installed = present(

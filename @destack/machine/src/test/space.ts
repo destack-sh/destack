@@ -37,12 +37,7 @@ import {
     databaseProvider,
     DatabaseHandle,
 } from "@destack/db/database";
-import {
-    type BuildReader,
-    BuildImage,
-    BuildLayer,
-    PackageManifest,
-} from "@destack/package/manifest";
+import { type BuildReader, BuildImage, BuildLayer, BuildManifest } from "@destack/package/manifest";
 import { ObjectTypeReference, RequestId, type Subject, ObjectReference } from "@destack/sync";
 import { TestBearer, TestCaller, type TestSigner, type TestScope } from "@destack/object/test";
 import { TestTemplate, TestDatabase, TestRun, type TemplateStorage } from "@destack/db/test";
@@ -1205,7 +1200,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const bundled: PackageRelease[] = [];
         for (const build of withForge.linked ?? []) {
             const { image } = await imageBuild(builds, build, []);
-            bundled.push({ package: PackageManifest.package(build.manifest), image });
+            bundled.push({ package: BuildManifest.package(build.manifest), image });
         }
         const linked = new Map<PackageId, PackageRelease>(
             [
@@ -1292,7 +1287,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 linked: world.machines.get(test.id)?.linked ?? linked,
                 bundled: [
                     {
-                        package: PackageManifest.package(stack.platform.manifest),
+                        package: BuildManifest.package(stack.platform.manifest),
                         image: stack.platformImage,
                     },
                     ...bundled,
@@ -1438,7 +1433,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
 
         // store and link the builds the space ships on a machine that started without them
         for (const build of withForge.linked ?? []) {
-            const released = PackageManifest.package(build.manifest);
+            const released = BuildManifest.package(build.manifest);
             if (machine.linked.get(released.id) === undefined) {
                 const { image } = await imageBuild(machine.builds, build, []);
                 machine.link({ package: released, image });
@@ -1656,7 +1651,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         // leave a release the forge published already from this image
         const fetch = TestSpace.#fetchAs(home);
         const registry = callRegistry(machine, home.id, fetch);
-        const released = PackageManifest.package(build.manifest);
+        const released = BuildManifest.package(build.manifest);
         const { items } = await registry.release.list({
             spaceId: home.id,
             where: { parentId: released.id, version: released.version },
@@ -1692,7 +1687,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         );
         const layer = await TestDistribution.layer(images, store);
         const distribution = linked.map((build, index) => ({
-            package: PackageManifest.package(build.manifest),
+            package: BuildManifest.package(build.manifest),
             image: nth(images, index),
         }));
 
@@ -1766,7 +1761,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
     async link(build: BuildReader): Promise<void> {
         // store the build in the machine's builds, then link its image there
         const { image } = await imageBuild(this.machine.builds, build, []);
-        this.machine.link({ package: PackageManifest.package(build.manifest), image });
+        this.machine.link({ package: BuildManifest.package(build.manifest), image });
     }
 
     /** Wait until the machine serves the space live, refusing the failures its servers report. */
@@ -2142,7 +2137,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
 
         // declare the definition at the space stack's export
         const reader = await MemoryBuild.of(
-            PackageManifest.package(stacked.manifest),
+            BuildManifest.package(stacked.manifest),
             [{ ...STACK_KIND.identity, name: exported, description: definition }],
             this.machine.environment.crypto,
             { requires },
@@ -2356,7 +2351,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const listed = await installed.installation.list({ scope: this.id });
         const stack = single(listed.items.filter((entry) => entry.export !== null));
         const { space, platform } = this.releases;
-        const isPlatform = stack.packageId === PackageManifest.package(platform.manifest).id;
+        const isPlatform = stack.packageId === BuildManifest.package(platform.manifest).id;
         const exported = present(stack.export, "the stack's export");
 
         // replace the collections given
@@ -2423,7 +2418,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         } = {},
     ): Promise<Identifier<"installation">> {
         // follow the host's release in process or of a system package the machine links, else publish the build at the region's forge
-        const released = PackageManifest.package(build.manifest);
+        const released = BuildManifest.package(build.manifest);
         const isHost = options.isolation === "host" || this.machine.linked.has(released.id);
         if (!isHost) {
             await this.publish(build);

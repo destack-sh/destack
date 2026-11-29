@@ -64,10 +64,10 @@ async function setup(
             fileURLToPath(new URL("../../../", import.meta.url)),
             compilers,
         );
-        // ship the runtime, the desktop, the platform packages and the stacks with their units, as a platform build does
+        // ship the runtime, desktop, platform packages and stacks with their members
         const shipping = new Set<string>([STACK_FIXTURE, START_FIXTURE]);
 
-        // stamp the bundled packages in every build, so a unit several packages reach is one build
+        // stamp every build alike, so a member several packages reach is one build
         const fixtureNames = await Promise.all(
             [...shipping].map(
                 async (fixture) =>
@@ -137,23 +137,23 @@ async function setup(
         await phase("build", () =>
             Promise.all(
                 builds.map(async ([name, digests, isShipped, build]) => {
-                    // make an image of the package, and take each unit a bundled package runs with
-                    const { image, units } = await span(
+                    // make an image of the package, and take each member it runs with
+                    const { image, members } = await span(
                         "destack.test.setup.package",
                         { "destack.package.name": name },
                         build,
                     );
                     digests[name] = image;
                     if (isShipped) {
-                        for (const [unit, unitImage] of units) {
-                            // refuse two images of one unit, as every build stamps the same versions
-                            const recorded = built[unit];
-                            if (recorded !== undefined && recorded !== unitImage) {
+                        for (const [member, memberImage] of members) {
+                            // refuse two images of one member, as every build stamps the same versions
+                            const recorded = built[member];
+                            if (recorded !== undefined && recorded !== memberImage) {
                                 throw new TypeError(
-                                    `unit '${unit}' is invalid: it has images '${recorded}' and '${unitImage}'`,
+                                    `member '${member}' is invalid: it has images '${recorded}' and '${memberImage}'`,
                                 );
                             }
-                            built[unit] = unitImage;
+                            built[member] = memberImage;
                         }
                     }
                 }),

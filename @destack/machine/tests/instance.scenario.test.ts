@@ -63,7 +63,7 @@ import {
 } from "@destack/access";
 import { space } from "@destack/account/object";
 import type { ServerRuntime } from "@destack/package/runtime";
-import { BuildReader, BuildListCache, PackageManifest } from "@destack/package/manifest";
+import { BuildReader, BuildListCache, BuildManifest } from "@destack/package/manifest";
 import * as object from "@destack/stack/object";
 import { KNOWN_TYPES } from "@destack/stack/stack";
 import * as accountObject from "@destack/account/object";
@@ -371,7 +371,7 @@ async function recordBuild(
     const built = await fixture.recordBuild(reader, undefined, builds);
 
     // move each installation of its package to it at its next generation, as a pushed commit moves its followers
-    const { id } = PackageManifest.package(reader.manifest);
+    const { id } = BuildManifest.package(reader.manifest);
     const version = ObjectReference.columns(
         "version",
         object.build.reference(ids.space, built.build),

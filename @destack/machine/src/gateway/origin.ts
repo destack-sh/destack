@@ -42,7 +42,7 @@ import {
     ImportMap,
     MODULE_TYPE,
     ModuleResolution,
-    PackageManifest,
+    BuildManifest,
     ViewDescription,
 } from "@destack/package/manifest";
 import type { PackageFile } from "@destack/package/file";
@@ -1213,10 +1213,7 @@ export class InstallationOriginServer {
                     await reader.digest(),
                     { builds: prefix, modules: `${base}${OriginPath.module}/` },
                     async (build) =>
-                        PackageManifest.dependencies(
-                            (await this.#reader(build)).manifest,
-                            "browser",
-                        ),
+                        BuildManifest.dependencies((await this.#reader(build)).manifest, "browser"),
                     this.#space.machine.environment.crypto,
                 ),
         );
@@ -1504,12 +1501,12 @@ export class InstallationOriginServer {
 
     /** List the catalogs a page loads: its build's, and each reached build's own. */
     async #catalogPaths(reader: BuildReader, builds: ReadonlySet<Digest>): Promise<string[]> {
-        const owner = PackageManifest.package(reader.manifest).id;
+        const owner = BuildManifest.package(reader.manifest).id;
         const listed = await Promise.all(
             [...builds].map(async (digest) => {
                 // read a Destack build's catalog files, an npm unit's build having none
                 const reached = await this.#reader(digest);
-                if (!PackageManifest.isPackage(reached.manifest)) {
+                if (!BuildManifest.isPackage(reached.manifest)) {
                     return [];
                 }
                 const packageId = reached.manifest.package.id;
@@ -1537,7 +1534,7 @@ export class InstallationOriginServer {
         for (const digest of builds) {
             const reader = await this.#reader(digest);
             if (
-                PackageManifest.isPackage(reader.manifest) &&
+                BuildManifest.isPackage(reader.manifest) &&
                 reader.manifest.package.id === packageId
             ) {
                 return reader;

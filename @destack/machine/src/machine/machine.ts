@@ -1,6 +1,6 @@
 import { Failure } from "@destack/error";
 import { ObjectError } from "@destack/object/error";
-import { type BuildImage, PackageManifest } from "@destack/package/manifest";
+import { type BuildImage, BuildManifest } from "@destack/package/manifest";
 import { BuildObject, type BuildStore, RemoteBuildStore } from "@destack/build/store";
 import type { WorkspaceRegistry } from "@destack/build";
 import type * as packageRuntime from "@destack/package/runtime";
@@ -405,7 +405,7 @@ export class Machine {
                     root.kind === "image"
                         ? (await this.builds.image(root.digest)).root
                         : root.digest;
-                const built = PackageManifest.package(await this.builds.get(build));
+                const built = BuildManifest.package(await this.builds.get(build));
                 if (built.id !== packageId) {
                     const kind = root.kind === "image" ? "image" : "build";
                     throw RegistryError.of(
@@ -478,7 +478,7 @@ export class Machine {
                 // push the image's objects below its root's handle at the forge in the account's home
                 const read = await store.image(image);
                 const { handle } = PackageName.split(
-                    PackageManifest.package(await store.get(read.root)).name,
+                    BuildManifest.package(await store.get(read.root)).name,
                 );
                 const home = Account.home(account);
                 const url = `${await this.#registryUrl(home)}${registryPackage.mounts.builds.path}/${handle}/`;

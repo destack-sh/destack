@@ -34,7 +34,7 @@ import {
     type MethodContext,
 } from "@destack/object";
 import { type DependencyRelease, PackageId, PackageRelease } from "@destack/package";
-import { type BuildReader, BuildImage, PackageManifest } from "@destack/package/manifest";
+import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
 import { ResourceDescription } from "@destack/resource";
 import {
     Digest,
@@ -650,7 +650,7 @@ export const InstallationTarget = {
         const dependencies = await scope.span(
             "destack.installation.describe.dependencies",
             {},
-            () => installableBuilds(entries, PackageManifest.package(reader.manifest).id, read),
+            () => installableBuilds(entries, BuildManifest.package(reader.manifest).id, read),
         );
 
         // describe the state each declaration requires: main's tables, an installation's release, a resource's own
@@ -853,7 +853,7 @@ async function mainState(
     options: Pick<RevisionOptions, "space" | "known">,
 ): Promise<DatabaseState | undefined> {
     // read the tables its build lists of its own package
-    const released = PackageManifest.package(reader.manifest);
+    const released = BuildManifest.package(reader.manifest);
     const listed = ListedTables.parse(await reader.tables());
     const isOwn = (state: TableState) => state.package.id === released.id;
     const own = {
@@ -933,7 +933,7 @@ async function declaredStates(
     entries: Readonly<Record<string, DependencyRelease>>,
 ): Promise<Map<string, JsonValue>> {
     // read the build's resource declarations
-    const own = PackageManifest.package(reader.manifest);
+    const own = BuildManifest.package(reader.manifest);
     const resources = (await reader.declarations())
         .filter((declaration) => declaration.provisioned === true)
         .map((declaration) => ({

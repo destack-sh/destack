@@ -4,7 +4,7 @@ import { TelemetryScope, type UpDownCounter } from "@destack/telemetry";
 import type { Random } from "@destack/environment";
 import { type Authentication, CALLER_HEADER, Caller } from "@destack/access";
 import type { DirectoryGrant, PackageId, Sandbox } from "@destack/package";
-import { type BuildReader, PackageManifest, type WorkloadKind } from "@destack/package/manifest";
+import { type BuildReader, BuildManifest, type WorkloadKind } from "@destack/package/manifest";
 import { BucketKind, S3_PROVIDER } from "@destack/bucket";
 import { type ResourceId, type ResourceRecord } from "@destack/resource";
 import type { Digest, Identifier, JsonValue } from "@destack/schema";
@@ -237,7 +237,7 @@ export const InstanceSpec = {
 
     /** Find the output of an instance's workload and the path of its entry. */
     entry(spec: InstanceSpec): {
-        readonly output: PackageManifest["outputs"][string];
+        readonly output: BuildManifest["outputs"][string];
         readonly path: string;
     } {
         // find the workload's entry among the output's exports
@@ -475,7 +475,7 @@ export interface WorkloadInstallation {
 /** Bind the running package's resources, secrets and other spaces' installations by their names. */
 function bindings(spec: InstanceSpec, egress: string, secret: string): WorkloadStart["bindings"] {
     // bind each resource of the running package under its declared name
-    const running = PackageManifest.package(spec.build.manifest);
+    const running = BuildManifest.package(spec.build.manifest);
     const bound: WorkloadStart["bindings"] = {};
     for (const resource of spec.resources) {
         // refuse a resource of another package

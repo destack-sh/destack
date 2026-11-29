@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { type Environment, Pipe } from "@destack/environment";
 import { BuildTree, type LocalBuildStore } from "@destack/build";
 import { PackageFile } from "@destack/package/file";
-import { BuildImage, PackageManifest } from "@destack/package/manifest";
+import { BuildImage, BuildManifest } from "@destack/package/manifest";
 import { Sandbox, type SandboxOptions } from "@destack/sandbox";
 import { type Digest, type Identifier, JsonValue, present } from "@destack/schema";
 import type { Deriver } from "@destack/identity";
@@ -722,7 +722,7 @@ export class BunRuntime implements Runtime {
         // refuse a release without a Bun output
         const image = await this.#packages.image(digest);
         const root = await this.#packages.contents(image.root);
-        const { name, version } = PackageManifest.package(root.manifest);
+        const { name, version } = BuildManifest.package(root.manifest);
         const isRunning = Object.values(root.manifest.outputs).some(
             (each) => each.runtime === BUN_RUNTIME,
         );

@@ -10,7 +10,7 @@ import { Git } from "./git.ts";
 import { type CompilerPool, Workspace } from "@destack/build";
 import { Template } from "@destack/build/template";
 import type { Machine } from "../../../machine/index.ts";
-import { BuildImage, PackageManifest } from "@destack/package/manifest";
+import { BuildImage, BuildManifest } from "@destack/package/manifest";
 import type {} from "@destack/package/import-meta";
 import { MachineError } from "../../../error/index.ts";
 
@@ -186,7 +186,7 @@ export class CheckoutServer {
             links.map(async ([name, digest]) => {
                 const manifest = await machine.builds.get(digest);
 
-                return [name, PackageManifest.package(manifest)] as const;
+                return [name, BuildManifest.package(manifest)] as const;
             }),
         );
 

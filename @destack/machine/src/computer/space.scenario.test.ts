@@ -14,7 +14,7 @@ import type { Login } from "@destack/account/native";
 import { placement } from "@destack/account/object";
 import type { Crypto, Environment } from "@destack/environment";
 import { PackageVersion } from "@destack/package";
-import { type BuildReader, PackageManifest } from "@destack/package/manifest";
+import { type BuildReader, BuildManifest } from "@destack/package/manifest";
 import { fixtureOutputs, workload } from "../test/build.ts";
 import { LocalRuntime } from "../test/local.ts";
 import { found, Identifier, present } from "@destack/schema";
@@ -125,7 +125,7 @@ async function workloadBuild(
         {
             requires: Object.fromEntries(
                 dependencies.map((each) => {
-                    const { name, version } = PackageManifest.package(each.manifest);
+                    const { name, version } = BuildManifest.package(each.manifest);
 
                     return [name, version];
                 }),
@@ -222,7 +222,7 @@ async function openEcho(world: TestWorld, name: string, relay: TestRegionRelay):
                 scheduler: world.simulation.scheduler,
                 egress,
                 identity,
-                runner: (spec) => found(runners, PackageManifest.package(spec.build.manifest).id),
+                runner: (spec) => found(runners, BuildManifest.package(spec.build.manifest).id),
                 report: (error) => failures.push(error),
                 root: async (image) => await packages.contents((await packages.image(image)).root),
             });
@@ -298,7 +298,7 @@ async function keepBucket(
 async function install(served: Echoing, release: BuildReader, name: string, peer?: Peer) {
     // install the release as the owner
     const { computer, space } = served;
-    const released = PackageManifest.package(release.manifest);
+    const released = BuildManifest.package(release.manifest);
     const service = await objectsOf(served);
     const created = await service.installation.create({
         scope: space,
@@ -914,7 +914,7 @@ test("serve a space whose installation fails to start", async () => {
     const { computer, login, space } = await openComputer(world, world.owner.account, "regional");
     const build = await TestDistribution.fixture("regional");
     await home.publish(TestDistribution.imageOf("regional"));
-    const released = PackageManifest.package(build.manifest);
+    const released = BuildManifest.package(build.manifest);
     const { device } = computer;
     const settings = createClient(
         settingPackage,

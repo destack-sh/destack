@@ -22,23 +22,23 @@ import { MachineError } from "../error/index.ts";
 /** A build's row as the run's actor reads it. */
 type BuildRow = Select<typeof build.table>;
 
-/** A build's package directory on this machine, removed once disposed. */
+/** A build's package directory on this machine, removed on disposal. */
 type SourceDirectory = { readonly directory: string } & AsyncDisposable;
 
-/** The machine's builder: it compiles builds placed on it and pushes each to its space. */
+/** The machine's builder, which compiles builds and pushes them to their spaces. */
 export class Builder {
-    /** The machine whose compilers build, and whose store keeps the builds. */
+    /** The machine whose store keeps the builds. */
     readonly #machine: Machine;
-    /** The warm compilers compiling the builds into the machine's local store. */
+    /** The warm compilers. */
     readonly #compilers: CompilerPool;
-    /** The linked builtins' images, pulled once with all their files. */
+    /** The host builtins' images, pulled once with all their files. */
     #linked: Promise<readonly BuildImage[]> | undefined;
-    /** The host the working trees are checked out on, by git. */
+    /** The host the working trees are checked out on. */
     readonly #environment: LocalGitEnvironment;
-    /** The end of the build last opened in each checkout's mirror, which builds one at a time. */
+    /** The end of the last build in each checkout's mirror. */
     readonly #mirrors = new Map<string, Promise<void>>();
 
-    /** Build on a machine, compiling with warm compilers on a host. */
+    /** Build on a machine with warm compilers on a host. */
     constructor(machine: Machine, compilers: CompilerPool, environment: LocalGitEnvironment) {
         // set the machine, its compilers and the host
         this.#machine = machine;
@@ -46,7 +46,7 @@ export class Builder {
         this.#environment = environment;
     }
 
-    /** Compile a build placed on this machine and push it to its space, answering its image. */
+    /** Compile a build and push it to its space, answering its image. */
     async build(
         id: Identifier<"build">,
         context: Pick<RunnerContext, "scope" | "call" | "signal" | "directory">,
@@ -56,7 +56,7 @@ export class Builder {
         const read = build.call("get", build.target({ scope, id }));
         const [input] = MethodContext.results([build], [read], [await context.call(read)]);
 
-        // open the source and its workspace, compiling only its publisher's members as a published build does
+        // open the source and its workspace
         await using opened = await this.#open(input, context.directory, signal);
         const workspacePackage = await this.#package(opened.directory);
         const implied = outputsOf(workspacePackage.root.packageJson);
@@ -71,12 +71,11 @@ export class Builder {
         );
         const root = await compiled.digest();
 
-        // bundle a release's browser output, its builtins inlined to what its entries reach
+        // make and link its image
         const built = await workspacePackage.image(root);
-        const isRelease = input.version !== null && Version.isRelease(input.version);
-        const image = isRelease ? await workspacePackage.release(built) : built;
+        const image = await workspacePackage.link(built, await workspacePackage.hosted());
 
-        // push the build and the graphs the image attaches to the space
+        // push the image and its graphs to the space
         const endpoint = await this.#machine.options(stackPackage, input.scope);
         const pushing = new RemoteBuildStore(`${endpoint.url}${PUSH_PATH}/`, endpoint.fetch);
         await pushing.push(this.#compilers.store, [image], signal);
@@ -84,7 +83,7 @@ export class Builder {
         return { image, outputs: [...outputs] };
     }
 
-    /** Compile every output of a package directory as unreleased code, as an edit checks it. */
+    /** Compile every output of a package directory as unreleased code. */
     async compile(directory: string, signal: AbortSignal): Promise<void> {
         const workspacePackage = await this.#package(directory);
         await workspacePackage.build({
@@ -94,7 +93,7 @@ export class Builder {
         });
     }
 
-    /** Open a package directory's workspace, compiling only its publisher's members. */
+    /** Open a package directory's workspace with its publisher's members. */
     async #package(directory: string): Promise<WorkspacePackage> {
         const workspace = await Workspace.open(directory, this.#compilers, {
             resolver: (dependency) => this.#release(dependency),
@@ -105,14 +104,14 @@ export class Builder {
         return workspace.package();
     }
 
-    /** Pull the linked builtins' images once with all their files, which a compile reads. */
+    /** Pull the host builtins' images once with all their files. */
     #builtins(): Promise<readonly BuildImage[]> {
-        // take the images pulled or pulling already
+        // reuse a pull in progress
         if (this.#linked !== undefined) {
             return this.#linked;
         }
 
-        // pull every build each image lists with all its files, which the bundled layer lacks
+        // pull every build of each image with all its files
         const { linked } = this.#machine;
         const pulling = Promise.all(
             [...linked.values()].map(async (release) => {
@@ -129,21 +128,20 @@ export class Builder {
         return pulling;
     }
 
-    /** Pull a required release's image from its publisher's registry, with every build it lists. */
+    /** Pull a required release's image with every build it lists. */
     async #release(dependency: PackageVersion): Promise<Digest> {
-        // pull the image of its version whole
+        // pull the image whole
         const digest = await this.#machine.resolve(dependency.id, dependency.version);
         await this.#machine.pull(dependency.id, { kind: "image", digest }, "all");
 
         return digest;
     }
 
-    /** Open a build's source here: a checkout's mirror at the commit, else a fetched commit. */
+    /** Open a build's source in a checkout's mirror, else fetch the commit. */
     async #open(input: BuildRow, directory: string, signal: AbortSignal): Promise<SourceDirectory> {
         const { source } = input;
 
-        // build a commit in the mirror of a checkout of this machine that has it, else fetch it on a runner,
-        //  installing a release's locked dependencies and a development build's unlocked
+        // use a local checkout's mirror, else fetch the commit
         if (source.kind === "commit") {
             const isFrozen = input.version !== null;
             const local = await this.#local(source, isFrozen, signal);
@@ -156,7 +154,7 @@ export class Builder {
 
             return local ?? (await this.#fetch(source, input.scope, directory, isFrozen, signal));
         }
-        // refuse a release, which is born built and leases no runner
+        // refuse a release, which needs no compile
         else {
             throw MachineError.of(
                 "RELEASE_INVALID",
@@ -165,13 +163,13 @@ export class Builder {
         }
     }
 
-    /** Move the mirror of a checkout of this machine that has a commit to it, absent for none. */
+    /** Move a local checkout's mirror to a commit, absent without one. */
     async #local(
         source: CommitSource,
         isFrozen: boolean,
         signal: AbortSignal,
     ): Promise<SourceDirectory | undefined> {
-        // find the first checkout whose repository has the commit
+        // find a checkout with the commit
         const git = new Git(this.#environment);
         const checkouts = await this.#machine.database
             .select({ root: checkout.table.directory })
@@ -187,7 +185,7 @@ export class Builder {
             return undefined;
         }
 
-        // wait for the build open in the checkout's mirror, then take the mirror
+        // wait for the mirror's current build
         const previous = this.#mirrors.get(found) ?? Promise.resolve();
         const ended = Promise.withResolvers<void>();
         this.#mirrors.set(
@@ -196,7 +194,7 @@ export class Builder {
         );
         await previous;
 
-        // move the mirror to the commit, installing its dependencies again when its lockfiles changed or unlocked
+        // move the mirror to the commit, reinstalling when unlocked or its lockfiles changed
         try {
             const { path, isLockfileChanged } = await git.mirror(found, source.commit);
             if (isLockfileChanged || !isFrozen) {
@@ -214,7 +212,7 @@ export class Builder {
         }
     }
 
-    /** Fetch a repository commit into a step's directory with its locked dependencies installed. */
+    /** Fetch a commit into a step's directory and install its dependencies. */
     async #fetch(
         source: CommitSource,
         spaceId: Identifier<"space">,
@@ -222,7 +220,7 @@ export class Builder {
         isFrozen: boolean,
         signal: AbortSignal,
     ): Promise<SourceDirectory> {
-        // lease the repository as the space and check the commit out in the step's directory
+        // lease the repository and check out the commit
         const lease = await (await this.#machine.space(spaceId)).lease(source.repository);
         const environment = this.#environment;
         const root = join(directory, source.commit);
@@ -243,14 +241,14 @@ export class Builder {
         };
     }
 
-    /** Compile a package directory's outputs on its workspace units into the machine's store. */
+    /** Compile a package directory's outputs into the machine's store. */
     async #compile(
         workspacePackage: WorkspacePackage,
         opened: SourceDirectory,
         built: { readonly outputs: readonly string[]; readonly version: Version | null },
         signal: AbortSignal,
     ): Promise<BuildReader> {
-        // release the package at the build's version, else stamp it a development build
+        // stamp the package at the build's version
         const { name, packageJson } = workspacePackage.root;
         const request = {
             outputs: outputsOf(packageJson, built.outputs),

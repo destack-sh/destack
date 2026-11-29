@@ -17,7 +17,7 @@ import { SpaceAddress } from "@destack/account/address";
 import type { GrantRequest } from "@destack/account/authentication";
 import stackPackage from "@destack/stack/package";
 import type { MountFetch, ObjectStore } from "@destack/object/server";
-import { PackageManifest } from "@destack/package/manifest";
+import { BuildManifest } from "@destack/package/manifest";
 import type { PackageRelease } from "@destack/package";
 import { Digest, type Identifier, present, schema } from "@destack/schema";
 import { RequestId, Scope, Subject } from "@destack/sync";
@@ -146,7 +146,7 @@ export function implementBuild(options: BuildOptions) {
                             );
                         }
                         const root = await store.get((await store.image(image)).root);
-                        const built = PackageManifest.package(root);
+                        const built = BuildManifest.package(root);
                         if (built.id !== source.package || built.version !== source.version) {
                             throw StackError.of(
                                 "MANIFEST_INVALID",

@@ -30,7 +30,7 @@ import { PackageVersion } from "@destack/package";
 import { defineBucket } from "@destack/bucket";
 import { describeBucket } from "@destack/bucket/inspect";
 import { testHost } from "@destack/test/host";
-import { PackageManifest } from "@destack/package/manifest";
+import { BuildManifest } from "@destack/package/manifest";
 import * as object from "@destack/stack/object";
 import {
     fixtureBuild,
@@ -383,7 +383,7 @@ test("name a home's declared installation by its derived identifier", async () =
     await home.simulation.idle();
 
     // derive the identifier its stack declares it by
-    const { name } = PackageManifest.package(reader.manifest);
+    const { name } = BuildManifest.package(reader.manifest);
     const declared = await InstallationId.of(
         { id: home.id },
         name.slice(name.lastIndexOf("/") + 1),

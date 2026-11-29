@@ -3,7 +3,7 @@ import { testHost } from "@destack/test/host";
 import { Failure } from "@destack/error";
 import { principal } from "@destack/access";
 import { ObjectReference, Scope, RequestId } from "@destack/sync";
-import { BuildReader, BuildImage, PackageManifest } from "@destack/package/manifest";
+import { BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
 import { MemoryBuild } from "@destack/package/test";
 import { Commit, Digest, present } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
@@ -83,7 +83,7 @@ test("compile a commit's build on the space's runner and read its image back fro
 
     // push the build's files, manifest, image and graph into the space's builds, then complete
     const reader = await writeBuild();
-    const root = await Digest.of(PackageManifest.serialize(reader.manifest), testHost().crypto);
+    const root = await Digest.of(BuildManifest.serialize(reader.manifest), testHost().crypto);
     const expected = BuildImage.of(root);
     const imageDigest = await BuildImage.digest(expected, testHost().crypto);
     const graphs = await Promise.all(
