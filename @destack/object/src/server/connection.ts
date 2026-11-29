@@ -85,7 +85,10 @@ export class ObjectConnectionServer {
             .message(frame, (request) => this.#answer(request))
             .then(() => undefined)
             .catch((error: unknown) => {
-                reportError(error, this.#telemetry);
+                // report a failed call, but not one still running as the socket closed, which its closing peer rejects
+                if (!this.#closed.signal.aborted) {
+                    reportError(error, this.#telemetry);
+                }
             });
         this.#track(handled);
     }
