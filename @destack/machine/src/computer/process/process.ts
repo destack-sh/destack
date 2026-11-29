@@ -206,6 +206,11 @@ export class MachineProcess {
         }
     }
 
+    /** Remove the endpoint file, which only a running process publishes. */
+    async unpublish(): Promise<void> {
+        await this.environment.files.remove(join(this.directory, ENDPOINT_FILE), { force: true });
+    }
+
     /** Write the endpoint file atomically, removing it once the cleanup closes. */
     async publish(cleanup: AsyncDisposableStack, published: LoopbackEndpoint): Promise<void> {
         // replace this process's file through a temporary file

@@ -1128,6 +1128,9 @@ export class Computer implements AsyncDisposable {
         }
         cleanup.defer(() => lock.close());
 
+        // drop the endpoint a stopped process left, so clients find no machine until this one publishes
+        await machineProcess.unpublish();
+
         // record the process's telemetry from its start: in its own log, and in its owner's home once enrolled
         let running: Computer | undefined;
         const telemetry = await Computer.#startTelemetry(base, () => running?.machine);
