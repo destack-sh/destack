@@ -66,14 +66,17 @@ test("place npm packages of an image beside their peers, refusing a missing requ
     await using store = await LocalBuildStore.temporary(environment);
     const installation = new NpmInstallation(locked, store, CONTEXT, (run) => run(), environment);
     const build = async (name: string) =>
-        await installation.store(await installation.open(copy(root, name)));
+        await installation.store(await installation.open(copy(root, name)), "production");
     const [renderer, core, lists, styler] = [
         await build("renderer"),
         await build("core"),
         await build("store"),
         await build("styler"),
     ];
-    const listed = await installation.store(await installation.open(copy(root, "lists")));
+    const listed = await installation.store(
+        await installation.open(copy(root, "lists")),
+        "production",
+    );
 
     // place the renderer
     const tree = await BuildTree.materialize(
@@ -144,8 +147,11 @@ test("place a running tree's npm packages as their Bun outputs under runtime roo
     await using store = await LocalBuildStore.temporary(environment);
     const installation = new NpmInstallation(locked, store, CONTEXT, (run) => run(), environment);
     const opened = await installation.open(copy(root, "store"));
-    const npmPackage = await installation.store(opened);
-    const lists = await installation.store(present(opened.dependencies.get("lists"), "lists"));
+    const npmPackage = await installation.store(opened, "production");
+    const lists = await installation.store(
+        present(opened.dependencies.get("lists"), "lists"),
+        "production",
+    );
 
     // materialize both packages
     const directory = join(root, "run");

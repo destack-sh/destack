@@ -2,6 +2,7 @@ import { expect, onTestFinished, test } from "@destack/test";
 import type { Environment } from "@destack/environment";
 import { dirname, join } from "node:path";
 import { testSimulation } from "../test/world.ts";
+import { present } from "@destack/schema";
 import { NpmConversion } from "./conversion.ts";
 
 /** Encode a file's text. */
@@ -43,10 +44,14 @@ test("convert a CommonJS package to ESM for workerd while the world's time stand
         ],
         ["index.js", encode("module.exports = { answer: 42 };")],
     ]);
-    const converted = await new NpmConversion("answer", [], [], "workerd", environment).convert(
-        await install(files, environment),
-        files,
-    );
+    const converted = await new NpmConversion(
+        "answer",
+        [],
+        [],
+        "workerd",
+        "production",
+        environment,
+    ).convert(await install(files, environment), files);
 
     // answer the converted module's export and files at the same moment, the timer still armed
     expect({
@@ -92,6 +97,7 @@ test("convert a package to the same files wherever its copy is converted, bundli
             ["source-map-js"],
             [],
             "browser",
+            "production",
             environment,
         ).convert(await install(files, environment), files);
 
@@ -130,10 +136,14 @@ test("keep the converted modules with the files they load and the license, leavi
         ["lib/data.bin", encode("data")],
         ["unused.js", encode("export const unused = true;")],
     ]);
-    const converted = await new NpmConversion("engine", [], [], "browser", environment).convert(
-        await install(files, environment),
-        files,
-    );
+    const converted = await new NpmConversion(
+        "engine",
+        [],
+        [],
+        "browser",
+        "production",
+        environment,
+    ).convert(await install(files, environment), files);
 
     // bundle the module into its own chunk, importable by path, its URLs resolved from there, keeping the files they load beside it
     const chunk = new TextDecoder().decode(converted.files.get("lib/engine.js"));
@@ -186,6 +196,7 @@ test("publish a package of plain ES modules as it is, leaving out its CommonJS t
         ["words"],
         [],
         "browser",
+        "production",
         environment,
     ).convert(await install(files, environment), files);
 
@@ -206,4 +217,44 @@ test("publish a package of plain ES modules as it is, leaving out its CommonJS t
         },
         imported: ["words"],
     });
+});
+
+test("replace a package's reads of the mode with the conversion's mode, keeping columns", async () => {
+    // convert a package of ES modules reading the mode, and naming it in a string, in each mode
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const index =
+        'export const isDebug = process.env.NODE_ENV !== "production";\nexport const named = "process.env.NODE_ENV";\n';
+    const files = new Map([
+        [
+            "package.json",
+            encode(
+                JSON.stringify({
+                    name: "mode",
+                    version: "1.0.0",
+                    type: "module",
+                    exports: "./index.js",
+                }),
+            ),
+        ],
+        ["index.js", encode(index)],
+    ]);
+    const convert = async (mode: "development" | "production") => {
+        const converted = await new NpmConversion(
+            "mode",
+            [],
+            [],
+            "browser",
+            mode,
+            environment,
+        ).convert(await install(files, environment), files);
+
+        return new TextDecoder().decode(present(converted.files.get("index.js"), "the module"));
+    };
+
+    // expect each read replaced by its mode padded to the read's length, and the string left as it is
+    expect([await convert("development"), await convert("production")]).toEqual([
+        'export const isDebug = "development"        !== "production";\nexport const named = "process.env.NODE_ENV";\n',
+        'export const isDebug = "production"         !== "production";\nexport const named = "process.env.NODE_ENV";\n',
+    ]);
 });

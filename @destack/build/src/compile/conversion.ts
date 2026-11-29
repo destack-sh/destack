@@ -7,7 +7,12 @@ import { type Plugin, rolldown } from "rolldown";
 import { type ESTree, parseSync } from "rolldown/utils";
 import { children } from "@destack/package/vite";
 import { DependencyName } from "@destack/package";
-import { HostModuleResolver, isHostModule, runtimeConditions } from "@destack/package/build";
+import {
+    type BuildMode,
+    HostModuleResolver,
+    isHostModule,
+    runtimeConditions,
+} from "@destack/package/build";
 import { present, schema } from "@destack/schema";
 import { type Runtime, WORKERD_SCHEME } from "@destack/package/runtime";
 import { BuildError } from "../error/index.ts";
@@ -29,6 +34,9 @@ const UNIMPORTED_PATTERN = /\.(?:cjs|d\.[cm]?ts)$/u;
 
 /** A bare specifier, which names another package or a runtime module and stays external. */
 const BARE_PATTERN = /^[^./\0#]/u;
+
+/** The read of the mode npm packages branch on, which bundlers replace, as browsers lack it. */
+const MODE_READ = "process.env.NODE_ENV";
 
 /** The directory a conversion writes rolldown's runtime helper modules into. */
 const HELPER_DIRECTORY = "_rolldown";
@@ -92,6 +100,8 @@ export class NpmConversion {
     readonly name: string;
     /** The runtime the converted modules load on. */
     readonly runtime: Runtime;
+    /** The mode the converted modules run in, which their conditions and reads of the mode take. */
+    readonly mode: BuildMode;
     /** The installed packages it requires, which stay external. */
     readonly dependencies: ReadonlySet<string>;
     /** The peers it declares, which the tree it sits in provides. */
@@ -105,11 +115,13 @@ export class NpmConversion {
         dependencies: readonly string[],
         peers: readonly string[],
         runtime: Runtime,
+        mode: BuildMode,
         environment: Pick<Environment<"files">, "files" | "scheduler">,
     ) {
-        // store the package's requirements, its runtime and the environment it converts in
+        // store the package's requirements, its runtime and mode, and the environment it converts in
         this.name = name;
         this.runtime = runtime;
+        this.mode = mode;
         this.dependencies = new Set(dependencies);
         this.peers = new Set(peers);
         this.#environment = environment;
@@ -191,7 +203,7 @@ export class NpmConversion {
             if (bytes === undefined) {
                 return undefined;
             }
-            kept.set(path, bytes);
+            kept.set(path, this.#defined(path, bytes));
 
             // take its imports, refusing a module without ES module syntax or with a require
             const specifiers = NpmConversion.#moduleImports(path, new TextDecoder().decode(bytes));
@@ -230,6 +242,29 @@ export class NpmConversion {
         NpmConversion.#keepReferenced(kept, installed);
 
         return { files: kept, exports: Object.fromEntries(published), imported };
+    }
+
+    /** Replace a module's reads of the mode with its string, padded to keep its map's columns. */
+    #defined(path: string, bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+        // leave a module that never reads the mode
+        const code = new TextDecoder().decode(bytes);
+        if (!code.includes(MODE_READ)) {
+            return bytes;
+        }
+
+        // replace each read with the mode's string
+        const { program } = parseSync(path, code, { lang: "js", sourceType: "module" });
+        const defined = new MagicString(code);
+        const text = JSON.stringify(this.mode);
+        const pending: ESTree.Node[] = [program];
+        for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+            if (node.type === "MemberExpression" && isModeRead(node)) {
+                defined.overwrite(node.start, node.end, text.padEnd(node.end - node.start));
+            }
+            pending.push(...children(node));
+        }
+
+        return new TextEncoder().encode(defined.toString());
     }
 
     /** List an ES module's imports, absent without module syntax or with a require. */
@@ -450,7 +485,7 @@ export class NpmConversion {
 
     /** The conditions the package's imports resolve under, as an ES module importer's. */
     get conditions(): string[] {
-        return [...runtimeConditions(this.runtime), "import", "default"];
+        return [...runtimeConditions(this.runtime, this.mode), "import", "default"];
     }
 
     /** Map each export subpath to the file it resolves to under the runtime's conditions. */
@@ -679,6 +714,8 @@ export class NpmConversion {
             tsconfig: false,
             // shim requires with Node's module on workerd, which has it, and inline them for the browser
             platform: this.runtime === "browser" ? "browser" : "node",
+            // run its reads of the mode in the conversion's mode
+            transform: { define: { [MODE_READ]: JSON.stringify(this.mode) } },
             logLevel: "silent",
             resolve: {
                 conditionNames: this.conditions,
@@ -716,4 +753,23 @@ export class NpmConversion {
             await bundle.close();
         }
     }
+}
+
+/** Report whether a member expression reads `process.env.NODE_ENV`. */
+function isModeRead(node: ESTree.MemberExpression): boolean {
+    // match `process.env` as its object
+    const { object } = node;
+    const isEnvironment =
+        object.type === "MemberExpression" &&
+        !object.computed &&
+        object.object.type === "Identifier" &&
+        object.object.name === "process" &&
+        object.property.type === "Identifier" &&
+        object.property.name === "env";
+
+    // match `NODE_ENV` as its key
+    const isNamed =
+        !node.computed && node.property.type === "Identifier" && node.property.name === "NODE_ENV";
+
+    return isEnvironment && isNamed;
 }

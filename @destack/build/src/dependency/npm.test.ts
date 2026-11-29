@@ -88,12 +88,13 @@ test("build an npm package with an output per runtime and the side effects its p
     await using store = await LocalBuildStore.temporary(environment);
     const installation = new NpmInstallation(locked, store, CONTEXT, (run) => run(), environment);
     const npmPackage = await installation.open(copy(root, "greeting"));
-    const stored = await installation.store(npmPackage);
+    const stored = await installation.store(npmPackage, "production");
     const word = await installation.store(
         present(npmPackage.dependencies.get("word"), "the package of word"),
+        "production",
     );
     const reopened = new NpmInstallation(locked, store, CONTEXT, (run) => run(), environment);
-    const again = await reopened.store(await reopened.open(copy(root, "greeting")));
+    const again = await reopened.store(await reopened.open(copy(root, "greeting")), "production");
 
     // place and run each runtime's output
     const run = async (runtime: "bun" | "workerd") => {
@@ -167,7 +168,7 @@ test("convert a package for workerd by its conditions and browser field, failing
     await using store = await LocalBuildStore.temporary(environment);
     const installation = new NpmInstallation(locked, store, CONTEXT, (run) => run(), environment);
     const build = async (name: string) =>
-        await installation.store(await installation.open(copy(root, name)));
+        await installation.store(await installation.open(copy(root, name)), "production");
 
     // run both parsers on workerd
     const replaced = await build("replaced");
@@ -223,7 +224,7 @@ test("convert a CommonJS module with a binding named like its rolldown wrapper",
     await using store = await LocalBuildStore.temporary(environment);
     const installation = new NpmInstallation(locked, store, CONTEXT, (run) => run(), environment);
     const npmPackage = await installation.open(copy(root, "colliding"));
-    const built = await installation.store(npmPackage);
+    const built = await installation.store(npmPackage, "production");
 
     // run workerd's module, exported by name
     await place(store, built.manifest, "colliding", "workerd", join(root, "placed"));
@@ -253,7 +254,10 @@ test("convert a package publishing a tsconfig that extends an absent package", a
     );
     await using store = await LocalBuildStore.temporary(environment);
     const installation = new NpmInstallation(locked, store, CONTEXT, (run) => run(), environment);
-    const built = await installation.store(await installation.open(copy(root, "colors")));
+    const built = await installation.store(
+        await installation.open(copy(root, "colors")),
+        "production",
+    );
 
     // run workerd's converted modules through the re-export
     await place(store, built.manifest, "colors", "workerd", join(root, "placed"));
@@ -302,7 +306,10 @@ test("fail an absent optional dependency and an absent optional peer when they l
             (run) => run(),
             environment,
         );
-        const stored = await installation.store(await installation.open(copy(root, name)));
+        const stored = await installation.store(
+            await installation.open(copy(root, name)),
+            "production",
+        );
         await place(store, stored.manifest, name, "workerd", placed);
     }
 
@@ -354,7 +361,10 @@ test("require a linked required peer, leaving an optional one to dependents", as
     );
     await using store = await LocalBuildStore.temporary(environment);
     const installation = new NpmInstallation(locked, store, CONTEXT, (run) => run(), environment);
-    const stored = await installation.store(await installation.open(copy(root, "loader")));
+    const stored = await installation.store(
+        await installation.open(copy(root, "loader")),
+        "production",
+    );
 
     // require the required peer
     const { manifest } = await store.contents(stored.manifest);
@@ -396,7 +406,7 @@ test("build a native addon and its importer for Bun alone, and refuse a missing 
     await using store = await LocalBuildStore.temporary(environment);
     const installation = new NpmInstallation(locked, store, CONTEXT, (run) => run(), environment);
     const build = async (name: string) =>
-        await installation.store(await installation.open(copy(root, name)));
+        await installation.store(await installation.open(copy(root, name)), "production");
 
     // build the native addon and its importer for Bun alone
     const runtimes = async (name: string) =>

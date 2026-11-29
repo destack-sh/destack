@@ -15,6 +15,7 @@ import {
 } from "@destack/package";
 import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
 import { PackageLocator } from "@destack/package/locator";
+import { BuildMode } from "@destack/package/build";
 import { PRIMARY_RUNTIMES } from "@destack/package/runtime";
 import { Digest, found, nth, present, schema, Text, Version } from "@destack/schema";
 import { NpmInstallation, type NpmCopy } from "./npm.ts";
@@ -820,15 +821,17 @@ export class WorkspacePackage {
         );
     }
 
-    /** Store every npm package the members install, once each. */
+    /** Store every npm package the members install once, in the mode of the workspace's version. */
     async #storeInstalled(): Promise<void> {
-        // open each npm dependency, then store their closures
+        // open each npm dependency, then store their closures, ahead of the images that pin them
         const directories = new Set(this.members.flatMap((member) => [...member.npm.values()]));
         const opened = await Promise.all(
             [...directories].map((directory) => this.workspace.npm.open(directory)),
         );
         const closure = new Set(opened.flatMap((member) => member.closure()));
-        await settleAll([...closure].map((member) => this.workspace.npm.store(member)));
+        const { version } = this.workspace;
+        const mode = version === undefined ? "development" : BuildMode.of(version);
+        await settleAll([...closure].map((member) => this.workspace.npm.store(member, mode)));
     }
 
     /** Attach a member's graph to its build, unless it has one. */
@@ -885,12 +888,13 @@ export class WorkspacePackage {
         }
         const released = await this.#releaseLinks();
 
-        // link each build from the root to its requirements' builds
+        // link each build from the root to its requirements' builds, npm packages in the root's mode
         const index = {
             destack,
             builtins,
             members,
             released,
+            mode: BuildMode.of((await this.workspace.manifest(root)).package.version),
             installed: new Map<Digest, NpmCopy>(),
         };
         const builds = new Map<Digest, Readonly<Record<string, Digest>>>();
@@ -925,6 +929,7 @@ export class WorkspacePackage {
             readonly builtins: ReadonlySet<string>;
             readonly members: ReadonlyMap<Digest, WorkspaceMember>;
             readonly released: Readonly<Record<Digest, Readonly<Record<string, Digest>>>>;
+            readonly mode: BuildMode;
             readonly installed: Map<Digest, NpmCopy>;
         },
     ): Promise<Readonly<Record<string, Digest>>> {
@@ -946,7 +951,7 @@ export class WorkspacePackage {
             for (const name of new Set([...Object.keys(manifest.requires), ...peers])) {
                 const dependency = npmPackage.dependencies.get(name);
                 if (dependency !== undefined && !index.builtins.has(name)) {
-                    links[name] = await this.#installed(dependency, index.installed);
+                    links[name] = await this.#installed(dependency, index);
                 }
             }
         }
@@ -961,7 +966,7 @@ export class WorkspacePackage {
                     links[name] = destack;
                 } else if (directory !== undefined) {
                     const dependency = await this.workspace.npm.open(directory);
-                    links[name] = await this.#installed(dependency, index.installed);
+                    links[name] = await this.#installed(dependency, index);
                 }
             }
         }
@@ -995,10 +1000,13 @@ export class WorkspacePackage {
         return links;
     }
 
-    /** Store an npm package's build once, recording its member. */
-    async #installed(npmPackage: NpmCopy, installed: Map<Digest, NpmCopy>): Promise<Digest> {
-        const { manifest } = await this.workspace.npm.store(npmPackage);
-        installed.set(manifest, npmPackage);
+    /** Store an npm package's build once in the image's mode, recording its member. */
+    async #installed(
+        npmPackage: NpmCopy,
+        index: { readonly mode: BuildMode; readonly installed: Map<Digest, NpmCopy> },
+    ): Promise<Digest> {
+        const { manifest } = await this.workspace.npm.store(npmPackage, index.mode);
+        index.installed.set(manifest, npmPackage);
 
         return manifest;
     }

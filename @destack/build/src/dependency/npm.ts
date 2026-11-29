@@ -16,6 +16,7 @@ import {
     type PackageOutput,
 } from "@destack/package/manifest";
 import { HOST_RUNTIME, Runtime } from "@destack/package/runtime";
+import type { BuildMode } from "@destack/package/build";
 import { NpmConversion } from "../compile/conversion.ts";
 import { Digest, found, nth, schema } from "@destack/schema";
 import { BuildError } from "../error/index.ts";
@@ -197,14 +198,15 @@ export class NpmInstallation {
         return false;
     }
 
-    /** Store a copy's build once, keyed by release and closure. */
-    async store(npmPackage: NpmCopy): Promise<NpmDependency> {
+    /** Store a copy's build in a mode once, keyed by release, closure and mode. */
+    async store(npmPackage: NpmCopy, mode: BuildMode): Promise<NpmDependency> {
         // key the build by what decides its bytes
         const { package: released, integrity } = npmPackage.release;
         const key = await Digest.json(
             {
                 kind: "npm",
                 conversion: this.conversion,
+                mode,
                 package: { ...released, integrity },
                 closure: npmPackage
                     .closure()
@@ -221,7 +223,8 @@ export class NpmInstallation {
                 { "destack.npm.package": released.name },
                 async () => {
                     const built = await npmPackage.build(
-                        (each) => this.store(each),
+                        mode,
+                        (each) => this.store(each, mode),
                         (work) => this.#schedule(work),
                     );
 
@@ -332,8 +335,9 @@ export class NpmCopy {
         });
     }
 
-    /** Build the copy in memory as ES modules, with an output per runtime. */
+    /** Build the copy in memory as ES modules in a mode, with an output per runtime. */
     async build(
+        mode: BuildMode,
         store: (dependency: NpmCopy) => Promise<NpmDependency>,
         schedule: <Result>(work: () => Promise<Result>) => Promise<Result>,
     ): Promise<BuildReader> {
@@ -351,7 +355,7 @@ export class NpmCopy {
         const required = new Map<string, NpmCopy>();
         for (const runtime of runtimes) {
             const { output, imported } = await schedule(() =>
-                this.#convert(files, runtime, writer),
+                this.#convert(files, runtime, mode, writer),
             );
             outputs[runtime] = output;
             for (const [each, npmPackage] of imported) {
@@ -388,6 +392,7 @@ export class NpmCopy {
     async #convert(
         files: ReadonlyMap<string, Uint8Array<ArrayBuffer>>,
         runtime: Runtime,
+        mode: BuildMode,
         writer: BuildWriter,
     ): Promise<{ readonly output: PackageOutput; readonly imported: [string, NpmCopy][] }> {
         // keep the published files for the host, else convert them
@@ -403,6 +408,7 @@ export class NpmCopy {
                       [...this.dependencies.keys()],
                       this.peers,
                       runtime,
+                      mode,
                       this.#environment,
                   ).convert(this.directory, files);
         await Promise.all(
