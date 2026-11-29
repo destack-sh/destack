@@ -30,7 +30,7 @@ const TEST_KIT = "src/test/index.ts";
 const MACHINE_FILES = /\/destack-machine-[^/]+\/(?:builds|workers)\//u;
 
 /** The package.json fields a plan reads: the development dependencies its tests declare. */
-const PackageManifest = schema.looseObject({
+const BuildManifest = schema.looseObject({
     devDependencies: schema.record(schema.string(), schema.string()).exactOptional(),
 });
 
@@ -198,7 +198,7 @@ export class TestPlan {
         }
 
         // transform Bun's modules as a build does, for a package whose tests declare @destack/build
-        const manifest = PackageManifest.parse(
+        const manifest = BuildManifest.parse(
             JSON.parse(await environment.files.readTextFile(join(this.directory, "package.json"))),
         );
         const build =
