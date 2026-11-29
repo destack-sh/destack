@@ -2025,15 +2025,13 @@ export class ObjectSource {
         }
     }
 
-    /** Mark a follow's first page with the access deciding its rows, which the replica records. */
+    /** Mark each page of a follow with the access deciding its rows, as each carries its scopes. */
     static async *#decidedBy(
         pages: AsyncIterable<sync.Page>,
         access: string,
     ): AsyncGenerator<sync.Page> {
-        let isFirst = true;
         for await (const page of pages) {
-            yield isFirst ? { ...page, access } : page;
-            isFirst = false;
+            yield { ...page, access };
         }
     }
 
