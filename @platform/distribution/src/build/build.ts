@@ -70,10 +70,10 @@ const PLACED_STATUS = 307;
 /** The checkout's store of first-party releases, which every universe and target shares. */
 export const RELEASES_DIRECTORY = "target/releases";
 
-/** How a build publishes its packages: their commit, visibility and further distribution tags. */
+/** How a build publishes its packages: their commit and visibility. */
 export type PublishOptions = Pick<
     MethodInput<typeof packageObject, "publish">,
-    "commit" | "visibility" | "tags"
+    "commit" | "visibility"
 >;
 
 /** How a platform build builds: its releases' version, and whether they build unreleased. */
@@ -160,18 +160,13 @@ export class PlatformBuild implements AsyncDisposable {
         return new PlatformBuild(store, releases, images, version);
     }
 
-    /** Publish each image under a tag into its account's forge, after the handles it requires. */
-    async publish(
-        session: Session,
-        universe: string,
-        tag: string,
-        options: PublishOptions,
-    ): Promise<void> {
+    /** Publish each image into its account's forge, after the handles it requires. */
+    async publish(session: Session, universe: string, options: PublishOptions): Promise<void> {
         // publish in a span, which records the releases once they succeed
         const { environment } = this.store;
         await TelemetryScope.of(import.meta.destack.package, environment.telemetry).span(
             "platform.release.publish",
-            { "platform.release.tag": tag },
+            {},
             async () => {
                 // publish each handle's images into its account's forge, after the handles they require
                 for (const { handle, names } of PlatformBuild.#runs(this.releases)) {
@@ -206,43 +201,11 @@ export class PlatformBuild implements AsyncDisposable {
                                     requestId: RequestId.create(environment),
                                     accountId,
                                     image: found(this.images, name),
-                                    tag,
                                     ...options,
                                 }),
                             ),
                         );
                     }
-
-                    // point the tags at the images released before, as a push of a pushed image moves its tag
-                    const pointing = [tag, ...(options.tags ?? [])];
-                    const { items: tagged } = await registry.tag.list({
-                        spaceId: home,
-                        where: { parentId: { in: items.map((item) => item.parentId) } },
-                    });
-                    const points = items.flatMap((item) =>
-                        pointing
-                            .filter(
-                                (name) =>
-                                    !tagged.some(
-                                        (each) =>
-                                            each.parentId === item.parentId &&
-                                            each.name === name &&
-                                            each.version === item.version,
-                                    ),
-                            )
-                            .map((name) => ({ item, name })),
-                    );
-                    await Promise.all(
-                        points.map(({ item, name }) =>
-                            registry.package.point({
-                                spaceId: home,
-                                id: item.parentId,
-                                requestId: RequestId.create(environment),
-                                name,
-                                version: item.version,
-                            }),
-                        ),
-                    );
                 }
             },
             { level: "info" },
