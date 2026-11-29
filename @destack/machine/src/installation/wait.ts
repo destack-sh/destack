@@ -8,9 +8,8 @@ import { StackError } from "@destack/stack/error";
 
 /** List the object types an installation may wait for, which its controller watches. */
 export function waitedTypes(options: Pick<ApplicationOptions, "binder" | "space">): ObjectType[] {
-    // take settings, installations and bound types, and tags where the machine builds
-    const followed = options.space.machine.isRunner ? [tag] : [];
-    const waited = [setting, installation, ...options.binder.targets(), ...followed];
+    // take settings, installations, bound types and tags
+    const waited = [setting, installation, ...options.binder.targets(), tag];
 
     return waited.filter(
         (object, index) => waited.findIndex((each) => each.same(object)) === index,

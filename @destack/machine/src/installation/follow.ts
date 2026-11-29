@@ -7,8 +7,15 @@ import {
 } from "@destack/stack/object";
 import type { RevisionOptions } from "./target.ts";
 import { Manager } from "@destack/access";
-import { Space } from "@destack/account/object";
-import { reference, referenceShape, tag, tagShape } from "@destack/registry/object";
+import { Account, Space } from "@destack/account/object";
+import {
+    packageObject,
+    packageShape,
+    reference,
+    referenceShape,
+    tag,
+} from "@destack/registry/object";
+import type { Machine } from "../machine/machine.ts";
 import { and, eq } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import type { ObjectReconciliation } from "@destack/object";
@@ -56,18 +63,17 @@ export async function followedVersion(
 /** Report whether a space has the tag an installation follows: its own, or a synced replica's. */
 export async function hasTag(
     database: DatabaseConnection,
-    row: Pick<Installation, "scope" | "versionScope" | "versionId">,
-    view: Pick<Snapshot, "read">,
+    row: Pick<Installation, "scope" | "packageId" | "versionScope">,
 ): Promise<boolean> {
     // take a tag of the space itself, which it stores rather than replicates
     if (row.versionScope === row.scope) {
         return true;
     }
 
-    // require a synced replica following another space's tag
-    const followed = await followedKey(row, view, "tag");
+    // require a synced replica of its package from the tag's home
+    const key = { scope: present(row.versionScope, "its tag's home"), package: row.packageId };
 
-    return followed !== undefined && (await tagShape.isSynced(database, followed.key));
+    return await packageShape.isSynced(database, key);
 }
 
 /** Follow the reference each served installation follows, from its home. */
@@ -76,14 +82,31 @@ export const referenceFollow = referenceShape.per(installation, {
     key: (row, view) => followedKey(row, view, "reference"),
 });
 
-/** Follow the tag each served installation follows, from its home. */
-export const tagFollow = tagShape.per(installation, {
-    where: { deletedAt: { isNull: true }, versionType: tag.name },
-    key: (row, view) => followedKey(row, view, "tag"),
-});
+/** Follow the package each served installation selects a release or tag of, from its home. */
+export function packageFollow(machine: Pick<Machine, "directory">) {
+    return packageShape.per(installation, {
+        where: { deletedAt: { isNull: true } },
+        key: async (row, view) => {
+            // follow a package selected by a release or a tag, within a space served here
+            const isPublished = row.selection.kind === "release" || row.selection.kind === "tag";
+            const spaceId = schema.identifier("space").safeParse(row.scope);
+            const isServed = spaceId.success && (await Space.isServing(view, spaceId.data));
+            if (!isPublished || !isServed) {
+                return undefined;
+            }
+
+            // follow it at its publisher's home, none for a package nobody claims
+            const owner = await machine.directory.owner(packageObject, row.packageId);
+
+            return owner === undefined
+                ? undefined
+                : { key: { scope: Account.home(owner), package: row.packageId } };
+        },
+    });
+}
 
 /** Key the row an installation follows at its home, none outside a served space. */
-async function followedKey<Type extends "reference" | "tag">(
+async function followedKey<Type extends "reference">(
     row: Pick<Installation, "scope" | "versionScope" | "versionId">,
     view: Pick<Snapshot, "read">,
     type: Type,
