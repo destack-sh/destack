@@ -11,11 +11,7 @@ import { Account, account, type PlacementEndpoint, space, user } from "@destack/
 import { Address, CallError, Claim, type Location } from "@destack/object";
 import { createClient, ObjectStoreDescription } from "@destack/object/client";
 import { PackageId } from "@destack/package";
-import {
-    type ViewCategory,
-    ViewDescription,
-    ViewPresentationPriority,
-} from "@destack/package/manifest";
+import { type ViewCategory, ViewPresentationPriority } from "@destack/package/manifest";
 import { type Identifier, present, schema, Text } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import {
@@ -23,6 +19,7 @@ import {
     TARGET_PARAMETER,
     TOKEN_PARAMETER,
     VIEW_KIND,
+    type ViewDeclaration,
     ViewAddress,
 } from "@destack/view/declare";
 import { StackError } from "../error/index.ts";
@@ -559,5 +556,5 @@ export interface SpaceView {
     /** The view's name. */
     readonly view: string;
     /** The view as its declaration describes it. */
-    readonly description: schema.Infer<typeof ViewDescription.declaration>;
+    readonly description: ViewDeclaration;
 }
