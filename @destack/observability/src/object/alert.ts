@@ -27,6 +27,18 @@ export const AlertLabels = schema.record(
 /** The key values identifying an alert's subject. */
 export type AlertLabels = schema.Infer<typeof AlertLabels>;
 
+/** The key values of a subject as an alert's labels: each value a string, unset ones left out. */
+export const AlertLabel = {
+    /** Write a subject's key values as labels. */
+    of(subject: AlertLabels): Record<string, string> {
+        return Object.fromEntries(
+            Object.entries(subject).flatMap(([key, value]) =>
+                value === null ? [] : [[key, String(value)]],
+            ),
+        );
+    },
+};
+
 /** An alert as its notifications carry it. */
 export const AlertExcerpt = schema.object({
     /** The alert. */
@@ -75,9 +87,7 @@ export const alert = defineObject(
             rule: field.reference((): ObjectOf<{ identity: "alert-rule" }> => alertRule, {
                 delete: "cascade",
             }),
-            /** The subject's key values. */
-            labels: field.json(AlertLabels),
-            /** The digest of the labels, one series of alerts per rule and subject. */
+            /** The digest of the subject's labels, one series of alerts per rule and subject. */
             fingerprint: field.string(Digest),
             /** The issue an issue condition raised it for. */
             issue: field.reference(issue, { delete: "cascade" }).optional(),
@@ -124,7 +134,7 @@ export const alert = defineObject(
         /** Raise an alert of a rule for a subject, pending until it fires. */
         open: method.create("detect", {
             visibility: "package",
-            fields: ["ruleId", "labels", "fingerprint", "issueId", "value", "title"],
+            fields: ["ruleId", "fingerprint", "issueId", "value", "title"],
         }),
         /** Announce a firing alert and start its response once, after any silence on it ends. */
         announce: method.mutation({

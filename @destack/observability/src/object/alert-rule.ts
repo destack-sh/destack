@@ -46,6 +46,7 @@ import {
     type Alert,
     ALERT_TITLE_LENGTH,
     type AlertLabels,
+    AlertLabel,
     firingAlert,
     RESOLVED_RETENTION,
     resolvedAlert,
@@ -606,7 +607,7 @@ export class AlertRule {
                 alert.call("open", {
                     ...alert.in(this.row.scope),
                     ruleId: this.row.id,
-                    labels: crossing.labels,
+                    labels: AlertLabel.of(crossing.labels),
                     fingerprint: crossing.fingerprint,
                     ...(crossing.issue === undefined ? {} : { issueId: crossing.issue }),
                     value: crossing.value,
