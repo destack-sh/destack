@@ -72,6 +72,7 @@ const AUDIT = {
     managerPackageId: null,
     managerName: null,
     detachedAt: null,
+    detachedFields: [],
 };
 
 /** A mention's activity as the home's replica stores it, for the person and from Bob. */
