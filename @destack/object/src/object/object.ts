@@ -128,6 +128,7 @@ import {
     type RecoverableMethodMap,
 } from "../trait/recoverable.ts";
 import { expiring, type ExpiryRule } from "../trait/expiring.ts";
+import { listed, type ListedDefinition } from "../trait/listed.ts";
 import {
     type RoleFieldsOf,
     type RolePermission,
@@ -518,6 +519,8 @@ export interface ObjectTraits<Permissions extends string = string> {
     readonly archivable?: TraitPermission<Permissions>;
     /** The rules after which their store removes the objects. */
     readonly expiring?: readonly ExpiryRule[];
+    /** The fields of the objects their home lists in the universe's directory while public. */
+    readonly listed?: ListedDefinition;
     /** The column callers and sources also address the objects by, unique within a scope. */
     readonly key?: string | ObjectKeyDefinition;
     /** The objects the scopes inside each object's scope replicate, matching any condition. */
@@ -1446,8 +1449,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             view.hasEmptyGroups === true ? groups : groups.filter((each) => each.rows.length > 0);
 
         // put the rows without a listed value first
-        const listed = new Set<unknown>(ordered);
-        const rest = rows.filter((row) => !listed.has(row[by]));
+        const ordering = new Set<unknown>(ordered);
+        const rest = rows.filter((row) => !ordering.has(row[by]));
 
         return rest.length === 0 ? shown : [{ value: null, rows: rest }, ...shown];
     }
@@ -2441,11 +2444,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
         // list each key column once, by its relation or its field
         const names = key.columns.map((field) => named.get(field) ?? field);
-        const listed = new Intl.ListFormat("en").format([...new Set(names)]);
+        const columns = new Intl.ListFormat("en").format([...new Set(names)]);
 
         return ObjectError.of(
             "OBJECT_EXISTS",
-            `'${this.name}' with the same '${listed}' already exists`,
+            `'${this.name}' with the same '${columns}' already exists`,
             {
                 cause: error,
             },
@@ -3624,12 +3627,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     static declare(input: ObjectInput, module: ModuleMetadata | undefined): ObjectType {
         // collect the traits, adding what the roles define, and take the built methods
         const owner = ModuleMetadata.require(module, "defineObject").package;
-        const { methods: listed, ...written } = input;
+        const { methods: defined, ...written } = input;
         const built =
-            listed === undefined
+            defined === undefined
                 ? undefined
                 : Object.fromEntries(
-                      Object.entries(listed).filter(
+                      Object.entries(defined).filter(
                           (entry): entry is [string, Method] => entry[1] !== false,
                       ),
                   );
@@ -3693,7 +3696,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 // add trait methods, but those the definition declares or removes
                 const declared: Readonly<Record<string, Method>> = definition.methods ?? {};
                 const derived = traits.map(({ trait, options }) =>
-                    trait.methods(options, { ...listed, ...declared }),
+                    trait.methods(options, { ...defined, ...declared }),
                 );
                 const traitMethods = Object.fromEntries(
                     derived
@@ -3716,7 +3719,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                       }
                     : {};
                 const clash = [...Object.keys(traitMethods), ...Object.keys(managing)].find(
-                    (name) => Object.hasOwn(listed ?? {}, name),
+                    (name) => Object.hasOwn(defined ?? {}, name),
                 );
                 if (clash !== undefined) {
                     throw new TypeError(
@@ -3749,6 +3752,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             recoverable,
             archivable,
             expiring,
+            listed,
             controlled,
             shareable,
             suspendable,

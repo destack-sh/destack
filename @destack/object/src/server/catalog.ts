@@ -16,7 +16,7 @@ import { type Follow, QUERY_TTL, Shape } from "../replica/shape.ts";
 import { branchType, type BranchType } from "../branch/index.ts";
 import { ObjectType } from "../object/object.ts";
 import { ObjectTypePool, ObjectDescription, type KnownDeclaration } from "../object/description.ts";
-import type { ClaimPrimary } from "../claim/reservation.ts";
+import type { UniverseDirectory } from "./directory.ts";
 import type { EphemeralStorage } from "./ephemeral.ts";
 import type { ExternalStorage } from "./external.ts";
 import { Provisioned } from "../trait/provisioned.ts";
@@ -57,7 +57,7 @@ export interface CatalogExclusion {
 /** The stores a catalog's types need beside its database, and the principal owning local ones. */
 type CatalogStores = Pick<
     CatalogOptions,
-    "database" | "claims" | "ephemeral" | "events" | "remote" | "principal" | "device"
+    "database" | "directory" | "ephemeral" | "events" | "remote" | "principal" | "device"
 > & {
     /** The files of the external types. */
     readonly external: readonly ExternalStorage[];
@@ -88,7 +88,7 @@ export interface CatalogOptions {
     /** The machine running the servers' provisioned resources, which providers require. */
     readonly machine?: Identifier<"machine">;
     /** The claim type recording the names of unique indexes, and the store serving it. */
-    readonly claims?: ClaimPrimary;
+    readonly directory?: UniverseDirectory;
     /** The memory store with the served ephemeral objects. */
     readonly ephemeral?: EphemeralStorage;
     /** The event log of the store's database, with its calls and served events types. */
@@ -638,7 +638,7 @@ export class Catalog {
             return new TypeError(`local object ${type.name} only exists in its scope's store`);
         }
         // refuse indexes without the claims recording their names
-        else if (Object.keys(type.indexes).length > 0 && options.claims === undefined) {
+        else if (Object.keys(type.indexes).length > 0 && options.directory === undefined) {
             return new TypeError(
                 `object ${type.name} declares indexes but has no claim type for their names`,
             );

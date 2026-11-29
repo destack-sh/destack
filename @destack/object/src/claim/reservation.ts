@@ -22,10 +22,10 @@ export const NAME_TAKEN = "NameTaken";
 /** The ready reason of a controlled object holding its names again. */
 const APPLIED = "Applied";
 
-/** The store a reservation takes names for: its claims, types, database and principal. */
+/** The store a reservation takes names for: its directory, types, database and principal. */
 type ReservingStore = Pick<
     ObjectStore,
-    "claims" | "objects" | "database" | "environment" | "principal"
+    "directory" | "objects" | "database" | "environment" | "principal"
 >;
 
 /** A store serving object types elsewhere, called as the claiming store. */
@@ -79,14 +79,6 @@ export const claimReservation = defineTable(
     { constraints: (columns) => [index("claim_reservation_expiry").on(columns.expiresAt)] },
 );
 
-/** The claim type recording the names of indexed objects, and the store serving it, its primary. */
-export interface ClaimPrimary {
-    /** The claim type, whose methods reserve, confirm, release and replace names. */
-    readonly object: ClaimType;
-    /** The store serving the claim type, absent when the claiming store serves it itself. */
-    readonly home?: RemoteStore;
-}
-
 /** A write's hold on the names its rows change: taken before its commit, settled after it. */
 export class Reservation implements Participant {
     /** The transaction whose written rows the reservation reads. */
@@ -116,12 +108,12 @@ export class Reservation implements Participant {
     /** Take the names the written rows change: queued, written here, or reserved at their home. */
     async prepare(): Promise<void> {
         // take the rows whose names changed, none for most writes
-        const { claims, objects, environment } = this.#store;
+        const { directory, objects, environment } = this.#store;
         const claimants = await Claimant.written(this.#transaction, objects);
-        if (claims === undefined || claimants.length === 0) {
+        if (directory === undefined || claimants.length === 0) {
             return;
         }
-        const { home } = claims;
+        const { home } = directory;
 
         // write the names with the commit where the store has the claims itself
         if (home === undefined) {
@@ -150,7 +142,7 @@ export class Reservation implements Participant {
         const scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
         await scope.span("destack.claim.reserve", {}, () =>
             this.#reserve(
-                claims.object,
+                directory.claim,
                 home,
                 claimants.filter((each) => !isQueued(each)),
             ),
@@ -160,16 +152,16 @@ export class Reservation implements Participant {
     /** Confirm the reserved names at their home once the commit stands. */
     async confirm(): Promise<void> {
         // confirm nothing for a write that reserved no name at a home
-        const { claims, environment } = this.#store;
-        if (claims?.home === undefined || this.#reserved.length === 0) {
+        const { directory, environment } = this.#store;
+        if (directory?.home === undefined || this.#reserved.length === 0) {
             return;
         }
 
         // confirm every reserved object's names in one request, then forget the rows here
-        await claims.home.mutate({
+        await directory.home.mutate({
             id: RequestId.create(environment),
             calls: this.#reserved.map((claimant) =>
-                claims.object.call("confirm", { ...claimant, request: this.#id }),
+                directory.claim.call("confirm", { ...claimant, request: this.#id }),
             ),
         });
         await this.#forget();
@@ -178,18 +170,18 @@ export class Reservation implements Participant {
     /** Release the reserved names at their home once the commit failed. */
     async cancel(): Promise<void> {
         // release nothing for a write that reserved no name at a home
-        const { claims, environment } = this.#store;
-        if (claims?.home === undefined || this.#reserved.length === 0) {
+        const { directory, environment } = this.#store;
+        if (directory?.home === undefined || this.#reserved.length === 0) {
             return;
         }
 
         // release the claiming objects' names in one request, then forget the rows here
         const claiming = this.#reserved.filter((claimant) => claimant.claims.length > 0);
         if (claiming.length > 0) {
-            await claims.home.mutate({
+            await directory.home.mutate({
                 id: RequestId.create(environment),
                 calls: claiming.map(({ objectId, owner }) =>
-                    claims.object.call("release", { objectId, owner, request: this.#id }),
+                    directory.claim.call("release", { objectId, owner, request: this.#id }),
                 ),
             });
         }

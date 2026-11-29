@@ -291,7 +291,7 @@ async function serve(
         servers: serversOf(served, { providers: [boxes.provider(), links] }),
         machine: machineId,
         database,
-        claims: await serveClaims(universe.database, world),
+        directory: await serveClaims(universe.database, world),
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: { package: box.package },

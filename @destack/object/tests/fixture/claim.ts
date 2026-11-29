@@ -4,7 +4,7 @@ import type { DatabaseConnection } from "@destack/db/database";
 import { testCallKey } from "@destack/object/test";
 import { testEvents, serversOf, TestObjectStore } from "../../src/test/index.ts";
 import { Scope } from "@destack/sync";
-import { type ClaimPrimary, RemoteStore } from "../../src/server/index.ts";
+import { type UniverseDirectory, RemoteStore } from "../../src/server/index.ts";
 import { claimMethods, claimTable, defineObject } from "../../src/index.ts";
 import type { Environment } from "@destack/environment";
 import { argument, plural, t } from "@destack/locale";
@@ -34,7 +34,7 @@ export const claim = defineObject(
 export async function serveClaims(
     database: DatabaseConnection,
     environment: Environment,
-): Promise<ClaimPrimary> {
+): Promise<UniverseDirectory> {
     // bind the universe as its owner
     const owner = universe.reference(Scope.universe.id, Scope.universe.id);
     await new TestAccess(database, environment).replicateOwner(Scope.universe, owner);
@@ -46,11 +46,11 @@ export async function serveClaims(
         principal: owner,
         servers: serversOf([claim]),
         database,
-        claims: { object: claim },
+        directory: { claim },
         callKey: testCallKey,
         events: await testEvents(database, environment),
         origin: { package: claim.package },
     });
 
-    return { object: claim, home: RemoteStore.served(store, owner) };
+    return { claim, home: RemoteStore.served(store, owner) };
 }

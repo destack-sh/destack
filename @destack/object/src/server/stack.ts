@@ -28,7 +28,7 @@ import {
 import type { DeclarationName, PackageId } from "@destack/package";
 import type { ManagedTable } from "../trait/record.ts";
 import { InputSchema } from "../method/input.ts";
-import type { ClaimPrimary } from "../claim/reservation.ts";
+import type { UniverseDirectory } from "./directory.ts";
 import type { ObjectStore } from "./store.ts";
 import type { Authorization } from "./authorization.ts";
 import { RecordedRow, type ResultsOf } from "../method/context.ts";
@@ -99,7 +99,7 @@ export interface StackOptions {
     /** Further policies of declared objects. */
     readonly policies?: readonly Policy[];
     /** The claim type recording the names of unique indexes, and the store serving it. */
-    readonly claims?: ClaimPrimary;
+    readonly directory?: UniverseDirectory;
     /** The object store running the declarations' calls, applying records where they live. */
     readonly store: Pick<
         ObjectStore,
@@ -206,7 +206,7 @@ export class Stack {
 
         // require claims for declared objects with indexes
         const indexed = declared.find((entry) => Object.keys(entry.object.indexes).length > 0);
-        if (indexed !== undefined && options.claims === undefined) {
+        if (indexed !== undefined && options.directory === undefined) {
             throw new TypeError(
                 `object ${indexed.object.name} declares indexes but has no claim type for their names`,
             );

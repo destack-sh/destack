@@ -130,7 +130,9 @@ import { ObjectController } from "../object/controller.ts";
 import { Chunk } from "../text/chunk.ts";
 import { CHUNKS } from "../text/table.ts";
 import { Authorization } from "./authorization.ts";
-import { type ClaimPrimary, Reservation } from "../claim/reservation.ts";
+import { Reservation } from "../claim/reservation.ts";
+import type { UniverseDirectory } from "./directory.ts";
+import { Listed } from "../trait/listed.ts";
 import { EphemeralStorage } from "./ephemeral.ts";
 import { ExternalStorage } from "./external.ts";
 import { ObjectSource } from "./source.ts";
@@ -432,8 +434,8 @@ interface StoreComposition {
     readonly origin: Omit<AuditOrigin, "scope">;
     /** What the process's jobs read beyond the database, such as its linked releases. */
     readonly configuration?: JsonValue;
-    /** The claim type recording the names of unique indexes, and the store serving it. */
-    readonly claims?: ClaimPrimary;
+    /** The universe's directory the store claims names and lists public objects in. */
+    readonly directory?: UniverseDirectory;
     /** The installations serving objects and their implementing packages, by type key. */
     readonly installed?: ReadonlyMap<string, ObjectTypeImplementation>;
     /** The memory store with the served ephemeral objects. */
@@ -507,7 +509,7 @@ export class ObjectStore {
     /** The feed serving every sync. */
     readonly feed: syncDataflow.Feed;
     /** The claim type recording the names of the served objects' unique indexes. */
-    readonly claims: ClaimPrimary | undefined;
+    readonly directory: UniverseDirectory | undefined;
     /** The memory store with the served ephemeral objects. */
     readonly ephemeral: EphemeralStorage | undefined;
     /** Open a principal's live link for one of its streams, absent without links. */
@@ -625,7 +627,7 @@ export class ObjectStore {
         this.#callKey = given.callKey;
         this.database = given.database;
         this.environment = given.environment;
-        this.claims = given.claims;
+        this.directory = given.directory;
         this.chain = given.chain;
         this.publications = given.publications ?? [];
         this.ephemeral = given.ephemeral;
@@ -2902,12 +2904,16 @@ export class ObjectStore {
             ...served.flatMap((entry) => entry.package.tables),
         ];
         const expiring = [...new Set(tables)].filter((table) => table[TABLE].expiry !== undefined);
+        const listed =
+            this.directory?.listing === undefined
+                ? []
+                : this.objects.filter((object) => Listed.is(object));
         const store: ControllerSet = {
             controllers: [
                 ...this.#storeControllers(),
                 ...expiring.map((table) => ControlLoop.expiry(table, this.database)),
             ],
-            projections: [],
+            projections: listed.map((object) => Listed.projection(this, object)),
             cursors: [],
             activation: synced,
         };
@@ -3094,9 +3100,9 @@ export class ObjectStore {
         return [
             ...this.blobs.controllers(),
             ...(this.#journal === undefined ? [] : this.#journal.events.controllers()),
-            ...(this.claims === undefined
+            ...(this.directory === undefined
                 ? []
-                : [Reservation.controller(this, this.claims.object, this.claims.home)]),
+                : [Reservation.controller(this, this.directory.claim, this.directory.home)]),
             ...(isSettled ? [Settlement.controller(this)] : []),
             ...(this.branch === undefined
                 ? []

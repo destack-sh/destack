@@ -6,6 +6,7 @@ export { Outbox } from "./outbox.ts";
 export * from "./authorization.ts";
 export * from "./stack.ts";
 export * from "../claim/reservation.ts";
+export * from "./directory.ts";
 export * from "./ephemeral.ts";
 export * from "./provisioned.ts";
 export * from "./tracked.ts";

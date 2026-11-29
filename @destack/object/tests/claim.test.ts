@@ -10,7 +10,7 @@ import { users } from "./fixture/user.ts";
 import { Scope, RequestId } from "@destack/sync";
 import { type Row, defineDatabase, sql, Change, type RelationalQueryBuilder } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
-import { claimReservation, type ClaimPrimary, implementPackage } from "../src/server/index.ts";
+import { claimReservation, type UniverseDirectory, implementPackage } from "../src/server/index.ts";
 import {
     Claim,
     ClaimLookup,
@@ -148,8 +148,8 @@ test("reserve a write's names before it commits and confirm them once it committ
     const home = present(served.home, "the universe's claims");
     const seen: (readonly [string, number])[] = [];
     let spaceDatabase: DatabaseConnection | undefined;
-    const claims: ClaimPrimary = {
-        object: served.object,
+    const claims: UniverseDirectory = {
+        claim: served.claim,
         home: {
             mutate: async (mutation) => {
                 const database = present(spaceDatabase, "the space's database");
@@ -187,8 +187,8 @@ test("reserve and confirm the names of a write the store makes inside a caller's
     const home = present(served.home, "the universe's claims");
     const seen: (readonly [string, number])[] = [];
     let spaceDatabase: DatabaseConnection | undefined;
-    const claims: ClaimPrimary = {
-        object: served.object,
+    const claims: UniverseDirectory = {
+        claim: served.claim,
         home: {
             mutate: async (mutation) => {
                 const database = present(spaceDatabase, "the space's database");
@@ -560,7 +560,7 @@ async function storeUnindexed(world: Environment, handles: readonly string[]) {
 /** Receive the profiles package's store on a world's database, a new one unless given. */
 async function receiveProfiles(
     world: Environment,
-    claims: ClaimPrimary,
+    claims: UniverseDirectory,
     stored?: DatabaseConnection,
 ) {
     // store the space's profiles in a separate database, or migrate the one storing them already
@@ -580,14 +580,14 @@ async function receiveProfiles(
         callKey: testCallKey,
         events: await testEvents(database, world),
         database,
-        claims,
+        directory: claims,
     });
 
     return { environment: world, spaceId, store, database };
 }
 
 /** Serve the profiles package on a world's database, running its controllers, under some claims. */
-async function serveProfiles(world: Environment, claims: ClaimPrimary) {
+async function serveProfiles(world: Environment, claims: UniverseDirectory) {
     // authenticate each request as the user its bearer credential identifies
     const received = await receiveProfiles(world, claims);
     const served = TestObjectStore.serve(received.store);

@@ -207,7 +207,7 @@ test("let the roles of an owner create objects of that owner and run scoped meth
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: asset.package },
-        claims: { object: claim },
+        directory: { claim },
     });
     const call = <Name extends CallableName<typeof asset>>(
         by: string,
@@ -295,7 +295,7 @@ test("allow an owner its objects in a private home it cannot see, and refuse the
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: asset.package },
-        claims: { object: claim },
+        directory: { claim },
     });
     const create = <Type extends typeof asset | typeof sticker, Name extends CallableName<Type>>(
         by: string,
