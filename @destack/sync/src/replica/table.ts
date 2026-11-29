@@ -26,6 +26,8 @@ export const replica = defineTable(
         scopes: json("scopes", schema.array(schema.string())),
         /** The subjects its source decides the rows for, absent until the source sends them. */
         subjects: json("subjects", schema.array(Subject)),
+        /** The digest of the access deciding the rows, absent until the source sends it. */
+        access: text("access"),
         /** The layout digest of each replicated table's logged columns, by SQL name. */
         layouts: json("layouts", schema.record(schema.string(), schema.string())),
         /** The replicated tables' SQL names, recorded when the replica registers. */

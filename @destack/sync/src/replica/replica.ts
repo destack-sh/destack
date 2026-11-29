@@ -488,7 +488,8 @@ export class Replica {
             (page.scopes !== undefined &&
                 canonicalize(record.scopes) !== canonicalize(page.scopes)) ||
             (page.subjects !== undefined &&
-                canonicalize(record.subjects) !== canonicalize(page.subjects))
+                canonicalize(record.subjects) !== canonicalize(page.subjects)) ||
+            (page.access !== undefined && record.access !== page.access)
         ) {
             return false;
         }
@@ -525,6 +526,7 @@ export class Replica {
             scope: this.scope,
             scopes: page.scopes ?? record?.scopes ?? null,
             subjects: page.subjects ?? record?.subjects ?? null,
+            access: page.access ?? record?.access ?? null,
             layouts,
             tables: [...this.#replicated.keys()],
             living: this.#living(),
@@ -608,6 +610,8 @@ export class Replica {
                     canonicalize({ ...subscribed, parameters: null }));
 
         // snapshot without a position, or for another subscription than the reflected one
+        const access = record?.access ?? undefined;
+        const decided = access === undefined ? {} : { access };
         if (after === undefined || isOther) {
             return { origin };
         }
@@ -617,11 +621,11 @@ export class Replica {
             reflected !== undefined &&
             canonicalize(reflected.parameters) !== canonicalize(subscribed.parameters)
         ) {
-            return { after, previous: reflected.parameters, origin };
+            return { after, previous: reflected.parameters, ...decided, origin };
         }
         // resume from the position, unless the replica gained tables its parameters never sent
         else {
-            return isGrown ? { origin } : { after, origin };
+            return isGrown ? { origin } : { after, ...decided, origin };
         }
     }
 
@@ -1357,6 +1361,7 @@ export class Replica {
         const registration = {
             ...(page.scopes === undefined ? {} : { scopes: page.scopes }),
             ...(page.subjects === undefined ? {} : { subjects: page.subjects }),
+            ...(page.access === undefined ? {} : { access: page.access }),
             layouts: await this.#layouts(transaction),
             tables: [...this.#replicated.keys()],
         };
@@ -1453,7 +1458,9 @@ export class Replica {
             page.changes.length === 0 &&
             (page.results ?? []).length === 0 &&
             (Replica.#marks(page) === marks ||
-                (page.scopes === undefined && page.subjects === undefined)) &&
+                (page.scopes === undefined &&
+                    page.subjects === undefined &&
+                    page.access === undefined)) &&
             page.parameters === undefined &&
             options.prediction === undefined &&
             page.position.log === reached.log &&
@@ -1461,9 +1468,9 @@ export class Replica {
         );
     }
 
-    /** Key the scopes and subjects a page marks its rows with. */
+    /** Key the scopes, subjects and access a page marks its rows with. */
     static #marks(page: Page): string {
-        return canonicalize([page.scopes ?? null, page.subjects ?? null]);
+        return canonicalize([page.scopes ?? null, page.subjects ?? null, page.access ?? null]);
     }
 
     /** Resolve the recorded tables the replica no longer replicates, as declared. */

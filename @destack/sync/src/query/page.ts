@@ -63,6 +63,8 @@ export const Page = schema.object({
     scopes: schema.array(schema.string().min(1)).exactOptional(),
     /** The subjects the source decides the rows for, when it sends them. */
     subjects: schema.array(Subject).exactOptional(),
+    /** The digest of the access the source decides the rows by, when it sends it. */
+    access: schema.string().min(1).exactOptional(),
     /** The parameters the stream reflects from this page on, sent once they change. */
     parameters: schema.jsonObject().exactOptional(),
     /** The home position a relaying source's rows reflect at its head. */

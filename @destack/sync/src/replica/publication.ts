@@ -43,6 +43,8 @@ const subscriptionSchema = schema.object({
     after: LogPosition.exactOptional(),
     /** The parameters the replica reflects at its position, if other than the subscribed. */
     previous: PARAMETERS.exactOptional(),
+    /** The digest of the access the replica's rows were decided by, which a resume must match. */
+    access: schema.string().min(1).exactOptional(),
     /** How often merged pages arrive, absent for one page per change. */
     refresh: schema.object({ every: Duration }).exactOptional(),
     /** The follower's log as a replication origin, which the source never publishes back to. */
@@ -58,6 +60,7 @@ export const SubscriptionRecord = subscriptionSchema.omit({
     revision: true,
     after: true,
     previous: true,
+    access: true,
     refresh: true,
     origin: true,
     waiting: true,
@@ -200,7 +203,7 @@ export const Subscription = Object.assign(subscriptionSchema, {
 export type RequestKey = Pick<SubscriptionRequest, "name" | "scope" | "target" | "caller">;
 
 /** Where a replica resumes its subscription, and the origin it follows as. */
-export type Resumption = Pick<Subscription, "after" | "previous" | "origin">;
+export type Resumption = Pick<Subscription, "after" | "previous" | "access" | "origin">;
 
 /** Who a publication's replica is for, which authorizes its followers and decides its rows. */
 export const PublicationAudience = schema.enum(["contained", "reader", "caller"]);

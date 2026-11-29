@@ -2074,7 +2074,7 @@ function byGroup(groups: readonly AggregateGroup[]): AggregateGroup[] {
     );
 }
 
-test("resume a subscription from the replica's position, reshape one of other parameters from those the replica reflects, and snapshot another", async () => {
+test("resume a subscription from the replica's position under its access, reshape one of other parameters, and snapshot another", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -2091,9 +2091,10 @@ test("resume a subscription from the replica's position, reshape one of other pa
     };
     const position = { log: LOG, epoch: "01996ab0-0000-7000-8000-000000000001", sequence: 4 };
 
-    // complete a snapshot of the subscription
+    // complete a snapshot of the subscription, decided under an access its source marks
     await notes.register(local);
-    const snapshot: Page = { reset: true, complete: true, changes: [], position };
+    const access = "access-digest";
+    const snapshot: Page = { reset: true, complete: true, changes: [], position, access };
     await Array.fromAsync(
         notes.apply(local, [snapshot], {
             subscription,
@@ -2110,10 +2111,10 @@ test("resume a subscription from the replica's position, reshape one of other pa
         await notes.resume(local, { ...subscription, publication: "chain" }),
         await notes.resume(local),
     ]).toEqual([
-        { after: position, origin },
-        { after: position, previous: subscription.parameters, origin },
+        { after: position, access, origin },
+        { after: position, previous: subscription.parameters, access, origin },
         { origin },
-        { after: position, origin },
+        { after: position, access, origin },
     ]);
 });
 
