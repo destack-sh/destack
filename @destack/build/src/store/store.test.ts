@@ -316,6 +316,32 @@ test("collect the builds no root or lease retains, the blobs only they reference
     });
 });
 
+test("split a push into uploads within the write limit, counting tar headers and attachment records", () => {
+    // describe 70 files of 1 MiB each and a manifest with one attachment, past the 64 MiB an upload holds
+    const files = Array.from({ length: 70 }, (_, index) => ({
+        kind: "file" as const,
+        digest: numberedDigest(index),
+        size: 1024 * 1024,
+    }));
+    const manifest = { kind: "manifest" as const, digest: numberedDigest(70), size: 100 };
+    const attached = PackageFile.parse({
+        path: "attachment.txt",
+        digest: numberedDigest(71),
+        size: 5,
+        mediaType: "text/plain",
+    });
+    const batches = RemoteBuildStore.batches(
+        [...files, manifest],
+        new Map([[manifest.digest, [attached]]]),
+    );
+
+    // keep the order, and fill the first upload with the 63 files whose archived bytes fit 64 MiB
+    expect(batches.map((batch) => batch.map((object) => object.digest))).toEqual([
+        files.slice(0, 63).map((file) => file.digest),
+        [...files.slice(63).map((file) => file.digest), manifest.digest],
+    ]);
+});
+
 test("attach a file to a build, retain it with the build, and collect it with the build", async () => {
     // store two builds, each with a separate file attached, rooting the first
     await using simulation = testSimulation();
@@ -1236,3 +1262,8 @@ test("list a stored build's objects from the store's rows, the same files its ma
         manifests: [digest],
     });
 });
+
+/** Make a distinct digest from a number, for objects whose bytes the test never reads. */
+function numberedDigest(index: number): Digest {
+    return Digest.parse(index.toString(16).padStart(64, "0"));
+}

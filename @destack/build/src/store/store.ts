@@ -164,9 +164,7 @@ export const BuildObject = {
         crypto: DigestCrypto,
     ): AsyncIterable<TarballEntry> {
         for (const attachment of attachments) {
-            const bytes = new TextEncoder().encode(
-                JSON.stringify(BuildAttachment.parse(attachment)),
-            );
+            const bytes = BuildAttachment.bytes(attachment);
             const digest = await Digest.of(bytes, crypto);
             yield TarballEntry.of(BuildObject.path({ kind: "attachment", digest }), bytes);
         }
@@ -205,12 +203,20 @@ export const BuildObject = {
 };
 
 /** A file attached to a build, as a transfer sends it: the build it describes and the file. */
-export const BuildAttachment = schema.object({
-    /** The build's manifest digest. */
-    subject: Digest,
-    /** The attached file, stored before its attachment. */
-    file: PackageFile,
-});
+export const BuildAttachment = Object.assign(
+    schema.object({
+        /** The build's manifest digest. */
+        subject: Digest,
+        /** The attached file, stored before its attachment. */
+        file: PackageFile,
+    }),
+    {
+        /** Encode an attachment as the record bytes a transfer sends. */
+        bytes(attachment: BuildAttachment): Uint8Array<ArrayBuffer> {
+            return new TextEncoder().encode(JSON.stringify(BuildAttachment.parse(attachment)));
+        },
+    },
+);
 /** A file attached to a build. */
 export type BuildAttachment = schema.Infer<typeof BuildAttachment>;
 

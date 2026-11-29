@@ -5,7 +5,7 @@ import type { Environment } from "@destack/environment";
 import { PackageFile } from "@destack/package/file";
 import { BuildImage, BuildListCache, BuildReader } from "@destack/package/manifest";
 import { BuildError } from "../error/index.ts";
-import { BuildObject, type BuildStore, MAX_WRITE_BYTES } from "./store.ts";
+import { BuildAttachment, BuildObject, type BuildStore, MAX_WRITE_BYTES } from "./store.ts";
 
 /** A build store another host serves over HTTP: has, read and write below a scope. */
 export class RemoteBuildStore {
@@ -150,6 +150,40 @@ export class RemoteBuildStore {
         await this.#upload(store, [...attached, ...objects], attachments, signal);
     }
 
+    /** Split objects into uploads within the write limit as tarballs, with their attachments. */
+    static batches(
+        objects: readonly BuildObject[],
+        attachments: ReadonlyMap<Digest, readonly PackageFile[]>,
+    ): BuildObject[][] {
+        // count each object's length in the tarball, with the records of a manifest's attachments
+        const length = (object: BuildObject) => {
+            const carried =
+                object.kind === "manifest" ? (attachments.get(object.digest) ?? []) : [];
+            const records = carried.map((file) => {
+                const record = BuildAttachment.bytes({ subject: object.digest, file });
+
+                return TarballEntry.length(record.byteLength);
+            });
+
+            return records.reduce((sum, each) => sum + each, TarballEntry.length(object.size));
+        };
+
+        // start a batch once the next object would pass the limit
+        const batches: BuildObject[][] = [[]];
+        let size = 0;
+        for (const object of objects) {
+            const bytes = length(object);
+            if (size > 0 && size + bytes > MAX_WRITE_BYTES) {
+                batches.push([]);
+                size = 0;
+            }
+            nth(batches, batches.length - 1).push(object);
+            size += bytes;
+        }
+
+        return batches.filter((each) => each.length > 0);
+    }
+
     /** Write the objects the server lacks from a store, in uploads of at most the write limit. */
     async #upload(
         store: Pick<BuildStore, "read" | "environment">,
@@ -166,17 +200,7 @@ export class RemoteBuildStore {
         );
 
         // write them in order, in uploads of at most the write limit
-        const batches: BuildObject[][] = [[]];
-        let size = 0;
-        for (const object of lacking) {
-            if (size > 0 && size + object.size > MAX_WRITE_BYTES) {
-                batches.push([]);
-                size = 0;
-            }
-            nth(batches, batches.length - 1).push(object);
-            size += object.size;
-        }
-        for (const batch of batches.filter((each) => each.length > 0)) {
+        for (const batch of RemoteBuildStore.batches(lacking, attachments)) {
             // send each build's attachments after the objects that record it
             signal?.throwIfAborted();
             const carried = batch.flatMap((object) =>
