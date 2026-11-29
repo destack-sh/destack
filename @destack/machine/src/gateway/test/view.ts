@@ -1,4 +1,5 @@
 import type { Crypto } from "@destack/environment";
+import { t } from "@destack/locale";
 import {
     OBJECT_KIND,
     ObjectDescription,
@@ -105,6 +106,7 @@ export const TestViewBuild = {
                 name,
                 description: {
                     name,
+                    title: t`${name}`,
                     presents: view.presents,
                     opens: view.opens,
                     categories: view.categories,
