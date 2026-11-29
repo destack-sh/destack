@@ -1,6 +1,6 @@
 import { isBuiltin } from "node:module";
 import type { CSSOptions } from "vite";
-import { nth } from "@destack/schema";
+import { nth, Version } from "@destack/schema";
 import type { Runtime } from "../runtime/index.ts";
 import { DependencyName } from "../definition/package.ts";
 
@@ -97,11 +97,19 @@ function cssTargets(): Record<string, number> {
     );
 }
 
+/** The mode a build runs in, as bundlers' modes: production for a release, else development. */
+export type BuildMode = "development" | "production";
+
+/** The mode of a build by its version. */
+export const BuildMode = {
+    /** Take production for a release and development for source on its way to one. */
+    of(version: string): BuildMode {
+        return Version.isRelease(version) ? "production" : "development";
+    },
+};
+
 /** Select standard package conditions for a runtime and build mode. */
-export function runtimeConditions(
-    runtime: Runtime,
-    mode: "development" | "production" = "production",
-): string[] {
+export function runtimeConditions(runtime: Runtime, mode: BuildMode = "production"): string[] {
     switch (runtime) {
         case "browser":
             return ["browser", "module", mode];
