@@ -1,12 +1,13 @@
 import { graph } from "@destack/package";
-import { ViewDescription, ViewRender } from "@destack/package/manifest";
+import { ViewRender } from "@destack/package/manifest";
 import { schema } from "@destack/schema";
-import type { View } from "../declare/view.ts";
+import type { View, ViewDeclaration } from "../declare/view.ts";
 
-/** Describe a view by its name, presented types, roles, called packages and render mode. */
-export function describeView(view: View): schema.Infer<typeof ViewDescription.declaration> {
+/** Describe a view by its name, title, presented types, roles, called packages and render mode. */
+export function describeView(view: View): ViewDeclaration {
     return {
         name: view.name,
+        title: view.title,
         presents: view.presents.map(({ object, priority }) => ({
             packageId: object.package.id,
             type: object.name,

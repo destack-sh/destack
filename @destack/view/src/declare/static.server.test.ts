@@ -31,6 +31,7 @@ test("describe a static view by its origin and hydration, never loading its comp
     // describe the site by what its build reads before running it
     expect(describeView(view)).toEqual({
         name: "site",
+        title: view.title,
         presents: [],
         opens: [],
         categories: [],

@@ -62,6 +62,7 @@ test("describe a declared view by its name, presented and opened types, categori
         [note],
         {
             name: "notes",
+            title: view.title,
             presents: [{ packageId: note.package.id, type: "note", priority: "default" }],
             opens: [{ packageId: note.package.id, type: "note" }],
             categories: ["home"],

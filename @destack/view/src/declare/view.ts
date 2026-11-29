@@ -21,7 +21,8 @@ import { createComponent } from "../solid/component.ts";
 import { Errored, Loading } from "../solid/flow.ts";
 import type { Environment } from "@destack/environment";
 import { ViewError } from "../error/error.ts";
-import type { Message } from "@destack/locale";
+import { Message } from "@destack/locale";
+import { schema } from "@destack/schema";
 
 /** The name of the workload a build derives to render its package's views as their visitors. */
 export const VIEW_WORKLOAD = "view";
@@ -39,8 +40,16 @@ const PAGE_PERMISSIONS: GrantDeclaration = {
     },
 };
 
+/** A view as builds index its declaration: its package's description of it, and its title. */
+export const ViewDeclaration = ViewDescription.declaration.extend({
+    /** The view's title, as people read it in a sidebar or an editor. */
+    title: Message,
+});
+/** A view as builds index its declaration. */
+export type ViewDeclaration = schema.Infer<typeof ViewDeclaration>;
+
 /** The view declaration kind, described as builds index a view's declaration. */
-export const VIEW_KIND = defineKind({ name: "view", description: ViewDescription.declaration });
+export const VIEW_KIND = defineKind({ name: "view", description: ViewDeclaration });
 
 /** How a view renders: in the browser, prerendered at build, or per request on the server. */
 export type ViewRender =
@@ -146,6 +155,8 @@ export class View {
     readonly package: PackageVersion;
     /** The name. */
     readonly name: string;
+    /** The title, as people read it. */
+    readonly title: Message;
     /** The object types the view reads and changes, wherever its context opens them. */
     readonly objects: readonly ObjectType[];
     /** The object types the view presents. */
@@ -172,6 +183,7 @@ export class View {
         // copy the package and the definition
         this.package = owner;
         this.name = definition.name;
+        this.title = definition.title;
         this.objects = definition.objects ?? [];
         this.presents = definition.presents ?? [];
         this.categories = definition.categories ?? [];
