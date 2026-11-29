@@ -41,6 +41,36 @@ export function untilAborted(promise: PromiseLike<unknown>, signal: AbortSignal)
     });
 }
 
+/** Settle as a promise does, or reject with a refusal once the signal aborts first. */
+export function abortable<Value>(
+    promise: PromiseLike<Value>,
+    signal: AbortSignal,
+    refuse: () => unknown,
+): Promise<Value> {
+    return new Promise((resolve, reject) => {
+        // refuse at once for an aborted signal
+        if (signal.aborted) {
+            reject(refuse());
+
+            return;
+        }
+
+        // settle with whichever comes first, removing the abort listener once the promise settles
+        const abort = () => reject(refuse());
+        signal.addEventListener("abort", abort, { once: true });
+        promise.then(
+            (value) => {
+                signal.removeEventListener("abort", abort);
+                resolve(value);
+            },
+            (error: unknown) => {
+                signal.removeEventListener("abort", abort);
+                reject(error);
+            },
+        );
+    });
+}
+
 /** Let the event loop run its waiting tasks before going on, like the web's `scheduler.yield`. */
 export function yieldToEventLoop(): Promise<void> {
     return new Promise((resolve) => {

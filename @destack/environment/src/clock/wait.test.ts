@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "@destack/test";
-import { untilAborted, waitAborted, yieldToEventLoop } from "./wait.ts";
+import { abortable, untilAborted, waitAborted, yieldToEventLoop } from "./wait.ts";
 
 beforeEach(() => {
     vi.useFakeTimers();
@@ -77,3 +77,36 @@ test("wait for a promise or an abort, letting go of the signal once either settl
         late: "late",
     });
 });
+
+test("settle with a promise's value or failure, else refuse once the signal aborts first", async () => {
+    // settle on a resolving and a failing promise, and refuse a pending one at the abort and an aborted signal at once
+    const stopping = new AbortController();
+    const resolved = await outcome(abortable(Promise.resolve(1), stopping.signal, refused));
+    const failed = await outcome(
+        abortable(Promise.reject(new Error("failed")), stopping.signal, refused),
+    );
+    const pending = outcome(abortable(new Promise(() => {}), stopping.signal, refused));
+    stopping.abort();
+    const aborted = await outcome(abortable(Promise.resolve(2), stopping.signal, refused));
+
+    // expect each settled by what came first
+    expect([resolved, failed, await pending, aborted]).toEqual([
+        ["value", 1],
+        ["error", "Error: failed"],
+        ["error", "Error: refused"],
+        ["error", "Error: refused"],
+    ]);
+});
+
+/** Make the refusal of an aborted wait. */
+function refused(): Error {
+    return new Error("refused");
+}
+
+/** Read how a promise settles: its value, or its failure as text. */
+function outcome(promise: Promise<unknown>): Promise<readonly [string, unknown]> {
+    return promise.then(
+        (value) => ["value", value] as const,
+        (error: unknown) => ["error", String(error)] as const,
+    );
+}
