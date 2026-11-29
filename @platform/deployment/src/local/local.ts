@@ -15,7 +15,6 @@ import {
     type Environment,
     FileSystemError,
     type HostCapability,
-    untilAborted,
     waitAborted,
 } from "@destack/environment";
 import { LOG_FORMAT_VARIABLE, LOG_LEVEL_VARIABLE } from "@destack/environment/line";
@@ -339,15 +338,13 @@ export class LocalUniverse {
         );
         this.scope.log.info("platform.distribution.written", { "file.path": this.distribution });
 
-        // start the universe and its managed machines, the platform region's at the universe's port, until a signal
+        // start the universe and its machines in full, even when a signal comes, so the stack stops them
         const mail = new PrintedMail(this.directory, environment.files);
-        const started = async () =>
-            stack.use(
-                this.runtime === "bun"
-                    ? await this.#startBun(build, definition, custody, mail)
-                    : await this.#startWorkerd(build, definition, custody, mail),
-            );
-        await untilAborted(started(), signal);
+        stack.use(
+            this.runtime === "bun"
+                ? await this.#startBun(build, definition, custody, mail)
+                : await this.#startWorkerd(build, definition, custody, mail),
+        );
         if (signal.aborted) {
             return;
         }
