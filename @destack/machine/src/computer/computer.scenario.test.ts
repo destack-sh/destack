@@ -133,14 +133,15 @@ test("send an npm client at the universe's origin to the forge of the handle it 
         .findFirst({ where: { id: world.owner.account } });
     const handle = present(owner, "the owner's account").handle;
 
-    // ask for a package below the owner's handle, its tarball, and one below a handle nobody holds, at the universe's origin
-    const ask = async (path: string, origin = world.universe.origin) => {
-        const answered = await computer.machine.serve(new Request(`${origin}/.npm/${path}`));
+    // ask for a package below the owner's handle, its tarball, and one below a handle nobody holds, at the universe's registry
+    const registry = new URL((await computer.machine.registry()).url).pathname;
+    const ask = async (path: string, origin = world.universe.origin, below = registry) => {
+        const answered = await computer.machine.serve(new Request(`${origin}${below}${path}`));
 
         return [answered.status, answered.headers.get("location")];
     };
     const named = async (path: string) => {
-        const request = new Request(`https://universe.test/.npm/${path}`);
+        const request = new Request(`https://universe.test${registry}${path}`);
         const answered = await computer.machine.serveName(request);
 
         return [answered.status, answered.headers.get("location")];
@@ -155,12 +156,19 @@ test("send an npm client at the universe's origin to the forge of the handle it 
         await ask("@nobody%2fnotes"),
         await named(`@${handle}%2fnotes`),
         await ask(`@${handle}%2fnotes`, "http://127.0.0.1"),
+        await ask(
+            `@${handle}%2fnotes`,
+            world.universe.origin,
+            "/.npm/01a0f4c2-c400-7000-8000-000000000000/",
+        ),
     ]).toEqual([
         [307, `${forge}/@${handle}%2fnotes?write=true`],
         [307, `${forge}/@${handle}/notes/-/notes-2026.10.0.tgz`],
         [404, null],
         [307, `${forge}/@${handle}%2fnotes`],
         // leave the path to the machine at any other origin, as an app's own paths are its own
+        [404, null],
+        // refuse an earlier universe's registry at the same origin
         [404, null],
     ]);
 });

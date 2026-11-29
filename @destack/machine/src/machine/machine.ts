@@ -103,7 +103,7 @@ import type { Runtime } from "../runtime/runtime.ts";
 import { Handoff } from "../transfer/handoff.ts";
 import { computer, MachineEnrollment } from "../computer/device/object/index.ts";
 import { Space, type SpaceStorage, SpaceRequest } from "../space/index.ts";
-import { callRegistry, findPublisherHome } from "./registry.ts";
+import { callRegistry, findOwnerHome } from "./registry.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import { MachineError } from "../error/index.ts";
 
@@ -122,8 +122,8 @@ const LISTED_LATEST = schema.looseObject({ latest: schema.string().nullable() })
 /** The prefix of the root retaining a space's builds in its machine's builds. */
 const SPACE_ROOT_PREFIX = "space:";
 
-/** The path npm clients ask for a handle's packages, which lie at the handle's forge. */
-const NPM_PATH = /^\/\.npm(\/@([^/%]+)(?:\/|%2[fF]).+)$/u;
+/** The path npm clients ask for a handle's packages, below the universe's log. */
+const NPM_PATH = /^\/\.npm\/([^/@]+)(\/@([^/%]+)(?:\/|%2[fF]).+)$/u;
 
 /** The path of destack.json's JSON Schema at the universe's origin. */
 const SCHEMA_PATH = "/schemas/destack.json";
@@ -467,7 +467,7 @@ export class Machine {
 
     /** Resolve a release's image at its publisher's forge, as the machine. */
     async #resolveAtForge(packageId: PackageId, named: string): Promise<Digest> {
-        const home = await findPublisherHome(this, packageObject, packageId);
+        const home = await findOwnerHome(this, packageObject, packageId);
         const found = await callRegistry(this, home).release.resolve({
             spaceId: home,
             parentId: packageId,
@@ -515,7 +515,7 @@ export class Machine {
         root: Pick<BuildObject, "kind" | "digest">,
     ): Promise<RemoteBuildStore> {
         // locate the forge's builds below the root's path, bound to the forge's home
-        const home = await findPublisherHome(this, packageObject, packageId);
+        const home = await findOwnerHome(this, packageObject, packageId);
         const url = `${await this.#registryUrl(home)}${registryPackage.mounts.builds.path}/${BuildObject.path(root)}/`;
 
         return new RemoteBuildStore(url, this.fetch(registryPackage.id, { partition: home }));
@@ -640,7 +640,7 @@ export class Machine {
         }
 
         // read the package at its publisher's home
-        const home = await findPublisherHome(this, packageObject, packageId);
+        const home = await findOwnerHome(this, packageObject, packageId);
         const row = await callRegistry(this, home).package.get({ spaceId: home, id: packageId });
 
         return row.latest ?? undefined;
@@ -745,8 +745,9 @@ export class Machine {
         const builtins = await this.builds.builtins();
         const scopes = builtins.map((name) => `@${PackageName.split(name).handle}`);
         const { universe } = await this.enrolled("resolving Destack packages");
+        const log = await this.#universeLog();
 
-        return { url: `${universe.origin}/.npm/`, scopes: [...new Set(scopes)] };
+        return { url: `${universe.origin}/.npm/${log}/`, scopes: [...new Set(scopes)] };
     }
 
     /** Report whether this machine is enrolled. */
@@ -1305,7 +1306,7 @@ export class Machine {
     async serveUniverse(request: Request): Promise<Response | undefined> {
         // take a request at the universe's origin, leaving every other origin's paths to it
         const url = new URL(request.url);
-        const [, path, handle] = NPM_PATH.exec(url.pathname) ?? [];
+        const [, log, path, handle] = NPM_PATH.exec(url.pathname) ?? [];
         const isUniverse = url.origin === (await this.universe()).origin;
         if (!isUniverse) {
             return undefined;
@@ -1315,8 +1316,17 @@ export class Machine {
             return await this.#schema();
         }
         // leave every other path but npm's
-        else if (path === undefined || handle === undefined) {
+        else if (log === undefined || path === undefined || handle === undefined) {
             return undefined;
+        }
+        // refuse an earlier universe's registry, whose versions this one does not keep
+        else if (log !== (await this.#universeLog())) {
+            return new Response(
+                `registry of universe log '${log}' not found: the universe at this origin was created again`,
+                {
+                    status: 404,
+                },
+            );
         }
 
         // answer 404 for a handle no account holds, as npm clients expect
@@ -1333,6 +1343,14 @@ export class Machine {
             `${mount}${registryPackage.mounts.npm.path}${path}${url.search}`,
             307,
         );
+    }
+
+    /** Read its universe's log, which tells it apart from any earlier universe at its origin. */
+    async #universeLog(): Promise<string> {
+        const key = { scope: Scope.universe.id };
+        const log = await accountObject.directoryShape.log(this.database, key);
+
+        return present(log, "the universe's log, which the directory replica records once synced");
     }
 
     /** Answer destack.json's JSON Schema from the package that declares it. */

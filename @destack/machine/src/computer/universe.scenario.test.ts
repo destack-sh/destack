@@ -26,7 +26,8 @@ test("send npm clients to the forge at the universe's origin alone, leaving a ma
     // ask for a published package at the universe's origin and at the cloud machine's own host
     const { home, organizations } = await TestComputer.home({ published: ["journal"] });
     const { universe } = await home.machine.enrolled("asking for a package");
-    const path = "/.npm/@example%2fjournal";
+    const registry = new URL((await home.machine.registry()).url).pathname;
+    const path = `${registry}@example%2fjournal`;
     const atUniverse = await home.browse(
         new Request(`${universe.origin}${path}`, { redirect: "manual" }),
     );
@@ -44,7 +45,10 @@ test("send npm clients to the forge at the universe's origin alone, leaving a ma
         [atUniverse.status, location === null ? null : new URL(location).pathname],
         [atMachine.status, atMachine.headers.get("location")],
     ]).toEqual([
-        [307, `/spaces/${region}/${registryPackage.id}${path}`],
+        [
+            307,
+            `/spaces/${region}/${registryPackage.id}${registryPackage.mounts.npm.path}/@example%2fjournal`,
+        ],
         [404, null],
     ]);
 });
