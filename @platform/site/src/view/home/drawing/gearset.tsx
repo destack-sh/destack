@@ -27,8 +27,8 @@ const HEADINGS = [-38, 32, -30, 42, -36, 30, -40, 34] as const;
 /** How far below the canvas's middle the engine sits, clear of the definition, in CSS pixels. */
 const LOW = 22;
 
-/** The spacing of the shading on each gear's side away from the light, in CSS pixels. */
-const SHADE = 3.2;
+/** The tone of each gear's side away from the light, as a share of the ink. */
+const SHADE = 0.35;
 
 /** The seconds the first gear takes to turn once while the engine runs. */
 const TURN = 30;
@@ -258,19 +258,12 @@ export function Gearset(properties: { isOpen: boolean }) {
                                 />
 
                                 {/* shade the gear's far side from the light, the shading holding still as it turns */}
-                                <g clip-path={`url(#gearset-gear-${index})`}>
-                                    {Array.from(
-                                        { length: Math.ceil(reach / SHADE) },
-                                        (_, line) => (line + 1) * SHADE,
-                                    ).map((offset) => (
-                                        <line
-                                            x1={offset - reach}
-                                            y1={reach}
-                                            x2={reach}
-                                            y2={offset - reach}
-                                        />
-                                    ))}
-                                </g>
+                                <path
+                                    d={`M${reach} ${-reach}L${reach} ${reach}L${-reach} ${reach}Z`}
+                                    clip-path={`url(#gearset-gear-${index})`}
+                                    opacity={SHADE}
+                                    {...style.attrs(styles.solid)}
+                                />
 
                                 <g transform={`rotate(${angle()})`}>
                                     <path d={outline()} />

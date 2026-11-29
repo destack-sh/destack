@@ -23,12 +23,8 @@ const RADIUS = 44;
 /** The angles of the box's top front edges, in degrees clockwise from the right. */
 const EDGES = { left: -150, right: -30 } as const;
 
-/** The hatching of the box's faces, from the lit top to the dark side: line spacing and angle. */
-const HATCHING = [
-    { spacing: 7, angle: 0 },
-    { spacing: 4.5, angle: 60 },
-    { spacing: 2.6, angle: -60 },
-] as const;
+/** The tone of the box's faces, from the lit top to the dark side, as a share of the ink. */
+const TONES = [0.25, 0.55, 0.85] as const;
 
 /** How far each face moves out along its normal in the exploded view, in CSS pixels. */
 const EXPLODE = 24;
@@ -83,12 +79,11 @@ const bottom = {
     left: cornerOf(-BOX, BOX, -BOX),
 };
 
-/** The box's three visible faces, hatched darker toward the shadow, and the way each moves. */
+/** The box's three visible faces, toned darker toward the shadow, and the way each moves. */
 const faces: readonly {
     corners: readonly Point[];
     outline: string;
-    spacing: number;
-    angle: number;
+    tone: number;
     out: Point;
 }[] = [
     { corners: [top.back, top.right, top.front, top.left], out: { x: 0, y: -1 } },
@@ -104,7 +99,7 @@ const faces: readonly {
     ...face,
     out: { x: face.out.x * EXPLODE, y: face.out.y * EXPLODE },
     outline: outlineOf(face.corners),
-    ...present(HATCHING[index], "the face's hatching"),
+    tone: present(TONES[index], "the face's tone"),
 }));
 
 /** The middle of the top face. */
@@ -150,11 +145,6 @@ export function BlackBox(properties: { isOpen: boolean; layers: number }) {
         <DrawingFrame box={CANVAS} reference={setHost}>
             <Sketch box={CANVAS}>
                 <defs>
-                    {faces.map((face, index) => (
-                        <clipPath id={`blackbox-face-${index}`}>
-                            <path d={face.outline} />
-                        </clipPath>
-                    ))}
                     <clipPath id="blackbox-cut">
                         <path d={slice()} />
                     </clipPath>
@@ -190,18 +180,10 @@ export function BlackBox(properties: { isOpen: boolean; layers: number }) {
                         </g>
                     ) : undefined}
 
-                    {/* draw the box's faces over it: each sealed, then moved out as its hatching is erased */}
+                    {/* draw the box's faces over it: each sealed, then moved out as its tone clears */}
                     {faces.map((face, index) => {
-                        // stagger the erasing across the face's lines, one face after another
-                        const rows = Array.from(
-                            { length: Math.ceil(400 / face.spacing) },
-                            (_, row) => -200 + row * face.spacing,
-                        );
-                        const erasedOf = (row: number) => {
-                            const start = 0.04 * index + (row / rows.length) * 0.28;
-
-                            return stageOf(opened(), start, start + 0.1);
-                        };
+                        // clear one face after another
+                        const cleared = () => stageOf(opened(), 0.04 * index, 0.04 * index + 0.38);
                         const shift = () => ({
                             x: face.out.x * explode(),
                             y: face.out.y * explode(),
@@ -227,21 +209,11 @@ export function BlackBox(properties: { isOpen: boolean; layers: number }) {
                                         opacity={1 - clear()}
                                         {...style.attrs(styles.cover)}
                                     />
-                                    <g clip-path={`url(#blackbox-face-${index})`}>
-                                        <g transform={`rotate(${face.angle})`}>
-                                            {rows.map((y, row) => (
-                                                <line
-                                                    x1={-200}
-                                                    x2={200}
-                                                    y1={y}
-                                                    y2={y}
-                                                    pathLength={1}
-                                                    stroke-dasharray="1 1"
-                                                    stroke-dashoffset={erasedOf(row)}
-                                                />
-                                            ))}
-                                        </g>
-                                    </g>
+                                    <path
+                                        d={face.outline}
+                                        opacity={face.tone * (1 - cleared())}
+                                        {...style.attrs(styles.solid)}
+                                    />
                                     <path d={face.outline} />
                                 </g>
                             </g>
