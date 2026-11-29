@@ -22,6 +22,7 @@ import {
     field,
     InstallationBindings,
     InstallationName,
+    InstallationVersion,
     ObjectDescription,
     ObjectController,
     Observation,
@@ -117,7 +118,9 @@ export const installation = defineObject(
         fields: {
             /** The installed package. */
             packageId: field.string(PackageId),
-            /** The release, tag, reference, build or checkout row it runs, none for the host's. */
+            /** The version it selects: a release, a tag, the host's, a reference or a build. */
+            selection: field.json(InstallationVersion),
+            /** The row its selection resolves to, which its controller observes. */
             version: field.object().optional(),
             /** The package directory within a followed repository or checkout. */
             directory: field.string(PackageDirectory).optional(),
@@ -252,7 +255,7 @@ export const installation = defineObject(
         },
         traits: [
             // present it by its package's title, icon and color, as launchers and sidebars show apps
-            presentable({ title: "title" }),
+            presentable({ title: "title", icon: true }),
             // let its controller reconcile it, apply its plans once approved, and finalize an uninstall
             controlled({ approval: true }),
             // propagate each installation into the scopes inside its scope, read there by permission
@@ -267,11 +270,7 @@ export const installation = defineObject(
             fields: [
                 "packageId",
                 "name",
-                "versionPackageId",
-                "versionType",
-                "versionScope",
-                "versionId",
-                "directory",
+                "selection",
                 "bindings",
                 "export",
                 "parameters",
@@ -286,11 +285,7 @@ export const installation = defineObject(
         }),
         update: method.update("update", {
             fields: [
-                "versionPackageId",
-                "versionType",
-                "versionScope",
-                "versionId",
-                "directory",
+                "selection",
                 "bindings",
                 "export",
                 "parameters",
@@ -464,6 +459,7 @@ export const WaitingReason = schema.enum([
     "WaitingForStack",
     "WaitingForBuild",
     "WaitingForTag",
+    "WaitingForRelease",
 ]);
 /** Why an installation is not ready yet. */
 export type WaitingReason = schema.Infer<typeof WaitingReason>;
@@ -518,6 +514,14 @@ export const Installation = {
     /** Describe an installation's condition waiting for the tag it follows to reach its space. */
     waitingForTag(): Decision {
         return Installation.waiting("WaitingForTag", "waiting for its tag to reach the space");
+    },
+
+    /** Describe an installation's condition waiting for its selected release to be published. */
+    waitingForRelease(version: string): Decision {
+        return Installation.waiting(
+            "WaitingForRelease",
+            `waiting for release ${version} to be published`,
+        );
     },
 
     /** Report whether one following the host's release runs an image this machine does not. */

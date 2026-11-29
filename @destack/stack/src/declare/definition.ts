@@ -77,12 +77,12 @@ export const StackDefinition = Object.assign(schema.jsonObject(), {
             builds.set(entry.package.id, entry);
         }
 
-        // refuse an installation of a package without a build in the stack's image, but for one the host provides
+        // refuse an unpinned installation the stack's image has no build of
         for (const [key, installed] of Object.entries(document.installations)) {
-            if (installed.version?.kind !== "host" && !builds.has(installed.packageId)) {
+            if (installed.version === undefined && !builds.has(installed.packageId)) {
                 throw StackError.of(
                     "DEFINITION_INVALID",
-                    `installation '${key}' of '${name}' is invalid: it installs a package without a build in the stack's image, so add the package to the stack's dependencies`,
+                    `installation '${key}' of '${name}' is invalid: it pins no version and the stack's image has no build of it, so add the package to the stack's dependencies or pin a version`,
                 );
             }
         }
