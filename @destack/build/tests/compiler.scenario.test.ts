@@ -128,6 +128,43 @@ test("rebuild edited source and restore distributed output", async () => {
     }
 });
 
+test("record the Destack version a release stamps the toolchain at, else the toolchain's own", async () => {
+    // build the library at a release version, with and without the toolchain in the release
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const directory = await files.makeTemporaryDirectory("build-stamp-");
+    const source = join(directory, "source");
+    await files.copy(fileURLToPath(new URL("./fixture/library/source/", import.meta.url)), source);
+    const name = "@example/build-library";
+    const toolchain = import.meta.destack.package;
+    await using store = await LocalBuildStore.temporary(environment);
+    await using builder = await Compiler.start(source, {
+        store,
+        toolchain: async () => Toolchain.workspace(),
+    });
+
+    try {
+        const library = { ...request, directory: source };
+        const { build: alone } = await builder.build({
+            ...library,
+            versions: { [name]: "2026.11.0" },
+        });
+        const { build: released } = await builder.build({
+            ...library,
+            versions: { [name]: "2026.11.0", [toolchain.name]: "2026.11.0" },
+        });
+
+        // record the release's toolchain version, else the toolchain's own
+        expect([alone.manifest.destack, released.manifest.destack]).toEqual([
+            toolchain.version,
+            "2026.11.0",
+        ]);
+    } finally {
+        await files.remove(directory, { recursive: true });
+    }
+});
+
 test("rebuild edited source on warm bundles in development, each edit built right after it", async () => {
     // compile the library in development, stamped at the development version
     await using simulation = testSimulation();

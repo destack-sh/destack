@@ -1502,6 +1502,7 @@ export class WorkspacePackage {
                     ? null
                     : await this.#digestFile(resolve(member.directory, options.configuration)),
             version: options.versions?.[member.name] ?? null,
+            destack: options.versions?.[import.meta.destack.package.name] ?? null,
             npm: await this.#npmReleases(member),
         };
     }

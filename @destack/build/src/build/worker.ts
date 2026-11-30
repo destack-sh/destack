@@ -116,8 +116,8 @@ interface ViteOutput {
 /** A relative module specifier an emitted chunk imports, statically or dynamically. */
 const RELATIVE_IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*)["'](\.\.?\/[^"']+)["']/gu;
 
-/** The Destack version this toolchain builds with: its own release's. */
-const DESTACK_VERSION = import.meta.destack.package.version;
+/** The package this toolchain is released as, which a platform release stamps at its version. */
+const TOOLCHAIN = import.meta.destack.package;
 
 /** The Bun output a build compiles for its pages when it ships none, never distributed. */
 const PRERENDER_OUTPUT = "prerender";
@@ -444,7 +444,7 @@ export class CompilerWorker {
         );
         const tables = await this.#tables(source, described.list(), options.tree);
         await files.finish({
-            destack: DESTACK_VERSION,
+            destack: options.versions?.[TOOLCHAIN.name] ?? TOOLCHAIN.version,
             package: source,
             role: opened.packageJson.definition.role,
             sideEffects: CompilerWorker.#sideEffects(
