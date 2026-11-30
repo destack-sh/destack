@@ -1,6 +1,6 @@
 import { DeclarationName, PackageId } from "@destack/package";
 import { PackagePath } from "@destack/package/file";
-import { schema, Version } from "@destack/schema";
+import { type Identifier, schema, Version } from "@destack/schema";
 import { AccessName } from "@destack/sync";
 import { InstallationName } from "./name.ts";
 
@@ -14,36 +14,19 @@ export const PackageDirectory = Object.assign(schema.union([schema.literal("."),
 /** A package directory within a repository or checkout, or its root. */
 export type PackageDirectory = schema.Infer<typeof PackageDirectory>;
 
-/** A published registry release by version, immutable once published. */
+/** A release of the package: a version, its latest release, or its machine's distribution's. */
 export const Release = schema.object({
-    /** A published registry release. */
+    /** Run a registry release of the package. */
     kind: schema.literal("release"),
-    /** The released package version. */
-    version: Version,
+    /** The version, `latest` to move with publishes, or `distribution` to move with Destack. */
+    version: schema.union([Version, schema.literal("latest"), schema.literal("distribution")]),
 });
-
-/** The package's latest release: its highest one not yanked, which moves as it publishes. */
-export const Latest = schema.object({
-    /** Follow the package's latest release. */
-    kind: schema.literal("latest"),
-});
-
-/** The release its host provides, which moves as the host upgrades. */
-export const Host = schema.object({
-    /** Follow the release the host provides. */
-    kind: schema.literal("host"),
-});
-
-/** The release an installation runs: by version, its package's latest, or as its host provides. */
-export const ReleaseVersion = schema.discriminatedUnion("kind", [Release, Latest, Host]);
-/** The release an installation runs. */
-export type ReleaseVersion = schema.Infer<typeof ReleaseVersion>;
+/** A release of the package. */
+export type Release = schema.Infer<typeof Release>;
 
 /** The schema of the version an installation runs. */
 const versions = schema.discriminatedUnion("kind", [
     Release,
-    Latest,
-    Host,
     schema.object({
         /** Run a build of the installation's space. */
         kind: schema.literal("build"),
@@ -51,11 +34,30 @@ const versions = schema.discriminatedUnion("kind", [
         build: schema.identifier("build"),
     }),
 ]);
-/** The version an installation runs: a release, its package's latest, the host's or a build. */
+/** The version an installation runs: a release of its package, or a build. */
 export const InstallationVersion = Object.assign(versions, {
-    /** Report whether a version resolves to a release: by version, the latest, or the host's. */
-    isRelease(version: InstallationVersion): boolean {
-        return version.kind === "release" || version.kind === "latest" || version.kind === "host";
+    /** Report whether a version follows its package's latest release. */
+    isLatest(version: InstallationVersion): boolean {
+        return version.kind === "release" && version.version === "latest";
+    },
+
+    /** Read the version a release pins, none for a moving release or a build. */
+    pinned(version: InstallationVersion): string | undefined {
+        return version.kind === "release" &&
+            version.version !== "latest" &&
+            version.version !== "distribution"
+            ? version.version
+            : undefined;
+    },
+
+    /** Read the build a version names, none for a release. */
+    build(version: InstallationVersion): Identifier<"build"> | undefined {
+        return version.kind === "build" ? version.build : undefined;
+    },
+
+    /** Report whether a version follows the release its machine's distribution ships. */
+    isDistribution(version: InstallationVersion): boolean {
+        return version.kind === "release" && version.version === "distribution";
     },
 });
 /** The version an installation runs. */
