@@ -156,6 +156,8 @@ export interface ServerContext {
     readonly fetch: (request: Request) => Promise<Response>;
     /** The URL callers call the installation at, its packages mounted below. */
     readonly url: string;
+    /** The origin of the universe the installation lives in. */
+    readonly universe: string;
     /** The clock, network and randomness the installation runs in. */
     readonly environment: Environment;
     /** Activate the installation before its controllers run, stopping once the signal aborts. */

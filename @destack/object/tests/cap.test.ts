@@ -59,6 +59,7 @@ async function serveInstalledNotes(world: Environment) {
         resources: new ResourceContext(),
         fetch: (sent) => Promise.reject(new Error(`the notes reach no '${sent.url}'`)),
         url: "https://notes--home.test",
+        universe: "https://destack.test",
         remote: TestRemote.of({
             request: async () => {},
             stream: () => {

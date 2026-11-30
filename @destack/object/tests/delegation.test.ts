@@ -108,6 +108,7 @@ test("act with the space's delegation to its installation, refusing without one,
         resources: new ResourceContext(),
         fetch: (sent) => Promise.reject(new Error(`the probes reach no '${sent.url}'`)),
         url: "https://probes--home.test",
+        universe: "https://destack.test",
         remote: TestRemote.of({
             request: async () => {},
             stream: () => {
