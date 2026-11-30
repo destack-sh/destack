@@ -1,6 +1,6 @@
 import { PackageId } from "@destack/package";
 import { type BuildReader, CATALOG_DIRECTORY, BuildManifest } from "@destack/package/manifest";
-import { schema } from "@destack/schema";
+import { type JsonObject, type JsonValue, schema } from "@destack/schema";
 import { LocaleTag } from "../locale/locale.ts";
 import { MESSAGE_CONTEXTS } from "./message.ts";
 
@@ -79,16 +79,23 @@ export const Catalog = Object.assign(catalogSchema, {
 /** The translations of one package's messages into one locale. */
 export type Catalog = schema.Infer<typeof catalogSchema>;
 
+/** A MessageFormat 2 text as a catalog source writes it: one line, or its lines when it has several. */
+const CatalogText = schema
+    .union([schema.string(), schema.array(schema.string()).min(2)])
+    .transform((text) => (typeof text === "string" ? text : text.join("\n")));
+
 /** One message's translation as a catalog source writes it, with what its translators read. */
 export const Translation = schema.object({
     /** The message's source text, as MessageFormat 2. */
-    source: schema.string(),
+    source: CatalogText,
     /** What the message is where it shows, absent for a sentence or a phrase. */
     context: schema.enum(MESSAGE_CONTEXTS).exactOptional(),
     /** The note its writer leaves its translators, absent without one. */
     note: schema.string().min(1).exactOptional(),
-    /** The translated source, as MessageFormat 2. */
-    translation: schema.string(),
+    /** The files using the message, relative to its package, which the check keeps current. */
+    locations: schema.array(schema.string().min(1)).min(1),
+    /** The translated source, as MessageFormat 2, absent until someone translates it. */
+    translation: CatalogText.exactOptional(),
 });
 /** One message's translation as a catalog source writes it. */
 export type Translation = schema.Infer<typeof Translation>;
@@ -105,11 +112,33 @@ const catalogSourceSchema = schema.object({
 
 /** A catalog as its package writes it, which a build compiles to the catalog it ships. */
 export const CatalogSource = Object.assign(catalogSourceSchema, {
-    /** Compile a catalog source to the catalog a build ships: each message's translation. */
-    compile(source: CatalogSource): Catalog {
-        // take each message's translation by its identifier
+    /** Write a catalog source as its file has it: messages by identifier, texts as their lines. */
+    json(source: CatalogSource): JsonObject {
+        // split each multi-line source and translation into its lines, so diffs show them apart
+        const lines = (text: string): JsonValue => (text.includes("\n") ? text.split("\n") : text);
         const messages = Object.fromEntries(
-            Object.entries(source.messages).map(([id, { translation }]) => [id, translation]),
+            Object.entries(source.messages)
+                .toSorted(([left], [right]) => (left < right ? -1 : 1))
+                .map(([id, { translation, ...entry }]) => [
+                    id,
+                    {
+                        ...entry,
+                        source: lines(entry.source),
+                        ...(translation === undefined ? {} : { translation: lines(translation) }),
+                    },
+                ]),
+        );
+
+        return { ...source, messages };
+    },
+
+    /** Compile a catalog source to the catalog a build ships: each translated message's translation. */
+    compile(source: CatalogSource): Catalog {
+        // take each translation by its identifier, leaving the untranslated to the source language
+        const messages = Object.fromEntries(
+            Object.entries(source.messages).flatMap(([id, { translation }]) =>
+                translation === undefined ? [] : [[id, translation]],
+            ),
         );
 
         return { package: source.package, locale: source.locale, messages };

@@ -65,19 +65,23 @@ A `Message` is JSON, rendered later by each reader.
 
 ### CatalogSource
 
-A catalog source is a JSON file in a package's `locale` directory, after XLIFF 2 and Apple's String Catalogs: each translation beside what its translators read.
-The check keeps each `source`, `context` and `note` the code's, and `destack fix` writes them.
+A catalog source is a JSON file in a package's `locale` directory, one per language or region, after XLIFF 2 and Apple's String Catalogs: each translation beside what its translators read.
+`destack fix` keeps every entry but its translation the code's, as `lingui extract` and gettext's `msgmerge` do, and `destack check` refuses one that differs.
+It adds each new message to every language untranslated, and drops the messages the code no longer has.
+A region, such as `de-CH`, holds only the translations that differ from its language's, which it falls back to.
+Locations list files without lines, as gettext's references and Lingui's origins do, so that moving code does not change the catalogs.
+A text of several lines, such as a plural, is written as its lines, so that diffs show each variant apart.
 
-| Field         | What it is                                              |
-| ------------- | ------------------------------------------------------- |
-| `package`     | the package whose messages it translates                |
-| `locale`      | the locale it translates into, such as `de`             |
-| `messages`    | each message's `Translation`, by `id`                   |
-| `source`      | the message's MessageFormat 2 source                    |
-| `context`     | `action`, `label`, `option` or `title`, absent for none |
-| `note`        | the note for translators, absent for none               |
-| `translation` | the translated MessageFormat 2 source                   |
-| `state`       | `machine` until a person reviews it, then `reviewed`    |
+| Field         | What it is                                                     |
+| ------------- | -------------------------------------------------------------- |
+| `package`     | the package whose messages it translates                       |
+| `locale`      | the locale it translates into, such as `de`                    |
+| `messages`    | each message's `Translation`, by `id`                          |
+| `source`      | the message's MessageFormat 2 source                           |
+| `context`     | `action`, `label`, `option` or `title`, absent for none        |
+| `note`        | the note for translators, absent for none                      |
+| `locations`   | the files using it, relative to the package                    |
+| `translation` | the translated MessageFormat 2 source, absent until translated |
 
 ### Catalog
 
@@ -89,7 +93,6 @@ The check keeps each `source`, `context` and `note` the code's, and `destack fix
 | `package`  | the package whose messages it translates                       |
 | `locale`   | the locale it translates into, such as `de`                    |
 | `messages` | the translated MessageFormat 2 source of each message, by `id` |
-| `drafts`   | the identifiers of translations still in the `machine` state   |
 
 ### Localization
 
@@ -196,8 +199,7 @@ export function describeInvoice(total: number, due: number, now: number): string
 
 ### Translate a message
 
-A catalog source translates each message by its identifier, in MessageFormat 2 with the same variables.
-This is `locale/de.json` for the overview's `archived` message, as a machine translation.
+A person or an agent writes only the `translation`: `destack fix` adds the overview's `archived` message to `locale/de.json` without one, and `destack check` refuses it until it has one, in MessageFormat 2 with the same variables.
 
 ```json
 {
@@ -205,9 +207,19 @@ This is `locale/de.json` for the overview's `archived` message, as a machine tra
     "locale": "de",
     "messages": {
         "g5cu7a6oiuz6": {
-            "source": ".input {$count :number}\n.match $count\none {{Archived {$count} page}}\n* {{Archived {$count} pages}}",
-            "translation": ".input {$count :number}\n.match $count\none {{{$count} Seite archiviert}}\n* {{{$count} Seiten archiviert}}",
-            "state": "machine"
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Archived {$count} page}}",
+                "* {{Archived {$count} pages}}"
+            ],
+            "locations": ["src/view/overview.tsx"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} Seite archiviert}}",
+                "* {{{$count} Seiten archiviert}}"
+            ]
         }
     }
 }
@@ -226,5 +238,5 @@ Messages are JSON, rendered by each reader.
 | `plural`, `select`             | the same                         | The same.                                                       |
 | `t({ message, context })`      | `` t.context(context)`…` ``      | A tag of its own for each of four contexts, with a note.        |
 | ICU MessageFormat              | MessageFormat 2                  | Rendered by the `messageformat` library.                        |
-| `locales/<locale>/messages.po` | `locale/<tag>.json`              | JSON, each entry with its source, context, note and state.      |
+| `locales/<locale>/messages.po` | `locale/<tag>.json`              | JSON, each entry with its source, context, note and locations.  |
 | `i18n.number`, `i18n.date`     | `Localization.number`, `date`, … | Adds `money` in minor units and `relative` in the largest unit. |
