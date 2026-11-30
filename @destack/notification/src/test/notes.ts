@@ -8,7 +8,7 @@ import type { Crypto } from "@destack/environment";
 import { PackageVersion } from "@destack/package";
 import type { BuildReader } from "@destack/package/manifest";
 import { present, schema } from "@destack/schema";
-import { ObjectReference, Subject } from "@destack/sync";
+import { Subject } from "@destack/sync";
 import { defineNotification } from "../declare/index.ts";
 import { activity, announcement, subscription } from "../object/index.ts";
 import notificationPackage from "../package.ts";
@@ -140,7 +140,7 @@ export const documentHandlers = document.implement({
             await call.mutate(call.caller, [
                 status.call({
                     source: call.reference(),
-                    recipients: [ObjectReference.at("owner", call.target)],
+                    recipients: [call.target.owner],
                     reason: "author",
                     payload: { state },
                     key: "publishing",
@@ -164,8 +164,7 @@ export const documentHandlers = document.implement({
 
             return call.target;
         },
-        approve: async (call) =>
-            call.update(ObjectReference.columns("approvedBy", call.caller.subject)),
+        approve: async (call) => call.update({ approvedBy: Subject.object(call.caller.subject) }),
         edit: async (call) => {
             // tell the document's subscribers about the change
             const { summary } = call.input;

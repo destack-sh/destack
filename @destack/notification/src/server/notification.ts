@@ -6,7 +6,7 @@ import type { MethodContextOf, ObjectReconciliation, ResultOf } from "@destack/o
 import { Duration, type Identifier, nth, present, schema } from "@destack/schema";
 import { Recipient, Routing, Settings } from "../message/index.ts";
 import { InboxEntry } from "../notification/inbox.ts";
-import { Activity, activity } from "../object/activity.ts";
+import { activity } from "../object/activity.ts";
 import { notification } from "../object/notification.ts";
 import { summary } from "../object/summary.ts";
 import { compose, createMessage, readMessageKey } from "./message.ts";
@@ -46,7 +46,7 @@ async function plan(
     // plan only the activities of the person whose home the store serves
     const home = present(reconciliation.store.space, "the served space");
     const person = await Account.homeOwner(view, home);
-    if (person === undefined || !Subject.same(Activity.recipient(occurred), person)) {
+    if (person === undefined || !Subject.same(occurred.recipient, person)) {
         return;
     }
 
@@ -55,7 +55,11 @@ async function plan(
     const planned = { plannedAt: occurred.occurredAt, deliveryAt: reconciliation.now };
     if (state === undefined) {
         await reconciliation.mutate([
-            notification.call("create", { ...notification.in(home), activityId, ...planned }),
+            notification.call("create", {
+                ...notification.in(home),
+                activity: activity.reference(occurred.scope, occurred.id),
+                ...planned,
+            }),
         ]);
     } else if (!new InboxEntry(state, occurred, reconciliation.now).isPlanned) {
         await reconciliation.mutate([

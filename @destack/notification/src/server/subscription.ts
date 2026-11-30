@@ -45,10 +45,8 @@ async function find(call: MethodContext, owner: Subject): Promise<Subscription |
     const parent = call.requireParent();
     const [existing] = await call.read(subscription).findMany({
         where: {
-            parentPackageId: parent.packageId,
-            parentType: parent.type,
-            parentId: parent.id,
-            ownerId: owner.id,
+            parent,
+            owner: { id: owner.id },
         },
     });
 

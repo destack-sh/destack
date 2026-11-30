@@ -199,6 +199,6 @@ test("notify only the readers a remark mentions", async () => {
     );
 
     // expect bob's activity alone
-    const recipients = (await fixture.activities()).map((row) => row.recipientId);
+    const recipients = (await fixture.activities()).map((row) => row.recipient.id);
     expect(recipients).toEqual([fixture.subject("bob").id]);
 });

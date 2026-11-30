@@ -4,12 +4,12 @@ import { Activity, activity } from "../object/activity.ts";
 import type { Notification } from "../object/notification.ts";
 
 /** A notification as an inbox reads it, with its activity included. */
-export type InboxRow = Notification & { readonly activity: Activity | null };
+export type InboxRow = Omit<Notification, "activity"> & { readonly activity: Activity | null };
 
 /** One notification in a person's inbox, with its activity and the state the two derive. */
 export class InboxEntry {
     /** The person's state of the activity. */
-    readonly notification: Notification;
+    readonly notification: Omit<Notification, "activity">;
     /** What happened, as the home's replica stores it. */
     readonly activity: Activity;
     /** Whether the person has not read its last occurrence. */
@@ -22,7 +22,7 @@ export class InboxEntry {
     readonly isPlanned: boolean;
 
     /** Join a notification with its activity, deriving the person's state of it now. */
-    constructor(notification: Notification, occurrence: Activity, now: number) {
+    constructor(notification: Omit<Notification, "activity">, occurrence: Activity, now: number) {
         // join the two
         this.notification = notification;
         this.activity = occurrence;
@@ -42,7 +42,7 @@ export class InboxEntry {
     ): Promise<InboxEntry | undefined> {
         const occurrence = await context
             .read(activity)
-            .findFirst({ where: { id: notification.activityId } });
+            .findFirst({ where: { id: notification.activity.id } });
 
         return occurrence === undefined
             ? undefined
@@ -51,7 +51,7 @@ export class InboxEntry {
 
     /** The person the notification is for. */
     get person(): Subject {
-        return Activity.recipient(this.activity);
+        return this.activity.recipient;
     }
 }
 

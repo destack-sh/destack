@@ -1,7 +1,7 @@
 import { none, through } from "@destack/access";
-import { AccessName, Subject } from "@destack/sync";
-import { type Select } from "@destack/db";
-import { defineObject, field, ParentReference } from "@destack/object";
+import { AccessName, ObjectReference, Subject } from "@destack/sync";
+import { type SelectRecord } from "@destack/db";
+import { defineObject, field } from "@destack/object";
 import { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { space } from "@destack/account/object";
@@ -75,15 +75,7 @@ export const announcement = defineObject(
         constraints: {
             key: {
                 kind: "unique",
-                on: [
-                    "scope",
-                    "packageId",
-                    "name",
-                    "parentPackageId",
-                    "parentType",
-                    "parentId",
-                    "key",
-                ],
+                on: ["scope", "packageId", "name", "parent", "key"],
             },
         },
         access: {
@@ -108,7 +100,7 @@ export const announcement = defineObject(
             visibility: "installation",
             input: schema.object({
                 /** The object it is about. */
-                parent: ParentReference,
+                parent: ObjectReference,
                 /** The package declaring the notification. */
                 packageId: PackageId,
                 /** The notification's name in its package. */
@@ -137,4 +129,4 @@ export const announcement = defineObject(
 );
 
 /** An announcement as its table stores it. */
-export type Announcement = Select<typeof announcement.table>;
+export type Announcement = SelectRecord<typeof announcement.table>;

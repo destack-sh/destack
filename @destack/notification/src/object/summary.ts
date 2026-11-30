@@ -1,6 +1,6 @@
 import { none, through } from "@destack/access";
 import { space } from "@destack/account/object";
-import { type Select } from "@destack/db";
+import { type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { expiring } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
@@ -46,4 +46,4 @@ export const summary = defineObject(
 );
 
 /** A summary as its table stores it. */
-export type Summary = Select<typeof summary.table>;
+export type Summary = SelectRecord<typeof summary.table>;

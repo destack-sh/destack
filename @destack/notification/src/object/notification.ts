@@ -1,12 +1,11 @@
 import { none, through } from "@destack/access";
 import { space } from "@destack/account/object";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import type { Message } from "@destack/message/object";
 import { defineObject, field } from "@destack/object";
 import { Identifier, Instant, schema } from "@destack/schema";
 import { NotificationError } from "../error/error.ts";
 import { activity } from "./activity.ts";
-import { ObjectReference, type ReferenceColumns } from "@destack/sync";
 import { expiring } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
@@ -17,10 +16,10 @@ export const notification = defineObject(
         plural: "notifications",
         title: t`${plural(argument("count"), { one: "Notification", other: "Notifications" })}`,
         scope: space,
-        key: "activityId",
+        key: "activity",
         fields: {
             /** The activity whose state it stores, its replica leaving with a revoked share. */
-            activity: field.reference(activity, { delete: "keep" }).immutable(),
+            activity: field.reference(activity, { delete: "keep" }).local().immutable(),
             /** When the person last read it, unread while before the activity's last occurrence. */
             readAt: field.time().optional(),
             /** When its snooze ends. */
@@ -52,7 +51,7 @@ export const notification = defineObject(
         /** Create the notification of an activity replica. */
         create: method.create("plan", {
             visibility: "package",
-            fields: ["activityId", "plannedAt", "deliveryAt"],
+            fields: ["activity", "plannedAt", "deliveryAt"],
         }),
         /** Plan its delivery and the summary it waits for, as its controllers do. */
         update: method.update("plan", {
@@ -142,15 +141,13 @@ export const notification = defineObject(
 });
 
 /** A notification as its table stores it. */
-export type Notification = Select<typeof notification.table>;
+export type Notification = SelectRecord<typeof notification.table>;
 
 /** The notification of an activity, and the person's state it derives against the activity. */
 export const Notification = {
     /** Take the notification a message was sent for, absent for another source. */
-    from(
-        sent: Pick<Message, keyof ReferenceColumns<"source">>,
-    ): Identifier<"notification"> | undefined {
-        const source = ObjectReference.at("source", sent);
+    from(sent: Pick<Message, "source">): Identifier<"notification"> | undefined {
+        const source = sent.source;
 
         return notification.is(source) ? notification.identifier(source.id) : undefined;
     },

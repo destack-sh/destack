@@ -2,7 +2,7 @@ import type { Crypto, Environment } from "@destack/environment";
 import * as account from "@destack/account/object";
 import accountPackage from "@destack/account/package";
 import type { TestPerson } from "@destack/account/test";
-import { asc, eq } from "@destack/db";
+import { asc, eq, Table } from "@destack/db";
 import type { Simulation, SimulatedClock } from "@destack/environment/simulation";
 import { CatalogSource, type LocaleTag } from "@destack/locale";
 import { type TestMailAnswer, TestMailTransport } from "@destack/mail/test";
@@ -508,11 +508,13 @@ export class TestNotification implements AsyncDisposable {
     async activities() {
         const { table } = activity;
 
-        return await this.space.database
+        const rows = await this.space.database
             .select()
             .from(table)
             .where(eq(table.scope, this.scope.spaceId))
             .orderBy(asc(table.recipientId), asc(table.createdAt), asc(table.id));
+
+        return rows.map((row) => Table.record(table, row));
     }
 
     /** Read a person's inbox: their home's notifications with their activity replicas. */
@@ -536,6 +538,7 @@ export class TestNotification implements AsyncDisposable {
         const rows = await database.select().from(message.table);
 
         return rows
+            .map((row) => Table.record(message.table, row))
             .filter((row) => Notification.from(row) === id)
             .map((row) => ({ to: row.to, status: row.status, reason: row.reason }))
             .toSorted((left, right) => left.to.channel.localeCompare(right.to.channel));

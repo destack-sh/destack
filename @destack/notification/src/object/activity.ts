@@ -1,9 +1,9 @@
 import { intersection, relation, through } from "@destack/access";
-import { type Select } from "@destack/db";
-import { defineObject, defineShape, field, ParentReference } from "@destack/object";
+import { type SelectRecord } from "@destack/db";
+import { defineObject, defineShape, field } from "@destack/object";
 import { DeclarationName, PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
-import { ObjectReference, type ReferenceColumns, Subject } from "@destack/sync";
+import { ObjectReference, Subject } from "@destack/sync";
 import { space } from "@destack/account/object";
 
 import { NotificationAction, NotificationContent } from "../notification/content.ts";
@@ -74,18 +74,9 @@ export const activity = defineObject(
         constraints: {
             key: {
                 kind: "unique",
-                on: [
-                    "scope",
-                    "recipientId",
-                    "packageId",
-                    "name",
-                    "parentPackageId",
-                    "parentType",
-                    "parentId",
-                    "key",
-                ],
+                on: ["scope", "recipient", "packageId", "name", "parent", "key"],
             },
-            thread: { kind: "index", on: ["scope", "recipientId", "thread", "packageId", "name"] },
+            thread: { kind: "index", on: ["scope", "recipient", "thread", "packageId", "name"] },
             count: { kind: "check", condition: { count: { gte: 1 } } },
         },
         access: {
@@ -110,7 +101,7 @@ export const activity = defineObject(
             visibility: "installation",
             input: schema.object({
                 /** The object it is about. */
-                parent: ParentReference,
+                parent: ObjectReference,
                 /** The package declaring the notification. */
                 packageId: PackageId,
                 /** The notification's name in its package. */
@@ -144,15 +135,10 @@ export const activity = defineObject(
 );
 
 /** An activity as its table stores it. */
-export type Activity = Select<typeof activity.table>;
+export type Activity = SelectRecord<typeof activity.table>;
 
 /** The activities a person is notified of. */
 export const Activity = {
-    /** Read the person an activity is for. */
-    recipient(row: Pick<Activity, keyof ReferenceColumns<"recipient">>): Subject {
-        return ObjectReference.at("recipient", row);
-    },
-
     /** Summarize activities, one line per declaration and thread: its latest summary line. */
     summarize(occurrences: readonly Activity[]): readonly string[] {
         const groups = new Map<string, Activity>();
@@ -179,5 +165,5 @@ export const activityShape = defineShape({
     name: "activity",
     parameters: ActivitySelection,
     objects: [activity],
-    queries: ({ recipient }) => [activity.query({ where: { recipientId: recipient } })],
+    queries: ({ recipient }) => [activity.query({ where: { recipient: { id: recipient } } })],
 });

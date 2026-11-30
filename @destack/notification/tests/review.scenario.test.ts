@@ -1,4 +1,3 @@
-import { ObjectReference } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { activity, notification, subscription } from "../src/object/index.ts";
 import { focus } from "../src/setting/index.ts";
@@ -102,10 +101,8 @@ test("push a review request through a focus that defers a change, answer it on i
     );
     await fixture.simulation.idle();
     expect([
-        ObjectReference.at(
-            "approvedBy",
-            await fixture.call("bob", document.call("get", { ...fixture.scope, id: plan.id })),
-        ),
+        (await fixture.call("bob", document.call("get", { ...fixture.scope, id: plan.id })))
+            .approvedBy,
         (
             await fixture.call(
                 "bob",

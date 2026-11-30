@@ -1,3 +1,4 @@
+import { Table } from "@destack/db";
 import { nth, present } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
 import { message } from "@destack/message/object";
@@ -48,6 +49,7 @@ test("defer a mention through quiet hours, show it on the desktops still signed 
     const { space: home } = await fixture.home("carol");
     const desktops = async () =>
         (await home.database.select().from(message.table))
+            .map((row) => Table.record(message.table, row))
             .filter((row) => Notification.from(row) === mentioned.id)
             .flatMap((row) =>
                 row.to.channel === "desktop"

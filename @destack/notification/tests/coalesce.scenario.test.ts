@@ -99,7 +99,7 @@ test("replace a keyed notification as unread and collapse a thread's burst into 
             row.payload,
             row.count,
             row.reason,
-            row.actorId,
+            row.actor.id,
         ]),
     ]).toEqual([
         3,

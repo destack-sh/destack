@@ -1,6 +1,4 @@
-import { ObjectReference } from "@destack/sync";
 import { expect, test } from "@destack/test";
-import { Activity } from "../src/object/index.ts";
 import { document } from "../src/test/notes.ts";
 import { TestNotification } from "../src/test/notification.ts";
 
@@ -34,8 +32,8 @@ test("record a remark's mention for each mentioned reader but its author, posted
     // record one activity for alice alone, posted by bob
     expect(
         (await fixture.activities()).map((row) => [
-            Activity.recipient(row),
-            ObjectReference.at("actor", row),
+            row.recipient,
+            row.actor,
             row.name,
             row.reason,
             row.payload,

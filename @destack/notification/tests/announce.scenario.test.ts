@@ -1,6 +1,6 @@
 import { Subject } from "@destack/sync";
 import { expect, test } from "@destack/test";
-import { Activity, subscription } from "../src/object/index.ts";
+import { subscription } from "../src/object/index.ts";
 import { document, documentParent } from "../src/test/notes.ts";
 import { type Person, TestNotification } from "../src/test/notification.ts";
 
@@ -10,7 +10,7 @@ test("expand an announcement to its subscribers, members or editors in batches, 
     const states = async () =>
         byRecipient(
             (await fixture.activities()).map((row) => [
-                Subject.key(Activity.recipient(row)),
+                Subject.key(row.recipient),
                 row.reason,
                 row.count,
             ]),
@@ -157,9 +157,7 @@ test("notify each subscriber for the reason it subscribed, skipping the principa
     );
     await fixture.simulation.idle();
     const announced = (await fixture.activities()).filter((row) => row.name === "change");
-    expect(
-        byRecipient(announced.map((row) => [Subject.key(Activity.recipient(row)), row.reason])),
-    ).toEqual(
+    expect(byRecipient(announced.map((row) => [Subject.key(row.recipient), row.reason]))).toEqual(
         byRecipient([
             [Subject.key(fixture.subject("bob")), "mention"],
             [Subject.key(fixture.subject("carol")), "subscribed"],

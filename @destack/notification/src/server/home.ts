@@ -1,9 +1,8 @@
 import { principal } from "@destack/access";
 import { Account, space, user } from "@destack/account/object";
 import { defineShape, type Follow, relationship } from "@destack/object";
-import type { RowImage } from "@destack/db";
 import { schema } from "@destack/schema";
-import { Scope } from "@destack/sync";
+import { Scope, ObjectReference } from "@destack/sync";
 import { activityShape } from "../object/activity.ts";
 
 /** A person's own relationships, which their home follows at the universe on their behalf. */
@@ -14,7 +13,7 @@ export const relationshipShape = defineShape({
     queries: ({ person }) => [
         relationship.query({
             scopes: "every",
-            where: { subjectType: principal.user.name, subjectId: person },
+            where: { subject: { type: principal.user.name, id: person } },
         }),
     ],
 });
@@ -49,12 +48,12 @@ export const HOME_FOLLOWS: readonly Follow[] = [
         key: async (row, view, home) => {
             // follow nothing outside a home, or for another principal's relationship
             const person = home === undefined ? undefined : await Account.homeOwner(view, home);
-            if (person === undefined || row.subjectId !== person.id) {
+            if (person === undefined || row.subject.id !== person.id) {
                 return undefined;
             }
 
             // map a relationship on a space, or on an object in one, to the space
-            const related = relatedSpace(row);
+            const related = relatedSpace(row.object);
 
             return related === undefined || related === home
                 ? undefined
@@ -65,8 +64,8 @@ export const HOME_FOLLOWS: readonly Follow[] = [
         key: async (row, view, home) => {
             // follow the spaces of an account the person relates to, decided for the person
             const person = home === undefined ? undefined : await Account.homeOwner(view, home);
-            const related = schema.identifier("account").safeParse(row.objectId);
-            if (person === undefined || row.subjectId !== person.id || !related.success) {
+            const related = schema.identifier("account").safeParse(row.object.id);
+            if (person === undefined || row.subject.id !== person.id || !related.success) {
                 return undefined;
             }
 
@@ -86,7 +85,7 @@ export const HOME_FOLLOWS: readonly Follow[] = [
 
             // follow a space of an account the person relates to
             const related = await view.read(relationship.table).findMany({
-                where: { objectId: row.scope, subjectId: person.id },
+                where: { object: { id: row.scope }, subject: { id: person.id } },
             });
 
             return related.length === 0
@@ -97,15 +96,12 @@ export const HOME_FOLLOWS: readonly Follow[] = [
 ];
 
 /** Read the space a relationship's object is or lives in, absent outside spaces. */
-function relatedSpace(
-    row: Pick<RowImage<typeof relationship.table>, "objectId" | "objectScope">,
-): string | undefined {
+function relatedSpace(object: ObjectReference): string | undefined {
     // take a space object, else a space its object lives in
-    const { objectId, objectScope } = row;
-    if (space.identifies(objectId)) {
-        return objectId;
-    } else if (space.identifies(objectScope)) {
-        return objectScope;
+    if (space.identifies(object.id)) {
+        return object.id;
+    } else if (space.identifies(object.scope)) {
+        return object.scope;
     }
 
     return undefined;

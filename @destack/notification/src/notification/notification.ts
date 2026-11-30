@@ -132,7 +132,7 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
         // call in the source's scope, with the source as the parent, the declaration and the payload
         const { source, key, thread } = notice;
         const fields = {
-            parent: { packageId: source.packageId, type: source.type, id: source.id },
+            parent: source,
             packageId: this.reference.packageId,
             name: this.name,
             payload: this.payload(notice.payload),
@@ -267,18 +267,17 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
         context: MethodContextOf<typeof announcement, "announce">,
     ): Promise<ResultOf<typeof announcement, "announce">> {
         // require a small payload
-        const { parent, audience, key } = context.input;
+        const { parent: source, audience, key } = context.input;
         const payload = this.payload(context.input.payload);
-        const source: ObjectReference = { ...parent, scope: context.scope };
 
         // read the announcement a keyed one replaces
         const { subject } = context.caller;
         const excluded = (context.input.excluded ?? []).map((each) => Subject.key(each));
         const values = {
-            ...ObjectReference.columns("author", subject),
+            author: Subject.object(subject),
             audience,
             excluded: [...new Set(excluded)],
-            thread: context.input.thread ?? parent.id,
+            thread: context.input.thread ?? source.id,
             payload,
             postedAt: context.now,
             cursor: null,
@@ -297,7 +296,7 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
             await context.mutate(context.caller, [
                 announcement.call("post", {
                     ...values,
-                    parent,
+                    parent: source,
                     packageId: this.reference.packageId,
                     name: this.name,
                     ...(key === undefined ? {} : { key }),
@@ -377,15 +376,15 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
         }
         // require the source to be of the type the action calls
         else if (
-            row.parentPackageId !== action.call.packageId ||
-            row.parentType !== action.call.type
+            row.parent.packageId !== action.call.packageId ||
+            row.parent.type !== action.call.type
         ) {
             throw new TypeError(
-                `action '${action.name}' calls ${action.call.type}, not the source '${row.parentType}'`,
+                `action '${action.name}' calls ${action.call.type}, not the source ${row.parent.type}`,
             );
         }
 
-        return row.parentId;
+        return row.parent.id;
     }
 
     /** List each recipient once, leaving out the caller. */
@@ -415,9 +414,7 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
             key === undefined
                 ? { thread, key: { isNull: true } as const, firstOccurredAt: { gte: since } }
                 : {
-                      parentPackageId: parent.packageId,
-                      parentType: parent.type,
-                      parentId: parent.id,
+                      parent: { packageId: parent.packageId, type: parent.type, id: parent.id },
                       key,
                   };
 
@@ -425,7 +422,7 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
         const current = await context.read(activity).findMany({
             where: {
                 scope: schema.identifier("space").parse(context.scope),
-                recipientId: { in: recipients.map((recipient) => recipient.id) },
+                recipient: { id: { in: recipients.map((recipient) => recipient.id) } },
                 packageId: this.reference.packageId,
                 name: this.name,
                 ...matched,
@@ -435,7 +432,7 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
         // sort by creation so the latest of each recipient wins
         const ordered = current.toSorted((left, right) => left.createdAt - right.createdAt);
 
-        return new Map(ordered.map((row) => [Subject.key(Activity.recipient(row)), row]));
+        return new Map(ordered.map((row) => [Subject.key(row.recipient), row]));
     }
 
     /** Build the call posting a recipient's first activity of a notice, by its actor. */
@@ -444,8 +441,8 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
 
         return activity.call("post", {
             parent,
-            ...ObjectReference.columns("recipient", recipient),
-            ...ObjectReference.columns("actor", occurrence.actor),
+            recipient: Subject.object(recipient),
+            actor: Subject.object(occurrence.actor),
             packageId: this.reference.packageId,
             name: this.name,
             ...(key === undefined ? {} : { key }),
@@ -466,7 +463,7 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
 
         return activity.call("occur", {
             id: known.id,
-            ...ObjectReference.columns("actor", occurrence.actor),
+            actor: Subject.object(occurrence.actor),
             reason: notice.reason,
             payload: occurrence.payload,
             thread: occurrence.thread,
@@ -487,9 +484,7 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
             where: {
                 packageId: this.reference.packageId,
                 name: this.name,
-                parentPackageId: source.packageId,
-                parentType: source.type,
-                parentId: source.id,
+                parent: { packageId: source.packageId, type: source.type, id: source.id },
                 key,
             },
         });

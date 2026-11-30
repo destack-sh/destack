@@ -1,7 +1,7 @@
 import { type Content, MessageKey, message } from "@destack/message/object";
 import type { MethodContext } from "@destack/object";
 import { Duration, type Identifier } from "@destack/schema";
-import { ObjectReference } from "@destack/sync";
+import { ObjectReference, Subject } from "@destack/sync";
 import type { RecipientDestination } from "../message/index.ts";
 import type { NotificationContent } from "../notification/content.ts";
 import type { Activity } from "../object/activity.ts";
@@ -48,7 +48,7 @@ export async function createMessage(
         message.call("create", {
             ...message.in(context.scope),
             to,
-            ...ObjectReference.columns("source", source),
+            source: Subject.object(source),
             ...(ciphertext === undefined ? {} : { ciphertext }),
         }),
     ]);

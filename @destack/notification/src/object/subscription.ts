@@ -1,8 +1,8 @@
 import { space } from "@destack/account/object";
 import { intersection, relation, through } from "@destack/access";
-import { type Select } from "@destack/db";
+import { type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
-import { ObjectReference, type Subject } from "@destack/sync";
+import { ObjectReference, Subject } from "@destack/sync";
 import { nested } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
@@ -26,7 +26,7 @@ export const subscription = defineObject(
             reason: field.enum(REASONS).default("subscribed" satisfies Reason),
         },
         constraints: {
-            owner: { kind: "unique", on: ["parentPackageId", "parentType", "parentId", "ownerId"] },
+            owner: { kind: "unique", on: ["parent", "owner"] },
         },
         access: {
             permissions: {
@@ -48,19 +48,15 @@ export const subscription = defineObject(
 );
 
 /** A subscription as its table stores it. */
-export type Subscription = Select<typeof subscription.table>;
+export type Subscription = SelectRecord<typeof subscription.table>;
 
 /** The subscriptions of principals to objects. */
 export const Subscription = {
     /** Build the call subscribing a principal to an object for a reason, once. */
-    subscribe(
-        host: Pick<ObjectReference, "packageId" | "type" | "id">,
-        owner: Subject,
-        reason: Reason,
-    ) {
+    subscribe(host: ObjectReference, owner: Subject, reason: Reason) {
         return subscription.call("findOrCreate", {
-            parent: { packageId: host.packageId, type: host.type, id: host.id },
-            ...ObjectReference.columns("owner", owner),
+            parent: host,
+            owner: Subject.object(owner),
             reason,
         });
     },

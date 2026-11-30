@@ -62,14 +62,13 @@ async function expand(
 ): Promise<ResultOf<typeof announcement, "expand">> {
     // read the source and the page after the cursor
     const row = context.target;
-    const source = ObjectReference.parent(row);
+    const source = row.parent;
     const limit = server.batch;
     const page = { ...(row.cursor === null ? {} : { after: row.cursor }), limit };
 
     // read the next batch of the audience, skipping the author, the serving code without one, and excluded principals
     const audience = await readAudience(context, source, page);
-    const actor =
-        row.authorId === null ? context.caller.subject : ObjectReference.at("author", row);
+    const actor = row.author ?? context.caller.subject;
     const skipped = new Set([Subject.key(actor), ...row.excluded]);
     const recipients = audience.filter((entry) => !skipped.has(Subject.key(entry.owner)));
 
@@ -77,7 +76,7 @@ async function expand(
     const reasons = [...Map.groupBy(recipients, (entry) => entry.reason)];
     for (const [reason, entries] of reasons) {
         const notice = {
-            parent: { packageId: source.packageId, type: source.type, id: source.id },
+            parent: source,
             packageId: row.packageId,
             name: row.name,
             recipients: entries.map((entry) => entry.owner),
@@ -110,9 +109,7 @@ async function readAudience(
     if (target.kind === "subscribers") {
         const rows = await context.read(subscription).findMany({
             where: {
-                parentPackageId: source.packageId,
-                parentType: source.type,
-                parentId: source.id,
+                parent: { packageId: source.packageId, type: source.type, id: source.id },
                 ...(page.after === undefined
                     ? {}
                     : { id: { gt: schema.identifier("subscription").parse(page.after) } }),
@@ -124,7 +121,7 @@ async function readAudience(
 
         return rows.map((entry) => ({
             position: entry.id,
-            owner: ObjectReference.at("owner", entry),
+            owner: entry.owner,
             reason: entry.reason,
         }));
     }
