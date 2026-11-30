@@ -21,15 +21,17 @@ const task = defineObject(
         storage: "local",
         fields: {
             title: field.string(),
-            status: field.state({
-                initial: "open",
-                final: ["done", "canceled"],
-                transitions: {
-                    complete: { from: ["open"], to: "done", permission: "update" },
-                    cancel: { from: ["open"], to: "canceled", permission: "update" },
-                    reopen: { from: ["done"], to: "open", permission: "update" },
-                },
-            }),
+            status: field
+                .state({
+                    initial: "open",
+                    final: ["done", "canceled"],
+                    transitions: {
+                        complete: { from: ["open"], to: "done", permission: "update" },
+                        cancel: { from: ["open"], to: "canceled", permission: "update" },
+                        reopen: { from: ["done"], to: "open", permission: "update" },
+                    },
+                })
+                .labeled(t`Status`),
         },
         access: {
             permissions: {
@@ -55,6 +57,16 @@ test("move a state an update sets through the transition between its states, wit
     const reopened = await tasks.query.task.findFirst({ where: { id: created.id } });
 
     expect([done?.status, done?.title, reopened?.status]).toEqual(["done", "Written", "open"]);
+});
+
+test("complete a task through its labeled state's transition, as its method", async () => {
+    // call the transition the labeled field declares, typed and served as a method
+    const tasks = await openTasks();
+    const created = await tasks.mutate(task).create({ title: "Write" }).predicted;
+    await tasks.mutate(task).complete({ id: created.id }).confirmed;
+    const done = await tasks.query.task.findFirst({ where: { id: created.id } });
+
+    expect([task.fields.status.label, done?.status]).toEqual([t`Status`, "done"]);
 });
 
 test("refuse a state an update sets where no transition leads from the current one", async () => {

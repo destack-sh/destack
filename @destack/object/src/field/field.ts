@@ -315,6 +315,8 @@ export interface FieldConfiguration {
     readonly relation: string;
     /** Whether a subject field is open to contributed subjects and sets. */
     readonly open: boolean;
+    /** The state machine the value follows, never for a field that follows none. */
+    readonly machine: StateMachine;
 }
 
 /** A field's flags as the values it stores, each typed by its signature's flag. */
@@ -360,6 +362,9 @@ type FieldConfigurationOf<
     readonly reference: Options extends { readonly reference: infer Kind } ? Kind : "none";
     readonly relation: never;
     readonly open: Options extends { readonly open: infer Flag } ? Flag : false;
+    readonly machine: Options extends { readonly machine: infer Machine extends StateMachine }
+        ? Machine
+        : never;
 };
 
 /** A field of a declared signature, each absent flag at its default. */
@@ -388,6 +393,7 @@ type FlagConfiguration<Configuration extends FieldConfiguration, Flags extends F
     readonly caller: Flags["isCallerFilled"];
     readonly reference: Flags["reference"];
     readonly open: Configuration["open"];
+    readonly machine: Configuration["machine"];
 };
 
 /** What a structured value keeps alive. */
@@ -1384,11 +1390,13 @@ function string<Validator extends schema.Schema<string> = schema.Schema<string>>
 
 /** A field following a state machine, with the machine it follows. */
 export class StateField<Machine extends StateMachine = StateMachine> extends Field<
-    FieldConfigurationOf<{ value: StateOf<Machine>; default: true; written: "update" }>
+    FieldConfigurationOf<{
+        value: StateOf<Machine>;
+        default: true;
+        written: "update";
+        machine: Machine;
+    }>
 > {
-    /** The state machine the field follows. */
-    readonly #machine: Machine;
-
     /** Declare the field, listing every state the machine has, the initial one first. */
     constructor(machine: Machine) {
         // list the states, refusing to describe one no transition reaches
@@ -1413,12 +1421,6 @@ export class StateField<Machine extends StateMachine = StateMachine> extends Fie
             isDefault: true,
             written: "update",
         });
-        this.#machine = machine;
-    }
-
-    /** The state machine the field follows. */
-    override get machine(): Machine {
-        return this.#machine;
     }
 }
 
