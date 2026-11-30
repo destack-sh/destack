@@ -33,15 +33,25 @@ const versions = schema.discriminatedUnion("kind", [
         /** The build. */
         build: schema.identifier("build"),
     }),
+    schema.object({
+        /** Run a computer's working tree live. */
+        kind: schema.literal("checkout"),
+        /** The computer holding the checkout. */
+        machine: schema.identifier("machine"),
+        /** The checkout. */
+        checkout: schema.identifier("checkout"),
+        /** The newest build of its declarations, null before the first. */
+        build: schema.identifier("build").nullable(),
+    }),
 ]);
-/** The version an installation runs: a release of its package, or a build. */
+/** The version an installation runs: a release of its package, a build, or a checkout. */
 export const InstallationVersion = Object.assign(versions, {
     /** Report whether a version follows its package's latest release. */
     isLatest(version: InstallationVersion): boolean {
         return version.kind === "release" && version.version === "latest";
     },
 
-    /** Read the version a release pins, none for a moving release or a build. */
+    /** Read the version a release pins, none for a moving release, a build or a checkout. */
     pinned(version: InstallationVersion): string | undefined {
         return version.kind === "release" &&
             version.version !== "latest" &&
@@ -52,7 +62,7 @@ export const InstallationVersion = Object.assign(versions, {
 
     /** Read the build a version names, none for a release. */
     build(version: InstallationVersion): Identifier<"build"> | undefined {
-        return version.kind === "build" ? version.build : undefined;
+        return version.kind === "release" ? undefined : (version.build ?? undefined);
     },
 
     /** Report whether a version follows the release its machine's distribution ships. */

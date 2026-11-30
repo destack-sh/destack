@@ -11,6 +11,11 @@ import type {
 import type { BuildReader } from "@destack/package/manifest";
 import { bunSqliteConnector, connectBunSqlite } from "@destack/db/bun";
 import { type Environment, SERVER_SOCKET_VARIABLE } from "@destack/environment";
+import { DevelopmentPath, OriginPath } from "@destack/package";
+import { ModuleRunner } from "@destack/package/bun";
+import { Egress } from "../declare/egress.ts";
+import { ObjectError } from "../error/error.ts";
+import { WORKLOAD_EXPORT } from "../workload/index.ts";
 import { LineExporter } from "@destack/environment/line";
 import { ObjectConnection } from "../client/index.ts";
 import { BunEnvironment } from "@destack/environment/bun";
@@ -54,14 +59,109 @@ export class BunWorkload {
         };
     }
 
-    /** Start the workload in this process from its host's start, on an environment. */
-    start(
+    /** Start the workload in this process from its host's start, loading it live in development. */
+    async start(
         environment: Environment<"process">,
         start: WorkloadStart,
         build: BuildReader,
         report: (error: unknown) => void,
-    ): Promise<WorkloadRunner> {
-        return startWorkload({ ...this.runner(environment), environment }, start, build, report);
+    ): Promise<
+        Pick<WorkloadRunner, "fetch" | "signal" | "shutdown" | "close" | typeof Symbol.asyncDispose>
+    > {
+        // run this build's workload outside development
+        const { development } = start;
+        if (development === null) {
+            const options = { ...this.runner(environment), environment };
+
+            return await startWorkload(options, start, build, report);
+        }
+
+        // load the workload from its development server, starting each fresh copy as built
+        const base = Egress.beside(start.egress, `${OriginPath.development}/`);
+        const headers = { authorization: `Bearer ${start.secret}` };
+        const send = (path: string, options: RequestInit) =>
+            environment.network.fetch(new Request(`${base}${path}`, { ...options, headers }));
+        const modules = new ModuleRunner(send, development.environment);
+        const entry = `${DevelopmentPath.entry}${development.entrypoint}`;
+        const stopped = new AbortController();
+        let isSwapping = false;
+        const load = async () => {
+            // start the copy, ending once a workload ends outside a swap
+            const hosted = BunWorkload.#of(await modules.import(entry), entry);
+            const built = { ...start, development: null };
+            const running = await hosted.start(environment, built, build, report);
+            running.signal.addEventListener("abort", () => isSwapping || stopped.abort(), {
+                once: true,
+            });
+
+            return running;
+        };
+        let current = load();
+        await current;
+
+        // swap in a fresh workload at each update
+        const swap = async () => {
+            const previous = await current;
+            current = (async () => {
+                // drain the previous workload, then load the modules anew
+                isSwapping = true;
+                previous.shutdown();
+                await previous.close();
+                modules.clear();
+                const next = await load();
+                isSwapping = false;
+
+                return next;
+            })();
+            await current;
+        };
+        void modules.follow(stopped.signal, swap).catch((error: unknown) => {
+            // report a failure unless the workload stopped
+            if (!stopped.signal.aborted) {
+                report(error);
+            }
+        });
+
+        return {
+            fetch: async (request) => await (await current).fetch(request),
+            signal: stopped.signal,
+            shutdown: () => {
+                stopped.abort();
+                void current.then((running) => running.shutdown());
+            },
+            close: async () => await (await current).close(),
+            [Symbol.asyncDispose]: async () => {
+                // stop following, then drain the current workload
+                stopped.abort();
+                const running = await current;
+                running.shutdown();
+                await running.close();
+            },
+        };
+    }
+
+    /** Read the workload a development entry exports, as a fresh copy of this module hosts it. */
+    static #of(module: Readonly<Record<string, unknown>>, entry: string): BunWorkload {
+        // refuse an entry exporting no workload
+        const hosted = module[WORKLOAD_EXPORT];
+        if (!BunWorkload.#is(hosted)) {
+            throw ObjectError.of(
+                "WORKLOAD_BROKEN",
+                `workload entry '${entry}' is broken: it exports no workload`,
+            );
+        }
+
+        return hosted;
+    }
+
+    /** Report whether a value is a workload by its shape, as a fresh copy's class is another. */
+    static #is(value: unknown): value is BunWorkload {
+        return (
+            typeof value === "object" &&
+            value !== null &&
+            "start" in value &&
+            typeof value.start === "function"
+        );
     }
 
     /** Run the workload as the process its machine starts, until it drains. */
@@ -74,7 +174,8 @@ export class BunWorkload {
             "the socket the sandbox gives the runner",
         );
         await runWorkload(
-            { ...this.runner(environment), environment },
+            environment,
+            (start, build, report) => this.start(environment, start, build, report),
             console[Symbol.asyncIterator](),
             async (ready) => {
                 await host.stdout.write(`${JSON.stringify(ready)}\n`);

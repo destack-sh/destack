@@ -58,6 +58,15 @@ export const WorkloadStart = schema.object({
     telemetry: WorkloadTelemetry,
     /** The installation's root as 32 hexadecimal bytes, derived from its space's identity. */
     root: schema.sensitive(schema.string().regex(/^[0-9a-f]{64}$/u)),
+    /** The development entrypoint the workload loads live, null to run its build. */
+    development: schema
+        .object({
+            /** The environment serving the workload's modules, named by its runtime. */
+            environment: schema.string().min(1),
+            /** The workload's entrypoint in its output. */
+            entrypoint: schema.string().min(1),
+        })
+        .nullable(),
 });
 /** The first line a host writes to a runner's input. */
 export type WorkloadStart = schema.Infer<typeof WorkloadStart>;

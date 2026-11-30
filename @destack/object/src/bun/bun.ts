@@ -6,6 +6,7 @@ import {
     type Server,
 } from "@destack/environment";
 import { ObjectError } from "../error/error.ts";
+import type { BunWorkload } from "./host.ts";
 import type { HibernationHost } from "../workload/socket.ts";
 
 import { observeProcess, startTelemetry } from "@destack/telemetry/bun";
@@ -121,9 +122,12 @@ function listen(server: Server, endpoint: BunEndpoint): Pick<Listener, "url" | "
 
 /** Run a workload as a host's first input line starts it, until shutdown. */
 export async function runWorkload(
-    runner: WorkloadRunnerOptions & {
-        readonly environment: Environment<"files" | "process" | "server">;
-    },
+    environment: Environment<"files" | "process" | "server">,
+    starting: (
+        start: WorkloadStart,
+        build: BuildReader,
+        report: (error: unknown) => void,
+    ) => ReturnType<BunWorkload["start"]>,
     lines: AsyncIterator<string>,
     ready: (ready: WorkloadReady) => Promise<void>,
     socket: string,
@@ -136,21 +140,21 @@ export async function runWorkload(
     const start = WorkloadStart.parse(JSON.parse(first.value));
 
     // start the workload of the build its host wrote into the working directory
-    const { process: host } = runner.environment;
+    const { process: host } = environment;
     const build = await BuildReader.openDirectory(
         host.workingDirectory,
-        runner.environment.files,
-        runner.environment.crypto,
+        environment.files,
+        environment.crypto,
         new BuildListCache(),
     );
-    await using workload = await startWorkload(runner, start, build, (error) =>
+    await using workload = await starting(start, build, (error) =>
         host.stderr.writeSync(`workload failed: ${String(error)}\n`),
     );
 
     // serve the workload on the socket only its host can open
     await serveProcess({
         endpoints: [{ unix: socket, fetch: (request) => workload.fetch(request) }],
-        environment: runner.environment,
+        environment,
         signal: workload.signal,
         shutdown: () => workload.shutdown(),
         close: () => workload.close(),

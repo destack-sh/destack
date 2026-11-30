@@ -188,6 +188,7 @@ export const ObjectError = defineErrorFamily({
         // broken
         DECLARATION_BROKEN: {},
         OUTCOME_BROKEN: {},
+        WORKLOAD_BROKEN: {},
         OUTPUT_BROKEN: { data: Issues },
     },
 });
