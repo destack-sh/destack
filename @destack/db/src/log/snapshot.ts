@@ -3,7 +3,7 @@ import { and, inArray, sql, type SQL } from "../sql/index.ts";
 import { PreparedQuery } from "../query/prepared.ts";
 import { Projection } from "../query/selection.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
-import { Condition, Scalar } from "../query/condition.ts";
+import { Condition, type OpenCondition, Scalar } from "../query/condition.ts";
 import { Predicate, type Match } from "../query/predicate.ts";
 import { Key } from "../query/key.ts";
 import { Change } from "./change.ts";
@@ -175,15 +175,15 @@ export class Snapshot {
     read<Definition extends Table>(table: Definition): RelationalQueryBuilder<Definition> {
         return new RelationalQueryBuilder(
             table,
-            (query) => this.#rows(table, query),
+            (query) => this.rows(table, query),
             (key) => this.#row(table, key),
         );
     }
 
-    /** Read a table's rows matching a condition, ordered and bounded as asked. */
-    async #rows<Definition extends Table>(
+    /** Read a table's rows meeting a condition on its columns, ordered and bounded as asked. */
+    async rows<Definition extends Table>(
         table: Definition,
-        query: QueryOptions<RowImage<NoInfer<Definition>>> = {},
+        query: QueryOptions = {},
     ): Promise<RowImage<Definition>[]> {
         // read a bounded page through the ordered window
         const { where = {}, orderBy, limit } = query;
@@ -204,7 +204,7 @@ export class Snapshot {
     /** Read a table's rows matching a condition in no order. */
     async #scan<Definition extends Table>(
         table: Definition,
-        where: Condition<RowImage<NoInfer<Definition>>>,
+        where: OpenCondition,
     ): Promise<RowImage<Definition>[]> {
         // record the scan, and answer keys the overlay wrote from the overlay alone
         this.#reads?.images(table, where);

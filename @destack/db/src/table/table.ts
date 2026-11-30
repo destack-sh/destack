@@ -20,16 +20,16 @@ import {
 import { check, ForeignKey, Index, Unique, type TableConstraint } from "./constraint.ts";
 import type { Dialect } from "../dialect/dialect.ts";
 import { ModuleMetadata, PACKAGE, type PackageVersion } from "@destack/package";
-import {
-    mapValues,
-    present,
-    schema,
-    Edition,
-    type JsonObject,
-    type JsonValue,
-} from "@destack/schema";
+import { mapValues, present, schema, Edition, type JsonObject, JsonValue } from "@destack/schema";
 import { Expression } from "../expression/expression.ts";
-import type { Condition, Scalar } from "../query/condition.ts";
+import {
+    COMPARISONS,
+    Condition,
+    FieldReference,
+    type OpenCondition,
+    type Scalar,
+} from "../query/condition.ts";
+import type { Composite } from "./composite.ts";
 import { qualify } from "./namespace.ts";
 import type { ChangeRetention } from "../log/description.ts";
 import { MultikeyIndex, type EntryTable, type MultikeyName } from "../multikey/multikey.ts";
@@ -119,6 +119,7 @@ export class Table<
         const identity = { package: owner, name: description.name, sqlName: description.name };
         const table = new Table(identity, columns, {
             constraints: () => [],
+            composites: {},
             retention: "none",
             expiry: undefined,
             isAppendOnly: false,
@@ -205,6 +206,7 @@ export class Table<
             columns,
             {
                 constraints: () => [],
+                composites: {},
                 retention: state.log?.retention ?? "none",
                 expiry: undefined,
                 isAppendOnly: state.log?.appendOnly === true,
@@ -229,34 +231,28 @@ export class Table<
         );
     }
 
-    /** Complete an inserted row in memory with its defaults, requiring every column. */
-    static complete<Definition extends Table>(
-        table: Definition,
-        row: Row,
-    ): Select<Definition> & Row {
-        // fill the defaults and require every column
-        const definition = table[TABLE];
-        const completed = definition.defaults(row);
-        const missing = definition.entries.find(
-            ([property]) => !Object.hasOwn(completed, property),
-        );
-        if (missing !== undefined) {
-            const [property, column] = missing;
-            const isComputed =
-                column.definition.generated !== undefined ||
-                column.definition.default instanceof SQL;
-            throw DatabaseError.of(
-                "RECORD_INVALID",
-                isComputed
-                    ? `column ${property} of ${definition.name} takes a value only the database computes`
-                    : `column ${property} of ${definition.name} needs a value`,
-            );
-        }
-
-        return mapValues<Row, Select<Definition> & Row>(completed, (value) => value);
+    /** Read a row as its record, each composite as one value. */
+    static record<Definition extends Table>(table: Definition, row: Row): SelectRecord<Definition> {
+        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the table's composites give its record type
+        return table[TABLE].record(row) as SelectRecord<Definition>;
     }
 
-    /** Type a row as a table's logged record, requiring each logged column, allowing the rest. */
+    /** Complete an inserted record in memory with its defaults, requiring every column. */
+    static complete<Definition extends Table>(
+        table: Definition,
+        given: Row,
+    ): SelectRecord<Definition> {
+        const definition = table[TABLE];
+
+        return Table.record(table, definition.complete(definition.row(given)));
+    }
+
+    /** Complete an inserted row in memory with its defaults, as the table stores it. */
+    static completeRow<Definition extends Table>(table: Definition, row: Row): Select<Definition> {
+        return mapValues<Row, Select<Definition>>(table[TABLE].complete(row), (value) => value);
+    }
+
+    /** Type a row as a table's logged image, requiring each logged column, allowing the rest. */
     static image<Definition extends Table>(
         table: Definition,
         row: Row,
@@ -273,12 +269,13 @@ export class Table<
         return mapValues<Row, RowImage<Definition> & Row>(row, (value) => value);
     }
 
-    /** Take a row of a table's column values, built at runtime, failing for other properties. */
+    /** Write a record as the row the table stores, failing for other properties. */
     static values<Definition extends Table>(
         table: Definition,
-        row: Row,
+        given: Row,
     ): Partial<Select<Definition>> & Row {
-        // refuse other properties and null in a column without nulls
+        // store each composite in its columns, refusing null in a column without nulls
+        const row = table[TABLE].row(given);
         for (const [property, value] of Object.entries(row)) {
             if (value === null && !table[TABLE].column(property).definition.nullable) {
                 throw DatabaseError.of(
@@ -291,7 +288,31 @@ export class Table<
         return mapValues<Row, Partial<Select<Definition>> & Row>(row, (value) => value);
     }
 
-    /** Read the columns a row has from JSON form, an undefined value being absent as in JSON. */
+    /** Write a record in JSON form, each column's value encoded. */
+    static json(table: Table, record: Row): JsonObject {
+        const definition = table[TABLE];
+
+        return definition.record(definition.encode(definition.row(record)));
+    }
+
+    /** Read a record from JSON form, each column's value decoded. */
+    static parse<Definition extends Table>(
+        table: Definition,
+        given: JsonObject,
+    ): SelectRecord<Definition> {
+        // decode the plain columns, then store each composite's value in its columns and read it back whole
+        const { composites } = table[TABLE];
+        const plain = Object.fromEntries(
+            Object.entries(given).filter(([name]) => !Object.hasOwn(composites, name)),
+        );
+        const values = Object.fromEntries(
+            Object.entries(given).filter(([name]) => Object.hasOwn(composites, name)),
+        );
+
+        return Table.record(table, table[TABLE].row({ ...Table.decode(table, plain), ...values }));
+    }
+
+    /** Read a row's columns from JSON form, an undefined value absent. */
     static decode<Definition extends Table>(
         table: Definition,
         row: JsonObject,
@@ -309,24 +330,24 @@ export class Table<
         return mapValues<Row, Partial<Select<Definition>> & Row>(decoded, (value) => value);
     }
 
-    /** Validate a table's selected record. */
+    /** Validate a table's selected record, each composite as one value. */
     static selectSchema<Definition extends Table>(
         table: Definition,
-    ): schema.Object<Shape<Select<Definition>>> {
+    ): schema.Object<Shape<SelectRecord<Definition>>> {
         return schema.object(
-            mapValues<Record<string, schema.Schema>, Shape<Select<Definition>>>(
+            mapValues<Record<string, schema.Schema>, Shape<SelectRecord<Definition>>>(
                 recordShape(table[TABLE], "select"),
                 (field) => field,
             ),
         );
     }
 
-    /** Validate a table's inserted record. */
+    /** Validate a table's inserted record, each composite as one value. */
     static insertSchema<Definition extends Table>(
         table: Definition,
-    ): schema.Object<Shape<Insert<Definition>>> {
+    ): schema.Object<Shape<InsertRecord<Definition>>> {
         return schema.object(
-            mapValues<Record<string, schema.Schema>, Shape<Insert<Definition>>>(
+            mapValues<Record<string, schema.Schema>, Shape<InsertRecord<Definition>>>(
                 recordShape(table[TABLE], "insert"),
                 (field) => field,
             ),
@@ -374,10 +395,12 @@ export class TableDefinition<
     readonly aggregates: readonly Aggregate[];
     /** The rows of other tables referencing this table's rows. */
     readonly dependents: readonly Dependent[];
-    /** The predefined rows every database has, identical everywhere. */
+    /** The predefined rows every database has, identical everywhere, each in its columns. */
     readonly predefined: readonly Row[];
     /** The table's full-text index, absent for a table nothing searches. */
     readonly fullText: FullTextIndex | undefined;
+    /** The values stored over several columns, by the property records read them under. */
+    readonly composites: Readonly<Record<string, Composite>>;
     /** Evaluate the declared global indexes once every table exists. */
     readonly #globalIndexes: () => readonly GlobalIndex[];
     /** The source table of a query alias. */
@@ -435,8 +458,9 @@ export class TableDefinition<
         this.convert = declaration.convert;
         this.aggregates = declaration.aggregates;
         this.dependents = declaration.dependents;
-        this.predefined = declaration.predefined;
         this.fullText = declaration.fullText;
+        this.composites = declaration.composites;
+        this.predefined = declaration.predefined.map((row) => this.row(row));
         this.#globalIndexes = declaration.globalIndexes;
         this.source = options.source;
         this.#table = table;
@@ -463,6 +487,7 @@ export class TableDefinition<
                 predefined: this.predefined,
                 fullText: this.fullText,
                 globalIndexes: this.#globalIndexes,
+                composites: this.composites,
             },
             options: {
                 ...(this.#treeColumns === undefined ? {} : { tree: this.#treeColumns }),
@@ -717,6 +742,27 @@ export class TableDefinition<
         return encodeRow(Object.entries(this.logged), this.conceal(row, concealed));
     }
 
+    /** Complete an inserted row in memory with its defaults, requiring every column. */
+    complete(row: Row): Row {
+        // fill the defaults, and require every column
+        const completed = this.defaults(row);
+        const missing = this.entries.find(([property]) => !Object.hasOwn(completed, property));
+        if (missing !== undefined) {
+            const [property, column] = missing;
+            const isComputed =
+                column.definition.generated !== undefined ||
+                column.definition.default instanceof SQL;
+            throw DatabaseError.of(
+                "RECORD_INVALID",
+                isComputed
+                    ? `column ${property} of ${this.name} takes a value only the database computes`
+                    : `column ${property} of ${this.name} needs a value`,
+            );
+        }
+
+        return completed;
+    }
+
     /** Fill a row's omitted columns in memory: each default, else null in a nullable column. */
     defaults(row: Row): Row {
         const filled: [string, ColumnValue][] = [];
@@ -740,6 +786,219 @@ export class TableDefinition<
         }
 
         return { ...row, ...Object.fromEntries(filled) };
+    }
+
+    /** Read a row as a record: each composite's columns as its one value. */
+    record<Value extends JsonValue | ColumnValue | undefined>(
+        row: Readonly<Record<string, Value>>,
+    ): Readonly<Record<string, Value | JsonObject | null>> {
+        // take a table without composites as it is
+        const composites = Object.entries(this.composites);
+        if (composites.length === 0) {
+            return row;
+        }
+
+        // replace each composite's columns with its value, leaving out one the row lacks
+        const stored = new Set(composites.flatMap(([, composite]) => composite.columns));
+        const plain = Object.entries(row).filter(([property]) => !stored.has(property));
+        const values = composites.flatMap(([name, composite]): [string, JsonObject | null][] =>
+            Object.hasOwn(row, composite.keyColumn) ? [[name, composite.read(row)]] : [],
+        );
+
+        return { ...Object.fromEntries(plain), ...Object.fromEntries(values) };
+    }
+
+    /** The fields a record has: each column, a composite's columns as its one name. */
+    get fields(): string[] {
+        return this.names(Object.keys(this.columns));
+    }
+
+    /** Name some columns as records do: a composite's columns by its one name, once. */
+    names(columns: readonly string[]): string[] {
+        return [...new Set(columns.map((column) => this.#stored(column)?.[0] ?? column))];
+    }
+
+    /** List the columns some record fields are stored in, in order, a composite's each. */
+    stored(fields: readonly string[]): string[] {
+        return fields.flatMap((field) => this.composites[field]?.columns ?? [field]);
+    }
+
+    /** Write a record as a row: each composite's value given into its columns. */
+    row<Value = ColumnValue>(
+        record: Readonly<Record<string, Value | JsonValue | ColumnValue | undefined>>,
+    ): Readonly<Record<string, Value | ColumnValue>> {
+        // take a table without composites as it is, its absent values left out
+        if (Object.keys(this.composites).length === 0) {
+            return Object.fromEntries(
+                Object.entries(record).flatMap(
+                    ([property, value]): [string, Value | ColumnValue][] =>
+                        value === undefined ? [] : [[property, value]],
+                ),
+            );
+        }
+
+        return Object.fromEntries(
+            Object.entries(record).flatMap(([property, value]): [string, Value | ColumnValue][] => {
+                // leave out an absent value, and spread a composite's value into its columns
+                const composite = this.composites[property];
+                if (value === undefined) {
+                    return [];
+                } else if (composite !== undefined) {
+                    return Object.entries(composite.write(property, JsonValue.of(value), record));
+                }
+                this.#requireUnstored(property);
+
+                return [[property, value]];
+            }),
+        );
+    }
+
+    /** Write an order on records as one on rows, each composite by its key column. */
+    order<Direction>(
+        orderBy: Readonly<Record<string, Direction>>,
+    ): Readonly<Record<string, Direction>> {
+        return Object.fromEntries(
+            Object.entries(orderBy).map(([name, direction]) => [
+                this.composites[name]?.keyColumn ?? name,
+                direction,
+            ]),
+        );
+    }
+
+    /** Write a condition on records as one on rows, each composite's entry on its columns. */
+    condition(where: OpenCondition): OpenCondition {
+        // take a table without composites as it is
+        if (Object.keys(this.composites).length === 0) {
+            return where;
+        }
+
+        return TableDefinition.#nested(this.#operands(this.#columns(where)));
+    }
+
+    /** Rewrite each composite's entry into its columns, and each combined condition's own. */
+    #columns(where: OpenCondition): OpenCondition {
+        // rewrite each composite's entry into its columns, and each combined condition's own
+        const rewritten: OpenCondition[] = [];
+        const kept: [string, OpenCondition[string]][] = [];
+        for (const [name, entry] of Object.entries(where)) {
+            const composite = this.composites[name];
+            if (composite !== undefined && composite.compares(JsonValue.of(entry))) {
+                rewritten.push(composite.condition(name, JsonValue.of(entry)));
+            } else if ((name === "AND" || name === "OR") && Array.isArray(entry)) {
+                kept.push([
+                    name,
+                    entry.map((each) => this.#columns(TableDefinition.#nested(each))),
+                ]);
+            } else if (name === "NOT") {
+                kept.push([name, this.#columns(TableDefinition.#nested(entry))]);
+            } else {
+                this.#requireUnstored(name);
+                kept.push([name, entry]);
+            }
+        }
+
+        // join the rewritten composites with an AND the condition already has
+        const and = kept.find(([name]) => name === "AND")?.[1];
+        const joined = [
+            ...(Array.isArray(and) ? and.map((each) => TableDefinition.#nested(each)) : []),
+            ...rewritten,
+        ];
+        const rest = Object.fromEntries(kept.filter(([name]) => name !== "AND"));
+        const written = joined.length === 0 ? rest : { ...rest, AND: joined };
+
+        return written;
+    }
+
+    /** Write each field a comparison reads as its column, a composite's part by its path. */
+    #operands(value: unknown): unknown {
+        // walk lists and plain objects, rewriting the operand of each comparison
+        if (Array.isArray(value)) {
+            return value.map((each: unknown) => this.#operands(each));
+        } else if (
+            typeof value !== "object" ||
+            value === null ||
+            Object.getPrototypeOf(value) !== Object.prototype
+        ) {
+            return value;
+        }
+        const entries = Object.entries(value).map(([name, entry]): [string, unknown] => {
+            const operand = FieldReference.safeParse(entry);
+            const isOperand = operand.success && COMPARISONS.some((each) => each === name);
+
+            return [
+                name,
+                isOperand ? { field: this.#operand(operand.data.field) } : this.#operands(entry),
+            ];
+        });
+
+        return Object.fromEntries(entries);
+    }
+
+    /** Read the column a comparison's field names: a plain column, or a part as `name.part`. */
+    #operand(field: string): string {
+        // take a plain column, refusing one a composite stores
+        const [name = field, part] = field.split(".");
+        if (part === undefined) {
+            this.#requireUnstored(name);
+
+            return name;
+        }
+
+        // take the column a composite stores its part in, or the row's own for a shared part
+        const composite = this.composites[name];
+        const column = composite?.parts[part] ?? composite?.shared[part];
+        if (column === undefined) {
+            throw new TypeError(`field '${field}' is invalid: '${name}' has no part '${part}'`);
+        }
+
+        return column;
+    }
+
+    /** Write a condition on a column as one on the record, through the composite storing it. */
+    compare(column: string, entry: OpenCondition[string]): OpenCondition {
+        const [name, part] = this.#stored(column) ?? [];
+
+        return name === undefined || part === undefined
+            ? { [column]: entry }
+            : { [name]: { [part]: entry } };
+    }
+
+    /** Find the composite storing a column, and the part it stores there. */
+    #stored(column: string): readonly [string, string] | undefined {
+        for (const [name, composite] of Object.entries(this.composites)) {
+            const part = Object.keys(composite.parts).find(
+                (each) => composite.parts[each] === column,
+            );
+            if (part !== undefined) {
+                return [name, part];
+            }
+        }
+
+        return undefined;
+    }
+
+    /** Refuse a composite's column in a record or condition, which names the composite instead. */
+    #requireUnstored(name: string): void {
+        const [owner] = this.#stored(name) ?? [];
+        if (owner !== undefined) {
+            throw new TypeError(
+                `'${name}' is invalid: it is a column of '${owner}', use '${owner}' instead`,
+            );
+        }
+    }
+
+    /** Read a combined condition's entry as a condition, refusing anything else. */
+    static #nested(entry: unknown): OpenCondition {
+        if (
+            typeof entry !== "object" ||
+            entry === null ||
+            Object.getPrototypeOf(entry) !== Object.prototype
+        ) {
+            throw new TypeError("condition is invalid: AND, OR and NOT take conditions");
+        }
+
+        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a plain object in a combined condition is a condition
+        return entry as OpenCondition;
     }
 
     /** Read a statement over the table, building it once per name. */
@@ -805,6 +1064,8 @@ interface TableDeclaration {
     readonly fullText: FullTextIndex | undefined;
     /** Evaluate the global indexes over the rows. */
     readonly globalIndexes: () => readonly GlobalIndex[];
+    /** The values stored over several columns, by the property records read them under. */
+    readonly composites: Readonly<Record<string, Composite>>;
 }
 
 /** A unique index over a table's rows whose entries live at another database, its home. */
@@ -881,6 +1142,7 @@ export type LogOptions = {
 export interface TableOptions<
     Columns,
     Constraints extends readonly TableConstraint[] = readonly TableConstraint[],
+    Composites extends CompositeMap = CompositeMap,
 > {
     /** The constraints and indexes. */
     readonly constraints?: (columns: Columns) => Constraints;
@@ -907,6 +1169,8 @@ export interface TableOptions<
     readonly predefined?: readonly PredefinedRow<Columns>[];
     /** The text properties a full-text index covers, in a logged table. */
     readonly fullText?: readonly (keyof Columns & string)[];
+    /** The values stored over several columns, by the property records read them under. */
+    readonly composites?: Composites;
     /** The global indexes over the rows, with the properties of each row's identifier and scope. */
     readonly globalIndexes?: () => readonly {
         /** The index's identity. */
@@ -1001,17 +1265,118 @@ export type Insert<Definition extends Table> = Pick<
 > &
     Partial<Omit<Select<Definition>, RequiredColumns<Definition> | GeneratedColumns<Definition>>>;
 
+/** The values a table stores over several columns, by the property records read them under. */
+export type CompositeMap = Readonly<Record<string, Composite>>;
+
+/** The shapes a table's records take, each composite as one value. */
+export interface RecordShape {
+    /** A selected record. */
+    readonly select: object;
+    /** An inserted record. */
+    readonly insert: object;
+}
+
+/** A table's selected row as records read it, each composite as one value. */
+export type SelectRecord<Definition extends Table> = Definition extends {
+    readonly $record?: infer Shapes extends RecordShape;
+}
+    ? Shapes["select"]
+    : Select<Definition>;
+
+/** A table's logged row as records read it, each composite as one value. */
+export type RecordImage<Definition extends Table> = Omit<
+    SelectRecord<Definition>,
+    Exclude<keyof Select<Definition>, keyof RowImage<Definition>>
+>;
+
+/** The names of a table's composites, the record fields stored in no column of their own. */
+export type CompositeName<Definition extends Table> = Exclude<
+    keyof SelectRecord<Definition>,
+    keyof Select<Definition>
+>;
+
+/** A condition on a table's records, each composite as one value. */
+export type TableCondition<Definition extends Table> = Condition<
+    RecordImage<Definition>,
+    Readonly<Record<never, never>>,
+    CompositeName<Definition>
+>;
+
+/** A table's insert as records write it, each composite as one value. */
+export type InsertRecord<Definition extends Table> = Definition extends {
+    readonly $record?: infer Shapes extends RecordShape;
+}
+    ? Shapes["insert"]
+    : Insert<Definition>;
+
+/** The shapes of a row's records: each composite's columns as its one value. */
+export type CompositeShape<Selected, Inserted, Composites extends CompositeMap> = {
+    readonly select: Omit<Selected, CompositeColumns<Composites>> & {
+        readonly [Name in keyof Composites]: CompositeValue<Selected, Composites[Name]>;
+    };
+    readonly insert: Omit<Inserted, CompositeColumns<Composites>> & {
+        readonly [
+            Name in keyof Composites as IsOptional<Inserted, Composites[Name]> extends true
+                ? Name
+                : never
+        ]?: CompositeValue<Selected, Composites[Name]>;
+    } & {
+        readonly [
+            Name in keyof Composites as IsOptional<Inserted, Composites[Name]> extends true
+                ? never
+                : Name
+        ]: CompositeValue<Selected, Composites[Name]>;
+    };
+};
+
+/** The columns some composites are stored in. */
+type CompositeColumns<Composites extends CompositeMap> = {
+    [Name in keyof Composites]: Composites[Name] extends Composite<JsonObject, infer Columns>
+        ? Columns
+        : never;
+}[keyof Composites];
+
+/** A composite's value in a row, null where every one of its columns may be. */
+type CompositeValue<Columns, Stored> =
+    Stored extends Composite<infer Value, infer Parts>
+        ? [Parts] extends [NullableColumn<Columns>]
+            ? Value | null
+            : Value
+        : never;
+
+/** The columns of a row that may be null. */
+type NullableColumn<Columns> = {
+    [Column in keyof Columns]: null extends Columns[Column] ? Column : never;
+}[keyof Columns];
+
+/** Whether an insert may leave a composite out. */
+type IsOptional<Inserted, Stored> =
+    Stored extends Composite<JsonObject, infer Columns>
+        ? {} extends Pick<Inserted, Columns & keyof Inserted>
+            ? true
+            : false
+        : false;
+
 /** Declare a table. */
 export function defineTable<
     Name extends string,
     Builders extends ColumnBuilderMap,
     const Constraints extends readonly TableConstraint[] = readonly [],
+    const Composites extends CompositeMap = {},
 >(
     name: Name,
     builders: Builders & { [Property in Extract<keyof Table, string>]?: never },
-    options: TableOptions<TableColumnMap<Builders, Name>, Constraints> = {},
+    options: TableOptions<TableColumnMap<Builders, Name>, Constraints, Composites> = {},
     module?: ModuleMetadata,
-): Table<Name, TableColumnMap<Builders, Name>, Constraints> & TableColumnMap<Builders, Name> {
+): Table<Name, TableColumnMap<Builders, Name>, Constraints> &
+    TableColumnMap<Builders, Name> & {
+        /** The shapes the table's records take, in types alone, as Drizzle's `$inferSelect`. */
+        readonly $record?: CompositeShape<
+            Select<Table<Name, TableColumnMap<Builders, Name>, Constraints>>,
+            Insert<Table<Name, TableColumnMap<Builders, Name>, Constraints>>,
+            Composites
+        >;
+    } {
     // qualify the table by its package
     const owner = ModuleMetadata.require(module, "defineTable").package;
     const sqlName = qualify(owner, name);
@@ -1051,6 +1416,7 @@ export function defineTable<
             dependents: options.dependents ?? [],
             predefined: options.predefined ?? [],
             fullText: fullTextOf(name, sqlName, columns, options),
+            composites: options.composites ?? {},
             globalIndexes: () =>
                 (options.globalIndexes?.() ?? []).map((index) => ({
                     ...index,
@@ -1082,6 +1448,7 @@ export function alias<Definition extends Table, Name extends string>(
         columns,
         {
             constraints: () => [],
+            composites: source[TABLE].composites,
             retention: source[TABLE].retention,
             expiry: source[TABLE].expiry,
             isAppendOnly: source[TABLE].isAppendOnly,

@@ -1,46 +1,73 @@
 import type { QueryOptions } from "../query/option.ts";
 import { Key } from "../query/key.ts";
-import type { RowImage, Table } from "../table/table.ts";
+import { type CompositeName, type RecordImage, TABLE, type Table } from "../table/table.ts";
+import type { Row } from "../table/row.ts";
 
-/** The relational queries of one table's rows as a view shows them, as Drizzle's `db.query`. */
-export class RelationalQueryBuilder<Definition extends Table, Read = RowImage<Definition>> {
+/** The relational queries of one table's records as a view shows them, as Drizzle's `db.query`. */
+export class RelationalQueryBuilder<Definition extends Table, Read = RecordImage<Definition>> {
     /** The queried table. */
     readonly #table: Definition;
-    /** Read the rows meeting a query through the view. */
-    readonly #rows: (query: QueryOptions<RowImage<Definition>>) => Promise<Read[]>;
+    /** Read the rows meeting a condition on columns through the view. */
+    readonly #rows: (query: QueryOptions) => Promise<Row[]>;
     /** Read one row by its key through the view, null when absent. */
-    readonly #row: (key: Key) => Promise<Read | null>;
+    readonly #row: (key: Key) => Promise<Row | null>;
 
-    /** Query a table through a view's scan and point reads. */
+    /** Query a table through a view's scan and point reads, which take and give rows. */
     constructor(
         table: Definition,
-        rows: (query: QueryOptions<RowImage<Definition>>) => Promise<Read[]>,
-        row: (key: Key) => Promise<Read | null>,
+        rows: (query: QueryOptions) => Promise<Row[]>,
+        row: (key: Key) => Promise<Row | null>,
     ) {
         this.#table = table;
         this.#rows = rows;
         this.#row = row;
     }
 
-    /** Read the rows meeting a condition, ordered and bounded as asked. */
-    findMany(options: QueryOptions<RowImage<NoInfer<Definition>>> = {}): Promise<Read[]> {
-        return this.#rows(options);
+    /** Read the records meeting a condition, ordered and bounded as asked. */
+    async findMany(
+        options: QueryOptions<NoInfer<Read>, CompositeName<Definition>> = {},
+    ): Promise<Read[]> {
+        const rows = await this.#rows(this.#query(options));
+
+        return rows.map((row) => this.#record(row));
     }
 
-    /** Read the first row meeting a condition, a key's row by one point read. */
+    /** Read the first record meeting a condition, a key's record by one point read. */
     async findFirst(
-        options: Omit<QueryOptions<RowImage<NoInfer<Definition>>>, "limit"> = {},
+        options: Omit<QueryOptions<NoInfer<Read>, CompositeName<Definition>>, "limit"> = {},
     ): Promise<Read | undefined> {
         // read a key's row by one point read
+        const query = this.#query(options);
         const key =
-            options.orderBy === undefined ? Key.from(this.#table, options.where ?? {}) : undefined;
+            query.orderBy === undefined ? Key.from(this.#table, query.where ?? {}) : undefined;
         if (key !== undefined) {
-            return (await this.#row(key)) ?? undefined;
+            const row = await this.#row(key);
+
+            return row === null ? undefined : this.#record(row);
         }
 
         // read the first of the ordered rows
-        const [first] = await this.#rows({ ...options, limit: 1 });
+        const [first] = await this.#rows({ ...query, limit: 1 });
 
-        return first;
+        return first === undefined ? undefined : this.#record(first);
+    }
+
+    /** Write a query on records as one on rows, each composite on its columns. */
+    #query(options: QueryOptions<Read, CompositeName<Definition>>): QueryOptions {
+        // write the condition and the order on each composite's columns
+        const table = this.#table[TABLE];
+        const { where, orderBy, limit } = options;
+
+        return {
+            ...(where === undefined ? {} : { where: table.condition(where) }),
+            ...(orderBy === undefined ? {} : { orderBy: table.order(orderBy) }),
+            ...(limit === undefined ? {} : { limit }),
+        };
+    }
+
+    /** Read a row as its record. */
+    #record(row: Row): Read {
+        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the view's reads give the table's records
+        return this.#table[TABLE].record(row) as Read;
     }
 }

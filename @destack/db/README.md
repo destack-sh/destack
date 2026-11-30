@@ -13,7 +13,8 @@ You declare your schema with tables and a database:
 
 You read and write with queries, conditions and transactions:
 
-- `SelectQuery` and `MutationQuery`: built by `select`, `insert`, `update` and `delete`, as in Drizzle.
+- `SelectQuery` and `MutationQuery`: built by `select`, `insert`, `update` and `delete`, as in Drizzle, over rows of columns.
+- `read(table)` and `write`: read and write records, each composite as one value over its columns.
 - `Condition` and `Filter`: which rows a query touches, as JSON or as a filter string.
 - `Transaction`: reads one snapshot and commits its writes at once.
 
@@ -88,8 +89,55 @@ Each column takes `.primaryKey()`, `.notNull()`, `.default(value)`, `.references
 | `tree`             | the `id`, `scope` and `parent` properties of a tree per scope |
 | `aggregates`       | counts, sums, minimums and maximums kept on referenced rows   |
 | `dependents`       | rows of other tables that cascade or restrict deletion        |
-| `convert`, `moved` | how an edition converts stored rows, and the previous names    |
+| `convert`, `moved` | how an edition converts stored rows, and the previous names   |
 | `predefined`       | rows every database has                                       |
+| `composites`       | values stored over several columns, such as a reference       |
+
+### Record and composite
+
+A composite is one value stored over several columns, such as a reference over its package, type, scope and identifier.
+A record names each composite by its own name, and a row names its columns; queries built by `select`, `insert` and `update` take rows, and `read`, `write`, conditions and `Table.complete` take records.
+
+| Verb                                                       | What it does                                                      |
+| ---------------------------------------------------------- | ----------------------------------------------------------------- |
+| `new Composite({ schema, parts, shared, constants, key })` | stores a value's parts in columns, some shared with the row's own |
+| `table[TABLE].row(record)`                                 | writes a record as its row, refusing a composite's column         |
+| `table[TABLE].record(row)`                                 | reads a row as its record                                         |
+| `Table.complete(table, record)`                            | completes an inserted record with its defaults                    |
+| `Table.parse(table, json)`, `Table.json(table, record)`    | read and write a record's JSON form                               |
+| `table[TABLE].compare(column, entry)`                      | writes a condition on a column as one on its record               |
+
+```ts
+import { Composite, defineTable, identifier, text } from "@destack/db";
+import type { DatabaseConnection } from "@destack/db/database";
+import { schema } from "@destack/schema";
+
+// store a pin's target as one value over two columns, and find the pins of a task
+const pin = defineTable(
+    "pin",
+    {
+        id: identifier("id", "pin").primaryKey(),
+        targetType: text("target_type").notNull(),
+        targetId: text("target_id").notNull(),
+    },
+    {
+        composites: {
+            target: new Composite({
+                schema: schema.object({ type: schema.string(), id: schema.string() }),
+                parts: { type: "targetType", id: "targetId" },
+                key: "id",
+            }),
+        },
+    },
+);
+
+/** Read the pins of a task. */
+export const pinsOf = (database: DatabaseConnection, id: string) =>
+    database
+        .snapshot()
+        .read(pin)
+        .findMany({ where: { target: { type: "task", id } } });
+```
 
 ### Database
 
@@ -700,6 +748,16 @@ Transactions rerun on conflicts, migrations are planned from your tables instead
 | `db.transaction(fn)`                      | `database.commit(fn)`                           | Reads one snapshot, and runs again when a row it read changed.                     |
 | `drizzle-kit generate`, `migrate`         | `database.migrate(tables)`                      | Plans the steps from the declared tables alone, with `convert` for column changes. |
 | none                                      | `Log`, `log.follow`                             | Every commit to a logged table, in order.                                          |
+
+### SQLAlchemy
+
+Records and composites follow SQLAlchemy's split of Core and ORM: queries built by `select` work on columns, and records fold a composite into one value.
+
+| SQLAlchemy                  | `@destack/db`                      | Difference                                                 |
+| --------------------------- | ---------------------------------- | ---------------------------------------------------------- |
+| Core `Table`, `select`      | `defineTable`, `select`, `insert`  | The same: rows of columns.                                 |
+| ORM `composite()`           | `composites` with `Composite`      | Declared on the table, with constant and shared parts.     |
+| ORM queries over attributes | `read(table)`, `write`, conditions | Records come from the table alone, with no mapped classes. |
 
 ### Kubernetes controllers
 

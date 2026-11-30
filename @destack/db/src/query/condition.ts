@@ -12,7 +12,7 @@ import type { Table } from "../table/table.ts";
 const CONDITION_TERMS = 1000;
 
 /** The comparison operators, in the order a field's comparisons resolve. */
-const COMPARISONS = ["eq", "ne", "lt", "lte", "gt", "gte"] as const;
+export const COMPARISONS = ["eq", "ne", "lt", "lte", "gt", "gte"] as const;
 
 /** The pattern operators: whether each negates its match and ignores ASCII case. */
 const PATTERNS = [
@@ -125,21 +125,37 @@ type ComparableOf<Value> =
     Exclude<JsonOf<Value>, null> extends Comparable ? Exclude<JsonOf<Value>, null> : never;
 
 /** A condition on a known row's fields and relations. */
-type KnownCondition<Row, Related> = {
-    readonly [Name in keyof Row as [ComparableOf<Row[Name]>] extends [never] ? never : Name]?:
-        | ComparableOf<Row[Name]>
-        | Placeholder
-        | FieldCondition<ComparableOf<Row[Name]>>;
-} & { readonly [Name in keyof Related]?: true | Related[Name] } & {
+type KnownCondition<Row, Related, Composite extends PropertyKey = never> = {
+    readonly [
+        Name in keyof Row as Name extends Composite
+            ? never
+            : [ComparableOf<Row[Name]>] extends [never]
+              ? never
+              : Name
+    ]?: ComparableOf<Row[Name]> | Placeholder | FieldCondition<ComparableOf<Row[Name]>>;
+} & {
+    readonly [Name in keyof Row & Composite]?:
+        | CompositeCondition<NonNullable<Row[Name]>>
+        | (Name extends keyof Related ? true | Related[Name] : never);
+} & { readonly [Name in Exclude<keyof Related, Composite>]?: true | Related[Name] } & {
     /** Require the row's searched text to contain each word, as a word's prefix. */
     readonly SEARCH?: string;
     /** Require every condition. */
-    readonly AND?: readonly KnownCondition<Row, Related>[];
+    readonly AND?: readonly KnownCondition<Row, Related, Composite>[];
     /** Require any condition. */
-    readonly OR?: readonly KnownCondition<Row, Related>[];
+    readonly OR?: readonly KnownCondition<Row, Related, Composite>[];
     /** Negate a condition. */
-    readonly NOT?: KnownCondition<Row, Related>;
+    readonly NOT?: KnownCondition<Row, Related, Composite>;
 };
+
+/** A condition on a composite value: on its parts, one of several, or its presence. */
+type CompositeCondition<Value> =
+    | {
+          readonly [Part in keyof Value]?: Value[Part] | FieldCondition<ComparableOf<Value[Part]>>;
+      }
+    | { readonly in: readonly Value[] }
+    | { readonly isNull: true }
+    | { readonly isNotNull: true };
 
 /** An entry of a condition in its JSON form. */
 type JsonEntry = Comparable | readonly Comparable[] | JsonCondition | readonly JsonCondition[];
@@ -162,7 +178,8 @@ export type OpenCondition = { readonly [name: string]: OpenEntry };
 export type Condition<
     Row = Readonly<Record<string, Scalar>>,
     Related = Readonly<Record<never, never>>,
-> = string extends keyof Row ? OpenCondition : KnownCondition<Row, Related>;
+    Composite extends PropertyKey = never,
+> = string extends keyof Row ? OpenCondition : KnownCondition<Row, Related, Composite>;
 
 /** The schema of a condition as plain JSON, its placeholders in their JSON form. */
 const conditionSchema: schema.Schema<JsonCondition> = schema.lazy(() =>
@@ -306,8 +323,9 @@ function resolve(condition: Condition, fields: ReadonlySet<string>): Predicate {
     return predicate;
 }
 
-/** Render a condition over a table's rows as SQL. */
+/** Render a condition over a table's columns as SQL. */
 function render(condition: Condition, table: Table, namespace?: Namespace): SQL {
+    // resolve the condition on the table's columns, requiring a predicate the table can answer
     const predicate = resolve(condition, Namespace.fields(table, namespace));
     Predicate.require(predicate, table, namespace);
 

@@ -10,7 +10,7 @@ import { Expression } from "../expression/expression.ts";
 import { Comparable, Condition } from "./condition.ts";
 import { Order } from "./order.ts";
 import type { Path, Relation, Relations, TreePath } from "./relation.ts";
-import { FindOptions, type FindResult, type Model } from "./model.ts";
+import { FindOptions, type FindResult, type Model, type ConditionOf } from "./model.ts";
 
 /** The most parent values one statement reads rows for, a parameter each. */
 const BATCH = 500;
@@ -89,7 +89,7 @@ export class ModelQueryBuilder<Entity extends Model = Model> {
 
     /** Read the rows meeting the options, each with its included relations. */
     async findMany<const Options extends FindOptions<Entity> = {}>(
-        options?: Options,
+        options?: Options & { readonly where?: ConditionOf<Entity> },
     ): Promise<FindResult<Entity, Options>[]> {
         const rows = await this.#find(FindOptions.parse(options ?? {}));
 
@@ -100,7 +100,7 @@ export class ModelQueryBuilder<Entity extends Model = Model> {
 
     /** Read the first row meeting the options, with its included relations. */
     async findFirst<const Options extends Omit<FindOptions<Entity>, "limit"> = {}>(
-        options?: Options,
+        options?: Options & { readonly where?: ConditionOf<Entity> },
     ): Promise<FindResult<Entity, Options> | undefined> {
         const [first] = await this.#find({ ...FindOptions.parse(options ?? {}), limit: 1 });
 
@@ -190,7 +190,8 @@ class Level {
         // order by the options and the key, and render the condition
         const order = Order.complete(Order.of(options.orderBy ?? {}), table);
         Order.require(order, table, namespace);
-        this.#where = Condition.render(options.where ?? {}, table, namespace);
+        const where = table[TABLE].condition(options.where ?? {});
+        this.#where = Condition.render(where, table, namespace);
         this.#order = sql.join(Order.render(order, table, namespace), sql.raw(", "));
     }
 

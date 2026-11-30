@@ -14,7 +14,14 @@ import { Namespace } from "../query/namespace.ts";
 import { Predicate } from "../query/predicate.ts";
 import { Order } from "../query/order.ts";
 import type { QueryOptions } from "../query/option.ts";
-import { type RowImage, TABLE, type Select, Table, type UniqueKey } from "../table/table.ts";
+import {
+    type TableCondition,
+    TABLE,
+    type Select,
+    type SelectRecord,
+    Table,
+    type UniqueKey,
+} from "../table/table.ts";
 import type { Row } from "../table/row.ts";
 import type { Change } from "./change.ts";
 import type { LogPosition } from "./position.ts";
@@ -35,9 +42,9 @@ const RACE_KINDS = { UPDATE_CONFLICT: "log", TRANSACTION_CONFLICT: "database" } 
 export interface RowChange {
     /** The written table. */
     readonly table: Table;
-    /** The row before the first write, null for a row the set creates. */
+    /** The image before the first write, null for one the set creates. */
     readonly before: Row | null;
-    /** The row after the last write, null for a row the set removes. */
+    /** The image after the last write, null for one the set removes. */
     readonly after: Row | null;
 }
 
@@ -730,7 +737,7 @@ export class Transaction {
     /** Read a table's whole rows with the transaction's writes, recording each read. */
     read<Definition extends Table>(
         table: Definition,
-    ): RelationalQueryBuilder<Definition, Select<Definition>> {
+    ): RelationalQueryBuilder<Definition, SelectRecord<Definition>> {
         return new RelationalQueryBuilder(
             table,
             async (query) => {
@@ -771,14 +778,14 @@ export class Transaction {
         // take the transaction's write of the row or the committed row
         const written = this.changes.written(table, key);
         if (written !== undefined) {
-            return written === null ? null : Table.complete(table, written);
+            return written === null ? null : Table.completeRow(table, written);
         }
 
         // take the committed row this transaction read before
         const name = `${table[TABLE].sqlName}\u0000${Key.name(table, key)}`;
         const known = this.#committed.get(name);
         if (known !== undefined) {
-            return known === null ? null : Table.complete(table, known);
+            return known === null ? null : Table.completeRow(table, known);
         }
 
         // read the committed row once, by a statement prepared once per key shape
@@ -812,7 +819,7 @@ export class Transaction {
     async #rows<Definition extends Table>(
         table: Definition,
         where: Predicate,
-        options: QueryOptions<RowImage<NoInfer<Definition>>>,
+        options: QueryOptions,
     ): Promise<Select<Definition>[]> {
         // read enough committed rows in order to fill the limit after the writes replace some
         const order = Order.complete(Order.of(options.orderBy ?? {}), table);
@@ -840,20 +847,25 @@ export class Transaction {
         const sorted = kept.toSorted((left, right) => Order.rows(order, left, right));
         const bounded = options.limit === undefined ? sorted : sorted.slice(0, options.limit);
 
-        return bounded.map((row) => Table.complete(table, row));
+        return bounded.map((row) => Table.completeRow(table, row));
     }
 
     /** Count the rows meeting a condition with the transaction's writes. */
     async count<Definition extends Table>(
         table: Definition,
-        where: Condition<RowImage<NoInfer<Definition>>> = {},
+        where: TableCondition<Definition> = {},
     ): Promise<number> {
         return (await this.view().read(table).findMany({ where })).length;
     }
 
-    /** Write rows, refusing all of them when one duplicates a unique key. */
-    async write(...changes: readonly RowChange[]): Promise<void> {
-        // refuse a predefined row, identical in every database
+    /** Write records as their rows, refusing all of them when one duplicates a unique key. */
+    async write(...given: readonly RowChange[]): Promise<void> {
+        // store each record as its row, then refuse a predefined row, identical in every database
+        const changes = given.map(({ table, before, after }) => ({
+            table,
+            before: before === null ? null : table[TABLE].row(before),
+            after: after === null ? null : table[TABLE].row(after),
+        }));
         for (const { table, before, after } of changes) {
             const image = after ?? before;
             if (image !== null && Key.isPredefined(table, image)) {

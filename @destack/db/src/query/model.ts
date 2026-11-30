@@ -10,6 +10,8 @@ export interface Model {
     readonly row: { readonly [Field in string]?: unknown };
     /** The fields each result has. */
     readonly value: { readonly [Field in string]?: unknown };
+    /** The fields stored over several columns, which conditions compare as one value. */
+    readonly composite: string;
     /** The relations, by name. */
     readonly relations: { readonly [Name in string]?: One | Many };
 }
@@ -94,7 +96,8 @@ export type ConditionOf<Entity extends Model, Computed extends Extras = {}> = Co
     Entity["row"] & ExtraValues<Computed>,
     {
         readonly [Name in keyof Entity["relations"]]: RelatedConditionOf<Entity["relations"][Name]>;
-    }
+    },
+    Entity["composite"]
 >;
 
 /** The condition of a relation's rows. */

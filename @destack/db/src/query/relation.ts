@@ -1,4 +1,4 @@
-import { TABLE, type Select, type Table } from "../table/table.ts";
+import { type CompositeName, TABLE, type SelectRecord, type Table } from "../table/table.ts";
 import { mapValues } from "@destack/schema";
 import type { Many, Model, One } from "./model.ts";
 import { DatabaseError } from "../error/error.ts";
@@ -307,7 +307,8 @@ class Subquery {
     /** Render the filter's related rows, meeting the relation's and another condition. */
     #related(relation: Relation, where: Condition): SQL {
         // meet both conditions in the related table's namespace, on the rows the filter includes
-        const condition = relation.where === undefined ? where : { AND: [relation.where, where] };
+        const joined = relation.where === undefined ? where : { AND: [relation.where, where] };
+        const condition = relation.table[TABLE].condition(joined);
         const namespace = this.#relations.namespace(relation.table, {}, this.#filter);
         const rendered = Condition.render(condition, relation.table, namespace);
 
@@ -362,8 +363,9 @@ type TableModel<
     Defined,
     Name extends keyof Tables,
 > = {
-    readonly row: Select<Tables[Name]>;
-    readonly value: Select<Tables[Name]>;
+    readonly row: SelectRecord<Tables[Name]>;
+    readonly value: SelectRecord<Tables[Name]>;
+    readonly composite: CompositeName<Tables[Name]> & string;
     readonly relations: Name extends keyof Defined
         ? {
               readonly [Key in keyof Defined[Name]]: Defined[Name][Key] extends Relation<

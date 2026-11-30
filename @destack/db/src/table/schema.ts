@@ -13,12 +13,12 @@ export function recordShape(
     table: TableDefinition,
     operation: RecordOperation,
 ): Record<string, schema.Schema> {
-    return Object.fromEntries(
-        fieldsOf(table, operation).map(([property, definition]) => [
-            property,
-            fieldOf(definition.schema, definition, operation),
-        ]),
+    const columns = fieldsOf(table, operation).map(
+        ([property, definition]) =>
+            [property, fieldOf(definition.schema, definition, operation)] as const,
     );
+
+    return composed(table, operation, columns);
 }
 
 /** Build the field validators of a table's records for an operation, in JSON form. */
@@ -26,12 +26,41 @@ export function jsonShape(
     table: TableDefinition,
     operation: RecordOperation,
 ): Record<string, schema.Schema<JsonValue>> {
-    return Object.fromEntries(
-        fieldsOf(table, operation).map(([property, definition]) => [
-            property,
-            fieldOf(definition.json, definition, operation),
-        ]),
+    const columns = fieldsOf(table, operation).map(
+        ([property, definition]) =>
+            [property, fieldOf(definition.json, definition, operation)] as const,
     );
+
+    return composed(table, operation, columns);
+}
+
+/** Replace each composite's column validators with its value's, as its key column is. */
+function composed<Value>(
+    table: TableDefinition,
+    operation: RecordOperation,
+    columns: readonly (readonly [string, schema.Schema<Value | null>])[],
+): Record<string, schema.Schema<Value | JsonValue | null>> {
+    // keep the columns no composite stores
+    const stored = new Set(table.stored(Object.keys(table.composites)));
+    const kept = columns.filter(([property]) => !stored.has(property));
+
+    // validate each composite as one value, as its key column is validated
+    const values = Object.entries(table.composites).map(
+        ([name, composite]): readonly [string, schema.Schema<JsonValue | null>] => [
+            name,
+            fieldOf<JsonValue>(
+                operation === "select" ? composite.schema : composite.input,
+                table.column(composite.keyColumn).definition,
+                operation,
+            ),
+        ],
+    );
+    const fields: (readonly [string, schema.Schema<Value | JsonValue | null>])[] = [
+        ...kept,
+        ...values,
+    ];
+
+    return Object.fromEntries(fields);
 }
 
 /** List the columns a record of an operation has, generated ones selected alone. */
