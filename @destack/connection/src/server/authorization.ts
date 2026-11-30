@@ -1,11 +1,12 @@
 import { principal } from "@destack/access";
+import { Scope } from "@destack/sync";
 import {
     type MethodContextOf,
     type ObjectReconciliation,
     type ResultOf,
     Condition,
 } from "@destack/object";
-import { Duration, present } from "@destack/schema";
+import { Duration, present, schema } from "@destack/schema";
 import type { Token } from "../credential/credential.ts";
 import type { FamilyFailure } from "@destack/error";
 import { ConnectionError, OAuthRefusal } from "../error/error.ts";
@@ -73,7 +74,14 @@ export class ConnectionAuthorization {
 
         // record the request as the person and session starting it
         const caller = requirePerson(context);
-        const person = { parentId: target.id, userId: caller.userId, session: caller.session };
+        const person = {
+            parent: { id: target.id },
+            user: principal.user.reference(
+                Scope.universe.id,
+                schema.identifier("user").parse(caller.userId),
+            ),
+            session: caller.session,
+        };
 
         // store the request's state
         const request = ConnectionAuthorization.#request(prepared);
@@ -95,7 +103,7 @@ export class ConnectionAuthorization {
         const { parameters } = context.input;
         const request = await findRequest(context, target, parameters["state"]);
         const caller = requirePerson(context);
-        if (request.userId !== caller.userId || request.session !== caller.session) {
+        if (request.user.id !== caller.userId || request.session !== caller.session) {
             throw ConnectionError.of(
                 "SESSION_DENIED",
                 "authorization is forbidden: only the session that started it can complete it",
@@ -489,7 +497,7 @@ async function findRequest(
             ? []
             : await context
                   .reveal(authorizationRequest)
-                  .findMany({ where: { parentId: target.id, state } });
+                  .findMany({ where: { parent: { id: target.id }, state } });
     if (request === undefined) {
         throw ConnectionError.of(
             "AUTHORIZATION_NOT_FOUND",

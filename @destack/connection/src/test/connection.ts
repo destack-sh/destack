@@ -1,5 +1,5 @@
 import { PackageVersion, type PackageId } from "@destack/package";
-import { defineDatabase, defineTable, eq, TABLE, type Table, text } from "@destack/db";
+import { defineDatabase, defineTable, eq, TABLE, Table, text } from "@destack/db";
 import { ControlLoop, type DatabaseConnection } from "@destack/db/database";
 import { MemoryBlobStorage } from "@destack/resource";
 import { TOKEN_LIFETIME_MILLISECONDS, Pkce } from "@destack/access/token";
@@ -95,7 +95,7 @@ const WORLD_START = Date.UTC(2026, 9, 1);
 const WORLD_NODE = "connection";
 
 /** The person owning the fixture's scopes. */
-const OWNER = schema.identifier("user").parse("user-01a1134b-0000-7000-8000-00000000c0de");
+export const OWNER = schema.identifier("user").parse("user-01a1134b-0000-7000-8000-00000000c0de");
 
 /** The machine serving the space, consuming its credentials. */
 const INSTALLATION = schema
@@ -593,21 +593,23 @@ export class TestConnection {
         const now = environment.clock.now();
         await database.transaction(
             async (transaction) =>
-                await transaction.insert(vault.table).values({
-                    id,
-                    scope: scope.id,
-                    ...ObjectReference.columns(
-                        "owner",
-                        principal.space.reference(Scope.universe.id, scope.id),
+                await transaction.insert(vault.table).values(
+                    Table.completeRow(
+                        vault.table,
+                        Table.values(vault.table, {
+                            id,
+                            scope: scope.id,
+                            owner: principal.space.reference(Scope.universe.id, scope.id),
+                            name: "credentials",
+                            definitionPackageId: vault.package.id,
+                            definitionVersion: vault.package.version,
+                            definitionName: "credentials",
+                            spec: {},
+                            createdAt: now,
+                            updatedAt: now,
+                        }),
                     ),
-                    name: "credentials",
-                    definitionPackageId: vault.package.id,
-                    definitionVersion: vault.package.version,
-                    definitionName: "credentials",
-                    spec: {},
-                    createdAt: now,
-                    updatedAt: now,
-                }),
+                ),
         );
 
         return vault.reference(scope.id, id);
@@ -781,6 +783,7 @@ export class TestConnection {
                     scope: OWNER,
                     handle: "owner",
                     name: "Owner",
+                    regionScope: Scope.universe.id,
                     regionId: Identifier.create("region", environment),
                     kind: "personal",
                     createdAt: 0,

@@ -1,5 +1,5 @@
 import { anyone, contained, none, principal, relation, through, union } from "@destack/access";
-import { type Select } from "@destack/db";
+import { type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
@@ -205,4 +205,4 @@ export const integration = defineObject(
     }),
 );
 /** A registered integration. */
-export type Integration = Select<typeof integration.table>;
+export type Integration = SelectRecord<typeof integration.table>;

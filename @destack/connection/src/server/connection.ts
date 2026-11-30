@@ -1,4 +1,4 @@
-import { and, eq, now } from "@destack/db";
+import { and, eq, now, Table } from "@destack/db";
 import {
     type MethodContextOf,
     type ObjectReconciliation,
@@ -58,7 +58,7 @@ export function implementConnection(tokens: ConnectionCredential): typeof connec
                     const given = context.input["id"];
                     const id =
                         typeof given === "string"
-                            ? given
+                            ? connection.identifier(given)
                             : connection.generateId(context.environment);
                     const reference = { id, provider: EGRESS_PROVIDER, reference: id };
 
@@ -201,13 +201,14 @@ async function reconcile(
     authorization: ConnectionAuthorization,
 ): Promise<void> {
     // read the key's one connection at its current revision
-    const [current] = await reconciliation.database
+    const [found] = await reconciliation.database
         .select()
         .from(connection.table)
         .where(eq(connection.table.id, nth(reconciliation.rows, 0).id));
-    if (current === undefined) {
+    if (found === undefined) {
         return;
     }
+    const current = Table.record(connection.table, found);
 
     // destroy a deleted connection's credential before it goes
     if (current.deletedAt !== null) {
@@ -333,7 +334,11 @@ async function awaitPerson(
     if (request !== undefined) {
         return current.renewAt !== null && current.renewAt > reconciliation.now
             ? current.renewAt
-            : authorization.poll(reconciliation, current, request);
+            : authorization.poll(
+                  reconciliation,
+                  current,
+                  Table.record(authorizationRequest.table, request),
+              );
     }
 
     // mark the connection pending until a person authorizes it

@@ -3,7 +3,7 @@ import { nth, present, schema } from "@destack/schema";
 import { RequestId, type ObjectReference, Subject } from "@destack/sync";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { Connection, integration, authorizationRequest, connection } from "../object/index.ts";
-import { TestConnection, RESOURCE, TEST_CONNECTION, testIssuer } from "../test/index.ts";
+import { OWNER, TestConnection, RESOURCE, TEST_CONNECTION, testIssuer } from "../test/index.ts";
 import type { Material } from "../credential/credential.ts";
 
 /** The redirect URI the test integration registered. */
@@ -845,7 +845,11 @@ test("exchange the token of a connection its creator manages, refusing another s
             "EXCHANGE_SOURCE_DENIED",
             `token exchange source is forbidden: it must be a connection of '${fixture.scope.id}'`,
         ],
-        ["FORBIDDEN", "PERMISSION_DENIED", "permission 'manage' is forbidden: it is not granted"],
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            `permission 'connection.manage' is forbidden: user 'universe/${OWNER}' cannot manage connection '${fixture.scope.id}/${OTHER_CONNECTION}'`,
+        ],
     ]);
 
     // exchange the token of a connection the caller manages

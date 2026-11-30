@@ -1,5 +1,5 @@
 import { principal, through } from "@destack/access";
-import { type Select } from "@destack/db";
+import { type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { Duration, schema } from "@destack/schema";
 import { connection } from "./connection.ts";
@@ -87,7 +87,7 @@ export const authorizationRequest = defineObject(
         /** Record a started authorization of one kind, as the connection package. */
         start: method.create("record", {
             visibility: "package",
-            fields: ["userId", "session"],
+            fields: ["user", "session"],
             variants: {
                 kind: {
                     page: ["state", "redirectUri", "verifier"],
@@ -103,4 +103,4 @@ export const authorizationRequest = defineObject(
     }),
 );
 /** A pending authorization of a connection. */
-export type AuthorizationRequest = Select<typeof authorizationRequest.table>;
+export type AuthorizationRequest = SelectRecord<typeof authorizationRequest.table>;

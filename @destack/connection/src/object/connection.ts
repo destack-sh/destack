@@ -1,4 +1,4 @@
-import { type Select } from "@destack/db";
+import { type SelectRecord } from "@destack/db";
 import { ConnectionError } from "../error/error.ts";
 import { none, permission, relation, through, union } from "@destack/access";
 import { type MethodContextOf, CONSUMER, defineObject, field } from "@destack/object";
@@ -266,7 +266,7 @@ export const connection = defineObject(
     }),
 );
 /** A persisted connection. */
-export type Connection = Select<typeof connection.table>;
+export type Connection = SelectRecord<typeof connection.table>;
 
 /** Why a connection is or is not authorized, as its Authorized condition records it. */
 export const AUTHORIZED_REASONS = [

@@ -6,7 +6,7 @@ import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { journal } from "@destack/object";
 import { Credential } from "../credential/credential.ts";
 import { authorizationRequest, connection, integration } from "../object/index.ts";
-import { TestConnection, RESOURCE, TEST_CONNECTION } from "../test/index.ts";
+import { OWNER, TestConnection, RESOURCE, TEST_CONNECTION } from "../test/index.ts";
 
 /** The redirect URI the test integration registered. */
 const REDIRECT = "https://app.test/callback";
@@ -216,7 +216,7 @@ test("refuse client credentials through a replicated integration, and token requ
         asPerson: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'request' is forbidden: it is not granted",
+            `permission 'integration.request' is forbidden: user 'universe/${OWNER}' cannot request integration '${registered.scope}/${registered.id}'`,
         ],
         requested: [],
     });

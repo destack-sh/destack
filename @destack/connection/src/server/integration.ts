@@ -26,15 +26,16 @@ export function implementIntegration(tokens: ConnectionCredential): typeof integ
                         tokens,
                         context,
                     ),
-                handle: (context, next) => {
-                    const input = {
-                        ...context.input,
-                        ...context.prepared,
-                        registration: "dynamic",
-                    };
-
-                    return next(context.with({ input }));
-                },
+                handle: (context, next) =>
+                    next(
+                        context.with({
+                            input: {
+                                ...context.input,
+                                ...context.prepared,
+                                registration: "dynamic",
+                            },
+                        }),
+                    ),
             },
             authorizeDevice: {
                 prepare: async (context) => {
