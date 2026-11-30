@@ -1,5 +1,5 @@
 import { permission, principal, relation } from "@destack/access";
-import { type Select } from "@destack/db";
+import { type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { ResourceId } from "@destack/resource";
 import { Digest, schema } from "@destack/schema";
@@ -15,7 +15,7 @@ export const snapshot = defineObject(
         scope: "universe",
         fields: {
             /** The space of the resource. */
-            space: field.reference(principal.space),
+            space: field.reference(principal.space).local(),
             /** The resource whose content the snapshot copies. */
             resourceId: field.string(ResourceId),
             /** The recipient the content's machine-bound values are encrypted to. */
@@ -49,7 +49,7 @@ export const snapshot = defineObject(
     (method) => ({
         create: method.create("record", {
             visibility: "package",
-            fields: ["spaceId", "resourceId", "recipient"],
+            fields: ["space", "resourceId", "recipient"],
         }),
         update: method.update("record", {
             visibility: "package",
@@ -68,11 +68,11 @@ export const restore = defineObject(
         scope: "universe",
         fields: {
             /** The space of the resource. */
-            space: field.reference(principal.space),
+            space: field.reference(principal.space).local(),
             /** The resource whose content the restore receives. */
             resourceId: field.string(ResourceId),
             /** The machine whose content store has the snapshot. */
-            source: field.reference(principal.machine),
+            source: field.reference(principal.machine).local(),
             /** The epoch the source served the space at when the restore was requested. */
             sourceEpoch: field.integer(),
 
@@ -97,7 +97,7 @@ export const restore = defineObject(
             caughtUpAt: field.time().optional(),
         },
         constraints: {
-            source: { kind: "unique", on: ["resourceId", "sourceId", "sourceEpoch"] },
+            source: { kind: "unique", on: ["resourceId", "source", "sourceEpoch"] },
             restored: {
                 kind: "check",
                 condition: {
@@ -141,7 +141,7 @@ export const restore = defineObject(
     (method) => ({
         create: method.create("record", {
             visibility: "package",
-            fields: ["spaceId", "resourceId", "sourceId", "sourceEpoch", "fencedAt"],
+            fields: ["space", "resourceId", "source", "sourceEpoch", "fencedAt"],
         }),
         update: method.update("record", {
             visibility: "package",
@@ -160,9 +160,9 @@ export const restore = defineObject(
 );
 
 /** A resource snapshot. */
-export type Snapshot = Select<typeof snapshot.table>;
+export type Snapshot = SelectRecord<typeof snapshot.table>;
 /** A resource restore. */
-export type Restore = Select<typeof restore.table>;
+export type Restore = SelectRecord<typeof restore.table>;
 
 /** The resource a restore restored: the snapshot it read and where the provider stores it here. */
 export interface RestoredResource {

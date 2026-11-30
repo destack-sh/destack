@@ -1,5 +1,5 @@
 import { PackageDirectory, defineObject, field, type ResultsOf } from "@destack/object";
-import { and, desc, eq, isNull, type Select } from "@destack/db";
+import { and, desc, eq, isNull, type SelectRecord } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import { none, principal, through } from "@destack/access";
 import { PackageId, PackageRelease } from "@destack/package";
@@ -13,7 +13,7 @@ import {
     schema,
     Version,
 } from "@destack/schema";
-import { space } from "@destack/account/object";
+import { space, AccountReference } from "@destack/account/object";
 import { Failure } from "@destack/error";
 import { installationRevision } from "./revision.ts";
 import type {} from "@destack/package/import-meta";
@@ -144,8 +144,8 @@ export const build = defineObject(
                 kind: "check",
                 condition: {
                     OR: [
-                        { commit: { isNotNull: true }, runnerId: { isNotNull: true } },
-                        { commit: { isNull: true }, runnerId: { isNull: true } },
+                        { commit: { isNotNull: true }, runner: { isNotNull: true } },
+                        { commit: { isNull: true }, runner: { isNull: true } },
                     ],
                 },
             },
@@ -192,7 +192,7 @@ export const build = defineObject(
     },
     (method) => ({
         create: method.create("create", {
-            fields: ["source", "outputs", "version", "runnerId"],
+            fields: ["source", "outputs", "version", "runner"],
             onConflict: { key: "source" },
         }),
         cancel: method.update("cancel", { fields: [] }),
@@ -203,7 +203,7 @@ export const build = defineObject(
             permission: "push",
             input: schema.object({
                 /** The account publishing the build's package. */
-                account: schema.identifier("account"),
+                account: AccountReference,
             }),
             output: schema.object({ image: Digest }),
             prepared: schema.object({ image: Digest }),
@@ -214,7 +214,7 @@ export const build = defineObject(
             permission: "push",
             input: schema.object({
                 /** The account publishing the build's package. */
-                account: schema.identifier("account"),
+                account: AccountReference,
             }),
             output: schema.object({ releases: schema.array(PackageRelease) }),
             prepared: schema.object({ releases: schema.array(PackageRelease) }),
@@ -245,7 +245,7 @@ export type BuildState =
       };
 
 /** One recorded build: a succeeded build has its image, a failed build its failure. */
-export type Build = Omit<Select<typeof build.table>, keyof BuildState> & BuildState;
+export type Build = Omit<SelectRecord<typeof build.table>, keyof BuildState> & BuildState;
 
 /** What build retention retains and drops. */
 export interface BuildRetention {
@@ -261,7 +261,7 @@ export interface BuildRetention {
 /** The builds a space has: compiled from a commit, or pulled as a release. */
 export const Build = {
     /** Narrow a build row by its state, failing on a row the table's checks refuse. */
-    of<Row extends Pick<Select<typeof build.table>, "id" | keyof BuildState>>(
+    of<Row extends Pick<SelectRecord<typeof build.table>, "id" | keyof BuildState>>(
         row: Row,
     ): Omit<Row, keyof BuildState> & BuildState {
         const { state, image, failure } = row;
@@ -292,12 +292,14 @@ export const Build = {
     },
 
     /** Report whether a build ended. */
-    isFinished(entry: Pick<Select<typeof build.table>, "state">): boolean {
+    isFinished(entry: Pick<SelectRecord<typeof build.table>, "state">): boolean {
         return FINISHED_BUILD_STATES.some((state) => state === entry.state);
     },
 
     /** Read a build's image. */
-    image(entry: Pick<Select<typeof build.table>, "id" | "expiredAt" | keyof BuildState>): Digest {
+    image(
+        entry: Pick<SelectRecord<typeof build.table>, "id" | "expiredAt" | keyof BuildState>,
+    ): Digest {
         // read a succeeded build's image until retention removes its files
         const narrowed = Build.of(entry);
         if (narrowed.state === "succeeded" && narrowed.expiredAt === null) {
@@ -364,7 +366,7 @@ export const Build = {
         snapshot: Pick<Snapshot, "read">,
         spaceId: Identifier<"space">,
         buildId: Identifier<"build">,
-    ): Promise<Select<typeof build.table> & { readonly image: Digest }> {
+    ): Promise<SelectRecord<typeof build.table> & { readonly image: Digest }> {
         // require the space's build, refusing one without its files
         const found = await Build.get(snapshot, spaceId, buildId);
 

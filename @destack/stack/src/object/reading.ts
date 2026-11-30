@@ -36,7 +36,7 @@ export const reading = defineObject(
             /** The meter the reading increments, by its declaration's key. */
             meter: field.string(),
             /** The installation that used it, absent for the space itself. */
-            installation: field.reference(installation).optional(),
+            installation: field.reference(installation).local().optional(),
             /** The SKU rating the use where it was read, by its declaration's key. */
             sku: field.string(),
             /** The account the space belongs to, whose payer the use is billed to. */
@@ -58,7 +58,7 @@ export const reading = defineObject(
         /** Append the readings a machine measured. */
         append: method.createMany("append", {
             visibility: "package",
-            fields: ["meter", "installationId", "sku", "accountId", "value", "data"],
+            fields: ["meter", "installation", "sku", "account", "value", "data"],
         }),
     }),
 );

@@ -1,6 +1,6 @@
 import { Installation, installation } from "./installation.ts";
 import { StackDefinition } from "../declare/index.ts";
-import { eq, type Select } from "@destack/db";
+import { type SelectRecord } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import { defineObject, field, type ObjectOf } from "@destack/object";
 import { PackageId, PackageBuild } from "@destack/package";
@@ -26,16 +26,17 @@ export const installationRevision = defineObject(
         scope: space,
         fields: {
             /** The evaluated installation. */
-            installation: field.reference(
-                (): ObjectOf<{ identity: "installation" }> => installation,
-                {
+            installation: field
+                .reference((): ObjectOf<{ identity: "installation" }> => installation, {
                     delete: "cascade",
-                },
-            ),
+                })
+                .local(),
             /** The space's build evaluated: compiled here or pulled as a release. */
-            build: field.reference((): ObjectOf<{ identity: "build" }> => build, {
-                delete: "restrict",
-            }),
+            build: field
+                .reference((): ObjectOf<{ identity: "build" }> => build, {
+                    delete: "restrict",
+                })
+                .local(),
             /** The installable packages its build depends on, at the builds its image has. */
             dependencies: field.json(schema.array(PackageBuild)),
             /** The state each declaration requires, such as main's tables, by name. */
@@ -56,8 +57,8 @@ export const installationRevision = defineObject(
             digest: field.string(Digest),
         },
         constraints: {
-            installationId: { kind: "unique", on: ["installationId", "id"] },
-            digest: { kind: "unique", on: ["installationId", "digest"] },
+            installationId: { kind: "unique", on: ["installation", "id"] },
+            digest: { kind: "unique", on: ["installation", "digest"] },
             digestForm: {
                 kind: "check",
                 condition: { digest: { length: 64, characters: "0-9a-f" } },
@@ -71,8 +72,8 @@ export const installationRevision = defineObject(
         create: method.create("record", {
             visibility: "package",
             fields: [
-                "installationId",
-                "buildId",
+                "installation",
+                "build",
                 "dependencies",
                 "states",
                 "release",
@@ -92,7 +93,7 @@ export const installationRevision = defineObject(
 );
 
 /** An immutable evaluation applied to an installation. */
-export type InstallationRevision = Select<typeof installationRevision.table>;
+export type InstallationRevision = SelectRecord<typeof installationRevision.table>;
 
 /** What a revision records of its build: dependencies, states, release and declarations. */
 export type RevisionDescription = Pick<
@@ -106,7 +107,7 @@ export const InstallationRevision = {
     async build(
         snapshot: Pick<Snapshot, "read">,
         revisionId: Identifier<"installation-revision">,
-    ): Promise<Select<typeof build.table> & { readonly image: Digest }> {
+    ): Promise<SelectRecord<typeof build.table> & { readonly image: Digest }> {
         // read the revision, refusing an unknown one
         const revision = await snapshot
             .read(installationRevision.table)
@@ -115,7 +116,7 @@ export const InstallationRevision = {
             throw StackError.of("REVISION_NOT_FOUND", `revision '${revisionId}' not found`);
         }
 
-        return await Build.require(snapshot, revision.scope, revision.buildId);
+        return await Build.require(snapshot, revision.scope, revision.build.id);
     },
 
     /** Read the build a revision of a package evaluated from the space's builds. */
@@ -133,17 +134,17 @@ export const InstallationRevision = {
     /** Read the revision an installation follows, absent before its first. */
     async followed(
         database: DatabaseConnection,
-        target: Pick<Installation, "targetRevisionId">,
+        target: Pick<Installation, "targetRevision">,
     ): Promise<InstallationRevision | undefined> {
-        if (target.targetRevisionId === null) {
+        const followed = target.targetRevision;
+        if (followed === null) {
             return undefined;
         }
-        const [revision] = await database
-            .select()
-            .from(installationRevision.table)
-            .where(eq(installationRevision.table.id, target.targetRevisionId));
 
-        return revision;
+        return await database
+            .snapshot()
+            .read(installationRevision.table)
+            .findFirst({ where: { id: followed.id } });
     },
 
     /** Digest a build's image and its stack evaluation's inputs, which decide its definition. */

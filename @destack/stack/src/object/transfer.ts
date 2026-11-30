@@ -1,6 +1,6 @@
 import { none, permission, principal, relation, union } from "@destack/access";
 import { sudo } from "@destack/account/authentication";
-import { type Select, LogPosition } from "@destack/db";
+import { LogPosition, type SelectRecord } from "@destack/db";
 import { Placement, space } from "@destack/account/object";
 import { defineObject, field, fencing } from "@destack/object";
 import { ResourceId } from "@destack/resource";
@@ -48,7 +48,10 @@ export const transfer = defineObject(
                 onDelete: "no action",
             },
             scopeId: { kind: "unique", on: ["scope", "id"] },
-            holder: { kind: "check", condition: { sourceId: { ne: { field: "targetId" } } } },
+            holder: {
+                kind: "check",
+                condition: { source: { id: { ne: { field: "target.id" } } } },
+            },
             active: {
                 kind: "index",
                 on: ["scope"],
@@ -86,7 +89,7 @@ export const transfer = defineObject(
         traits: [fencing({ by: "cancel" })],
     },
     (method) => ({
-        create: method.create("create", { fields: ["targetId"], prepared: Placement }),
+        create: method.create("create", { fields: ["target"], prepared: Placement }),
 
         /** Fence the space against writes as its target, answering where its database stands. */
         fence: method.mutation({
@@ -133,4 +136,4 @@ export const transfer = defineObject(
 });
 
 /** A transfer of a space between machines. */
-export type Transfer = Select<typeof transfer.table>;
+export type Transfer = SelectRecord<typeof transfer.table>;

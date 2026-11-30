@@ -487,10 +487,7 @@ export class Lookup {
     /** Report whether a person decided a view's grant already. */
     static #isDecided(
         requested: {
-            readonly installation: Pick<
-                Installation,
-                "createdByPackageId" | "createdByType" | "createdByScope" | "createdById"
-            >;
+            readonly installation: Pick<Installation, "createdBy">;
             readonly home: Identifier<"space">;
             readonly permissions: readonly GrantPermission[];
         },
@@ -498,7 +495,7 @@ export class Lookup {
         person: Subject,
     ): boolean {
         // decide for an installation in the person's home or one they installed
-        const installer = ObjectReference.at("createdBy", requested.installation);
+        const installer = present(requested.installation.createdBy, "the installer");
         const isOwn = spaceId === requested.home || Subject.same(installer, person);
 
         // decide for a view reaching only its space, where it sees what the person sees

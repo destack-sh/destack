@@ -1,5 +1,5 @@
 import { principal } from "@destack/access";
-import { and, desc, eq, ne, type Select } from "@destack/db";
+import { and, desc, eq, ne, type SelectRecord } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { type ObjectOf, defineObject, field, Condition } from "@destack/object";
 import { schema, type Identifier, type Version } from "@destack/schema";
@@ -22,7 +22,9 @@ export const instance = defineObject(
         scope: space,
         fields: {
             /** The immutable deployment being executed. */
-            deployment: field.reference((): ObjectOf<{ identity: "deployment" }> => deployment),
+            deployment: field
+                .reference((): ObjectOf<{ identity: "deployment" }> => deployment)
+                .local(),
             /** The machine administering this instance. */
             machine: field.reference(principal.machine),
             /** The latest observed execution status. */
@@ -46,12 +48,12 @@ export const instance = defineObject(
             // relate each instance to its deployment and index it by status
             deployment: {
                 kind: "foreignKey",
-                on: ["scope", "deploymentId"],
+                on: ["scope", "deployment"],
                 references: { object: () => deployment, on: ["scope", "id"] },
                 onDelete: "no action",
             },
-            deploymentStatus: { kind: "index", on: ["deploymentId", "status"] },
-            machineStatus: { kind: "index", on: ["machineId", "status"] },
+            deploymentStatus: { kind: "index", on: ["deployment", "status"] },
+            machineStatus: { kind: "index", on: ["machine", "status"] },
 
             // check the times of each status
             times: {
@@ -121,7 +123,7 @@ export interface Endpoint {
 }
 
 /** A persisted instance observation. */
-export type Instance = Select<typeof instance.table>;
+export type Instance = SelectRecord<typeof instance.table>;
 
 /** Instance queries. */
 export const Instance = {

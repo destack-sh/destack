@@ -12,7 +12,16 @@ import {
     type GrantContext,
     PermissionSet,
 } from "@destack/access";
-import { and, eq, inArray, isNotNull, isNull, type Select, type SQL } from "@destack/db";
+import {
+    and,
+    eq,
+    inArray,
+    isNotNull,
+    isNull,
+    type SQL,
+    type SelectRecord,
+    Table,
+} from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import {
     changeRequest,
@@ -34,6 +43,7 @@ import {
     propagated,
     presentable,
     shareable,
+    type ObjectOf,
 } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import {
@@ -47,13 +57,7 @@ import {
 import { type BuildReader, ViewDescription } from "@destack/package/manifest";
 import { Plan } from "@destack/resource";
 import { Digest, type Identifier, present, schema } from "@destack/schema";
-import {
-    ObjectReference,
-    ObjectTypeReference,
-    RequestId,
-    Scope,
-    type Subject,
-} from "@destack/sync";
+import { ObjectTypeReference, RequestId, Scope, type Subject } from "@destack/sync";
 import { space, Space } from "@destack/account/object";
 import { StackError } from "../error/index.ts";
 import { InstallationWait } from "./wait.ts";
@@ -136,7 +140,10 @@ export const installation = defineObject(
             /** Why it is there: someone requested it, or another installation's need keeps it. */
             kind: field.enum(["requested", "dependency"]).default("requested"),
             /** The installation of its space it is browsable below, absent at the top. */
-            parentId: field.string(schema.identifier("installation")).optional(),
+            parent: field
+                .reference((): ObjectOf<{ identity: "installation" }> => installation)
+                .local()
+                .optional(),
 
             /** The principal submitting the targeted revision, absent before the first one. */
             submittedBy: field.subject().optional(),
@@ -145,11 +152,20 @@ export const installation = defineObject(
             /** The image of the host's release it last ran, when it runs the host's. */
             hostImage: field.string(Digest).optional(),
             /** The revision it targets, absent before the first. */
-            targetRevision: field.reference(() => installationRevision).optional(),
+            targetRevision: field
+                .reference(() => installationRevision)
+                .local()
+                .optional(),
             /** The revision fully applied, absent before the first application. */
-            appliedRevision: field.reference(() => installationRevision).optional(),
+            appliedRevision: field
+                .reference(() => installationRevision)
+                .local()
+                .optional(),
             /** The revision the space serves, absent before it serves one. */
-            servedRevision: field.reference(() => installationRevision).optional(),
+            servedRevision: field
+                .reference(() => installationRevision)
+                .local()
+                .optional(),
             /** The installed package's title, as launchers and sidebars show it. */
             title: field.message().optional(),
             /** The installed package's main view, absent for a service without one. */
@@ -172,7 +188,7 @@ export const installation = defineObject(
             // place a child below an installation of its own space, which cannot go while it has children
             parentInstallation: {
                 kind: "foreignKey",
-                on: ["scope", "parentId"],
+                on: ["scope", "parent"],
                 references: { object: "self", on: ["scope", "id"] },
                 onDelete: "no action",
             },
@@ -182,20 +198,20 @@ export const installation = defineObject(
             package: { kind: "index", on: ["packageId"] },
             targetRevisionInstallation: {
                 kind: "foreignKey",
-                on: ["id", "targetRevisionId"],
-                references: { object: () => installationRevision, on: ["installationId", "id"] },
+                on: ["id", "targetRevision"],
+                references: { object: () => installationRevision, on: ["installation", "id"] },
                 onDelete: "no action",
             },
             appliedRevisionInstallation: {
                 kind: "foreignKey",
-                on: ["id", "appliedRevisionId"],
-                references: { object: () => installationRevision, on: ["installationId", "id"] },
+                on: ["id", "appliedRevision"],
+                references: { object: () => installationRevision, on: ["installation", "id"] },
                 onDelete: "no action",
             },
             servedRevisionInstallation: {
                 kind: "foreignKey",
-                on: ["id", "servedRevisionId"],
-                references: { object: () => installationRevision, on: ["installationId", "id"] },
+                on: ["id", "servedRevision"],
+                references: { object: () => installationRevision, on: ["installation", "id"] },
                 onDelete: "no action",
             },
             // evaluate an exported stack with its arguments, one stack per space
@@ -265,7 +281,7 @@ export const installation = defineObject(
                 "directories",
                 "isolation",
                 "kind",
-                "parentId",
+                "parent",
             ],
         }),
         update: method.update("update", {
@@ -280,7 +296,7 @@ export const installation = defineObject(
                 "directories",
                 "isolation",
                 "kind",
-                "parentId",
+                "parent",
             ],
         }),
         delete: method.delete("delete"),
@@ -373,7 +389,7 @@ export const installation = defineObject(
 );
 
 /** A persisted installation record. */
-export type Installation = Select<typeof installation.table>;
+export type Installation = SelectRecord<typeof installation.table>;
 
 /** Which installations a read takes: the launchable ones, or those served now. */
 export type InstallationState = "launchable" | "served";
@@ -467,7 +483,7 @@ export const Installation = {
         name: string,
     ): Promise<Installation | undefined> {
         return await reader.read(installation.table).findFirst({
-            where: { scope: parent.scope, parentId: parent.id, name },
+            where: { scope: parent.scope, parent: { id: parent.id }, name },
         });
     },
 
@@ -498,11 +514,11 @@ export const Installation = {
 
     /** Report whether one following the host's release runs an image this machine does not. */
     isSuperseded(
-        installed: Pick<Installation, "versionId">,
+        installed: Pick<Installation, "version">,
         image: Digest,
         trusted: ReadonlySet<Digest>,
     ): boolean {
-        return installed.versionId === null && !trusted.has(image);
+        return installed.version === null && !trusted.has(image);
     },
 
     /** List the optional capabilities an installation allows: declared ones and requested ones. */
@@ -731,7 +747,7 @@ export const Installation = {
                 },
             };
             const isRecorded =
-                row.servedRevisionId === served && Observation.isRecorded(row, report);
+                row.servedRevision?.id === served && Observation.isRecorded(row, report);
 
             // answer a refusal once Serving changes to it
             const before = row.conditions["Serving"];
@@ -750,7 +766,12 @@ export const Installation = {
                 : [
                       Observation.call(installation, row, {
                           ...report,
-                          fields: { servedRevisionId: served },
+                          fields: {
+                              servedRevision:
+                                  served === null
+                                      ? null
+                                      : installationRevision.reference(row.scope, served),
+                          },
                       }),
                   ];
         });
@@ -772,7 +793,7 @@ export const Installation = {
         const rows = await store.database
             .snapshot()
             .read(installation.table)
-            .findMany({ where: { scope: spaceId, versionType: { isNull: true } } });
+            .findMany({ where: { scope: spaceId, version: { isNull: true } } });
 
         // record the host's image of each whose image changed
         const calls = rows.flatMap((row) => {
@@ -796,18 +817,15 @@ export const Installation = {
     },
 
     /** Describe a space refusing to serve an installation's targeted revision. */
-    blocked(installed: Pick<Installation, "targetRevisionId">, message: string): Error {
+    blocked(installed: Pick<Installation, "targetRevision">, message: string): Error {
         return StackError.of(
             "SERVING_BLOCKED",
-            `cannot serve revision '${installed.targetRevisionId}': ${message}`,
+            `cannot serve revision '${present(installed.targetRevision, "the targeted revision").id}': ${message}`,
         );
     },
 
     /** Describe a serving outcome as the refusal it is, absent for a served or waiting one. */
-    refusal(
-        installed: Pick<Installation, "targetRevisionId">,
-        outcome: Serving,
-    ): Error | undefined {
+    refusal(installed: Pick<Installation, "targetRevision">, outcome: Serving): Error | undefined {
         return "revisionId" in outcome || outcome.reason === "WaitingForTypes"
             ? undefined
             : Installation.blocked(installed, outcome.message);
@@ -815,12 +833,12 @@ export const Installation = {
 
     /** Report whether a space applied and serves the revision an installation targets. */
     isServed(
-        row: Pick<Installation, "targetRevisionId" | "appliedRevisionId" | "servedRevisionId">,
+        row: Pick<Installation, "targetRevision" | "appliedRevision" | "servedRevision">,
     ): boolean {
         return (
-            row.targetRevisionId !== null &&
-            row.appliedRevisionId === row.targetRevisionId &&
-            row.servedRevisionId === row.targetRevisionId
+            row.targetRevision !== null &&
+            row.appliedRevision?.id === row.targetRevision.id &&
+            row.servedRevision?.id === row.targetRevision.id
         );
     },
 
@@ -857,9 +875,7 @@ export const Installation = {
 
     /** Read who consents to an installation's requests: its submitter, else its installer. */
     consenter(target: Installation): Subject {
-        return target.submittedById === null
-            ? ObjectReference.at("createdBy", target)
-            : ObjectReference.at("submittedBy", target);
+        return present(target.submittedBy ?? target.createdBy, `the consenter of ${target.name}`);
     },
 
     /** Read where an installation's space moves while a transfer fences it here. */
@@ -1079,7 +1095,7 @@ async function select(
         )
         .orderBy(installation.table.createdAt, installation.table.id);
 
-    return rows.map((row) => row.installation);
+    return rows.map((row) => Table.record(installation.table, row.installation));
 }
 
 /** Read the identifier of an installation a call refers to. */

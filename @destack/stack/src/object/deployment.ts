@@ -1,6 +1,6 @@
 import { installation } from "./installation.ts";
 import { principal } from "@destack/access";
-import type { Condition, RowImage, Select } from "@destack/db";
+import type { SelectRecord, TableCondition } from "@destack/db";
 import { SERVER_RUNTIMES } from "@destack/package/runtime";
 import { type ObjectOf, defineObject, field, Status } from "@destack/object";
 import { DirectoryGrant, PackageId } from "@destack/package";
@@ -28,15 +28,17 @@ export const deployment = defineObject(
         scope: space,
         fields: {
             /** The persistent package installation. */
-            installation: field.reference(
-                (): ObjectOf<{ identity: "installation" }> => installation,
-            ),
+            installation: field
+                .reference((): ObjectOf<{ identity: "installation" }> => installation)
+                .local(),
             /** The installed package. */
             packageId: field.string(PackageId),
             /** The installation's revision whose build the deployment runs. */
-            revision: field.reference(
-                (): ObjectOf<{ identity: "installation-revision" }> => installationRevision,
-            ),
+            installationRevision: field
+                .reference(
+                    (): ObjectOf<{ identity: "installation-revision" }> => installationRevision,
+                )
+                .local(),
             /** The named build output. */
             output: field.string(),
             /** The package-local workload name. */
@@ -69,7 +71,7 @@ export const deployment = defineObject(
             scopeId: { kind: "unique", on: ["scope", "id"] },
             workload: {
                 kind: "index",
-                on: ["installationId", "workload"],
+                on: ["installation", "workload"],
                 unique: true,
                 where: { status: "active" },
             },
@@ -77,11 +79,11 @@ export const deployment = defineObject(
             // relate each deployment to its installation and index it by status
             installation: {
                 kind: "foreignKey",
-                on: ["scope", "installationId", "packageId"],
+                on: ["scope", "installation", "packageId"],
                 references: { object: () => installation, on: ["scope", "id", "packageId"] },
                 onDelete: "no action",
             },
-            installationStatus: { kind: "index", on: ["installationId", "status"] },
+            installationStatus: { kind: "index", on: ["installation", "status"] },
 
             // check the workload and the retirement time
             workloadForm: { kind: "check", condition: { workload: { length: { gt: 0 } } } },
@@ -114,7 +116,7 @@ export const deployment = defineObject(
 );
 
 /** A persisted deployment. */
-export type Deployment = Select<typeof deployment.table>;
+export type Deployment = SelectRecord<typeof deployment.table>;
 
 /** Reads and calls of deployments that the packages serving their workloads share. */
 export const Deployment = {
@@ -124,12 +126,12 @@ export const Deployment = {
     },
 
     /** Match the deployments whose workloads run. */
-    live(): Condition<RowImage<typeof deployment.table>> {
+    live(): TableCondition<typeof deployment.table> {
         return { status: { in: ["active", "draining", "stopping"] } };
     },
 
     /** Match the deployments available to serve requests. */
-    available(): Condition<RowImage<typeof deployment.table>> {
+    available(): TableCondition<typeof deployment.table> {
         return { status: { in: ["active", "draining"] } };
     },
 };

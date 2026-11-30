@@ -124,6 +124,7 @@ The space's runner compiles the package at the commit, and `push` sends its imag
 
 ```ts
 import type { ClientOf } from "@destack/object/client";
+import type { AccountReference } from "@destack/account/object";
 import type { Commit, Identifier } from "@destack/schema";
 import type stackPackage from "@destack/stack/package";
 
@@ -133,7 +134,7 @@ export async function buildCommit(
     spaceId: Identifier<"space">,
     repository: Identifier<"repository">,
     commit: Commit,
-    account: Identifier<"account">,
+    account: AccountReference,
     requestId: string,
 ): Promise<void> {
     // compile on the space's runner, or answer the live build of the same commit

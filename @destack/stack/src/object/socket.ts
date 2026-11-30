@@ -1,7 +1,7 @@
 import { installation } from "./installation.ts";
 import { relation, through, union } from "@destack/access";
 import { client, space } from "@destack/account/object";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import { type ObjectOf, defineObject, field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { argument, plural, t } from "@destack/locale";
@@ -47,4 +47,4 @@ export const socket = defineObject({
 });
 
 /** A live socket as its memory table stores it. */
-export type Socket = Select<typeof socket.table>;
+export type Socket = SelectRecord<typeof socket.table>;

@@ -71,9 +71,9 @@ export const usage = defineObject(
             fields: [
                 "meter",
                 "sku",
-                "spaceId",
-                "machineId",
-                "installationId",
+                "space",
+                "machine",
+                "installation",
                 "quantity",
                 "level",
                 "data",

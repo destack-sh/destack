@@ -1,6 +1,6 @@
 import { installation } from "./installation.ts";
 import { universe } from "@destack/access";
-import { and, eq, type Select } from "@destack/db";
+import { type SelectRecord } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { defineObject, field, Claim, type ClaimLookup, controlled } from "@destack/object";
 import { DeclarationName } from "@destack/package";
@@ -154,7 +154,7 @@ export const route = defineObject(
             /** Whether the path matches exactly or as a prefix. */
             match: field.enum(["exact", "prefix"]),
             /** The installation whose entries the rules serve, absent when none serves one. */
-            installation: field.reference(installation, { delete: "restrict" }).optional(),
+            installation: field.reference(installation, { delete: "restrict" }).local().optional(),
             /** The rules, the first matching one serving a request. */
             rules: field.json(schema.array(RouteRule).min(1)),
         },
@@ -172,13 +172,13 @@ export const route = defineObject(
     (method) => ({
         create: method.create("write"),
         list: method.list("read"),
-        update: method.update("write", { fields: ["installationId", "rules"] }),
+        update: method.update("write", { fields: ["installation", "rules"] }),
         delete: method.delete("write"),
     }),
 );
 
 /** A persisted route record. */
-export type Route = Select<typeof route.table>;
+export type Route = SelectRecord<typeof route.table>;
 
 /** The routes of the universe's hostnames, as a front door finds them. */
 export const Route = {
@@ -293,11 +293,9 @@ export const Route = {
         spaceId: Identifier<"space">,
         id: Identifier<"route">,
     ): Promise<Route | undefined> {
-        const [found] = await database
-            .select()
-            .from(route.table)
-            .where(and(eq(route.table.id, id), route.inScope(spaceId)));
-
-        return found;
+        return await database
+            .snapshot()
+            .read(route.table)
+            .findFirst({ where: { id, scope: spaceId } });
     },
 };

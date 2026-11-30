@@ -32,11 +32,11 @@ export const Binding = Object.assign(
                 .read(installation.table)
                 .findFirst({ where: { scope, id: installationId } });
             const revision =
-                row?.targetRevisionId === null || row === undefined
+                row?.targetRevision === null || row === undefined
                     ? undefined
                     : await reader
                           .read(installationRevision.table)
-                          .findFirst({ where: { id: row.targetRevisionId } });
+                          .findFirst({ where: { id: row.targetRevision.id } });
 
             return revision === undefined ? [] : revision.bindings;
         },
@@ -59,7 +59,7 @@ export const Binding = Object.assign(
                         (bound) => bound.targetSpaceId === null && bound.target === id,
                     ),
                 )
-                .map((revision) => revision.installationId);
+                .map((revision) => revision.installation.id);
         },
 
         /** Refuse destroying a target's version while a live deployment's revision runs with it. */
@@ -118,13 +118,13 @@ export type Binding = schema.Infer<typeof Binding>;
 /** Read the name of the installation a revision belongs to. */
 async function installationName(
     reader: Pick<Snapshot, "read">,
-    revision: Pick<InstallationRevision, "installationId">,
+    revision: Pick<InstallationRevision, "installation">,
 ): Promise<string> {
     const installed = await reader
         .read(installation.table)
-        .findFirst({ where: { id: revision.installationId } });
+        .findFirst({ where: { id: revision.installation.id } });
 
-    return present(installed?.name, `the name of installation ${revision.installationId}`);
+    return present(installed?.name, `the name of installation ${revision.installation.id}`);
 }
 
 /** Read a current revision of a space binding a target, at a version when given. */
@@ -141,7 +141,7 @@ async function liveRevision(
         .findMany({ where: { ...Deployment.live(), scope } });
     const current = [
         ...(version === undefined ? targeted : []),
-        ...live.map((row) => row.revisionId),
+        ...live.map((row) => row.installationRevision.id),
     ];
     const revisions = await reader
         .read(installationRevision.table)
@@ -170,7 +170,5 @@ async function targetedRevisions(
         .read(installation.table)
         .findMany({ where: { scope, deletedAt: { isNull: true } } });
 
-    return installed.flatMap((row) =>
-        row.targetRevisionId === null ? [] : [row.targetRevisionId],
-    );
+    return installed.flatMap((row) => (row.targetRevision === null ? [] : [row.targetRevision.id]));
 }

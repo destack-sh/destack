@@ -49,7 +49,7 @@ export const declaration = defineObject({
         /** The declaration's moniker. */
         moniker: field.string(graph.Moniker).immutable(),
         /** The module declaring it. */
-        module: field.reference(module),
+        module: field.reference(module).local(),
         /** The declaration kind, such as `package`. */
         kind: field.string(schema.string().min(1)),
         /** The declaration's name within its kind. */
@@ -84,7 +84,7 @@ export const symbol = defineObject({
         /** The symbol's moniker. */
         moniker: field.string(graph.Moniker).immutable(),
         /** The module declaring the symbol. */
-        module: field.reference(module),
+        module: field.reference(module).local(),
         /** The qualified code name. */
         name: field.string(schema.string().min(1)),
         /** Whether a module of the package exports the symbol. */

@@ -1,4 +1,4 @@
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import { schema } from "@destack/schema";
 import { defineObject } from "@destack/object";
 import { BucketKind } from "@destack/bucket";
@@ -77,4 +77,4 @@ export const bucket = defineObject(
 );
 
 /** A space's bucket of files. */
-export type Bucket = Select<typeof bucket.table>;
+export type Bucket = SelectRecord<typeof bucket.table>;

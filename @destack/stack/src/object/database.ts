@@ -1,4 +1,4 @@
-import { DatabaseKind, type Select } from "@destack/db";
+import { DatabaseKind, type SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { MAIN_DATABASE } from "../declare/index.ts";
 import { defineObject, type ObjectType, provisioned } from "@destack/object";
@@ -40,7 +40,7 @@ export const database = defineObject(
 );
 
 /** A persisted database resource. */
-export type Database = Select<typeof database.table>;
+export type Database = SelectRecord<typeof database.table>;
 
 /** The databases of spaces. */
 export const Database = {
