@@ -11,6 +11,7 @@ export const RegistryError = defineErrorFamily({
         // invalid
         MANIFEST_INVALID: {},
         ORIGIN_INVALID: {},
+        TARBALL_INVALID: {},
 
         // blocked
         DEPENDENCY_BLOCKED: {},
