@@ -60,12 +60,16 @@ import {
     ViewAddress,
     EXAMPLE_VIEW,
     ViewContext,
+    ViewEntry,
     ViewPath,
     ViewState,
 } from "@destack/view/declare";
 import { LINK_SECRET_HEADER } from "@destack/object/server";
+import { PARTITION_HEADER, PARTITION_PARAMETER } from "@destack/object/workload";
 import { ScopePrimary } from "./primary.ts";
 import { MachineError } from "../error/index.ts";
+import machinePackage from "../package.ts";
+import { DEVELOPMENT_PATH } from "../computer/checkout/index.ts";
 import { OriginCookie } from "./cookie.ts";
 import { StaticHost, AssetIndex } from "./host.ts";
 
@@ -181,8 +185,9 @@ export class InstallationOriginServer {
                 return await this.#complete(request, url, code, found, mount);
             }
 
-            // set a launch's token as the origin's cookie, sending the person on without it
-            const launch = await this.#launchToken(request, url);
+            // take a launch's token outside development paths
+            const isDevelopment = url.pathname.startsWith(`${OriginPath.development}/`);
+            const launch = isDevelopment ? undefined : await this.#launchToken(request, url);
             if (launch !== undefined) {
                 return await this.#launch(request, url, found, launch, mount);
             }
@@ -1204,6 +1209,70 @@ export class InstallationOriginServer {
         return this.#file(request, file, () => build.load(file.path), headers, rewritten);
     }
 
+    /** Serve a page's development path from its checkout's development server, uncached. */
+    async #developmentFile(
+        request: Request,
+        url: URL,
+        installed: Installation,
+        policy: string,
+    ): Promise<Response> {
+        // forward a socket as it opens, else serve the answer uncached
+        const answered = await this.forwardDevelopment(request, url, installed);
+        if (WebSocketUpgrade.of(request) !== undefined) {
+            return answered;
+        }
+        const served = new Headers(answered.headers);
+        served.set("cache-control", "no-store");
+        served.set("permissions-policy", policy);
+
+        return new Response(answered.body, { status: answered.status, headers: served });
+    }
+
+    /** Forward a request or socket to the development server of an installation's checkout. */
+    async forwardDevelopment(
+        request: Request,
+        url: URL,
+        installed: Installation,
+    ): Promise<Response> {
+        // refuse an installation running no checkout
+        const { selection } = installed;
+        if (selection.kind !== "checkout") {
+            throw MachineError.of(
+                "VIEW_NOT_FOUND",
+                `development file '${url.pathname}' of '${installed.name}' not found: it runs no checkout`,
+            );
+        }
+
+        // address the same path at the developing computer's mount, in its partition
+        const { machine } = this.#space;
+        const partition = selection.machine;
+        const computer = await machine.directory.answering(partition, machine.clock.now());
+        const mount = `${PackageMount.path(machinePackage.id)}${DEVELOPMENT_PATH}/${installed.id}`;
+        const target = new URL(`${mount}${url.pathname}${url.search}`, computer);
+
+        // bridge a socket as this machine
+        const upgrade = WebSocketUpgrade.of(request);
+        if (upgrade !== undefined) {
+            target.searchParams.set(PARTITION_PARAMETER, partition);
+            const opened = WebSocketUpgrade.to(target.href, upgrade.protocols);
+            const authorized = await machine.authorize(machinePackage.id, { partition })(
+                opened.request,
+            );
+
+            return await present(machine.bridge, "the machine's socket bridge").forward(authorized);
+        }
+
+        // forward the request as this machine, without the browser's credentials
+        const fetch = machine.fetch(machinePackage.id, { partition });
+        const headers = new Headers({ [PARTITION_HEADER]: partition });
+        const type = request.headers.get("content-type");
+        if (type !== null) {
+            headers.set("content-type", type);
+        }
+
+        return await fetch(copyRequest(request, { headers }, target.href));
+    }
+
     /** Serve a file of the installation's build, else the document of the view its path names. */
     async #view(request: Request, url: URL, page: Page): Promise<Response> {
         // answer reads only, as static hosts answer their files and documents
@@ -1211,10 +1280,22 @@ export class InstallationOriginServer {
             return new Response(null, { status: 405, headers: { allow: FILE_METHODS } });
         }
         const pathname = InstallationOriginServer.#decoded(url);
-
-        // serve a file of a dependency build the installation's import map reaches, unchanging under its digest
         const { reader, installation: found } = page;
         const policy = await this.#policy(page);
+
+        // forward a development path to the checkout's development server, for a person alone
+        if (pathname.startsWith(`${OriginPath.development}/`)) {
+            if (page.visitor.kind !== "person") {
+                throw MachineError.of(
+                    "INSTALLATION_DENIED",
+                    `development of '${found.name}' is forbidden: only a signed-in person can read it`,
+                );
+            }
+
+            return await this.#developmentFile(request, url, found, policy);
+        }
+
+        // serve a file of a dependency build the installation's import map reaches, unchanging under its digest
         const { base } = page.mount;
         const prefix = `${base}${OriginPath.build}/`;
         const map = await InstallationOriginServer.#memo(this.#maps, `${page.image} ${base}`, () =>
@@ -1477,28 +1558,37 @@ export class InstallationOriginServer {
                 }),
         );
 
-        // render the example page on the device, and a view on the server as its visitor, linking what the page loads
-        const rendered =
-            name === EXAMPLE_VIEW
-                ? ViewContext.document(context, entry, view.stylesheets, preloads)
-                : await this.#gateway.render(found.id, {
-                      view: name,
-                      url: url.href,
-                      head: {
-                          script: entry,
-                          stylesheets: view.stylesheets.map((path) => `${base}/${path}`),
-                          preloads,
-                      },
-                      context,
-                      visitor:
-                          visitor.kind === "person"
-                              ? {
-                                    subject: visitor.subject,
-                                    grants: visitor.grants,
-                                    credential: visitor.credential,
-                                }
-                              : { subject: ANONYMOUS, grants: [] },
-                  });
+        // render the view live from its checkout
+        let rendered: Response;
+        if (found.selection.kind === "checkout") {
+            const live = `${base}${OriginPath.development}/@id/${ViewEntry.module(name)}`;
+            rendered = ViewContext.document(context, live, [], []);
+        }
+        // render the example page on the device
+        else if (name === EXAMPLE_VIEW) {
+            rendered = ViewContext.document(context, entry, view.stylesheets, preloads);
+        }
+        // render the view on the server as its visitor, linking what the page loads
+        else {
+            rendered = await this.#gateway.render(found.id, {
+                view: name,
+                url: url.href,
+                head: {
+                    script: entry,
+                    stylesheets: view.stylesheets.map((path) => `${base}/${path}`),
+                    preloads,
+                },
+                context,
+                visitor:
+                    visitor.kind === "person"
+                        ? {
+                              subject: visitor.subject,
+                              grants: visitor.grants,
+                              credential: visitor.credential,
+                          }
+                        : { subject: ANONYMOUS, grants: [] },
+            });
+        }
         const document = new Response(rendered.body, rendered);
         document.headers.set("cache-control", "no-store");
         document.headers.set("permissions-policy", policy);

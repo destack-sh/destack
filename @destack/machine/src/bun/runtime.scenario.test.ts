@@ -148,6 +148,7 @@ test("run an instance as a Bun process bound at the egress, serving forwarded ca
     const exit = Promise.withResolvers<void>();
     const image = await packages.putImage(BuildImage.of(await packages.put(build)));
     const spec: InstanceSpec = {
+        code: "image",
         settings: {},
         instanceId,
         installationId: schema
@@ -499,6 +500,7 @@ test("deny a sandboxed workload's calls to hosts its capabilities omit", async (
         .parse("instance-01996ab0-0000-7000-8000-0000000000d2");
     const image = await packages.putImage(BuildImage.of(await packages.put(build)));
     const spec: InstanceSpec = {
+        code: "image",
         settings: {},
         instanceId,
         installationId: schema

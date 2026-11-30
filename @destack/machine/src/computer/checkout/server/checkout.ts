@@ -1,24 +1,64 @@
-import type { FileSystem } from "@destack/environment";
+import {
+    BearerProtocol,
+    copyRequest,
+    type FileSystem,
+    FileSystemError,
+    waitAborted,
+    WebSocketUpgrade,
+} from "@destack/environment";
+import type { Controller } from "@destack/db/database";
+import type { NativeClient } from "@destack/account/native";
+import type { Session, UserIdentity } from "@destack/account/client";
+import { type ClientOf, createClient } from "@destack/object/client";
+import stackPackage from "@destack/stack/package";
+import { RequestId } from "@destack/sync";
+import type { Device } from "../../device/index.ts";
+import type { Builder } from "../../build.ts";
+import { type AccessContext, principal } from "@destack/access";
 import type { CommandHost } from "../../process/command.ts";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { GitReference } from "@destack/git";
 import { GitLease } from "@destack/git/local";
 import * as check from "@destack/check/workspace";
-import { Commit, Identifier } from "@destack/schema";
-import { checkout, WorkingTree, type WorkingTreeSource } from "../object/index.ts";
+import { canonicalize, Commit, Identifier, present, schema } from "@destack/schema";
+import {
+    type Checkout,
+    type CheckoutInstallation,
+    checkout,
+    WorkingTree,
+    type WorkingTreeSource,
+} from "../object/index.ts";
 import { Git } from "./git.ts";
-import { type CompilerPool, Workspace } from "@destack/build";
+import { type CompilerPool, type DevelopmentServer, Workspace } from "@destack/build";
+import {
+    type Decision,
+    Observation,
+    ObjectController,
+    SYNCED,
+    SYNCED_DECISION,
+} from "@destack/object";
+import type { ObjectStore } from "@destack/object/server";
+import { Failure } from "@destack/error";
 import { Template } from "@destack/build/template";
 import type { Machine } from "../../../machine/index.ts";
 import { BuildImage, BuildManifest } from "@destack/package/manifest";
 import type {} from "@destack/package/import-meta";
 import { MachineError } from "../../../error/index.ts";
 
-/** How long a new package's install may take: 5 minutes, a cold cache of a few hundred packages. */
+/** The lockfile Bun writes at a workspace's root. */
+const LOCKFILE = "bun.lock";
+
+/** How long an install may take: 5 minutes, a cold cache of a few hundred packages. */
 const INSTALL_MILLISECONDS = 5 * 60_000;
 
 /** How long a push of a working tree may take: 1 minute, a 100 MB pack at 2 MB/s. */
 const PUSH_MILLISECONDS = 60_000;
+
+/** How long a burst of saves stays quiet before a sync. */
+const SETTLE_MILLISECONDS = 200;
+
+/** The directories whose changes no build reads: Git's own files and installed dependencies. */
+const IGNORED_DIRECTORIES = new Set([".git", "node_modules"]);
 
 /** The machine's checkouts: their working trees' registration and members. */
 export class CheckoutServer {
@@ -28,13 +68,32 @@ export class CheckoutServer {
     readonly compilers: CompilerPool;
     /** The host the working trees live on: its files, Git and platform. */
     readonly host: CommandHost;
+    /** The builder compiling developed working trees. */
+    readonly builder: Builder;
+    /** This computer's device. */
+    readonly device: Device<NativeClient>;
+    /** The development server of each installation this computer serves, with its space. */
+    readonly #servers = new Map<
+        Identifier<"installation">,
+        { readonly server: DevelopmentServer; readonly space: Identifier<"space"> }
+    >();
+    /** Call as a person signed in on this computer. */
+    readonly session: (login: Identifier<"login">) => Promise<Session<UserIdentity>>;
 
     /** Serve the checkouts of a machine. */
-    constructor(fields: Pick<CheckoutServer, "machine" | "compilers" | "host">) {
-        // set the machine, its compilers and its host
+    constructor(
+        fields: Pick<
+            CheckoutServer,
+            "machine" | "compilers" | "host" | "builder" | "device" | "session"
+        >,
+    ) {
+        // set the fields
         this.machine = fields.machine;
         this.compilers = fields.compilers;
         this.host = fields.host;
+        this.builder = fields.builder;
+        this.device = fields.device;
+        this.session = fields.session;
     }
 
     /** Implement checkouts: their Git working tree registration and their members. */
@@ -130,6 +189,28 @@ export class CheckoutServer {
                     },
                     handle: (context) => Promise.resolve(context.prepared),
                 },
+                follow: {
+                    // add the installation, replacing its earlier login
+                    handle: (context) => {
+                        const { input, target } = context;
+                        const others = target.installations.filter(
+                            (each) => each.installation !== input.installation,
+                        );
+
+                        return context.update({ installations: [...others, input] });
+                    },
+                },
+                unfollow: {
+                    // drop the installation
+                    handle: (context) => {
+                        const { input, target } = context;
+                        const left = target.installations.filter(
+                            (each) => each.installation !== input.installation,
+                        );
+
+                        return context.update({ installations: left });
+                    },
+                },
                 members: {
                     prepare: (context) =>
                         CheckoutServer.#members(context.target.directory, host.files),
@@ -137,6 +218,389 @@ export class CheckoutServer {
                 },
             },
         });
+    }
+
+    /** Follow each checkout's installations: serve each one live while it runs the checkout. */
+    controller(store: ObjectStore): Controller<typeof checkout.table> {
+        return {
+            name: "destack.checkout.follow",
+            table: checkout.table,
+            when: {},
+            concurrency: Infinity,
+            follow: async (rows, following) => {
+                // follow each installation, restarting changed ones at each change of the row
+                const running = new Map<
+                    string,
+                    { readonly stop: AbortController; readonly done: Promise<void> }
+                >();
+                let row: Checkout | undefined = present(rows[0], "a followed checkout");
+                const failed = Promise.withResolvers<never>();
+                try {
+                    while (row !== undefined && !following.signal.aborted) {
+                        // stop the installations the row no longer has, as they were
+                        const current = row;
+                        const wanted = new Map(
+                            current.installations.map((installed) => [
+                                JSON.stringify(installed),
+                                installed,
+                            ]),
+                        );
+                        for (const [key, each] of running) {
+                            if (!wanted.has(key)) {
+                                each.stop.abort();
+                                await each.done;
+                                running.delete(key);
+                            }
+                        }
+
+                        // start the new ones, failing the follow at once with a failed one
+                        for (const [key, installed] of wanted) {
+                            if (!running.has(key)) {
+                                const stop = new AbortController();
+                                const signal = AbortSignal.any([following.signal, stop.signal]);
+                                const done = this.#follow(current, installed, store, signal);
+                                done.catch((error: unknown) => failed.reject(error));
+                                running.set(key, { stop, done });
+                            }
+                        }
+                        following.synced();
+
+                        // read the row again at its next change
+                        await Promise.race([
+                            following.changed(),
+                            waitAborted(following.signal),
+                            failed.promise,
+                        ]);
+                        row = await this.machine.database
+                            .snapshot()
+                            .read(checkout.table)
+                            .findFirst({ where: { id: current.id } });
+                    }
+                } finally {
+                    // stop every installation
+                    for (const each of running.values()) {
+                        each.stop.abort();
+                    }
+                    await Promise.allSettled([...running.values()].map((each) => each.done));
+                }
+            },
+        };
+    }
+
+    /** Serve one installation of a checkout live until stopped. */
+    async #follow(
+        row: Checkout,
+        installed: CheckoutInstallation,
+        store: ObjectStore,
+        signal: AbortSignal,
+    ): Promise<void> {
+        // serve the package directory
+        const directory = join(row.directory, installed.directory);
+        let dependencies: string | undefined;
+        let server: DevelopmentServer | undefined;
+        let modules: ReadonlySet<string> = new Set();
+        try {
+            // sync once, then again after each burst of changes
+            for (let changed: ReadonlySet<string> | undefined; !signal.aborted;) {
+                // sync, recording the outcome
+                try {
+                    const synced = await this.#sync(
+                        row,
+                        installed,
+                        directory,
+                        changed,
+                        server,
+                        dependencies,
+                        modules,
+                        signal,
+                    );
+                    if (synced === undefined) {
+                        break;
+                    }
+                    ({ server, dependencies, modules } = synced);
+                    await CheckoutServer.#observe(store, row.id, SYNCED_DECISION);
+                } catch (error) {
+                    // pass on a failure a save cannot fix
+                    const failure = Failure.of(error);
+                    if (!Failure.isDeclared(error) || Failure.isTransient(failure)) {
+                        throw error;
+                    }
+
+                    // record it, then sync from scratch at the next save
+                    await CheckoutServer.#observe(
+                        store,
+                        row.id,
+                        ObjectController.failedCondition(failure),
+                    );
+                    this.#servers.delete(installed.installation);
+                    await server?.[Symbol.asyncDispose]();
+                    server = undefined;
+                    dependencies = undefined;
+                    modules = new Set();
+                }
+                changed = await this.#settled(row.directory, signal);
+            }
+        } finally {
+            this.#servers.delete(installed.installation);
+            await server?.[Symbol.asyncDispose]();
+        }
+    }
+
+    /** Record whether a checkout's installations run its working tree, once per change. */
+    static async #observe(
+        store: ObjectStore,
+        id: Identifier<"checkout">,
+        decision: Decision,
+    ): Promise<void> {
+        // read the checkout as it stands, leaving one already recorded
+        const row = await store.database
+            .snapshot()
+            .read(checkout.table)
+            .findFirst({ where: { id } });
+        const observation = { conditions: { [SYNCED]: decision } };
+        if (row === undefined || Observation.isRecorded(row, observation)) {
+            return;
+        }
+
+        // observe it as the machine
+        await store.mutate(store.as(checkout, store.clock.now()), {
+            id: RequestId.create(store.environment),
+            calls: [Observation.call(checkout, row, observation)],
+        });
+    }
+
+    /** Sync an installation with its working tree, answering nothing once it runs another. */
+    async #sync(
+        row: Checkout,
+        installed: CheckoutInstallation,
+        directory: string,
+        changed: ReadonlySet<string> | undefined,
+        held: DevelopmentServer | undefined,
+        manifests: string | undefined,
+        evaluated: ReadonlySet<string>,
+        signal: AbortSignal,
+    ): Promise<
+        | {
+              readonly server: DevelopmentServer;
+              readonly dependencies: string;
+              readonly modules: ReadonlySet<string>;
+          }
+        | undefined
+    > {
+        // trace the sync
+        const attributes = { "destack.id": row.id, "destack.package.directory": directory };
+
+        return await this.machine.scope.span("destack.checkout.sync", attributes, async () => {
+            // stop once the installation runs something else
+            const stack = await this.#stack(installed);
+            const current = await stack.installation.get({
+                scope: installed.space,
+                id: installed.installation,
+            });
+            if (current.selection.kind !== "checkout" || current.selection.checkout !== row.id) {
+                return undefined;
+            }
+
+            // install dependencies when their manifests change
+            let dependencies = await this.#manifests(row.directory, directory);
+            const isInstalling = dependencies !== manifests;
+            if (isInstalling) {
+                await Workspace.install(directory, this.host, {
+                    isFrozen: false,
+                    signal: AbortSignal.any([
+                        signal,
+                        this.host.clock.timeout(INSTALL_MILLISECONDS),
+                    ]),
+                    registry: await this.machine.registry(),
+                });
+                dependencies = await this.#manifests(row.directory, directory);
+            }
+
+            // evaluate the declarations again once a module they loaded changed, failing a broken one
+            const isEvaluating = [...(changed ?? [])].some((path) => evaluated.has(path));
+            const again = held !== undefined && isEvaluating ? await held.evaluate() : undefined;
+            const modules = again === undefined ? evaluated : new Set(again.modules);
+
+            // keep the server unless its dependencies or its declarations changed
+            const isDeclaring =
+                held !== undefined &&
+                again !== undefined &&
+                canonicalize(again.declarations.map((each) => each.description)) !==
+                    canonicalize(held.declarations.map((each) => each.description));
+            if (held !== undefined && !isInstalling && !isDeclaring) {
+                // rebuild for a workerd deployment
+                const { items } = await stack.deployment.list({
+                    spaceId: installed.space,
+                    where: { installationId: installed.installation, runtime: "workerd" },
+                    limit: 1,
+                });
+                if ((changed?.size ?? 0) > 0 && items.length > 0) {
+                    await this.#record(row, installed, stack, directory, signal);
+                }
+
+                return { server: held, dependencies, modules };
+            }
+            await held?.[Symbol.asyncDispose]();
+
+            // start the server, then record its build
+            this.machine.scope.log.info("destack.checkout.serve", {
+                "destack.id": row.id,
+                "destack.checkout.installing": isInstalling,
+                "destack.checkout.changed": [...(changed ?? [])],
+            });
+            const server = await this.builder.serve(directory);
+            this.#servers.set(installed.installation, { server, space: installed.space });
+            await this.#record(row, installed, stack, directory, signal);
+
+            return { server, dependencies, modules: new Set(server.modules) };
+        });
+    }
+
+    /** Push a development build of the checkout and select it. */
+    async #record(
+        row: Checkout,
+        installed: CheckoutInstallation,
+        stack: ClientOf<typeof stackPackage>,
+        directory: string,
+        signal: AbortSignal,
+    ): Promise<void> {
+        // push the image and record its build
+        const { environment } = this.machine;
+        const image = await this.builder.image(directory, installed.space, signal);
+        const created = await stack.build.create({
+            spaceId: installed.space,
+            requestId: RequestId.create(environment),
+            source: { kind: "checkout", machine: this.machine.id, checkout: row.id, image },
+        });
+
+        // select the build
+        const current = await stack.installation.get({
+            scope: installed.space,
+            id: installed.installation,
+        });
+        if (current.selection.kind === "checkout") {
+            await stack.installation.update({
+                scope: installed.space,
+                id: installed.installation,
+                requestId: RequestId.create(environment),
+                revision: current.revision,
+                selection: { ...current.selection, build: created.id },
+            });
+        }
+    }
+
+    /** Forward a development request to the installation's development server. */
+    async development(request: Request, caller: AccessContext): Promise<Response> {
+        // read the installation from the path
+        const url = new URL(request.url);
+        const [, segment = "", ...rest] = url.pathname.split("/");
+        const id = schema.identifier("installation").safeParse(segment);
+        if (!id.success) {
+            throw MachineError.of(
+                "TARGET_INVALID",
+                `'${url.pathname}' is invalid: it names no installation`,
+            );
+        }
+
+        // allow only the machine serving the installation's space
+        const { machine } = this;
+        const served = this.#servers.get(id.data);
+        const placed =
+            served === undefined ? undefined : await machine.directory.placement(served.space);
+        const isServing =
+            principal.machine.is(caller.subject) && placed?.placement.machine === caller.subject.id;
+        if (served === undefined || !isServing) {
+            throw MachineError.of(
+                "INSTALLATION_DENIED",
+                `development of installation '${id.data}' is forbidden: only the machine serving its space can read it while it develops`,
+            );
+        }
+
+        // bridge a socket to the development server, dropping the caller's bearer
+        const path = `/${rest.join("/")}${url.search}`;
+        const upgrade = WebSocketUpgrade.of(request);
+        if (upgrade !== undefined) {
+            const protocols = upgrade.protocols.filter((protocol) => !BearerProtocol.is(protocol));
+            const opened = WebSocketUpgrade.to(
+                `ws+unix://${served.server.socket}:${path}`,
+                protocols,
+            );
+
+            return await present(machine.bridge, "the computer's socket bridge").forward(
+                opened.request,
+            );
+        }
+
+        // forward the rest of the path over the server's socket
+        return await this.host.network.fetch(
+            copyRequest(request, { headers: request.headers }, `http://localhost${path}`),
+            { unix: served.server.socket },
+        );
+    }
+
+    /** Read a package's dependency manifests: its and the root's package.json, and the lockfile. */
+    async #manifests(root: string, directory: string): Promise<string> {
+        // read each, absent when missing
+        const { files } = this.host;
+        const paths = [
+            join(directory, "package.json"),
+            join(root, "package.json"),
+            join(root, LOCKFILE),
+        ];
+        const read = await Promise.all(
+            paths.map((path) => files.readTextFile(path).catch(FileSystemError.absent)),
+        );
+
+        return JSON.stringify(read);
+    }
+
+    /** Collect a settled burst of changed paths below a working tree. */
+    async #settled(root: string, signal: AbortSignal): Promise<ReadonlySet<string>> {
+        // watch the tree
+        const watching = new AbortController();
+        const stopping = AbortSignal.any([signal, watching.signal]);
+        const changed = new Set<string>();
+        try {
+            const changes = (
+                await this.host.files.watch(root, { recursive: true, signal: stopping })
+            )[Symbol.asyncIterator]();
+
+            // collect changes until they settle
+            for (;;) {
+                const quiet =
+                    changed.size === 0
+                        ? undefined
+                        : this.host.clock.sleep(SETTLE_MILLISECONDS, stopping);
+                const next = await (quiet === undefined
+                    ? changes.next()
+                    : Promise.race([changes.next(), quiet.then(() => undefined)]));
+                if (next?.done === true && !stopping.aborted) {
+                    throw MachineError.of(
+                        "CHECKOUT_WATCH_BROKEN",
+                        `watching checkout '${root}' is broken: the watch ended unasked`,
+                    );
+                } else if (next === undefined || next.done === true) {
+                    break;
+                }
+                const { path } = next.value;
+                if (!path.split(sep).some((segment) => IGNORED_DIRECTORIES.has(segment))) {
+                    changed.add(join(root, path));
+                }
+            }
+        } finally {
+            watching.abort();
+        }
+
+        return changed;
+    }
+
+    /** Open the stack of an installation's space, as its person. */
+    async #stack(installed: CheckoutInstallation): Promise<ClientOf<typeof stackPackage>> {
+        // call as the installation's person at its space
+        const session = await this.session(installed.login);
+        const space = session.endpoint(stackPackage.id, await this.device.locate(installed.space));
+
+        return createClient(stackPackage, space, this.machine.environment);
     }
 
     /** Read the name of the remote of the machine's universe in working trees: its host. */

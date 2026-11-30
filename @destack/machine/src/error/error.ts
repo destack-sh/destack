@@ -112,6 +112,7 @@ const machineError = defineErrorFamily({
         SOCKET_UNREACHABLE: {},
 
         // broken
+        CHECKOUT_WATCH_BROKEN: {},
         COMMAND_BROKEN: {},
         CONFIGURATION_BROKEN: {},
         LISTENER_BROKEN: {},

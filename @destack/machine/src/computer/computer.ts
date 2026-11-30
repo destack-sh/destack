@@ -1254,8 +1254,10 @@ export class Computer implements AsyncDisposable {
             return this.machine.serveName(request);
         }
 
-        // hand anything else to the spaces: their origins, services, workloads' calls and buckets
-        return this.machine.serve(request);
+        // serve a peer at the machine's endpoint, else hand the request to the spaces
+        const isEndpoint = url.hostname === new URL(this.machine.endpoint).hostname;
+
+        return isEndpoint ? await this.#servePeer(request) : await this.machine.serve(request);
     }
 
     /** Report whether a host is the computer's own: loopback, its endpoint, or its origins. */
@@ -1280,7 +1282,12 @@ export class Computer implements AsyncDisposable {
             return this.machine.serveName(request);
         }
 
-        // find the machine partition's own service at its name
+        return await this.#servePeer(request);
+    }
+
+    /** Serve a peer: the machine's own services, else its spaces. */
+    async #servePeer(request: Request): Promise<Response> {
+        // find the machine partition's own service below the request's mount
         const own = await this.#own(request).then(
             (found) => ({ found }),
             (error: unknown) => ({ error }),

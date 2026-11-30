@@ -22,6 +22,7 @@ const scope = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-00
 
 /** An instance of a workload binding one SQLite database, without capabilities. */
 const spec: InstanceSpec = {
+    code: "image",
     settings: {},
     instanceId: schema
         .identifier("instance")

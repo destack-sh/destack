@@ -81,6 +81,7 @@ async function startEcho(
     // describe the start of the echo package's build
     const { crypto } = testSimulation().environment("machine");
     const workload: WorkloadStart = {
+        development: null,
         instance: schema
             .identifier("instance")
             .parse("instance-01996ab0-0000-7000-8000-00000000f004"),

@@ -91,6 +91,7 @@ test("apply a bound connection's key to a workload's calls below its resource wi
     // identify the instance by the secret its start mints
     const secrets: string[] = [];
     const spec: InstanceSpec = {
+        code: "image",
         settings: {},
         instanceId: schema
             .identifier("instance")

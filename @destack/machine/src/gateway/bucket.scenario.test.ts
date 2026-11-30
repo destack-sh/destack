@@ -61,6 +61,7 @@ test("connect a workload to its bound bucket over S3 at its machine's egress, an
     // identify the instance by the secret its start mints
     const secrets: string[] = [];
     const spec: InstanceSpec = {
+        code: "image",
         settings: {},
         instanceId: schema
             .identifier("instance")

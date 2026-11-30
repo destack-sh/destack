@@ -32,6 +32,9 @@ import { WebSocketClosure, MemoryWebSocket } from "./websocket.ts";
 /** The host's own network, reaching host processes through Unix sockets, which need no proxy. */
 const HOST_NETWORK = new BunNetwork({});
 
+/** The scheme of a WebSocket over a Unix socket: `ws+unix://<path>:<route>`. */
+const UNIX_WEBSOCKET = "ws+unix:";
+
 /** The prefix of a Unix socket's key, which every node sharing the host's files reaches. */
 const UNIX_KEY = "unix:";
 
@@ -351,7 +354,11 @@ export class SimulatedNetwork {
 
                 return this.#connect(node, address, options);
             },
-            websocket: (url, protocols) => this.#websocket(node, url, protocols),
+            websocket: (url, protocols) =>
+                // open a Unix socket's WebSocket on the host
+                url.startsWith(UNIX_WEBSOCKET)
+                    ? HOST_NETWORK.websocket(url, protocols)
+                    : this.#websocket(node, url, protocols),
             // route by name, each name its own address
             resolve: async (hostname) => [hostname],
         };

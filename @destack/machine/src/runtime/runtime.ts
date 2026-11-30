@@ -117,6 +117,8 @@ export interface InstanceSpec {
     readonly deploymentId: Identifier<"deployment">;
     /** The build the deployment runs. */
     readonly build: BuildReader;
+    /** Where the workload's code comes from: its build's image, or its checkout's server. */
+    readonly code: "image" | "development";
     /** The digest of the build's image. */
     readonly image: Digest;
     /** The build output with the workload. */
@@ -235,26 +237,39 @@ export const InstanceSpec = {
             universe: options.universe,
             telemetry: options.telemetry,
             root: (await InstallationRoot.derive(options.identity, spec.installationId)).toHex(),
+            development: InstanceSpec.development(spec),
         };
+    },
+
+    /** Read the development a workload loads live: a Bun workload of a checkout, else none. */
+    development(spec: InstanceSpec): WorkloadStart["development"] {
+        // run an image's build
+        if (spec.code === "image") {
+            return null;
+        }
+        const { output, entrypoint } = InstanceSpec.entry(spec);
+
+        return output.runtime === "bun" ? { environment: output.runtime, entrypoint } : null;
     },
 
     /** Find the output of an instance's workload and the path of its entry. */
     entry(spec: InstanceSpec): {
         readonly output: BuildManifest["outputs"][string];
+        readonly entrypoint: string;
         readonly path: string;
     } {
         // find the workload's entry among the output's exports
         const output = spec.build.manifest.outputs[spec.output];
         const entrypoint = output?.workloads[spec.workload]?.entrypoint;
         const path = entrypoint === undefined ? undefined : output?.exports[entrypoint]?.path;
-        if (output === undefined || path === undefined) {
+        if (output === undefined || entrypoint === undefined || path === undefined) {
             throw StackError.of(
                 "OUTPUT_ENTRY_BLOCKED",
                 `cannot start workload '${spec.workload}': output '${spec.output}' has no entry for it`,
             );
         }
 
-        return { output, path };
+        return { output, entrypoint, path };
     },
 };
 

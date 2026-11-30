@@ -63,6 +63,11 @@ export const BearerProtocol = {
         return `${BEARER_PROTOCOL_PREFIX}${encoded}`;
     },
 
+    /** Report whether a subprotocol is a bearer token. */
+    is(protocol: string): boolean {
+        return protocol.startsWith(BEARER_PROTOCOL_PREFIX);
+    },
+
     /** Read the one bearer token the headers' subprotocols offer, absent for none or several. */
     read(headers: Headers): string | undefined {
         // require one bearer subprotocol

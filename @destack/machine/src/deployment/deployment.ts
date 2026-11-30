@@ -548,6 +548,7 @@ class Reconcile {
                 scope: current.scope,
                 deploymentId: current.id,
                 build: reader,
+                code: installed.selection.kind === "checkout" ? "development" : "image",
                 image,
                 output: current.output,
                 workload: current.workload,

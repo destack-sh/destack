@@ -223,6 +223,8 @@ export type GatewaySpace = Pick<
         | "traffic"
         | "verifier"
         | "accounts"
+        | "fetch"
+        | "authorize"
     >;
 };
 
@@ -450,6 +452,10 @@ export class Gateway {
         // send an instance's call out
         if (url.pathname.startsWith(`${Egress.path}/`)) {
             return await this.egress(request);
+        }
+        // forward an instance's module runner to its checkout's development server
+        else if (url.pathname.startsWith(`${OriginPath.development}/`)) {
+            return await this.#development(request, url);
         }
         // answer an instance about its space's sockets
         else if (url.pathname === SOCKET_PATH || url.pathname.startsWith(`${SOCKET_PATH}/`)) {
@@ -952,6 +958,31 @@ export class Gateway {
     /** Serve a workload's call to an address below the machine's egress as its installation. */
     async egress(request: Request): Promise<Response> {
         return await this.send(EgressCaller.of(this.#instance(request)), request);
+    }
+
+    /** Forward an instance's development request to its checkout, without its secret. */
+    async #development(request: Request, url: URL): Promise<Response> {
+        // read the installation the instance's secret proves, served or still starting
+        const spec = this.#instance(request);
+        const installed = present(
+            await Installation.find(
+                this.#space.database,
+                this.#space.id,
+                spec.installationId,
+                "launchable",
+            ),
+            `the installation of instance '${spec.instanceId}'`,
+        );
+
+        // forward it as this machine
+        const headers = new Headers(request.headers);
+        headers.delete("authorization");
+
+        return await this.#originServer.forwardDevelopment(
+            new Request(request, { headers }),
+            url,
+            installed,
+        );
     }
 
     /** Send an installation's call to an address below the egress, from an instance or a store. */

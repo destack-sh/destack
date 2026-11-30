@@ -623,13 +623,18 @@ export class Machine {
             return { version: undefined, hostImage: carried?.image ?? null };
         }
 
-        // take a build of the scope, else find a release or the latest at its registry's home
-        const row =
-            selection.kind === "build"
-                ? stackObject.build.reference(scope, selection.build)
-                : await this.#published(packageId, selection);
+        // find a release at its registry's home
+        if (selection.kind === "release") {
+            return { version: await this.#published(packageId, selection), hostImage: null };
+        }
+        // take the named build, none before a checkout's first build
+        else {
+            const named = InstallationVersion.build(selection);
+            const version =
+                named === undefined ? undefined : stackObject.build.reference(scope, named);
 
-        return { version: row, hostImage: null };
+            return { version, hostImage: null };
+        }
     }
 
     /** Read a package's latest release: its listing here while public, else its home. */

@@ -82,6 +82,7 @@ function resource(
 
 /** The calling workload: a tasks instance in the space, bound to notes and to two lent APIs. */
 const tasks: InstanceSpec = {
+    code: "image",
     settings: {},
     instanceId: schema
         .identifier("instance")

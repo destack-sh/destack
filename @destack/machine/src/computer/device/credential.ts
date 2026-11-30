@@ -10,7 +10,7 @@ import { MachineError } from "../../error/index.ts";
 /** The path below which the device forwards the machine owner's calls as a signed-in person. */
 export const PEOPLE_PATH = "/people";
 
-/** The credential of the people signed in on this computer, kept by its machine. */
+/** The credential of the people signed in on this computer, asked of its machine. */
 export class LoopbackCredential implements LoginCredential {
     /** The owner's loopback connection to the machine. */
     readonly #loopback: Loopback;

@@ -24,6 +24,7 @@ import {
     ObjectType,
     PackageDescription,
     type MethodContextOf,
+    type Decision,
 } from "@destack/object";
 import { type DependencyRelease, PackageId } from "@destack/package";
 import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
@@ -130,8 +131,10 @@ export class InstallationTarget {
 
     /** Resolve the row its selection names: itself once it runs one, none while unpublished. */
     async resolve(): Promise<InstallationTarget | undefined> {
-        // take one that runs its row, or the distribution's release, which has none, resolving the latest again
-        if (!this.isPending && !InstallationVersion.isLatest(this.row.selection)) {
+        // keep a resolved row, resolving a moving selection again
+        const { selection: followed } = this.row;
+        const isMoving = InstallationVersion.isLatest(followed) || followed.kind === "checkout";
+        if (!this.isPending && !isMoving) {
             return this;
         }
 
@@ -152,14 +155,27 @@ export class InstallationTarget {
     async select(
         call: MethodContextOf<typeof installation, "reconcile">,
     ): Promise<Installation | undefined> {
-        // report it waiting while its selection names nothing published: its release, else its latest
+        // wait while the selection names nothing yet
         const resolved = await this.resolve();
         if (resolved === undefined) {
-            const pinned = InstallationVersion.pinned(this.row.selection);
-            const waiting =
-                pinned === undefined
-                    ? Installation.waitingForLatest()
-                    : Installation.waitingForRelease(pinned);
+            const { selection } = this.row;
+            const pinned = InstallationVersion.pinned(selection);
+            let waiting: Decision;
+            // wait for a pinned release
+            if (pinned !== undefined) {
+                waiting = Installation.waitingForRelease(pinned);
+            }
+            // wait for a checkout's first build
+            else if (selection.kind === "checkout") {
+                waiting = Installation.waiting(
+                    "WaitingForBuild",
+                    "waiting for its checkout's first build",
+                );
+            }
+            // wait for the latest release
+            else {
+                waiting = Installation.waitingForLatest();
+            }
             await call.observe(installation, this.row, { conditions: { Ready: waiting } });
 
             return undefined;
@@ -503,17 +519,14 @@ async function selectBuild(
 
         return { image, source: { kind: "release", package: packageId, version, image } };
     }
-    // leave a release or latest version to its pull
-    else if (installed.selection.kind !== "build") {
+    // leave a release to its pull
+    const named = InstallationVersion.build(installed.selection);
+    if (named === undefined) {
         return undefined;
     }
     // take the selected build once it succeeded, refusing one that failed
     else {
-        const selected = await Build.get(
-            snapshot,
-            Installation.space(row),
-            installed.selection.build,
-        );
+        const selected = await Build.get(snapshot, Installation.space(row), named);
         if (selected.state === "failed") {
             const { message } = present(selected.failure, `the failure of build '${selected.id}'`);
             throw StackError.of(

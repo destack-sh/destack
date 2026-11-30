@@ -42,6 +42,7 @@ const binding = (name: string, address: string, packageId: PackageId): WorkloadR
 /** An instance of the notes installation running its release's build. */
 async function notesInstance(crypto: Crypto): Promise<InstanceSpec> {
     return {
+        code: "image",
         settings: {},
         instanceId: schema
             .identifier("instance")
@@ -94,6 +95,7 @@ test("resolve each kind of address a workload calls", async () => {
     const peer = "board";
     const unbound = "unbound";
     const run: InstanceSpec = {
+        code: "image",
         settings: {},
         instanceId: schema
             .identifier("instance")

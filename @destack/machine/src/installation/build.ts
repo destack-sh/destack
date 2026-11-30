@@ -133,8 +133,8 @@ export function implementBuild(options: BuildOptions) {
                     const destack = options.space.machine.destack.newest;
                     const key = Build.key({ source, outputs, version, destack });
 
-                    // record a release its space holds as pulled, as the space's own check reads it, refusing another package or version
-                    if (source.kind === "release") {
+                    // record an image the space already holds
+                    if (source.kind !== "commit") {
                         const { image } = source;
                         const { targets } = options.space.machine;
                         const provided = await options.space.machine.provided();
@@ -143,15 +143,31 @@ export function implementBuild(options: BuildOptions) {
                             targets,
                             provided,
                         );
+                        // refuse an image the space does not hold yet
                         if (store === undefined) {
-                            throw StackError.of(
-                                "RELEASE_BLOCKED",
-                                `cannot create a build of release '${image}': pull it into the build store first`,
-                            );
+                            // ask for a release to be pulled
+                            if (source.kind === "release") {
+                                throw StackError.of(
+                                    "RELEASE_BLOCKED",
+                                    `cannot create a build of release '${image}': pull it into the build store first`,
+                                );
+                            }
+                            // ask for a checkout's image to be pushed
+                            else {
+                                throw StackError.of(
+                                    "BUILD_BLOCKED",
+                                    `cannot create a build of checkout '${source.checkout}': push its image '${image}' to the space first`,
+                                );
+                            }
                         }
+
+                        // refuse a release of another package or version
                         const root = await store.get((await store.image(image)).root);
                         const built = BuildManifest.package(root);
-                        if (built.id !== source.package || built.version !== source.version) {
+                        if (
+                            source.kind === "release" &&
+                            (built.id !== source.package || built.version !== source.version)
+                        ) {
                             throw StackError.of(
                                 "MANIFEST_INVALID",
                                 `image '${image}' is invalid: its root builds ${built.id} '${built.version}', not ${source.package} '${source.version}'`,

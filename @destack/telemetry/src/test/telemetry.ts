@@ -5,6 +5,9 @@ import type { SimulatedTelemetry } from "@destack/environment/simulation";
 import { schema } from "@destack/schema";
 import { Telemetry, TelemetryMeterProvider, type TelemetryOptions } from "../sdk/index.ts";
 
+/** The event and attribute of a compiler's line of standard error, as its host logs it. */
+const COMPILER_STDERR = "destack.compiler.stderr";
+
 /** The one reader of each world's telemetry, which every part of a test world shares. */
 const READERS = new WeakMap<Pick<SimulatedTelemetry, "logs">, TestTelemetry>();
 
@@ -76,6 +79,14 @@ export class TestTelemetry implements Disposable {
             severity: record.severityText,
             attributes: { ...record.attributes },
         }));
+    }
+
+    /** Read the last lines the world's compilers wrote to their standard error, oldest first. */
+    compilerOutput(lines: number): string[] {
+        return this.records()
+            .filter((record) => record.event === COMPILER_STDERR)
+            .map((record) => String(record.attributes[COMPILER_STDERR]))
+            .slice(-lines);
     }
 
     /** Describe the unread exceptions with the causes their stack traces list. */

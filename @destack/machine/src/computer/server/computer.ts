@@ -182,6 +182,9 @@ export class ComputerServer {
         const checkouts = new CheckoutServer({
             ...this.build,
             machine: this.machine,
+            builder: this.runner.builder,
+            device: this.device,
+            session: this.session,
         });
         const servers = [this.#implementMachine(checkouts), objectServer];
 
@@ -210,6 +213,7 @@ export class ComputerServer {
                 controllers: [
                     ScopeReceiver.controller(store, machine),
                     ...this.runner.controllers(),
+                    checkouts.controller(store),
                 ],
                 projections: [],
                 cursors: [],
@@ -250,6 +254,7 @@ export class ComputerServer {
         return implementPackage(machinePackage, {
             objects: [checkouts.checkout()],
             follows,
+            mounts: { development: (request, caller) => checkouts.development(request, caller) },
         });
     }
 

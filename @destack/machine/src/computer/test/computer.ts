@@ -42,6 +42,8 @@ import { LoopbackEndpoint, ENDPOINT_FILE, ENDPOINT_MODE } from "../process/index
 import { TestDistribution, type TestPublisher } from "./distribution.ts";
 import { Toolchain } from "@destack/check/toolchain";
 
+/** The lines of compiler output a failure shows, enough for a stack trace and its context. */
+const FAILURE_COMPILER_LINES = 40;
 /** When every simulation starts: 16 October 2026, UTC. */
 const START = Date.UTC(2026, 9, 16);
 
@@ -1007,12 +1009,13 @@ export class TestComputer implements AsyncDisposable {
 
     /** Describe a failure with the exceptions the computer's world captured meanwhile. */
     #failure(message: string, cause: unknown): TypeError {
-        // read what the world captured and what it has in flight
+        // describe the world's captures, work in flight and compiler output
         const captured = this.world.telemetry.describe();
         const pending = this.world.simulation.scheduler.pending();
+        const compiler = this.world.telemetry.compilerOutput(FAILURE_COMPILER_LINES);
 
         return new TypeError(
-            `${message}, its world capturing '${captured}' with ${pending.length} in flight:\n${pending.join("\n")}`,
+            `${message}, its world capturing '${captured}' with ${pending.length} in flight:\n${pending.join("\n")}\nits compilers last writing:\n${compiler.join("\n")}`,
             { cause },
         );
     }

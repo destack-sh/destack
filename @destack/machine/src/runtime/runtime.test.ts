@@ -138,6 +138,7 @@ test("bind a workload's own provisioned resources by name, refusing another pack
         provider: "http",
     };
     const bound: InstanceSpec = {
+        code: "image",
         ...spec,
         installationId: schema
             .identifier("installation")

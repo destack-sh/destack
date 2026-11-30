@@ -3,7 +3,13 @@ import { Git } from "./checkout/server/index.ts";
 import { eq } from "@destack/db";
 import { type LocalGitEnvironment, GitLease } from "@destack/git/local";
 import { join } from "node:path";
-import { type CompilerPool, outputsOf, Workspace, type WorkspacePackage } from "@destack/build";
+import {
+    type CompilerPool,
+    type DevelopmentServer,
+    outputsOf,
+    Workspace,
+    type WorkspacePackage,
+} from "@destack/build";
 import type { PackageVersion } from "@destack/package";
 import type { BuildReader, BuildImage } from "@destack/package/manifest";
 import { Digest, type Identifier, Version } from "@destack/schema";
@@ -81,6 +87,35 @@ export class Builder {
         await pushing.push(this.#compilers.store, [image], signal);
 
         return { image, outputs: [...outputs] };
+    }
+
+    /** Serve a package directory live from its compiler, as unreleased code. */
+    async serve(directory: string): Promise<DevelopmentServer> {
+        return await (await this.#package(directory)).serve({ isUnreleased: true });
+    }
+
+    /** Build a package directory's development image and push it to a space. */
+    async image(
+        directory: string,
+        space: Identifier<"space">,
+        signal: AbortSignal,
+    ): Promise<Digest> {
+        // compile every output as unreleased code, then make and link its image
+        const workspacePackage = await this.#package(directory);
+        const compiled = await workspacePackage.build({
+            outputs: outputsOf(workspacePackage.root.packageJson),
+            isUnreleased: true,
+            signal,
+        });
+        const built = await workspacePackage.image(await compiled.digest());
+        const image = await workspacePackage.link(built, await workspacePackage.hosted());
+
+        // push the image and its graphs to the space
+        const endpoint = await this.#machine.options(stackPackage, space);
+        const pushing = new RemoteBuildStore(`${endpoint.url}${PUSH_PATH}/`, endpoint.fetch);
+        await pushing.push(this.#compilers.store, [image], signal);
+
+        return image;
     }
 
     /** Compile every output of a package directory as unreleased code. */
