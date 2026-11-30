@@ -1,4 +1,4 @@
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import { contained, principal } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { defineAction, defineObject, device, field, selected } from "@destack/object";
@@ -75,4 +75,4 @@ export const restartToUpdate = defineAction({
 });
 
 /** A distribution as its table stores it. */
-export type DistributionRow = Select<typeof distribution.table>;
+export type DistributionRow = SelectRecord<typeof distribution.table>;
