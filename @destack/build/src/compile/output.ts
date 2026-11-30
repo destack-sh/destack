@@ -254,6 +254,11 @@ export class ModuleOutput implements Compilation {
         return exported;
     }
 
+    /** The module each entrypoint emits. */
+    get entries(): ReadonlyMap<string, string> {
+        return this.#entries;
+    }
+
     /** Emit a module as a chunk the package exports under an entrypoint. */
     entry(entrypoint: string, module: string): void {
         // refuse an entrypoint taken twice
@@ -295,7 +300,7 @@ export class ModuleOutput implements Compilation {
     ): Promise<OutputBuild> {
         // bundle the entries with the extensions' plugins, which emit this bundle's entries anew
         const facades = new Map<string, string>();
-        const plugins = this.#collectPlugins();
+        const plugins = this.plugins();
         const recorder = new BundleRecorder(this.directory, this.project.environment.files);
         const destinationRoot = files.directory;
         const input = { dependencies, sources: files, destinationRoot, entries, recorder };
@@ -435,7 +440,7 @@ export class ModuleOutput implements Compilation {
         };
 
         // collect the plugins, which emit this bundle's entries anew
-        const plugins = [rebuilding, ...this.#collectPlugins()];
+        const plugins = [rebuilding, ...this.plugins()];
         const recorder = new BundleRecorder(this.directory, files);
         const input = {
             dependencies,
@@ -615,7 +620,7 @@ export class ModuleOutput implements Compilation {
     }
 
     /** Collect the extensions' transforms and plugins anew, the extensions emitting the entries. */
-    #collectPlugins(): PluginOption[] {
+    plugins(): PluginOption[] {
         // forget the entries the extensions emitted before, as they emit them again
         this.#entries.clear();
 

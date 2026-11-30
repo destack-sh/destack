@@ -95,7 +95,7 @@ export type WorkspaceMemberOptions = Pick<
 /** The compilers a workspace builds with, and their store. */
 export type WorkspaceCompilers = Pick<
     CompilerPool,
-    "store" | "fingerprint" | "use" | "installation"
+    "store" | "fingerprint" | "use" | "pin" | "installation"
 >;
 
 /** Find a release outside the workspace and store its image, answering the image's digest. */
@@ -606,6 +606,55 @@ export class Workspace {
 /** The declarations a member's evaluation keeps in the cache. */
 const EVALUATED = schema.array(EvaluatedDeclaration);
 
+/** A package's development server in its compiler, stopped once disposed. */
+export class DevelopmentServer implements AsyncDisposable {
+    /** The Unix socket it answers on. */
+    readonly socket: string;
+    /** The package's own files its declarations' evaluation loaded. */
+    readonly modules: readonly string[];
+    /** The declarations the package evaluated to. */
+    readonly declarations: readonly EvaluatedDeclaration[];
+    /** The compilers the server runs in. */
+    readonly #compilers: WorkspaceCompilers;
+    /** The build options it serves the package with. */
+    readonly #options: PackageBuildOptions;
+    /** Release the compiler it keeps warm. */
+    readonly #release: () => void;
+
+    /** Hold a server a pinned compiler started. */
+    constructor(
+        served: Pick<DevelopmentServer, "socket" | "modules" | "declarations">,
+        compilers: WorkspaceCompilers,
+        options: PackageBuildOptions,
+        release: () => void,
+    ) {
+        // set what it serves, and the compiler it serves from
+        this.socket = served.socket;
+        this.modules = served.modules;
+        this.declarations = served.declarations;
+        this.#compilers = compilers;
+        this.#options = options;
+        this.#release = release;
+    }
+
+    /** Evaluate the package's declarations again, as the server evaluated them. */
+    async evaluate(): Promise<Pick<DevelopmentServer, "modules" | "declarations">> {
+        const { directory } = this.#options;
+
+        return await this.#compilers.use(directory, (compiler) => compiler.evaluate(this.#options));
+    }
+
+    /** Stop the server, releasing its compiler even when stopping fails. */
+    async [Symbol.asyncDispose](): Promise<void> {
+        try {
+            const { directory } = this.#options;
+            await this.#compilers.use(directory, (compiler) => compiler.stopServing());
+        } finally {
+            this.#release();
+        }
+    }
+}
+
 /** A workspace package with the members it requires. */
 export class WorkspacePackage {
     /** The members of the package's closure in build order, the package last. */
@@ -720,6 +769,22 @@ export class WorkspacePackage {
         await this.#store.rootDirectory(this.root.directory, new Set([manifest]));
 
         return await this.#store.contents(manifest);
+    }
+
+    /** Serve the root live from its compiler, its dependencies built first. */
+    async serve(request: { readonly isUnreleased: boolean }): Promise<DevelopmentServer> {
+        // build the dependencies, then take the root's build options
+        const stored = await this.#storeEach(request, this.#dependencies);
+        const dependencies = await this.#inputs(this.root, stored);
+        const outputs = outputsOf(this.root.packageJson);
+        const options = await this.#options(this.root, { outputs }, dependencies);
+
+        // start the server on the package's compiler, kept warm for it until the server stops
+        const { directory } = this.root;
+        const { compilers } = this.workspace;
+        const pinned = await compilers.pin(directory, (compiler) => compiler.serve(options));
+
+        return new DevelopmentServer(pinned.result, compilers, options, pinned.release);
     }
 
     /** Make an image of the root's build with every build it runs with. */

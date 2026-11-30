@@ -25,6 +25,26 @@ export const BuildResult = schema.discriminatedUnion("kind", [
         /** The graph file of each module of the indexed package. */
         modules: schema.array(graph.Module),
     }),
+    schema.object({
+        /** The server stopped. */
+        kind: schema.literal("stop"),
+    }),
+    schema.object({
+        kind: schema.literal("evaluate"),
+        /** The package's own files the evaluation loaded. */
+        modules: schema.array(schema.string().min(1)),
+        /** The declarations the package evaluated to. */
+        declarations: schema.array(EvaluatedDeclaration),
+    }),
+    schema.object({
+        kind: schema.literal("serve"),
+        /** The Unix socket the package's server listens on. */
+        socket: schema.string().min(1),
+        /** The package's own files its declarations' evaluation loaded. */
+        modules: schema.array(schema.string().min(1)),
+        /** The declarations the package evaluated to. */
+        declarations: schema.array(EvaluatedDeclaration),
+    }),
 ]);
 /** Completed compiler work. */
 export type BuildResult = schema.Infer<typeof BuildResult>;
@@ -133,6 +153,20 @@ export const BuildRequest = schema.discriminatedUnion("kind", [
         options: RequestedSource,
         /** The declarations, members and relationships the indexed build recorded. */
         declared: IndexedDeclarations,
+    }),
+    schema.object({
+        kind: schema.literal("serve"),
+        /** The served package's build options. */
+        options: RequestedBuild,
+    }),
+    schema.object({
+        /** Stop the server the compiler runs. */
+        kind: schema.literal("stop"),
+    }),
+    schema.object({
+        kind: schema.literal("evaluate"),
+        /** The evaluated package's build options. */
+        options: RequestedBuild,
     }),
 ]);
 /** Work accepted by the isolated compiler. */

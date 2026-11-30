@@ -3,8 +3,8 @@ import type { Program } from "@destack/package/bun";
 import { Environment, FileSystemError, type Output, Telemetry } from "@destack/environment";
 import { BuildTree } from "../dependency/tree.ts";
 import { createHash } from "node:crypto";
-import { dirname, join, resolve } from "node:path";
-import { HOST_RUNTIME } from "@destack/package/runtime";
+import { dirname, join, resolve, sep } from "node:path";
+import { HOST_RUNTIME, PRIMARY_RUNTIMES, type Runtime } from "@destack/package/runtime";
 import { fileURLToPath } from "node:url";
 import {
     graph,
@@ -37,6 +37,16 @@ import {
 import { type BundleMode, ModuleOutput, type OutputBuild } from "../compile/output.ts";
 import type { BuildWatch } from "../compile/watch.ts";
 import { loadExtensions } from "../compile/extension.ts";
+import { DependencyName, DevelopmentPath, OriginPath } from "@destack/package";
+import {
+    createServer,
+    type EnvironmentOptions,
+    type Logger,
+    type Plugin,
+    type PluginOption,
+    type ViteDevServer,
+} from "vite";
+import { modulePlugin } from "@destack/package/vite";
 import { checkInputs } from "../compile/runtime.ts";
 import { Template } from "../template/index.ts";
 import { DomainError } from "@destack/error";
@@ -60,7 +70,6 @@ import {
 } from "./message.ts";
 import { Console } from "node:console";
 import { Writable } from "node:stream";
-import { PRIMARY_RUNTIMES } from "@destack/package/runtime";
 import { TelemetryScope } from "@destack/telemetry";
 import {
     InMemorySpanExporter,
@@ -68,6 +77,41 @@ import {
     TracerProvider,
 } from "@destack/telemetry/trace";
 import { OtlpExport } from "@destack/telemetry/otlp";
+
+/** The name of a Vite server's Unix socket, short as macOS bounds socket paths to 104 bytes. */
+const SOCKET = "s";
+/** The path a page loads development modules below, as an installation origin forwards it. */
+const BASE = `${OriginPath.development}/`;
+
+/** The environment Vite serves pages from, which its client connects to. */
+const CLIENT_ENVIRONMENT = "client";
+
+/** A runner's open stream of an environment's updates. */
+interface UpdateStream {
+    /** Write an event. */
+    readonly write: (text: string) => unknown;
+}
+
+/** A runner's call of an environment, as Vite's transport posts it. */
+const Call = schema.object({
+    type: schema.literal("custom"),
+    event: schema.literal("vite:invoke"),
+    data: schema.object({
+        id: schema.string(),
+        name: schema.string(),
+        data: schema.array(schema.unknown()),
+    }),
+});
+
+/** An output a Vite server serves: its runtime, plugins and entries. */
+interface ViteOutput {
+    /** The runtime the output runs on. */
+    readonly runtime: Runtime;
+    /** The plugins compiling its modules. */
+    readonly plugins: PluginOption[];
+    /** The module the output emits for each entrypoint, as its plugins emitted them. */
+    readonly entries: ReadonlyMap<string, string>;
+}
 
 /** A relative module specifier an emitted chunk imports, statically or dynamically. */
 const RELATIVE_IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*)["'](\.\.?\/[^"']+)["']/gu;
@@ -123,6 +167,8 @@ export class CompilerWorker {
     #warm: string | undefined;
     /** The warm outputs of the package in development, by output name, with their inputs. */
     readonly #outputs = new Map<string, { readonly key: string; readonly output: ModuleOutput }>();
+    /** The Vite server this compiler runs and the directories it writes, absent while idle. */
+    #serving: { readonly vite: ViteDevServer; readonly directories: readonly string[] } | undefined;
     /** The warm bundles of the package's evaluated entries in development, by generated source. */
     readonly #evaluations = new Map<string, BuildWatch>();
     /** The last definitions evaluated, by the transformer's inputs and the modules' digests. */
@@ -308,12 +354,12 @@ export class CompilerWorker {
     }
 
     /** Evaluate a package's declarations, each export entry once, in the first project with it. */
-    evaluate(options: RequestedBuild): Promise<EvaluatedDeclaration[]> {
+    evaluate(options: RequestedBuild): Promise<Evaluation> {
         return this.#scope.span("destack.compiler.evaluate", {}, () => this.#evaluate(options));
     }
 
     /** Open the outputs' projects, then evaluate each export entry once. */
-    async #evaluate(options: RequestedBuild): Promise<EvaluatedDeclaration[]> {
+    async #evaluate(options: RequestedBuild): Promise<Evaluation> {
         // open the outputs' projects with the exports' on the runtime declarations evaluate on
         const packageJson = await readPackageJson(options.directory, this.environment.files);
         const [primary] = Object.entries(outputsOf(packageJson)).toSorted(
@@ -332,12 +378,11 @@ export class CompilerWorker {
         const catalog = await this.#catalog(options.versions ?? {}, options.tree);
         const evaluated = new Set([opened.primary, ...opened.projects.values()]);
         const mode = await this.#mode(options, packageJson);
-        const { declarations } = await Evaluation.evaluate([...evaluated.values()], catalog, {
+
+        return await Evaluation.evaluate([...evaluated.values()], catalog, {
             transformer: opened.transformer,
             ...(mode === "release" ? {} : { watches: this.#evaluations }),
         });
-
-        return [...declarations];
     }
 
     /** Open a build's catalog, sharing its tree's stored roots' cache across builds. */
@@ -424,6 +469,74 @@ export class CompilerWorker {
                       ),
                   }),
         });
+    }
+
+    /** Serve a package's outputs live through their plugins, answering its socket and modules. */
+    async serve(
+        options: RequestedBuild,
+        evaluation: Evaluation,
+        cache: TransformCache,
+    ): Promise<{ readonly socket: string; readonly modules: string[] }> {
+        // read the package's own files its declarations' evaluation loaded
+        const { declarations } = evaluation;
+        const { files } = this.environment;
+        const modules = await this.own(options.directory, evaluation.modules);
+
+        // open the package's outputs in development, stopping the server before
+        await this.stopServing();
+        const opened = await this.#open(options, declarations);
+        const written = await files.realPath(await files.makeTemporaryDirectory("destack-serve-"));
+        const sockets = await files.realPath(await files.makeTemporaryDirectory("s-"));
+        const context = this.#context(
+            options,
+            opened.planned,
+            opened.projects,
+            declarations,
+            opened.extensions,
+            new BuildDirectory(written, this.environment),
+            cache,
+            opened.transformer,
+            "development",
+        );
+
+        // serve each output as an environment through its own plugins
+        const outputs = [...opened.planned].map(([name, output]) => {
+            const created = createOutput(name, output, context);
+            const plugins = created.plugins();
+
+            return { runtime: output.runtime, plugins, entries: created.entries };
+        });
+        const socket = join(sockets, SOCKET);
+        const vite = await startVite(
+            options.directory,
+            opened.packageJson.package.name,
+            written,
+            socket,
+            (line) => this.environment.process.stderr.writeSync(`${line}\n`),
+            modulePlugin(opened.transformer),
+            outputs,
+        );
+        this.#serving = { vite, directories: [written, sockets] };
+
+        return { socket, modules };
+    }
+
+    /** Select a package's own files among modules, as their real paths name them. */
+    async own(directory: string, modules: readonly string[]): Promise<string[]> {
+        const below = `${await this.environment.files.realPath(directory)}${sep}`;
+
+        return modules.filter((module) => module.startsWith(below));
+    }
+
+    /** Stop the Vite server this compiler runs, removing what it wrote. */
+    async stopServing(): Promise<void> {
+        // forget the server, then close it and remove its directory
+        const serving = this.#serving;
+        this.#serving = undefined;
+        await serving?.vite.close();
+        for (const directory of serving?.directories ?? []) {
+            await this.environment.files.remove(directory, { recursive: true });
+        }
     }
 
     /** Digest the modules a build extension's export loads, which its dependents' compiles run. */
@@ -673,8 +786,8 @@ export class CompilerWorker {
         return present(outputs[0], "a planned output")[0];
     }
 
-    /** Compile each output at once, joining their dependencies. */
-    async #compile(
+    /** Gather the context outputs compile with. */
+    #context(
         options: RequestedBuild,
         planned: ReadonlyMap<string, ModuleOptions>,
         projects: ReadonlyMap<string, Project>,
@@ -684,10 +797,7 @@ export class CompilerWorker {
         cache: TransformCache,
         transformer: ModuleTransformer,
         mode: BundleMode,
-    ): Promise<{
-        outputs: Map<string, Pick<OutputBuild, "output" | "inspection" | "npm" | "effectful">>;
-        sourceMaps: SourceMapReference[];
-    }> {
+    ): CompileContext {
         // read the package's examples and scenarios once, when an extension first asks for them
         const primary = found(projects, CompilerWorker.#primary(planned));
         const located =
@@ -708,8 +818,7 @@ export class CompilerWorker {
             return await read;
         };
 
-        // compile every output at once
-        const context = {
+        return {
             options,
             projects,
             declarations,
@@ -720,6 +829,35 @@ export class CompilerWorker {
             transformer,
             mode,
         };
+    }
+
+    /** Compile each output at once, joining their dependencies. */
+    async #compile(
+        options: RequestedBuild,
+        planned: ReadonlyMap<string, ModuleOptions>,
+        projects: ReadonlyMap<string, Project>,
+        declarations: readonly EvaluatedDeclaration[],
+        extensions: readonly BuildExtension[],
+        files: BuildDirectory,
+        cache: TransformCache,
+        transformer: ModuleTransformer,
+        mode: BundleMode,
+    ): Promise<{
+        outputs: Map<string, Pick<OutputBuild, "output" | "inspection" | "npm" | "effectful">>;
+        sourceMaps: SourceMapReference[];
+    }> {
+        // compile every output at once
+        const context = this.#context(
+            options,
+            planned,
+            projects,
+            declarations,
+            extensions,
+            files,
+            cache,
+            transformer,
+            mode,
+        );
         const compiled = await Promise.all(
             [...planned].map(async ([name, output]) => {
                 const built = await this.#module(name, output, context);
@@ -868,14 +1006,21 @@ export class CompilerWorker {
         traces: () => unknown,
     ): Promise<BuildResponse> {
         try {
+            // stop serving
+            if (request.kind === "stop") {
+                await compiler.stopServing();
+
+                return { kind: "result", result: { kind: "stop" }, traces: traces() };
+            }
+
             // evaluate the package's declarations, then build it on them
             if (request.kind === "build") {
-                const declarations = await compiler.evaluate(request.options);
+                const { declarations } = await compiler.evaluate(request.options);
                 await compiler.build(request.options, declarations, request.destination, cache);
 
                 return {
                     kind: "result",
-                    result: { kind: "build", declarations },
+                    result: { kind: "build", declarations: [...declarations] },
                     traces: traces(),
                 };
             }
@@ -886,7 +1031,34 @@ export class CompilerWorker {
 
                 return {
                     kind: "result",
-                    result: { kind: "build", declarations },
+                    result: { kind: "build", declarations: [...declarations] },
+                    traces: traces(),
+                };
+            }
+            // evaluate the package's declarations again, as its server evaluated them
+            else if (request.kind === "evaluate") {
+                const { declarations, modules } = await compiler.evaluate(request.options);
+                const own = await compiler.own(request.options.directory, modules);
+
+                return {
+                    kind: "result",
+                    result: { kind: "evaluate", modules: own, declarations: [...declarations] },
+                    traces: traces(),
+                };
+            }
+            // serve the package's sources live, evaluating its declarations first
+            else if (request.kind === "serve") {
+                const evaluation = await compiler.evaluate(request.options);
+                const { declarations } = evaluation;
+                const { socket, modules } = await compiler.serve(
+                    request.options,
+                    evaluation,
+                    cache,
+                );
+
+                return {
+                    kind: "result",
+                    result: { kind: "serve", socket, modules, declarations: [...declarations] },
                     traces: traces(),
                 };
             }
@@ -1119,4 +1291,235 @@ function toBuffer(message: string | ArrayBufferView | ArrayBuffer): Buffer {
     else {
         return Buffer.from(message);
     }
+}
+
+/** Read the environment an output runtime runs in: the client for a browser, else its own. */
+function environmentOf(runtime: Runtime): string {
+    return runtime === "browser" ? CLIENT_ENVIRONMENT : runtime;
+}
+
+/** Start Vite over a package directory, each output an environment, on a Unix socket. */
+async function startVite(
+    directory: string,
+    name: string,
+    cache: string,
+    socket: string,
+    log: (line: string) => void,
+    shared: PluginOption,
+    outputs: readonly ViteOutput[],
+): Promise<ViteDevServer> {
+    // scope each output's plugins to its environment, the server runtimes running modules
+    const environments: Record<string, EnvironmentOptions> = {};
+    const subscribers = new Map<string, Set<UpdateStream>>();
+    const plugins: PluginOption[] = [externalsPlugin(name), shared, invokePlugin(subscribers)];
+    for (const output of outputs) {
+        const environment = environmentOf(output.runtime);
+        environments[environment] =
+            environment === CLIENT_ENVIRONMENT
+                ? {}
+                : {
+                      consumer: "server",
+                      resolve: { external: true, builtins: [/^node:/u, /^bun:/u] },
+                  };
+        const scoped = await flattenPlugins([...output.plugins, entriesPlugin(output.entries)]);
+        plugins.push(...scoped.map((plugin) => scopePlugin(plugin, environment)));
+    }
+
+    // serve the package's sources through them, with hot updates
+    const vite = await createServer({
+        root: directory,
+        base: BASE,
+        cacheDir: cache,
+        configFile: false,
+        logLevel: "info",
+        customLogger: viteLogger(log),
+        appType: "custom",
+        server: { hmr: true },
+        environments,
+        plugins,
+    });
+
+    // listen on the Unix socket, its hot updates on the same server
+    const server = present(vite.httpServer, "the development server's HTTP server");
+    const listening = Promise.withResolvers<void>();
+    server.once("error", listening.reject);
+    server.listen(socket, () => listening.resolve());
+    await listening.promise;
+
+    return vite;
+}
+
+/** Log Vite's messages to a line writer instead of standard output. */
+function viteLogger(log: (line: string) => void): Logger {
+    // write every level as a line
+    const warned = new Set<string>();
+    const errored = new Set<string>();
+    const logger: Logger = {
+        hasWarned: false,
+        info: (message) => log(message),
+        warn: (message) => {
+            logger.hasWarned = true;
+            log(message);
+        },
+        warnOnce: (message) => {
+            if (!warned.has(message)) {
+                warned.add(message);
+                logger.warn(message);
+            }
+        },
+        error: (message) => {
+            errored.add(message);
+            log(message);
+        },
+        clearScreen: () => undefined,
+        hasErrorLogged: (error) => errored.has(error.message),
+    };
+
+    return logger;
+}
+
+/** Flatten plugin options into plugins. */
+async function flattenPlugins(options: readonly PluginOption[]): Promise<Plugin[]> {
+    const plugins: Plugin[] = [];
+    for (const option of options) {
+        // flatten arrays, skip empty options
+        const resolved = await option;
+        if (Array.isArray(resolved)) {
+            plugins.push(...(await flattenPlugins(resolved)));
+        } else if (resolved !== null && resolved !== undefined && resolved !== false) {
+            plugins.push(resolved);
+        }
+    }
+
+    return plugins;
+}
+
+/** Apply a plugin to one environment. */
+function scopePlugin(plugin: Plugin, environment: string): Plugin {
+    // keep the plugin's own condition
+    const applies = plugin.applyToEnvironment;
+
+    return {
+        ...plugin,
+        applyToEnvironment: (each) =>
+            each.name === environment && (applies === undefined || applies(each)),
+    };
+}
+
+/** Keep every other package's module external by its specifier, as a release build does. */
+function externalsPlugin(name: string): Plugin {
+    return {
+        name: "destack:externals",
+        enforce: "pre",
+        applyToEnvironment: (environment) => environment.name !== CLIENT_ENVIRONMENT,
+        resolveId(id) {
+            // keep other packages external
+            const isOwn =
+                id.startsWith(".") ||
+                id.startsWith("/") ||
+                id.startsWith("\0") ||
+                id.startsWith("virtual:") ||
+                id.startsWith("#") ||
+                id.startsWith(DevelopmentPath.entry) ||
+                DependencyName.of(id) === name;
+
+            return isOwn ? null : { id, external: true };
+        },
+    };
+}
+
+/** Resolve each entrypoint's module, as a runner imports it. */
+function entriesPlugin(entries: ReadonlyMap<string, string>): Plugin {
+    return {
+        name: "destack:entries",
+        async resolveId(id, importer) {
+            // resolve the emitted module, refusing an entrypoint the output emits none for
+            if (!id.startsWith(DevelopmentPath.entry)) {
+                return null;
+            }
+            const entrypoint = id.slice(DevelopmentPath.entry.length);
+            const module = entries.get(entrypoint);
+            if (module === undefined) {
+                throw new TypeError(
+                    `entrypoint '${entrypoint}' not found: the output emits no module for it`,
+                );
+            }
+
+            return await this.resolve(module, importer, { skipSelf: true });
+        },
+    };
+}
+
+/** Answer runners' invocations of an environment, and stream each update of its modules. */
+function invokePlugin(subscribers: Map<string, Set<UpdateStream>>): Plugin {
+    return {
+        name: "destack:invoke",
+        hotUpdate() {
+            // notify the environment's runners
+            const { name } = this.environment;
+            if (name === CLIENT_ENVIRONMENT) {
+                return;
+            }
+            for (const response of subscribers.get(name) ?? []) {
+                response.write("data: update\n\n");
+            }
+
+            return [];
+        },
+        configureServer(server) {
+            // stream an environment's updates to each runner until it disconnects
+            const events = `${BASE}${DevelopmentPath.events}`;
+            server.middlewares.use((request, response, next) => {
+                // pass on requests for other paths
+                const url = request.url ?? "";
+                if (request.method !== "GET" || !url.startsWith(events)) {
+                    next();
+
+                    return;
+                }
+
+                // hold the stream open, writing each update until the runner disconnects
+                const name = url.slice(events.length);
+                const listening = subscribers.get(name) ?? new Set<UpdateStream>();
+                subscribers.set(name, listening);
+                listening.add(response);
+                response.writeHead(200, {
+                    "content-type": "text/event-stream",
+                    "cache-control": "no-store",
+                });
+                response.write(": open\n\n");
+                request.on("close", () => listening.delete(response));
+            });
+
+            // pass each posted payload to the named environment's hot channel
+            const prefix = `${BASE}${DevelopmentPath.invoke}`;
+            server.middlewares.use((request, response, next) => {
+                // pass on requests for other paths
+                const url = request.url ?? "";
+                if (request.method !== "POST" || !url.startsWith(prefix)) {
+                    next();
+
+                    return;
+                }
+                // answer the named environment's invocation
+                const environment = server.environments[url.slice(prefix.length)];
+                void (async () => {
+                    // read the payload, then answer the invocation's result
+                    const chunks: Uint8Array[] = [];
+                    for await (const chunk of request) {
+                        if (chunk instanceof Uint8Array) {
+                            chunks.push(chunk);
+                        }
+                    }
+                    const payload = Call.parse(JSON.parse(Buffer.concat(chunks).toString()));
+                    const answered =
+                        environment === undefined
+                            ? { error: { message: `environment '${url}' not found` } }
+                            : await environment.hot.handleInvoke(payload);
+                    response.setHeader("content-type", "application/json");
+                    response.end(JSON.stringify(answered));
+                })().catch(next);
+            });
+        },
+    };
 }

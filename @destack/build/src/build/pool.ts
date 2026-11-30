@@ -1,6 +1,6 @@
 import { resolve, sep } from "node:path";
 import { locateWorkspace } from "@destack/check/workspace";
-import { type Digest, nth } from "@destack/schema";
+import { type Digest, nth, present } from "@destack/schema";
 import type { Toolchain } from "@destack/check/toolchain";
 import { Once } from "@destack/environment";
 import { Compiler } from "./compiler.ts";
@@ -33,6 +33,8 @@ interface Warm {
     directory: string;
     /** Whether a lease uses it now. */
     isBusy: boolean;
+    /** Whether a session keeps it warm for its package, neither closed idle nor switched. */
+    isPinned: boolean;
     /** The pool's use count at its last use, which orders reuse and eviction. */
     use: number;
     /** The abort of the timer closing the compiler once it idles. */
@@ -192,6 +194,38 @@ export class CompilerPool implements AsyncDisposable {
         directory: string,
         work: (compiler: Compiler) => Promise<Result>,
     ): Promise<Result> {
+        return await this.#lease(directory, async (warm) => await work(await warm.compiler));
+    }
+
+    /** Run work on a package's compiler, keeping it warm until released. */
+    async pin<Result>(
+        directory: string,
+        work: (compiler: Compiler) => Promise<Result>,
+    ): Promise<{ readonly result: Result; readonly release: () => void }> {
+        // pin the compiler the work runs on
+        let pinned: Warm | undefined;
+        const result = await this.#lease(directory, async (warm) => {
+            pinned = warm;
+            warm.isPinned = true;
+
+            return await work(await warm.compiler);
+        });
+
+        // unpin it once released, idling it again
+        const warm = present(pinned, "the pinned compiler");
+        const release = () => {
+            warm.isPinned = false;
+            this.#idle(warm);
+        };
+
+        return { result, release };
+    }
+
+    /** Lease a package's compiler for some work. */
+    async #lease<Result>(
+        directory: string,
+        work: (warm: Warm) => Promise<Result>,
+    ): Promise<Result> {
         // queue for a compiler of the package's workspace
         const { files } = this.store.environment;
         const resolved = await files.realPath(resolve(directory));
@@ -210,7 +244,7 @@ export class CompilerPool implements AsyncDisposable {
         const leased = Promise.withResolvers<void>();
         this.#leased.add(leased.promise);
         try {
-            return await work(await warm.compiler);
+            return await work(warm);
         } finally {
             // count it idle again, or gone once the pool released it
             warm.isBusy = false;
@@ -257,7 +291,7 @@ export class CompilerPool implements AsyncDisposable {
         // find the package's compiler, and the idle ones by their last use
         const matching = this.#warm.find((warm) => warm.directory === waiter.directory);
         const idle = this.#warm
-            .filter((warm) => !warm.isBusy)
+            .filter((warm) => !warm.isBusy && !warm.isPinned)
             .toSorted((left, right) => left.use - right.use);
         const shared = idle.find((warm) => warm.workspace === waiter.workspace);
         const other = idle.find((warm) => warm.workspace !== waiter.workspace);
@@ -298,7 +332,15 @@ export class CompilerPool implements AsyncDisposable {
             store: this.store,
         });
         const idle = new AbortController();
-        const warm: Warm = { compiler, workspace, directory, isBusy: false, use: this.#uses, idle };
+        const warm: Warm = {
+            compiler,
+            workspace,
+            directory,
+            isBusy: false,
+            isPinned: false,
+            use: this.#uses,
+            idle,
+        };
         this.#warm.push(warm);
         this.#count("idle", 1);
         this.#idle(warm);
@@ -364,7 +406,7 @@ export class CompilerPool implements AsyncDisposable {
         const idle = new AbortController();
         warm.idle = idle;
         void this.store.environment.clock.sleep(IDLE_MILLISECONDS, idle.signal).then(
-            () => (warm.isBusy ? undefined : this.#close([warm])),
+            () => (warm.isBusy || warm.isPinned ? undefined : this.#close([warm])),
             (error: unknown) => {
                 if (!idle.signal.aborted) {
                     throw error;

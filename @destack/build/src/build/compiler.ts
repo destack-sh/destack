@@ -546,6 +546,64 @@ export class Compiler implements AsyncDisposable {
         return response.declarations;
     }
 
+    /** Serve a package live from the compiler, answering its socket, modules and declarations. */
+    serve(options: PackageBuildOptions): Promise<{
+        readonly socket: string;
+        readonly modules: readonly string[];
+        readonly declarations: readonly EvaluatedDeclaration[];
+    }> {
+        return this.#scope.span(
+            "destack.compiler.serve",
+            { "destack.package.directory": relative(this.workspace, options.directory) },
+            () =>
+                this.#serially(async () => {
+                    // ask after the requests before it
+                    const request = await this.#requested(options);
+                    const { signal, timeout } = options;
+                    const result = await this.#request(
+                        { kind: "serve", options: request },
+                        signal,
+                        timeout,
+                    );
+                    if (result.kind !== "serve") {
+                        throw Compiler.mismatched("serve", result.kind);
+                    }
+                    const { socket, modules, declarations } = result;
+
+                    return { socket, modules, declarations };
+                }),
+        );
+    }
+
+    /** Evaluate a package's declarations again, as its server evaluated them. */
+    evaluate(options: PackageBuildOptions): Promise<{
+        readonly modules: readonly string[];
+        readonly declarations: readonly EvaluatedDeclaration[];
+    }> {
+        return this.#serially(async () => {
+            // ask after the requests before it
+            const request = await this.#requested(options);
+            const result = await this.#request({ kind: "evaluate", options: request });
+            if (result.kind !== "evaluate") {
+                throw Compiler.mismatched("evaluate", result.kind);
+            }
+            const { modules, declarations } = result;
+
+            return { modules, declarations };
+        });
+    }
+
+    /** Stop the server the compiler runs. */
+    stopServing(): Promise<void> {
+        return this.#serially(async () => {
+            // ask after the requests before it
+            const result = await this.#request({ kind: "stop" });
+            if (result.kind !== "stop") {
+                throw Compiler.mismatched("stop", result.kind);
+            }
+        });
+    }
+
     /** Evaluate a package's declarations from source in the isolated compiler. */
     declarations(
         options: SourceOptions & Pick<PackageBuildOptions, "dependencies" | "links">,

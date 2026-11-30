@@ -136,6 +136,16 @@ export interface EvaluationOptions {
 export interface Evaluation {
     /** The declarations, one per kind their constructors describe them as. */
     readonly declarations: readonly EvaluatedDeclaration[];
+    /** The modules the export entries' evaluation loaded. */
+    readonly modules: readonly string[];
+}
+
+/** An evaluated module's namespace, and the modules its bundle loaded. */
+interface EvaluatedModule {
+    /** The module's namespace. */
+    readonly namespace: unknown;
+    /** The modules the bundle loaded, its own among them. */
+    readonly modules: readonly string[];
 }
 
 /** A constructor kind with its place among the generated entry's functions. */
@@ -182,12 +192,13 @@ export const Evaluation = {
 
         // declare nothing without a kind in the closure, as only a kind's constructor declares
         if (listed.length === 0) {
-            return { declarations: [] };
+            return { declarations: [], modules: [] };
         }
         const kinds = Map.groupBy(listed, (entry) => entry.key);
 
         // evaluate each export entry once, in the first project exporting it
         const declarations: EvaluatedDeclaration[] = [];
+        const modules = new Set<string>();
         const described = new Set<string>();
         const evaluated = new Set<string>();
         const exported = new Set<string>();
@@ -209,6 +220,9 @@ export const Evaluation = {
                 kinds,
                 options,
             );
+            for (const module of found.modules) {
+                modules.add(module);
+            }
             for (const site of found.exported) {
                 exported.add(site);
             }
@@ -236,7 +250,7 @@ export const Evaluation = {
             }
         }
 
-        return { declarations };
+        return { declarations, modules: [...modules] };
     },
 
     /** Evaluate a package's examples and scenarios: names, sentences, and examples' properties. */
@@ -266,7 +280,7 @@ export const Evaluation = {
             `export const descriptions = [${sites.map((_, index) => `definition${index}.description`).join(", ")}];`,
         ].join("\n");
         const { names, properties, descriptions } = EvaluatedDefinitions.parse(
-            await evaluateEntry(source, project, { transformer }),
+            (await evaluateEntry(source, project, { transformer })).namespace,
         );
 
         // name and describe each as its module does, and give each example its properties
@@ -320,6 +334,7 @@ async function evaluateProject(
     options: EvaluationOptions,
 ): Promise<{
     readonly declarations: EvaluatedDeclaration[];
+    readonly modules: readonly string[];
     readonly exported: ReadonlySet<string>;
     readonly unexported: ReadonlyMap<string, string>;
 }> {
@@ -331,7 +346,8 @@ async function evaluateProject(
         exports.map(([, file]) => file),
         listed,
     );
-    const evaluated = EvaluatedEntry.parse(await evaluateEntry(source, project, options));
+    const entered = await evaluateEntry(source, project, options);
+    const evaluated = EvaluatedEntry.parse(entered.namespace);
     const scope = TelemetryScope.of(import.meta.destack.package, project.environment.telemetry);
 
     // find each exported value a constructor made, once, at its first export
@@ -403,7 +419,7 @@ async function evaluateProject(
         }
     }
 
-    return { declarations, exported, unexported };
+    return { declarations, modules: entered.modules, exported, unexported };
 }
 
 /** List the kinds of a recorded declaration's constructor, which its package declares. */
@@ -516,7 +532,7 @@ async function evaluateEntry(
     source: string,
     project: Project,
     options: EvaluationOptions,
-): Promise<unknown> {
+): Promise<EvaluatedModule> {
     return await bundleAndEvaluate(source, project, options).catch((cause: unknown) => {
         // tell the person why, since the record of a failed build has only its message
         const reason = reasonsOf(cause, project.directory).join("; ");
@@ -535,7 +551,7 @@ async function bundleAndEvaluate(
     source: string,
     project: Project,
     options: EvaluationOptions,
-): Promise<unknown> {
+): Promise<EvaluatedModule> {
     // bundle the entry once, or on its warm bundle while the package develops
     const scope = TelemetryScope.of(import.meta.destack.package, project.environment.telemetry);
     const generated = await scope.span("destack.evaluate.bundle", {}, async () =>
@@ -563,7 +579,7 @@ async function bundleAndEvaluate(
     );
     await scope.span("destack.evaluate.run", {}, () => module.evaluate());
 
-    return module.namespace;
+    return { namespace: module.namespace, modules: chunk.moduleIds };
 }
 
 /** Bundle an entry once, closing the bundle either way. */

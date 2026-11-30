@@ -14,10 +14,22 @@ export const OriginPath = {
     telemetry: "/.destack/telemetry",
     /** Serve the build's content-addressed files, each below its digest. */
     build: "/.destack/build",
+    /** Serve the development server of the checkout an installation runs. */
+    development: "/.destack/development",
     /** Serve the files the installation's own server output emits. */
     asset: "/.destack/asset",
     /** Serve an image's modules. */
     module: "/.destack/module",
     /** Show one example or scenario of a development build, which the query gives. */
     example: "/.destack/example",
+} as const;
+
+/** The paths below an origin's development path that a module runner calls. */
+export const DevelopmentPath = {
+    /** Invoke an environment, by its name. */
+    invoke: "@invoke/",
+    /** Stream an environment's updates, by its name. */
+    events: "@events/",
+    /** The prefix of the module an output emits for an entrypoint. */
+    entry: "destack:entry:",
 } as const;
