@@ -608,14 +608,14 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
 
     /** Build the action input the field takes: an object, a choice, or a value of its kind. */
     actionInput(name: string, presence?: InputPresence): ActionInput {
-        // take an object of a reference's type, a choice of an enum's, or a value
+        // take an object of a reference's type, one of the field's choices, or a value
         const type = this.type === "reference" ? this.target?.() : undefined;
         const { source } = this;
         const value: ActionValue =
             type !== undefined
                 ? { kind: "object", type, source: "picked", where: undefined }
-                : source.builder === "enum"
-                  ? { kind: "choice", choices: this.choices ?? [] }
+                : this.choices !== undefined
+                  ? { kind: "choice", choices: this.choices }
                   : source.builder === "integer" || source.builder === "number"
                     ? { kind: "number", ...Field.numbers(source, this.format) }
                     : source.builder === "json"
