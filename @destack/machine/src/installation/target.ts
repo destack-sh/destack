@@ -9,6 +9,7 @@ import {
     InstallationRevision,
     installationRevision,
     type RevisionDescription,
+    InstallationWait,
 } from "@destack/stack/object";
 import type { Machine } from "../machine/machine.ts";
 import type { Space } from "../space/space.ts";
@@ -172,13 +173,33 @@ export class InstallationTarget {
 
             return undefined;
         }
+
         // record a newly resolved row as its status
-        else if (resolved.row.versionId !== this.row.versionId) {
+        if (resolved.row.versionId !== this.row.versionId) {
             const { version } = resolved;
             await call.observe(installation, this.row, {
                 conditions: {},
                 fields: ObjectReference.columns("version", version),
             });
+        }
+
+        // report it waiting while its selected build runs, unless the call requests a build
+        const named =
+            call.input.build === undefined
+                ? InstallationVersion.build(this.row.selection)
+                : undefined;
+        const selected =
+            named === undefined
+                ? undefined
+                : await Build.get(call, Installation.space(this.row), named);
+        if (selected?.state === "running") {
+            const message = `waiting for build '${selected.id}' to finish`;
+            await call.observe(installation, this.row, {
+                conditions: { Ready: Installation.waiting("WaitingForBuild", message) },
+                fields: InstallationWait.of(build, { id: selected.id }),
+            });
+
+            return undefined;
         }
 
         return resolved.row;
@@ -524,6 +545,13 @@ async function selectBuild(
             throw StackError.of(
                 "BUILD_BLOCKED",
                 `cannot deploy build '${selected.id}' of '${installed.name}': it failed: ${message}`,
+            );
+        }
+        // refuse one cancelled before it finished
+        else if (selected.state === "cancelled") {
+            throw StackError.of(
+                "BUILD_BLOCKED",
+                `cannot deploy build '${selected.id}' of '${installed.name}': it was cancelled`,
             );
         }
 
