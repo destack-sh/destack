@@ -42,6 +42,7 @@ import { packageObject, release } from "@destack/registry/object";
 import { StackError } from "@destack/stack/error";
 import registryPackage from "@destack/registry/package";
 import { RegistryError } from "@destack/registry/error";
+import { NPM_PREFIX_HEADER } from "@destack/registry/npm";
 import type { Keyring } from "@destack/identity";
 import {
     CallError,
@@ -1368,6 +1369,10 @@ export class Machine {
         }
         const headers = new Headers(request.headers);
         headers.delete("cookie");
+        headers.set(
+            NPM_PREFIX_HEADER,
+            new URL(UniverseOrigin.npm(url.origin, await this.universeId())).pathname,
+        );
         const forwarded = new Request(target, { method: request.method, headers });
 
         // refuse as a gateway does when the network cannot reach the forge's machine, rethrowing any other failure
