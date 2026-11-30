@@ -265,3 +265,14 @@ export function defineView(definition: ViewDefinition, module?: ModuleMetadata):
 
     return new View(owner, definition);
 }
+
+/** The module each view's page starts from, which the view build generates. */
+export const ViewEntry = {
+    /** The prefix of the generated modules rendering each view. */
+    prefix: "virtual:@destack/view/view/",
+
+    /** Read the generated module a view's page starts from, by the view's name. */
+    module(name: string): string {
+        return `${ViewEntry.prefix}${name}`;
+    },
+};

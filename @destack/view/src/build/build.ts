@@ -35,13 +35,10 @@ import { prerender } from "./prerender/index.ts";
 import { pagesPlugin } from "./pages.ts";
 import { VIEW_PACKAGE, viewPlugins } from "./plugin.ts";
 import { ViewError } from "../error/error.ts";
-import { VIEW_EXPORT, VIEW_KIND, VIEW_WORKLOAD } from "../declare/view.ts";
+import { VIEW_EXPORT, VIEW_KIND, VIEW_WORKLOAD, ViewEntry } from "../declare/view.ts";
 
 /** The prefix of the modules the view build generates. */
 const GENERATED = "virtual:@destack/view/";
-
-/** The prefix of the generated modules rendering each view. */
-export const PREFIX = `${GENERATED}view/`;
 
 /** The generated module serving the object types the package's client views open on its device. */
 const DEVICE_MODULE = `${GENERATED}device`;
@@ -105,7 +102,7 @@ export const viewExtension: BuildExtension = {
                 (compilation.runtime === "bun" && view.render.mode === "static"),
         );
         for (const view of views) {
-            compilation.entry(`./view/${view.name}`, `${PREFIX}${view.name}`);
+            compilation.entry(`./view/${view.name}`, ViewEntry.module(view.name));
         }
 
         // emit the device module of a browser output with client views, which its worker imports
@@ -469,7 +466,7 @@ export function entryPlugin(views: readonly LocatedView[], compilation: ViewPack
             },
             async handler(source, origin) {
                 // resolve a generated module, and its stylesheet from the module declaring its view
-                const view = views.find((entry) => `\0${PREFIX}${entry.name}` === origin);
+                const view = views.find((entry) => `\0${ViewEntry.module(entry.name)}` === origin);
                 if (source.startsWith(GENERATED)) {
                     return `\0${source}`;
                 } else if (source.startsWith(`\0${GENERATED}`)) {
@@ -485,7 +482,7 @@ export function entryPlugin(views: readonly LocatedView[], compilation: ViewPack
             filter: { id: generated },
             async handler(id, options) {
                 // write the package's device worker module, else the module of the id's view
-                const view = views.find((entry) => `\0${PREFIX}${entry.name}` === id);
+                const view = views.find((entry) => `\0${ViewEntry.module(entry.name)}` === id);
                 const isServer = options?.ssr === true;
                 if (id === `\0${WORKER_MODULE}`) {
                     return workerModule();
