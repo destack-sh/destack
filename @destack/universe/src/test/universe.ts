@@ -29,10 +29,12 @@ import type { Simulation } from "@destack/environment/simulation";
 import { LocalKeyring, MemoryKeychain, PublicKey } from "@destack/identity";
 import {
     Account,
+    type AccountReference,
     type RegionCode,
     machine,
     space,
     type StackRelease,
+    Region,
 } from "@destack/account/object";
 import { AccessContext, Caller, principal } from "@destack/access";
 import { CallKey, ObjectType, type ProcedureRouter } from "@destack/object";
@@ -94,7 +96,7 @@ export type MachineDeclaration = Parameters<MachineKey["enroll"]>[1] extends inf
 /** Where an account's managed machine runs: its region, provider and location. */
 export interface CloudDeclaration {
     /** The region the machine serves. */
-    readonly regionId: RegionCode;
+    readonly region: RegionCode;
     /** The provider running it. */
     readonly providerCode: string;
     /** The provider location. */
@@ -541,7 +543,7 @@ export class TestUniverse implements AsyncDisposable {
 
     /** Set where an account's metered usage of a feature stands, as finance last derived it. */
     async quota(
-        accountId: Identifier<"account">,
+        account: AccountReference,
         terms: Pick<Quota, "packageId" | "feature" | "limit" | "state">,
     ): Promise<void> {
         // stand in for the replica of the platform home's quota of the feature, replacing an earlier one
@@ -555,7 +557,10 @@ export class TestUniverse implements AsyncDisposable {
                     .delete(quota.table)
                     .where(
                         and(
-                            eq(quota.table.accountId, accountId),
+                            eq(
+                                quota.table.accountId,
+                                account.id,
+                            ),
                             eq(quota.table.packageId, terms.packageId),
                             eq(quota.table.feature, terms.feature),
                         ),
@@ -563,7 +568,8 @@ export class TestUniverse implements AsyncDisposable {
                 await transaction.insert(quota.table).values({
                     id: Identifier.create("quota", this.environment),
                     scope: home,
-                    accountId,
+                    accountScope: account.scope,
+                    accountId: account.id,
                     ...terms,
                     usage: 0,
                     periodStart: now,
@@ -729,7 +735,7 @@ export class TestUniverse implements AsyncDisposable {
     async declare(
         accountId: Identifier<"account">,
         origin: string,
-        declared: CloudDeclaration = { regionId: TEST_REGION, ...TEST_LOCATION },
+        declared: CloudDeclaration = { region: TEST_REGION, ...TEST_LOCATION },
     ): Promise<TestMachine> {
         // declare the machine with a new key at the universe, as the universe trusting the platform
         const id = Identifier.create("machine", this.environment);
@@ -737,6 +743,7 @@ export class TestUniverse implements AsyncDisposable {
         const { publicKey } = await new MachineKey(id, keychain, this.environment).generate();
         const { store } = this.universe;
         const now = this.clock.now();
+        const { region: code, ...location } = declared;
         await store.mutate(store.as(machine, now), {
             id: RequestId.create(store.environment),
             calls: [
@@ -744,7 +751,8 @@ export class TestUniverse implements AsyncDisposable {
                     ...machine.target({ scope: accountId, id }),
                     name: TestMachine.nameOf(id),
                     kind: "managed",
-                    ...declared,
+                    region: Region.reference(code),
+                    ...location,
                     publicKey,
                     origin,
                 }),
