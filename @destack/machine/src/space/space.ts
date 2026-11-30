@@ -2103,6 +2103,7 @@ export class Space {
             name: named.name,
             scope,
             url: InstallationMount.url(machine.origin, scope, id),
+            universe: (await machine.universe()).origin,
             build: reader,
             resources,
             capabilities: Installation.enabled(row, description),

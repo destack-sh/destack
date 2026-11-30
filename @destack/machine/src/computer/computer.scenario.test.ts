@@ -120,7 +120,7 @@ test("list a relayed computer's checkouts as its account's owner on another comp
     expect(items.map((item) => item.id)).toEqual([registered.id]);
 });
 
-test("send an npm client at the universe's origin to the forge of the handle it asks for, answering 404 for a handle no account holds", async () => {
+test("forward an npm client at the universe's origin to the forge of the handle it asks for, answering 404 for a handle no account holds", async () => {
     // enroll a computer of the owner, whose handle the universe's directory lists
     const world = await TestComputer.world();
     const computer = await TestComputer.open({ world });
@@ -135,40 +135,46 @@ test("send an npm client at the universe's origin to the forge of the handle it 
 
     // ask for a package below the owner's handle, its tarball, and one below a handle nobody holds, at the universe's registry
     const registry = new URL((await computer.machine.registry()).url).pathname;
-    const ask = async (path: string, origin = world.universe.origin, below = registry) => {
-        const answered = await computer.machine.serve(new Request(`${origin}${below}${path}`));
+    const ask = async (path: string, origin = world.universe.origin, below = registry) =>
+        answer(await computer.machine.serve(new Request(`${origin}${below}${path}`)));
+    const named = async (path: string) =>
+        answer(
+            await computer.machine.serveName(
+                new Request(`https://universe.test${registry}${path}`),
+            ),
+        );
 
-        return [answered.status, answered.headers.get("location")];
-    };
-    const named = async (path: string) => {
-        const request = new Request(`https://universe.test${registry}${path}`);
-        const answered = await computer.machine.serveName(request);
-
-        return [answered.status, answered.headers.get("location")];
-    };
+    // forward to the owner's forge, refused as unreachable since no machine serves the home here
     const { machine } = computer;
     const home = Account.home(world.owner.account);
     const mount = await machine.directory.package(home, registryPackage.id, machine.clock.now());
-    const forge = `${mount}${registryPackage.mounts.npm.path}`;
+    const unreachable = JSON.stringify({
+        defined: false,
+        code: "BAD_GATEWAY",
+        status: 502,
+        message: `could not reach the registry at '${mount}'`,
+        reason: "REGISTRY_UNREACHABLE",
+        domain: "@destack/machine",
+    });
+
+    // expect the forwarded asks refused at the forge's machine, and the universe's own refusals elsewhere
     expect([
         await ask(`@${handle}%2fnotes?write=true`),
         await ask(`@${handle}/notes/-/notes-2026.10.0.tgz`),
         await ask("@nobody%2fnotes"),
         await named(`@${handle}%2fnotes`),
         await ask(`@${handle}%2fnotes`, "http://127.0.0.1"),
-        await ask(
-            `@${handle}%2fnotes`,
-            world.universe.origin,
-            "/.npm/01a0f4c2-c400-7000-8000-000000000000/",
-        ),
     ]).toEqual([
-        [307, `${forge}/@${handle}%2fnotes?write=true`],
-        [307, `${forge}/@${handle}/notes/-/notes-2026.10.0.tgz`],
-        [404, null],
-        [307, `${forge}/@${handle}%2fnotes`],
+        [502, unreachable],
+        [502, unreachable],
+        [404, ""],
+        [502, unreachable],
         // leave the path to the machine at any other origin, as an app's own paths are its own
-        [404, null],
-        // refuse an earlier universe's registry at the same origin
-        [404, null],
+        [404, ""],
     ]);
 });
+
+/** Read an answer's status and its body. */
+async function answer(response: Response): Promise<[number, string]> {
+    return [response.status, await response.text()];
+}

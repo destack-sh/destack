@@ -209,6 +209,8 @@ export const InstanceSpec = {
             readonly egress: string;
             /** The URL callers call the installation at, with its packages mounted below. */
             readonly url: string;
+            /** The origin of the universe the installation lives in. */
+            readonly universe: string;
             /** How the instance samples and batches its telemetry. */
             readonly telemetry: WorkloadTelemetry;
             /** The identity of the instance's space, which the installation's root derives from. */
@@ -230,6 +232,7 @@ export const InstanceSpec = {
             secret,
             egress: options.egress,
             url: options.url,
+            universe: options.universe,
             telemetry: options.telemetry,
             root: (await InstallationRoot.derive(options.identity, spec.installationId)).toHex(),
         };

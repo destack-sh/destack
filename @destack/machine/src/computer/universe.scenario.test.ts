@@ -1,9 +1,16 @@
 import { fileURLToPath } from "node:url";
-import { Account } from "@destack/account/object";
-import registryPackage from "@destack/registry/package";
-import { present } from "@destack/schema";
+import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { TestComputer } from "./test/index.ts";
+
+/** An npm listing: the package's name and each version's tarball address. */
+const NpmListing = schema.looseObject({
+    name: schema.string(),
+    versions: schema.record(
+        schema.string(),
+        schema.looseObject({ dist: schema.looseObject({ tarball: schema.string() }) }),
+    ),
+});
 
 test("answer destack.json's schema at the universe's origin from the package that declares it", async () => {
     // ask for the schema at the universe's origin
@@ -22,33 +29,34 @@ test("answer destack.json's schema at the universe's origin from the package tha
     ]);
 });
 
-test("send npm clients to the forge at the universe's origin alone, leaving a machine's own paths to it", async () => {
+test("forward npm clients to the forge at the universe's origin alone, leaving a machine's own paths to it", async () => {
     // ask for a published package at the universe's origin and at the cloud machine's own host
-    const { home, organizations } = await TestComputer.home({ published: ["journal"] });
+    const { home } = await TestComputer.home({ published: ["journal"] });
     const { universe } = await home.machine.enrolled("asking for a package");
     const registry = new URL((await home.machine.registry()).url).pathname;
     const path = `${registry}@example%2fjournal`;
-    const atUniverse = await home.browse(
-        new Request(`${universe.origin}${path}`, { redirect: "manual" }),
-    );
-    const atMachine = await home.browse(
-        new Request(`https://eu.machine.test${path}`, { redirect: "manual" }),
-    );
+    const atUniverse = await home.browse(new Request(`${universe.origin}${path}`));
+    const atMachine = await home.browse(new Request(`https://eu.machine.test${path}`));
 
-    // find the publisher's home, whose forge serves its packages
-    const publisher = present(organizations.get("example"), "the publisher");
-    const region = Account.home(publisher);
-    const location = atUniverse.headers.get("location");
+    // read the forwarded listing's tarballs, at the universe's npm address by version
+    const listed = NpmListing.parse(await atUniverse.json());
+    const npm = `${universe.origin}/.npm`;
+    const versions = Object.keys(listed.versions);
 
-    // redirect the one at the universe to the publisher's forge, and answer the other as the machine's
+    // answer the one at the universe from the publisher's forge, and the other as the machine's
     expect([
-        [atUniverse.status, location === null ? null : new URL(location).pathname],
-        [atMachine.status, atMachine.headers.get("location")],
+        [
+            atUniverse.status,
+            listed.name,
+            Object.values(listed.versions).map((each) => each.dist.tarball),
+        ],
+        [atMachine.status],
     ]).toEqual([
         [
-            307,
-            `/spaces/${region}/${registryPackage.id}${registryPackage.mounts.npm.path}/@example%2fjournal`,
+            200,
+            "@example/journal",
+            versions.map((version) => `${npm}/@example/journal/-/journal-${version}.tgz`),
         ],
-        [404, null],
+        [404],
     ]);
 });

@@ -87,6 +87,7 @@ async function startEcho(
         scope: SPACE,
         installation: schema.identifier("installation").parse(placed.installation),
         name: "echo",
+        universe: "https://destack.test",
         ...(placed.partition === undefined ? {} : { partition: placed.partition }),
         bindings: {},
         settings: {},

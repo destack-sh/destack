@@ -221,6 +221,7 @@ async function openEcho(world: TestWorld, name: string, relay: TestRegionRelay):
                 scheduler: world.simulation.scheduler,
                 egress,
                 identity,
+                universe: async () => "https://destack.test",
                 runner: (spec) => found(runners, BuildManifest.package(spec.build.manifest).id),
                 report: (error) => failures.push(error),
                 root: async (image) => await packages.contents((await packages.image(image)).root),

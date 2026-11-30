@@ -478,6 +478,18 @@ export class PartitionObject {
 
         // run the space's instances in the object's facets, rooted in the space's identity
         let served: Space | undefined;
+        const serving = (): Space => {
+            // refuse a space still starting, asking the caller to retry
+            if (served === undefined) {
+                throw MachineError.of(
+                    "SPACE_UNAVAILABLE",
+                    `'${space}' is unavailable: it is starting`,
+                    { data: { retryAfter: SPACE_RETRY_MILLISECONDS } },
+                );
+            }
+
+            return served;
+        };
         const directory = new Directory(cloud.replica.snapshot());
         const verifier = new TokenVerifier({
             issuers: (issuer) =>
@@ -504,29 +516,10 @@ export class PartitionObject {
 
                 return InstallationMount.url(url, scope, installation);
             },
-            identity: async () => {
-                if (served === undefined) {
-                    throw MachineError.of(
-                        "SPACE_UNAVAILABLE",
-                        `'${space}' is unavailable: it is starting`,
-                        { data: { retryAfter: SPACE_RETRY_MILLISECONDS } },
-                    );
-                }
-
-                return served.identity();
-            },
+            identity: async () => serving().identity(),
+            universe: async () => (await serving().machine.universe()).origin,
             random: cloud.environment.random,
-            served: () => {
-                if (served === undefined) {
-                    throw MachineError.of(
-                        "SPACE_UNAVAILABLE",
-                        `'${space}' is unavailable: it is starting`,
-                        { data: { retryAfter: SPACE_RETRY_MILLISECONDS } },
-                    );
-                }
-
-                return served;
-            },
+            served: () => serving(),
             telemetry: cloud.environment.telemetry,
         });
 

@@ -163,6 +163,7 @@ test("bind a workload's own provisioned resources by name, refusing another pack
     const options = {
         egress: EGRESS,
         url: "https://notes--home.test",
+        universe: "https://destack.test",
         telemetry: { sampling: 1, delay: 5000 },
         identity: await testKeys(world),
         random: world.random,

@@ -123,8 +123,8 @@ const LISTED_LATEST = schema.looseObject({ latest: schema.string().nullable() })
 /** The prefix of the root retaining a space's builds in its machine's builds. */
 const SPACE_ROOT_PREFIX = "space:";
 
-/** The path npm clients ask for a handle's packages, below the universe's log. */
-const NPM_PATH = /^\/\.npm\/([^/@]+)(\/@([^/%]+)(?:\/|%2[fF]).+)$/u;
+/** The path npm clients ask for a handle's packages at the universe's origin. */
+const NPM_PATH = /^\/\.npm(\/@([^/%]+)(?:\/|%2[fF]).+)$/u;
 
 /** The path of destack.json's JSON Schema at the universe's origin. */
 const SCHEMA_PATH = "/schemas/destack.json";
@@ -746,9 +746,8 @@ export class Machine {
         const builtins = await this.builds.builtins();
         const scopes = builtins.map((name) => `@${PackageName.split(name).handle}`);
         const { universe } = await this.enrolled("resolving Destack packages");
-        const log = await this.#universeLog();
 
-        return { url: `${universe.origin}/.npm/${log}/`, scopes: [...new Set(scopes)] };
+        return { url: `${universe.origin}/.npm/`, scopes: [...new Set(scopes)] };
     }
 
     /** Report whether this machine is enrolled. */
@@ -1307,7 +1306,7 @@ export class Machine {
     async serveUniverse(request: Request): Promise<Response | undefined> {
         // take a request at the universe's origin, leaving every other origin's paths to it
         const url = new URL(request.url);
-        const [, log, path, handle] = NPM_PATH.exec(url.pathname) ?? [];
+        const [, path, handle] = NPM_PATH.exec(url.pathname) ?? [];
         const isUniverse = url.origin === (await this.universe()).origin;
         if (!isUniverse) {
             return undefined;
@@ -1317,17 +1316,8 @@ export class Machine {
             return await this.#schema();
         }
         // leave every other path but npm's
-        else if (log === undefined || path === undefined || handle === undefined) {
+        else if (path === undefined || handle === undefined) {
             return undefined;
-        }
-        // refuse an earlier universe's registry, whose versions this one does not keep
-        else if (log !== (await this.#universeLog())) {
-            return new Response(
-                `registry of universe log '${log}' not found: the universe at this origin was created again`,
-                {
-                    status: 404,
-                },
-            );
         }
 
         // answer 404 for a handle no account holds, as npm clients expect
@@ -1336,22 +1326,31 @@ export class Machine {
             return new Response(null, { status: 404 });
         }
 
-        // send it to the npm mount of the registry in the account's home
+        // forward it to the npm mount of the registry in the account's home, the caller's token staying on this origin
         const home = Account.home(account);
         const mount = await this.#registryUrl(home);
+        const target = `${mount}${registryPackage.mounts.npm.path}${path}${url.search}`;
 
-        return Response.redirect(
-            `${mount}${registryPackage.mounts.npm.path}${path}${url.search}`,
-            307,
-        );
-    }
+        // forward reads alone, as npm clients only read, keeping the universe's session cookie on this origin
+        if (request.method !== "GET" && request.method !== "HEAD") {
+            return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
+        }
+        const headers = new Headers(request.headers);
+        headers.delete("cookie");
+        const forwarded = new Request(target, { method: request.method, headers });
 
-    /** Read its universe's log, which tells it apart from any earlier universe at its origin. */
-    async #universeLog(): Promise<string> {
-        const key = { scope: Scope.universe.id };
-        const log = await accountObject.directoryShape.log(this.database, key);
+        // refuse as a gateway does when the network cannot reach the forge's machine, rethrowing any other failure
+        return await this.send(forwarded).catch((cause: unknown) => {
+            if (!(cause instanceof TypeError)) {
+                throw cause;
+            }
+            const message = `could not reach the registry at '${mount}'`;
 
-        return present(log, "the universe's log, which the directory replica records once synced");
+            return refusal(
+                MachineError.of("REGISTRY_UNREACHABLE", message, { cause }),
+                this.environment.telemetry,
+            );
+        });
     }
 
     /** Answer destack.json's JSON Schema from the package that declares it. */
