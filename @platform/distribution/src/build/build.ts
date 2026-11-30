@@ -570,31 +570,16 @@ export class PlatformBuild implements AsyncDisposable {
         };
     }
 
-    /** Follow an export of the stack package as the space's host ships it. */
-    following(exported: keyof typeof stacks): StackRelease {
+    /** Follow an export of the stack package as its host ships it, with what a home places. */
+    following(
+        exported: keyof typeof stacks,
+        placed: Pick<StackRelease, "settings" | "routes"> = { settings: {}, routes: {} },
+    ): StackRelease {
         const stack = present(this.releases.get(STACK), `the release of ${STACK}`);
 
         return {
             packageId: BuildManifest.package(stack.manifest).id,
             version: { kind: "release", version: "distribution" },
-            export: exported,
-            settings: {},
-            routes: {},
-        };
-    }
-
-    /** Select an export of the stack package's built release with what a home places in it. */
-    released(
-        exported: keyof typeof stacks,
-        placed: Pick<StackRelease, "settings" | "routes">,
-    ): StackRelease {
-        // select the stack package's built release by its version
-        const stack = present(this.releases.get(STACK), `the release of ${STACK}`);
-        const { id, version } = BuildManifest.package(stack.manifest);
-
-        return {
-            packageId: id,
-            version: { kind: "release", version },
             export: exported,
             settings: { ...placed.settings },
             routes: { ...placed.routes },
