@@ -56,6 +56,8 @@ export interface ForgeOptions {
     readonly environment: Environment;
     /** The URL clients call the forge at, below which they push and pull builds. */
     readonly endpoint: URL;
+    /** The universe the forge lives in, whose npm address its tarballs are listed at. */
+    readonly universe: PackageContext["universe"];
     /** The storage of platform repositories. */
     readonly storage: GitStorage;
     /** The fetch calling Git remotes. */
@@ -156,6 +158,7 @@ export class Forge {
             distribution: context.distribution,
             environment: context.environment,
             endpoint: new URL(`${context.url}${PackageMount.path(forgePackage.id)}`),
+            universe: context.universe,
             storage: context.resources.get(repositoryStorage),
             fetch: (request) => context.fetch(request),
             vault: context.resources.get(credentialVault).reference,
@@ -354,7 +357,10 @@ export class Forge {
         const full = `@${handle}/${name}`;
         const home = schema.identifier("space").parse(objects.scope);
         const found = (await Forge.find(full, reader, home)).package;
-        const mount = `${this.#options.endpoint.href}${forgePackage.mounts.npm.path}`;
+
+        // list tarballs at the universe's npm address, which stays one across the forge's machines
+        const { universe } = this.#options;
+        const npm = `${universe.origin}/.npm/${universe.log}`;
 
         // answer a builtin of the host's distribution where no package claims its name
         if (found === undefined) {
@@ -374,7 +380,7 @@ export class Forge {
                     {
                         version: builtin.version,
                         listed: builtin.packed.listed,
-                        tarball: `${mount}/${full}/-/${name}-${builtin.version}.tgz`,
+                        tarball: `${npm}/${full}/-/${name}-${builtin.version}.tgz`,
                     },
                 ]),
             );
@@ -412,7 +418,7 @@ export class Forge {
             published.map((each) => ({
                 version: each.version,
                 listed: each.npm,
-                tarball: `${mount}/${full}/-/${name}-${each.version}.tgz`,
+                tarball: `${npm}/${full}/-/${name}-${each.version}.tgz`,
                 ...(each.deprecation === null ? {} : { deprecation: each.deprecation }),
             })),
         );
