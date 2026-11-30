@@ -96,174 +96,6 @@ export class InstallationStatus {
         this.waiting = fields.waiting;
     }
 
-    /** Follow an installation of the space with its resources, and the plan it waits on. */
-    static async *follow(
-        id: Identifier<"installation">,
-        context: CommandContext,
-        signal?: AbortSignal,
-    ): AsyncGenerator<InstallationStatus> {
-        // open the space's installations and resources as the person until the follow ends
-        const space = await context.requireSpace();
-        const session = await context.session();
-        const stack = await context.package(stackPackage, await context.locate());
-        await using opened = new AsyncDisposableStack();
-        const device = await context.device();
-        const { query } = await device.open(
-            session,
-            { space },
-            { installation, database, bucket, vault, approval },
-            opened,
-        );
-        const watching = new AbortController();
-        opened.defer(() => watching.abort());
-
-        // follow the installation with the resources it manages or owns
-        const owned = {
-            where: {
-                OR: [
-                    { managerInstallationId: id },
-                    ObjectReference.columns("owner", principal.installation.reference(space, id)),
-                ],
-            },
-            orderBy: { name: "asc" },
-            limit: STATUS_RESOURCES + 1,
-        } as const;
-        const status = RelationalQuery.latest(
-            {
-                installed: query.installation.findFirst({ where: { id } }),
-                // wake once a plan's change request asks its approval
-                asked: query.approval.findMany({ where: { state: "requested" } }),
-                databases: query.database.findMany(owned),
-                buckets: query.bucket.findMany(owned),
-                vaults: query.vault.findMany(owned),
-            },
-            signal === undefined ? watching.signal : AbortSignal.any([watching.signal, signal]),
-        );
-        let described: { readonly id: string | null; readonly version: string } | undefined;
-        for await (const { installed, databases, buckets, vaults } of status) {
-            // refuse more resources than the status shows, and an installation gone
-            const resources = [...databases, ...buckets, ...vaults];
-            if (resources.length > STATUS_RESOURCES) {
-                throw CliError.of(
-                    "RESOURCE_LIMIT_INVALID",
-                    `installation '${id}' is invalid: it has more than ${STATUS_RESOURCES} resources`,
-                );
-            } else if (installed === undefined) {
-                throw CliError.of(
-                    "INSTALLATION_NOT_FOUND",
-                    `installation '${id}' of '${space}' not found`,
-                );
-            }
-
-            // read the plan, its digest and the approval it asks while the installation awaits approval
-            const planned =
-                Status.progress(installed) === "approval"
-                    ? await stack.installation.plan({ scope: space, id })
-                    : undefined;
-            const waiting =
-                planned === undefined || planned.approval === null
-                    ? undefined
-                    : { ...planned, approval: planned.approval };
-            // describe its version once per version row
-            if (described?.id !== installed.versionId) {
-                described = {
-                    id: installed.versionId,
-                    version: describeVersion(installed),
-                };
-            }
-            yield new InstallationStatus({
-                installation: installed,
-                version: described.version,
-                resources,
-                ...(waiting === undefined ? {} : { waiting }),
-            });
-        }
-    }
-
-    /** Follow an installation being deleted until its controller removed it. */
-    static async followRemoval(
-        id: Identifier<"installation">,
-        context: CommandContext,
-    ): Promise<void> {
-        // open the space's installations as the person until the follow ends
-        const space = await context.requireSpace();
-        const session = await context.session();
-        await using opened = new AsyncDisposableStack();
-        const device = await context.device();
-        const { query } = await device.open(session, { space }, { installation }, opened);
-        const watching = new AbortController();
-        opened.defer(() => watching.abort());
-
-        // end once the installation is gone
-        const removal = RelationalQuery.latest(
-            { installed: query.installation.findFirst({ where: { id } }) },
-            watching.signal,
-        );
-        for await (const { installed } of removal) {
-            if (installed === undefined) {
-                return;
-            }
-        }
-
-        // stop following once interrupted
-        throw CliError.of(
-            "FOLLOW_UNAVAILABLE",
-            `'${id}' is unavailable: following stopped before it was removed`,
-        );
-    }
-
-    /** Follow an installation until current, approving each plan it waits on, refusing failures. */
-    static async drive(
-        id: Identifier<"installation">,
-        isApproving: boolean,
-        json: boolean,
-        context: CommandContext,
-    ): Promise<InstallationStatus> {
-        // show each state live until the installation is current and its space serves it
-        const live = context.terminal.live(json);
-        let approved: string | undefined;
-        for await (const status of InstallationStatus.follow(id, context)) {
-            await live.show(status.show(json, context));
-            const { progress, waiting } = status;
-            const { name } = status.installation;
-            // end once current and served
-            if (progress === "current" && Installation.isServed(status.installation)) {
-                return status;
-            }
-            // refuse a failure
-            else if (progress === "failed") {
-                throw CliError.of(
-                    "INSTALLATION_BLOCKED",
-                    `cannot follow '${name}': it failed with ${status.message}`,
-                );
-            }
-            // approve a waiting plan once, when approving or once the person types yes on a terminal
-            else if (waiting !== undefined && waiting.digest !== approved) {
-                live.release();
-                if (!(await context.isConfirmed(isApproving, "Approve this plan?"))) {
-                    throw CliError.of(
-                        "APPROVAL_BLOCKED",
-                        `cannot install '${name}': it waits on plan '${waiting.digest}', so approve it with --yes or run '${InstallationStatus.approval(status.installation, waiting.digest)}'`,
-                    );
-                }
-                const { environment } = await context.device();
-                const objects = await context.package(objectPackage, await context.locate());
-                await objects.approval.approve({
-                    scope: await context.requireSpace(),
-                    id: waiting.approval,
-                    requestId: RequestId.create(environment),
-                });
-                approved = waiting.digest;
-            }
-        }
-
-        // stop following once interrupted
-        throw CliError.of(
-            "FOLLOW_UNAVAILABLE",
-            `'${id}' is unavailable: following stopped before it was current`,
-        );
-    }
-
     /** Read how far the installation is with its latest change. */
     get progress(): Progress {
         return Status.progress(this.installation);
@@ -377,6 +209,186 @@ export class InstallationStatus {
     /** Show a field value compactly. */
     static #value(value: unknown): string {
         return value === undefined ? "absent" : JSON.stringify(value);
+    }
+}
+
+/** One installation of a space as the person watches it: its statuses, until current or removed. */
+export class InstallationWatch {
+    /** The installation. */
+    readonly id: Identifier<"installation">;
+    /** The space the installation is in. */
+    readonly space: Identifier<"space">;
+    /** The command the watch runs in. */
+    readonly context: CommandContext;
+
+    /** Take the installation, its space and the command. */
+    constructor(
+        id: Identifier<"installation">,
+        space: Identifier<"space">,
+        context: CommandContext,
+    ) {
+        // set the installation, its space and the command
+        this.id = id;
+        this.space = space;
+        this.context = context;
+    }
+
+    /** Follow the installation's status with its resources, and the plan it waits on. */
+    async *statuses(signal?: AbortSignal): AsyncGenerator<InstallationStatus> {
+        // open the space's installations and resources as the person until the follow ends
+        const { id, space, context } = this;
+        const session = await context.session();
+        const device = await context.device();
+        const stack = await context.package(stackPackage, await device.locate(space));
+        await using opened = new AsyncDisposableStack();
+        const { query } = await device.open(
+            session,
+            { space },
+            { installation, database, bucket, vault, approval },
+            opened,
+        );
+        const watching = new AbortController();
+        opened.defer(() => watching.abort());
+
+        // follow the installation with the resources it manages or owns
+        const owned = {
+            where: {
+                OR: [
+                    { managerInstallationId: id },
+                    ObjectReference.columns("owner", principal.installation.reference(space, id)),
+                ],
+            },
+            orderBy: { name: "asc" },
+            limit: STATUS_RESOURCES + 1,
+        } as const;
+        const status = RelationalQuery.latest(
+            {
+                installed: query.installation.findFirst({ where: { id } }),
+                // wake once a plan's change request asks its approval
+                asked: query.approval.findMany({ where: { state: "requested" } }),
+                databases: query.database.findMany(owned),
+                buckets: query.bucket.findMany(owned),
+                vaults: query.vault.findMany(owned),
+            },
+            signal === undefined ? watching.signal : AbortSignal.any([watching.signal, signal]),
+        );
+        let described: { readonly id: string | null; readonly version: string } | undefined;
+        for await (const { installed, databases, buckets, vaults } of status) {
+            // refuse more resources than the status shows, and an installation gone
+            const resources = [...databases, ...buckets, ...vaults];
+            if (resources.length > STATUS_RESOURCES) {
+                throw CliError.of(
+                    "RESOURCE_LIMIT_INVALID",
+                    `installation '${id}' is invalid: it has more than ${STATUS_RESOURCES} resources`,
+                );
+            } else if (installed === undefined) {
+                throw CliError.of(
+                    "INSTALLATION_NOT_FOUND",
+                    `installation '${id}' of '${space}' not found`,
+                );
+            }
+
+            // read the plan, its digest and the approval it asks while the installation awaits approval
+            const planned =
+                Status.progress(installed) === "approval"
+                    ? await stack.installation.plan({ scope: space, id })
+                    : undefined;
+            const waiting =
+                planned === undefined || planned.approval === null
+                    ? undefined
+                    : { ...planned, approval: planned.approval };
+            // describe its version once per version row
+            if (described?.id !== installed.versionId) {
+                described = {
+                    id: installed.versionId,
+                    version: describeVersion(installed),
+                };
+            }
+            yield new InstallationStatus({
+                installation: installed,
+                version: described.version,
+                resources,
+                ...(waiting === undefined ? {} : { waiting }),
+            });
+        }
+    }
+
+    /** Wait until the installation's controller removed it. */
+    async removed(): Promise<void> {
+        // open the space's installations as the person until the follow ends
+        const { id, space, context } = this;
+        const session = await context.session();
+        await using opened = new AsyncDisposableStack();
+        const device = await context.device();
+        const { query } = await device.open(session, { space }, { installation }, opened);
+        const watching = new AbortController();
+        opened.defer(() => watching.abort());
+
+        // end once the installation is gone
+        const removal = RelationalQuery.latest(
+            { installed: query.installation.findFirst({ where: { id } }) },
+            watching.signal,
+        );
+        for await (const { installed } of removal) {
+            if (installed === undefined) {
+                return;
+            }
+        }
+
+        // stop following once interrupted
+        throw CliError.of(
+            "FOLLOW_UNAVAILABLE",
+            `'${id}' is unavailable: following stopped before it was removed`,
+        );
+    }
+
+    /** Follow the installation until current, approving each plan it waits on. */
+    async current(isApproving: boolean, json: boolean): Promise<InstallationStatus> {
+        // show each state live until the installation is current and its space serves it
+        const { id, space, context } = this;
+        const live = context.terminal.live(json);
+        let approved: string | undefined;
+        for await (const status of this.statuses()) {
+            await live.show(status.show(json, context));
+            const { progress, waiting } = status;
+            const { name } = status.installation;
+            // end once current and served
+            if (progress === "current" && Installation.isServed(status.installation)) {
+                return status;
+            }
+            // refuse a failure
+            else if (progress === "failed") {
+                throw CliError.of(
+                    "INSTALLATION_BLOCKED",
+                    `cannot follow '${name}': it failed with ${status.message}`,
+                );
+            }
+            // approve a waiting plan once, when approving or once the person types yes on a terminal
+            else if (waiting !== undefined && waiting.digest !== approved) {
+                live.release();
+                if (!(await context.isConfirmed(isApproving, "Approve this plan?"))) {
+                    throw CliError.of(
+                        "APPROVAL_BLOCKED",
+                        `cannot install '${name}': it waits on plan '${waiting.digest}', so approve it with --yes or run '${InstallationStatus.approval(status.installation, waiting.digest)}'`,
+                    );
+                }
+                const device = await context.device();
+                const { environment } = device;
+                const objects = await context.package(objectPackage, await device.locate(space));
+                await objects.approval.approve({
+                    scope: space,
+                    id: waiting.approval,
+                    requestId: RequestId.create(environment),
+                });
+                approved = waiting.digest;
+            }
+        }
+
+        // stop following once interrupted
+        throw CliError.of(
+            "FOLLOW_UNAVAILABLE",
+            `'${id}' is unavailable: following stopped before it was current`,
+        );
     }
 }
 

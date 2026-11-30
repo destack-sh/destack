@@ -12,7 +12,7 @@ import { type CommandBody, type CommandCall, CommandOption } from "../command/co
 import { HOME_INSTALLATION } from "@destack/account/object";
 import type { CommandContext } from "../command/context.ts";
 import { CliError } from "../error/index.ts";
-import { InstallationStatus } from "./status.ts";
+import { InstallationWatch } from "./status.ts";
 import { Catalog } from "./catalog.ts";
 import { LocalCheckout } from "../checkout/checkout.ts";
 
@@ -153,13 +153,15 @@ export const installCommand: CommandBody = {
         }
 
         // install it, and follow it until its space serves it
+        const space = await context.requireSpace();
         const { id, name } = await target.install(
+            space,
             named,
             undefined,
             InstallationParentOption.read(options),
             context,
         );
-        await InstallationStatus.drive(id, options["yes"] === true, json, context);
+        await new InstallationWatch(id, space, context).current(options["yes"] === true, json);
 
         // report what it runs and its version
         await context.terminal.print(
@@ -224,7 +226,7 @@ export const uninstallCommand: CommandBody = {
             id: installed.id,
             requestId: RequestId.create(environment),
         });
-        await InstallationStatus.followRemoval(installed.id, context);
+        await new InstallationWatch(installed.id, space, context).removed();
         if (isPurging) {
             await purge(installed.packageId, context);
         }
@@ -282,7 +284,7 @@ export const planCommand: CommandBody = {
             id: present(name, "the installation argument"),
         });
         const live = context.terminal.live(json);
-        for await (const status of InstallationStatus.follow(id, context)) {
+        for await (const status of new InstallationWatch(id, space, context).statuses()) {
             await live.show(status.show(json, context));
             if (options["watch"] !== true) {
                 break;
@@ -438,17 +440,18 @@ export class InstallationTarget {
         });
     }
 
-    /** Create the package's installation under a name, or change its installed one's version. */
+    /** Create the package's installation in a space, or change its installed one's version. */
     async install(
+        space: Identifier<"space">,
         asked: string | undefined,
         stack: InstallationStack | undefined,
         parent: InstallationParentOption,
         context: CommandContext,
     ): Promise<{ readonly id: Identifier<"installation">; readonly name: string }> {
         // read the package's installation, of which a space has one, and the one of that name
-        const { environment } = await context.device();
-        const space = await context.requireSpace();
-        const stacks = await context.package(stackPackage, await context.locate());
+        const device = await context.device();
+        const { environment } = device;
+        const stacks = await context.package(stackPackage, await device.locate(space));
         const find = async (where: { readonly packageId: PackageId } | { readonly name: string }) =>
             (await stacks.installation.list({ scope: space, where, limit: 1 })).items[0];
         const { packageId, selection } = this;

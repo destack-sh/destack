@@ -3,7 +3,7 @@ import { STACK_INSTALLATION } from "@destack/stack/package";
 import { CommandOption, type CommandCall, type CommandBody } from "../command/command.ts";
 import type { CommandContext } from "../command/context.ts";
 import { CliError } from "../error/index.ts";
-import { InstallationStatus } from "../catalog/status.ts";
+import { InstallationWatch } from "../catalog/status.ts";
 import { LocalCheckout } from "./checkout.ts";
 
 /** The options selecting the stack export and its parameters. */
@@ -31,7 +31,8 @@ export const applyCommand: CommandBody = {
     async run({ arguments: { directory }, options, isJson: json }, context) {
         // submit the checkout's stack, then follow it until applied, approving each waiting plan once
         const id = await applyStack(present(directory, "the directory argument"), options, context);
-        await InstallationStatus.drive(id, options["yes"] === true, json, context);
+        const space = await context.requireSpace();
+        await new InstallationWatch(id, space, context).current(options["yes"] === true, json);
     },
 };
 
@@ -59,7 +60,14 @@ async function applyStack(
     // push the checkout, and install the space's stack following it, or switch the stack to it
     const target = await (await LocalCheckout.open(directory, false, context)).target(context);
     const stack = { export: exported, parameters };
-    const { id } = await target.install(STACK_INSTALLATION, stack, { kind: "none" }, context);
+    const space = await context.requireSpace();
+    const { id } = await target.install(
+        space,
+        STACK_INSTALLATION,
+        stack,
+        { kind: "none" },
+        context,
+    );
 
     return id;
 }
