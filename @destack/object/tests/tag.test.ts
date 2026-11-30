@@ -119,7 +119,7 @@ test("tag objects of two types, then read, filter, find and untag them by tag", 
     const tagsOf = (id: string) =>
         schema
             .array(schema.looseObject({ tag: schema.looseObject({ name: schema.string() }) }))
-            .parse(listed.included?.["taggings"]?.[id])
+            .parse(ListPage.expand(listed).find((item) => item["id"] === id)?.["taggings"])
             .map((each) => each.tag.name);
 
     expect({

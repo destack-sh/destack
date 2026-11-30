@@ -1,3 +1,4 @@
+import type { ListedPage } from "../method/procedure.ts";
 import { type JsonObject, mapValues, schema } from "@destack/schema";
 import { broadcastChannel } from "@destack/db/channel";
 import { type Environment, waitAborted } from "@destack/environment";
@@ -198,6 +199,11 @@ export class BrowserTab<
     /** Read objects by reference once: the rows the device has, else the server's answer. */
     fetch(references: readonly ObjectReference[]): Promise<readonly JsonObject[]> {
         return ObjectNode.fetch(this, references);
+    }
+
+    /** Read a listed page's items with their related records in place, across spaces. */
+    expand(page: ListedPage): Promise<readonly JsonObject[]> {
+        return ObjectNode.expand(this, page);
     }
 
     /** Follow one text field of an object as an editor edits it. */

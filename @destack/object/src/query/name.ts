@@ -18,19 +18,9 @@ export const RelationName = {
         return names.length === 0 ? [name] : names;
     },
 
-    /** Merge the includes of a reference's types back under the reference, as callers name it. */
-    merge<Value>(
-        included: Readonly<Record<string, Readonly<Record<string, Value>>>>,
-    ): Record<string, Record<string, Value>> {
-        // take each row's include from the type holding it, the others including null for it
-        const merged: Record<string, Record<string, Value>> = {};
-        for (const [name, rows] of Object.entries(included)) {
-            const [reference = name] = name.split(SEPARATOR);
-            const into = (merged[reference] ??= {});
-            for (const [id, value] of Object.entries(rows)) {
-                into[id] = value ?? into[id] ?? value;
-            }
-        }
+    /** Read the name callers know a relation by: its reference's, for one of its types. */
+    reference(name: string): string {
+        const [reference = name] = name.split(SEPARATOR);
 
         return reference;
     },

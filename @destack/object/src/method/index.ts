@@ -25,6 +25,7 @@ export {
     type MethodInput,
     type MethodOutput,
     ListPage,
+    type ListedPage,
     type MutationName,
     type CallInput,
     type ObjectProcedures,

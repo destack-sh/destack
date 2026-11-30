@@ -73,8 +73,21 @@ const GroupSchema = schema.object({
 export const ListFields = {
     /** Each row's extras, by row identifier. */
     extras: schema.record(schema.string(), schema.record(schema.string(), Scalar)).exactOptional(),
-    /** What each row includes, in its JSON form, by include name and row identifier. */
-    included: schema.record(schema.string(), schema.jsonObject()).exactOptional(),
+    /** The records the rows' relations include, and each object's relations. */
+    included: schema
+        .object({
+            /** The included records, each once, by identifier. */
+            records: schema.record(schema.string(), schema.jsonObject()),
+            /** Each object's relations: none, one or several identifiers. */
+            relations: schema.record(
+                schema.string(),
+                schema.record(
+                    schema.string(),
+                    schema.union([schema.null(), schema.string(), schema.array(schema.string())]),
+                ),
+            ),
+        })
+        .exactOptional(),
     /** The groups of an aggregate query. */
     groups: schema.array(GroupSchema).exactOptional(),
 };

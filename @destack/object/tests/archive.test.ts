@@ -150,7 +150,7 @@ test("keep an archived project as its tasks' parent, and delete it with them", a
     // read the parent included beside the task
     const parent = schema
         .looseObject({ name: schema.string() })
-        .parse(related.included?.["parent"]?.[post.id]);
+        .parse(ListPage.expand(related).find((item) => item["id"] === post.id)?.["parent"]);
     expect({
         related: [related.items.map((item) => item.title), parent.name],
         projects: await objects.database.select().from(project.table),

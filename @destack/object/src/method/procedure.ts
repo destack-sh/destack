@@ -34,7 +34,7 @@ import type {
 } from "../object/object.ts";
 import type { MethodKind } from "./kind.ts";
 import { Casing } from "../object/name.ts";
-import { WriterId } from "../replica/replica.ts";
+import { type ListFields, WriterId } from "../replica/replica.ts";
 import { Method, type MoveParent } from "./method.ts";
 import type { InputObject, InputSchema } from "./input.ts";
 import type { RecordProcedures } from "./builder.ts";
@@ -117,6 +117,14 @@ export interface ListPage<Item> {
     readonly cursor: string | null;
 }
 
+/** A listed page as a client reads it: its items, and the records their relations include. */
+export type ListedPage = {
+    /** The listed items. */
+    readonly items: readonly JsonObject[];
+    /** The records the items' relations include, each once, and the relations between them. */
+    readonly included?: schema.Infer<typeof ListFields.included>;
+};
+
 /** The pages of list methods. */
 export const ListPage = {
     /** Describe a page of some rows. */
@@ -143,6 +151,32 @@ export const ListPage = {
             yield* page.items;
             cursor = page.cursor;
         } while (cursor !== null);
+    },
+
+    /** Read a page's items with their included records in place. */
+    expand(page: ListedPage): JsonObject[] {
+        // read a record with each relation replaced by its records, a relation to none keeping its value
+        const { records = {}, relations = {} } = page.included ?? {};
+        const read = (id: string): JsonObject => {
+            const record = present(records[id], `the included record ${id}`);
+
+            return place(record);
+        };
+        const place = (record: JsonObject): JsonObject => {
+            const related = relations[schema.string().parse(record["id"])] ?? {};
+            const entries = Object.entries(related).map(([name, value]): [string, JsonValue] => [
+                name,
+                value === null
+                    ? (record[name] ?? null)
+                    : typeof value === "string"
+                      ? read(value)
+                      : value.map((id) => read(id)),
+            ]);
+
+            return { ...record, ...Object.fromEntries(entries) };
+        };
+
+        return page.items.map((item) => place(item));
     },
 };
 

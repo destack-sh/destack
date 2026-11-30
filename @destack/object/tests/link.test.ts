@@ -78,17 +78,9 @@ test("link tasks, read each task's backlinks, link once, and unlink", async () =
         [ids.ship, "Ship"],
     ]);
     const pointing = async (id: string) => {
-        const listed = await work.link.list({
-            scope,
-            where: { targetId: id },
-            with: { parent: true },
-        });
-
-        return listed.items.map((item) => {
-            const { kind, parent, targetId } = Linked.parse({
-                ...item,
-                parent: listed.included?.["parent"]?.[item.id],
-            });
+        const listed = await work.task.list({ scope, where: { id }, with: { backlinks: true } });
+        const [found] = ListPage.expand(listed);
+        const backlinks = schema.array(Backlink).parse(found?.["backlinks"]);
 
         return backlinks.map(
             (each) => `${titleOf.get(each.parent.id)} ${each.kind} ${titleOf.get(id)}`,

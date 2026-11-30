@@ -2,6 +2,7 @@ import { worldTelemetry } from "../src/test/world.ts";
 import { testSimulation, testEvents, TestObjectStore } from "../src/test/index.ts";
 import { users } from "./fixture/user.ts";
 import { implementPackage } from "../src/server/index.ts";
+import { ListPage, type ListedPage } from "../src/method/index.ts";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { asc, isNull } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
@@ -460,8 +461,8 @@ test("list the pages below and above each page", async () => {
     });
     expect([
         tops.items.map((item) => item.title),
-        includedTitles(tops.included, "descendants", handbook.id),
-        includedTitles(deepest.included, "ancestors", chapter.id).toSorted(),
+        includedTitles(tops, "descendants", handbook.id),
+        includedTitles(deepest, "ancestors", chapter.id).toSorted(),
     ]).toEqual([["Handbook"], ["Chapter", "Guide"], ["Guide", "Handbook"]]);
 });
 
@@ -521,16 +522,10 @@ test("follow the pages below a page on a device as the tree grows", async () => 
 });
 
 /** Read the titles of the rows a listed row includes under a name. */
-function includedTitles(
-    included: Readonly<Record<string, Readonly<Record<string, unknown>>>> | undefined,
-    name: string,
-    id: string,
-): string[] {
-    const rows = present(present(included, "the listed rows' includes")[name], `include ${name}`)[
-        id
-    ];
+function includedTitles(listed: ListedPage, name: string, id: string): string[] {
+    const item = ListPage.expand(listed).find((each) => each["id"] === id);
 
-    return TITLED_ROWS.parse(rows).map((row) => row.title);
+    return TITLED_ROWS.parse(present(item, `the listed row ${id}`)[name]).map((row) => row.title);
 }
 
 /** Read the top pages' titles, each with the titles of the pages below it. */

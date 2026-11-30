@@ -1,3 +1,4 @@
+import type { ListedPage } from "../method/procedure.ts";
 import type { Action } from "../declare/action.ts";
 import type { ActionArguments } from "../declare/call.ts";
 import type { ActionInputs } from "../declare/variable.ts";
@@ -730,6 +731,11 @@ export class ObjectClient<
     /** Read objects by reference once: the rows the device has, else the server's answer. */
     fetch(references: readonly ObjectReference[]): Promise<readonly JsonObject[]> {
         return ObjectNode.fetch(this, references);
+    }
+
+    /** Read a listed page's items with their related records in place, across spaces. */
+    expand(page: ListedPage): Promise<readonly JsonObject[]> {
+        return ObjectNode.expand(this, page);
     }
 
     /** Open one text field of an object for editing. */

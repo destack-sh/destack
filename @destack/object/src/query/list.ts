@@ -174,12 +174,9 @@ async function readableAt(
     return read.filter((item) => permitted.has(item.row));
 }
 
-/** Split listed items into their rows, their included rows and their computed values. */
+/** Split listed items into their rows, their includes nested, and their computed values. */
 function split(listed: readonly sync.Item[], node: sync.Node, compiled: sync.Query) {
-    // list the included relations and the computed values
-    const names = node.children
-        .filter((child) => child.kind === "include")
-        .map((child) => child.name.slice(node.name.length + 1));
+    // list the computed values
     const extras = Object.keys(node.extras);
     const values = Object.fromEntries(
         listed.map(({ row }) => [
@@ -188,28 +185,12 @@ function split(listed: readonly sync.Item[], node: sync.Node, compiled: sync.Que
         ]),
     );
 
-    // index the included rows by relation and item
-    const nestedRows = listed.map((item) => nestItem(item, compiled));
-    const included = Object.fromEntries(
-        names.map((name) => [
-            name,
-            Object.fromEntries(
-                nestedRows.map((row) => [
-                    schema.string().parse(row["id"]),
-                    schema.json().parse(row[name]),
-                ]),
-            ),
-        ]),
+    // nest each item's included relations in it, leaving its computed values out
+    const items = listed.map((item) =>
+        Object.fromEntries(
+            Object.entries(nestItem(item, compiled)).filter(([name]) => !extras.includes(name)),
+        ),
     );
 
-    // strip the computed values from the rows
-    const items = listed.map(({ row }) =>
-        Object.fromEntries(Object.entries(row).filter(([name]) => !extras.includes(name))),
-    );
-
-    return {
-        items,
-        ...(names.length === 0 ? {} : { included }),
-        ...(extras.length === 0 ? {} : { extras: values }),
-    };
+    return { items, ...(extras.length === 0 ? {} : { extras: values }) };
 }

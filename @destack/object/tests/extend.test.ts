@@ -135,7 +135,9 @@ test("extend an email with one task, read it from the email, and delete it with 
     const left = await mail.task.list({ scope: store.objects.scope });
 
     expect({
-        task: Picked.parse(read.included?.["task"]?.[invoice.id]),
+        task: Picked.parse(
+            ListPage.expand(read).find((item) => item["id"] === invoice.id)?.["task"],
+        ),
         again,
         left: left.items.length,
     }).toEqual({
@@ -167,7 +169,10 @@ test("read each task's object across types, none for a task of its own", async (
 
     // read every task with its object
     const read = await mail.task.list({ scope: store.objects.scope, with: { parent: true } });
-    const parentOf = (id: string) => Picked.nullable().parse(read.included?.["parent"]?.[id]);
+    const parentOf = (id: string) =>
+        Picked.nullable().parse(
+            ListPage.expand(read).find((item) => item["id"] === id)?.["parent"],
+        );
 
     expect([parentOf(pay.id), parentOf(draft.id), parentOf(call.id)]).toEqual([
         { id: invoice.id, subject: "Invoice" },

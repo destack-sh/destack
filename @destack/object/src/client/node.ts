@@ -1,5 +1,6 @@
 import type { Environment } from "@destack/environment";
-import { type JsonObject, JsonValue, present } from "@destack/schema";
+import { type JsonObject, JsonValue, present, schema } from "@destack/schema";
+import { type ListedPage, ListPage } from "../method/procedure.ts";
 import { ObjectReference, type Subject } from "@destack/sync";
 import type { Action } from "../declare/action.ts";
 import type { ActionArguments } from "../declare/call.ts";
@@ -72,6 +73,8 @@ export interface ObjectNode<
     ) => LiveQuery<ReadonlyMap<string, JsonObject>>;
     /** Read objects by reference once: the rows the node has, else the server's answer. */
     readonly fetch: (references: readonly ObjectReference[]) => Promise<readonly JsonObject[]>;
+    /** Read a listed page's items with their related records in place, across spaces. */
+    readonly expand: (page: ListedPage) => Promise<readonly JsonObject[]>;
     /** Search the objects of some types live, the best and newest first. */
     readonly search: (text: string, options: SearchOptions) => LiveQuery<SearchResult>;
     /** Follow one text field of an object as an editor edits it. */
@@ -182,6 +185,50 @@ export const ObjectNode = {
         } finally {
             await live.close();
         }
+    },
+
+    /** Read a listed page's items with their related records in place, across spaces. */
+    async expand(
+        node: Pick<ObjectNode, "fetch">,
+        page: ListedPage,
+    ): Promise<readonly JsonObject[]> {
+        // find the scoped references the server related to no record, as their records live in other spaces
+        const { records = {}, relations = {} } = page.included ?? {};
+        const open = [...page.items, ...Object.values(records)].flatMap((record) =>
+            Object.entries(relations[schema.string().parse(record["id"])] ?? {}).flatMap(
+                ([name, value]) => {
+                    const reference = ObjectReference.safeParse(record[name]);
+
+                    return value === null && reference.success
+                        ? [[record, name, reference.data] as const]
+                        : [];
+                },
+            ),
+        );
+
+        // read them on the node, and relate each record found
+        const found = new Map(
+            (await node.fetch(open.map(([, , reference]) => reference))).map((row) => [
+                schema.string().parse(row["id"]),
+                row,
+            ]),
+        );
+        const related = open.flatMap(([record, name, reference]) =>
+            found.has(reference.id)
+                ? [[schema.string().parse(record["id"]), name, reference.id] as const]
+                : [],
+        );
+
+        // expand the page with them
+        const merged = { ...relations };
+        for (const [id, name, target] of related) {
+            merged[id] = { ...merged[id], [name]: target };
+        }
+
+        return ListPage.expand({
+            items: page.items,
+            included: { records: { ...records, ...Object.fromEntries(found) }, relations: merged },
+        });
     },
 
     /** Run an action's call: ephemeral and local calls one by one, any other as one mutation. */

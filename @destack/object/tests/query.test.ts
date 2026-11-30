@@ -1,4 +1,5 @@
 import { worldTelemetry } from "../src/test/world.ts";
+import { ListPage, type ListedPage } from "../src/method/index.ts";
 import { users } from "./fixture/user.ts";
 import { expect, test, onTestFinished } from "@destack/test";
 import { Expression } from "@destack/db";
@@ -151,10 +152,10 @@ test("list a query's rows page by page with what they include beside them, and i
     });
     expect([
         first.items.map((item) => item.name),
-        includedTitles(first.included, "notes", home),
+        includedTitles(first, "notes", home),
         { notes: readExtras(first.extras, home)["size"] },
         second.items.map((item) => item.name),
-        includedTitles(second.included, "notes", travel),
+        includedTitles(second, "notes", travel),
         second.cursor,
     ]).toEqual([["Home"], ["Budget", "Chores"], { notes: 3 }, ["Travel"], ["Maps"], null]);
 
@@ -629,12 +630,10 @@ test("watch a query reusing each unchanged row as the same object after another 
 });
 
 /** Read the titles of the rows a listed row includes under an include's name. */
-function includedTitles(
-    includes: Readonly<Record<string, Readonly<Record<string, unknown>>>> | undefined,
-    name: string,
-    id: string,
-): string[] {
-    return TITLED_ROWS.parse(readIncluded(includes, name, id)).map((row) => row.title);
+function includedTitles(listed: ListedPage, name: string, id: string): string[] {
+    const item = ListPage.expand(listed).find((each) => each["id"] === id);
+
+    return TITLED_ROWS.parse(present(item, `the listed row ${id}`)[name]).map((row) => row.title);
 }
 
 /** Read the extras a listed query computes for one row. */

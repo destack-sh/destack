@@ -181,13 +181,14 @@ const PROCEDURE_INPUT = schema.record(schema.string(), schema.unknown());
 /** The identifier of a row a method returns. */
 const IDENTIFIER = schema.string();
 
-/** The page of a list method: its rows and their includes, by include name and row id. */
-const LISTED_PAGE = schema.looseObject({
-    items: schema.array(Row),
-    included: schema
-        .record(schema.string(), schema.record(schema.string(), schema.unknown()))
-        .exactOptional(),
-});
+/** The page of a list method: its rows, each with its included relations nested in it. */
+const LISTED_PAGE = schema.looseObject({ items: schema.array(Row) });
+
+/** What a listed page includes: the related records, and each object's relations. */
+type ListIncluded = {
+    readonly records: Record<string, JsonObject>;
+    readonly relations: Record<string, Record<string, null | string | readonly string[]>>;
+};
 
 /** How long a request waits for its caller's watermarks: 5 s, above sub-second replica lag. */
 const BOOKMARK_TIMEOUT_MILLISECONDS = 5000;
@@ -4402,8 +4403,7 @@ export class ObjectStore {
         }
         // answer a page's objects with the texts it includes
         else if (method.result === "page") {
-            const { items, included, ...page } = LISTED_PAGE.parse(executed);
-            const { [CHUNKS]: chunks, ...rest } = included ?? {};
+            const { items, ...page } = LISTED_PAGE.parse(executed);
             const redacted = await authorization.redact(object, items);
             if (redacted.isRevealing) {
                 await this.recordUnmask({
@@ -4415,15 +4415,14 @@ export class ObjectStore {
                 });
             }
 
+            // read each object as its record, gathering what its relations include
+            const included: ListIncluded = { records: {}, relations: {} };
+            const objects = redacted.rows.map((row) => this.#read(object, row, included, "item"));
+
             return {
                 ...page,
-                ...(included === undefined ? {} : { included: RelationName.merge(rest) }),
-                items: redacted.rows.map((row) => ({
-                    ...table[TABLE].encode(row),
-                    ...(chunks === undefined
-                        ? {}
-                        : Chunk.text(object, Chunk.included(chunks[IDENTIFIER.parse(row["id"])]))),
-                })),
+                items: objects,
+                ...(Object.keys(included.relations).length === 0 ? {} : { included }),
             };
         }
         // answer one object with its texts
@@ -4449,6 +4448,61 @@ export class ObjectStore {
 
             return { ...table[TABLE].record(table[TABLE].encode(row)), ...texts?.get(id) };
         }
+    }
+
+    /** Read a listed object as its record with its texts, gathering the records it includes. */
+    #read(
+        object: ObjectType,
+        row: Row,
+        included: ListIncluded,
+        role: "item" | "related",
+    ): JsonObject {
+        // read the relations the row holds beside the object's own columns
+        const table = object.table[TABLE];
+        const id = IDENTIFIER.parse(row["id"]);
+        const relations = Object.entries(row).filter(
+            ([name]) => !Object.hasOwn(table.columns, name),
+        );
+
+        // read its texts, and each relation's identifiers, a reference to several types under the reference
+        const texts: Record<string, JsonValue> = {};
+        const related: Record<string, null | string | readonly string[]> = {};
+        for (const [name, value] of relations) {
+            // read the texts its chunks hold
+            if (name === CHUNKS) {
+                Object.assign(texts, Chunk.text(object, Chunk.included(value)));
+            }
+            // gather each related record once, by its identifier
+            else {
+                const target = this.relations.related(object, name).object;
+                const gather = (each: unknown) =>
+                    IDENTIFIER.parse(
+                        this.#read(target, Row.parse(each), included, "related")["id"],
+                    );
+                const ids =
+                    value === null || value === undefined
+                        ? null
+                        : Array.isArray(value)
+                          ? value.map((each) => gather(each))
+                          : gather(value);
+                const reference = RelationName.reference(name);
+                related[reference] = ids ?? related[reference] ?? null;
+            }
+        }
+
+        // read the object's own columns as its record, keeping a related record once
+        const own = Object.fromEntries(
+            Object.entries(row).filter(([name]) => Object.hasOwn(table.columns, name)),
+        );
+        const record = { ...table.record(table.encode(own)), ...texts };
+        if (role === "related") {
+            included.records[id] = record;
+        }
+        if (Object.keys(related).length > 0) {
+            included.relations[id] = related;
+        }
+
+        return record;
     }
 
     /** Record a tracked object's change by a call, from the log position before its mutation. */
