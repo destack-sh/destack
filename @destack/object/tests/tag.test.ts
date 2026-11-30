@@ -85,10 +85,18 @@ test("tag objects of two types, then read, filter, find and untag them by tag", 
     await put(task, run.id, health.id);
     await put(note, brief.id, q4.id);
 
-    // read each task with its tags' names, then the tasks tagged Q4, then everything tagged Q4
+    // read the tasks with their tags, then the tasks and taggings with a tag
     const listed = await work.task.list({
         scope: spaceId,
         with: { taggings: { with: { tag: true } } },
+    });
+    const [has] = present(
+        task.filters().find(({ input }) => input.name === "taggings"),
+        "the filter by tag",
+    ).comparisons;
+    const either = await work.task.list({
+        scope: spaceId,
+        where: { taggings: present(has?.write([q4.id, health.id]), "the condition") },
     });
     const tagged = await work.task.list({ scope: spaceId, where: { taggings: { tagId: q4.id } } });
     const on = await work.tagging.list({ scope: spaceId, where: { tagId: q4.id } });
@@ -112,13 +120,15 @@ test("tag objects of two types, then read, filter, find and untag them by tag", 
 
     expect({
         tags: [tagsOf(post.id), tagsOf(run.id)],
-        tagged: [tagged, untagged].map((listing) => listing.items.map((item) => item.title)),
+        tagged: [either, tagged, untagged].map((listing) =>
+            listing.items.map((item) => item.title).toSorted(),
+        ),
         on: on.items
             .map((item) => [item.parentType, item.parentId])
             .toSorted((left, right) => String(left[0]).localeCompare(String(right[0]))),
     }).toEqual({
         tags: [["Q4"], ["Health"]],
-        tagged: [["Post"], []],
+        tagged: [["Post", "Run"], ["Post"], []],
         on: [
             ["note", brief.id],
             ["task", post.id],

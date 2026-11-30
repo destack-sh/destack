@@ -2,381 +2,719 @@
     "package": "package-01a0d462-1b26-7401-be27-6258e0a32141",
     "locale": "de",
     "messages": {
-        "2eld37waqf0ll": {
-            "source": "Edit",
-            "context": "action",
-            "translation": "Bearbeiten"
-        },
-        "1roxs2hxqvc62": {
-            "source": ".input {$count :number}\n.match $count\none {{Grant}}\n* {{Grants}}",
-            "translation": ".input {$count :number} .match $count one {{Freigabe}} * {{Freigaben}}"
-        },
-        "1aqe3csr3fss4": {
-            "source": ".input {$count :number}\n.match $count\none {{Invitation}}\n* {{Invitations}}",
-            "translation": ".input {$count :number} .match $count one {{Einladung}} * {{Einladungen}}"
-        },
-        "ik58c1jiosdh": {
-            "source": "Create",
-            "context": "action",
-            "translation": "Erstellen"
-        },
-        "27zfvxkupfxf5": {
-            "source": "Accept",
-            "context": "action",
-            "translation": "Annehmen"
-        },
-        "2nt5uim6jm0pu": {
-            "source": "Delete",
-            "context": "action",
-            "translation": "Löschen"
-        },
-        "31tio1m1hge0m": {
-            "source": ".input {$count :number}\n.match $count\none {{Proof}}\n* {{Proofs}}",
-            "translation": ".input {$count :number} .match $count one {{Nachweis}} * {{Nachweise}}"
-        },
-        "svdtugsb5ktu": {
-            "source": ".input {$count :number}\n.match $count\none {{Relationship}}\n* {{Relationships}}",
-            "translation": ".input {$count :number} .match $count one {{Beziehung}} * {{Beziehungen}}"
-        },
-        "58wrf1enb7z3": {
-            "source": "Check",
-            "context": "action",
-            "translation": "Prüfen"
-        },
-        "1qe08arm0z73n": {
-            "source": "Lookup",
-            "context": "action",
-            "translation": "Nachschlagen"
-        },
-        "1hqar127cxea7": {
-            "source": "Get",
-            "context": "action",
-            "translation": "Abrufen"
-        },
-        "1zawffsdpot8w": {
-            "source": "Touch",
-            "context": "action",
-            "translation": "Auffrischen"
-        },
-        "q65xff9wv06a": {
-            "source": ".input {$count :number}\n.match $count\none {{Role}}\n* {{Roles}}",
-            "translation": ".input {$count :number} .match $count one {{Rolle}} * {{Rollen}}"
-        },
-        "913nfw92dmkt": {
-            "source": "Declare",
-            "context": "action",
-            "translation": "Deklarieren"
-        },
-        "3g136bjzbg7ok": {
-            "source": ".input {$count :number}\n.match $count\none {{Approval}}\n* {{Approvals}}",
-            "translation": ".input {$count :number} .match $count one {{Genehmigung}} * {{Genehmigungen}}"
-        },
-        "degwy6b1lh98": {
-            "source": ".input {$count :number}\n.match $count\none {{Change request}}\n* {{Change requests}}",
-            "translation": ".input {$count :number} .match $count one {{Änderungsanfrage}} * {{Änderungsanfragen}}"
-        },
-        "2gmp9moymq0ke": {
-            "source": ".input {$count :number}\n.match $count\none {{Call}}\n* {{Calls}}",
-            "translation": ".input {$count :number} .match $count one {{Aufruf}} * {{Aufrufe}}"
-        },
-        "6p4cn70i9avd": {
-            "source": ".input {$count :number}\n.match $count\none {{Branch}}\n* {{Branches}}",
-            "translation": ".input {$count :number} .match $count one {{Zweig}} * {{Zweige}}"
-        },
-        "166vj1833ibqt": {
-            "source": "Push",
-            "context": "action",
-            "translation": "Übertragen"
-        },
-        "2iiii13pk1lzj": {
-            "source": "Merge",
-            "context": "action",
-            "translation": "Zusammenführen"
-        },
-        "4q4hmvwrjsyx": {
-            "source": "Discard",
-            "context": "action",
-            "translation": "Verwerfen"
-        },
-        "lft0lfjvnzoo": {
-            "source": "Rebuild",
-            "context": "action",
-            "translation": "Neu aufbauen"
-        },
-        "1xtuhuwce8gkp": {
-            "source": ".input {$count :number}\n.match $count\none {{Branch entry}}\n* {{Branch entries}}",
-            "translation": ".input {$count :number} .match $count one {{Zweigeintrag}} * {{Zweigeinträge}}"
-        },
-        "3vvs7aqax6q": {
-            "source": ".input {$count :number}\n.match $count\none {{Branch change}}\n* {{Branch changes}}",
-            "translation": ".input {$count :number} .match $count one {{Zweigänderung}} * {{Zweigänderungen}}"
-        },
-        "1qb0e7vvgpzz7": {
-            "source": "Reserve",
-            "context": "action",
-            "translation": "Reservieren"
-        },
-        "1s56a5qaj35z": {
-            "source": "Confirm",
-            "context": "action",
-            "translation": "Bestätigen"
-        },
-        "3huj5ryprxtja": {
-            "source": "Release",
-            "context": "action",
-            "translation": "Freigeben"
-        },
-        "2awta3u2lhxez": {
-            "source": "Replace",
-            "context": "action",
-            "translation": "Ersetzen"
-        },
-        "27h4fkaiul71u": {
-            "source": "Read owner",
-            "context": "action",
-            "translation": "Eigentümer lesen"
-        },
         "123pggizd1wde": {
             "source": "Create notebooks through a person's client, waiting for the prediction or the confirmation, and read them back.",
+            "locations": ["src/device/client.scenario.ts"],
             "translation": "Notizbücher über den Client einer Person erstellen, auf die Vorhersage oder die Bestätigung warten und sie zurücklesen."
         },
-        "5e9yby7z9xs7": {
-            "source": ".input {$count :number}\n.match $count\none {{Activity}}\n* {{Activities}}",
-            "translation": ".input {$count :number} .match $count one {{Aktivität}} * {{Aktivitäten}}"
+        "1312xg7tfpegm": {
+            "source": "Updated",
+            "context": "label",
+            "locations": ["src/object/object.ts"],
+            "translation": "Aktualisiert"
         },
-        "p9dbawt3jww2": {
-            "source": ".input {$count :number}\n.match $count\none {{Checkpoint}}\n* {{Checkpoints}}",
-            "translation": ".input {$count :number} .match $count one {{Prüfpunkt}} * {{Prüfpunkte}}"
-        },
-        "1c71jr09qt9xq": {
-            "source": "No value",
+        "13aupf0le6nk4": {
+            "source": "is between",
             "context": "option",
-            "translation": "Kein Wert"
-        },
-        "uhphiyv54yoy": {
-            "source": ".input {$count :number}\n.match $count\none {{Device}}\n* {{Devices}}",
-            "translation": ".input {$count :number} .match $count one {{Gerät}} * {{Geräte}}"
-        },
-        "1zfiaqpm1z0y1": {
-            "source": "Rename teams' keys and get the teams by their former keys, each verb within its statements.",
-            "translation": "Die Schlüssel von Teams umbenennen und die Teams über ihre früheren Schlüssel abrufen, jedes Verb innerhalb seiner Anweisungen."
-        },
-        "386e8a40bouoq": {
-            "source": "Create, get, list, update, nest and delete notebooks as one person, each verb within its statements.",
-            "translation": "Notizbücher als eine Person erstellen, abrufen, auflisten, aktualisieren, verschachteln und löschen, jedes Verb innerhalb seiner Anweisungen."
-        },
-        "98jouda88jdp": {
-            "source": "Archive",
-            "context": "action",
-            "translation": "Archivieren"
-        },
-        "1jbmp1vpgkgx4": {
-            "source": "Unarchive",
-            "context": "action",
-            "translation": "Aus dem Archiv holen"
-        },
-        "5eu527w7lqs9": {
-            "source": "Restore",
-            "context": "action",
-            "translation": "Wiederherstellen"
-        },
-        "2o1d146uekh6s": {
-            "source": "Delete for good",
-            "translation": "Endgültig löschen"
-        },
-        "1orpmuzljq6ln": {
-            "source": "Change {$field}",
-            "context": "action",
-            "translation": "{$field} ändern"
-        },
-        "1ho2mbolshu9x": {
-            "source": "Move to {$p0}",
-            "translation": "Nach {$p0} verschieben"
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "ist zwischen"
         },
         "14mrwrdliqivd": {
             "source": "Objects",
             "context": "title",
+            "locations": ["src/package.ts"],
             "translation": "Objekte"
         },
-        "2u5v60th7t4cf": {
-            "source": "Declare object types with access, methods and sync, and call them from anywhere.",
-            "translation": "Objekttypen mit Zugriff, Methoden und Synchronisation deklarieren und von überall aufrufen."
-        },
-        "1rc7wgzfn0pao": {
-            "source": "Table",
-            "context": "option",
-            "translation": "Tabelle"
-        },
-        "2v5y2fv2i78or": {
-            "source": "Append, prepend, insert at random places and delete characters one change at a time.",
-            "translation": "Zeichen einzeln anhängen, voranstellen, an zufälligen Stellen einfügen und löschen."
-        },
-        "2cwwbli43w6jl": {
-            "source": "Build a text of about fifty thousand characters with marks and paragraphs, then type, delete, mark, unmark, insert and change nodes, and read spans in it.",
-            "translation": "Einen Text von etwa fünfzigtausend Zeichen mit Markierungen und Absätzen aufbauen, dann darin tippen, löschen, markieren, Markierungen entfernen, Knoten einfügen und ändern und Abschnitte lesen."
-        },
-        "2symgnk1fly1g": {
-            "source": "Build a text of about a million characters with marks and paragraphs, then type, delete, mark, unmark, insert and change nodes, and read spans in it.",
-            "translation": "Einen Text von etwa einer Million Zeichen mit Markierungen und Absätzen aufbauen, dann darin tippen, löschen, markieren, Markierungen entfernen, Knoten einfügen und ändern und Abschnitte lesen."
+        "166vj1833ibqt": {
+            "source": "Push",
+            "context": "action",
+            "locations": ["src/branch/object.ts"],
+            "translation": "Übertragen"
         },
         "1a4hxmnm96zw7": {
             "source": "Merge the edits two and then twenty parties made concurrently on one base.",
+            "locations": ["src/sequence/rope.scenario.ts"],
             "translation": "Die Bearbeitungen zusammenführen, die zwei und dann zwanzig Beteiligte gleichzeitig auf einer Basis vorgenommen haben."
-        },
-        "qw3bxzmh7xje": {
-            "source": ".input {$count :number}\n.match $count\none {{Text chunk}}\n* {{Text chunks}}",
-            "translation": ".input {$count :number} .match $count one {{Textabschnitt}} * {{Textabschnitte}}"
-        },
-        "3o5srklfmx4am": {
-            "source": ".input {$count :number}\n.match $count\none {{Text node}}\n* {{Text nodes}}",
-            "translation": ".input {$count :number} .match $count one {{Textknoten}} * {{Textknoten}}"
-        },
-        "3s3ah96wgo11k": {
-            "source": "Type a sentence into empty pages, each edit within its statements.",
-            "translation": "Einen Satz in leere Seiten tippen, jede Bearbeitung innerhalb ihrer Anweisungen."
-        },
-        "2raw447u08nlr": {
-            "source": "Type a word inside each page's earlier sentence, each edit within its statements.",
-            "translation": "Ein Wort in den früheren Satz jeder Seite tippen, jede Bearbeitung innerhalb ihrer Anweisungen."
-        },
-        "nn7viowme4u": {
-            "source": "Delete each page's quick, keeping the word another person typed inside it, each edit within its statements.",
-            "translation": "Das „quick“ jeder Seite löschen und das Wort behalten, das eine andere Person darin getippt hat, jede Bearbeitung innerhalb ihrer Anweisungen."
-        },
-        "20p5zjts0vbyx": {
-            "source": "Archive issues, list them from the archive and unarchive them, each verb within its statements.",
-            "translation": "Vorgänge archivieren, aus dem Archiv auflisten und wieder aus dem Archiv holen, jedes Verb innerhalb seiner Anweisungen."
-        },
-        "2rjsiu4yklogm": {
-            "source": "Bind",
-            "context": "action",
-            "translation": "Binden"
-        },
-        "2fhragur8e6oq": {
-            "source": "Bind consumer",
-            "context": "action",
-            "translation": "Verbraucher binden"
-        },
-        "kroqwh3400wa": {
-            "source": "Release consumer",
-            "context": "action",
-            "translation": "Verbraucher freigeben"
-        },
-        "1tvq7mnollipz": {
-            "source": "Observe",
-            "context": "action",
-            "translation": "Beobachten"
-        },
-        "2kmmoialgwejb": {
-            "source": "Finalize",
-            "context": "action",
-            "translation": "Abschließen"
-        },
-        "izd41gfxg9u5": {
-            "source": "Approve plan",
-            "context": "action",
-            "translation": "Plan genehmigen"
-        },
-        "3gib5bxor3r3e": {
-            "source": "Detach",
-            "context": "action",
-            "translation": "Lösen"
-        },
-        "znfssuh9osnw": {
-            "source": "Attach",
-            "context": "action",
-            "translation": "Anhängen"
-        },
-        "31am9ga9u31xm": {
-            "source": "Expire",
-            "context": "action",
-            "translation": "Ablaufen lassen"
-        },
-        "224cg0h5hlte6": {
-            "source": "Fence scope",
-            "context": "action",
-            "translation": "Bereich abgrenzen"
         },
         "1ac3tqw2mxlqv": {
             "source": "Unfence scope",
             "context": "action",
+            "locations": ["src/trait/fencing.ts"],
             "translation": "Bereichsabgrenzung aufheben"
         },
-        "3t99dpup2y5do": {
-            "source": "Move",
+        "1aqe3csr3fss4": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Invitation}}",
+                "* {{Invitations}}"
+            ],
+            "locations": ["src/access/invitation.ts"],
+            "translation": ".input {$count :number} .match $count one {{Einladung}} * {{Einladungen}}"
+        },
+        "1aztctllkab48": {
+            "source": "last week",
+            "context": "option",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "letzte Woche"
+        },
+        "1buhkpu750anx": {
+            "source": "is not",
+            "context": "option",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "ist nicht"
+        },
+        "1c71jr09qt9xq": {
+            "source": "No value",
+            "context": "option",
+            "locations": ["src/presentation/choice.ts"],
+            "translation": "Kein Wert"
+        },
+        "1dvnsqh9hlv05": {
+            "source": "contains",
+            "context": "option",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "enthält"
+        },
+        "1e86hkjxm8mr0": {
+            "source": "Add tag",
             "context": "action",
-            "translation": "Verschieben"
+            "locations": ["src/tag/tag.ts"],
+            "translation": "Tag hinzufügen"
+        },
+        "1flf8y8glchxv": {
+            "source": "is at most",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "ist höchstens"
+        },
+        "1h8xb1z0ljjqc": {
+            "source": [".input {$count :number}", ".match $count", "one {{View}}", "* {{Views}}"],
+            "locations": ["src/presentation/stored.ts"],
+            "translation": ".input {$count :number} .match $count one {{Ansicht}} * {{Ansichten}}"
+        },
+        "1ho2mbolshu9x": {
+            "source": "Move to {$p0}",
+            "locations": ["src/object/object.ts"],
+            "translation": "Nach {$p0} verschieben"
+        },
+        "1hqar127cxea7": {
+            "source": "Get",
+            "context": "action",
+            "locations": ["src/access/relationship.ts", "src/access/role.ts"],
+            "translation": "Abrufen"
+        },
+        "1j5wkioasyh1a": {
+            "source": "ends with",
+            "context": "option",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "endet mit"
+        },
+        "1jaden702z90d": {
+            "source": "is at least",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "ist mindestens"
+        },
+        "1jbmp1vpgkgx4": {
+            "source": "Unarchive",
+            "context": "action",
+            "locations": ["src/object/object.ts", "src/trait/archivable.ts"],
+            "translation": "Aus dem Archiv holen"
+        },
+        "1mb3v1cg9ut5o": {
+            "source": "has",
+            "context": "option",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "hat"
+        },
+        "1nfig4xu8m3v": {
+            "source": "Revert",
+            "context": "action",
+            "locations": ["src/trait/tracked.ts"],
+            "translation": "Zurücksetzen"
+        },
+        "1orpmuzljq6ln": {
+            "source": "Change {$field}",
+            "context": "action",
+            "locations": ["src/object/object.ts"],
+            "translation": "{$field} ändern"
+        },
+        "1q3xz67bvtakn": {
+            "source": "next week",
+            "context": "option",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "nächste Woche"
+        },
+        "1qb0e7vvgpzz7": {
+            "source": "Reserve",
+            "context": "action",
+            "locations": ["src/claim/method.ts"],
+            "translation": "Reservieren"
+        },
+        "1qe08arm0z73n": {
+            "source": "Lookup",
+            "context": "action",
+            "locations": ["src/access/relationship.ts"],
+            "translation": "Nachschlagen"
+        },
+        "1rc7wgzfn0pao": {
+            "source": "Table",
+            "context": "option",
+            "locations": ["src/object/object.ts"],
+            "translation": "Tabelle"
+        },
+        "1roxs2hxqvc62": {
+            "source": [".input {$count :number}", ".match $count", "one {{Grant}}", "* {{Grants}}"],
+            "locations": ["src/access/grant.ts"],
+            "translation": ".input {$count :number} .match $count one {{Freigabe}} * {{Freigaben}}"
+        },
+        "1s56a5qaj35z": {
+            "source": "Confirm",
+            "context": "action",
+            "locations": ["src/claim/method.ts"],
+            "translation": "Bestätigen"
+        },
+        "1tvq7mnollipz": {
+            "source": "Observe",
+            "context": "action",
+            "locations": ["src/trait/controlled.ts"],
+            "translation": "Beobachten"
+        },
+        "1wlc4y9jlvven": {
+            "source": "is more than",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "ist größer als"
+        },
+        "1wqt4qrthmj7q": {
+            "source": "is any of",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "ist eins von"
+        },
+        "1xtuhuwce8gkp": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Branch entry}}",
+                "* {{Branch entries}}"
+            ],
+            "locations": ["src/branch/object.ts"],
+            "translation": ".input {$count :number} .match $count one {{Zweigeintrag}} * {{Zweigeinträge}}"
         },
         "1yb9s7c1b6rr": {
             "source": "Create issues numbered within a team and move them to another, each verb within its statements.",
+            "locations": ["src/trait/numbered.scenario.ts"],
             "translation": "Vorgänge innerhalb eines Teams nummeriert erstellen und in ein anderes verschieben, jedes Verb innerhalb seiner Anweisungen."
+        },
+        "1zawffsdpot8w": {
+            "source": "Touch",
+            "context": "action",
+            "locations": ["src/access/relationship.ts"],
+            "translation": "Auffrischen"
+        },
+        "1zfiaqpm1z0y1": {
+            "source": "Rename teams' keys and get the teams by their former keys, each verb within its statements.",
+            "locations": ["src/object/former.scenario.ts"],
+            "translation": "Die Schlüssel von Teams umbenennen und die Teams über ihre früheren Schlüssel abrufen, jedes Verb innerhalb seiner Anweisungen."
+        },
+        "20p5zjts0vbyx": {
+            "source": "Archive issues, list them from the archive and unarchive them, each verb within its statements.",
+            "locations": ["src/trait/archivable.scenario.ts"],
+            "translation": "Vorgänge archivieren, aus dem Archiv auflisten und wieder aus dem Archiv holen, jedes Verb innerhalb seiner Anweisungen."
+        },
+        "224cg0h5hlte6": {
+            "source": "Fence scope",
+            "context": "action",
+            "locations": ["src/trait/fencing.ts"],
+            "translation": "Bereich abgrenzen"
+        },
+        "23milrlqum0fq": {
+            "source": "is after",
+            "context": "option",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "ist nach"
+        },
+        "27h4fkaiul71u": {
+            "source": "Read owner",
+            "context": "action",
+            "locations": ["src/claim/method.ts"],
+            "translation": "Eigentümer lesen"
+        },
+        "27zfvxkupfxf5": {
+            "source": "Accept",
+            "context": "action",
+            "locations": ["src/access/invitation.ts"],
+            "translation": "Annehmen"
+        },
+        "29va8bu4xiot0": {
+            "source": "is",
+            "context": "option",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "ist"
+        },
+        "2awta3u2lhxez": {
+            "source": "Replace",
+            "context": "action",
+            "locations": ["src/claim/method.ts"],
+            "translation": "Ersetzen"
+        },
+        "2b4gmusp2pcak": {
+            "source": "is on or before",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "ist bis"
+        },
+        "2bi6e1592g4fm": {
+            "source": [".input {$count :number}", ".match $count", "one {{Tag}}", "* {{Tags}}"],
+            "locations": ["src/tag/tag.ts"],
+            "translation": ".input {$count :number} .match $count one {{Tag}} * {{Tags}}"
+        },
+        "2cwwbli43w6jl": {
+            "source": "Build a text of about fifty thousand characters with marks and paragraphs, then type, delete, mark, unmark, insert and change nodes, and read spans in it.",
+            "locations": ["src/sequence/rope.scenario.ts"],
+            "translation": "Einen Text von etwa fünfzigtausend Zeichen mit Markierungen und Absätzen aufbauen, dann darin tippen, löschen, markieren, Markierungen entfernen, Knoten einfügen und ändern und Abschnitte lesen."
+        },
+        "2eld37waqf0ll": {
+            "source": "Edit",
+            "context": "action",
+            "locations": ["src/object/object.ts", "src/trait/text.ts"],
+            "translation": "Bearbeiten"
+        },
+        "2fhragur8e6oq": {
+            "source": "Bind consumer",
+            "context": "action",
+            "locations": ["src/trait/bindable.ts"],
+            "translation": "Verbraucher binden"
+        },
+        "2gmp9moymq0ke": {
+            "source": [".input {$count :number}", ".match $count", "one {{Call}}", "* {{Calls}}"],
+            "locations": ["src/audit/call.ts"],
+            "translation": ".input {$count :number} .match $count one {{Aufruf}} * {{Aufrufe}}"
+        },
+        "2gvq0kzul4ocr": {
+            "source": "tomorrow",
+            "context": "option",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "morgen"
+        },
+        "2hpte27ahuxhw": {
+            "source": "Explain",
+            "context": "action",
+            "locations": ["src/trait/shareable.ts"],
+            "translation": "Erklären"
+        },
+        "2iiii13pk1lzj": {
+            "source": "Merge",
+            "context": "action",
+            "locations": ["src/branch/object.ts"],
+            "translation": "Zusammenführen"
+        },
+        "2kmmoialgwejb": {
+            "source": "Finalize",
+            "context": "action",
+            "locations": ["src/trait/controlled.ts"],
+            "translation": "Abschließen"
+        },
+        "2n8sorixjhpe6": {
+            "source": "Read series",
+            "context": "action",
+            "locations": ["src/trait/series.ts"],
+            "translation": "Reihe lesen"
+        },
+        "2nt5uim6jm0pu": {
+            "source": "Delete",
+            "context": "action",
+            "locations": [
+                "src/access/invitation.ts",
+                "src/access/relationship.ts",
+                "src/object/object.ts"
+            ],
+            "translation": "Löschen"
+        },
+        "2o1d146uekh6s": {
+            "source": "Delete for good",
+            "locations": ["src/object/object.ts"],
+            "translation": "Endgültig löschen"
+        },
+        "2oembkerp001y": {
+            "source": "the last 7 days",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "in den letzten 7 Tagen"
+        },
+        "2q4nw3owcwd7c": {
+            "source": "has any of",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "hat eins von"
+        },
+        "2raw447u08nlr": {
+            "source": "Type a word inside each page's earlier sentence, each edit within its statements.",
+            "locations": ["src/text/text.scenario.ts"],
+            "translation": "Ein Wort in den früheren Satz jeder Seite tippen, jede Bearbeitung innerhalb ihrer Anweisungen."
+        },
+        "2rjsiu4yklogm": {
+            "source": "Bind",
+            "context": "action",
+            "locations": ["src/trait/bindable.ts"],
+            "translation": "Binden"
+        },
+        "2symgnk1fly1g": {
+            "source": "Build a text of about a million characters with marks and paragraphs, then type, delete, mark, unmark, insert and change nodes, and read spans in it.",
+            "locations": ["src/sequence/rope.scenario.ts"],
+            "translation": "Einen Text von etwa einer Million Zeichen mit Markierungen und Absätzen aufbauen, dann darin tippen, löschen, markieren, Markierungen entfernen, Knoten einfügen und ändern und Abschnitte lesen."
+        },
+        "2u5v60th7t4cf": {
+            "source": "Declare object types with access, methods and sync, and call them from anywhere.",
+            "locations": ["src/package.ts"],
+            "translation": "Objekttypen mit Zugriff, Methoden und Synchronisation deklarieren und von überall aufrufen."
+        },
+        "2v5y2fv2i78or": {
+            "source": "Append, prepend, insert at random places and delete characters one change at a time.",
+            "locations": ["src/sequence/rope.scenario.ts"],
+            "translation": "Zeichen einzeln anhängen, voranstellen, an zufälligen Stellen einfügen und löschen."
+        },
+        "2v8cwpvu92s82": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Tagging}}",
+                "* {{Taggings}}"
+            ],
+            "locations": ["src/tag/tag.ts"],
+            "translation": ".input {$count :number} .match $count one {{Tagging}} * {{Taggings}}"
+        },
+        "2xnst6zffxit": {
+            "source": "Remove tag",
+            "context": "action",
+            "locations": ["src/tag/tag.ts"],
+            "translation": "Tag entfernen"
+        },
+        "30yf1c83tbzl1": {
+            "source": "Change",
+            "context": "action",
+            "locations": ["src/trait/suspendable.ts"],
+            "translation": "Ändern"
+        },
+        "31am9ga9u31xm": {
+            "source": "Expire",
+            "context": "action",
+            "locations": ["src/trait/expiring.ts"],
+            "translation": "Ablaufen lassen"
+        },
+        "31tio1m1hge0m": {
+            "source": [".input {$count :number}", ".match $count", "one {{Proof}}", "* {{Proofs}}"],
+            "locations": ["src/access/proof.ts"],
+            "translation": ".input {$count :number} .match $count one {{Nachweis}} * {{Nachweise}}"
+        },
+        "339onr1wri8rj": {
+            "source": "is not empty",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "ist nicht leer"
+        },
+        "386e8a40bouoq": {
+            "source": "Create, get, list, update, nest and delete notebooks as one person, each verb within its statements.",
+            "locations": ["src/object/object.scenario.ts"],
+            "translation": "Notizbücher als eine Person erstellen, abrufen, auflisten, aktualisieren, verschachteln und löschen, jedes Verb innerhalb seiner Anweisungen."
+        },
+        "394exosfathl3": {
+            "source": "is before",
+            "context": "option",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "ist vor"
+        },
+        "3fggkahcyi79c": {
+            "source": "is none of",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "ist keine von"
+        },
+        "3g136bjzbg7ok": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Approval}}",
+                "* {{Approvals}}"
+            ],
+            "locations": ["src/approval/approval.ts"],
+            "translation": ".input {$count :number} .match $count one {{Genehmigung}} * {{Genehmigungen}}"
+        },
+        "3g1zk45ey3seo": {
+            "source": "yesterday",
+            "context": "option",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "gestern"
+        },
+        "3gib5bxor3r3e": {
+            "source": "Detach",
+            "context": "action",
+            "locations": ["src/trait/declarable.ts"],
+            "translation": "Lösen"
+        },
+        "3huj5ryprxtja": {
+            "source": "Release",
+            "context": "action",
+            "locations": ["src/claim/method.ts"],
+            "translation": "Freigeben"
+        },
+        "3iatwq7s2e8gz": {
+            "source": "starts with",
+            "context": "option",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "beginnt mit"
         },
         "3k3fernljvvzc": {
             "source": "Specify",
             "context": "action",
+            "locations": ["src/trait/provisioned.ts"],
             "translation": "Festlegen"
+        },
+        "3kytuqbv1oupd": {
+            "source": "Created",
+            "context": "label",
+            "locations": ["src/object/object.ts"],
+            "translation": "Erstellt"
+        },
+        "3o5srklfmx4am": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Text node}}",
+                "* {{Text nodes}}"
+            ],
+            "locations": ["src/text/object.ts"],
+            "translation": ".input {$count :number} .match $count one {{Textknoten}} * {{Textknoten}}"
+        },
+        "3pkunq1f8n2m8": {
+            "source": "the last 30 days",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "in den letzten 30 Tagen"
+        },
+        "3r6x8dabawnn3": {
+            "source": "does not contain",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "enthält nicht"
+        },
+        "3s3ah96wgo11k": {
+            "source": "Type a sentence into empty pages, each edit within its statements.",
+            "locations": ["src/text/text.scenario.ts"],
+            "translation": "Einen Satz in leere Seiten tippen, jede Bearbeitung innerhalb ihrer Anweisungen."
+        },
+        "3t99dpup2y5do": {
+            "source": "Move",
+            "context": "action",
+            "locations": ["src/trait/move.ts"],
+            "translation": "Verschieben"
         },
         "3txpb5ok4j4l8": {
             "source": "Purge",
             "context": "action",
+            "locations": ["src/trait/recoverable.ts"],
             "translation": "Endgültig entfernen"
         },
         "3tzlzacou4b1l": {
             "source": "Restoration",
             "context": "title",
+            "locations": ["src/trait/recoverable.ts"],
             "translation": "Wiederherstellung"
         },
-        "2n8sorixjhpe6": {
-            "source": "Read series",
-            "context": "action",
-            "translation": "Reihe lesen"
+        "3vvs7aqax6q": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Branch change}}",
+                "* {{Branch changes}}"
+            ],
+            "locations": ["src/branch/object.ts"],
+            "translation": ".input {$count :number} .match $count one {{Zweigänderung}} * {{Zweigänderungen}}"
         },
-        "2hpte27ahuxhw": {
-            "source": "Explain",
-            "context": "action",
-            "translation": "Erklären"
+        "3w5alc5ei3jwt": {
+            "source": "the next 30 days",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "in den nächsten 30 Tagen"
         },
-        "30yf1c83tbzl1": {
-            "source": "Change",
+        "4q4hmvwrjsyx": {
+            "source": "Discard",
             "context": "action",
-            "translation": "Ändern"
+            "locations": ["src/branch/object.ts", "src/trait/recoverable.ts"],
+            "translation": "Verwerfen"
+        },
+        "58wrf1enb7z3": {
+            "source": "Check",
+            "context": "action",
+            "locations": ["src/access/relationship.ts"],
+            "translation": "Prüfen"
+        },
+        "5e9yby7z9xs7": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Activity}}",
+                "* {{Activities}}"
+            ],
+            "locations": ["src/history/activity.ts"],
+            "translation": ".input {$count :number} .match $count one {{Aktivität}} * {{Aktivitäten}}"
+        },
+        "5eu527w7lqs9": {
+            "source": "Restore",
+            "context": "action",
+            "locations": [
+                "src/object/object.ts",
+                "src/trait/provisioned.ts",
+                "src/trait/recoverable.ts"
+            ],
+            "translation": "Wiederherstellen"
         },
         "6k2pv5kvforb": {
             "source": "Check containment",
             "context": "action",
+            "locations": ["src/trait/text.ts"],
             "translation": "Enthaltensein prüfen"
         },
-        "1nfig4xu8m3v": {
-            "source": "Revert",
+        "6p4cn70i9avd": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Branch}}",
+                "* {{Branches}}"
+            ],
+            "locations": ["src/branch/object.ts"],
+            "translation": ".input {$count :number} .match $count one {{Zweig}} * {{Zweige}}"
+        },
+        "913nfw92dmkt": {
+            "source": "Declare",
             "context": "action",
-            "translation": "Zurücksetzen"
+            "locations": ["src/access/role.ts"],
+            "translation": "Deklarieren"
         },
-        "1h8xb1z0ljjqc": {
-            "source": ".input {$count :number}\n.match $count\none {{View}}\n* {{Views}}",
-            "translation": ".input {$count :number} .match $count one {{Ansicht}} * {{Ansichten}}"
+        "98jouda88jdp": {
+            "source": "Archive",
+            "context": "action",
+            "locations": ["src/object/object.ts", "src/trait/archivable.ts"],
+            "translation": "Archivieren"
         },
-        "2bi6e1592g4fm": {
-            "source": ".input {$count :number}\n.match $count\none {{Tag}}\n* {{Tags}}",
-            "translation": ".input {$count :number} .match $count one {{Tag}} * {{Tags}}"
+        "bq7fumt4jy99": {
+            "source": "is empty",
+            "context": "option",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "ist leer"
         },
-        "2v8cwpvu92s82": {
-            "source": ".input {$count :number}\n.match $count\none {{Tagging}}\n* {{Taggings}}",
-            "translation": ".input {$count :number} .match $count one {{Tagging}} * {{Taggings}}"
+        "degwy6b1lh98": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Change request}}",
+                "* {{Change requests}}"
+            ],
+            "locations": ["src/approval/request.ts"],
+            "translation": ".input {$count :number} .match $count one {{Änderungsanfrage}} * {{Änderungsanfragen}}"
+        },
+        "hos9k10tjnt9": {
+            "source": "the next 7 days",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "in den nächsten 7 Tagen"
+        },
+        "ih5yyut6t7yc": {
+            "source": "this week",
+            "context": "option",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "diese Woche"
+        },
+        "ik58c1jiosdh": {
+            "source": "Create",
+            "context": "action",
+            "locations": ["src/access/invitation.ts", "src/access/relationship.ts"],
+            "translation": "Erstellen"
+        },
+        "ipj4qsn8zcn3": {
+            "source": "is less than",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "ist kleiner als"
+        },
+        "izd41gfxg9u5": {
+            "source": "Approve plan",
+            "context": "action",
+            "locations": ["src/trait/controlled.ts"],
+            "translation": "Plan genehmigen"
+        },
+        "kroqwh3400wa": {
+            "source": "Release consumer",
+            "context": "action",
+            "locations": ["src/trait/bindable.ts"],
+            "translation": "Verbraucher freigeben"
+        },
+        "lft0lfjvnzoo": {
+            "source": "Rebuild",
+            "context": "action",
+            "locations": ["src/branch/object.ts"],
+            "translation": "Neu aufbauen"
+        },
+        "nn7viowme4u": {
+            "source": "Delete each page's quick, keeping the word another person typed inside it, each edit within its statements.",
+            "locations": ["src/text/text.scenario.ts"],
+            "translation": "Das „quick“ jeder Seite löschen und das Wort behalten, das eine andere Person darin getippt hat, jede Bearbeitung innerhalb ihrer Anweisungen."
+        },
+        "p9dbawt3jww2": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Checkpoint}}",
+                "* {{Checkpoints}}"
+            ],
+            "locations": ["src/history/checkpoint.ts"],
+            "translation": ".input {$count :number} .match $count one {{Prüfpunkt}} * {{Prüfpunkte}}"
         },
         "plqdzfocykzo": {
             "source": "Name",
             "context": "label",
+            "locations": ["src/tag/tag.ts"],
             "translation": "Name"
         },
-        "1e86hkjxm8mr0": {
-            "source": "Add tag",
-            "context": "action",
-            "translation": "Tag hinzufügen"
+        "q65xff9wv06a": {
+            "source": [".input {$count :number}", ".match $count", "one {{Role}}", "* {{Roles}}"],
+            "locations": ["src/access/role.ts"],
+            "translation": ".input {$count :number} .match $count one {{Rolle}} * {{Rollen}}"
         },
-        "2xnst6zffxit": {
-            "source": "Remove tag",
+        "qw3bxzmh7xje": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Text chunk}}",
+                "* {{Text chunks}}"
+            ],
+            "locations": ["src/text/object.ts"],
+            "translation": ".input {$count :number} .match $count one {{Textabschnitt}} * {{Textabschnitte}}"
+        },
+        "svdtugsb5ktu": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Relationship}}",
+                "* {{Relationships}}"
+            ],
+            "locations": ["src/access/relationship.ts"],
+            "translation": ".input {$count :number} .match $count one {{Beziehung}} * {{Beziehungen}}"
+        },
+        "udjcxby5ke5p": {
+            "source": "today",
+            "context": "option",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "heute"
+        },
+        "uhphiyv54yoy": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Device}}",
+                "* {{Devices}}"
+            ],
+            "locations": ["src/object/device.ts"],
+            "translation": ".input {$count :number} .match $count one {{Gerät}} * {{Geräte}}"
+        },
+        "ylqm2v57myqz": {
+            "source": "is on or after",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "ist ab"
+        },
+        "znfssuh9osnw": {
+            "source": "Attach",
             "context": "action",
-            "translation": "Tag entfernen"
+            "locations": ["src/trait/declarable.ts"],
+            "translation": "Anhängen"
         }
     }
 }

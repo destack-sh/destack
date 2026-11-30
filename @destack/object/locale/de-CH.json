@@ -2,14 +2,16 @@
     "package": "package-01a0d462-1b26-7401-be27-6258e0a32141",
     "locale": "de-CH",
     "messages": {
+        "1h8xb1z0ljjqc": {
+            "source": [".input {$count :number}", ".match $count", "one {{View}}", "* {{Views}}"],
+            "locations": ["src/presentation/stored.ts"],
+            "translation": ".input {$count :number} .match $count one {{Ansicht}} * {{Ansichten}}"
+        },
         "2kmmoialgwejb": {
             "source": "Finalize",
             "context": "action",
+            "locations": ["src/trait/controlled.ts"],
             "translation": "Abschliessen"
-        },
-        "1h8xb1z0ljjqc": {
-            "source": ".input {$count :number}\n.match $count\none {{View}}\n* {{Views}}",
-            "translation": ".input {$count :number} .match $count one {{Ansicht}} * {{Ansichten}}"
         }
     }
 }

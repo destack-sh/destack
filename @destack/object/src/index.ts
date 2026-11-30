@@ -21,6 +21,7 @@ export * from "./hook/index.ts";
 export * from "./declare/index.ts";
 export * from "./layout/index.ts";
 export * from "./presentation/index.ts";
+export * from "./filter/index.ts";
 export {
     type Client,
     eventIterator,

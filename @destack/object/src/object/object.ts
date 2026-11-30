@@ -69,6 +69,8 @@ import type { AuditAction } from "../audit/action.ts";
 import { Action } from "../declare/action.ts";
 import { ActionCall, type ActionCallDescription } from "../declare/call.ts";
 import { ActionInput } from "../declare/input.ts";
+import { Comparison } from "../filter/comparison.ts";
+import { ObjectFilter } from "../filter/filter.ts";
 import { Template } from "../declare/template.ts";
 import {
     type ActionInputs,
@@ -251,6 +253,22 @@ const ObjectCache = {
 
 /** The scope and identifier of an object's row, read from a row of any object table. */
 export const ObjectKey = schema.looseObject({ scope: schema.string(), id: schema.string() });
+
+/** The times every record has, as people sort by them. */
+const RECORD_TIMES: readonly ActionInput[] = [
+    new ActionInput({
+        name: "createdAt",
+        label: t.context("label")`Created`,
+        presence: "optional",
+        value: { kind: "time" },
+    }),
+    new ActionInput({
+        name: "updatedAt",
+        label: t.context("label")`Updated`,
+        presence: "optional",
+        value: { kind: "time" },
+    }),
+];
 
 /** A JSON object, as validated call inputs read. */
 const JSON_OBJECT = schema.jsonObject();
@@ -1574,12 +1592,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
 
         // take its one reference beside its parent, refusing an attachment without exactly one
-        const references = Object.entries(attached.object.fields).flatMap(([name, field]) => {
-            const target = field.target?.();
-
-            return target === undefined || field.type !== "reference" ? [] : [{ name, target }];
-        });
-        const [reference, ...others] = references;
+        const [reference, ...others] = attached.object.references();
         if (reference === undefined || others.length > 0) {
             throw ObjectError.of(
                 "DECLARATION_BROKEN",
@@ -1592,6 +1605,84 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             column: reference.name,
             target: reference.target,
         };
+    }
+
+    /** List the fields people filter the objects by, named by the columns conditions compare. */
+    filters(this: ObjectType): ObjectFilter[] {
+        // take each labeled field, leaving text in chunks to search
+        const fields = Object.entries(this.fields).flatMap(([name, field]) =>
+            field.label === undefined || field.type === "text"
+                ? []
+                : [new ObjectFilter(field.actionInput(name, "optional"))],
+        );
+
+        // take each attachment pointing to one other type, compared through that reference
+        const attached = this.attachments.flatMap(({ object }) => {
+            // leave out an attachment with nothing to compare, such as a comment
+            const [reference, ...others] = object.references();
+            if (reference === undefined || others.length > 0) {
+                return [];
+            }
+
+            // compare the objects it points to, as the type titles them
+            const input = new ActionInput({
+                name: object.plural,
+                label: undefined,
+                presence: "optional",
+                value: {
+                    kind: "object",
+                    type: reference.target,
+                    source: "picked",
+                    where: undefined,
+                },
+            });
+
+            return [new ObjectFilter(input, [Comparison.through(reference.name)])];
+        });
+
+        return [...fields, ...attached];
+    }
+
+    /** List the fields people sort the objects by, named by the columns orders take. */
+    sorts(this: ObjectType): ActionInput[] {
+        const fields = Object.entries(this.fields).flatMap(([name, field]) => {
+            // order by stored values people read in that order: a status of strings does not
+            if (field.label === undefined || field.type === "text") {
+                return [];
+            }
+            const input = field.actionInput(name, "optional");
+            const { value } = input;
+            const isOrdered =
+                value.kind === "text" ||
+                value.kind === "number" ||
+                value.kind === "time" ||
+                (value.kind === "choice" &&
+                    value.choices.every((choice) => typeof choice.value === "number"));
+
+            return isOrdered ? [input] : [];
+        });
+
+        return this.storage === "events" ? fields : [...fields, ...RECORD_TIMES];
+    }
+
+    /** List the fields people group the objects by, named as views group by them. */
+    groupings(this: ObjectType): ActionInput[] {
+        const { fields = {} } = this.declared.source;
+
+        return Object.entries(fields).flatMap(([name, field]) =>
+            field.label === undefined || !field.isGrouping
+                ? []
+                : [field.actionInput(name, "optional")],
+        );
+    }
+
+    /** List the fields referring to objects of other types, by name, each with that type. */
+    references(this: ObjectType): { readonly name: string; readonly target: ObjectType }[] {
+        return Object.entries(this.fields).flatMap(([name, field]) => {
+            const target = field.target?.();
+
+            return target === undefined || field.type !== "reference" ? [] : [{ name, target }];
+        });
     }
 
     /** Read the field a view groups by and its value's column, refusing one that groups nothing. */

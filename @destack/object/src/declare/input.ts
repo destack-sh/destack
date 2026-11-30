@@ -1,7 +1,7 @@
 import { IconName } from "@destack/icon";
 import { NumberInput } from "./number.ts";
 import { Condition, type JsonCondition } from "@destack/db";
-import { Message } from "@destack/locale";
+import { type Localization, Message } from "@destack/locale";
 import {
     fromJsonSchema,
     type JsonObject,
@@ -118,6 +118,15 @@ export class ActionInput {
         this.icon = definition.icon;
         this.description = definition.description;
         this.default = definition.default;
+    }
+
+    /** Read what people call the input: its label, else its objects' type, else its name. */
+    title(localization: Localization): string {
+        return this.label !== undefined
+            ? localization.render(this.label)
+            : this.value.kind === "object"
+              ? localization.render(this.value.type.declared.title, { count: 1 })
+              : this.name;
     }
 
     /** Read an input as its definition declares it. */
