@@ -287,10 +287,7 @@ export class ActionCall {
     }
 
     /** Write the calls of resolved inputs, refusing objects the action does not apply to. */
-    async calls(
-        resolved: ActionArguments,
-        runner: ActionRunner,
-    ): Promise<MethodCall[]> {
+    async calls(resolved: ActionArguments, runner: ActionRunner): Promise<MethodCall[]> {
         // refuse a missing input, and one whose value it does not take
         const { values, initial = {} } = resolved;
         const { object, method } = this;

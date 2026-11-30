@@ -489,7 +489,7 @@ async function installTasks(served: Served) {
 /** Open a view as the signed-in owner, as a browser opens its launch. */
 async function openPage(served: Served, address: Address) {
     // launch it under the owner's grant, and trade its token for the session cookie
-    const { device: device, computer } = served.computer;
+    const { device, computer } = served.computer;
     const listener = computer;
     const session = await device.session(served.login);
     const signedIn = await device.signedIn(served.login);
@@ -648,7 +648,7 @@ test("sign a session launched under an earlier revision in again on a page load"
     // install notes in the owner's home and launch its view onto a session cookie
     const opened = await openHome();
     const { computer, spaceId } = opened;
-    const { device: device, world } = computer;
+    const { device, world } = computer;
     const listener = computer.computer;
     await install(opened, await notesBuild(computer.environment.crypto), "notes");
     const login = await device.session(opened.login);
@@ -685,7 +685,7 @@ test("launch a view onto a session cookie serving its document", async () => {
     // install notes in the owner's home
     const opened = await openHome();
     const { computer, spaceId } = opened;
-    const { device: device, world } = computer;
+    const { device, world } = computer;
     const listener = computer.computer;
     const { owner } = world;
     const build = await notesBuild(computer.environment.crypto);
@@ -1233,7 +1233,7 @@ test("refuse opening a view whose package asks for a permission where its type i
     await install(home, build, "tasks");
 
     // launch its board as the owner
-    const { device: device } = home.computer;
+    const { device } = home.computer;
     const session = await device.session(home.login);
     const address = { space: home.address, installation: "tasks", view: "board", path: "/" };
 
@@ -1726,7 +1726,7 @@ test("launch and call a space another machine serves", async () => {
     await installTasks(work);
 
     // launch the work space's board from this computer and open it at the work machine
-    const { device: device } = home.computer;
+    const { device } = home.computer;
     const login = await device.session(home.login);
     const address = { space: work.address, installation: "tasks", view: "board", path: "/" };
     const launched = await launch(device, login, address);
@@ -2196,7 +2196,7 @@ async function createRoute(
     route: { readonly hostname: string; readonly installationId: Identifier<"installation"> },
 ): Promise<void> {
     // create the route as the owner, at the machine serving the space
-    const { device: device, environment } = served.computer;
+    const { device, environment } = served.computer;
     const login = await device.session(served.login);
     const place = await device.locate(served.spaceId);
     const stacks = createClient(stackPackage, login.endpoint(stackPackage.id, place), environment);

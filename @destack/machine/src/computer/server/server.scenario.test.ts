@@ -124,7 +124,7 @@ test("restrict machine procedures to the owner", async () => {
 test("authenticate the owner's direct calls and a client's key proof", async () => {
     // ask as the owner directly, from another computer through a proxy naming the loopback host, and from a browser
     const computer = await TestComputer.open();
-    const { device: device, authenticator } = computer.computer;
+    const { device, authenticator } = computer.computer;
     const asked = (headers: Record<string, string>) =>
         refusal(
             authenticator.authenticate(
@@ -284,7 +284,7 @@ test("stop the machine only as its own device", async () => {
 
 test("send a desktop's telemetry to its person's home", async () => {
     const { home: computer, login } = await TestComputer.home();
-    const { device: device, machine } = computer;
+    const { device, machine } = computer;
     const home = accountObject.Account.home((await (await device.session(login)).personal()).id);
 
     // export a desktop's failure log to the home's observability as its person
