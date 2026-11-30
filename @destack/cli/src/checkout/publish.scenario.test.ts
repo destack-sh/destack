@@ -119,13 +119,13 @@ test("follow a package's latest release, then pin the installation to the releas
 
     // install the notebooks following their latest release
     const following = Created.parse(await json(terminal, ["install", name, "--name", "notebooks"]));
-    const converged = await terminal.installed(following.id, isReady);
+    const converged = await terminal.installation(following.id, isReady);
 
     // pin it to the release instead, until it runs it at the new generation
     const { image } = released;
     const { version } = released.package;
     await json(terminal, ["install", specifier, "--name", "notebooks"]);
-    const settled = await terminal.installed(
+    const settled = await terminal.installation(
         following.id,
         (target) => isReady(target) && target.selection.kind === "release",
     );

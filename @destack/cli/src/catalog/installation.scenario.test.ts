@@ -55,7 +55,7 @@ test("install a published app, returning once the space serves its revision", as
     const lines = jsonLines(installing.output);
     const installed = Installed.parse(lines.at(-1));
     const statuses = Statuses.parse(lines.slice(0, -1));
-    const served = await terminal.installed(installed.id, () => true);
+    const served = await terminal.installation(installed.id, () => true);
 
     // watch the notebooks while creating one, then stop the watch
     const watching = terminal.start(["--space", "home", "notebooks", "--watch", "--json"]);

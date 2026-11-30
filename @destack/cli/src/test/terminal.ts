@@ -8,6 +8,7 @@ import {
     type TestInstall,
     TestComputer,
     TestDistribution,
+    OWNER_EMAIL,
 } from "@destack/machine/computer/test";
 import type { ObjectType } from "@destack/object";
 import { Installation, installation } from "@destack/stack/object";
@@ -107,6 +108,37 @@ export class TerminalFixture {
         return new TerminalFixture(home, device, row, variables);
     }
 
+    /** Open a terminal on the owner's own computer in the home's world, enrolled with its space. */
+    static async personal(
+        variables: Readonly<Record<string, string>> = {},
+        prepared: Pick<TestHomeOptions, "organizations" | "published"> = {},
+    ): Promise<TerminalFixture> {
+        // start the owner's home, then enroll their own computer through its relay
+        const { home } = await TestComputer.home({ localObjects: DESKTOP_OBJECTS, ...prepared });
+        const { world } = home;
+        const computer = await TestComputer.open({
+            world,
+            relay: home.relay().url,
+            localObjects: DESKTOP_OBJECTS,
+        });
+        const login = await computer.signIn(OWNER_EMAIL);
+        await computer.enroll(login, world.owner.account);
+
+        // open its device as command lines do
+        const device = await Device.open({
+            home: computer.directory,
+            environment: world.simulation.environment(TERMINAL_NODE),
+            universe: world.universe.origin,
+        });
+        onTestFinished(() => device[Symbol.asyncDispose]());
+        const row = await device.local.query.login.findFirst({ where: { id: login.id } });
+        if (row === undefined) {
+            throw new TypeError(`the computer's device has no login '${login.id}'`);
+        }
+
+        return new TerminalFixture(computer, device, row, variables);
+    }
+
     /** Close the computer's client device, then the computer. */
     async [Symbol.asyncDispose](): Promise<void> {
         await this.device[Symbol.asyncDispose]();
@@ -198,14 +230,14 @@ export class TerminalFixture {
         return schema.jsonObject().parse(JSON.parse(JSON.stringify(row)));
     }
 
-    /** Wait until an installation in the owner's home meets a check, and read it. */
-    async installed(
+    /** Wait until an installation meets a check and read it, in the owner's home by default. */
+    async installation(
         id: Identifier<"installation">,
         isMet: (target: Installation) => boolean,
+        space: Identifier<"space"> = this.computer.world.owner.home,
     ): Promise<Installation> {
-        // wait at each commit of the home's database until the installation meets the check
-        const { home } = this.computer.world.owner;
-        const { database } = await this.computer.machine.space(home);
+        // wait at each commit of the space's database until the installation meets the check
+        const { database } = await this.computer.machine.space(space);
         const read = () =>
             database.snapshot().read(installation.table).findFirst({ where: { id } });
         await this.computer
