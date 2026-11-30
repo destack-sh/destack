@@ -2,7 +2,7 @@ import { DeclarationReference } from "@destack/package/declare";
 import { FinanceError } from "../error/error.ts";
 import { through } from "@destack/access";
 import { space } from "@destack/account/object";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { defineObject, field, nested } from "@destack/object";
 import { PackageId, DeclarationName } from "@destack/package";
@@ -34,7 +34,7 @@ export const productFeature = defineObject(
             resource: field.enum(ENTITLEMENT_RESOURCES).optional(),
         },
         constraints: {
-            unique: { kind: "index", on: ["parentId", "packageId", "feature"], unique: true },
+            unique: { kind: "index", on: ["parent", "packageId", "feature"], unique: true },
         },
         access: {
             permissions: {
@@ -51,14 +51,14 @@ export const productFeature = defineObject(
     }),
 );
 /** A persisted product feature. */
-export type ProductFeature = Select<typeof productFeature.table>;
+export type ProductFeature = SelectRecord<typeof productFeature.table>;
 
 /** The features products grant. */
 export const ProductFeature = {
     /** Require a seller's grant of a feature it publishes, reading what its declaration grants. */
     async requireGrant(
         grant: {
-            readonly parentId: string;
+            readonly parent: { readonly id: string };
             readonly packageId: string;
             readonly feature: string;
             readonly value?: JsonValue;
@@ -70,9 +70,9 @@ export const ProductFeature = {
         // read the account selling the product
         const sold = await reader
             .read(product.table)
-            .findFirst({ where: { id: product.identifier(grant.parentId) } });
+            .findFirst({ where: { id: product.identifier(grant.parent.id) } });
         if (sold === undefined) {
-            throw FinanceError.of("PRODUCT_NOT_FOUND", `product '${grant.parentId}' not found`);
+            throw FinanceError.of("PRODUCT_NOT_FOUND", `product '${grant.parent.id}' not found`);
         }
 
         // refuse a feature of a package another account publishes
@@ -81,7 +81,7 @@ export const ProductFeature = {
             name: grant.feature,
         });
         const feature = await releases.feature(reference);
-        await Seller.requirePublisher(sold.accountId, feature.package, publisher, reader);
+        await Seller.requirePublisher(sold.account.id, feature.package, publisher, reader);
 
         // refuse a value the feature's declaration rejects
         feature.requireGrant(grant.value ?? null);

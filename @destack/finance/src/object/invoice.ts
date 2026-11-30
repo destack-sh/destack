@@ -1,5 +1,5 @@
 import { account, space } from "@destack/account/object";
-import { type Select } from "@destack/db";
+import { type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { BILLING_PERMISSIONS } from "./billing.ts";
@@ -72,10 +72,10 @@ export const invoice = defineObject(
     (method) => ({
         create: method.create("provide", {
             visibility: "package",
-            fields: ["accountId", ...INVOICE_FIELDS],
+            fields: ["account", ...INVOICE_FIELDS],
         }),
         update: method.update("provide", { visibility: "package", fields: INVOICE_FIELDS }),
     }),
 );
 /** A persisted invoice. */
-export type Invoice = Select<typeof invoice.table>;
+export type Invoice = SelectRecord<typeof invoice.table>;

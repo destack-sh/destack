@@ -2,7 +2,6 @@ import { Account } from "@destack/account/object";
 import { FinanceError } from "../error/error.ts";
 import type { MethodContext, MethodContextOf, NextOf, SettlementContext } from "@destack/object";
 import type { Snapshot } from "@destack/db/database";
-import { ObjectReference } from "@destack/sync";
 import { found, type Identifier, present, zip } from "@destack/schema";
 import type { Period } from "../rate/period.ts";
 import type { CheckoutRedirect, Order, PaymentProvider } from "../provider/provider.ts";
@@ -55,7 +54,9 @@ const Offering = {
         }
 
         // read the seller of the product's account
-        const [sold] = await context.read(seller).findMany({ where: { accountId: row.accountId } });
+        const [sold] = await context
+            .read(seller)
+            .findMany({ where: { account: { id: row.account.id } } });
         if (sold === undefined) {
             throw FinanceError.of("SELLER_BLOCKED", "cannot sell: this account is not a seller");
         } else if (row.isDefault) {
@@ -64,7 +65,11 @@ const Offering = {
 
         // read its recurring prices on sale in the currency, requiring a licensed fee, 0 for pay-as-you-go
         const prices = await context.read(price).findMany({
-            where: { parentId: row.id, currency: wanted.currency, archivedAt: { isNull: true } },
+            where: {
+                parent: { id: row.id },
+                currency: wanted.currency,
+                archivedAt: { isNull: true },
+            },
         });
         if (prices.every((each) => Price.isMetered(each))) {
             throw FinanceError.of(
@@ -112,7 +117,7 @@ export class Billing {
         context: MethodContextOf<typeof checkoutSession, "create", unknown>,
     ): Promise<MethodContextOf<typeof checkoutSession, "create">["prepared"]> {
         // require a buyer without a subscription to the seller
-        const { accountId } = context.input;
+        const accountId = context.input.account.id;
         const offering = await Offering.read(Purchasable.of(context.input), context);
         await Subscription.requireNone(accountId, offering.seller, context);
         const key = present(context.idempotencyKey, "a checkout's idempotency key");
@@ -121,8 +126,8 @@ export class Billing {
         // expire the buyer's open session with the seller, refusing one the buyer paid
         const opened = await context
             .read(checkoutSession)
-            .findMany({ where: { accountId, status: "open" } });
-        const open = opened.find((row) => row.sellerId === offering.seller.id);
+            .findMany({ where: { account: { id: accountId }, status: "open" } });
+        const open = opened.find((row) => row.seller.id === offering.seller.id);
         if (
             open !== undefined &&
             (await provider.expire(open.providerId, `${key}/expire`)) === "complete"
@@ -159,7 +164,7 @@ export class Billing {
         // record the buyer's customer and the prices mirrored
         const offering = await Offering.read(Purchasable.of(context.input), context);
         const { customer: customerId, session, replaced, mirrored } = context.prepared;
-        await Billing.#record(context.input.accountId, customerId, context);
+        await Billing.#record(context.input.account.id, customerId, context);
         await Billing.#recordMirror(offering, mirrored, context);
 
         // expire the replaced session unless the provider's event expired it first
@@ -179,10 +184,7 @@ export class Billing {
             context.with({
                 input: {
                     ...context.input,
-                    ...ObjectReference.columns(
-                        "seller",
-                        seller.reference(offering.seller.scope, offering.seller.id),
-                    ),
+                    seller: seller.reference(offering.seller.scope, offering.seller.id),
                     url: session.url,
                     providerId: session.providerId,
                 },
@@ -215,7 +217,12 @@ export class Billing {
         const current = context.target;
         const key = context.idempotencyKey;
         const provider = this.requireProvider();
-        const customerId = await Billing.#mirrorCustomer(current.accountId, provider, key, context);
+        const customerId = await Billing.#mirrorCustomer(
+            current.account.id,
+            provider,
+            key,
+            context,
+        );
         if (offering.product.isDefault) {
             const period = { start: current.currentPeriodStart, end: current.currentPeriodEnd };
             const invoice = { customer: customerId, providerId: null };
@@ -262,7 +269,7 @@ export class Billing {
         // close the period for the default product, the provider's webhook canceling the subscription
         const work = context.prepared;
         const current = context.target;
-        await Billing.#record(current.accountId, work.customer, context);
+        await Billing.#record(current.account.id, work.customer, context);
         if (work.kind === "cancel") {
             const period = { start: current.currentPeriodStart, end: current.currentPeriodEnd };
             await Billing.#invoice(current, period, work.closed, context);
@@ -326,7 +333,7 @@ export class Billing {
             .map((each) => ({ price: each, quantity: 1, providerId: null }));
         const billed = [...(await SubscriptionItem.prices(provided.items, context)), ...metered];
         const started = await Subscription.start(
-            { accountId: session.accountId, seller: ObjectReference.at("seller", session) },
+            { account: session.account, seller: session.seller },
             billed,
             provided,
             context,
@@ -334,7 +341,10 @@ export class Billing {
 
         // complete the session with it
         const [completed] = await context.mutate(context.self, [
-            checkoutSession.call("complete", { id: session.id, subscriptionId: started.id }),
+            checkoutSession.call("complete", {
+                id: session.id,
+                subscription: subscription.reference(started.scope, started.id),
+            }),
         ]);
 
         return completed;
@@ -346,7 +356,9 @@ export class Billing {
         providerId: string,
         context: MethodContext,
     ): Promise<void> {
-        const [buyer] = await context.read(customer).findMany({ where: { accountId } });
+        const [buyer] = await context
+            .read(customer)
+            .findMany({ where: { account: { id: accountId } } });
         const id = present(buyer, `the customer of account ${accountId}`).id;
         await context.mutate(context.self, [customer.call("record", { id, providerId })]);
     }
@@ -402,7 +414,9 @@ export class Billing {
         key: string,
         context: MethodContext,
     ): Promise<string> {
-        const [buyer] = await context.read(customer).findMany({ where: { accountId } });
+        const [buyer] = await context
+            .read(customer)
+            .findMany({ where: { account: { id: accountId } } });
 
         return provider.upsertCustomer(
             present(buyer, `the customer of account ${accountId}`),
@@ -414,7 +428,7 @@ export class Billing {
     #order(offering: Offering, customerId: string, mirrored: PriceMirror): Order {
         // sell on the provider account itself for the platform, or require an active connected one
         const sold = offering.seller;
-        const destination = this.isPlatform(sold.accountId) ? null : Billing.#connected(sold);
+        const destination = this.isPlatform(sold.account.id) ? null : Billing.#connected(sold);
 
         // pair each licensed price with the provider's identifier, stored or just mirrored
         const prices = offering.prices
@@ -524,8 +538,8 @@ export class Billing {
             closed.drawn > 0
                 ? [
                       charge.call("create", {
-                          accountId: row.accountId,
-                          ...ObjectReference.columns("seller", ObjectReference.at("seller", row)),
+                          account: row.account,
+                          seller: row.seller,
                           chargeCategory: "Credit",
                           chargePeriodStart: period.start,
                           chargePeriodEnd: period.end,

@@ -99,7 +99,7 @@ export class StripeProvider implements PaymentProvider {
                           state: customer.address.state,
                           country: customer.address.country,
                       },
-            metadata: { account: customer.accountId, [HOME_KEY]: this.#options.home },
+            metadata: { account: customer.account.id, [HOME_KEY]: this.#options.home },
         };
         const path =
             customer.providerId === null ? "/v1/customers" : `/v1/customers/${customer.providerId}`;

@@ -2,7 +2,7 @@ import { type Call, ObjectReference } from "@destack/sync";
 import { FinanceError } from "../error/error.ts";
 import { through } from "@destack/access";
 import { account, space } from "@destack/account/object";
-import { type Select, Table } from "@destack/db";
+import { Table, type SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import {
     type MethodContext,
@@ -64,13 +64,12 @@ export type Purchasable = schema.Infer<typeof purchasableSchema>;
 
 /** A product to subscribe to, and the currency of the recurring prices to subscribe at. */
 export const Purchasable = Object.assign(purchasableSchema, {
-    /** Read what a checkout buys from its product reference columns and currency. */
+    /** Read what a checkout buys from its product reference and currency. */
     of(input: {
-        readonly productScope: string;
-        readonly productId: string;
+        readonly product: { readonly scope: string; readonly id: string };
         readonly currency: string;
     }): Purchasable {
-        const product = { scope: input.productScope, id: input.productId };
+        const product = { scope: input.product.scope, id: input.product.id };
 
         return Purchasable.parse({ product, currency: input.currency });
     },
@@ -221,11 +220,11 @@ export const subscription = defineObject(
             providerId: field.string(),
         },
         constraints: {
-            status: { kind: "index", on: ["accountId", "status"] },
+            status: { kind: "index", on: ["account", "status"] },
             provider: { kind: "index", on: ["providerId"], unique: true },
             granting: {
                 kind: "index",
-                on: ["accountId", "sellerId"],
+                on: ["account", "seller"],
                 unique: true,
                 where: { status: { in: [...GRANTING_STATES] } },
             },
@@ -285,7 +284,7 @@ export const subscription = defineObject(
     }),
 );
 /** A persisted subscription. */
-export type Subscription = Select<typeof subscription.table>;
+export type Subscription = SelectRecord<typeof subscription.table>;
 
 /** A price a subscription bills each period, for a quantity. */
 export const subscriptionItem = defineObject(
@@ -327,7 +326,7 @@ export const subscriptionItem = defineObject(
     }),
 );
 /** A persisted subscription item. */
-export type SubscriptionItem = Select<typeof subscriptionItem.table>;
+export type SubscriptionItem = SelectRecord<typeof subscriptionItem.table>;
 
 /** The subscriptions accounts have to sellers' prices. */
 export const Subscription = {
@@ -338,7 +337,7 @@ export const Subscription = {
     ): Promise<(Subscription & { readonly items: readonly SubscriptionItem[] })[]> {
         const rows = await reader.read(subscription.table).findMany({
             where: {
-                accountId,
+                account: { id: accountId },
                 status: { in: [...GRANTING_STATES] },
             },
         });
@@ -357,10 +356,10 @@ export const Subscription = {
         }
         const items = await reader.read(subscriptionItem.table).findMany({
             where: {
-                parentId: { in: rows.map((row) => row.id) },
+                parent: { id: { in: rows.map((row) => row.id) } },
             },
         });
-        const byParent = Map.groupBy(items, (item) => item.parentId);
+        const byParent = Map.groupBy(items, (item) => item.parent.id);
 
         return rows.map((row) => ({ ...row, items: byParent.get(row.id) ?? [] }));
     },
@@ -371,10 +370,10 @@ export const Subscription = {
         sold: { readonly id: string },
         context: Pick<MethodContext, "read">,
     ): Promise<void> {
-        const granting = await context
-            .read(subscription)
-            .findMany({ where: { accountId, status: { in: [...GRANTING_STATES] } } });
-        if (granting.some((row) => row.sellerId === sold.id)) {
+        const granting = await context.read(subscription).findMany({
+            where: { account: { id: accountId }, status: { in: [...GRANTING_STATES] } },
+        });
+        if (granting.some((row) => row.seller.id === sold.id)) {
             throw FinanceError.of(
                 "SUBSCRIPTION_EXISTS",
                 `subscription of this account to seller '${sold.id}' already exists`,
@@ -384,7 +383,7 @@ export const Subscription = {
 
     /** Start a subscription as the provider bills it, spending nothing past its included usage. */
     async start(
-        sold: Pick<Subscription, "accountId"> & { readonly seller: ObjectReference },
+        sold: Pick<Subscription, "account"> & { readonly seller: ObjectReference },
         billed: readonly (Pick<SubscriptionItem, "quantity" | "providerId"> & {
             readonly price: Price;
         })[],
@@ -397,8 +396,8 @@ export const Subscription = {
         );
         const [created] = await context.mutate(context.self, [
             subscription.call("create", {
-                accountId: sold.accountId,
-                ...ObjectReference.columns("seller", sold.seller),
+                account: sold.account,
+                seller: sold.seller,
                 currentPeriodStart: provided.currentPeriodStart,
                 currentPeriodEnd: provided.currentPeriodEnd,
                 cancelAtPeriodEnd: provided.cancelAtPeriodEnd,
@@ -510,7 +509,7 @@ export const SubscriptionItem = {
         // delete the stored metered items
         const stored = await context.read(subscriptionItem).findMany({
             where: {
-                parentId: subscription.identifier(subscriptionId),
+                parent: { id: subscription.identifier(subscriptionId) },
             },
         });
         const deleted = stored
@@ -544,8 +543,8 @@ export const SubscriptionItem = {
         const offered = await Price.offer(reference, reader);
 
         return subscriptionItem.call("create", {
-            parentId: subscriptionId,
-            ...ObjectReference.columns("price", price.reference(reference.scope, reference.id)),
+            parent: { id: subscriptionId },
+            price: price.reference(reference.scope, reference.id),
             quantity: billed.quantity,
             providerId: billed.providerId,
             ...offered,
@@ -562,7 +561,7 @@ async function syncItems(
     // delete the items the provider dropped, and follow the quantities of the others
     const stored = await context.read(subscriptionItem).findMany({
         where: {
-            parentId: subscription.identifier(subscriptionId),
+            parent: { id: subscription.identifier(subscriptionId) },
         },
     });
     const wanted = new Map(provided.items.map((item) => [item.providerId, item]));

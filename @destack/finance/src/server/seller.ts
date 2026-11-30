@@ -27,7 +27,7 @@ async function create(
 ): Promise<ResultOf<typeof seller, "create">> {
     // activate the platform's own seller on the provider account itself
     const created = await next();
-    if (!billing.isPlatform(created.accountId)) {
+    if (!billing.isPlatform(created.account.id)) {
         return created;
     }
     const [activated] = await context.mutate(context.self, [
@@ -44,7 +44,7 @@ async function prepareOnboard(
 ): Promise<{ readonly url: string; readonly providerId: string; readonly country: string }> {
     // refuse the platform's own seller without a connected account
     const row = context.target;
-    if (billing.isPlatform(row.accountId)) {
+    if (billing.isPlatform(row.account.id)) {
         throw FinanceError.of(
             "SELLER_DENIED",
             "the platform as a seller is forbidden: it sells on the provider account itself",

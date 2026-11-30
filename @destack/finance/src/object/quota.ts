@@ -1,6 +1,6 @@
 import { through, union } from "@destack/access";
 import { account, space } from "@destack/account/object";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field } from "@destack/object";
 import { DeclarationName, PackageId } from "@destack/package";
@@ -35,7 +35,7 @@ export const quota = defineObject(
             periodStart: field.time(),
         },
         constraints: {
-            feature: { kind: "index", on: ["accountId", "packageId", "feature"], unique: true },
+            feature: { kind: "index", on: ["account", "packageId", "feature"], unique: true },
         },
         access: {
             permissions: {
@@ -54,7 +54,7 @@ export const quota = defineObject(
         create: method.create("provide", {
             visibility: "package",
             fields: [
-                "accountId",
+                "account",
                 "packageId",
                 "feature",
                 "limit",
@@ -72,4 +72,4 @@ export const quota = defineObject(
     }),
 );
 /** An account's usage of a metered feature against its limit. */
-export type Quota = Select<typeof quota.table>;
+export type Quota = SelectRecord<typeof quota.table>;

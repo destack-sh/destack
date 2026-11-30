@@ -18,7 +18,7 @@ test("grant the default product until an account subscribes", async () => {
     const free = await finance.call(
         "carol",
         product.call("create", {
-            accountId: ids.shop,
+            account: finance.accounts.shop,
             name: t`Free`,
             description: t`Community support.`,
             isDefault: true,
@@ -27,7 +27,7 @@ test("grant the default product until an account subscribes", async () => {
     await finance.call(
         "carol",
         productFeature.call("create", {
-            parentId: free.id,
+            parent: { id: free.id },
             packageId: storage.id,
             feature: support.name,
             value: "community",

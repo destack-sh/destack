@@ -1,6 +1,6 @@
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { customer } from "../src/object/index.ts";
-import { Finance, ids } from "./fixture/finance.ts";
+import { Finance } from "./fixture/finance.ts";
 
 test("store one customer per account, refusing a second, a provider field and a viewer", async () => {
     const finance = await Finance.open();
@@ -10,7 +10,7 @@ test("store one customer per account, refusing a second, a provider field and a 
     const buyer = await finance.call(
         "alice",
         customer.call("create", {
-            accountId: ids.buyer,
+            account: finance.accounts.buyer,
             email: "billing@example.test",
             name: "Example",
             address: { line1: "Main Street 1", city: "Vienna", country: "AT" },
@@ -27,7 +27,7 @@ test("store one customer per account, refusing a second, a provider field and a 
             finance.call(
                 "alice",
                 customer.call("create", {
-                    accountId: ids.buyer,
+                    account: finance.accounts.buyer,
                     email: "other@example.test",
                     name: "Example",
                 }),

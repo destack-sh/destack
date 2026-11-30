@@ -1,5 +1,5 @@
 import { PLAN_PACKAGE } from "@destack/universe/test";
-import { TENANCIES } from "@destack/account/object";
+import { TENANCIES, AccountReference, Region } from "@destack/account/object";
 import accountPackage from "@destack/account/package";
 import objectPackage from "@destack/object/package";
 import { AccessContext, Caller, principal } from "@destack/access";
@@ -187,6 +187,14 @@ const HOME_OPTIONS = {
 const FinanceWorld = schema.object({
     /** The platform's account in the region, whose home is the region's. */
     platform: schema.identifier("account"),
+    /** The platform's account, in the scope holding it. */
+    platformAccount: AccountReference,
+    /** The accounts the scenarios bill, each in its organization's or person's scope. */
+    accounts: schema.object({
+        buyer: AccountReference,
+        payer: AccountReference,
+        shop: AccountReference,
+    }),
 });
 
 /** What the fixture's world shares. */
@@ -204,6 +212,10 @@ export class TestFinance {
     readonly telemetry: TestTelemetry;
     /** The platform's account in the region. */
     readonly platform: Identifier<"account">;
+    /** The platform's account, in the scope holding it. */
+    readonly platformAccount: AccountReference;
+    /** The accounts the scenarios bill, each in its organization's or person's scope. */
+    readonly accounts: FinanceWorld["accounts"];
     /** The published builds the metering reads, by package and version. */
     readonly #published: Map<string, BuildReader>;
     /** What finance's server implements in the home, which the test builds its readers from. */
@@ -227,6 +239,8 @@ export class TestFinance {
 
         // keep the world's accounts and machines, and the published builds
         this.platform = fields.world.platform;
+        this.platformAccount = fields.world.platformAccount;
+        this.accounts = fields.world.accounts;
         this.#published = fields.published;
         this.#implementation = fields.implementation;
     }
@@ -264,7 +278,13 @@ export class TestFinance {
             await home.simulation.jump(options.start);
         }
         for (const build of published.values()) {
-            await publishBuild(home.database, home.id, world.platform, build, home.environment);
+            await publishBuild(
+                home.database,
+                home.id,
+                world.platformAccount,
+                build,
+                home.environment,
+            );
         }
 
         return new TestFinance({
@@ -327,7 +347,7 @@ export class TestFinance {
                 handle,
                 name: handle,
                 kind: "shared",
-                regionId: REGION,
+                region: Region.reference(REGION),
             });
         }
         await accounts.organization.update({
@@ -363,8 +383,17 @@ export class TestFinance {
             .snapshot()
             .read(account.table)
             .findFirst({ where: { handle: "destack" } });
+        const found = present(platform, "the platform's account");
 
-        return { platform: present(platform, "the platform's account").id };
+        return {
+            platform: found.id,
+            platformAccount: account.reference(found.scope, found.id),
+            accounts: {
+                buyer: account.reference(ids.example, ids.buyer),
+                payer: account.reference(ids.example, ids.payer),
+                shop: account.reference(carol.subject.id, ids.shop),
+            },
+        };
     }
 
     /** The platform's home, where finance stores its rows. */
@@ -541,7 +570,7 @@ export class TestFinance {
         // store the value as a new version, and make it current
         const version = await vaults.version.create({
             scope: this.home,
-            parentId: id,
+            parent: { id },
             requestId: RequestId.create(this.environment),
             value: { encoding: "text", value },
         });
@@ -570,7 +599,7 @@ export class TestFinance {
         declared: readonly (Feature | Meter | Sku)[],
     ): Promise<void> {
         const build = await TestFinance.release(owner, declared, this.environment.crypto);
-        await publishBuild(this.database, this.home, this.platform, build, this.environment);
+        await publishBuild(this.database, this.home, this.platformAccount, build, this.environment);
         this.#published.set(releaseKey(owner.id, owner.version), build);
     }
 

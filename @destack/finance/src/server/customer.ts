@@ -47,7 +47,7 @@ export function implementCustomer(home: string, metering: Metering): typeof cust
             {
                 // derive each replicated account's quotas
                 name: "quota",
-                by: ["accountId"],
+                by: ["account"],
                 for: { table: account.table, column: "id" },
                 reads: [
                     // derive an account again once it arrives or its usage is recorded

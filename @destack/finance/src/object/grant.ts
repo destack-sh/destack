@@ -84,24 +84,24 @@ export class Grant {
         }
 
         // read the default product of each other seller, its metered usage counted by calendar month
-        const subscribed = new Set(subscriptions.map((row) => row.sellerId));
+        const subscribed = new Set(subscriptions.map((row) => row.seller.id));
         const defaults = await reader
             .read(product.table)
             .findMany({ where: { isDefault: true, archivedAt: { isNull: true } } });
         const selling = await reader.read(seller.table).findMany({
-            where: { accountId: { in: defaults.map((row) => row.accountId) } },
+            where: { account: { id: { in: defaults.map((row) => row.account.id) } } },
         });
-        const sellers = new Map(selling.map((row) => [row.accountId, row.id]));
+        const sellers = new Map(selling.map((row) => [row.account.id, row.id]));
         const unsubscribed = defaults.filter((each) => {
-            const sellerId = sellers.get(each.accountId);
+            const sellerId = sellers.get(each.account.id);
 
             return sellerId === undefined || !subscribed.has(sellerId);
         });
         const byProduct = Map.groupBy(
             await reader.read(productFeature.table).findMany({
-                where: { parentId: { in: unsubscribed.map((row) => row.id) } },
+                where: { parent: { id: { in: unsubscribed.map((row) => row.id) } } },
             }),
-            (row) => row.parentId,
+            (row) => row.parent.id,
         );
         for (const row of unsubscribed) {
             const features = (byProduct.get(row.id) ?? []).map(

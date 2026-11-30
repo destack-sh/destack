@@ -9,8 +9,8 @@ export function implementPrice(metering: Metering): typeof price {
             create: {
                 authorize: (context) =>
                     Price.require(
-                        context.input.parentId,
-                        Price.terms(Table.decode(price.table, context.input)),
+                        context.input.parent.id,
+                        Price.terms(Table.parse(price.table, context.input)),
                         context,
                         metering.reader(context, context.self, context.scope),
                     ),

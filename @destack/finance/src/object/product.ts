@@ -1,6 +1,6 @@
 import { resource, through, union } from "@destack/access";
 import { account, space } from "@destack/account/object";
-import { type Select } from "@destack/db";
+import { type SelectRecord } from "@destack/db";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { archivable, defineObject, field } from "@destack/object";
 
@@ -32,7 +32,7 @@ export const product = defineObject(
             providerId: field.string().optional(),
         },
         constraints: {
-            default: { kind: "index", on: ["accountId"], unique: true, where: { isDefault: true } },
+            default: { kind: "index", on: ["account"], unique: true, where: { isDefault: true } },
             includedUsage: { kind: "check", condition: { includedUsage: { gte: 0 } } },
         },
         access: {
@@ -49,7 +49,7 @@ export const product = defineObject(
     },
     (method) => ({
         create: method.create("sell", {
-            fields: ["accountId", "name", "description", "isDefault", "includedUsage", "overage"],
+            fields: ["account", "name", "description", "isDefault", "includedUsage", "overage"],
         }),
         /** Record the provider's identifier of the product. */
         record: method.update("provide", { visibility: "package", fields: ["providerId"] }),
@@ -59,7 +59,7 @@ export const product = defineObject(
     }),
 );
 /** A persisted product. */
-export type Product = Select<typeof product.table>;
+export type Product = SelectRecord<typeof product.table>;
 
 /** Products as providers without translations show them. */
 export const Product = {

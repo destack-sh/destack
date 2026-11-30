@@ -31,10 +31,10 @@ export const entitlementShape = defineShape({
         product.query({ scopes: "every", where: { isDefault: true } }),
         productFeature.query({ scopes: "every" }),
         // replicate the account's own subscriptions, their items and its quotas
-        subscription.query({ scopes: "every", where: { accountId } }),
+        subscription.query({ scopes: "every", where: { account: { id: accountId } } }),
         // TODO #Performance: select the items by their subscription's account, not by a read check over every item
         subscriptionItem.query({ scopes: "every", permission: "read" }),
-        quota.query({ scopes: "every", where: { accountId } }),
+        quota.query({ scopes: "every", where: { account: { id: accountId } } }),
     ],
 });
 
@@ -157,7 +157,7 @@ export class Entitlement {
         const grouped = Map.groupBy(allotments, (allotment) => Entitlement.#key(allotment));
         const rows = await reader
             .read(quota.table)
-            .findMany({ where: { accountId: this.accountId } });
+            .findMany({ where: { account: { id: this.accountId } } });
         const quotas = new Map(rows.map((row) => [Entitlement.#key(row), row]));
 
         return [...grouped.values()].map((granted): Resolution => {

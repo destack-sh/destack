@@ -1,7 +1,7 @@
 import { type Message, t } from "@destack/locale";
 import { asc, eq } from "@destack/db";
 import { present, schema } from "@destack/schema";
-import { RequestId, ObjectReference } from "@destack/sync";
+import { RequestId } from "@destack/sync";
 import { subjectContext, TEST_START } from "@destack/object/test";
 import { type CallInput, PackageMount } from "@destack/object";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
@@ -113,14 +113,14 @@ function endpoint(finance: Finance) {
 async function offerPlan(
     finance: Finance,
     name: Message,
-    prices: readonly Omit<CallInput<typeof price, "create">, "parentId">[],
+    prices: readonly Omit<CallInput<typeof price, "create">, "parent">[],
     includedUsage = 0,
 ) {
     // create the product granting calls
     const plan = await finance.call(
         "carol",
         product.call("create", {
-            accountId: ids.shop,
+            account: finance.accounts.shop,
             name,
             description: t`A plan.`,
         }),
@@ -128,7 +128,7 @@ async function offerPlan(
     await finance.call(
         "carol",
         productFeature.call("create", {
-            parentId: plan.id,
+            parent: { id: plan.id },
             packageId: storage.id,
             feature: calls.name,
             value: null,
@@ -141,7 +141,7 @@ async function offerPlan(
         await finance.call(
             "carol",
             price.call("create", {
-                parentId: plan.id,
+                parent: { id: plan.id },
                 ...terms,
                 ...(isFee ? { includedUsage } : {}),
             }),
@@ -187,7 +187,7 @@ async function offerFree(finance: Finance) {
     const plan = await finance.call(
         "carol",
         product.call("create", {
-            accountId: ids.shop,
+            account: finance.accounts.shop,
             name: t`Free`,
             description: t`The Free plan.`,
             isDefault: true,
@@ -196,7 +196,7 @@ async function offerFree(finance: Finance) {
     await finance.call(
         "carol",
         productFeature.call("create", {
-            parentId: plan.id,
+            parent: { id: plan.id },
             packageId: storage.id,
             feature: calls.name,
             value: null,
@@ -261,8 +261,8 @@ test("subscribe through Checkout and mirror the paid invoice", async () => {
         "alice",
         checkoutSession.call("create", {
             ...PAGES,
-            accountId: ids.buyer,
-            ...ObjectReference.columns("product", product.reference(go.scope, go.id)),
+            account: finance.accounts.buyer,
+            product: product.reference(go.scope, go.id),
             currency: "EUR",
         }),
     );
@@ -330,8 +330,8 @@ test("replace an open checkout session until its buyer pays", async () => {
             "alice",
             checkoutSession.call("create", {
                 ...PAGES,
-                accountId: ids.buyer,
-                ...ObjectReference.columns("product", product.reference(go.scope, go.id)),
+                account: finance.accounts.buyer,
+                product: product.reference(go.scope, go.id),
                 currency: "EUR",
             }),
         );
@@ -381,22 +381,22 @@ test("set a new subscription's spending limit from its included usage", async ()
     await finance.call(
         "dave",
         customer.call("create", {
-            accountId: finance.platform,
+            account: finance.platformAccount,
             email: "billing@destack.test",
             name: "Destack",
         }),
     );
     const purchases = [
-        ["alice", ids.buyer, await offerGo(finance)],
-        ["dave", finance.platform, metered],
+        ["alice", finance.accounts.buyer, await offerGo(finance)],
+        ["dave", finance.platformAccount, metered],
     ] as const;
-    for (const [person, accountId, plan] of purchases) {
+    for (const [person, buying, plan] of purchases) {
         const session = await finance.call(
             person,
             checkoutSession.call("create", {
                 ...PAGES,
-                accountId,
-                ...ObjectReference.columns("product", product.reference(plan.scope, plan.id)),
+                account: buying,
+                product: product.reference(plan.scope, plan.id),
                 currency: "EUR",
             }),
         );
@@ -416,7 +416,7 @@ test("set a new subscription's spending limit from its included usage", async ()
             includedUsage: SubscriptionItem.includedUsage(
                 await snapshot
                     .read(subscriptionItem.table)
-                    .findMany({ where: { parentId: row.id } }),
+                    .findMany({ where: { parent: { id: row.id } } }),
             ),
             spendingLimit: row.spendingLimit,
         })),
@@ -435,8 +435,8 @@ test("invoice metered usage on the renewal draft less included usage", async () 
         "alice",
         checkoutSession.call("create", {
             ...PAGES,
-            accountId: ids.buyer,
-            ...ObjectReference.columns("product", product.reference(go.scope, go.id)),
+            account: finance.accounts.buyer,
+            product: product.reference(go.scope, go.id),
             currency: "EUR",
         }),
     );
@@ -510,8 +510,8 @@ test("apply signed deliveries for the home's own customers alone", async () => {
         "alice",
         checkoutSession.call("create", {
             ...PAGES,
-            accountId: ids.buyer,
-            ...ObjectReference.columns("product", product.reference(go.scope, go.id)),
+            account: finance.accounts.buyer,
+            product: product.reference(go.scope, go.id),
             currency: "EUR",
         }),
     );
@@ -590,8 +590,8 @@ test("move between the default product and Go through Stripe", async () => {
         "alice",
         checkoutSession.call("create", {
             ...PAGES,
-            accountId: ids.buyer,
-            ...ObjectReference.columns("product", product.reference(go.scope, go.id)),
+            account: finance.accounts.buyer,
+            product: product.reference(go.scope, go.id),
             currency: "EUR",
         }),
     );
@@ -654,8 +654,8 @@ test("change a plan at Stripe once the change commits", async () => {
         "alice",
         checkoutSession.call("create", {
             ...PAGES,
-            accountId: ids.buyer,
-            ...ObjectReference.columns("product", product.reference(go.scope, go.id)),
+            account: finance.accounts.buyer,
+            product: product.reference(go.scope, go.id),
             currency: "EUR",
         }),
     );
@@ -758,8 +758,8 @@ async function invoiceDisk(spendingLimit: number | null) {
         "alice",
         checkoutSession.call("create", {
             ...PAGES,
-            accountId: ids.buyer,
-            ...ObjectReference.columns("product", product.reference(go.scope, go.id)),
+            account: finance.accounts.buyer,
+            product: product.reference(go.scope, go.id),
             currency: "EUR",
         }),
     );
@@ -834,8 +834,8 @@ test("apply each invoice event once and keep Stripe's latest invoice", async () 
         "alice",
         checkoutSession.call("create", {
             ...PAGES,
-            accountId: ids.buyer,
-            ...ObjectReference.columns("product", product.reference(go.scope, go.id)),
+            account: finance.accounts.buyer,
+            product: product.reference(go.scope, go.id),
             currency: "EUR",
         }),
     );

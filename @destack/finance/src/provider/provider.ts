@@ -305,7 +305,7 @@ export const ProviderEvent = {
             ? [
                   invoice.call("create", {
                       ...invoice.in(home),
-                      accountId: buyer.accountId,
+                      account: buyer.account,
                       ...fields,
                   }),
               ]

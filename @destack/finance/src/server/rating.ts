@@ -1,7 +1,9 @@
 import { DeclarationReference } from "@destack/package/declare";
 import { FinanceError } from "../error/error.ts";
-import { type Call, ObjectReference } from "@destack/sync";
+import { type Call, ObjectReference, Scope } from "@destack/sync";
 import { EventTime } from "@destack/event";
+import { account } from "@destack/account/object";
+import type { Table } from "@destack/db";
 import type { MethodContext } from "@destack/object";
 import { type Identifier, present } from "@destack/schema";
 import { CallError } from "@destack/object";
@@ -61,7 +63,7 @@ interface Tally {
 /** The rating of one page of a paying account's usage into its charge lines. */
 export class Rating {
     /** The paying account. */
-    readonly accountId: Identifier<"account">;
+    readonly account: ObjectReference & { readonly id: Identifier<"account"> };
     /** The account's granting subscriptions with their items, read once for the page. */
     readonly granting: Awaited<ReturnType<typeof Subscription.granting>>;
     /** The packages' current releases the page reads its meters and SKUs from. */
@@ -77,14 +79,14 @@ export class Rating {
 
     /** Rate a page of an account's usage under the terms it has now. */
     private constructor(
-        accountId: Identifier<"account">,
+        owner: ObjectReference & { readonly id: Identifier<"account"> },
         granting: Awaited<ReturnType<typeof Subscription.granting>>,
         releases: ReleaseReader,
         publisher: Publisher,
         context: MethodContext,
     ) {
         // set the account, its terms and how to read and write its lines
-        this.accountId = accountId;
+        this.account = owner;
         this.granting = granting;
         this.#releases = releases;
         this.#publisher = publisher;
@@ -102,9 +104,13 @@ export class Rating {
         publisher: Publisher,
         context: MethodContext,
     ): Promise<Rating> {
+        // read the account's reference in its container, and its granting subscriptions
+        const reader = { read: <Read extends Table>(table: Read) => context.read(table) };
+        const container = (await Scope.object(reader, accountId)).scope;
+        const owner = account.reference(container, accountId);
         const granting = await Subscription.granting(accountId, context);
 
-        return new Rating(accountId, granting, releases, publisher, context);
+        return new Rating(owner, granting, releases, publisher, context);
     }
 
     /** Rate uses of SKUs into their resources' lines, returning the refused uses. */
@@ -148,11 +154,8 @@ export class Rating {
             calls.push(
                 line === undefined
                     ? charge.call("create", {
-                          accountId: this.accountId,
-                          ...ObjectReference.columns(
-                              "seller",
-                              seller.reference(sold.scope, sold.id),
-                          ),
+                          account: this.account,
+                          seller: seller.reference(sold.scope, sold.id),
                           chargeCategory: "Usage",
                           chargePeriodStart: terms.period.start,
                           chargePeriodEnd: terms.period.end,
@@ -195,7 +198,7 @@ export class Rating {
             // find the price's line among the period's lines
             const period = { start: row.currentPeriodStart, end: row.currentPeriodEnd };
             const lines = await this.#periodLines(row);
-            const line = Charge.requireOpen(lines.find((each) => each.priceId === item.priceId));
+            const line = Charge.requireOpen(lines.find((each) => each.price?.id === item.price.id));
 
             // price the period's usage at the item's terms, at most what the spending limit leaves
             const quantity = await used(period);
@@ -217,14 +220,14 @@ export class Rating {
             } else {
                 calls.push(
                     charge.call("create", {
-                        accountId: this.accountId,
-                        ...ObjectReference.columns("seller", ObjectReference.at("seller", row)),
+                        account: this.account,
+                        seller: row.seller,
                         chargeCategory: "Usage",
                         chargePeriodStart: period.start,
                         chargePeriodEnd: period.end,
-                        serviceName: await this.#productName(item.priceId),
+                        serviceName: await this.#productName(item.price.id),
                         skuMeter: meter.name,
-                        ...ObjectReference.columns("price", ObjectReference.at("price", item)),
+                        price: item.price,
                         consumedUnit: meter.definition.unit,
                         pricingUnit: meter.definition.unit,
                         billingCurrency: item.terms.currency,
@@ -296,7 +299,7 @@ export class Rating {
     ): Promise<Charge | undefined> {
         const [line] = await this.#context.read(charge).findMany({
             where: {
-                accountId: this.accountId,
+                account: this.account,
                 chargePeriodStart: periodStart,
                 resourceId,
                 skuId,
@@ -325,7 +328,7 @@ export class Rating {
     /** Decide what a seller rates the account's usage at a time. */
     #terms(sold: Seller, time: number, sku: Sku): Terms {
         // find the account's granting subscription to the seller
-        const chosen = this.granting.find((row) => row.sellerId === sold.id);
+        const chosen = this.granting.find((row) => row.seller.id === sold.id);
 
         // rate in the calendar month at the SKU's currency without a subscription
         if (chosen === undefined) {
@@ -401,7 +404,7 @@ export class Rating {
         const sold =
             priced === undefined
                 ? undefined
-                : await this.#context.read(product).findFirst({ where: { id: priced.parentId } });
+                : await this.#context.read(product).findFirst({ where: { id: priced.parent.id } });
 
         return Product.render(present(sold, `the product of price ${priceId}`)).name;
     }

@@ -3,7 +3,7 @@ import { Scope } from "@destack/sync";
 import { DeclarationReference } from "@destack/package/declare";
 import { type Message, t } from "@destack/locale";
 
-import { asc, eq } from "@destack/db";
+import { asc, eq, Table } from "@destack/db";
 import { type DatabaseConnection } from "@destack/db/database";
 import { ObjectType } from "@destack/object";
 import { ObjectStore } from "@destack/object/server";
@@ -16,7 +16,7 @@ import {
     Text,
     Uuid,
 } from "@destack/schema";
-import { RequestId, Call, ObjectReference } from "@destack/sync";
+import { RequestId, Call } from "@destack/sync";
 import { subjectContext } from "@destack/object/test";
 import {
     customer,
@@ -31,7 +31,7 @@ import {
     type SubscriptionItem,
     type Resolution,
 } from "../../src/object/index.ts";
-import { TestFinance, type FinanceFixtureOptions, ids, type Person } from "../../src/test/index.ts";
+import { TestFinance, type FinanceFixtureOptions, type Person } from "../../src/test/index.ts";
 
 export { ids, type Person, spaces } from "../../src/test/index.ts";
 import type { Feature, FeatureGrant } from "../../src/feature/index.ts";
@@ -125,6 +125,16 @@ export class Finance {
         return this.fixture.database;
     }
 
+    /** The platform's account, in the scope holding it. */
+    get platformAccount(): TestFinance["platformAccount"] {
+        return this.fixture.platformAccount;
+    }
+
+    /** The accounts the scenarios bill, each in its organization's or person's scope. */
+    get accounts(): TestFinance["accounts"] {
+        return this.fixture.accounts;
+    }
+
     /** The platform's account, which publishes the platform's packages. */
     get platform(): Identifier<"account"> {
         return this.fixture.platform;
@@ -136,7 +146,7 @@ export class Finance {
         const shop = await this.call(
             "carol",
             seller.call("create", {
-                accountId: ids.shop,
+                account: this.accounts.shop,
                 creditPrices: { EUR: "1", USD: "1", CHF: "1" },
             }),
         );
@@ -150,7 +160,7 @@ export class Finance {
         const monthly = await this.call(
             "carol",
             price.call("create", {
-                parentId: plan,
+                parent: { id: plan },
                 currency: "EUR",
                 unitAmount: 900,
                 recurring: { interval: "month", intervalCount: 1, usage: "licensed" },
@@ -173,7 +183,7 @@ export class Finance {
         const created = await this.call(
             "carol",
             product.call("create", {
-                accountId: ids.shop,
+                account: this.accounts.shop,
                 name,
                 description: t`An offer.`,
             }),
@@ -189,7 +199,7 @@ export class Finance {
             calls: grants.map(([feature, value]) =>
                 productFeature.call("create", {
                     ...productFeature.in(home),
-                    parentId: created.id,
+                    parent: { id: created.id },
                     packageId: feature.package.id,
                     feature: feature.name,
                     value,
@@ -205,7 +215,7 @@ export class Finance {
         await this.call(
             "alice",
             customer.call("create", {
-                accountId: ids.buyer,
+                account: this.accounts.buyer,
                 email: "billing@example.test",
                 name: "Example",
             }),
@@ -220,10 +230,7 @@ export class Finance {
     ): Promise<Subscription> {
         // create the subscription as the system
         const input = {
-            ...ObjectReference.columns(
-                "seller",
-                seller.reference(offer.seller.scope, offer.seller.id),
-            ),
+            seller: seller.reference(offer.seller.scope, offer.seller.id),
             currentPeriodStart: period.start,
             currentPeriodEnd: period.end,
             providerId: `sub_${Uuid.v4(this.fixture.environment.random)}`,
@@ -234,7 +241,7 @@ export class Finance {
                 calls: [
                     subscription.call("create", {
                         ...subscription.in(this.fixture.home),
-                        accountId: ids.buyer,
+                        account: this.accounts.buyer,
                         ...input,
                     }),
                 ],
@@ -256,8 +263,8 @@ export class Finance {
     ): Promise<SubscriptionItem> {
         const offered = await Price.offer(reference, this.database.snapshot());
         const input = {
-            parentId: parent.id,
-            ...ObjectReference.columns("price", price.reference(reference.scope, reference.id)),
+            parent: { id: parent.id },
+            price: price.reference(reference.scope, reference.id),
             ...offered,
             grants: grants === undefined ? offered.grants : [...grants],
         };
@@ -357,11 +364,13 @@ export class Finance {
 
     /** Read an account's quotas in a stable order. */
     async quotas(accountId: Identifier<"account">): Promise<Quota[]> {
-        return await this.database
+        const rows = await this.database
             .select()
             .from(quota.table)
             .where(eq(quota.table.accountId, accountId))
             .orderBy(asc(quota.table.packageId), asc(quota.table.feature));
+
+        return rows.map((row) => Table.record(quota.table, row));
     }
 }
 

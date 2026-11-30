@@ -1,5 +1,5 @@
 import { account, space } from "@destack/account/object";
-import { type Select } from "@destack/db";
+import { type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { BILLING_PERMISSIONS } from "./billing.ts";
@@ -36,7 +36,7 @@ export const checkoutSession = defineObject(
                         from: ["open"],
                         to: "complete",
                         permission: "provide",
-                        fields: ["subscriptionId"],
+                        fields: ["subscription"],
                     },
                     expire: { from: ["open"], to: "expired", permission: "provide" },
                 },
@@ -44,7 +44,7 @@ export const checkoutSession = defineObject(
             /** The provider's page the buyer pays at. */
             url: field.string(schema.url()),
             /** The subscription the completed session started. */
-            subscription: field.reference(subscription).optional(),
+            subscription: field.reference(subscription).local().optional(),
             /** The provider's identifier of the session. */
             providerId: field.string(),
         },
@@ -52,7 +52,7 @@ export const checkoutSession = defineObject(
             provider: { kind: "index", on: ["providerId"], unique: true },
             open: {
                 kind: "index",
-                on: ["accountId", "sellerId"],
+                on: ["account", "seller"],
                 unique: true,
                 where: { status: "open" },
             },
@@ -64,14 +64,7 @@ export const checkoutSession = defineObject(
     },
     (method) => ({
         create: method.create("bill", {
-            fields: [
-                "accountId",
-                "productPackageId",
-                "productType",
-                "productScope",
-                "productId",
-                "currency",
-            ],
+            fields: ["account", "product", "currency"],
             input: schema.object({
                 /** The page Checkout returns the buyer to once they paid. */
                 successUrl: schema.url(),
@@ -103,4 +96,4 @@ export const checkoutSession = defineObject(
     }),
 );
 /** A persisted checkout session. */
-export type CheckoutSession = Select<typeof checkoutSession.table>;
+export type CheckoutSession = SelectRecord<typeof checkoutSession.table>;

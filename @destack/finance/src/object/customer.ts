@@ -5,10 +5,10 @@ import { argument, Country, plural, t } from "@destack/locale";
 import { account, space } from "@destack/account/object";
 import { type Allowance, type UsageState, USAGE_STATES } from "../feature/allowance.ts";
 import { quota, type Quota } from "./quota.ts";
-import { type Select, Table } from "@destack/db";
+import { Table, type SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { type IdentifierOf, type MethodContext, defineObject, field } from "@destack/object";
-import type { Call } from "@destack/sync";
+import type { Call, ObjectReference } from "@destack/sync";
 import { present, schema, type Identifier } from "@destack/schema";
 import { activity, announcement } from "@destack/notification/object";
 import type { ReleaseReader } from "../release/reader.ts";
@@ -105,7 +105,7 @@ export const customer = defineObject(
         },
         attachments: [activity.attach({ by: "read" }), announcement.attach({ by: "read" })],
         constraints: {
-            account: { kind: "index", on: ["accountId"], unique: true },
+            account: { kind: "index", on: ["account"], unique: true },
             provider: {
                 kind: "index",
                 on: ["providerId"],
@@ -128,7 +128,7 @@ export const customer = defineObject(
     },
     (method) => ({
         create: method.create("bill", {
-            fields: ["accountId", "email", "name", "address", "taxIds"],
+            fields: ["account", "email", "name", "address", "taxIds"],
         }),
         /** Announce an account's usage alerts to its readers of billing, each once per period. */
         announce: method.mutation({
@@ -145,14 +145,14 @@ export const customer = defineObject(
             output: schema.object({}),
         }),
         /** Open the customer of an entitled account under the account's name. */
-        open: method.create("provide", { visibility: "package", fields: ["accountId", "name"] }),
+        open: method.create("provide", { visibility: "package", fields: ["account", "name"] }),
         /** Record the provider's identifier of the customer. */
         record: method.update("provide", { visibility: "package", fields: ["providerId"] }),
         update: method.update("bill", { fields: ["email", "name", "address", "taxIds"] }),
     }),
 );
 /** A persisted customer. */
-export type Customer = Select<typeof customer.table>;
+export type Customer = SelectRecord<typeof customer.table>;
 
 /** The accounts customers bill. */
 export const Customer = {
@@ -169,7 +169,7 @@ export const Customer = {
             where: {
                 packageId: usageLimit.reference.packageId,
                 name: usageLimit.name,
-                parentId: opened.id,
+                parent: { id: opened.id },
                 key,
             },
         });
@@ -229,7 +229,7 @@ export const Customer = {
 
     /** Derive an account's quota changes and usage alerts from its metered resolutions. */
     async derive(
-        accountId: IdentifierOf<typeof account>,
+        owner: ObjectReference & { readonly id: IdentifierOf<typeof account> },
         resolutions: readonly Resolution[],
         reader: Pick<Snapshot, "read">,
         home: string,
@@ -238,7 +238,7 @@ export const Customer = {
         const meters = resolutions.flatMap((resolved) =>
             resolved.kind === "metered" ? [resolved] : [],
         );
-        const stored = await reader.read(quota.table).findMany({ where: { accountId } });
+        const stored = await reader.read(quota.table).findMany({ where: { account: owner } });
         const quotas = new Map(stored.map((row) => [featureKey(row), row]));
         const calls: Call[] = [];
         for (const resolved of meters) {
@@ -249,7 +249,7 @@ export const Customer = {
                 calls.push(
                     quota.call("create", {
                         ...quota.in(home),
-                        accountId,
+                        account: owner,
                         packageId,
                         feature,
                         ...terms,
@@ -286,7 +286,9 @@ export const Customer = {
     /** Read an account's customer, opening one under the account's name for an account without. */
     async open(accountId: Identifier<"account">, context: MethodContext): Promise<Customer> {
         // read the account's customer
-        const [row] = await context.read(customer).findMany({ where: { accountId } });
+        const [row] = await context
+            .read(customer)
+            .findMany({ where: { account: { id: accountId } } });
         if (row !== undefined) {
             return row;
         }
@@ -297,9 +299,14 @@ export const Customer = {
             `the account ${accountId}`,
         );
         await context.mutate(context.self, [
-            customer.call("open", { accountId, name: owner.name }),
+            customer.call("open", {
+                account: account.reference(owner.scope, owner.id),
+                name: owner.name,
+            }),
         ]);
-        const [opened] = await context.read(customer).findMany({ where: { accountId } });
+        const [opened] = await context
+            .read(customer)
+            .findMany({ where: { account: { id: accountId } } });
 
         return present(opened, `the customer of account ${accountId}`);
     },
@@ -309,7 +316,9 @@ export const Customer = {
         accountId: Identifier<"account">,
         context: Pick<MethodContext, "read">,
     ): Promise<void> {
-        const [row] = await context.read(customer).findMany({ where: { accountId } });
+        const [row] = await context
+            .read(customer)
+            .findMany({ where: { account: { id: accountId } } });
         if (row === undefined) {
             throw FinanceError.of("CUSTOMER_BLOCKED", "cannot bill: this account has no customer");
         }

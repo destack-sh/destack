@@ -167,6 +167,7 @@ A checkout session sends the buyer to the provider's payment page, and the subsc
 
 ```ts
 import type financePackage from "@destack/finance/package";
+import type { AccountReference } from "@destack/account/object";
 import type { ClientOf } from "@destack/object/client";
 import type { Identifier } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
@@ -175,18 +176,15 @@ import type { ObjectReference } from "@destack/sync";
 export async function checkout(
     client: ClientOf<typeof financePackage>,
     spaceId: Identifier<"space">,
-    accountId: Identifier<"account">,
+    account: AccountReference,
     product: ObjectReference,
     requestId: string,
 ) {
     return await client.checkoutSession.create({
         spaceId,
-        accountId,
+        account,
         requestId,
-        productPackageId: product.packageId,
-        productType: product.type,
-        productScope: product.scope,
-        productId: product.id,
+        product,
         currency: "EUR",
         successUrl: "https://example.com/paid",
         cancelUrl: "https://example.com/plans",

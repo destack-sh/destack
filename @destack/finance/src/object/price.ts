@@ -2,7 +2,7 @@ import { DeclarationReference } from "@destack/package/declare";
 import { FinanceError } from "../error/error.ts";
 import { through } from "@destack/access";
 import { space } from "@destack/account/object";
-import { type Row, TABLE, type Select, Table } from "@destack/db";
+import { type Row, TABLE, Table, type SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { type MethodContext, defineObject, field, archivable, nested } from "@destack/object";
 import { present, schema, Text } from "@destack/schema";
@@ -157,7 +157,7 @@ export const PriceMirror = schema.object({
 export type PriceMirror = schema.Infer<typeof PriceMirror>;
 
 /** A persisted price. */
-export type Price = Select<typeof price.table>;
+export type Price = SelectRecord<typeof price.table>;
 
 /** The prices buyers pay. */
 export const Price = {
@@ -190,20 +190,20 @@ export const Price = {
         }
 
         // refuse a price or product taken off sale
-        const owner = await reader.read(product.table).findFirst({ where: { id: row.parentId } });
+        const owner = await reader.read(product.table).findFirst({ where: { id: row.parent.id } });
         if (row.archivedAt !== null) {
             throw FinanceError.of("PRICE_INVALID", `price '${id}' is invalid: it is archived`);
         } else if (present(owner, "a price's product").archivedAt !== null) {
             throw FinanceError.of(
                 "PRODUCT_INVALID",
-                `product '${row.parentId}' is invalid: it is archived`,
+                `product '${row.parent.id}' is invalid: it is archived`,
             );
         }
 
         // read its product's grants, by package and feature
         const features = await reader
             .read(productFeature.table)
-            .findMany({ where: { parentId: row.parentId } });
+            .findMany({ where: { parent: { id: row.parent.id } } });
         const grants = features
             .map(({ packageId, feature, value, kind, resource }) => ({
                 packageId,
@@ -244,7 +244,7 @@ export const Price = {
         // refuse a currency without the seller's credit price
         const [sold] = await reader
             .read(seller.table)
-            .findMany({ where: { accountId: owner.accountId } });
+            .findMany({ where: { account: { id: owner.account.id } } });
         if (sold === undefined) {
             throw FinanceError.of("SELLER_BLOCKED", "cannot sell: this account is not a seller");
         } else if (sold.creditPrices[terms.currency] === undefined) {
@@ -275,7 +275,7 @@ export const Price = {
         }
         const priced = await context
             .read(price)
-            .findMany({ where: { parentId: product.identifier(row.id) } });
+            .findMany({ where: { parent: { id: product.identifier(row.id) } } });
         if (priced.length > 0) {
             throw FinanceError.of(
                 "PRODUCT_INVALID",

@@ -1,6 +1,6 @@
 import { account, space } from "@destack/account/object";
 import { FinanceError } from "../error/error.ts";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { defineObject, field } from "@destack/object";
 import { present, schema } from "@destack/schema";
@@ -81,19 +81,19 @@ export const charge = defineObject(
         constraints: {
             usage: {
                 kind: "index",
-                on: ["accountId", "chargePeriodStart", "resourceId", "skuId"],
+                on: ["account", "chargePeriodStart", "resourceId", "skuId"],
                 unique: true,
                 where: { chargeCategory: "Usage" },
             },
             price: {
                 kind: "index",
-                on: ["accountId", "chargePeriodStart", "priceId"],
+                on: ["account", "chargePeriodStart", "price"],
                 unique: true,
                 where: { chargeCategory: "Usage", skuId: { isNull: true } },
             },
             credit: {
                 kind: "index",
-                on: ["accountId", "sellerId", "chargePeriodStart"],
+                on: ["account", "seller", "chargePeriodStart"],
                 unique: true,
                 where: { chargeCategory: "Credit" },
             },
@@ -157,7 +157,7 @@ export const charge = defineObject(
     }),
 );
 /** A persisted charge. */
-export type Charge = Select<typeof charge.table>;
+export type Charge = SelectRecord<typeof charge.table>;
 
 /** The priced lines accounts owe sellers: their reads, and the invoice lines they read as. */
 export const Charge = {
@@ -180,14 +180,14 @@ export const Charge = {
         // read the account's period lines, the seller's alone
         const rows = await reader.read(charge.table).findMany({
             where: {
-                accountId: row.accountId,
+                account: row.account,
                 chargePeriodStart: periodStart,
                 chargeCategory: "Usage",
                 ...(isOpen ? { status: "open" } : {}),
             },
         });
 
-        return rows.filter((line) => line.sellerId === row.sellerId);
+        return rows.filter((line) => line.seller.id === row.seller.id);
     },
 
     /** Read a period's open lines in whole minor units, with the currency and included usage. */

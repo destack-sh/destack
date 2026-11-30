@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { price, Price, product, productFeature, seller } from "../src/object/index.ts";
-import { Finance, ids } from "./fixture/finance.ts";
+import { Finance } from "./fixture/finance.ts";
 import { calls, domains, hosting, support, sync } from "./fixture/storage.ts";
 
 test("offer a product granting features to buyers while on sale", async () => {
@@ -12,14 +12,14 @@ test("offer a product granting features to buyers while on sale", async () => {
     const shop = await finance.call(
         "carol",
         seller.call("create", {
-            accountId: ids.shop,
+            account: finance.accounts.shop,
             creditPrices: { EUR: "1" },
         }),
     );
     const plan = await finance.call(
         "carol",
         product.call("create", {
-            accountId: ids.shop,
+            account: finance.accounts.shop,
             name: t`Pro`,
             description: t`Sync, priority support and API access.`,
         }),
@@ -27,7 +27,7 @@ test("offer a product granting features to buyers while on sale", async () => {
     const monthly = await finance.call(
         "carol",
         price.call("create", {
-            parentId: plan.id,
+            parent: { id: plan.id },
             currency: "EUR",
             unitAmount: 900,
             recurring: { interval: "month", intervalCount: 1, usage: "licensed" },
@@ -53,7 +53,7 @@ test("offer a product granting features to buyers while on sale", async () => {
         await finance.call(
             "carol",
             productFeature.call("create", {
-                parentId: plan.id,
+                parent: { id: plan.id },
                 packageId: feature.package.id,
                 feature: feature.name,
                 value,
@@ -77,7 +77,7 @@ test("offer a product granting features to buyers while on sale", async () => {
     const team = await finance.call(
         "carol",
         product.call("create", {
-            accountId: ids.shop,
+            account: finance.accounts.shop,
             name: t`Team`,
             description: t`Not offered yet.`,
         }),
@@ -87,7 +87,7 @@ test("offer a product granting features to buyers while on sale", async () => {
         finance.call(
             shopper,
             product.call("list", {
-                where: { accountId: ids.shop },
+                where: { account: finance.accounts.shop },
                 orderBy: { createdAt: "asc" },
                 archived: "include",
             }),
@@ -109,7 +109,7 @@ test("authorize offers by the shop's role and the package's publisher", async ()
             finance.call(
                 "alice",
                 product.call("create", {
-                    accountId: ids.shop,
+                    account: finance.accounts.shop,
                     name: t`Fake`,
                     description: t`Not Carol's.`,
                 }),
@@ -129,7 +129,7 @@ test("authorize offers by the shop's role and the package's publisher", async ()
                 "carol",
                 productFeature.call("create", {
                     ...grant,
-                    parentId: offer.product,
+                    parent: { id: offer.product },
                 }),
             ),
         ),
@@ -143,7 +143,7 @@ test("authorize offers by the shop's role and the package's publisher", async ()
     const hosted = await finance.call(
         "dave",
         product.call("create", {
-            accountId: finance.platform,
+            account: finance.platformAccount,
             name: t`Hosting`,
             description: t`Apps on custom domains.`,
         }),
@@ -152,7 +152,7 @@ test("authorize offers by the shop's role and the package's publisher", async ()
         "dave",
         productFeature.call("create", {
             ...grant,
-            parentId: hosted.id,
+            parent: { id: hosted.id },
         }),
     );
     expect([granted.packageId, granted.feature]).toEqual([hosting.id, domains.name]);
@@ -185,14 +185,14 @@ test("refuse prices their product or seller cannot bill", async () => {
     const shop = await finance.call(
         "carol",
         seller.call("create", {
-            accountId: ids.shop,
+            account: finance.accounts.shop,
             creditPrices: { EUR: "1" },
         }),
     );
     const plan = await finance.call(
         "carol",
         product.call("create", {
-            accountId: ids.shop,
+            account: finance.accounts.shop,
             name: t`Go`,
             description: t`9 a month of usage.`,
         }),
@@ -200,7 +200,7 @@ test("refuse prices their product or seller cannot bill", async () => {
     const free = await finance.call(
         "carol",
         product.call("create", {
-            accountId: ids.shop,
+            account: finance.accounts.shop,
             name: t`Free`,
             description: t`Community support.`,
             isDefault: true,
@@ -209,7 +209,7 @@ test("refuse prices their product or seller cannot bill", async () => {
 
     // offer the plan at a fee including 900 of usage
     const monthly = {
-        parentId: plan.id,
+        parent: { id: plan.id },
         currency: "EUR",
         recurring: { interval: "month", intervalCount: 1, usage: "licensed" },
     } as const;
@@ -227,7 +227,7 @@ test("refuse prices their product or seller cannot bill", async () => {
     for (const terms of [
         { ...monthly, unitAmount: 500, includedUsage: 900 },
         { ...monthly, currency: "USD", unitAmount: 900 },
-        { ...monthly, parentId: free.id, unitAmount: 0 },
+        { ...monthly, parent: { id: free.id }, unitAmount: 0 },
     ]) {
         refused.push(await refusal(finance.call("carol", price.call("create", terms))));
     }

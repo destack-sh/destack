@@ -1,15 +1,11 @@
+import { Table } from "@destack/db";
 import { type Environment } from "@destack/environment";
 import type { DatabaseConnection } from "@destack/db/database";
 import { QueriesParameters, QUERIES_PUBLICATION, Shape } from "@destack/object";
 import { Identifier, schema } from "@destack/schema";
-import {
-    ObjectReference,
-    ReplicaSet,
-    replica,
-    replicaPosition,
-    replicaSubscription,
-} from "@destack/sync";
+import { ReplicaSet, replica, replicaPosition, replicaSubscription, Scope } from "@destack/sync";
 import type { FeatureGrant } from "../feature/grant.ts";
+import { account } from "@destack/account/object";
 import { price } from "../object/price.ts";
 import { seller } from "../object/seller.ts";
 import { subscription, subscriptionItem } from "../object/subscription.ts";
@@ -49,6 +45,7 @@ export const TestPlan = {
             ...QueriesParameters.parse(subscribed.parameters).queries,
         };
         const columns = ReplicaSet.subscriptionColumns(
+            { name, scope },
             { ...subscribed, parameters: { queries: schema.json().parse(queries) } },
             "caller",
         );
@@ -59,7 +56,7 @@ export const TestPlan = {
                 .onConflictDoNothing();
             await transaction
                 .insert(replicaSubscription)
-                .values({ name, scope, ...columns })
+                .values(columns)
                 .onConflictDoUpdate({
                     target: [replicaSubscription.name, replicaSubscription.scope],
                     set: columns,
@@ -90,39 +87,48 @@ export const TestPlan = {
         await TestPlan.follow(database, followed);
 
         // write an active subscription of the home with one item granting the feature, as the replica would
+        const container = (await Scope.object(database.snapshot(), accountId)).scope;
+        const owner = account.reference(container, accountId);
         const now = environment.clock.now();
         const scope = home;
         const subscriptionId = Identifier.create("subscription", environment);
         await database.transaction((transaction) =>
             transaction.log.asReplica(async () => {
-                await transaction.insert(subscription.table).values({
-                    id: subscriptionId,
-                    scope,
-                    accountId,
-                    ...ObjectReference.columns(
-                        "seller",
-                        seller.reference(scope, Identifier.create("seller", environment)),
+                await transaction.insert(subscription.table).values(
+                    Table.completeRow(
+                        subscription.table,
+                        Table.values(subscription.table, {
+                            id: subscriptionId,
+                            scope,
+                            account: owner,
+                            seller: seller.reference(
+                                scope,
+                                Identifier.create("seller", environment),
+                            ),
+                            status: "active",
+                            currentPeriodStart: now,
+                            currentPeriodEnd: now + PERIOD_MILLISECONDS,
+                            providerId: subscriptionId,
+                            createdAt: now,
+                            updatedAt: now,
+                        }),
                     ),
-                    status: "active",
-                    currentPeriodStart: now,
-                    currentPeriodEnd: now + PERIOD_MILLISECONDS,
-                    providerId: subscriptionId,
-                    createdAt: now,
-                    updatedAt: now,
-                });
-                await transaction.insert(subscriptionItem.table).values({
-                    id: Identifier.create("subscription-item", environment),
-                    scope,
-                    parentId: subscriptionId,
-                    ...ObjectReference.columns(
-                        "price",
-                        price.reference(scope, Identifier.create("price", environment)),
+                );
+                await transaction.insert(subscriptionItem.table).values(
+                    Table.completeRow(
+                        subscriptionItem.table,
+                        Table.values(subscriptionItem.table, {
+                            id: Identifier.create("subscription-item", environment),
+                            scope,
+                            parent: { id: subscriptionId },
+                            price: price.reference(scope, Identifier.create("price", environment)),
+                            terms: FREE_TERMS,
+                            grants: [granted],
+                            createdAt: now,
+                            updatedAt: now,
+                        }),
                     ),
-                    terms: FREE_TERMS,
-                    grants: [granted],
-                    createdAt: now,
-                    updatedAt: now,
-                });
+                );
             }),
         );
     },

@@ -5,7 +5,7 @@ import { asc, eq } from "@destack/db";
 import { announcement } from "@destack/notification/object";
 import { nth, type Identifier, schema, Uuid } from "@destack/schema";
 import type { CallInput } from "@destack/object";
-import { ObjectReference, RequestId } from "@destack/sync";
+import { RequestId } from "@destack/sync";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import {
     charge,
@@ -75,7 +75,7 @@ async function openSeller() {
     const shop = await finance.call(
         "carol",
         seller.call("create", {
-            accountId: ids.shop,
+            account: finance.accounts.shop,
             creditPrices: { EUR: "1", USD: "1", CHF: "1" },
         }),
     );
@@ -87,13 +87,13 @@ async function openSeller() {
 async function offerPlan(
     finance: Finance,
     grants: readonly (readonly [{ readonly name: string }, number | null])[],
-    prices: readonly Omit<CallInput<typeof price, "create">, "parentId">[],
+    prices: readonly Omit<CallInput<typeof price, "create">, "parent">[],
 ): Promise<{ readonly scope: string; readonly id: string }[]> {
     // create the product with its grants
     const plan = await finance.call(
         "carol",
         product.call("create", {
-            accountId: ids.shop,
+            account: finance.accounts.shop,
             name: t`Plan`,
             description: t`A plan.`,
         }),
@@ -102,7 +102,7 @@ async function offerPlan(
         await finance.call(
             "carol",
             productFeature.call("create", {
-                parentId: plan.id,
+                parent: { id: plan.id },
                 packageId: storage.id,
                 feature: feature.name,
                 value,
@@ -116,7 +116,7 @@ async function offerPlan(
         const row = await finance.call(
             "carol",
             price.call("create", {
-                parentId: plan.id,
+                parent: { id: plan.id },
                 ...terms,
             }),
         );
@@ -154,7 +154,7 @@ async function subscribe(
 ): Promise<Subscription> {
     // create the subscription with an item per price
     const input = {
-        ...ObjectReference.columns("seller", seller.reference(offer.seller.scope, offer.seller.id)),
+        seller: seller.reference(offer.seller.scope, offer.seller.id),
         currentPeriodStart: period.start,
         currentPeriodEnd: period.end,
         providerId: `sub_${Uuid.v4(finance.fixture.environment.random)}`,
@@ -165,7 +165,7 @@ async function subscribe(
             calls: [
                 subscription.call("create", {
                     ...subscription.in(finance.fixture.home),
-                    accountId: ids.buyer,
+                    account: finance.accounts.buyer,
                     ...input,
                 }),
             ],
@@ -179,11 +179,8 @@ async function subscribe(
             calls: [
                 subscriptionItem.call("create", {
                     ...subscriptionItem.in(finance.fixture.home),
-                    parentId: row.id,
-                    ...ObjectReference.columns(
-                        "price",
-                        price.reference(reference.scope, reference.id),
-                    ),
+                    parent: { id: row.id },
+                    price: price.reference(reference.scope, reference.id),
                     ...offered,
                 }),
             ],
@@ -702,11 +699,8 @@ test("store one credit line per account, seller and period", async () => {
                 calls: [
                     charge.call("create", {
                         ...charge.in(finance.fixture.home),
-                        accountId: ids.buyer,
-                        ...ObjectReference.columns(
-                            "seller",
-                            seller.reference(finance.fixture.home, sellerId),
-                        ),
+                        account: finance.accounts.buyer,
+                        seller: seller.reference(finance.fixture.home, sellerId),
                         chargeCategory: "Credit",
                         chargePeriodStart: START,
                         chargePeriodEnd: END,

@@ -6,7 +6,7 @@ export function implementCheckoutSession(billing: Billing): typeof checkoutSessi
     return checkoutSession.implement({
         methods: {
             create: {
-                authorize: (context) => Customer.require(context.input.accountId, context),
+                authorize: (context) => Customer.require(context.input.account.id, context),
                 prepare: (context) => billing.prepareCheckout(context),
                 handle: (context, next) => billing.openCheckout(context, next),
                 cancel: (context, prepared) => billing.cancelCheckout(context, prepared),

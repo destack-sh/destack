@@ -1,7 +1,7 @@
 import { through } from "@destack/access";
 import { FinanceError } from "../error/error.ts";
 import { account, space } from "@destack/account/object";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { defineObject, field } from "@destack/object";
 import { type PackageVersion, PackageName } from "@destack/package";
@@ -52,7 +52,7 @@ export const seller = defineObject(
             creditPrices: field.json(schema.record(Currency, DecimalAmount)).default({}),
         },
         constraints: {
-            account: { kind: "index", on: ["accountId"], unique: true },
+            account: { kind: "index", on: ["account"], unique: true },
             provider: {
                 kind: "index",
                 on: ["providerId"],
@@ -80,7 +80,7 @@ export const seller = defineObject(
     },
     (method) => ({
         create: method.create("sell", {
-            fields: ["accountId", "provider", "creditPrices"],
+            fields: ["account", "provider", "creditPrices"],
         }),
         /** Open the provider's onboarding page for the seller's connected account. */
         onboard: method.mutation({
@@ -117,7 +117,7 @@ export const seller = defineObject(
     }),
 );
 /** A persisted seller. */
-export type Seller = Select<typeof seller.table>;
+export type Seller = SelectRecord<typeof seller.table>;
 
 /** Find the account selling a handle's packages to this home's buyers, none for a free handle. */
 export type Publisher = (handle: string) => Promise<Identifier<"account"> | null>;
@@ -138,7 +138,9 @@ export const Seller = {
         const [found] =
             accountId === null
                 ? []
-                : await reader.read(seller.table).findMany({ where: { accountId } });
+                : await reader
+                      .read(seller.table)
+                      .findMany({ where: { account: { id: accountId } } });
         if (found === undefined) {
             throw FinanceError.of(
                 "SELLER_UNAVAILABLE",

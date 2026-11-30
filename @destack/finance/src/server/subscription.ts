@@ -6,7 +6,7 @@ export function implementSubscription(billing: Billing): typeof subscription {
     return subscription.implement({
         methods: {
             create: async (call, next) => {
-                await Customer.require(call.input.accountId, call);
+                await Customer.require(call.input.account.id, call);
 
                 return next();
             },
