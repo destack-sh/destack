@@ -1087,6 +1087,11 @@ export class Machine {
         audience: PackageId,
         partition?: PartitionId,
     ): Promise<Authentication> {
+        // refuse callers as unavailable while unenrolled, as tokens verify against the universe's issuer
+        if ((await this.#enrollment()) === undefined) {
+            throw present(this.health.refusal(), "the refusal of an unenrolled machine");
+        }
+
         // verify the token toward the package
         const verified = await this.verifier.authenticate(request, {
             audience,
@@ -1290,7 +1295,7 @@ export class Machine {
         const routed = await this.#route(request);
         const isOrigin = InstallationOrigin.of(request, this.domain) !== undefined;
         if (routed === undefined && isOrigin) {
-            return this.serveName(request);
+            return this.serveHost(request);
         }
 
         // relay a request for no space here, such as a tunnel's opening, where the region's relay runs
@@ -1403,8 +1408,8 @@ export class Machine {
         });
     }
 
-    /** Serve a request to a name the machine takes: an installation origin's or a route's. */
-    async serveName(request: Request): Promise<Response> {
+    /** Serve a request at a host the machine takes: an installation origin or a route's host. */
+    async serveHost(request: Request): Promise<Response> {
         // refuse before the machine enrolls and while it is paused
         const refused = this.#refusal(request);
         if (refused !== undefined) {

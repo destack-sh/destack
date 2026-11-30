@@ -139,7 +139,7 @@ test("forward an npm client at the universe's origin to the forge of the handle 
         answer(await computer.machine.serve(new Request(`${origin}${below}${path}`)));
     const named = async (path: string) =>
         answer(
-            await computer.machine.serveName(
+            await computer.machine.serveHost(
                 new Request(`https://universe.test${registry}${path}`),
             ),
         );
