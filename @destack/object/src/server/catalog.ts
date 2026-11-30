@@ -1,3 +1,4 @@
+import { Failure } from "@destack/error";
 import { BuildManifest } from "@destack/package/manifest";
 import type { ObjectRemote } from "../replica/remote.ts";
 import { graph, PackageVersion } from "@destack/package";
@@ -259,11 +260,13 @@ export class Catalog {
                 try {
                     return Catalog.#isolatePackages(isolate, known);
                 } catch (error) {
+                    const { message } = Failure.of(error);
                     waiting.push({
                         installation: isolate.server.installation,
-                        error: new Error("its types refer to ones this start does not serve yet", {
-                            cause: error,
-                        }),
+                        error: new Error(
+                            `its types refer to ones this start does not serve yet: ${message}`,
+                            { cause: error },
+                        ),
                     });
 
                     return [];
@@ -834,7 +837,7 @@ export class Catalog {
                     const type = byReference.get(ObjectTypeReference.key(routed.type));
                     if (type === undefined) {
                         throw new TypeError(
-                            `installation '${server.installation}' routes ${routed.type.type} objects of '${routed.type.packageId}', but nothing here implements or replicates them`,
+                            `installation '${server.installation}' routes undeclared type '${ObjectTypeReference.key(routed.type)}'`,
                         );
                     }
 
