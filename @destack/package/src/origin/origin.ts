@@ -14,6 +14,8 @@ export const OriginPath = {
     telemetry: "/.destack/telemetry",
     /** Serve the build's content-addressed files, each below its digest. */
     build: "/.destack/build",
+    /** Serve the newest development build of the checkout an installation runs, live. */
+    development: "/.destack/development",
     /** Serve the files the installation's own server output emits. */
     asset: "/.destack/asset",
     /** Serve an image's modules. */
