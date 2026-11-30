@@ -1,6 +1,6 @@
 import { installation, installationRevision } from "@destack/stack/object";
 import { space } from "@destack/account/object";
-import { Expression, type Select } from "@destack/db";
+import type { Select } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
 import { activity, announcement, subscription } from "@destack/notification/object";
 import { defineNotification } from "@destack/notification/declare";
@@ -152,16 +152,6 @@ export const issue = defineObject(
         plural: "issues",
         title: t`${plural(argument("count"), { one: "Issue", other: "Issues" })}`,
         scope: space,
-        // edition 2: store a warning's level as warn, as the telemetry levels say
-        convert: {
-            2: {
-                level: Expression.case(
-                    Expression.column("level"),
-                    [{ when: "warning", then: Expression.literal("warn") }],
-                    Expression.column("level"),
-                ),
-            },
-        },
         fields: {
             /** The installation whose exceptions it groups. */
             installation: field.reference(

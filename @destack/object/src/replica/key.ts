@@ -1,4 +1,4 @@
-import { defineTable, Expression, index, integer, text } from "@destack/db";
+import { defineTable, index, integer, text } from "@destack/db";
 
 /** The follower of the keys a store acquires for itself. */
 export const STORE_FOLLOWER = "store";
@@ -21,8 +21,6 @@ export const followKey = defineTable(
         expiresAt: integer("expires_at"),
     },
     {
-        // give the keys from before followers their one follower, the store
-        convert: { 2: { follower: Expression.literal(STORE_FOLLOWER) } },
         constraints: (key) => [index("follow_key_expiry").on(key.expiresAt)],
     },
 );

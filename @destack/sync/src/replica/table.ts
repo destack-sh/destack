@@ -182,7 +182,6 @@ export const replicaKey = defineTable(
     },
     {
         constraints: (row) => [index("replica_key_table").on(row.table, row.key)],
-        moved: { table: "replica_row" },
     },
 );
 

@@ -1,4 +1,4 @@
-import { check, defineTable, Expression, identifier, index, integer, text } from "@destack/db";
+import { check, defineTable, identifier, index, integer, text } from "@destack/db";
 import { accessRole } from "../role/table.ts";
 import { schema } from "@destack/schema";
 
@@ -67,8 +67,6 @@ export const accessInvitation = defineTable(
     },
     {
         log: { retention: "history" },
-        // title earlier invitations by their object's identifier, as they kept no title
-        convert: { 2: { title: Expression.column("objectId") } },
         constraints: (invitation) => [
             index("invitation_object").on(
                 invitation.objectPackageId,

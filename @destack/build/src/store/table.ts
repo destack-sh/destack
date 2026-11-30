@@ -52,8 +52,6 @@ export const buildAttachment = defineTable(
         mediaType: text("media_type").notNull(),
     },
     {
-        // keep the attachments the table held under its former name
-        moved: { table: "referrer" },
         constraints: (table) => [index("attachment_digest").on(table.digest)],
     },
 );
