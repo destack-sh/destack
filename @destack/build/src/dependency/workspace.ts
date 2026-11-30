@@ -38,10 +38,12 @@ import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
 import { Checkout } from "@destack/check/workspace";
 
-/** The name and dependencies of a package.json without a lockfile. */
-const UnlockedPackage = schema.looseObject({
+/** The name and dependency groups of a package.json that an install resolves. */
+const DeclaredPackage = schema.looseObject({
     name: schema.string(),
     dependencies: schema.record(schema.string(), schema.string()).exactOptional(),
+    devDependencies: schema.record(schema.string(), schema.string()).exactOptional(),
+    optionalDependencies: schema.record(schema.string(), schema.string()).exactOptional(),
 });
 
 /** The lockfile Bun writes at a workspace's root. */
@@ -227,7 +229,7 @@ export class Workspace {
 
         // refuse a frozen install of dependencies without a lockfile
         if (lockfile === undefined && options.isFrozen) {
-            const authored = UnlockedPackage.parse(
+            const authored = DeclaredPackage.parse(
                 JSON.parse(await files.readTextFile(join(directory, "package.json"))),
             );
             if (Object.keys(authored.dependencies ?? {}).length > 0) {
@@ -241,17 +243,41 @@ export class Workspace {
         }
         const root = lockfile === undefined ? directory : await Workspace.#locate(lockfile, files);
 
-        // run Bun without package scripts, offline when frozen
-        const command = [
-            process.executable,
-            "install",
-            "--ignore-scripts",
-            ...(options.isFrozen ? ["--frozen-lockfile", "--prefer-offline"] : []),
-        ];
+        // resolve the Destack scopes in the registry's universe, which pins them by image
+        const { registry } = options;
+        const scopes = registry === undefined ? [] : await Workspace.#scopes(root, registry, files);
+        const dependencies =
+            lockfile === undefined ? [] : await Workspace.#dependencies(lockfile, files);
+        const scoped = dependencies.filter((name) =>
+            scopes.some((scope) => name.startsWith(`${scope}/`)),
+        );
+        if (options.isFrozen && lockfile !== undefined && scoped.length > 0) {
+            Workspace.#requireLocked(lockfile, dependencies, scoped);
+        }
+
+        // update those in place of the lock's, keeping its npm pins, else install by the lock
+        const offline = options.isFrozen ? ["--prefer-offline"] : [];
+        const command =
+            scoped.length > 0
+                ? [
+                      process.executable,
+                      "update",
+                      ...scoped,
+                      "--no-save",
+                      "--ignore-scripts",
+                      ...offline,
+                  ]
+                : [
+                      process.executable,
+                      "install",
+                      "--ignore-scripts",
+                      ...(options.isFrozen ? ["--frozen-lockfile"] : []),
+                      ...offline,
+                  ];
         const configuration =
-            options.registry === undefined
+            registry === undefined
                 ? undefined
-                : await Workspace.#configure(root, options.registry, files);
+                : await Workspace.#configure(registry, scopes, files);
         const variables = {
             ...process.variables,
             BUN_BE_BUN: "1",
@@ -288,12 +314,12 @@ export class Workspace {
         return (await files.exists(written)) ? written : undefined;
     }
 
-    /** Write a bunfig that sends Destack scopes to a registry. */
-    static async #configure(
+    /** Read the Destack scopes a workspace resolves from a registry. */
+    static async #scopes(
         root: string,
         registry: WorkspaceRegistry,
         files: FileSystem,
-    ): Promise<string> {
+    ): Promise<string[]> {
         // collect the builtins', own and declared scopes
         const { name } = (await readPackageJson(root, files)).package;
         const definition = join(root, "destack.json");
@@ -304,8 +330,16 @@ export class Workspace {
         const own = PackageName.safeParse(name).success
             ? [`@${PackageName.split(name).handle}`]
             : [];
-        const scopes = [...new Set([...registry.scopes, ...own, ...declared])].toSorted();
 
+        return [...new Set([...registry.scopes, ...own, ...declared])].toSorted();
+    }
+
+    /** Write a bunfig that sends Destack scopes to a registry, and the rest to its npm mirror. */
+    static async #configure(
+        registry: WorkspaceRegistry,
+        scopes: readonly string[],
+        files: FileSystem,
+    ): Promise<string> {
         // write the npm mirror and the scopes into a bunfig
         const directory = await files.makeTemporaryDirectory("destack-registry-");
         const lines = scopes.map((scope) => `"${scope}" = { url = "${registry.url}" }`);
@@ -322,6 +356,45 @@ export class Workspace {
         );
 
         return directory;
+    }
+
+    /** Read the names each member of a locked workspace declares in its package.json. */
+    static async #dependencies(lockfile: BunLockfile, files: FileSystem): Promise<string[]> {
+        const declared = await Promise.all(
+            Object.keys(lockfile.workspaces).map(async (member) => {
+                const path = join(lockfile.directory, member, "package.json");
+                const manifest = DeclaredPackage.parse(JSON.parse(await files.readTextFile(path)));
+
+                return [
+                    ...Object.keys(manifest.dependencies ?? {}),
+                    ...Object.keys(manifest.devDependencies ?? {}),
+                    ...Object.keys(manifest.optionalDependencies ?? {}),
+                ];
+            }),
+        );
+
+        return [...new Set(declared.flat())].toSorted();
+    }
+
+    /** Refuse a lock missing an npm dependency, as a frozen install promises. */
+    static #requireLocked(
+        lockfile: BunLockfile,
+        dependencies: readonly string[],
+        scoped: readonly string[],
+    ): void {
+        // find the npm dependencies no lock entry resolves, at the top or nested below a parent
+        const keys = Object.keys(lockfile.packages);
+        const unlocked = dependencies.filter(
+            (name) =>
+                !scoped.includes(name) &&
+                !keys.some((key) => key === name || key.endsWith(`/${name}`)),
+        );
+        if (unlocked.length > 0) {
+            throw BuildError.of(
+                "DEPENDENCY_INVALID",
+                `dependencies '${unlocked.join("', '")}' are invalid: bun.lock has no entry for them, so run bun install and commit bun.lock`,
+            );
+        }
     }
 
     /** Read the members, checkout, toolchain and npm releases. */

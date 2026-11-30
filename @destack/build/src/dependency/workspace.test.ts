@@ -3,6 +3,7 @@ import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { Workspace } from "./workspace.ts";
 import { testSimulation } from "../test/world.ts";
 import { testHost } from "@destack/test/host";
+import { schema } from "@destack/schema";
 
 test("refuse a frozen install of a package with dependencies and no lockfile, passing one without any", async () => {
     // write one package with a dependency and one without, neither locked
@@ -88,4 +89,173 @@ test("resolve a package's own, declared and builtin scopes from the machine's re
         asked: ["/.npm/@ada/widgets", "/.npm/@ben/charts", "/.npm/@destack/view"],
         bunfig: false,
     });
+});
+
+/** The version of an installed package, as its package.json records it. */
+const InstalledPackage = schema.looseObject({ version: schema.string() });
+
+/** The releases each fake universe serves, by package. */
+const UNIVERSES: Record<string, Record<string, readonly string[]>> = {
+    "universe-a": { "@destack/view": ["1.0.0"], pinned: ["1.0.0"] },
+    "universe-b": { "@destack/view": ["2.0.0"], pinned: ["1.0.0", "1.1.0"] },
+};
+
+/** Pack a package of a name and version into an npm tarball, with its integrity. */
+async function pack(
+    name: string,
+    version: string,
+    environment: ReturnType<ReturnType<typeof testSimulation>["environment"]>,
+): Promise<{ readonly bytes: Uint8Array<ArrayBuffer>; readonly integrity: string }> {
+    // write the package below a directory named as npm packs it
+    const { files, process, crypto } = environment;
+    const directory = await files.makeTemporaryDirectory("destack-pack-");
+    await files.mkdir(join(directory, "package"), { recursive: true });
+    await files.writeTextFile(
+        join(directory, "package", "package.json"),
+        JSON.stringify({ name, version }),
+    );
+
+    // pack it and hash it
+    const archive = join(directory, "package.tgz");
+    await process.run(["tar", "-czf", archive, "-C", directory, "package"]);
+    const bytes = new Uint8Array(await files.readFile(archive));
+    const digest = new Uint8Array(await crypto.digest("SHA-512", bytes));
+
+    return { bytes, integrity: `sha512-${digest.toBase64()}` };
+}
+
+test("resolve Destack scopes in the installing universe, keeping the lock's npm pins and file", async () => {
+    // serve two universes' npm addresses, each with its own Destack releases and npm mirror
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const tarballs = new Map<string, Awaited<ReturnType<typeof pack>>>();
+    for (const releases of Object.values(UNIVERSES)) {
+        for (const [name, versions] of Object.entries(releases)) {
+            for (const version of versions) {
+                tarballs.set(`${name}@${version}`, await pack(name, version, environment));
+            }
+        }
+    }
+    const server = testHost().server.http({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: (request) => {
+            // answer a listing or a tarball of the universe the path names
+            const url = new URL(request.url);
+            const [, universe = "", rest = ""] =
+                /^\/\.npm\/([^/]+)\/(?:npmjs\/)?(.+)$/u.exec(decodeURIComponent(url.pathname)) ??
+                [];
+            const releases = UNIVERSES[universe] ?? {};
+            const [, tarballName, tarballVersion] =
+                /^(.+)\/-\/.+-(\d[^/]*)\.tgz$/u.exec(rest) ?? [];
+            if (tarballName !== undefined && tarballVersion !== undefined) {
+                const packed = tarballs.get(`${tarballName}@${tarballVersion}`);
+
+                return packed === undefined ||
+                    !(releases[tarballName] ?? []).includes(tarballVersion)
+                    ? new Response(null, { status: 404 })
+                    : new Response(packed.bytes);
+            }
+            const versions = releases[rest];
+            if (versions === undefined) {
+                return new Response("{}", { status: 404 });
+            }
+            const base = `${url.origin}/.npm/${universe}/${rest.startsWith("@") ? "" : "npmjs/"}`;
+            const listed = Object.fromEntries(
+                versions.map((version) => {
+                    const file = `${rest.split("/").at(-1)}-${version}.tgz`;
+                    const { integrity } = tarballs.get(`${rest}@${version}`) ?? { integrity: "" };
+
+                    return [
+                        version,
+                        {
+                            name: rest,
+                            version,
+                            dist: { tarball: `${base}${rest}/-/${file}`, integrity },
+                        },
+                    ];
+                }),
+            );
+
+            return Response.json({
+                name: rest,
+                "dist-tags": { latest: versions.at(-1) },
+                versions: listed,
+            });
+        },
+    });
+    onTestFinished(() => server.stop(true));
+
+    // lock a package in universe a
+    const root = await files.realPath(await files.makeTemporaryDirectory("destack-universes-"));
+    await files.writeTextFile(
+        join(root, "destack.json"),
+        JSON.stringify({
+            $schema: "https://destack.app/schemas/destack.json",
+            id: "package-01996ab0-0000-7000-8000-000000000001",
+            role: "app",
+            language: "typescript",
+        }),
+    );
+    await files.writeTextFile(
+        join(root, "package.json"),
+        JSON.stringify({
+            name: "@ada/notes",
+            dependencies: { "@destack/view": "latest", pinned: "^1.0.0" },
+        }),
+    );
+    const signal = new AbortController().signal;
+    const registry = (universe: string) => ({
+        url: `${server.url.origin}/.npm/${universe}/`,
+        scopes: ["@destack"],
+        token: "token",
+    });
+    await Workspace.install(root, environment, {
+        isFrozen: false,
+        signal,
+        registry: registry("universe-a"),
+    });
+    const locked = await files.readTextFile(join(root, "bun.lock"));
+
+    // install it in universe b, which lacks a's Destack release
+    await files.remove(join(root, "node_modules"), { recursive: true });
+    await Workspace.install(root, environment, {
+        isFrozen: true,
+        signal,
+        registry: registry("universe-b"),
+    });
+    const version = async (name: string) =>
+        InstalledPackage.parse(
+            JSON.parse(await files.readTextFile(join(root, "node_modules", name, "package.json"))),
+        ).version;
+
+    // resolve the Destack package in b, keep the npm pin, and leave the lock file as it was
+    expect({
+        view: await version("@destack/view"),
+        pinned: await version("pinned"),
+        isLockKept: (await files.readTextFile(join(root, "bun.lock"))) === locked,
+    }).toEqual({ view: "2.0.0", pinned: "1.0.0", isLockKept: true });
+
+    // refuse a frozen install once package.json declares an npm package the lock lacks
+    await files.writeTextFile(
+        join(root, "package.json"),
+        JSON.stringify({
+            name: "@ada/notes",
+            dependencies: { "@destack/view": "latest", pinned: "^1.0.0", unlocked: "1.0.0" },
+        }),
+    );
+    expect(
+        await refusal(
+            Workspace.install(root, environment, {
+                isFrozen: true,
+                signal,
+                registry: registry("universe-b"),
+            }),
+        ),
+    ).toEqual([
+        "BAD_REQUEST",
+        "DEPENDENCY_INVALID",
+        "dependencies 'unlocked' are invalid: bun.lock has no entry for them, so run bun install and commit bun.lock",
+    ]);
 });
