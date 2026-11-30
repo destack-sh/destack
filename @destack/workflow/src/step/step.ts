@@ -1,16 +1,10 @@
 import { type JsonCondition, type Select } from "@destack/db";
 import { ObjectReference, Subject } from "@destack/sync";
 import { Duration } from "@destack/schema";
-import { type StepType, type Workflow } from "../workflow/workflow.ts";
+import type { StepType } from "../workflow/workflow.ts";
 
 /** A step's row as its workflow's step type stores it. */
 export type StepRecord = Select<StepType["table"]>;
-
-/** A workflow another run invokes: its name, input, runs, how they start, and their output. */
-export type InvokedWorkflow<Input, Output> = Pick<
-    Workflow<Input, Output>,
-    "name" | "input" | "output" | "run" | "start"
->;
 
 /** What happens to an invoked run once its invoking run ends, as Temporal's parent close policy. */
 export interface InvokeOptions {

@@ -95,6 +95,8 @@ export interface WorkflowCode<Input = unknown, Output = unknown, Waits extends O
 
 /** A workflow as a server serves it: its types, its trigger controllers and its webhooks. */
 export interface WorkflowImplementation {
+    /** The workflow it implements. */
+    readonly workflow: Pick<Workflow, "name" | "objects">;
     /** The run, step and trigger types with their handlers and controllers. */
     readonly objects: readonly ObjectType[];
     /** The mounts of the triggers' webhooks, by webhook name. */

@@ -22,13 +22,7 @@ import type * as sync from "@destack/sync";
 import { recorded } from "../workflow/workflow.ts";
 import { WorkflowError } from "../error/index.ts";
 import { TelemetryScope } from "@destack/telemetry";
-import type {
-    ApprovalRequest,
-    InvokedWorkflow,
-    InvokeOptions,
-    StepRecord,
-    Wait,
-} from "../step/step.ts";
+import type { ApprovalRequest, InvokeOptions, StepRecord, Wait } from "../step/step.ts";
 import type { Workflow } from "../workflow/workflow.ts";
 import type { Run } from "./run.ts";
 
@@ -546,7 +540,7 @@ export class Step<Waits extends ObjectType = ObjectType> {
     /** Start a run of a workflow the store serves once, answering its output once it ends. */
     invoke<Input, Output>(
         name: string,
-        workflow: InvokedWorkflow<Input, Output> & { readonly run: Waits },
+        workflow: Workflow<Input, Output> & { readonly run: Waits },
         input: Input,
         options: InvokeOptions = {},
     ): Promise<Output> {
@@ -556,7 +550,7 @@ export class Step<Waits extends ObjectType = ObjectType> {
     /** Answer a recorded child run's output, else start the child once and wait for its end. */
     async #invoke<Input, Output>(
         name: string,
-        workflow: InvokedWorkflow<Input, Output> & { readonly run: Waits },
+        workflow: Workflow<Input, Output> & { readonly run: Waits },
         input: Input,
         options: InvokeOptions,
     ): Promise<Output> {

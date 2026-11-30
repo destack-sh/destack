@@ -160,24 +160,16 @@ export async function openWorkflow<Input, Output, Waits extends ObjectType>(
     );
 }
 
-/** A further workflow a fixture serves, which the main workflow's runs invoke. */
-export interface InvokedServing {
-    /** The workflow. */
-    readonly workflow: Pick<Workflow, "name" | "objects">;
-    /** The workflow as the store serves it. */
-    readonly served: WorkflowImplementation;
-}
-
 /** Serve notes and served workflows in a space alice owns, advancing runs on a simulated clock. */
 export async function openServed<Input, Output>(
     workflow: WorkflowDeclaration<Input, Output>,
     implementation: WorkflowImplementation,
-    invoked: readonly InvokedServing[] = [],
+    children: readonly WorkflowImplementation[] = [],
     objects: readonly ObjectType[] = [],
     simulation: Simulation = testSimulation(),
 ): Promise<TestWorkflow> {
     // declare the notes, the further objects and the workflows as the notes application
-    const workflows = [workflow, ...invoked.map((each) => each.workflow)];
+    const workflows = [workflow, ...children.map((child) => child.workflow)];
     const declared = [
         ...Object.values(notesPackage.objects),
         ...objects,
@@ -223,7 +215,7 @@ export async function openServed<Input, Output>(
     const publisher = universal.as(scope).connect(objectPackage, { scope: scope.id });
 
     // serve the space's packages beside its access objects in the space alice owns, running their controllers
-    const implementations = [implementation, ...invoked.map((each) => each.served)];
+    const implementations = [implementation, ...children];
     const served = await TestObjectStore.open({
         scope,
         publisher: () => publisher,

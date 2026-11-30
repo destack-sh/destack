@@ -269,7 +269,7 @@ test("start one run per note a change trigger admits, from now on", async () => 
 test("start a run in each workflow whose trigger of one name admits a change", async () => {
     // serve urgent and alarm, both with a trigger named urgent
     const fixture = await openServed(urgent, implementWorkflow(urgent, { run: async () => {} }), [
-        { workflow: alarm, served: implementWorkflow(alarm, { run: async () => {} }) },
+        implementWorkflow(alarm, { run: async () => {} }),
     ]);
     await fixture.waitUntil(() => true);
 

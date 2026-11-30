@@ -172,7 +172,7 @@ export function implementWorkflow<Input, Output, Waits extends ObjectType, Name 
         triggers.implement(),
     ];
 
-    return { objects, mounts: Object.fromEntries(webhooks) };
+    return { workflow, objects, mounts: Object.fromEntries(webhooks) };
 }
 
 /** Refuse ending a step that is not placed, or that ended already. */

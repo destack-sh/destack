@@ -43,18 +43,15 @@ function openSum(doubled: (value: number) => number = (value) => 2 * value) {
             },
         }),
         [
-            {
-                workflow: double,
-                served: implementWorkflow(double, {
-                    run: async (_step, input) => {
-                        if (input.value < 0) {
-                            throw CallError.http("BAD_REQUEST", { message: "a negative number" });
-                        }
+            implementWorkflow(double, {
+                run: async (_step, input) => {
+                    if (input.value < 0) {
+                        throw CallError.http("BAD_REQUEST", { message: "a negative number" });
+                    }
 
-                        return { value: doubled(input.value) };
-                    },
-                }),
-            },
+                    return { value: doubled(input.value) };
+                },
+            }),
         ],
     );
 }
@@ -145,14 +142,11 @@ test("cancel a child run once its parent is cancelled, and leave an abandoned on
             },
         }),
         [
-            {
-                workflow: nap,
-                served: implementWorkflow(nap, {
-                    run: async (step) => {
-                        await step.sleep("nap", { hours: 1 });
-                    },
-                }),
-            },
+            implementWorkflow(nap, {
+                run: async (step) => {
+                    await step.sleep("nap", { hours: 1 });
+                },
+            }),
         ],
     );
     const ids: string[] = [];
