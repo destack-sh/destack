@@ -3,10 +3,13 @@ import { Policy } from "@destack/access";
 import { Scope } from "@destack/sync";
 import {
     type ColumnBuilder,
+    Composite,
     type ColumnBuilderMap,
     defineTable,
     identifier,
     text,
+    type Insert,
+    type Select,
     type Table,
     type TableColumnMap,
     Expression,
@@ -71,9 +74,6 @@ type SuspensionBuilderMap<Suspendable> = Suspendable extends undefined ? {} : Su
 
 /** Every column a trait may add. */
 type TraitBuilderMap = {
-    parentPackageId: ColumnBuilder<FieldColumn<PackageId, true, false>>;
-    parentType: ColumnBuilder<FieldColumn<string, true, false>>;
-    parentId: ColumnBuilder<FieldColumn<string, true, false>>;
     purgedAt: ColumnBuilder<FieldColumn<number, false, false>>;
     number: ColumnBuilder<FieldColumn<number, false, false>>;
 } & DeletionColumns &
@@ -82,18 +82,22 @@ type TraitBuilderMap = {
     SuspensionColumns &
     ManagerColumns;
 
-/** The properties of the columns a definition's constraints name. */
-export type ConstraintColumn<
-    Fields extends Readonly<Record<string, Field>>,
-    Storage = "durable",
-> = (
+/** The record fields a definition's constraints list: each column, a reference by its name. */
+export type ConstraintColumn<Fields extends Readonly<Record<string, Field>>, Storage = "durable"> =
+    | (keyof RecordOf<Fields, Record<StoredColumn<Fields, Storage>, unknown>> & string)
+    | "parent";
+
+/** The columns an object stores, by property, its text fields aside. */
+export type StoredColumn<Fields extends Readonly<Record<string, Field>>, Storage> = (
     | keyof RecordBuilderMap
     | keyof WriterBuilderMap<Storage>
     | "scope"
     | keyof TraitBuilderMap
     | {
-          [Property in keyof Fields]: Fields[Property] extends TextField ? never : Property;
-      }[keyof Fields]
+          [
+              Property in keyof FieldsByColumn<Fields>
+          ]: FieldsByColumn<Fields>[Property] extends TextField ? never : Property;
+      }[keyof FieldsByColumn<Fields>]
 ) &
     string;
 
@@ -115,7 +119,6 @@ export type ObjectBuilderMap<
 > = RecordBuilderMap<Identity, Storage> &
     WriterBuilderMap<Storage> &
     ScopeBuilderMap<Scope> &
-    ParentBuilderMap<Identity, TraitOf<Traits, "nested">> &
     DeletionBuilderMap<TraitOf<Traits, "recoverable">> &
     ArchiveBuilderMap<TraitOf<Traits, "archivable">> &
     ControlledBuilderMap<TraitOf<Traits, "controlled">> &
@@ -169,8 +172,9 @@ export const ObjectTable = {
         applied: readonly TraitInstance[],
         packageId: PackageId,
         module: ModuleMetadata | undefined,
+        self: () => ObjectType,
     ): Table {
-        // describe the object to its traits, whose table exists once derived
+        // describe the object to its traits, whose table exists once derived and type once assembled
         const name = definition.name;
         const keyColumn = ObjectTable.keyColumn(definition.key);
         let derived: Table | undefined;
@@ -180,6 +184,7 @@ export const ObjectTable = {
             identity: definition.identity ?? name,
             packageId,
             table,
+            type: self,
             storage: ObjectType.storageKind(definition.storage),
             isPrincipal: definition.represents !== undefined,
             isUniverseOnly: ObjectType.isUniverseOnly(definition),
@@ -302,7 +307,7 @@ export const ObjectTable = {
             throw new TypeError(`object '${definition.name}' has no record trait`);
         }
 
-        // build the field columns, with text in chunks
+        // build the field columns, the traits' fields among them, with text in chunks
         const fields = Object.fromEntries(
             Object.entries(definition.fields ?? {})
                 .filter(([, field]) => field.type !== "text")

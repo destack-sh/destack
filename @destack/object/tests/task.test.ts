@@ -1,5 +1,5 @@
 import { testSimulation } from "../src/test/index.ts";
-import { ObjectReference, RequestId, Scope } from "@destack/sync";
+import { ObjectReference, RequestId, Scope, Subject } from "@destack/sync";
 import { users } from "./fixture/user.ts";
 import { implementPackage } from "../src/server/index.ts";
 import { expect, expectTypeOf, onTestFinished, refusal, test } from "@destack/test";
@@ -56,18 +56,18 @@ test("plan a project with its members, assignees, guarded budgets and comments",
         requestId: RequestId.create(world),
         name: "Launch",
     });
-    expect(launch.ownerId).toBe(users.alice);
+    expect(launch.owner.id).toBe(users.alice);
     const announce = await alice.task.create({
         spaceId,
         requestId: RequestId.create(world),
-        parentId: launch.id,
+        parent: { id: launch.id },
         title: "Write the announcement",
-        assigneeId: users.bob,
+        assignee: principal.user.reference("universe", users.bob),
         priority: "high",
         budget: 500,
         due: 1_790_000_000_000,
     });
-    expect([announce.authorId, announce.status, announce.budget, announce.due]).toEqual([
+    expect([announce.author.id, announce.status, announce.budget, announce.due]).toEqual([
         users.alice,
         "open",
         500,
@@ -91,7 +91,7 @@ test("plan a project with its members, assignees, guarded budgets and comments",
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'plan' is forbidden: it is not granted",
+        `permission 'task.plan' is forbidden: user 'universe/${users.bob}' cannot plan task '${spaceId}/${announce.id}'`,
     ]);
     expect(await refusal(bob.project.get({ spaceId, id: launch.id }))).toEqual([
         "NOT_FOUND",
@@ -109,9 +109,9 @@ test("plan a project with its members, assignees, guarded budgets and comments",
         purpose: "help with the launch",
     });
     expect(
-        (await alice.invitation.list({ scope: spaceId, where: { objectId: launch.id } })).items.map(
-            (invitation) => invitation.purpose,
-        ),
+        (
+            await alice.invitation.list({ scope: spaceId, where: { object: { id: launch.id } } })
+        ).items.map((invitation) => invitation.purpose),
     ).toEqual(["help with the launch"]);
     await alice.invitation.accept({
         scope: spaceId,
@@ -120,7 +120,7 @@ test("plan a project with its members, assignees, guarded budgets and comments",
     });
     const listed = await carol.task.list({
         spaceId,
-        where: { parentId: launch.id },
+        where: { parent: { id: launch.id } },
     });
     expect(listed.items.map((item) => [item.title, item.status, "budget" in item])).toEqual([
         ["Write the announcement", "active", false],
@@ -128,7 +128,7 @@ test("plan a project with its members, assignees, guarded budgets and comments",
     await carol.task.create({
         spaceId,
         requestId: RequestId.create(world),
-        parentId: launch.id,
+        parent: { id: launch.id },
         title: "Book the venue",
     });
     expect(
@@ -147,12 +147,12 @@ test("plan a project with its members, assignees, guarded budgets and comments",
     await bob.comment.create({
         spaceId,
         requestId: RequestId.create(world),
-        parentId: announce.id,
+        parent: { id: announce.id },
         text: "Draft is ready",
     });
     expect(
-        (await carol.comment.list({ spaceId, where: { parentId: announce.id } })).items.map(
-            (item) => [item.authorId, item.text],
+        (await carol.comment.list({ spaceId, where: { parent: { id: announce.id } } })).items.map(
+            (item) => [item.author.id, item.text],
         ),
     ).toEqual([[users.bob, "Draft is ready"]]);
     await bob.task.complete({
@@ -171,11 +171,11 @@ test("plan a project with its members, assignees, guarded budgets and comments",
     const followUp = await alice.task.create({
         spaceId,
         requestId: RequestId.create(world),
-        parentId: launch.id,
+        parent: { id: launch.id },
         title: "Reuse last year's checklist",
-        ...ObjectReference.columns("origin", origin),
+        origin: Subject.object(origin),
     });
-    expect(ObjectReference.at("origin", followUp)).toEqual(origin);
+    expect(followUp.origin).toEqual(origin);
 
     // refuse requests for another space than the caller authenticated for
     const elsewhere = schema.identifier("space").parse(`space-${Uuid.v7(world)}`);
@@ -246,7 +246,17 @@ test("type each written field of a call's input as the value it accepts", () => 
     >();
     expectTypeOf<Update["due"]>().toEqualTypeOf<number | null | undefined>();
     expectTypeOf<Update["id"]>().toEqualTypeOf<string>();
-    expectTypeOf<Update["assigneeId"]>().toEqualTypeOf<string | null | undefined>();
-    expectTypeOf<Create["parentId"]>().toEqualTypeOf<string>();
+    expectTypeOf<Update["assignee"]>().toEqualTypeOf<
+        | (Omit<
+              Partial<Pick<ObjectReference, "packageId" | "type">> &
+                  Pick<ObjectReference, "scope"> & { readonly id: Identifier<"user"> },
+              "id"
+          > & { readonly id: string })
+        | null
+        | undefined
+    >();
+    expectTypeOf<Create["parent"]>().toEqualTypeOf<
+        Partial<Omit<ObjectReference, "id">> & { readonly id: string }
+    >();
     expectTypeOf<Create["id"]>().toEqualTypeOf<string | undefined>();
 });

@@ -102,7 +102,7 @@ type NameInputOf<Input> = "name" extends keyof Input
 type ReferencesOf<Configuration extends ObjectConfiguration> = FieldReferencesOf<
     Configuration["fields"]
 > &
-    (Configuration["parent"] extends "any" | undefined ? {} : { readonly parentId: ObjectType }) &
+    (Configuration["parent"] extends "any" | undefined ? {} : { readonly parent: ObjectType }) &
     InputReferencesOf<CreateInputSchemaOf<Configuration>>;
 
 /** The input schema of an object type's create method, never for a type without one. */
@@ -132,7 +132,7 @@ export type StackSuppliedOf<Object extends ObjectType> =
         ?
               | "id"
               | ScopeField<Object>
-              | (Configuration["owner"] extends string ? `${Configuration["owner"]}Id` : never)
+              | (Configuration["owner"] extends string ? Configuration["owner"] : never)
               | Configuration["supplied"]
         : never;
 

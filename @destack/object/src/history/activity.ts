@@ -1,7 +1,7 @@
 import { through } from "@destack/access";
 import { LogPosition } from "@destack/db";
 import { schema } from "@destack/schema";
-import { field, type FieldsByColumn } from "../field/field.ts";
+import { field } from "../field/field.ts";
 import type { ObjectTable } from "../object/table.ts";
 import { defineObject, type ObjectScope } from "../object/object.ts";
 import { nested } from "../trait/index.ts";
@@ -27,7 +27,7 @@ const activityFields = {
 export type ActivityTable = ObjectTable<
     "activity",
     ObjectScope,
-    FieldsByColumn<typeof activityFields>,
+    typeof activityFields,
     { readonly nested: { readonly in: "any"; readonly add: "activity" } }
 >;
 
@@ -40,7 +40,7 @@ export const activity = defineObject({
     constraints: {
         session: {
             kind: "index",
-            on: ["parentPackageId", "parentType", "parentId", "callerId", "endedAt"],
+            on: ["parent", "caller", "endedAt"],
         },
     },
     access: {

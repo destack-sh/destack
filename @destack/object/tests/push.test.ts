@@ -14,7 +14,7 @@ test("push an outbox longer than one push takes, confirming every mutation acros
     const book = device.client.mutate(notebook).create({ name: "Travel" });
     const { id } = await book.predicted;
     const notes = Array.from({ length: 4 }, (_, index) =>
-        device.client.mutate(note).create({ parentId: id, title: `Note ${index}` }),
+        device.client.mutate(note).create({ parent: { id: id }, title: `Note ${index}` }),
     );
 
     // confirm them all once online, the server counting every note

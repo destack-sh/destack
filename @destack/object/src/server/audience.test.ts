@@ -15,7 +15,7 @@ import {
     Relationship,
 } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
-import { eq, type Table } from "@destack/db";
+import { eq, Table } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { schema, type Identifier, Uuid, type UuidEnvironment } from "@destack/schema";
 import { type Page, Scope, type Subject } from "@destack/sync";
@@ -101,42 +101,56 @@ test("decide again after changes of the caller's access, and leave other identit
     const [first, second] = [newId("notebook", world), newId("notebook", world)];
     await database.transaction(
         async (transaction) =>
-            await transaction.insert(notebook.table).values([
-                { ...at, id: first, name: "First" },
-                { ...at, id: second, name: "Second" },
-            ]),
+            await transaction.insert(notebook.table).values(
+                [
+                    { ...at, id: first, name: "First" },
+                    { ...at, id: second, name: "Second" },
+                ].map((each) =>
+                    Table.completeRow(notebook.table, Table.values(notebook.table, each)),
+                ),
+            ),
     );
     const [firstNote, secondNote] = [newId("note", world), newId("note", world)];
     await database.transaction(
         async (transaction) =>
-            await transaction.insert(note.table).values([
-                { ...at, id: firstNote, parentId: first, title: "First" },
-                { ...at, id: secondNote, parentId: second, title: "Second" },
-            ]),
+            await transaction.insert(note.table).values(
+                [
+                    { ...at, id: firstNote, parent: { id: first }, title: "First" },
+                    { ...at, id: secondNote, parent: { id: second }, title: "Second" },
+                ].map((each) => Table.completeRow(note.table, Table.values(note.table, each))),
+            ),
     );
     const [readerRole, otherRole] = [newId("role", world), newId("role", world)];
     await database.transaction(
         async (transaction) =>
             await transaction.insert(accessRole).values(
-                [readerRole, otherRole].map((id) => ({
-                    ...at,
-                    id,
-                    name: id,
-                    description: "Reads notebooks",
-                })),
+                [readerRole, otherRole]
+                    .map((id) => ({
+                        ...at,
+                        id,
+                        name: id,
+                        description: "Reads notebooks",
+                    }))
+                    .map((each) => Table.completeRow(accessRole, Table.values(accessRole, each))),
             ),
     );
     await database.transaction(
         async (transaction) =>
             await transaction.insert(accessRelationship).values(
-                Relationship.encode({
-                    id: newId("relationship", world),
-                    object: notebook.reference(spaceId, first),
-                    role: readerRole,
-                    subject: ada,
-                    createdAt: 1,
-                    expiresAt: null,
-                }),
+                Table.completeRow(
+                    accessRelationship,
+                    Table.values(
+                        accessRelationship,
+                        Relationship.encode({
+                            id: newId("relationship", world),
+                            object: notebook.reference(spaceId, first),
+                            role: readerRole,
+                            subject: ada,
+                            createdAt: 1,
+                            expiresAt: null,
+                        }),
+                    ),
+                ),
             ),
     );
 
@@ -219,14 +233,20 @@ test("decide again after changes of the caller's access, and leave other identit
             database.transaction(
                 async (transaction) =>
                     await transaction.insert(accessRelationship).values(
-                        Relationship.encode({
-                            id: newId("relationship", world),
-                            object: team,
-                            relation: "member",
-                            subject: ada,
-                            createdAt: 1,
-                            expiresAt: null,
-                        }),
+                        Table.completeRow(
+                            accessRelationship,
+                            Table.values(
+                                accessRelationship,
+                                Relationship.encode({
+                                    id: newId("relationship", world),
+                                    object: team,
+                                    relation: "member",
+                                    subject: ada,
+                                    createdAt: 1,
+                                    expiresAt: null,
+                                }),
+                            ),
+                        ),
                     ),
             ),
         [accessRelationship],
@@ -295,10 +315,26 @@ test("decide again once a relationship an arrow follows changes, and leave anoth
     );
     const [shelfId, albumId] = [newId("shelf", world), newId("album", world)];
     await database.transaction(
-        async (transaction) => await transaction.insert(shelf.table).values({ ...at, id: shelfId }),
+        async (transaction) =>
+            await transaction
+                .insert(shelf.table)
+                .values(
+                    Table.completeRow(
+                        shelf.table,
+                        Table.values(shelf.table, { ...at, id: shelfId }),
+                    ),
+                ),
     );
     await database.transaction(
-        async (transaction) => await transaction.insert(album.table).values({ ...at, id: albumId }),
+        async (transaction) =>
+            await transaction
+                .insert(album.table)
+                .values(
+                    Table.completeRow(
+                        album.table,
+                        Table.values(album.table, { ...at, id: albumId }),
+                    ),
+                ),
     );
     const store = TestObjectStore.of({
         chain: async () => undefined,
@@ -320,14 +356,20 @@ test("decide again once a relationship an arrow follows changes, and leave anoth
         await database.transaction(
             async (transaction) =>
                 await transaction.insert(accessRelationship).values(
-                    Relationship.encode({
-                        id: newId("relationship", world),
-                        object: album.reference(spaceId, albumId),
-                        relation: name,
-                        subject,
-                        createdAt: 1,
-                        expiresAt: null,
-                    }),
+                    Table.completeRow(
+                        accessRelationship,
+                        Table.values(
+                            accessRelationship,
+                            Relationship.encode({
+                                id: newId("relationship", world),
+                                object: album.reference(spaceId, albumId),
+                                relation: name,
+                                subject,
+                                createdAt: 1,
+                                expiresAt: null,
+                            }),
+                        ),
+                    ),
                 ),
         );
         const { changes } = await database.log.read({
@@ -381,20 +423,33 @@ test("drop a notebook from a live replica once the relationship sharing it expir
     const shared = newId("notebook", world);
     await database.transaction(
         async (transaction) =>
-            await transaction.insert(notebook.table).values({ ...at, id: shared, name: "Shared" }),
+            await transaction
+                .insert(notebook.table)
+                .values(
+                    Table.completeRow(
+                        notebook.table,
+                        Table.values(notebook.table, { ...at, id: shared, name: "Shared" }),
+                    ),
+                ),
     );
     const expiresAt = clock.now() + SHARED_MILLISECONDS;
     await database.transaction(
         async (transaction) =>
             await transaction.insert(accessRelationship).values(
-                Relationship.encode({
-                    id: newId("relationship", world),
-                    object: notebook.reference(spaceId, shared),
-                    relation: "viewer",
-                    subject: ada,
-                    createdAt: 1,
-                    expiresAt,
-                }),
+                Table.completeRow(
+                    accessRelationship,
+                    Table.values(
+                        accessRelationship,
+                        Relationship.encode({
+                            id: newId("relationship", world),
+                            object: notebook.reference(spaceId, shared),
+                            relation: "viewer",
+                            subject: ada,
+                            createdAt: 1,
+                            expiresAt,
+                        }),
+                    ),
+                ),
             ),
     );
 
@@ -522,15 +577,31 @@ test("decide the keys an account propagates to its space like its own rows, by t
         });
     for (const { id, name, consumer, isRead } of keys) {
         await database.transaction(async (transaction) => {
-            await transaction
-                .insert(key.table)
-                .values({ id, scope: accountId, name, createdAt: 1, updatedAt: 1 });
+            await transaction.insert(key.table).values(
+                Table.completeRow(
+                    key.table,
+                    Table.values(key.table, {
+                        id,
+                        scope: accountId,
+                        name,
+                        createdAt: 1,
+                        updatedAt: 1,
+                    }),
+                ),
+            );
             await transaction
                 .insert(accessRelationship)
-                .values([
-                    relate(id, "consumer", consumer),
-                    ...(isRead ? [relate(id, "reader", ada)] : []),
-                ]);
+                .values(
+                    [
+                        relate(id, "consumer", consumer),
+                        ...(isRead ? [relate(id, "reader", ada)] : []),
+                    ].map((each) =>
+                        Table.completeRow(
+                            accessRelationship,
+                            Table.values(accessRelationship, each),
+                        ),
+                    ),
+                );
         });
     }
 

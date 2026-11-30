@@ -1,5 +1,6 @@
 import { Failure } from "@destack/error";
-import { accessRelationship } from "@destack/access";
+import { accessRelationship, principal } from "@destack/access";
+import { Scope } from "@destack/sync";
 import { and, eq, now, Table } from "@destack/db";
 import type { BlobStore, DatabaseConnection, Watch } from "@destack/db/database";
 import {
@@ -272,7 +273,7 @@ export class ResourceController {
             provider: provider.code,
             reference: provisioned.reference,
             location: provisioned.location ?? null,
-            machineId: options.machine,
+            machine: principal.machine.reference(Scope.universe.id, options.machine),
         };
 
         return await ResourceController.#observe(object, row, reconciliation, fields, {

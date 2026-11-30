@@ -75,9 +75,13 @@ test("relate the two types a junction joins to each other by the other's plural"
         await client.mutate(label).create({ name: "urgent" }).predicted,
         await client.mutate(label).create({ name: "blocked" }).predicted,
     ];
-    await write.create({ taskId: ship.id, labelId: urgent.id }).predicted;
-    await write.create({ taskId: ship.id, labelId: blocked.id }).predicted;
-    await write.create({ taskId: plan.id, labelId: urgent.id }).predicted;
+    const pair = (one: typeof ship, other: typeof urgent) => ({
+        task: task.reference(one.scope, one.id),
+        label: label.reference(other.scope, other.id),
+    });
+    await write.create(pair(ship, urgent)).predicted;
+    await write.create(pair(ship, blocked)).predicted;
+    await write.create(pair(plan, urgent)).predicted;
 
     // read each task's labels and each label's tasks through the junction
     const tasks = await client.query.task.findMany({
@@ -126,7 +130,10 @@ test("follow a task's labels live as a junction row joins one and the label chan
 
     // read the task bare, then labelled through a new junction row, then with the label renamed
     const bare = await names();
-    await client.mutate(taskLabel).create({ taskId: ship.id, labelId: urgent.id }).predicted;
+    await client.mutate(taskLabel).create({
+        task: task.reference(ship.scope, ship.id),
+        label: label.reference(urgent.scope, urgent.id),
+    }).predicted;
     const labelled = await names();
     await client.mutate(label).update({ id: urgent.id, name: "now" }).predicted;
     const renamed = await names();

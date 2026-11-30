@@ -1,6 +1,6 @@
-import { defineTable, identifier, integer, text, unique } from "@destack/db";
+import { defineTable, identifier, integer, TABLE, text, unique } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
-import { present, schema } from "@destack/schema";
+import { JsonValue, present, schema } from "@destack/schema";
 import { field } from "../field/field.ts";
 import { ObjectError } from "../error/error.ts";
 import type { CallLocation, MethodContext } from "../method/context.ts";
@@ -23,7 +23,7 @@ const FormerNumber = schema.object({
 export type NumberedDefinition =
     | true
     | {
-          /** The column whose values each start a count, the whole scope when absent. */
+          /** The field whose values each start a count, the scope when absent. */
           readonly within?: string;
           /** The first number of each count, 1 when absent. */
           readonly start?: number;
@@ -37,6 +37,8 @@ export type NumberedDefinition =
 
 /** The numbering of an object type, its options resolved. */
 export interface Numbering {
+    /** The field numbers count within: "parent", a field, or "scope" across the type's scope. */
+    readonly field: string;
     /** The column numbers count within, "scope" when the type counts across its scope. */
     readonly within: string;
     /** The first number of each count. */
@@ -140,12 +142,20 @@ export const Numbered = {
             return undefined;
         }
         const options = numbered === true ? {} : numbered;
-        const within = options.within ?? "scope";
+        const counted = options.within ?? "scope";
+
+        // count within the parent's column, or the field's: a reference's identifier column
+        const declared = definition.fields?.[counted];
+        const within =
+            counted === "parent"
+                ? "parentId"
+                : declared === undefined
+                  ? counted
+                  : declared.key(counted);
 
         // require the required parent of a nested type, or a required field
         const { nested } = definition;
-        const declared = definition.fields?.[within];
-        const isParent = within === "parentId" && nested !== undefined;
+        const isParent = counted === "parent" && nested !== undefined;
         if (within !== "scope" && !isParent && declared === undefined) {
             throw new TypeError(
                 `object '${definition.name}' numbers within '${within}', but does not declare it`,
@@ -166,6 +176,7 @@ export const Numbered = {
         }
 
         return {
+            field: counted,
             within,
             start,
             at: options.at,
@@ -250,10 +261,11 @@ export const Numbered = {
         }
 
         // keep the number of a target staying within its value
-        const moved = changes[numbering.within];
+        const moved =
+            changes[numbering.field] === undefined ? undefined : Numbered.value(object, changes);
         if (
             moved === undefined ||
-            moved === target[numbering.within] ||
+            moved === Numbered.value(object, target) ||
             target["number"] === null
         ) {
             return {};
@@ -362,9 +374,10 @@ export const Numbered = {
         if (within === undefined) {
             return undefined;
         }
+        const held = object.table[TABLE].compare(numbering.within, within);
         const current = await reader
             .read(object.table)
-            .findFirst({ where: { scope, [numbering.within]: within, number } });
+            .findFirst({ where: { scope, number, ...held } });
         if (current !== undefined) {
             return current;
         }
@@ -390,13 +403,13 @@ export const Numbered = {
         // read none across the scope, the parent's type, or the referenced type
         const numbering = Numbered.numbering(object);
         const parent = object.parent?.object;
-        if (numbering.within === "scope") {
+        if (numbering.field === "scope") {
             return undefined;
-        } else if (numbering.within === "parentId") {
+        } else if (numbering.field === "parent") {
             return parent === "any" ? undefined : parent;
         }
 
-        return object.fields[numbering.within]?.target?.();
+        return object.fields[numbering.field]?.target?.();
     },
 
     /** Read the key of the value a row counts within, absent across the scope. */
@@ -426,7 +439,12 @@ export const Numbered = {
 
     /** Read the value a row's number counts within. */
     within(object: ObjectType, values: Readonly<Record<string, unknown>>): string {
-        return schema.string().parse(values[Numbered.numbering(object).within]);
+        return schema.string().parse(Numbered.value(object, values));
+    },
+
+    /** Read the stored value numbers count within from a record. */
+    value(object: ObjectType, values: Readonly<Record<string, unknown>>): unknown {
+        return object.table[TABLE].row(JsonValue.object(values))[Numbered.numbering(object).within];
     },
 
     /** Read the counter's key of a row's type in its scope. */

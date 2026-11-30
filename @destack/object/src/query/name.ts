@@ -32,6 +32,6 @@ export const RelationName = {
             }
         }
 
-        return merged;
+        return reference;
     },
 };

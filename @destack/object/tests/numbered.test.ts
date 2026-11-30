@@ -55,15 +55,15 @@ const issue = defineObject(
             title: field.string(schema.string().min(1)),
         },
         traits: [
-            numbered({ within: "teamId", identifier: "live" }),
+            numbered({ within: "team", identifier: "live" }),
             recoverable({ within: { days: 30 }, by: "manage", purge: "manage" }),
             shareable({}),
         ],
     },
     (method) => ({
         create: method.create("manage"),
-        createMany: method.createMany("manage", { fields: ["teamId", "title"] }),
-        update: method.update("manage", { fields: ["teamId", "title"] }),
+        createMany: method.createMany("manage", { fields: ["team", "title"] }),
+        update: method.update("manage", { fields: ["team", "title"] }),
     }),
 );
 
@@ -98,13 +98,13 @@ const invoice = defineObject(
             }),
         },
         traits: [
-            numbered({ within: "teamId", at: "finalize", identifier: "frozen", prefix: "INV-" }),
+            numbered({ within: "team", at: "finalize", identifier: "frozen", prefix: "INV-" }),
             shareable({}),
         ],
     },
     (method) => ({
         create: method.create("manage"),
-        update: method.update("manage", { fields: ["teamId"] }),
+        update: method.update("manage", { fields: ["team"] }),
         delete: method.delete("manage"),
     }),
 );
@@ -128,7 +128,11 @@ test("number issues within their team, never reusing a purged one's, and number 
     const tracker = await client.team.create({ ...request(), key: "TRK" });
     const engine = await client.team.create({ ...request(), key: "ENG" });
     const create = (teamId: string, title: string) =>
-        client.issue.create({ ...request(), teamId: team.identifier(teamId), title });
+        client.issue.create({
+            ...request(),
+            team: team.reference(spaceId, team.identifier(teamId)),
+            title,
+        });
 
     // number two issues in the tracker and one in the engine, then purge the tracker's last
     await create(tracker.id, "Sign-up");
@@ -142,13 +146,17 @@ test("number issues within their team, never reusing a purged one's, and number 
     await client.issue.createMany({
         ...request(),
         items: [
-            { teamId: tracker.id, title: "Export" },
-            { teamId: tracker.id, title: "Import" },
+            { team: team.reference(tracker.scope, tracker.id), title: "Export" },
+            { team: team.reference(tracker.scope, tracker.id), title: "Import" },
         ],
     });
 
     // move billing to the engine, which numbers it after the engine's last
-    const moved = await client.issue.update({ ...request(), id: billing.id, teamId: engine.id });
+    const moved = await client.issue.update({
+        ...request(),
+        id: billing.id,
+        team: team.reference(engine.scope, engine.id),
+    });
     const after = await create(tracker.id, "Search");
 
     // read each issue's identifier, and find issues by identifier, billing also by its old one
@@ -210,7 +218,7 @@ test("let an import keep its numbers, counting on past the highest, and refuse a
     const create = (title: string, number?: number) =>
         client.issue.create({
             ...request(),
-            teamId: tracker.id,
+            team: team.reference(tracker.scope, tracker.id),
             title,
             ...(number === undefined ? {} : { number }),
         });
@@ -238,7 +246,7 @@ test("let an import keep its numbers, counting on past the highest, and refuse a
     const planned = (number?: number) =>
         bob.issue.create({
             ...request(),
-            teamId: tracker.id,
+            team: team.reference(tracker.scope, tracker.id),
             title: "Plan",
             ...(number === undefined ? {} : { number }),
         });
@@ -307,15 +315,25 @@ test("number an invoice once finalized, printing its identifier as issued and re
     const request = () => ({ spaceId, requestId: RequestId.create(objects.environment) });
     const acme = await client.team.create({ ...request(), key: "ACME" });
     const other = await client.team.create({ ...request(), key: "OTHER" });
-    const kept = await client.invoice.create({ ...request(), teamId: acme.id });
-    const dropped = await client.invoice.create({ ...request(), teamId: acme.id });
+    const kept = await client.invoice.create({
+        ...request(),
+        team: team.reference(acme.scope, acme.id),
+    });
+    const dropped = await client.invoice.create({
+        ...request(),
+        team: team.reference(acme.scope, acme.id),
+    });
     await client.invoice.delete({ ...request(), id: dropped.id });
 
     // finalize the kept one, then rename the team and try to move the invoice
     const finalized = await client.invoice.finalize({ ...request(), id: kept.id });
     await client.team.update({ ...request(), id: acme.id, key: "ACMECO" });
     const moved = await refusal(
-        client.invoice.update({ ...request(), id: kept.id, teamId: other.id }),
+        client.invoice.update({
+            ...request(),
+            id: kept.id,
+            team: team.reference(other.scope, other.id),
+        }),
     );
     const reader = objects.database.snapshot();
 
@@ -407,14 +425,14 @@ function declareTicket(within: { optional: boolean }, methods: "update" | "updat
                     : field.reference(team, { delete: "restrict" }),
                 title: field.string(),
             },
-            traits: [numbered({ within: "teamId" }), shareable({})],
+            traits: [numbered({ within: "team" }), shareable({})],
         },
         (method) =>
             methods === "update"
-                ? { update: method.update("manage", { fields: ["teamId"] }) }
+                ? { update: method.update("manage", { fields: ["team"] }) }
                 : {
                       move: method.updateMany("manage", {
-                          fields: ["teamId"],
+                          fields: ["team"],
                           match: ["title"],
                       }),
                   },

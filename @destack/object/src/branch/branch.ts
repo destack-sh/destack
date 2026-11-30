@@ -1,7 +1,6 @@
 import { TABLE, DatabaseError, type LogPosition } from "@destack/db";
 import type { DatabaseConnection, Overlay, Snapshot } from "@destack/db/database";
 import { ObjectReference, Subject } from "@destack/sync";
-import { PackageId } from "@destack/package";
 import { schema, Uuid } from "@destack/schema";
 import * as sync from "@destack/sync";
 import { MethodContext } from "../method/index.ts";
@@ -13,10 +12,7 @@ import type { BranchType } from "./type.ts";
 
 /** The columns of a stored branch entry: the call and its author's reference. */
 const STORED_ENTRY = sync.Call.extend({
-    authorPackageId: PackageId,
-    authorType: schema.string(),
-    authorScope: schema.string(),
-    authorId: schema.string(),
+    author: ObjectReference,
     actors: schema.array(Subject),
 }).loose();
 
@@ -49,7 +45,7 @@ export class Branch {
         return (
             await this.reader
                 .read(this.types.entry.table)
-                .findMany({ where: { parentId: this.id } })
+                .findMany({ where: { parent: { id: this.id } } })
         ).length;
     }
 
@@ -57,7 +53,7 @@ export class Branch {
     async entries(): Promise<BranchEntry[]> {
         const stored = await this.reader
             .read(this.types.entry.table)
-            .findMany({ where: { parentId: this.id } });
+            .findMany({ where: { parent: { id: this.id } } });
 
         return stored
             .map((entry) => STORED_ENTRY.parse(entry))
@@ -68,7 +64,7 @@ export class Branch {
                 input: entry.input,
                 release: entry.release,
                 edition: entry.edition,
-                author: ObjectReference.at("author", entry),
+                author: entry.author,
                 actors: entry.actors,
             }));
     }
@@ -77,7 +73,7 @@ export class Branch {
     async rows(): Promise<BranchWrite[]> {
         const stored = await this.reader
             .read(this.types.change.table)
-            .findMany({ where: { parentId: this.id } });
+            .findMany({ where: { parent: { id: this.id } } });
 
         return stored.map((entry) => {
             const { id: _id, ...row } = BranchWrite.read(entry);
@@ -108,14 +104,14 @@ export class Branch {
             await context.mutate(context.self, [
                 this.types.entry.call("create", {
                     id: `${this.types.entry.identity}-${Uuid.v7(context.environment)}`,
-                    parentId: this.id,
+                    parent: { id: this.id },
                     position: last + index + 1,
                     type: entry.type,
                     method: entry.method,
                     input: entry.input,
                     release: entry.release,
                     edition: entry.edition,
-                    ...ObjectReference.columns("author", author),
+                    author: Subject.object(author),
                     actors: [...actors],
                 }),
             ]);
@@ -145,7 +141,7 @@ export class Branch {
         // match the stored rows by table and key
         const stored = await this.reader
             .read(this.types.change.table)
-            .findMany({ where: { parentId: this.id } });
+            .findMany({ where: { parent: { id: this.id } } });
         const byName = new Map(
             stored
                 .map((entry) => BranchWrite.read(entry))
@@ -168,7 +164,7 @@ export class Branch {
                 await context.mutate(context.self, [
                     this.types.change.call("create", {
                         id: `${this.types.change.identity}-${Uuid.v7(context.environment)}`,
-                        parentId: this.id,
+                        parent: { id: this.id },
                         table: entry.table,
                         key: entry.key,
                         ...(entry.after === null ? {} : { after: entry.after }),
@@ -221,7 +217,7 @@ export class Branch {
     async overlay(snapshot: Snapshot, objects: readonly ObjectType[]): Promise<Overlay> {
         const stored = await snapshot
             .read(this.types.change.table)
-            .findMany({ where: { parentId: this.id } });
+            .findMany({ where: { parent: { id: this.id } } });
         const rows = stored.map((entry) => BranchWrite.read(entry));
 
         return BranchWrite.overlay(rows, this.types.tables(objects));

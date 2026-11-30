@@ -12,12 +12,12 @@ import {
     accessRelationship,
     Relationship,
 } from "@destack/access";
-import { defineDatabase, eq } from "@destack/db";
+import { defineDatabase, eq, Table } from "@destack/db";
 import { PackageId, defineKind } from "@destack/package";
 import { Plan, type Provider } from "@destack/resource";
 import { unreachablePlan } from "@destack/resource/error";
 import { Digest, present, schema } from "@destack/schema";
-import { ObjectReference, Scope, RequestId } from "@destack/sync";
+import { Scope, RequestId, Subject } from "@destack/sync";
 
 import {
     CONSUMER,
@@ -35,7 +35,7 @@ import { openSpace, space, spacePrincipal } from "../src/test/space.ts";
 import objectPackage from "../src/package.ts";
 import { argument, plural, t } from "@destack/locale";
 
-/** The space with the boxes and links. */
+/** The space with the boxes and wires. */
 const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000051");
 
 /** The host running the boxes its provider provisions. */
@@ -52,8 +52,8 @@ const BoxKind = defineKind({
     },
 });
 
-/** Links nothing provisions. */
-const LinkKind = defineKind({ name: "link", provisioned: { spec: schema.object({}) } });
+/** Wires nothing provisions. */
+const WireKind = defineKind({ name: "wire", provisioned: { spec: schema.object({}) } });
 
 /** A space's box: a resource of the box kind. */
 const box = defineObject({
@@ -81,14 +81,14 @@ const socket = defineObject({
     traits: [provisioned({ kind: SocketKind })],
 });
 
-/** A space's link: a resource of the link kind. */
-const link = defineObject({
-    name: "link",
-    plural: "links",
-    title: t`${plural(argument("count"), { one: "Link", other: "Links" })}`,
+/** A space's wire: a resource of the wire kind. */
+const wire = defineObject({
+    name: "wire",
+    plural: "wires",
+    title: t`${plural(argument("count"), { one: "Wire", other: "Wires" })}`,
     scope: space,
     fields: {},
-    traits: [provisioned({ kind: LinkKind })],
+    traits: [provisioned({ kind: WireKind })],
 });
 
 /** What a packer's applied plans leave: each box applied, with the sizes it was applied at. */
@@ -123,7 +123,7 @@ const packer = defineObject(
             await call.execution.store.reconcileResource(
                 call,
                 box,
-                present(row, "the box"),
+                Table.record(box.table, present(row, "the box")),
                 async (record, desired) => {
                     packed.push([record.id, desired]);
                 },
@@ -134,14 +134,14 @@ const packer = defineObject(
     },
 });
 
-/** The boxes and links the scenarios use. */
+/** The boxes and wires the scenarios use. */
 const ids = {
     first: box.identifier("box-01996ab0-0000-7000-8000-000000000053"),
     second: box.identifier("box-01996ab0-0000-7000-8000-000000000054"),
-    link: link.identifier("link-01996ab0-0000-7000-8000-000000000055"),
+    wire: wire.identifier("wire-01996ab0-0000-7000-8000-000000000055"),
 };
 
-/** The database with the space, its boxes and links, their access and the journal. */
+/** The database with the space, its boxes and wires, their access and the journal. */
 const boxDatabase = defineDatabase({
     name: "main",
     tables: [
@@ -149,7 +149,7 @@ const boxDatabase = defineDatabase({
             tablesOf({
                 packages: [
                     objectPackage,
-                    { objects: { space, box, link, socket, packer }, tables: [] },
+                    { objects: { space, box, wire, socket, packer }, tables: [] },
                 ],
                 follows: [],
                 tables: [],
@@ -166,7 +166,7 @@ const installationId = schema
 /** The fields a box of the fixture package starts with. */
 const declared = {
     scope: spaceId,
-    ...ObjectReference.columns("owner", spacePrincipal(spaceId)),
+    owner: Subject.object(spacePrincipal(spaceId)),
     definitionPackageId: PackageId.parse("package-01996ab0-0000-7000-8000-000000000056"),
     definitionVersion: "2026.9.0",
     definitionName: "box",
@@ -243,11 +243,11 @@ function digests(
     return Promise.all(states.map((state) => Digest.json(state, crypto)));
 }
 
-/** Serve the boxes and links of an open space with their providers, beside other served types. */
+/** Serve the boxes and wires of an open space with their providers, beside other served types. */
 async function serve(
     world: Environment,
     boxes: Boxes,
-    served: readonly ObjectType[] = [box, link],
+    served: readonly ObjectType[] = [box, wire],
 ) {
     // open the database with the space
     const storage = await TestDatabase.create(boxDatabase, {
@@ -259,9 +259,12 @@ async function serve(
     await openSpace(database, world, spaceId);
     await database.transaction(
         async (transaction) =>
-            await transaction
-                .insert(space.table)
-                .values({ id: spaceId, scope: "universe", createdAt: 1, updatedAt: 1 }),
+            await transaction.insert(space.table).values({
+                id: spaceId,
+                scope: "universe",
+                createdAt: 1,
+                updatedAt: 1,
+            }),
     );
 
     // store the claims of the resource names in the universe
@@ -279,16 +282,16 @@ async function serve(
     );
     onTestFinished(() => universe.close());
 
-    // serve the boxes through their memory provider and links through one provisioning nothing
-    const links = { kind: LinkKind, code: "memory", object: link } satisfies Provider<
-        typeof LinkKind,
-        typeof link
+    // serve the boxes through their memory provider and wires through one provisioning nothing
+    const wires = { kind: WireKind, code: "memory", object: wire } satisfies Provider<
+        typeof WireKind,
+        typeof wire
     >;
     const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
-        servers: serversOf(served, { providers: [boxes.provider(), links] }),
+        servers: serversOf(served, { providers: [boxes.provider(), wires] }),
         machine: machineId,
         database,
         directory: await serveClaims(universe.database, world),
@@ -298,7 +301,7 @@ async function serve(
     });
 
     // reconcile one resource as its kind's control loop does, whether or not it is pending
-    const reconcile = async (name: "box" | "link", id: string) => {
+    const reconcile = async (name: "box" | "wire", id: string) => {
         const controller = present(
             store
                 .control()
@@ -306,7 +309,7 @@ async function serve(
                 .find(
                     (each) =>
                         each.name ===
-                        ObjectController.job(name === "box" ? box : link, "provision"),
+                        ObjectController.job(name === "box" ? box : wire, "provision"),
                 ),
             `the ${name} controller`,
         );
@@ -321,8 +324,8 @@ async function serve(
                       .where(eq(box.table.id, box.identifier(id)))
                 : await database
                       .select()
-                      .from(link.table)
-                      .where(eq(link.table.id, link.identifier(id)));
+                      .from(wire.table)
+                      .where(eq(wire.table.id, wire.identifier(id)));
         await controller.reconcile(rows, reconciliation(world.clock.timeout(5000)));
     };
     const read = async (id: typeof ids.first) =>
@@ -369,14 +372,19 @@ test("provision a box once its space is unfenced and active, apply its consumers
     const now = world.clock.now();
     await database.transaction(
         async (transaction) =>
-            await transaction.insert(box.table).values({
-                ...declared,
-                approval: null,
-                id: ids.first,
-                name: "first",
-                createdAt: now,
-                updatedAt: now,
-            }),
+            await transaction.insert(box.table).values(
+                Table.completeRow(
+                    box.table,
+                    Table.values(box.table, {
+                        ...declared,
+                        approval: null,
+                        id: ids.first,
+                        name: "first",
+                        createdAt: now,
+                        updatedAt: now,
+                    }),
+                ),
+            ),
     );
 
     // leave the box alone until its space sets its approval threshold, and while a transfer fences its space
@@ -496,13 +504,18 @@ test("recreate a box without the states only draining consumers need once approv
     const now = world.clock.now();
     await database.transaction(
         async (transaction) =>
-            await transaction.insert(box.table).values({
-                ...declared,
-                id: ids.first,
-                name: "first",
-                createdAt: now,
-                updatedAt: now,
-            }),
+            await transaction.insert(box.table).values(
+                Table.completeRow(
+                    box.table,
+                    Table.values(box.table, {
+                        ...declared,
+                        id: ids.first,
+                        name: "first",
+                        createdAt: now,
+                        updatedAt: now,
+                    }),
+                ),
+            ),
     );
     await want(ids.first, [{ size: 2 }]);
     await reconcile("box", ids.first);
@@ -555,14 +568,19 @@ test("retain a deleted box for its window, retain it while an installation consu
     const now = world.clock.now();
     await database.transaction(
         async (transaction) =>
-            await transaction.insert(box.table).values({
-                ...declared,
-                id: ids.first,
-                name: "first",
-                retention: { within: { days: 1 } },
-                createdAt: now,
-                updatedAt: now,
-            }),
+            await transaction.insert(box.table).values(
+                Table.completeRow(
+                    box.table,
+                    Table.values(box.table, {
+                        ...declared,
+                        id: ids.first,
+                        name: "first",
+                        retention: { within: { days: 1 } },
+                        createdAt: now,
+                        updatedAt: now,
+                    }),
+                ),
+            ),
     );
     await reconcile("box", ids.first);
 
@@ -597,7 +615,15 @@ test("retain a deleted box for its window, retain it while an installation consu
         expiresAt: null,
     });
     await database.transaction(
-        async (transaction) => await transaction.insert(accessRelationship).values(consumer),
+        async (transaction) =>
+            await transaction
+                .insert(accessRelationship)
+                .values(
+                    Table.completeRow(
+                        accessRelationship,
+                        Table.values(accessRelationship, consumer),
+                    ),
+                ),
     );
     await reconcile("box", ids.first);
     const used = present(await read(ids.first), "the used box").conditions["Ready"];
@@ -630,13 +656,18 @@ test("retry a failed provisioning without recording it, and provision on the nex
     const now = world.clock.now();
     await database.transaction(
         async (transaction) =>
-            await transaction.insert(box.table).values({
-                ...declared,
-                id: ids.first,
-                name: "first",
-                createdAt: now,
-                updatedAt: now,
-            }),
+            await transaction.insert(box.table).values(
+                Table.completeRow(
+                    box.table,
+                    Table.values(box.table, {
+                        ...declared,
+                        id: ids.first,
+                        name: "first",
+                        createdAt: now,
+                        updatedAt: now,
+                    }),
+                ),
+            ),
     );
 
     // throw the failure, which no declared reason marks lasting, and provision on the next attempt
@@ -667,40 +698,45 @@ test("refuse provisioning through a provider that provisions nothing, and finish
     const now = world.clock.now();
     await database.transaction(
         async (transaction) =>
-            await transaction.insert(link.table).values({
-                ...declared,
-                id: ids.link,
-                name: "link",
-                definitionName: "link",
-                retention: "delete",
-                createdAt: now,
-                updatedAt: now,
-            }),
+            await transaction.insert(wire.table).values(
+                Table.completeRow(
+                    wire.table,
+                    Table.values(wire.table, {
+                        ...declared,
+                        id: ids.wire,
+                        name: "wire",
+                        definitionName: "wire",
+                        retention: "delete",
+                        createdAt: now,
+                        updatedAt: now,
+                    }),
+                ),
+            ),
     );
     const readLink = async () =>
-        (await database.select().from(link.table).where(eq(link.table.id, ids.link)))[0];
+        (await database.select().from(wire.table).where(eq(wire.table.id, ids.wire)))[0];
 
     // record that the provider provisions nothing as a lasting failure
-    const thrown = await refusal(reconcile("link", ids.link));
-    const refused = present(await readLink(), "the link").conditions["Synced"];
+    const thrown = await refusal(reconcile("wire", ids.wire));
+    const refused = present(await readLink(), "the wire").conditions["Synced"];
 
     // finish its deletion without destroying anything
     await database.transaction(
         async (transaction) =>
             await transaction
-                .update(link.table)
+                .update(wire.table)
                 .set({ deletedAt: now })
-                .where(eq(link.table.id, ids.link)),
+                .where(eq(wire.table.id, ids.wire)),
     );
-    await reconcile("link", ids.link);
+    await reconcile("wire", ids.wire);
     expect([thrown, refused?.reason, refused?.message, await readLink()]).toEqual([
         [
             "NOT_IMPLEMENTED",
             "PROVISIONING_UNSUPPORTED",
-            "provisioning by provider 'memory' of link is not supported",
+            "provisioning by provider 'memory' of wire is not supported",
         ],
         "ReconcileError",
-        "@destack/resource PROVISIONING_UNSUPPORTED: provisioning by provider 'memory' of link is not supported",
+        "@destack/resource PROVISIONING_UNSUPPORTED: provisioning by provider 'memory' of wire is not supported",
         undefined,
     ]);
 });
@@ -711,15 +747,15 @@ test("set a resource's name after another kind's resource in its space, refusing
 
     const { store } = await serve(world, new Boxes());
     const { scope, approval: _approval, ...written } = declared;
-    const create = (kind: typeof box | typeof link) =>
+    const create = (kind: typeof box | typeof wire) =>
         store.mutate(AccessContext.of(Caller.of(spacePrincipal(spaceId)), world.clock.now()), {
             id: RequestId.create(store.environment),
             calls: [kind.call("create", { ...kind.in(scope), ...written, name: "main" })],
         });
 
-    // create a box and a link named main, and refuse another box of the name
+    // create a box and a wire named main, and refuse another box of the name
     const [created] = await create(box);
-    const [linked] = await create(link);
+    const [linked] = await create(wire);
     const taken = await refusal(create(box));
 
     expect({ names: [created?.name, linked?.name], taken }).toEqual({
@@ -739,7 +775,7 @@ test("leave an external kind's resources to their own type's controller, and ref
     const own = { name: "provision", when: {}, reconcile: async () => {} };
     const sockets = socket.implement({ controllers: [own] });
     const implemented = box.implement({ controllers: [own] });
-    const { store } = await serve(world, new Boxes(), [box, link, sockets]);
+    const { store } = await serve(world, new Boxes(), [box, wire, sockets]);
     const names = store
         .control()
         .flatMap((set) => set.controllers)
@@ -748,7 +784,7 @@ test("leave an external kind's resources to their own type's controller, and ref
     // run the sockets' own controller alone, and refuse a box store
     const job = ObjectController.job(socket, "provision");
     expect(names.filter((name) => name === job)).toEqual([job]);
-    await expect(serve(world, new Boxes(), [implemented, link])).rejects.toThrow(
+    await expect(serve(world, new Boxes(), [implemented, wire])).rejects.toThrow(
         new TypeError("resources box cannot have a controller: their kind provides it"),
     );
 });
@@ -770,21 +806,29 @@ test("reconcile a box inside a method call, applying its plan through the call's
     // serve a box wanting a size, and a packer beside it
     const world = testSimulation().environment("test");
     const boxes = new Boxes();
-    const { store, database, read, want } = await serve(world, boxes, [box, link, packer]);
+    const { store, database, read, want } = await serve(world, boxes, [box, wire, packer]);
     const now = world.clock.now();
     const packerId = packer.identifier("packer-01996ab0-0000-7000-8000-000000000057");
     await database.transaction(async (transaction) => {
-        await transaction.insert(box.table).values({
-            ...declared,
-            approval: null,
-            id: ids.first,
-            name: "first",
+        await transaction.insert(box.table).values(
+            Table.completeRow(
+                box.table,
+                Table.values(box.table, {
+                    ...declared,
+                    approval: null,
+                    id: ids.first,
+                    name: "first",
+                    createdAt: now,
+                    updatedAt: now,
+                }),
+            ),
+        );
+        await transaction.insert(packer.table).values({
+            id: packerId,
+            scope: spaceId,
             createdAt: now,
             updatedAt: now,
         });
-        await transaction
-            .insert(packer.table)
-            .values({ id: packerId, scope: spaceId, createdAt: now, updatedAt: now });
     });
     await want(ids.first, [{ size: 2 }]);
 

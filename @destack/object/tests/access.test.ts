@@ -15,14 +15,14 @@ import {
     Authorization,
     Relationship,
 } from "@destack/access";
-import { defineDatabase, eq } from "@destack/db";
+import { defineDatabase, eq, Table } from "@destack/db";
 import { Transaction } from "@destack/db/database";
 import { TestAccess } from "@destack/access/test";
 import { TestDatabase } from "@destack/db/test";
 import { schema } from "@destack/schema";
 
 import { subjectContext, testCallKey } from "@destack/object/test";
-import { RequestId, ObjectReference, type Subject, Scope } from "@destack/sync";
+import { RequestId, Subject, Scope } from "@destack/sync";
 import {
     defineObject,
     field,
@@ -86,9 +86,17 @@ test("follow a space's roles and the members bound to them as the owner defines 
     });
     await database.transaction(
         async (transaction) =>
-            await transaction
-                .insert(space.table)
-                .values({ id: SPACE_ID, scope: "universe", createdAt: 1, updatedAt: 1 }),
+            await transaction.insert(space.table).values(
+                Table.completeRow(
+                    space.table,
+                    Table.values(space.table, {
+                        id: SPACE_ID,
+                        scope: "universe",
+                        createdAt: 1,
+                        updatedAt: 1,
+                    }),
+                ),
+            ),
     );
 
     // bear the space at its home, its owner bound in the universe and replicated here
@@ -203,7 +211,7 @@ test("follow a space's roles and the members bound to them as the owner defines 
             permissions: [],
             revision: reviewer.revision,
         },
-        Relationship.decode(bound),
+        Relationship.decode(Table.record(accessRelationship, bound)),
     ]);
 });
 
@@ -296,7 +304,7 @@ test("refuse a type's guard showing a column the type lacks, or guarded by a per
     // validate, as serving a type does, a guard showing an unknown column, then one reading through an unknown permission
 
     expect(() => validateCard({ read: "read", except: ["subtitle"] })).toThrow(
-        new TypeError("object 'card' guard shows no column 'subtitle'"),
+        new TypeError("object 'card' guard names no field 'subtitle'"),
     );
     expect(() => validateCard({ read: "inspect", except: ["title"] })).toThrow(
         new TypeError("object 'card' guard has no permission 'inspect'"),
@@ -427,8 +435,8 @@ test("delete the grants of an installation as its uninstall finalizes", async ()
     const grant = (id: string, to: Subject) => ({
         id: schema.identifier("grant").parse(id),
         scope: "universe",
-        ...ObjectReference.columns("delegator", owner),
-        ...ObjectReference.columns("delegate", to),
+        delegator: Subject.object(owner),
+        delegate: Subject.object(to),
         delegateSpaceId: Grant.spaceId(to),
         permissions: [],
         expiresAt: world.clock.now() + 60_000,
@@ -438,10 +446,14 @@ test("delete the grants of an installation as its uninstall finalizes", async ()
         async (transaction) =>
             await transaction
                 .insert(accessGrant)
-                .values([
-                    grant("grant-01996ab0-0000-7000-8000-000000000001", delegate),
-                    grant("grant-01996ab0-0000-7000-8000-000000000002", other),
-                ]),
+                .values(
+                    [
+                        grant("grant-01996ab0-0000-7000-8000-000000000001", delegate),
+                        grant("grant-01996ab0-0000-7000-8000-000000000002", other),
+                    ].map((each) =>
+                        Table.completeRow(accessGrant, Table.values(accessGrant, each)),
+                    ),
+                ),
     );
 
     // uninstall the installation from the store's code, then finalize it as its controller does
@@ -456,7 +468,7 @@ test("delete the grants of an installation as its uninstall finalizes", async ()
 
     // leave only the other delegate's grant
     const remaining = await database.select().from(accessGrant);
-    expect(remaining.map((row) => ObjectReference.at("delegate", row))).toEqual([other]);
+    expect(remaining.map((row) => Table.record(accessGrant, row).delegate)).toEqual([other]);
 });
 
 test("leave a represented policy's relations whole, a concealed one concealed", () => {

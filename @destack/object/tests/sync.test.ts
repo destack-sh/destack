@@ -3,7 +3,7 @@ import type { Environment } from "@destack/environment";
 import { testSimulation } from "../src/test/index.ts";
 import type { CallableName, MethodOutput } from "../src/index.ts";
 import { expect, onTestFinished, test } from "@destack/test";
-import { eq } from "@destack/db";
+import { eq, Table } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import type { Page } from "@destack/sync";
 import { Identifier, schema, Uuid } from "@destack/schema";
@@ -39,15 +39,20 @@ async function serveTasks(world: Environment) {
         const id = Identifier.create("task", world);
         await database.transaction(
             async (transaction) =>
-                await transaction.insert(task.table).values({
-                    id,
-                    scope: spaceId,
-                    ownerId: users.frank,
-                    title,
-                    estimate: 5,
-                    createdAt: world.clock.now(),
-                    updatedAt: world.clock.now(),
-                }),
+                await transaction.insert(task.table).values(
+                    Table.completeRow(
+                        task.table,
+                        Table.values(task.table, {
+                            id,
+                            scope: spaceId,
+                            owner: principal.user.reference(Scope.universe.id, users.frank),
+                            title,
+                            estimate: 5,
+                            createdAt: world.clock.now(),
+                            updatedAt: world.clock.now(),
+                        }),
+                    ),
+                ),
         );
 
         return id;
@@ -165,7 +170,11 @@ test("follow the tasks a caller sees as grants, changes and ownership move them"
         async (transaction) =>
             await transaction
                 .update(task.table)
-                .set({ ownerId: users.grace })
+                .set(
+                    Table.values(task.table, {
+                        owner: principal.user.reference(Scope.universe.id, users.grace),
+                    }),
+                )
                 .where(eq(task.table.id, second)),
     );
     expect(await next()).toEqual([[false, "insert", "Hidden", 5]]);
@@ -173,7 +182,11 @@ test("follow the tasks a caller sees as grants, changes and ownership move them"
         async (transaction) =>
             await transaction
                 .update(task.table)
-                .set({ ownerId: users.frank })
+                .set(
+                    Table.values(task.table, {
+                        owner: principal.user.reference(Scope.universe.id, users.frank),
+                    }),
+                )
                 .where(eq(task.table.id, second)),
     );
     expect(await next()).toEqual([[false, "delete", undefined, undefined]]);
@@ -197,13 +210,18 @@ test("follow the tasks a team grants once the caller joins the team", async () =
     const teamId = schema.identifier("team").parse(`team-${Uuid.v7(world)}`);
     await database.transaction(
         async (transaction) =>
-            await transaction.insert(team.table).values({
-                id: teamId,
-                scope: spaceId,
-                ownerId: users.frank,
-                createdAt: world.clock.now(),
-                updatedAt: world.clock.now(),
-            }),
+            await transaction.insert(team.table).values(
+                Table.completeRow(
+                    team.table,
+                    Table.values(team.table, {
+                        id: teamId,
+                        scope: spaceId,
+                        owner: principal.user.reference(Scope.universe.id, users.frank),
+                        createdAt: world.clock.now(),
+                        updatedAt: world.clock.now(),
+                    }),
+                ),
+            ),
     );
     await execute(users.frank, task, "grant", {
         id: first,

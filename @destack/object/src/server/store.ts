@@ -1,6 +1,5 @@
 import { AccessAudience } from "./audience.ts";
 import { FormerKey } from "../object/former.ts";
-import { ParentReference } from "../trait/nested.ts";
 import type { Health } from "./health.ts";
 import { Casing } from "../object/name.ts";
 import { RelationGraph } from "../query/query.ts";
@@ -3776,14 +3775,16 @@ export class ObjectStore {
         // split off the identifier or the unique key's fields, the revision, the scope and the view of a read
         const field = object.route.field;
         const isViewed = method.kind === "get" || method.kind === "list";
-        const keys = new Set<string>(object.keyInputs(name));
+        const keys = new Set<string>(method.key ?? []);
         const { id, revision, ...named } = parsed.data;
         const { at, branch, ...viewed } = named;
         const entries = Object.entries(isViewed ? viewed : named);
+        const keyed = Object.fromEntries(entries.filter(([property]) => keys.has(property)));
+
+        // keep the remaining fields as the method takes them, each reference as one value
         const fields = Object.fromEntries(
             entries.filter(([property]) => property !== field && !keys.has(property)),
         );
-        const keyed = Object.fromEntries(entries.filter(([property]) => keys.has(property)));
 
         return isViewed
             ? { fields, id, keyed, revision, at, branch }
@@ -3841,21 +3842,11 @@ export class ObjectStore {
         scope: string,
         view: Pick<Snapshot, "read">,
     ): Promise<string> {
-        // read the key's columns from the fields, a parent's from its reference
-        const { on, where: covered } = object.keyOf(key);
-        const parent = ParentReference.safeParse(fields["parent"]).data;
-        const given: JsonObject = {
-            ...fields,
-            ...(parent === undefined
-                ? {}
-                : {
-                      parentPackageId: parent.packageId,
-                      parentType: parent.type,
-                      parentId: parent.id,
-                  }),
-            scope,
-        };
-        const values = Object.fromEntries(on.map((column) => [column, given[column]]));
+        // match the key's fields as given, each reference as one value, within the key's coverage
+        const { where: covered } = object.keyOf(key);
+        const values = Object.fromEntries(
+            key.filter((name) => name !== "scope").map((name) => [name, fields[name]]),
+        );
 
         // find the live holder, refusing a key nobody holds
         const isLive = object.defersDeletion();
@@ -3988,7 +3979,14 @@ export class ObjectStore {
         const allowed =
             row === undefined
                 ? []
-                : (await authorization.filter(types.object, permission, [row], { scope })).rows;
+                : (
+                      await authorization.filter(
+                          types.object,
+                          permission,
+                          [types.object.table[TABLE].row(row)],
+                          { scope },
+                      )
+                  ).rows;
         if (allowed.length === 0) {
             throw ObjectError.of("BRANCH_NOT_FOUND", `branch '${id}' not found`);
         }
@@ -4430,7 +4428,8 @@ export class ObjectStore {
         }
         // answer one object with its texts
         else {
-            const redacted = await authorization.redact(object, [Row.parse(executed)]);
+            const stored = table[TABLE].row(Row.parse(executed));
+            const redacted = await authorization.redact(object, [stored]);
             const row = nth(redacted.rows, 0);
             const id = IDENTIFIER.parse(row["id"]);
             if (redacted.isRevealing) {
@@ -4448,7 +4447,7 @@ export class ObjectStore {
                     ? undefined
                     : await Chunk.texts(transaction, object, scope, [id]);
 
-            return { ...table[TABLE].encode(row), ...texts?.get(id) };
+            return { ...table[TABLE].record(table[TABLE].encode(row)), ...texts?.get(id) };
         }
     }
 

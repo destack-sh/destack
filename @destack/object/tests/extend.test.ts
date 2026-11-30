@@ -11,6 +11,7 @@ import {
     type ObjectType,
     shareable,
     tagging,
+    ListPage,
 } from "../src/index.ts";
 import objectPackage from "../src/package.ts";
 import { TestObjectStore, testIdentity } from "../src/test/index.ts";

@@ -6,6 +6,7 @@ import { Scope, type Query } from "@destack/sync";
 import { present } from "@destack/schema";
 import type { ObjectQuery } from "../replica/replica.ts";
 import { ObjectType } from "../object/object.ts";
+import { Field } from "../field/field.ts";
 import type { KnownDeclaration } from "../object/description.ts";
 import { textChunk, textNode } from "../text/object.ts";
 import { CHUNKS } from "../text/table.ts";
@@ -219,19 +220,20 @@ export class RelationGraph {
 
         // relate the types references refer to, and the parent of a nested type
         const variants = new Map<string, string[]>();
-        for (const [column, field] of Object.entries(object.fields)) {
+        for (const [property, field] of Object.entries(object.fields)) {
             const served = this.#of(field.target?.());
-            const on = { kind: "key", column: "id", parent: column } as const;
+            const relation = field.relationAt(property);
+            const on = { kind: "key", column: "id", parent: field.key(property) } as const;
             // relate the one type a reference refers to
-            if (field.relation !== undefined && served !== undefined) {
-                relate(field.relation, QueryDerivation.one(served, on));
+            if (field.reference !== "none" && served !== undefined) {
+                relate(relation, QueryDerivation.one(served, on));
             }
             // relate each type a reference to several types refers to, by its own key
-            else if (field.relation !== undefined && field.source.builder === "object") {
+            else if (field.reference === "object" && field.source.builder === "object") {
                 for (const target of this.#referred(field.source.arguments)) {
-                    const name = RelationName.of(field.relation, RelationGraph.#table(target));
+                    const name = RelationName.of(relation, RelationGraph.#table(target));
                     relate(name, QueryDerivation.one(target, on));
-                    variants.set(field.relation, [...(variants.get(field.relation) ?? []), name]);
+                    variants.set(relation, [...(variants.get(relation) ?? []), name]);
                 }
             }
         }
@@ -259,7 +261,7 @@ export class RelationGraph {
             const isAttached = !children.same(object) && object.attaches(children);
             const column = QueryDerivation.childColumn(children, object, isAttached);
             const where = isAttached
-                ? { parentPackageId: object.policy.definition.packageId, parentType: object.name }
+                ? { parent: { packageId: object.policy.definition.packageId, type: object.name } }
                 : undefined;
             // relate an extension once, by its type's name, and other children by their plural
             if (column !== undefined && isAttached && children.parent?.once === true) {
@@ -476,9 +478,11 @@ const QueryDerivation = {
         else if (object.same(children.parent?.object) || isAttached) {
             return "parentId";
         }
-        // relate referrers by their only reference
+        // relate referrers by their only reference's identifier column
         else {
-            return QueryDerivation.referenceTo(children, object);
+            const reference = QueryDerivation.referenceTo(children, object);
+
+            return reference === undefined ? undefined : reference[1].key(reference[0]);
         }
     },
 
@@ -514,13 +518,13 @@ const QueryDerivation = {
     },
 
     /** Find a type's only unqualified reference field to another type. */
-    referenceTo(from: ObjectType, to: ObjectType): string | undefined {
+    referenceTo(from: ObjectType, to: ObjectType): readonly [string, Field] | undefined {
         const fields = Object.entries(from.fields).filter(
             ([, field]) => field.type === "reference" && to.same(field.target?.()),
         );
         const [only, ...others] = fields;
 
-        return only !== undefined && others.length === 0 ? only[0] : undefined;
+        return only !== undefined && others.length === 0 ? only : undefined;
     },
 
     /** Join conditions into one, a single condition as itself, absent when there are none. */

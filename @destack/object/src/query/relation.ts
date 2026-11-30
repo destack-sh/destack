@@ -1,13 +1,17 @@
 import type * as db from "@destack/db";
-import type { RowImage } from "@destack/db";
+import type { CompositeName, RecordImage } from "@destack/db";
 import type { Field, IdentifierOf } from "../field/field.ts";
 import type { IdentityOf, InstanceOf, ObjectConfiguration, ObjectType } from "../object/object.ts";
 
 /** What relational reads see of a served object type: its logged row, instance and relations. */
 export type ModelOf<Object extends ObjectType, Objects extends ObjectType> = {
-    /** The logged fields conditions and orders compare. */
+    /** The logged fields conditions and orders compare, each reference as one value. */
     readonly row: Object extends ObjectType<infer Configuration>
-        ? RowImage<Configuration["table"]>
+        ? RecordImage<Configuration["table"]>
+        : never;
+    /** The references conditions compare as one value. */
+    readonly composite: Object extends ObjectType<infer Configuration>
+        ? CompositeName<Configuration["table"]> & string
         : never;
     /** The fields each result has. */
     readonly value: InstanceOf<Object>;
@@ -56,33 +60,45 @@ type RelationsOf<Object extends ObjectType, Objects extends ObjectType> =
 /** The relations of a type's reference fields, each to one object of its type or of several. */
 type ReferenceRelations<Configuration extends ObjectConfiguration, Objects> = {
     readonly [
-        Key in keyof Configuration["fields"] as ReferenceName<Configuration["fields"][Key], Objects>
+        Key in keyof Configuration["fields"] as ReferenceName<
+            Configuration["fields"][Key],
+            Objects,
+            Key & string
+        >
     ]: One<TargetOf<Configuration["fields"][Key], Objects>>;
 } & {
     readonly [
-        Key in keyof Configuration["fields"] as ObjectReferenceName<Configuration["fields"][Key]>
+        Key in keyof Configuration["fields"] as ObjectReferenceName<
+            Configuration["fields"][Key],
+            Key & string
+        >
     ]: One<Extract<Objects, ObjectType>>;
 };
 
-/** The relation a served reference declares, absent for other fields. */
-type ReferenceName<Declaration, Objects> =
+/** The relation a served reference has, absent for other fields. */
+type ReferenceName<Declaration, Objects, Name extends string> =
     Declaration extends Field<infer Configuration>
-        ? [Configuration["relation"]] extends [never]
+        ? Configuration["reference"] extends "none"
             ? never
             : [TargetOf<Declaration, Objects>] extends [never]
               ? never
-              : Configuration["relation"]
+              : RelationOf<Configuration, Name>
         : never;
 
-/** The relation an object reference field declares, absent for other fields. */
-type ObjectReferenceName<Declaration> =
+/** The relation an object reference field has, absent for other fields. */
+type ObjectReferenceName<Declaration, Name extends string> =
     Declaration extends Field<infer Configuration>
         ? Configuration["reference"] extends "object"
-            ? [Configuration["relation"]] extends [never]
-                ? never
-                : Configuration["relation"]
+            ? RelationOf<Configuration, Name>
             : never
         : never;
+
+/** The relation a reference field has: the one it declares, else its own name. */
+type RelationOf<Configuration extends { readonly relation: string }, Name extends string> = [
+    Configuration["relation"],
+] extends [never]
+    ? Name
+    : Configuration["relation"];
 
 /** The served object type a reference field's identifiers belong to. */
 type TargetOf<Declaration, Objects> =

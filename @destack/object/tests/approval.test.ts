@@ -1,7 +1,7 @@
 import { AccessContext, Caller, principal } from "@destack/access";
-import { eq } from "@destack/db";
+import { eq, Table } from "@destack/db";
 import { present } from "@destack/schema";
-import { ObjectReference, RequestId, Scope, type Subject } from "@destack/sync";
+import { RequestId, Scope, Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { approval, Approval, changeRequest } from "../src/index.ts";
 import objectPackage from "../src/package.ts";
@@ -39,7 +39,7 @@ async function openChange(
             call,
             ...(approvers === undefined ? {} : { approvers: [...approvers] }),
             ...(count === undefined ? {} : { count }),
-            ...(as === undefined ? {} : ObjectReference.columns("as", as)),
+            ...(as === undefined ? {} : { as: Subject.object(as) }),
         });
 
     return opened.id;
@@ -48,10 +48,9 @@ async function openChange(
 /** Run the world until an approver is asked on a change, answering the approval. */
 async function asked(fixture: TestApproval, change: string, approver: Subject): Promise<Approval> {
     const find = async () =>
-        (await fixture.served.database.select().from(approval.table)).find(
-            (row) =>
-                row.parentId === change && ObjectReference.at("approver", row).id === approver.id,
-        );
+        (await fixture.served.database.select().from(approval.table))
+            .map((row) => Table.record(approval.table, row))
+            .find((row) => row.parent.id === change && row.approver.id === approver.id);
     await fixture.when(async () => (await find()) !== undefined);
 
     return present(await find(), `the approval ${approver.id} was asked for`);
@@ -130,13 +129,13 @@ test("ask a note's reviewers as one set, decided by a member and recorded with w
         refused,
         settled: await settled(fixture, change),
         title: await title(fixture),
-        asked: Approval.asked(present(decided, "the approval")),
-        decider: Approval.decider(present(decided, "the approval")),
+        asked: Table.record(approval.table, present(decided, "the approval")).approver,
+        decider: Approval.decider(Table.record(approval.table, present(decided, "the approval"))),
     }).toEqual({
         refused: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'decide' is forbidden: it is not granted",
+            `permission 'approval.decide' is forbidden: user '${carol.scope}/${carol.id}' cannot decide approval '${asking.scope}/${asking.id}'`,
         ],
         settled: ["applied", null],
         title: "Final",
@@ -289,7 +288,7 @@ test("gate alice's agent archiving her note on her step-up, refuse her approval 
             changeRequest.call("create", {
                 scope,
                 call: archive,
-                ...ObjectReference.columns("as", alice),
+                as: alice,
                 stepUp,
             }),
         ],
@@ -359,7 +358,7 @@ test("let bob's agent ask bob to make a call as himself in a space he cannot rea
             changeRequest.call("create", {
                 scope,
                 call: publish,
-                ...ObjectReference.columns("as", bob),
+                as: Subject.object(bob),
             }),
         ],
     });
@@ -419,10 +418,7 @@ test("count only approvals from others than the requester and its actors toward 
             scope,
             requestId: RequestId.create(fixture.environment),
             parent: { packageId: changeRequest.package.id, type: changeRequest.name, id: padded },
-            approverPackageId: bob.packageId,
-            approverType: bob.type,
-            approverScope: bob.scope,
-            approverId: bob.id,
+            approver: Subject.object(bob),
         });
     await fixture.decide(bob, await asked(fixture, padded, bob), "approve");
     await fixture.decide(alice, await asked(fixture, padded, alice), "approve");

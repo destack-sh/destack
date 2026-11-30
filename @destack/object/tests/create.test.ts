@@ -6,7 +6,7 @@ import { TestAccess } from "@destack/access/test";
 import { TestDatabase } from "@destack/db/test";
 import { Identifier, schema } from "@destack/schema";
 
-import { RequestId, ObjectReference, Scope } from "@destack/sync";
+import { RequestId, ObjectReference, Scope, Subject } from "@destack/sync";
 import { type MethodInput, defineObject, field, recoverable, tablesOf } from "../src/index.ts";
 import { openSpace, space, spacePrincipal } from "../src/test/space.ts";
 import { testCallKey } from "@destack/object/test";
@@ -112,7 +112,11 @@ test("report a create's conflicts only to callers the create permission allows, 
     });
     const create = (
         user: Identifier<"user">,
-        input: { readonly ownerId: string; readonly name: string; readonly id?: string },
+        input: {
+            readonly owner: ObjectReference & { readonly id: Identifier<"user"> };
+            readonly name: string;
+            readonly id?: string;
+        },
         scope = spaceId,
     ) => {
         const context = userContext(user, scope, {
@@ -129,24 +133,40 @@ test("report a create's conflicts only to callers the create permission allows, 
     };
 
     // take a name and an identifier as alice
-    const taken = await create(users.alice, { ownerId: users.alice, name: "notes" });
+    const taken = await create(users.alice, {
+        owner: principal.user.reference("universe", users.alice),
+        name: "notes",
+    });
 
     // tell bob of the taken name and identifier only for a handle he may create
-    expect(await refusal(create(users.bob, { ownerId: users.bob, name: "notes" }))).toEqual([
+    expect(
+        await refusal(
+            create(users.bob, {
+                owner: principal.user.reference("universe", users.bob),
+                name: "notes",
+            }),
+        ),
+    ).toEqual([
         "CONFLICT",
         "OBJECT_EXISTS",
         "'handle' with the same 'scope and name' already exists",
     ]);
     expect(
-        await refusal(create(users.bob, { ownerId: users.bob, name: "tasks", id: taken.id })),
+        await refusal(
+            create(users.bob, {
+                owner: principal.user.reference("universe", users.bob),
+                name: "tasks",
+                id: taken.id,
+            }),
+        ),
     ).toEqual(["CONFLICT", "ID_EXISTS", "'handle' identifier already exists"]);
 
     // find nothing for a handle bob may not create, taken or free
     const refusals: unknown[] = [];
     for (const input of [
-        { ownerId: users.alice, name: "notes" },
-        { ownerId: users.alice, name: "tasks", id: taken.id },
-        { ownerId: users.alice, name: "tasks" },
+        { owner: principal.user.reference("universe", users.alice), name: "notes" },
+        { owner: principal.user.reference("universe", users.alice), name: "tasks", id: taken.id },
+        { owner: principal.user.reference("universe", users.alice), name: "tasks" },
     ]) {
         refusals.push(await refusal(create(users.bob, input)));
     }
@@ -158,20 +178,34 @@ test("report a create's conflicts only to callers the create permission allows, 
 
     // challenge bob before a conflict, and find nothing for alice's handle
     level = 1;
-    await expect(create(users.bob, { ownerId: users.bob, name: "notes" })).rejects.toMatchObject({
+    await expect(
+        create(users.bob, {
+            owner: principal.user.reference("universe", users.bob),
+            name: "notes",
+        }),
+    ).rejects.toMatchObject({
         reason: "ASSURANCE_UNAUTHENTICATED",
         data: RECENT,
     });
-    await expect(create(users.bob, { ownerId: users.alice, name: "notes" })).rejects.toMatchObject({
+    await expect(
+        create(users.bob, {
+            owner: principal.user.reference("universe", users.alice),
+            name: "notes",
+        }),
+    ).rejects.toMatchObject({
         code: "NOT_FOUND",
         message: "handle not found",
     });
     level = 2;
 
     // create a handle in a space the caller cannot read, as its permission allows
-    const allowed = await create(users.alice, { ownerId: users.alice, name: "notes" }, privateId);
-    expect({ ownerId: allowed.ownerId, name: allowed.name }).toEqual({
-        ownerId: users.alice,
+    const allowed = await create(
+        users.alice,
+        { owner: principal.user.reference("universe", users.alice), name: "notes" },
+        privateId,
+    );
+    expect({ owner: allowed.owner, name: allowed.name }).toEqual({
+        owner: principal.user.reference("universe", users.alice),
         name: "notes",
     });
 });
@@ -234,7 +268,13 @@ test("answer the object a creation's unique constraint matches on a conflict, to
         return store
             .mutate(context.access(), {
                 id: RequestId.create(world),
-                calls: [handle.call(method, { spaceId, ownerId: user, ...input })],
+                calls: [
+                    handle.call(method, {
+                        spaceId,
+                        owner: principal.user.reference(Scope.universe.id, user),
+                        ...input,
+                    }),
+                ],
             })
             .then(([written]) => written);
     };
@@ -630,7 +670,12 @@ test("create an object under a natural key the creator chooses, read it by that 
             .mutate(context.access(), {
                 id: RequestId.create(world),
                 calls: [
-                    channel.call("create", { spaceId, slug: "core", ownerId: users.alice, name }),
+                    channel.call("create", {
+                        spaceId,
+                        slug: "core",
+                        owner: principal.user.reference("universe", users.alice),
+                        name,
+                    }),
                 ],
             })
             .then(([written]) => written);
@@ -645,8 +690,8 @@ test("create an object under a natural key the creator chooses, read it by that 
             calls: [
                 post.call("create", {
                     spaceId,
-                    channelId: slug,
-                    ownerId: users.alice,
+                    channel: channel.reference(spaceId, slug),
+                    owner: principal.user.reference("universe", users.alice),
                     text: "Hi",
                 }),
             ],
@@ -656,7 +701,7 @@ test("create an object under a natural key the creator chooses, read it by that 
         [read.id, read.slug, read.name],
         channel.identifies(created.id),
         await refusal(create("Again")),
-        posted.channelId,
+        posted.channel.id,
         await refusal(write("missing")),
     ]).toEqual([
         [created.id, "core", "Core"],
@@ -721,7 +766,13 @@ test("keep a key on a closed object, free it on deletion, and refuse restoring t
         store
             .mutate(access, {
                 id: request(),
-                calls: [desk.call("create", { spaceId, name: "front", ownerId: users.alice })],
+                calls: [
+                    desk.call("create", {
+                        spaceId,
+                        name: "front",
+                        owner: principal.user.reference("universe", users.alice),
+                    }),
+                ],
             })
             .then(([written]) => written);
 
@@ -801,7 +852,11 @@ test("create an object once for a request two transactions run, the one reading 
         // create the topic unless the transaction reads it, both transactions under one request
         const caller = userContext(users.alice, spaceId, { environment: world }).access();
         const id = RequestId.create(world);
-        const create = topic.call("create", { spaceId, ownerId: users.alice, name: "ideas" });
+        const create = topic.call("create", {
+            spaceId,
+            owner: principal.user.reference("universe", users.alice),
+            name: "ideas",
+        });
         const step = (attempted: () => Promise<void>) =>
             storage.database.commit(async (transaction) => {
                 const [found] = await transaction
@@ -887,16 +942,13 @@ test("fill a subject field from the caller, and write all its columns in a serve
             watch.call("add", {
                 spaceId,
                 topic: "Budget",
-                ...ObjectReference.columns("watcher", ada),
+                watcher: Subject.object(ada),
             }),
         ],
     });
 
     // the creation records the caller, and the server-only one records ada with every column
-    expect([ObjectReference.at("watcher", watched), ObjectReference.at("watcher", added)]).toEqual([
-        spacePrincipal(spaceId),
-        ada,
-    ]);
+    expect([watched.watcher, added.watcher]).toEqual([spacePrincipal(spaceId), ada]);
 });
 
 test("create anew past a retired flag the partial index leaves out, and refuse a conflict's update the type denies", async () => {
@@ -927,7 +979,12 @@ test("create anew past a retired flag the partial index leaves out, and refuse a
             .mutate(userContext(users.alice, spaceId, { environment: world }).access(), {
                 id: RequestId.create(world),
                 calls: [
-                    flag.call("create", { spaceId, ownerId: users.alice, label: "ops", color }),
+                    flag.call("create", {
+                        spaceId,
+                        owner: principal.user.reference("universe", users.alice),
+                        label: "ops",
+                        color,
+                    }),
                 ],
             })
             .then(([written]) => written);
@@ -952,7 +1009,7 @@ test("create anew past a retired flag the partial index leaves out, and refuse a
         refused: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'update' is forbidden: it is not granted",
+            `permission 'flag.update' is forbidden: user 'universe/${users.alice}' cannot update flag '${spaceId}/${second.id}'`,
         ],
         colors: ["red", "red"],
     });

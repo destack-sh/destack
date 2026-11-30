@@ -483,25 +483,24 @@ export const ObjectPolicy = {
         for (const [property, field] of Object.entries(type.fields)) {
             const name = Casing.kebab(field.relationAt(property));
             const isRelation = Object.hasOwn(type.policy.definition.relations, name);
+            const column = field.key(property);
 
             // find a subject or object field's subject by its package, type and scope
             if (isRelation && field.reference === "object") {
-                const columns = Field.columnsOf(field.relationAt(property));
+                const columns = Field.columnsOf(property);
                 relations[name] = {
-                    column: property,
+                    column,
                     subject: {
                         packageId: columns.packageId,
                         type: columns.type,
                         scope: columns.scope,
-                        ...(field.isOpen
-                            ? { relation: Field.relationColumnOf(field.relationAt(property)) }
-                            : {}),
+                        ...(field.isOpen ? { relation: Field.relationColumnOf(property) } : {}),
                     },
                 };
             }
             // map a principal reference in the universe
             else if (isRelation && field.type === "reference" && field.principals !== undefined) {
-                relations[name] = { column: property, scope: Scope.universe.id };
+                relations[name] = { column, scope: Scope.universe.id };
             }
             // map a plain reference by identifier, in the universe, the row's scope or across scopes
             else if (isRelation && field.type === "reference" && field.target) {
@@ -512,10 +511,10 @@ export const ObjectPolicy = {
                 );
                 relations[name] =
                     target.scope === Scope.universe.id
-                        ? { column: property, scope: Scope.universe.id }
+                        ? { column, scope: Scope.universe.id }
                         : isBeside
-                          ? { column: property }
-                          : { column: property, scope: access.ANY_SCOPE };
+                          ? { column }
+                          : { column, scope: access.ANY_SCOPE };
             }
         }
 

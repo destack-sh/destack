@@ -26,16 +26,7 @@ export const link = defineObject(
         constraints: {
             once: {
                 kind: "unique",
-                on: [
-                    "parentPackageId",
-                    "parentType",
-                    "parentId",
-                    "kind",
-                    "targetPackageId",
-                    "targetType",
-                    "targetScope",
-                    "targetId",
-                ],
+                on: ["parent", "kind", "target"],
             },
         },
         access: {

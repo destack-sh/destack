@@ -1,7 +1,6 @@
 import { Now } from "@destack/db";
 import { type JsonObject, JsonValue, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
-import { Field } from "../field/field.ts";
 import type { Moment } from "@destack/db";
 import type { Place } from "./place.ts";
 import { type ActionValues, ME, SPACE, Variable } from "./variable.ts";
@@ -197,13 +196,7 @@ export class Template {
             );
         }
 
-        // read a person or an object by its columns, else the column
-        const { packageId } = Field.columnsOf(field);
-        if (field in row || !(packageId in row)) {
-            return row[field];
-        }
-
-        return row[packageId] === null ? null : ObjectReference.at(field, row);
+        return row[field];
     }
 
     /** Read the name of the input a variable reads. */

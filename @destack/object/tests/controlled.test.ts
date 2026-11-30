@@ -102,7 +102,7 @@ test("observe a controlled object without advancing its generation, finalize its
         calls: [
             machine.call("provision", {
                 ...machine.target({ scope: spaceId, id: MACHINE }),
-                ownerId: users.frank,
+                owner: principal.user.reference(Scope.universe.id, users.frank),
                 size: "small",
             }),
         ],
@@ -158,7 +158,7 @@ test("observe a controlled object without advancing its generation, finalize its
         calls: [
             machine.call("provision", {
                 ...machine.in(spaceId),
-                ownerId: users.frank,
+                owner: principal.user.reference(Scope.universe.id, users.frank),
                 size: "large",
             }),
         ],
@@ -233,7 +233,13 @@ test("keep a condition observed at a later generation over a stale observation o
     const target = machine.target({ scope: spaceId, id: MACHINE });
 
     // provision a machine, resize it to its second generation, and observe it synced there
-    await call(machine.call("provision", { ...target, ownerId: users.frank, size: "small" }));
+    await call(
+        machine.call("provision", {
+            ...target,
+            owner: principal.user.reference(Scope.universe.id, users.frank),
+            size: "small",
+        }),
+    );
     await call(machine.call("update", { ...target, size: "large" }));
     const synced = { status: "true", reason: "ReconcileSuccess", message: "" } as const;
     await call(
@@ -288,7 +294,13 @@ test("refuse observing a field the object lacks", async () => {
     const target = machine.target({ scope: spaceId, id: MACHINE });
 
     // provision a machine, then observe it with a field it has and one it lacks
-    await call(machine.call("provision", { ...target, ownerId: users.frank, size: "small" }));
+    await call(
+        machine.call("provision", {
+            ...target,
+            owner: principal.user.reference(Scope.universe.id, users.frank),
+            size: "small",
+        }),
+    );
     const refused = await refusal(
         call(
             machine.call("observe", {
@@ -347,7 +359,7 @@ test("answer a repeated system request from the journal, provisioning once, and 
             calls: [
                 machine.call("provision", {
                     ...machine.in(spaceId),
-                    ownerId: users.frank,
+                    owner: principal.user.reference(Scope.universe.id, users.frank),
                     size,
                 }),
             ],
@@ -358,7 +370,7 @@ test("answer a repeated system request from the journal, provisioning once, and 
 
     // create one machine, answer the repeat with the recorded one, and refuse the other input
     expect({
-        machines: await storage.database.select().from(machine.table),
+        machines: await storage.database.snapshot().read(machine.table).findMany(),
         repeated,
         other,
     }).toEqual({

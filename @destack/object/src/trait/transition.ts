@@ -180,12 +180,10 @@ export const Transitions = {
                     }),
                 );
 
-                return context.update(
-                    Table.values(context.object.table, {
-                        ...Table.decode(context.object.table, written),
-                        [field]: transition.to,
-                    }),
-                );
+                return context.update({
+                    ...Table.parse(context.object.table, written),
+                    [field]: transition.to,
+                });
             },
             async execute(context, execution) {
                 // refuse transitions from any other state

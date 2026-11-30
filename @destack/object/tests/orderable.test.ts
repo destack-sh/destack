@@ -113,7 +113,7 @@ test("append objects after their last sibling under each parent, and move them i
                     item.call("create", {
                         spaceId,
                         name,
-                        ...(parentId === undefined ? {} : { parentId }),
+                        ...(parentId === undefined ? {} : { parent: { id: parentId } }),
                     }),
                 ],
             })
@@ -137,7 +137,7 @@ test("append objects after their last sibling under each parent, and move them i
 
         return [null, first.id, second.id].map((parentId) =>
             listed.items
-                .filter((row) => (row.parentId ?? null) === parentId)
+                .filter((row) => (row.parent?.id ?? null) === parentId)
                 .map((row) => row.name),
         );
     };
@@ -151,8 +151,8 @@ test("append objects after their last sibling under each parent, and move them i
     const trailing = await order();
 
     // move one under the other root, and another before it
-    await move({ id: beta.id, parentId: second.id });
-    await move({ id: alpha.id, parentId: second.id, after: null });
+    await move({ id: beta.id, parent: { id: second.id } });
+    await move({ id: alpha.id, parent: { id: second.id }, after: null });
 
     expect([between, leading, trailing, await order()]).toEqual([
         [["first", "second"], ["a", "c", "b"], []],

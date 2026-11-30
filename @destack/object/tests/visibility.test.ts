@@ -1,3 +1,4 @@
+import { Table } from "@destack/db";
 import { testSimulation, testEvents, serversOf, TestObjectStore } from "../src/test/index.ts";
 import { Scope, RequestId } from "@destack/sync";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
@@ -94,20 +95,37 @@ test("show a private space to readers of one object in it, forbid their writes, 
                 [
                     { id: shared, title: "Plan" },
                     { id: other, title: "Budget" },
-                ].map((row) => ({ ...row, scope: spaceId, createdAt: now, updatedAt: now })),
+                ]
+                    .map((row) => ({
+                        ...row,
+                        scope: spaceId,
+                        createdAt: now,
+                        updatedAt: now,
+                    }))
+                    .map((each) =>
+                        Table.completeRow(document.table, Table.values(document.table, each)),
+                    ),
             ),
     );
     await database.transaction(
         async (transaction) =>
             await transaction.insert(accessRelationship).values(
-                Relationship.encode({
-                    id: schema.identifier("relationship").parse(`relationship-${Uuid.v7(world)}`),
-                    object: document.reference(spaceId, shared),
-                    relation: "reader",
-                    subject: principal.user.reference("universe", users.alice),
-                    createdAt: now,
-                    expiresAt: null,
-                }),
+                Table.completeRow(
+                    accessRelationship,
+                    Table.values(
+                        accessRelationship,
+                        Relationship.encode({
+                            id: schema
+                                .identifier("relationship")
+                                .parse(`relationship-${Uuid.v7(world)}`),
+                            object: document.reference(spaceId, shared),
+                            relation: "reader",
+                            subject: principal.user.reference("universe", users.alice),
+                            createdAt: now,
+                            expiresAt: null,
+                        }),
+                    ),
+                ),
             ),
     );
 
@@ -202,14 +220,22 @@ test("find nothing when a call asks for a scope its objects do not live in, thou
     await database.transaction(
         async (transaction) =>
             await transaction.insert(accessRelationship).values(
-                Relationship.encode({
-                    id: schema.identifier("relationship").parse(`relationship-${Uuid.v7(world)}`),
-                    object,
-                    relation: "reader",
-                    subject: anyone.reference("*", "*"),
-                    createdAt: 0,
-                    expiresAt: null,
-                }),
+                Table.completeRow(
+                    accessRelationship,
+                    Table.values(
+                        accessRelationship,
+                        Relationship.encode({
+                            id: schema
+                                .identifier("relationship")
+                                .parse(`relationship-${Uuid.v7(world)}`),
+                            object,
+                            relation: "reader",
+                            subject: anyone.reference("*", "*"),
+                            createdAt: 0,
+                            expiresAt: null,
+                        }),
+                    ),
+                ),
             ),
     );
 

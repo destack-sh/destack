@@ -2,7 +2,7 @@ import { testSimulation } from "../src/test/index.ts";
 import { none, principal, relation, through } from "@destack/access";
 import { defineDatabase, TABLE, type Table } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
-import { RequestId, ObjectReference, Scope } from "@destack/sync";
+import { RequestId, ObjectReference, Scope, Subject } from "@destack/sync";
 import { testCallKey } from "@destack/object/test";
 import { schema } from "@destack/schema";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
@@ -66,7 +66,7 @@ const marker = defineObject(
     },
     (method) => ({
         create: method.create("write", {
-            fields: ["targetPackageId", "targetType", "targetScope", "targetId"],
+            fields: ["target"],
         }),
         list: method.list("read"),
     }),
@@ -109,7 +109,7 @@ test("store a marker's target as its label's reference columns, refuse a note, a
             spaceId,
             {
                 requestId: RequestId.create(world),
-                ...ObjectReference.columns("target", target),
+                target: Subject.object(target),
             },
             context,
         );
@@ -128,17 +128,17 @@ test("store a marker's target as its label's reference columns, refuse a note, a
         marker,
         "list",
         spaceId,
-        { where: ObjectReference.columns("target", first) },
+        { where: { target: Subject.object(first) } },
         context,
     );
     expect({
         refused,
-        targets: listed.items.map((row) => ObjectReference.at("target", row)),
+        targets: listed.items.map((row) => row.target),
     }).toEqual({
         refused: [
             "BAD_REQUEST",
             "INPUT_INVALID",
-            'invalid input: targetType: invalid input: expected "label"',
+            'invalid input: target.type: invalid input: expected "label"',
         ],
         targets: [first, first],
     });
@@ -166,11 +166,11 @@ test("index a reference a permission reads through, once, as access looks its ro
                 scope: space,
                 fields: { project: field.reference(project) },
                 ...(isIndexed
-                    ? { constraints: { byProject: { kind: "index", on: ["projectId"] } } }
+                    ? { constraints: { byProject: { kind: "index", on: ["project"] } } }
                     : {}),
                 access: { permissions: { read: through("project", "read"), write: none() } },
             },
-            (method) => ({ create: method.create("read", { fields: ["projectId"] }) }),
+            (method) => ({ create: method.create("read", { fields: ["project"] }) }),
         );
     // expect one index on the project column in each, the declared one kept alone
     expect({

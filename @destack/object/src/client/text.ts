@@ -59,7 +59,7 @@ export class TextDocument {
         const query = client
             .queryType(textChunk)
             .findMany({
-                where: { parentType: object.name, parentId: id, field },
+                where: { parent: { type: object.name, id }, field },
                 orderBy: { position: "asc" },
             })
             .subscribe();

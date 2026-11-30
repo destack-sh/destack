@@ -1,3 +1,4 @@
+import { Table } from "@destack/db";
 import { expect, refusal, test } from "@destack/test";
 import { ObjectError, CallEvent, defineAuditAction, journal } from "../src/index.ts";
 import { AuditStorage, documentRename, rename, INTEGRATION, document } from "./fixture/journal.ts";
@@ -47,7 +48,14 @@ test("commit and roll back application changes with their recorded calls", async
         );
         await expect(
             storage.database.transaction(async (transaction) => {
-                await transaction.insert(document).values({ name: "rolled back" });
+                await transaction
+                    .insert(document)
+                    .values(
+                        Table.completeRow(
+                            document,
+                            Table.values(document, { name: "rolled back" }),
+                        ),
+                    );
                 await storage.recorder.record(transaction, documentRename, {
                     ...rename,
                     outcome: { kind: "success" },
@@ -60,7 +68,9 @@ test("commit and roll back application changes with their recorded calls", async
 
         // retain committed changes and calls across a restart
         const call = await storage.database.transaction(async (transaction) => {
-            await transaction.insert(document).values({ name: "renamed" });
+            await transaction
+                .insert(document)
+                .values(Table.completeRow(document, Table.values(document, { name: "renamed" })));
 
             return storage.recorder.record(transaction, documentRename, {
                 ...rename,

@@ -3,7 +3,7 @@ import { BuildManifest } from "@destack/package/manifest";
 import { ObjectError } from "../error/error.ts";
 import { AccessContext, Caller, principal, Decision } from "@destack/access";
 import { BranchEntry } from "../branch/entry.ts";
-import { DatabaseError, type DatabaseReason, type Row, TABLE } from "@destack/db";
+import { DatabaseError, type DatabaseReason, type Row, Table, TABLE } from "@destack/db";
 import type { EventKeyFields } from "@destack/event";
 import { type JsonValue, schema, Uuid } from "@destack/schema";
 
@@ -146,7 +146,7 @@ export class Isolate {
                 ...(asked.orderBy === undefined ? {} : { orderBy: asked.orderBy }),
                 ...(asked.limit === undefined ? {} : { limit: asked.limit }),
             };
-            const encode = (row: Row) => type.table[TABLE].encode(row);
+            const encode = (record: Row) => Table.json(type.table, record);
             if (asked.kind === "findFirst") {
                 const row = await reader.findFirst(query);
 

@@ -1,5 +1,5 @@
 import { testSimulation, testEvents, serversOf, TestObjectStore } from "../src/test/index.ts";
-import { ObjectReference, Scope } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { principal, relation, through, union } from "@destack/access";
 import { defineDatabase, type LogPosition } from "@destack/db";
@@ -91,7 +91,7 @@ test("group each caller's changes into activities, and read and revert a page as
     const sessions = activities.items.toSorted((left, right) => left.startedAt - right.startedAt);
     expect(
         sessions.map((session) => ({
-            caller: ObjectReference.at("caller", session),
+            caller: session.caller,
             startedAt: session.startedAt,
             endedAt: session.endedAt,
             fields: session.fields,
@@ -102,7 +102,7 @@ test("group each caller's changes into activities, and read and revert a page as
             caller: principal.user.reference("universe", users.alice),
             startedAt: 0,
             endedAt: 1 * MINUTE,
-            fields: ["ownerId", "title", "body"],
+            fields: ["owner", "title", "body"],
             changes: 3,
         },
         {
@@ -166,7 +166,7 @@ test("group each caller's changes into activities, and read and revert a page as
     // create a named checkpoint and read the page at it
     as(users.alice);
     const named = await call(checkpoint, "create", { ...host, title: "Final" });
-    expect([ObjectReference.at("createdBy", named), await read(named.position)]).toEqual([
+    expect([named.createdBy, await read(named.position)]).toEqual([
         principal.user.reference("universe", users.alice),
         ["Roadmap", "final"],
     ]);

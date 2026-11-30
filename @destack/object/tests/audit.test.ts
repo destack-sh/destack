@@ -1,3 +1,4 @@
+import { Table } from "@destack/db";
 import { testSimulation } from "../src/test/index.ts";
 import { expect, onTestFinished, single, test } from "@destack/test";
 import { principal, relation } from "@destack/access";
@@ -76,14 +77,19 @@ test("record the version a read disclosed in its recorded call, apart from its v
         async (transaction) =>
             await transaction
                 .insert(locker.table)
-                .values({
-                    id: schema.identifier("locker").parse(`locker-${Uuid.v7(world)}`),
-                    scope: SPACE_ID,
-                    ownerId: users.owner,
-                    version: 3,
-                    createdAt: 1,
-                    updatedAt: 1,
-                })
+                .values(
+                    Table.completeRow(
+                        locker.table,
+                        Table.values(locker.table, {
+                            id: schema.identifier("locker").parse(`locker-${Uuid.v7(world)}`),
+                            scope: SPACE_ID,
+                            owner: principal.user.reference(Scope.universe.id, users.owner),
+                            version: 3,
+                            createdAt: 1,
+                            updatedAt: 1,
+                        }),
+                    ),
+                )
                 .returning(),
     );
 
@@ -146,14 +152,19 @@ test("record a call under the package of its method when a store of another pack
         async (transaction) =>
             await transaction
                 .insert(locker.table)
-                .values({
-                    id: schema.identifier("locker").parse(`locker-${Uuid.v7(world)}`),
-                    scope: SPACE_ID,
-                    ownerId: users.owner,
-                    version: 3,
-                    createdAt: 1,
-                    updatedAt: 1,
-                })
+                .values(
+                    Table.completeRow(
+                        locker.table,
+                        Table.values(locker.table, {
+                            id: schema.identifier("locker").parse(`locker-${Uuid.v7(world)}`),
+                            scope: SPACE_ID,
+                            owner: principal.user.reference(Scope.universe.id, users.owner),
+                            version: 3,
+                            createdAt: 1,
+                            updatedAt: 1,
+                        }),
+                    ),
+                )
                 .returning(),
     );
     const handled = locker.implement({

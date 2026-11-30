@@ -312,7 +312,8 @@ export class Authorization extends access.Authorization {
         const row = await snapshot.read(object.table).findFirst({ where: { id } });
         const isVisible =
             row !== undefined &&
-            (await this.filter(object, permission, [row], { scope })).rows.length > 0;
+            (await this.filter(object, permission, [object.table[TABLE].row(row)], { scope })).rows
+                .length > 0;
 
         // decide the permission as of a position too
         const reference = object.reference(scope, id);
@@ -371,7 +372,7 @@ export class Authorization extends access.Authorization {
             (await this.#permits(context, id, object.reading, execution));
         const denial = ObjectError.of(
             "PERMISSION_DENIED",
-            access.PermissionReference.forbidden(permission),
+            access.PermissionReference.forbidden(permission, target, context.caller.subject),
             { data: access.PermissionReference.denial(permission, target, context.caller.subject) },
         );
         if (!isReadable) {
@@ -770,13 +771,13 @@ export class Authorization extends access.Authorization {
         const rows: readonly Row[] =
             row === undefined || row["scope"] !== context.scope ? [] : [row];
 
-        // decide the row read by its key in the call's scope
+        // decide the row read by its key in the call's scope, as the authorizer reads its columns
         const reader = this.authorizer.reader(this.snapshot, evaluated.scopes);
         const { permitted } = await this.authorizer.checkRows(
             this.snapshot,
             permission,
             evaluated,
-            rows,
+            rows.map((each) => context.object.table[TABLE].row(each)),
             reader,
         );
 

@@ -18,7 +18,8 @@ const authorize: NonNullable<
 > = async ({ request: state, access }) => {
     // conceal the denial from carol
     const denial = CallError.http("FORBIDDEN", {
-        message: "permission 'read' is forbidden: it is not granted",
+        message:
+            "permission 'node.read' is forbidden: user 'universe/user-1' cannot read node 'space-1/node-1'",
     });
     const { permission } = access;
     const isNotesRead =
@@ -314,7 +315,8 @@ test("withhold streamed values after access revocation", async () => {
         authorize: async () => {
             if (!isAllowed) {
                 throw CallError.http("FORBIDDEN", {
-                    message: "permission 'read' is forbidden: it is not granted",
+                    message:
+                        "permission 'node.read' is forbidden: user 'universe/user-1' cannot read node 'space-1/node-1'",
                 });
             }
         },

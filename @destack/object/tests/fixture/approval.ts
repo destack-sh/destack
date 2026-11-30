@@ -162,10 +162,7 @@ export async function openApprovals(): Promise<TestApproval> {
         ...[scope, agentOf(spaceId)].map((delegate) => ({
             key: {
                 scope: Scope.universe.id,
-                delegatePackageId: delegate.packageId,
-                delegateType: delegate.type,
-                delegateScope: delegate.scope,
-                delegateId: delegate.id,
+                delegate,
             },
         })),
     );

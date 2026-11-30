@@ -72,7 +72,7 @@ test("derive filters from labeled fields and attachments, leaving text in chunks
             "time",
             ["within", "before", "after", "since", "until", "between", "is-empty", "is-present"],
         ],
-        ["listId", "object", ["is", "is-not", "is-empty", "is-present"]],
+        ["list", "object", ["is", "is-not", "is-empty", "is-present"]],
         ["taggings", "object", ["has"]],
     ]);
 });
@@ -83,8 +83,8 @@ test("compare an attachment through the object it points to, and read the compar
     const several = has?.write(["q4", "health"]);
 
     expect([one, several, one === undefined ? undefined : has?.read(one)]).toEqual([
-        { tagId: "q4" },
-        { tagId: { in: ["q4", "health"] } },
+        { tag: { id: "q4" } },
+        { tag: { id: { in: ["q4", "health"] } } },
         ["q4"],
     ]);
 });

@@ -13,7 +13,7 @@ import { TestDatabase } from "@destack/db/test";
 import { expect, onTestFinished, test, refusal } from "@destack/test";
 import { none, principal, relation, accessTables } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
-import { defineDatabase, eq } from "@destack/db";
+import { defineDatabase, eq, Table } from "@destack/db";
 import { ControlLoop } from "@destack/db/database";
 import { type Identifier, present, schema } from "@destack/schema";
 import { definePackage } from "@destack/object";
@@ -139,15 +139,31 @@ async function serveHomes(world: Environment, options: { readonly isFollowing?: 
     );
     await homeStorage.database.transaction(
         async (transaction) =>
-            await transaction
-                .insert(person.table)
-                .values({ id: personId, scope: Scope.universe.id, createdAt: 1, updatedAt: 1 }),
+            await transaction.insert(person.table).values(
+                Table.completeRow(
+                    person.table,
+                    Table.values(person.table, {
+                        id: personId,
+                        scope: Scope.universe.id,
+                        createdAt: 1,
+                        updatedAt: 1,
+                    }),
+                ),
+            ),
     );
     await homeStorage.database.transaction(
         async (transaction) =>
-            await transaction
-                .insert(room.table)
-                .values({ id: roomId, scope: personId, createdAt: 1, updatedAt: 1 }),
+            await transaction.insert(room.table).values(
+                Table.completeRow(
+                    room.table,
+                    Table.values(room.table, {
+                        id: roomId,
+                        scope: personId,
+                        createdAt: 1,
+                        updatedAt: 1,
+                    }),
+                ),
+            ),
     );
 
     // serve the preferences at home
@@ -534,12 +550,17 @@ test("wait through a replica for a home commit outside its rows, the home confir
     const served = await serveHomes(world);
     await served.homeDatabase.transaction(
         async (transaction) =>
-            await transaction.insert(person.table).values({
-                id: otherPersonId,
-                scope: Scope.universe.id,
-                createdAt: 1,
-                updatedAt: 1,
-            }),
+            await transaction.insert(person.table).values(
+                Table.completeRow(
+                    person.table,
+                    Table.values(person.table, {
+                        id: otherPersonId,
+                        scope: Scope.universe.id,
+                        createdAt: 1,
+                        updatedAt: 1,
+                    }),
+                ),
+            ),
     );
     const head = await served.homeDatabase.log.position();
 

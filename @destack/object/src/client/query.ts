@@ -8,7 +8,7 @@ import type { ObjectType } from "../object/object.ts";
 import type { ObjectGroup, ObjectView } from "../presentation/view.ts";
 import type { ObjectQuery } from "../replica/replica.ts";
 import { RelationName } from "../query/name.ts";
-import type { AggregateOptions, FindOptions, FindResult } from "../query/item.ts";
+import type { AggregateOptions, FindInput, FindOptions, FindResult } from "../query/item.ts";
 import { type NestedItem, relateItems } from "../query/item.ts";
 import type { LiveQuery, ObjectQueries } from "./access.ts";
 
@@ -81,7 +81,7 @@ export class ObjectQueryBuilder<Object extends ObjectType, Objects extends Objec
         const Computed extends Extras = {},
         const Options extends FindOptions<Object, Objects, "many", Computed> = {},
     >(
-        options?: Options & { readonly extras?: Computed },
+        options?: FindInput<Object, Objects, Options, Computed>,
     ): RelationalQuery<readonly FindResult<Object, Objects, Options>[]> {
         // select and nest each item as the options ask, narrowed by the builder's view
         const opened = this.#narrowed(options ?? {});
@@ -103,7 +103,7 @@ export class ObjectQueryBuilder<Object extends ObjectType, Objects extends Objec
         const Computed extends Extras = {},
         const Options extends Omit<FindOptions<Object, Objects, "many", Computed>, "limit"> = {},
     >(
-        options?: Options & { readonly extras?: Computed },
+        options?: FindInput<Object, Objects, Options, Computed>,
     ): RelationalQuery<FindResult<Object, Objects, Options> | undefined> {
         // select and nest the first item as the options ask
         const opened: Omit<ObjectQuery, "object" | "package"> = options ?? {};
@@ -126,7 +126,7 @@ export class ObjectQueryBuilder<Object extends ObjectType, Objects extends Objec
         const Computed extends Extras = {},
         const Options extends FindOptions<Object, Objects, "many", Computed> = {},
     >(
-        options?: Options & { readonly extras?: Computed },
+        options?: FindInput<Object, Objects, Options, Computed>,
     ): RelationalQuery<readonly ObjectGroup<FindResult<Object, Objects, Options>>[]> {
         // read the view's rows, all in one group for a view grouping none
         const { view } = present(this.#viewing, "the view the groups are of");
@@ -269,11 +269,11 @@ export class RelationalQuery<Value> implements PromiseLike<Value> {
         const isPicked = Object.values(columns).includes(true);
         const isSelected = (name: string) =>
             isPicked ? columns[name] === true : columns[name] !== false;
-        const fields = Object.entries(item.row).filter(
+        const fields = Object.entries(query.table[db.TABLE].record(item.row)).filter(
             ([name]) => Object.hasOwn(extras, name) || isSelected(name),
         );
 
-        // nest each relation's items, one item or null for a one relation
+        // nest each relation's items, one item or null for a one relation, a reference's in its place
         const relations = db.FindOptions.includes(options).map(
             ([name, relation]): [string, NestedItem[string]] => {
                 // take the type's relation holding the row, for a reference to several types

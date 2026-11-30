@@ -4,6 +4,7 @@ import {
     type Condition,
     type Row,
     type Table,
+    TABLE,
 } from "@destack/db";
 import { waitAborted } from "@destack/environment";
 import { included, type Item, type Query } from "@destack/sync";
@@ -92,7 +93,7 @@ export class ViewSubscriber implements Subscriber {
             );
         }
 
-        // read the level's rows, a first unordered row by one point read where a key names it
+        // read the level's records, a first unordered one by one point read where a key names it, as rows
         const where = ViewSubscriber.#joined([query.where, condition]);
         const reader = this.#read(query.table);
         const rows =
@@ -105,7 +106,11 @@ export class ViewSubscriber implements Subscriber {
                       ...(query.orderBy === undefined ? {} : { orderBy: query.orderBy }),
                       ...(query.limit === undefined ? {} : { limit: query.limit }),
                   });
-        const items = rows.map((row): LevelItem => ({ row, with: {}, measures: {} }));
+        const items = rows.map((record): LevelItem => ({
+            row: query.table[TABLE].row(record),
+            with: {},
+            measures: {},
+        }));
 
         // include each relation's items
         for (const name of Object.keys(query.with ?? {})) {
@@ -139,7 +144,7 @@ export class ViewSubscriber implements Subscriber {
         else if (on.kind === "junction") {
             const values = ViewSubscriber.#values(rows, on.from.key);
             const joins = await this.#read(on.table).findMany({
-                where: { [on.from.column]: { in: values } },
+                where: on.table[TABLE].compare(on.from.column, { in: values }),
             });
             const related = await this.#related(
                 target,
@@ -169,10 +174,13 @@ export class ViewSubscriber implements Subscriber {
         values: readonly Comparable[],
     ): Promise<Map<string, LevelItem[]>> {
         // read every value's items at once, or each value's own first items under a limit
+        const definition = query.table[TABLE];
         const reads =
             query.limit === undefined
-                ? [await this.#items(query, { [column]: { in: values } })]
-                : await Promise.all(values.map((value) => this.#items(query, { [column]: value })));
+                ? [await this.#items(query, definition.compare(column, { in: values }))]
+                : await Promise.all(
+                      values.map((value) => this.#items(query, definition.compare(column, value))),
+                  );
 
         return Map.groupBy(reads.flat(), (item) => ViewSubscriber.#key(item.row[column]));
     }

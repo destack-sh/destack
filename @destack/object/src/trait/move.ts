@@ -1,7 +1,8 @@
-import { Table } from "@destack/db";
+import { TABLE, Table } from "@destack/db";
 import { t } from "@destack/locale";
 import { type JsonObject, schema } from "@destack/schema";
 import type * as sync from "@destack/sync";
+import { ObjectReference } from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
 import type { MethodContext } from "../method/context.ts";
 import type { Execution } from "../method/execution.ts";
@@ -20,7 +21,7 @@ import { Step } from "../method/step.ts";
 import type { Field } from "../field/field.ts";
 import { FractionalIndex } from "../field/fractional-index.ts";
 import type { ObjectDefinition, ObjectType, UpdatedField } from "../object/object.ts";
-import { type NestedDefinition, PARENT, ParentReference } from "./nested.ts";
+import type { NestedDefinition } from "./nested.ts";
 import { Orderable, type Ordering } from "./orderable.ts";
 import type { TraitBehavior } from "./trait.ts";
 
@@ -57,7 +58,7 @@ type MoveParentOf<Nested, Ordered> = Nested extends { readonly move: string }
 type MoveField<Fields extends Readonly<Record<string, Field>>, Ordered> = Ordered extends {
     readonly within: infer Within extends string;
 }
-    ? Extract<Within | `${Within}Id`, UpdatedField<Fields>>
+    ? Extract<Within, UpdatedField<Fields>>
     : never;
 
 /** The method moving objects between parents and among siblings. */
@@ -121,13 +122,7 @@ export const Move = {
         const within = orderable === undefined || orderable === true ? undefined : orderable.within;
         const named = within === undefined ? [] : typeof within === "string" ? [within] : within;
         const { fields: declared = {} } = definition;
-        const fields = (ordering?.within ?? []).filter((_, index) => {
-            const name = named[index];
-            const field =
-                name === undefined ? undefined : (declared[name] ?? declared[`${name}Id`]);
-
-            return field?.written === true;
-        });
+        const fields = named.filter((name) => declared[name]?.written === true);
 
         return {
             permission,
@@ -167,14 +162,11 @@ export const Move = {
                 const { table } = context.object;
                 const input: JsonObject = context.input;
                 const written = Move.written(input, movement);
-                const changes = {
-                    ...Table.decode(table, written),
-                    ...(Move.takesParent(input) ? context.parentColumns() : {}),
-                };
+                const changes = Table.parse(table, written);
                 const position =
                     ordering === undefined ? {} : { position: await Move.place(context, changes) };
 
-                return context.update(Table.values(table, { ...changes, ...position }));
+                return context.update({ ...changes, ...position });
             },
             inverse: (step) => Move.back(step, movement),
             compose: (previous, next) => Move.compose(previous, next),
@@ -197,8 +189,11 @@ export const Move = {
 
     /** Read the values of the ordering's fields a move's input sets. */
     written(input: JsonObject, movement: Movement): JsonObject {
+        // take the ordering's fields and, for a nested type, the parent
+        const names = [...movement.fields, ...(movement.nesting === undefined ? [] : ["parent"])];
+
         return Object.fromEntries(
-            movement.fields.flatMap((name) => {
+            names.flatMap((name) => {
                 const value = input[name];
 
                 return value === undefined ? [] : [[name, value]];
@@ -208,7 +203,7 @@ export const Move = {
 
     /** Decide whether a move's input has a parent, none included. */
     takesParent(input: JsonObject): boolean {
-        return input["parentId"] !== undefined || input["parent"] !== undefined;
+        return input["parent"] !== undefined;
     },
 
     /** Place a moved object where its input says: at a position, after a sibling, first or last. */
@@ -239,47 +234,30 @@ export const Move = {
 
     /** Move an object back to its former place, unless its parent or field changed since. */
     back(step: Step, movement: Movement): readonly sync.Call[] | undefined {
+        // read the images as records, each reference as one value
+        const table = step.object.table[TABLE];
+        const read = (image: JsonObject | undefined) =>
+            image === undefined ? undefined : table.record(image);
+        const [before, after, current] = [read(step.before), read(step.after), read(step.current)];
+
         // leave an object alone that was moved elsewhere since
-        const { before, after, current } = step;
-        const moved = [...movement.fields, ...(movement.nesting === undefined ? [] : ["parentId"])];
+        const moved = [...movement.fields, ...(movement.nesting === undefined ? [] : ["parent"])];
         const isChanged =
             current !== undefined &&
-            !moved.every((name) => Step.same(current[name], after?.[name]));
+            !moved.every((name) => Step.same(current[name] ?? null, after?.[name] ?? null));
         if (before === undefined || isChanged) {
             return undefined;
         }
 
-        // find the former parent, of one type or any
-        const destination =
-            movement.nesting === undefined ? {} : Move.formerParent(before, movement.nesting);
-
-        // find the former field values and place
+        // find the former parent, field values and place
         const former = Object.fromEntries(
-            [...movement.fields, ...(movement.ordering === undefined ? [] : ["position"])].map(
-                (name) => [name, before[name] ?? null],
-            ),
+            [...moved, ...(movement.ordering === undefined ? [] : ["position"])].map((name) => [
+                name,
+                before[name] ?? null,
+            ]),
         );
 
-        return [Step.record(step, step.name, { ...Step.target(step), ...destination, ...former })];
-    },
-
-    /** Read the parent a row had, as a move takes it. */
-    formerParent(before: JsonObject, nesting: NestedDefinition): JsonObject {
-        // read the parent's identifier, or the reference to a parent of any type
-        const parentId = before["parentId"] ?? null;
-        if (nesting.in !== "any") {
-            return { parentId };
-        } else if (parentId === null) {
-            return { parent: null };
-        } else {
-            return {
-                parent: ParentReference.parse({
-                    packageId: before["parentPackageId"],
-                    type: before["parentType"],
-                    id: parentId,
-                }),
-            };
-        }
+        return [Step.record(step, step.name, { ...Step.target(step), ...former })];
     },
 
     /** Compose two moves of one object into one, placing it where the later one does. */
@@ -330,8 +308,9 @@ export const Move = {
                 );
             }
             visited.add(node);
-            const row = await reader.findFirst({ where: { id: node } });
-            node = PARENT.parse(row?.["parentId"] ?? null);
+            const record = await reader.findFirst({ where: { id: node } });
+            const above = record?.["parent"];
+            node = above === undefined || above === null ? null : ObjectReference.parse(above).id;
         }
     },
 };

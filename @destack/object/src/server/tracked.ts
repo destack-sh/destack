@@ -1,6 +1,6 @@
 import type { Authorizer } from "@destack/access/authorizer";
 import { Duration, Identifier, present } from "@destack/schema";
-import { ObjectReference, type ReferenceColumns } from "@destack/sync";
+import { type ObjectReference, Subject } from "@destack/sync";
 import { TABLE, type Row, Table, LogPosition } from "@destack/db";
 import { type MethodContext, RecordedRow } from "../method/context.ts";
 import { Step } from "../method/step.ts";
@@ -58,15 +58,15 @@ export const TrackedHistory = {
         const { object } = context;
         const { id } = RecordedRow.parse(after);
         const table = options.activity.table;
-        const caller = ObjectReference.columns(
-            "caller",
+        const caller = Subject.object(
             present(context.caller.subject, "the author of a tracked change"),
         );
-        const latest = await TrackedHistory.latestActivity(options, context, id, execution, caller);
+        const parent = object.reference(context.scope, id);
+        const latest = await TrackedHistory.latestActivity(options, { parent, caller }, execution);
 
         // list the fields the change wrote, comparing their JSON forms
-        const encoded = object.table[TABLE].encode(after);
-        const prior = before === undefined ? {} : object.table[TABLE].encode(before);
+        const encoded = Table.json(object.table, after);
+        const prior = before === undefined ? {} : Table.json(object.table, before);
         const changed = Object.keys(object.fields).filter(
             (name) => !Step.same(prior[name], encoded[name]),
         );
@@ -96,10 +96,8 @@ export const TrackedHistory = {
                 after: Table.complete(table, {
                     id: Identifier.create("activity", execution.store.environment),
                     scope: context.scope,
-                    parentPackageId: object.policy.definition.packageId,
-                    parentType: object.name,
-                    parentId: id,
-                    ...caller,
+                    parent,
+                    caller,
                     startedAt: context.now,
                     endedAt: context.now,
                     from,
@@ -174,21 +172,12 @@ export const TrackedHistory = {
     /** Read a caller's latest activity on a call's object, absent before its first. */
     async latestActivity(
         options: TrackedDefinition,
-        context: MethodContext,
-        id: string,
+        activity: { readonly parent: ObjectReference; readonly caller: ObjectReference },
         execution: StoreExecution,
-        caller: ReferenceColumns<"caller">,
     ) {
         // read the newest activity of the caller on the object
-        const { object } = context;
-        const table = options.activity.table;
-        const [latest] = await execution.transaction.read(table).findMany({
-            where: {
-                parentPackageId: object.policy.definition.packageId,
-                parentType: object.name,
-                parentId: id,
-                ...caller,
-            },
+        const [latest] = await execution.transaction.read(options.activity.table).findMany({
+            where: activity,
             orderBy: { endedAt: "desc" },
             limit: 1,
         });

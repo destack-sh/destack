@@ -121,7 +121,7 @@ const sample = defineObject(
             kindTitle: { kind: "unique", on: ["kind", "title"] },
             note: {
                 kind: "foreignKey",
-                on: ["noteId"],
+                on: ["note"],
                 references: { object: () => note, on: ["id"] },
                 onDelete: "cascade",
             },

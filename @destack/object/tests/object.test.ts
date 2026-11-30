@@ -97,9 +97,12 @@ test("read a declaration's release through its step's database while applying", 
     await openSpace(database, world, spaceId);
     await database.transaction(
         async (transaction) =>
-            await transaction
-                .insert(space.table)
-                .values({ id: spaceId, scope: Scope.universe.id, createdAt: 0, updatedAt: 0 }),
+            await transaction.insert(space.table).values({
+                id: spaceId,
+                scope: Scope.universe.id,
+                createdAt: 0,
+                updatedAt: 0,
+            }),
     );
 
     // resolve each note through a release that reads the notes, then refuses
@@ -163,9 +166,12 @@ test("apply declared objects in dependency order, wait, leave released and retir
     await openSpace(database, world, spaceId);
     await database.transaction(
         async (transaction) =>
-            await transaction
-                .insert(space.table)
-                .values({ id: spaceId, scope: Scope.universe.id, createdAt: 0, updatedAt: 0 }),
+            await transaction.insert(space.table).values({
+                id: spaceId,
+                scope: Scope.universe.id,
+                createdAt: 0,
+                updatedAt: 0,
+            }),
     );
     const store = await serve(world, database);
     let applied: JsonObject = {};
@@ -261,9 +267,12 @@ test("plan nothing when a document is applied again unchanged, labels and refere
     await openSpace(database, world, spaceId);
     await database.transaction(
         async (transaction) =>
-            await transaction
-                .insert(space.table)
-                .values({ id: spaceId, scope: Scope.universe.id, createdAt: 0, updatedAt: 0 }),
+            await transaction.insert(space.table).values({
+                id: spaceId,
+                scope: Scope.universe.id,
+                createdAt: 0,
+                updatedAt: 0,
+            }),
     );
     const store = await serve(world, database);
     const document = {
@@ -316,9 +325,12 @@ test("leave a collection no served type collects to the installed type of its pl
     await openSpace(database, world, spaceId);
     await database.transaction(
         async (transaction) =>
-            await transaction
-                .insert(space.table)
-                .values({ id: spaceId, scope: Scope.universe.id, createdAt: 0, updatedAt: 0 }),
+            await transaction.insert(space.table).values({
+                id: spaceId,
+                scope: Scope.universe.id,
+                createdAt: 0,
+                updatedAt: 0,
+            }),
     );
 
     // declare a note the store serves and a vault only an installed package does
@@ -611,9 +623,12 @@ test("detach a declared note, leave it as its declaration changes, and update it
     await openSpace(database, world, spaceId);
     await database.transaction(
         async (transaction) =>
-            await transaction
-                .insert(space.table)
-                .values({ id: spaceId, scope: Scope.universe.id, createdAt: 0, updatedAt: 0 }),
+            await transaction.insert(space.table).values({
+                id: spaceId,
+                scope: Scope.universe.id,
+                createdAt: 0,
+                updatedAt: 0,
+            }),
     );
     const store = await serve(world, database);
     let last: JsonObject = {};
@@ -691,9 +706,12 @@ test("detach a declared note's title, keep it as its declaration changes, and ap
     await openSpace(database, world, spaceId);
     await database.transaction(
         async (transaction) =>
-            await transaction
-                .insert(space.table)
-                .values({ id: spaceId, scope: Scope.universe.id, createdAt: 0, updatedAt: 0 }),
+            await transaction.insert(space.table).values({
+                id: spaceId,
+                scope: Scope.universe.id,
+                createdAt: 0,
+                updatedAt: 0,
+            }),
     );
     const store = await serve(world, database);
     let last: JsonObject = {};
@@ -1073,9 +1091,12 @@ test("retire a controlled wall before the notes it follows, planning the notes u
     await openSpace(database, world, spaceId);
     await database.transaction(
         async (transaction) =>
-            await transaction
-                .insert(space.table)
-                .values({ id: spaceId, scope: Scope.universe.id, createdAt: 0, updatedAt: 0 }),
+            await transaction.insert(space.table).values({
+                id: spaceId,
+                scope: Scope.universe.id,
+                createdAt: 0,
+                updatedAt: 0,
+            }),
     );
     const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,

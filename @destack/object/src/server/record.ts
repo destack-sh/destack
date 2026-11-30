@@ -3,7 +3,7 @@ import type { Access, Reader } from "@destack/access/authorizer";
 import {
     Condition,
     DatabaseError,
-    type InsertValue,
+    type JsonCondition,
     type OpenCondition,
     Row,
     type Select,
@@ -11,7 +11,7 @@ import {
     TABLE,
 } from "@destack/db";
 import { canonicalize, type JsonObject, nth, present, schema, zip } from "@destack/schema";
-import { ObjectReference } from "@destack/sync";
+import { ObjectReference, Subject } from "@destack/sync";
 import { conceal, CallError } from "../error/call.ts";
 import { ObjectError } from "../error/error.ts";
 import { MethodContext, RecordedRow } from "../method/context.ts";
@@ -142,10 +142,7 @@ export const RecordExecution = {
         const { object } = context;
         if (object.storage === "events" && !execution.isPredicted) {
             const rows = await RecordExecution.eachItem(context, async (item) =>
-                ObjectRecord.createdRow(
-                    object.table,
-                    await RecordExecution.createdValues(item, execution),
-                ),
+                Table.complete(object.table, await RecordExecution.createdValues(item, execution)),
             );
             await EventLog.append(context, execution, rows);
 
@@ -190,7 +187,7 @@ export const RecordExecution = {
         // build each item's row under an unused identifier
         const created = await RecordExecution.eachItem(context, async (item) => {
             const id = await RecordExecution.createdId(item);
-            const row = ObjectRecord.createdRow(
+            const row = Table.complete(
                 context.object.table,
                 await RecordExecution.createdValues(item.with({ id }), execution),
             );
@@ -319,7 +316,7 @@ export const RecordExecution = {
             return {
                 table,
                 before: row,
-                after: Table.values(table, Row.parse({ ...row, ...each.revised(values) })),
+                after: Row.parse({ ...row, ...each.revised(values) }),
             };
         });
 
@@ -376,7 +373,7 @@ export const RecordExecution = {
             return {
                 table,
                 before: target,
-                after: Table.values(table, Row.parse({ ...target, ...each.revised(values) })),
+                after: Row.parse({ ...target, ...each.revised(values) }),
             };
         });
 
@@ -422,7 +419,7 @@ export const RecordExecution = {
 
         return {
             before,
-            after: Table.values(target.object.table, Row.parse({ ...before, ...trashed })),
+            after: Row.parse({ ...before, ...trashed }),
         };
     },
 
@@ -430,7 +427,7 @@ export const RecordExecution = {
     trashed(context: MethodContext) {
         return {
             deletedAt: context.now,
-            ...ObjectReference.columns("deletedBy", context.caller.subject),
+            deletedBy: Subject.object(context.caller.subject),
         };
     },
 
@@ -479,7 +476,7 @@ export const RecordExecution = {
         }
 
         // write the created row and record its number, then record its access
-        const row = ObjectRecord.createdRow(context.object.table, written);
+        const row = Table.complete(context.object.table, written);
         await Execution.write(execution, context, {
             table: context.object.table,
             before: null,
@@ -546,7 +543,7 @@ export const RecordExecution = {
     },
 
     /** Build the columns a created object is inserted with. */
-    async createdValues(context: MethodContext, execution: Execution): Promise<InsertValue<Table>> {
+    async createdValues(context: MethodContext, execution: Execution): Promise<Row> {
         // fill caller fields with a calling principal of the declared kinds, a reference by its identifier column
         const { object } = context;
         const caller = context.caller.subject;
@@ -566,23 +563,17 @@ export const RecordExecution = {
                     `${object.name} is forbidden: only a '${named}' can create it`,
                 );
             }
-            Object.assign(
-                callers,
-                declared.reference === "object"
-                    ? ObjectReference.columns(declared.relationAt(name), caller)
-                    : { [name]: caller.id },
-            );
+            Object.assign(callers, { [name]: Subject.object(caller) });
         }
 
         // place an ordered object after its last sibling unless the caller placed it
-        const decoded = Table.decode(object.table, context.input);
-        const parent = object.parent === undefined ? {} : context.parentColumns();
+        const decoded = Table.parse(object.table, context.input);
         const position =
             object.ordering === undefined || context.input["position"] !== undefined
                 ? undefined
                 : await Orderable.place(
                       object,
-                      { ...decoded, ...parent, scope: context.scope },
+                      { ...decoded, scope: context.scope },
                       "last",
                       context,
                   );
@@ -608,16 +599,15 @@ export const RecordExecution = {
                 ? {}
                 : await Numbered.created(
                       object,
-                      { ...decoded, ...parent, scope: context.scope },
+                      { ...decoded, scope: context.scope },
                       context,
                       execution,
                   );
 
         return {
             ...decoded,
-            ...parent,
             ...(position === undefined ? {} : { position }),
-            id: context.id,
+            ...(context.id === undefined ? {} : { id: context.id }),
             scope: context.scope,
             ...numbered,
             ...(object.storage === "ephemeral" ? { writerId: context.writerId } : {}),
@@ -625,8 +615,8 @@ export const RecordExecution = {
             ...(isTimed ? { createdAt: context.now, updatedAt: context.now } : {}),
             ...(isAuthored
                 ? {
-                      ...ObjectReference.columns("createdBy", caller),
-                      ...ObjectReference.columns("updatedBy", caller),
+                      createdBy: Subject.object(caller),
+                      updatedBy: Subject.object(caller),
                   }
                 : {}),
             ...managed,
@@ -658,8 +648,15 @@ export const RecordExecution = {
                 `answering a ${context.object.name} on an id conflict needs the caller's id`,
             );
         }
-        const matched = Object.fromEntries(columns.map((column) => [column, values[column]]));
-        const equal = Condition.equal(MATCH.parse(matched));
+        const definition = context.object.table[TABLE];
+        const matched = MATCH.parse(
+            Object.fromEntries(columns.map((column) => [column, values[column]])),
+        );
+        const equal = {
+            AND: Object.entries(matched).map(([column, value]) =>
+                definition.compare(column, value === null ? { isNull: true } : value),
+            ),
+        };
 
         // match only the rows a partial unique index covers
         const where = covered === undefined ? equal : { AND: [equal, covered] };
@@ -671,7 +668,14 @@ export const RecordExecution = {
         // answer it to a caller who could create it as written, which a prediction's replica shows already
         if (!execution.isPredicted) {
             const grants = await execution.authorization.reader(context.scope);
-            await RecordExecution.requirePermitted(context, execution, row, grants, "concealed");
+            const checked = context.object.table[TABLE].row(row);
+            await RecordExecution.requirePermitted(
+                context,
+                execution,
+                checked,
+                grants,
+                "concealed",
+            );
         }
 
         return row;
@@ -716,6 +720,7 @@ export const RecordExecution = {
         reader?: Reader,
     ): Promise<void> {
         // build the row as it will be written, with column defaults
+        // TODO #Architecture: generate the identifier once before authorizing, so the check sees the inserted object
         const id = context.id ?? context.object.generateId(execution.store.environment);
         const definition = context.object.table[TABLE];
         const values = await RecordExecution.createdValues(context.with({ id }), execution);
@@ -745,23 +750,36 @@ export const RecordExecution = {
     async authorizeScoped(
         context: MethodContext,
         execution: StoreExecution,
-        selected: ((input: JsonObject) => Row) | undefined,
+        selected: ((input: JsonObject) => JsonCondition) | undefined,
     ): Promise<void> {
-        // read the selected columns, else the input's, and a nested type's parent
+        // read the columns the selected condition requires at its top level, else the input's
         const definition = context.object.table[TABLE];
         const input: JsonObject = context.input;
+        const selection =
+            selected === undefined
+                ? undefined
+                : Condition.schema.parse(definition.condition(selected(input)));
         const named =
-            selected?.(input) ??
-            Object.fromEntries(
-                Object.keys(definition.columns)
-                    .filter((column) => input[column] !== undefined)
-                    .map((column) => [column, input[column]]),
-            );
-        const parent = context.parentColumns();
+            selection === undefined
+                ? Object.fromEntries(
+                      Object.entries(definition.row(input)).filter(([column]) =>
+                          Object.hasOwn(definition.columns, column),
+                      ),
+                  )
+                : Object.fromEntries(
+                      Condition.conjuncts(selection).flatMap((condition) =>
+                          Object.entries(condition).filter(
+                              ([column, value]) =>
+                                  column !== "AND" &&
+                                  (typeof value === "string" || typeof value === "number"),
+                          ),
+                      ),
+                  );
 
         // check the permission on a new object with those columns, under an unused identifier
+        // TODO #Architecture: authorize scoped calls on a candidate without an identifier
         const id = context.object.generateId(execution.store.environment);
-        const row = definition.defaults({ ...named, id, scope: context.scope, ...parent });
+        const row = definition.defaults({ ...named, id, scope: context.scope });
         await RecordExecution.requirePermitted(
             context,
             execution,
@@ -812,23 +830,18 @@ export const RecordExecution = {
             refusal === "open" ||
             (reading !== undefined &&
                 (await authorizer.checkRows(snapshot, reading, access, [row])).permitted.has(0));
+        const target = context.object.reference(context.scope, schema.string().parse(row["id"]));
+        const caller = context.caller.subject;
         const denial = ObjectError.of(
             "PERMISSION_DENIED",
-            PermissionReference.forbidden(permission),
-            {
-                data: PermissionReference.denial(
-                    permission,
-                    context.object.reference(context.scope, schema.string().parse(row["id"])),
-                    context.caller.subject,
-                ),
-            },
+            PermissionReference.forbidden(permission, target, caller),
+            { data: PermissionReference.denial(permission, target, caller) },
         );
         if (!isReadable) {
             throw conceal(denial, `${context.object.name} not found`);
         }
 
         // refuse a reader waiting for the approvals a grant or a role asks, else deny it
-        const target = context.object.reference(context.scope, schema.string().parse(row["id"]));
         throw (await authorization.approvalRefusal(permission, target, access, allows)) ?? denial;
     },
 
@@ -882,8 +895,8 @@ export const RecordExecution = {
             // read its live children, or those the parent's deletion moved to the trash
             const where =
                 verb === "delete"
-                    ? { parentId, deletedAt: { isNull: true } }
-                    : { parentId, isTrashedWithParent: true };
+                    ? { parent: { id: parentId }, deletedAt: { isNull: true } }
+                    : { parent: { id: parentId }, isTrashedWithParent: true };
             const children = await context.read<Table>(type.table).findMany({ where });
             if (children.length === 0) {
                 continue;

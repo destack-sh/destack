@@ -59,8 +59,7 @@ export const FormerKey = {
     /** Follow a written row of a keyed type: keep a renamed key, release a taken or removed one. */
     async follow(transaction: Transaction, type: ObjectType, change: RowChange): Promise<void> {
         // follow only keyed types
-        const column = type.keyed;
-        if (column === undefined) {
+        if (type.keyed === undefined) {
             return;
         }
         const { before, after } = change;
@@ -70,8 +69,8 @@ export const FormerKey = {
         }
         const owner = { scope: schema.string().parse(row["scope"]), ...FormerKey.of(type) };
         const objectId = schema.string().parse(row["id"]);
-        const taken = after?.[column];
-        const held = before?.[column];
+        const taken = after === null ? undefined : type.readKey(after);
+        const held = before === null ? undefined : type.readKey(before);
 
         // free the key a written object holds now, from any object holding it before
         if (typeof taken === "string") {

@@ -2,7 +2,6 @@ import type { Moment } from "@destack/db";
 import type { Localization, Message } from "@destack/locale";
 import { type JsonObject, schema } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
-import { Field } from "../field/field.ts";
 import type { ObjectType } from "../object/object.ts";
 import { ObjectAppearance } from "./appearance.ts";
 import { ObjectValue } from "./value.ts";
@@ -111,7 +110,7 @@ export const ObjectDetail = {
                 view: {
                     name: relatedName(each.type, each.field),
                     title: each.title,
-                    where: { [each.field]: id },
+                    where: { [each.field]: { id } },
                     layout: { kind: "table" as const },
                 },
             }));
@@ -150,27 +149,10 @@ export const ObjectDetail = {
             ),
         );
 
-        // leave out the scope columns of polymorphic references
-        const located = new Set(
-            Object.values(type.fields).flatMap((field) => {
-                const columns =
-                    field.reference === "object" && field.relation !== undefined
-                        ? Field.columnsOf(field.relation)
-                        : undefined;
-
-                return columns === undefined
-                    ? []
-                    : [columns.packageId, columns.type, columns.scope];
-            }),
-        );
-
         return Object.entries(type.fields)
             .filter(
                 ([name, field]) =>
-                    !presented.has(name) &&
-                    !located.has(name) &&
-                    field.type !== "text" &&
-                    field.type !== "json",
+                    !presented.has(name) && field.type !== "text" && field.type !== "json",
             )
             .map(([name]) => name);
     },

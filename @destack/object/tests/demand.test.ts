@@ -133,9 +133,12 @@ async function openStores(): Promise<{
     const machineId = Identifier.create("machine", world);
     await homeDatabase.database.transaction(
         async (transaction) =>
-            await transaction
-                .insert(machine.table)
-                .values({ id: machineId, scope: spaceId, createdAt: 1, updatedAt: 1 }),
+            await transaction.insert(machine.table).values({
+                id: machineId,
+                scope: spaceId,
+                createdAt: 1,
+                updatedAt: 1,
+            }),
     );
     const home = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,

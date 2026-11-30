@@ -1,5 +1,5 @@
 import { ReplicaSet } from "@destack/sync";
-import type { Row } from "@destack/db";
+import { type Row, TABLE } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { ObjectError } from "../error/error.ts";
 import {
@@ -42,11 +42,12 @@ export const EventLog = {
     async append(
         context: MethodContext,
         execution: StoreExecution,
-        rows: readonly Row[],
+        records: readonly Row[],
     ): Promise<void> {
-        // read each row as its event
+        // read each record's row as its event
         const kind = context.object.eventKind();
-        const events = rows.map((row) => kind.event(row));
+        const table = context.object.table[TABLE];
+        const events = records.map((record) => kind.event(table.row(record)));
 
         // append events recorded exactly once as the call commits
         const { transaction } = execution;
@@ -104,13 +105,13 @@ export const EventLog = {
             read.events.map((event) => kind.row(event)),
             (row) => EventCursor.parse({ time: row["time"], id: row["id"] }),
         );
-        const { rows: items } = await execution.authorization.filter(
+        const { rows } = await execution.authorization.filter(
             context.object,
             context.permission(),
             page.items,
         );
 
-        return { items, cursor: page.cursor };
+        return { items: rows, cursor: page.cursor };
     },
 
     /** Read one event of the scope by its identifier, hot or flushed, absent if none. */
@@ -126,7 +127,9 @@ export const EventLog = {
             id,
         });
 
-        return event === undefined ? undefined : kind.row(event);
+        return event === undefined
+            ? undefined
+            : context.object.table[TABLE].record(kind.row(event));
     },
 
     /** List the scopes a read of a scope's events covers: the scope, and the caller's replicas. */

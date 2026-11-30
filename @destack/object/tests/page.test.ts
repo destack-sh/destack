@@ -10,7 +10,7 @@ import { ObjectClient } from "../src/device/index.ts";
 import { PackageVersion } from "@destack/package";
 import { present, schema, type Identifier } from "@destack/schema";
 import { createClient, type ClientOptions } from "@destack/object/client";
-import { RequestId, ObjectReference, Scope } from "@destack/sync";
+import { RequestId, Scope } from "@destack/sync";
 import { anyone, principal, LinkSecret, Role } from "@destack/access";
 import { page, pageDatabase, pagesPackage } from "./fixture/page.ts";
 import { openSpace, space, spacePrincipal } from "../src/test/space.ts";
@@ -125,7 +125,7 @@ test("share page trees with members and links, and move pages within them", asyn
             title,
             ...(parentId === undefined
                 ? {}
-                : { parentId: schema.identifier("page").parse(parentId) }),
+                : { parent: { id: schema.identifier("page").parse(parentId) } }),
         });
     const handbook = await create("Handbook");
     const onboarding = await create("Onboarding", handbook.id);
@@ -140,7 +140,7 @@ test("share page trees with members and links, and move pages within them", asyn
             bob.page.create({
                 spaceId,
                 requestId: RequestId.create(world),
-                parentId: week.id,
+                parent: { id: week.id },
                 title: "Spam",
             }),
         ),
@@ -158,12 +158,10 @@ test("share page trees with members and links, and move pages within them", asyn
     const tools = await bob.page.create({
         spaceId,
         requestId: RequestId.create(world),
-        parentId: onboarding.id,
+        parent: { id: onboarding.id },
         title: "Tools",
     });
-    expect(ObjectReference.at("owner", tools)).toEqual(
-        principal.user.reference("universe", users.bob),
-    );
+    expect(tools.owner).toEqual(principal.user.reference("universe", users.bob));
     expect(
         await refusal(
             bob.page.move({
@@ -171,13 +169,13 @@ test("share page trees with members and links, and move pages within them", asyn
                 id: week.id,
                 requestId: RequestId.create(world),
                 revision: week.revision,
-                parentId: null,
+                parent: null,
             }),
         ),
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'manage' is forbidden: it is not granted",
+        `permission 'page.manage' is forbidden: user 'universe/${users.bob}' cannot manage page '${spaceId}/${week.id}'`,
     ]);
 
     // move a subtree out of the shared tree, and refuse moving a page into its subtree
@@ -186,7 +184,7 @@ test("share page trees with members and links, and move pages within them", asyn
         id: week.id,
         requestId: RequestId.create(world),
         revision: week.revision,
-        parentId: null,
+        parent: null,
     });
     expect(await refusal(bob.page.get({ spaceId, id: week.id }))).toEqual([
         "NOT_FOUND",
@@ -200,7 +198,7 @@ test("share page trees with members and links, and move pages within them", asyn
                 id: handbook.id,
                 requestId: RequestId.create(world),
                 revision: handbook.revision,
-                parentId: onboarding.id,
+                parent: { id: onboarding.id },
             }),
         ),
     ).toEqual([
@@ -319,8 +317,8 @@ test("build page trees offline in one mutation, and move and trash pages predict
     const tree = device.client.mutation(async (mutation) => {
         const pages = mutation.call(page);
         const handbook = await pages.create({ title: "Handbook" });
-        const onboarding = await pages.create({ title: "Onboarding", parentId: handbook.id });
-        const week = await pages.create({ title: "First week", parentId: onboarding.id });
+        const onboarding = await pages.create({ title: "Onboarding", parent: { id: handbook.id } });
+        const week = await pages.create({ title: "First week", parent: { id: onboarding.id } });
 
         return { handbook, onboarding, week };
     });
@@ -335,12 +333,14 @@ test("build page trees offline in one mutation, and move and trash pages predict
     );
 
     // move a page to the root, first there, and refuse a move into its subtree before queueing it
-    const moved = device.client.mutate(page).move({ id: week.id, parentId: null, after: null });
+    const moved = device.client.mutate(page).move({ id: week.id, parent: null, after: null });
     await moved.predicted;
     expect(await device.titles()).toEqual(["First week", "Handbook"]);
     await moved.confirmed;
     expect(await device.titles()).toEqual(["First week", "Handbook"]);
-    const cycle = device.client.mutate(page).move({ id: handbook.id, parentId: onboarding.id });
+    const cycle = device.client
+        .mutate(page)
+        .move({ id: handbook.id, parent: { id: onboarding.id } });
     expect(await refusal(cycle.predicted)).toEqual([
         "BAD_REQUEST",
         "MOVE_INVALID",
@@ -383,7 +383,7 @@ test("follow a shared tree on a device, dropping pages moved out of it and takin
             title,
             ...(parentId === undefined
                 ? {}
-                : { parentId: schema.identifier("page").parse(parentId) }),
+                : { parent: { id: schema.identifier("page").parse(parentId) } }),
         });
     const handbook = await create("Handbook");
     const onboarding = await create("Onboarding", handbook.id);
@@ -413,14 +413,14 @@ test("follow a shared tree on a device, dropping pages moved out of it and takin
         spaceId,
         id: week.id,
         requestId: RequestId.create(world),
-        parentId: null,
+        parent: null,
     });
     await expect.poll(titles).toEqual(["Handbook", "Onboarding"]);
     await alice.page.move({
         spaceId,
         id: week.id,
         requestId: RequestId.create(world),
-        parentId: onboarding.id,
+        parent: { id: onboarding.id },
     });
     await expect.poll(titles).toEqual(["Day one", "First week", "Handbook", "Onboarding"]);
     expect(device.errors).toEqual([]);
@@ -441,7 +441,7 @@ test("list the pages below and above each page", async () => {
             title,
             ...(parentId === undefined
                 ? {}
-                : { parentId: schema.identifier("page").parse(parentId) }),
+                : { parent: { id: schema.identifier("page").parse(parentId) } }),
         });
     const handbook = await create("Handbook");
     const guide = await create("Guide", handbook.id);
@@ -450,7 +450,7 @@ test("list the pages below and above each page", async () => {
     // list the top page with every page below it, and the deepest with every page above it
     const tops = await alice.page.list({
         spaceId,
-        where: { parentId: { isNull: true } },
+        where: { parent: { isNull: true } },
         with: { descendants: { orderBy: { title: "asc" } as const } },
     });
     const deepest = await alice.page.list({
@@ -485,7 +485,7 @@ test("follow the pages below a page on a device as the tree grows", async () => 
     // follow the top pages with every page below them, read once and live
     const tops = device.query.page
         .findMany({
-            where: { parentId: { isNull: true } },
+            where: { parent: { id: { isNull: true } } },
             with: { descendants: { orderBy: { title: "asc" } } },
         })
         .subscribe();
@@ -505,10 +505,10 @@ test("follow the pages below a page on a device as the tree grows", async () => 
     // grow the tree two levels, watching until both show
     const guide = await device
         .mutate(page)
-        .create({ parentId: schema.identifier("page").parse(handbook.id), title: "Guide" })
+        .create({ parent: { id: schema.identifier("page").parse(handbook.id) }, title: "Guide" })
         .predicted;
     await watched.next();
-    await device.mutate(page).create({ parentId: guide.id, title: "Chapter" }).predicted;
+    await device.mutate(page).create({ parent: { id: guide.id }, title: "Chapter" }).predicted;
     let shown = await next();
     while (shown[0]?.[1].length !== 2) {
         shown = await next();

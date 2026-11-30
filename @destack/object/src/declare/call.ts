@@ -3,7 +3,6 @@ import { PackageError, PackageId } from "@destack/package";
 import { type JsonObject, JsonValue, present, schema } from "@destack/schema";
 import { ObjectReference, type ObjectTypeReference } from "@destack/sync";
 import { ObjectError, refuseInput } from "../error/error.ts";
-import { Field } from "../field/field.ts";
 import type { ObjectType, PermissionOf } from "../object/object.ts";
 import type { ConditionOf } from "../query/index.ts";
 import {
@@ -216,33 +215,11 @@ export class ActionCall {
     }
 
     /** Read the value a target has for an input, absent for one that sets no field of it. */
-    chosen(input: ActionInput, scope: string, row: JsonObject): JsonValue | undefined {
-        // read the field the input sets
+    chosen(input: ActionInput, row: JsonObject): JsonValue | undefined {
+        // read the field the input sets, a reference as its record holds it
         const field = this.target === undefined ? undefined : this.template.fieldOf(input.name);
-        const { value } = input;
-        if (field === undefined) {
-            return undefined;
-        } else if (value.kind !== "object") {
-            return row[field];
-        }
 
-        // read an object by its columns, else by its identifier in the target's scope
-        const relation = Object.keys(this.object.fields).find(
-            (name) =>
-                (name === field || Field.columnsOf(name).id === field) &&
-                Field.columnsOf(name).packageId in row,
-        );
-        const id = row[relation === undefined ? field : Field.columnsOf(relation).id];
-        if (typeof id !== "string") {
-            return id;
-        }
-
-        // a reference to several types keeps its type, one type's identifier takes it
-        const [only] = value.types === "any" ? [] : value.types;
-
-        return relation === undefined && only !== undefined
-            ? only.reference(scope, id)
-            : ObjectReference.at(present(relation, `the reference holding '${field}'`), row);
+        return field === undefined ? undefined : row[field];
     }
 
     /** Query the targets the call applies to: every one, or those among some objects. */
@@ -327,7 +304,7 @@ export class ActionCall {
                 return {
                     scope: reference.scope,
                     input: {
-                        ...this.#spread(this.template.bind(given)),
+                        ...this.template.bind(given),
                         [TARGET_FIELD]: reference.id,
                     },
                 };
@@ -341,13 +318,13 @@ export class ActionCall {
                     scope: reference.scope,
                     input: {
                         ...initial,
-                        ...this.#spread(this.template.bind(given)),
+                        ...this.template.bind(given),
                         [PARENT_FIELD]: { packageId, type, id },
                     },
                 };
             });
         } else {
-            const input = this.#spread(this.template.bind({ values, rows, context }));
+            const input = this.template.bind({ values, rows, context });
 
             return [{ scope: undefined, input: { ...initial, ...input } }];
         }
@@ -427,31 +404,11 @@ export class ActionCall {
         }
     }
 
-    /** Write each reference as its field stores it: in its columns, or by its identifier. */
-    #spread(input: JsonObject): JsonObject {
-        return Object.fromEntries(
-            Object.entries(input).flatMap(([name, value]): [string, JsonValue | undefined][] => {
-                // leave a value that is no reference as it is
-                const reference = ObjectReference.safeParse(value).data;
-                const field = this.object.fields[Field.columnsOf(name).id];
-                if (reference === undefined) {
-                    return [[name, value]];
-                } else if (field?.reference === "object" && field.relation === name) {
-                    return Object.entries(ObjectReference.columns(name, reference));
-                }
-                const isIdentifier = this.object.fields[name]?.reference === "identifier";
-
-                return [[name, isIdentifier ? reference.id : value]];
-            }),
-        );
-    }
-
     /** Read the condition an input's objects meet, none for another input. */
     #where(name: string | undefined) {
         return this.inputs.find((each) => each.name === name)?.objects?.where;
     }
 
-    /** List the references of objects given: one, or several. */
     /** Say which types an input's objects are of. */
     static #typesOf(types: readonly ObjectType[] | "any"): string {
         return types === "any" ? "any object" : types.map((type) => type.name).join(" or ");

@@ -11,12 +11,12 @@ import { type CallableName, defineObject, field, tablesOf, recoverable } from ".
 import { expect, onTestFinished, refusal, Recording, test } from "@destack/test";
 import { principal, relation, Caller } from "@destack/access";
 
-import { asc, defineDatabase } from "@destack/db";
+import { asc, defineDatabase, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { TestDatabase } from "@destack/db/test";
 import { definePackage } from "@destack/object";
 import { schema, nth, type Identifier } from "@destack/schema";
-import { RequestId, ObjectReference, Scope } from "@destack/sync";
+import { RequestId, Scope } from "@destack/sync";
 import { testCallKey } from "@destack/object/test";
 import { ObjectClient } from "../src/device/index.ts";
 import { implementPackage } from "../src/server/index.ts";
@@ -104,15 +104,17 @@ async function serveLabels(world: Environment) {
     const read = async () =>
         (await rows(storage.database)).map(
             (row) =>
-                `${userName(row.ownerId)} ${row.name} ${row.color} ${row.deletedAt === null ? "live" : "trashed"}`,
+                `${userName(row.owner?.id)} ${row.name} ${row.color} ${row.deletedAt === null ? "live" : "trashed"}`,
         );
 
     return { storage, store, call, read };
 }
 
 /** Read every label by name. */
-function rows(database: DatabaseConnection) {
-    return database.select().from(label.table).orderBy(asc(label.table.name));
+async function rows(database: DatabaseConnection) {
+    const read = await database.select().from(label.table).orderBy(asc(label.table.name));
+
+    return read.map((row) => Table.record(label.table, row));
 }
 
 /** Read every label's identifier and whether it is live. */
@@ -141,9 +143,9 @@ test("create one object per item in one call, returning their identifiers in ite
         row.id,
         row.name,
         row.color,
-        row.ownerId,
+        row.owner?.id,
         row.revision,
-        ObjectReference.at("createdBy", row),
+        row.createdBy,
     ]);
     const urgent = nth(created.ids, 0);
     const done = nth(created.ids, 2);

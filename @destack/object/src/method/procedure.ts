@@ -1,11 +1,26 @@
-import { type Insert, type JsonOf, jsonShape, type Select, TABLE, type Table } from "@destack/db";
-import { Scope, RequestId } from "@destack/sync";
-import { type Identifier, mapValues, schema } from "@destack/schema";
+import {
+    type InsertRecord,
+    type JsonOf,
+    jsonShape,
+    type Select,
+    type SelectRecord,
+    TABLE,
+    type Table,
+} from "@destack/db";
+import { ObjectReference, Scope, RequestId } from "@destack/sync";
+import {
+    type Identifier,
+    type JsonObject,
+    type JsonValue,
+    mapValues,
+    present,
+    schema,
+} from "@destack/schema";
 import { PackageVersion } from "@destack/package";
 import { FractionalIndex } from "../field/fractional-index.ts";
 import { Procedure } from "../procedure/index.ts";
 import { MAX_PAGE_LIMIT } from "./page.ts";
-import { ParentReference } from "../trait/nested.ts";
+import { ParentInput } from "../trait/nested.ts";
 import { TextSpan } from "../sequence/index.ts";
 import type {
     CallerField,
@@ -196,10 +211,20 @@ export function objectSchema(object: ObjectType): ObjectSchema {
         return {
             ...(key.includes("parent") ? parent : {}),
             ...written(
-                key.filter((each) => each !== "parent").flatMap((each) => object.columnsOf(each)),
+                key.filter((each) => each !== "parent"),
                 false,
             ),
         };
+    };
+
+    // read a field's value schema, a reference's as its key column is nullable
+    const field = (name: string) => {
+        // take a composite's schema, as nullable as its key column
+        const table = object.table[TABLE];
+        const composite = table.composites[name];
+        const { definition } = table.column(composite?.keyColumn ?? name);
+
+        return { json: composite?.schema ?? definition.json, isNullable: definition.nullable };
     };
     const callers = Object.entries(object.fields)
         .filter(([, declared]) => declared.isCallerFilled)
@@ -208,20 +233,14 @@ export function objectSchema(object: ObjectType): ObjectSchema {
     return {
         row: ObjectProcedure.rowSchema(object),
         written,
-        required: (names) =>
-            Object.fromEntries(
-                names.map((name) => [name, object.table[TABLE].column(name).definition.json]),
-            ),
+        required: (names) => Object.fromEntries(names.map((name) => [name, field(name).json])),
         recorded: (names) =>
             Object.fromEntries(
                 names.map((name) => {
                     // take an optional field's null, which clears it
-                    const { definition } = object.table[TABLE].column(name);
-                    const value = definition.nullable
-                        ? schema.nullable(definition.json)
-                        : definition.json;
+                    const { json, isNullable } = field(name);
 
-                    return [name, value];
+                    return [name, isNullable ? schema.nullable(json) : json];
                 }),
             ),
         callers: written(callers, false),
@@ -428,21 +447,30 @@ export type RowIdSchema<Rows extends Table> = schema.Schema<
     string
 >;
 
-/** The value a field's validator accepts: an identifier's plain string, else the value. */
-type Accepted<Value> = Value extends Identifier<string> ? string : Value;
+/** The value a field's validator accepts: an identifier or a reference's id as a plain string. */
+type Accepted<Value> =
+    Value extends Identifier<string>
+        ? string
+        : Value extends { readonly id: Identifier<string> }
+          ? Omit<Value, "id"> & { readonly id: string }
+          : Value;
 
-/** The input field with the parent. */
-type ParentField<Rows extends Table> = "parentType" extends keyof Select<Rows>
-    ? "parent"
-    : "parentId";
+/** The input field with the parent, a nested object's. */
+type ParentField<Rows extends Table> = "parent" extends keyof SelectRecord<Rows> ? "parent" : never;
 
-/** The value identifying an object's parent. */
-type ParentValue<Rows extends Table> = "parentType" extends keyof Select<Rows>
-    ? ParentReference
-    : NonNullable<Select<Rows>["parentId" & keyof Select<Rows>]>;
+/** The value identifying an object's parent, as its record holds it. */
+export type ParentValue<Rows extends Table> = NonNullable<
+    SelectRecord<Rows>["parent" & keyof SelectRecord<Rows>]
+>;
+
+/** The parent a call gives, as a write takes it, any identifier as a string. */
+export type ParentAccepted<Rows extends Table> = Accepted<
+    NonNullable<InsertRecord<Rows>["parent" & keyof InsertRecord<Rows>]>
+>;
 
 /** Whether an object may have no parent. */
-type IsOrphanable<Rows extends Table> = null extends Select<Rows>["parentId" & keyof Select<Rows>]
+type IsOrphanable<Rows extends Table> = null extends SelectRecord<Rows>["parent" &
+    keyof SelectRecord<Rows>]
     ? true
     : false;
 
@@ -450,22 +478,19 @@ type IsOrphanable<Rows extends Table> = null extends Select<Rows>["parentId" & k
 export type ParentFields<Object extends ObjectType> = RowParentFields<Object["table"]>;
 
 /** A child row's parent-selecting field, by its table. */
-export type RowParentFields<Rows extends Table> = "parentId" extends keyof Select<Rows>
+export type RowParentFields<Rows extends Table> = "parent" extends keyof SelectRecord<Rows>
     ? {
           [Field in ParentField<Rows>]: IsOrphanable<Rows> extends true
-              ? schema.ExactOptional<schema.Schema<ParentValue<Rows>, Accepted<ParentValue<Rows>>>>
-              : schema.Schema<ParentValue<Rows>, Accepted<ParentValue<Rows>>>;
+              ? schema.ExactOptional<schema.Schema<ParentValue<Rows>, ParentAccepted<Rows>>>
+              : schema.Schema<ParentValue<Rows>, ParentAccepted<Rows>>;
       }
     : {};
 
 /** The parent a moved object moves to, null where it may have none. */
 type DestinationSchema<Object extends ObjectType> =
     IsOrphanable<Object["table"]> extends true
-        ? schema.Schema<
-              ParentValue<Object["table"]> | null,
-              Accepted<ParentValue<Object["table"]>> | null
-          >
-        : schema.Schema<ParentValue<Object["table"]>, Accepted<ParentValue<Object["table"]>>>;
+        ? schema.Schema<ParentValue<Object["table"]> | null, ParentAccepted<Object["table"]> | null>
+        : schema.Schema<ParentValue<Object["table"]>, ParentAccepted<Object["table"]>>;
 
 /** The parent a moved object moves to, optional where a move may keep the parent. */
 export type DestinationFields<
@@ -557,7 +582,7 @@ export type ValueFields<
     Object extends ObjectType,
     Written extends string,
     Refused = never,
-    Row = Insert<Object["table"]>,
+    Row = InsertRecord<Object["table"]>,
 > = {
     [Key in Extract<Written, keyof Row>]-?: schema.Schema<
         JsonOf<Exclude<Row[Key], undefined | Refused>>,
@@ -574,7 +599,7 @@ export type ColumnFields<
     Written extends string,
     IsPartial extends boolean,
     Filled extends string = never,
-    Row = Insert<Object["table"]>,
+    Row = InsertRecord<Object["table"]>,
     Name extends keyof Row = Extract<Written, keyof Row>,
 > = {
     [
@@ -628,7 +653,7 @@ export type CustomSchema<Fields extends Readonly<Record<string, schema.Schema>>,
 /** One object as callers see it, in its JSON form. */
 export type RowSchema<Object extends ObjectType> = schema.Object<
     RowFields<
-        JsonFields<Omit<Select<Object["table"]>, SensitiveField<Object["fields"]>>>,
+        JsonFields<Omit<SelectRecord<Object["table"]>, SensitiveField<Object["fields"]>>>,
         GuardedField<Object["fields"]> | GuardedColumn<Object>
     > & { [Name in TextFieldName<Object["fields"]>]: schema.Schema<readonly TextSpan[]> }
 >;
@@ -648,8 +673,7 @@ const ObjectProcedure = {
     /** Build an object's row as callers see it. */
     rowSchema(object: ObjectType): ObjectSchema["row"] {
         // leave out the sensitive columns
-        const columns = schema.object(jsonShape(object.table[TABLE], "select"));
-        const readable = Object.entries(columns.shape).filter(
+        const readable = Object.entries(jsonShape(object.table[TABLE], "select")).filter(
             ([name]) => !object.sensitive.includes(name),
         );
 
@@ -723,7 +747,17 @@ const ObjectProcedure = {
 
     /** Build the schema identifying an object's parent. */
     parentSchema(parent: ObjectType | "any"): InputObject["shape"] {
-        return parent === "any" ? { parent: ParentReference } : { parentId: parent.addressSchema };
+        return {
+            parent:
+                parent === "any"
+                    ? ParentInput
+                    : schema.object({
+                          packageId: ObjectReference.shape.packageId.exactOptional(),
+                          type: ObjectReference.shape.type.exactOptional(),
+                          scope: ObjectReference.shape.scope.exactOptional(),
+                          id: parent.addressSchema,
+                      }),
+        };
     },
 
     /** Declare one derived procedure with its access, route, input and output. */

@@ -893,7 +893,7 @@ export class ObjectSink {
         }
         const following = await view
             .read(sync.replicaSubscription)
-            .findMany({ where: { subjectId: { isNotNull: true } } });
+            .findMany({ where: { subject: { isNotNull: true } } });
         const names = new Set(following.map((entry) => `${entry.name} ${entry.scope}`));
 
         // read which of the rows they store

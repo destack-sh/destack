@@ -1,7 +1,6 @@
 import {
     ReplicaSet,
     RequestId,
-    ObjectReference,
     Scope,
     Subject,
     replica,
@@ -29,7 +28,7 @@ import {
     union,
 } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
-import { defineDatabase, TABLE } from "@destack/db";
+import { defineDatabase, TABLE, Table } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { subjectContext, testCallKey } from "@destack/object/test";
 import { RequestContext } from "@destack/object/server";
@@ -73,13 +72,7 @@ const mention = defineObject(
     },
     (method) => ({
         create: method.create("post", {
-            fields: [
-                "recipientPackageId",
-                "recipientType",
-                "recipientScope",
-                "recipientId",
-                "text",
-            ],
+            fields: ["recipient", "text"],
         }),
     }),
 );
@@ -198,7 +191,7 @@ test("list and follow the mentions a home has as replicas of another space, from
             calls: [
                 mention.call("create", {
                     spaceId: other,
-                    ...ObjectReference.columns("recipient", alice),
+                    recipient: alice,
                     text: "@alice",
                 }),
             ],
@@ -239,14 +232,26 @@ test("list and follow the mentions a home has as replicas of another space, from
     await database.transaction(async (replicating) => {
         await replicating
             .insert(replica)
-            .values({ name: "mentions", scope: other, tables: [table] });
-        await replicating
-            .insert(replicaScope)
-            .values({ name: "mentions", scope: other, table, living: other });
-        await replicating.insert(replicaSubscription).values({
-            name: "mentions",
-            scope: other,
-            ...ReplicaSet.subscriptionColumns(
+            .values(
+                Table.completeRow(
+                    replica,
+                    Table.values(replica, { name: "mentions", scope: other, tables: [table] }),
+                ),
+            );
+        await replicating.insert(replicaScope).values(
+            Table.completeRow(
+                replicaScope,
+                Table.values(replicaScope, {
+                    name: "mentions",
+                    scope: other,
+                    table,
+                    living: other,
+                }),
+            ),
+        );
+        await replicating.insert(replicaSubscription).values(
+            ReplicaSet.subscriptionColumns(
+                { name: "mentions", scope: other },
                 {
                     name: "mentions",
                     publication: QUERIES_PUBLICATION,
@@ -257,14 +262,19 @@ test("list and follow the mentions a home has as replicas of another space, from
                 },
                 "caller",
             ),
-        });
-        await replicating.insert(replicaKey).values({
-            name: "mentions",
-            scope: other,
-            table,
-            key: JSON.stringify([table, id]),
-            concealed: [],
-        });
+        );
+        await replicating.insert(replicaKey).values(
+            Table.completeRow(
+                replicaKey,
+                Table.values(replicaKey, {
+                    name: "mentions",
+                    scope: other,
+                    table,
+                    key: JSON.stringify([table, id]),
+                    concealed: [],
+                }),
+            ),
+        );
     });
 
     // list the replicated mention in the home, and send it to the follower once the replica appears
@@ -326,16 +336,24 @@ test("follow a person's mentions on their behalf as the home they relate, and re
         calls: [alice, bob].map((recipient) =>
             mention.call("create", {
                 spaceId,
-                ...ObjectReference.columns("recipient", recipient),
+                recipient: Subject.object(recipient),
                 text: "@",
             }),
         ),
     });
     await database.transaction(
         async (transaction) =>
-            await transaction
-                .insert(person.table)
-                .values({ id: aliceId, scope: "universe", createdAt: 0, updatedAt: 0 }),
+            await transaction.insert(person.table).values(
+                Table.completeRow(
+                    person.table,
+                    Table.values(person.table, {
+                        id: aliceId,
+                        scope: "universe",
+                        createdAt: 0,
+                        updatedAt: 0,
+                    }),
+                ),
+            ),
     );
     await new TestAccess(database, world).replicateRelationship(
         person.reference("universe", aliceId),
@@ -371,13 +389,17 @@ test("follow a person's mentions on their behalf as the home they relate, and re
     // decide the home's page for alice alone, and refuse a space alice does not relate
     expect(await first(as(home))).toEqual([["insert", alice.id]]);
     await expect(first(as(stranger))).rejects.toThrow(
-        AccessError.of("PERMISSION_DENIED", "permission 'follow' is forbidden: it is not granted", {
-            data: {
-                permission: "user.follow",
-                object: `user universe/${alice.id}`,
-                caller: `space universe/${stranger}`,
+        AccessError.of(
+            "PERMISSION_DENIED",
+            `permission 'user.follow' is forbidden: space 'universe/${stranger}' cannot follow user 'universe/${alice.id}'`,
+            {
+                data: {
+                    permission: "user.follow",
+                    object: `user universe/${alice.id}`,
+                    caller: `space universe/${stranger}`,
+                },
             },
-        }),
+        ),
     );
 });
 
@@ -414,16 +436,24 @@ test("allow a home's follow on its person's behalf with a token bound to the fol
         calls: [
             mention.call("create", {
                 spaceId,
-                ...ObjectReference.columns("recipient", alice),
+                recipient: alice,
                 text: "@",
             }),
         ],
     });
     await database.transaction(
         async (transaction) =>
-            await transaction
-                .insert(person.table)
-                .values({ id: aliceId, scope: "universe", createdAt: 0, updatedAt: 0 }),
+            await transaction.insert(person.table).values(
+                Table.completeRow(
+                    person.table,
+                    Table.values(person.table, {
+                        id: aliceId,
+                        scope: "universe",
+                        createdAt: 0,
+                        updatedAt: 0,
+                    }),
+                ),
+            ),
     );
 
     // follow alice's mentions as her home with a token bound to the followed space, stating its sets
@@ -475,7 +505,11 @@ test("allow a home's follow on its person's behalf with a token bound to the fol
         await refusal(first(bound([]))),
     ]).toEqual([
         [["insert", alice.id]],
-        ["FORBIDDEN", "PERMISSION_DENIED", "permission 'follow' is forbidden: it is not granted"],
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            `permission 'user.follow' is forbidden: space 'universe/${home.id}' cannot follow user 'universe/${aliceId}'`,
+        ],
     ]);
 });
 
@@ -520,7 +554,8 @@ test("refuse an anonymous follower of a subject's shape as unauthenticated, and 
         resources: new ResourceContext(),
         environment: world,
     });
-    const stranger = subjectContext(spacePrincipal(Identifier.create("space", world)), spaceId, {
+    const strangerId = Identifier.create("space", world);
+    const stranger = subjectContext(spacePrincipal(strangerId), spaceId, {
         environment: world,
     });
 
@@ -531,7 +566,11 @@ test("refuse an anonymous follower of a subject's shape as unauthenticated, and 
             "CREDENTIAL_UNAUTHENTICATED",
             "authentication required: caller credential is missing",
         ],
-        ["FORBIDDEN", "PERMISSION_DENIED", "permission 'follow' is forbidden: it is not granted"],
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            `permission 'user.follow' is forbidden: space 'universe/${strangerId}' cannot follow user 'universe/${alice.id}'`,
+        ],
     ]);
 });
 
@@ -685,7 +724,8 @@ test("send a change of a replicated type's row to its home, which decides it", a
         code: "FORBIDDEN" as const,
         reason: "PERMISSION_DENIED",
         domain: "@destack/access",
-        message: "permission 'write' is forbidden: it is not granted",
+        message:
+            "permission 'node.write' is forbidden: user 'universe/user-1' cannot write node 'space-1/node-1'",
     };
     const silent = { [Symbol.asyncIterator]: () => ({ next: () => new Promise<never>(() => {}) }) };
     const home = TestRemote.of(
@@ -725,7 +765,11 @@ test("send a change of a replicated type's row to its home, which decides it", a
     // send the rename to the realm's home, answering its refusal
     expect([pushed, renamed]).toEqual([
         [[Scope.universe.id, ["rename"]]],
-        ["FORBIDDEN", "PERMISSION_DENIED", "permission 'write' is forbidden: it is not granted"],
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            "permission 'node.write' is forbidden: user 'universe/user-1' cannot write node 'space-1/node-1'",
+        ],
     ]);
 });
 
@@ -755,20 +799,10 @@ test("list and replicate only the rows a query's permission allows, drop a row o
         },
         (method) => ({
             create: method.create("post", {
-                fields: [
-                    "readerPackageId",
-                    "readerType",
-                    "readerScope",
-                    "readerId",
-                    "consumerPackageId",
-                    "consumerType",
-                    "consumerScope",
-                    "consumerId",
-                    "title",
-                ],
+                fields: ["reader", "consumer", "title"],
             }),
             update: method.update("post", {
-                fields: ["consumerPackageId", "consumerType", "consumerScope", "consumerId"],
+                fields: ["consumer"],
             }),
         }),
     );
@@ -802,8 +836,8 @@ test("list and replicate only the rows a query's permission allows, drop a row o
             calls: [
                 loan.call("create", {
                     spaceId,
-                    ...ObjectReference.columns("reader", alice),
-                    ...ObjectReference.columns("consumer", consumer),
+                    reader: Subject.object(alice),
+                    consumer: Subject.object(consumer),
                     title,
                 }),
             ],
@@ -864,7 +898,7 @@ test("list and replicate only the rows a query's permission allows, drop a row o
                 spaceId,
                 id: lent.id,
                 revision: lent.revision,
-                ...ObjectReference.columns("consumer", bob),
+                consumer: Subject.object(bob),
             }),
         ],
     });
@@ -1019,7 +1053,8 @@ test("forward a stranger's push of a replicated row to its home, which decides i
         code: "FORBIDDEN" as const,
         reason: "PERMISSION_DENIED",
         domain: "@destack/access",
-        message: "permission 'write' is forbidden: it is not granted",
+        message:
+            "permission 'node.write' is forbidden: user 'universe/user-1' cannot write node 'space-1/node-1'",
     };
     const silent = { [Symbol.asyncIterator]: () => ({ next: () => new Promise<never>(() => {}) }) };
     const home = TestRemote.of(
@@ -1179,13 +1214,18 @@ async function openRealms(world: Environment, remote?: ObjectRemote) {
     await access.replicateOwner(realm.reference(Scope.universe.id, realmId), owner);
     await database.transaction(
         async (transaction) =>
-            await transaction.insert(realm.table).values({
-                id: realmId,
-                scope: Scope.universe.id,
-                title: "Atlas",
-                createdAt: 1,
-                updatedAt: 1,
-            }),
+            await transaction.insert(realm.table).values(
+                Table.completeRow(
+                    realm.table,
+                    Table.values(realm.table, {
+                        id: realmId,
+                        scope: Scope.universe.id,
+                        title: "Atlas",
+                        createdAt: 1,
+                        updatedAt: 1,
+                    }),
+                ),
+            ),
     );
 
     // serve the notes, which make the enclosing realm known

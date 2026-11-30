@@ -124,7 +124,7 @@ test("perform one action on a device, predicted and undone as one, and in a stor
         (await client.queryType(job).findMany({ orderBy: { name: "asc" } })).map((row) => [
             row.name,
             row.status,
-            row.takenById,
+            row.takenBy?.id,
         ]);
 
     // take the first two on the device, then the third in the store's transaction
@@ -148,15 +148,15 @@ test("perform one action on a device, predicted and undone as one, and in a stor
     expect({ predicted, undone, refused, stored: await state() }).toEqual({
         // both taken at once, before the store confirmed
         predicted: [
-            ["Mend", "open", null],
+            ["Mend", "open", undefined],
             ["Paint", "taken", users.alice],
             ["Sweep", "taken", users.alice],
         ],
         // both open again after one undo
         undone: [
-            ["Mend", "open", null],
-            ["Paint", "open", null],
-            ["Sweep", "open", null],
+            ["Mend", "open", undefined],
+            ["Paint", "open", undefined],
+            ["Sweep", "open", undefined],
         ],
         refused: [
             "PRECONDITION_FAILED",
@@ -166,8 +166,8 @@ test("perform one action on a device, predicted and undone as one, and in a stor
         // the third taken by the same action on the store
         stored: [
             ["Mend", "taken", users.alice],
-            ["Paint", "open", null],
-            ["Sweep", "open", null],
+            ["Paint", "open", undefined],
+            ["Sweep", "open", undefined],
         ],
     });
     expect(worldTelemetry(client.environment).exceptions()).toEqual([]);

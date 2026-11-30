@@ -21,7 +21,7 @@ import {
 } from "@destack/access";
 import { call, defineObject, defineShape, field, relationship } from "../index.ts";
 import { TestAccess } from "@destack/access/test";
-import { asc, defineDatabase, eq } from "@destack/db";
+import { asc, defineDatabase, eq, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { schema, type Identifier } from "@destack/schema";
 
@@ -194,26 +194,34 @@ test("replicate the profiles in the scopes of the people a space reads, each dec
     await home.database.transaction(
         async (transaction) =>
             await transaction.insert(person.table).values(
-                people.map((id) => ({
-                    id,
-                    name: id,
-                    scope: "universe",
-                    createdAt: now,
-                    updatedAt: now,
-                })),
+                people
+                    .map((id) => ({
+                        id,
+                        name: id,
+                        scope: "universe",
+                        createdAt: now,
+                        updatedAt: now,
+                    }))
+                    .map((each) =>
+                        Table.completeRow(person.table, Table.values(person.table, each)),
+                    ),
             ),
     );
     await home.database.transaction(
         async (transaction) =>
             await transaction.insert(profile.table).values(
-                people.map((id, index) => ({
-                    id: profileId(id),
-                    handle: `@${index}`,
-                    email: `${index}@example.com`,
-                    scope: id,
-                    createdAt: now,
-                    updatedAt: now,
-                })),
+                people
+                    .map((id, index) => ({
+                        id: profileId(id),
+                        handle: `@${index}`,
+                        email: `${index}@example.com`,
+                        scope: id,
+                        createdAt: now,
+                        updatedAt: now,
+                    }))
+                    .map((each) =>
+                        Table.completeRow(profile.table, Table.values(profile.table, each)),
+                    ),
             ),
     );
     await new TestAccess(home.database, world).suspendReplica(cy, now);
@@ -334,15 +342,31 @@ test("replicate the badges a space is shown from the scopes of teams without rep
     const at = { createdAt: now, updatedAt: now };
     await home.database.transaction(
         async (transaction) =>
-            await transaction
-                .insert(person.table)
-                .values({ id: ada, name: "Ada", scope: "universe", ...at }),
+            await transaction.insert(person.table).values(
+                Table.completeRow(
+                    person.table,
+                    Table.values(person.table, {
+                        id: ada,
+                        name: "Ada",
+                        scope: "universe",
+                        ...at,
+                    }),
+                ),
+            ),
     );
     await home.database.transaction(
         async (transaction) =>
-            await transaction
-                .insert(team.table)
-                .values({ id: crew, name: "Crew", scope: "universe", ...at }),
+            await transaction.insert(team.table).values(
+                Table.completeRow(
+                    team.table,
+                    Table.values(team.table, {
+                        id: crew,
+                        name: "Crew",
+                        scope: "universe",
+                        ...at,
+                    }),
+                ),
+            ),
     );
     const badges = [
         [badgeId(1), crew, "shown in the team"],
@@ -353,7 +377,13 @@ test("replicate the badges a space is shown from the scopes of teams without rep
         async (transaction) =>
             await transaction
                 .insert(badge.table)
-                .values(badges.map(([id, scope, label]) => ({ id, scope, label, ...at }))),
+                .values(
+                    badges
+                        .map(([id, scope, label]) => ({ id, scope, label, ...at }))
+                        .map((each) =>
+                            Table.completeRow(badge.table, Table.values(badge.table, each)),
+                        ),
+                ),
     );
 
     // let the space read ada, and show it the first and the last badge
@@ -438,10 +468,12 @@ test("replicate a guarded type's rows whole to a space that reads them past the 
     const [shown, given] = [cardId(1), cardId(2)];
     await home.database.transaction(
         async (transaction) =>
-            await transaction.insert(card.table).values([
-                { id: shown, title: "Shown", body: "the shown card's body", ...at },
-                { id: given, title: "Given", body: "the given card's body", ...at },
-            ]),
+            await transaction.insert(card.table).values(
+                [
+                    { id: shown, title: "Shown", body: "the shown card's body", ...at },
+                    { id: given, title: "Given", body: "the given card's body", ...at },
+                ].map((each) => Table.completeRow(card.table, Table.values(card.table, each))),
+            ),
     );
     const spaceSubject = principal.space.reference(Scope.universe.id, spaceId);
     const fixture = new TestAccess(home.database, world);
@@ -536,7 +568,14 @@ test("replicate each person once the space may read them at the change's positio
         );
         await home.database.transaction(
             async (transaction) =>
-                await transaction.insert(person.table).values({ id, name: id, ...at }),
+                await transaction
+                    .insert(person.table)
+                    .values(
+                        Table.completeRow(
+                            person.table,
+                            Table.values(person.table, { id, name: id, ...at }),
+                        ),
+                    ),
         );
     }
     const joined = await join(home.database, ada);
@@ -594,7 +633,14 @@ test("replicate each person once the space may read them at the change's positio
             person.reference(Scope.universe.id, cy),
             person.policy,
         );
-        await transaction.insert(person.table).values({ id: cy, name: cy, ...at });
+        await transaction
+            .insert(person.table)
+            .values(
+                Table.completeRow(
+                    person.table,
+                    Table.values(person.table, { id: cy, name: cy, ...at }),
+                ),
+            );
         await join(transaction, cy);
     });
     expect(await replicated()).toEqual([ada, bob, cy]);

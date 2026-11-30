@@ -56,8 +56,12 @@ test("trash a folder's pages with it, restore only the ones trashed with it, ref
     const spaceId = objects.scope;
     const request = () => ({ spaceId, requestId: RequestId.create(objects.environment) });
     const kept = await client.folder.create({ ...request(), name: "Plans" });
-    await client.page.create({ ...request(), parentId: kept.id, title: "First" });
-    const second = await client.page.create({ ...request(), parentId: kept.id, title: "Second" });
+    await client.page.create({ ...request(), parent: { id: kept.id }, title: "First" });
+    const second = await client.page.create({
+        ...request(),
+        parent: { id: kept.id },
+        title: "Second",
+    });
     await client.page.delete({ ...request(), id: second.id });
 
     // trash the folder, then restore it
@@ -65,7 +69,7 @@ test("trash a folder's pages with it, restore only the ones trashed with it, ref
     const trashed = await objects.database.select().from(page.table);
     const [folderRow] = await objects.database.select().from(folder.table);
     const refused = await refusal(
-        client.page.create({ ...request(), parentId: kept.id, title: "Third" }),
+        client.page.create({ ...request(), parent: { id: kept.id }, title: "Third" }),
     );
     await client.folder.restore({ ...request(), id: kept.id });
     const restored = await objects.database.select().from(page.table);
@@ -114,7 +118,7 @@ test("record a folder's deletion alone, its pages' deletions running within it",
         requestId: RequestId.create(objects.environment),
     });
     const folderCreated = await client.folder.create({ ...request(), name: "Plans" });
-    await client.page.create({ ...request(), parentId: folderCreated.id, title: "First" });
+    await client.page.create({ ...request(), parent: { id: folderCreated.id }, title: "First" });
     await client.folder.delete({ ...request(), id: folderCreated.id });
 
     // read the recorded deletions

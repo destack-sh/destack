@@ -542,9 +542,6 @@ const project = defineObject(
     () => ({}),
 );
 
-/** The columns of an issue's assignee. */
-const ASSIGNEE = ["assigneePackageId", "assigneeType", "assigneeScope", "assigneeId"] as const;
-
 /** The issues of a device, each in a project. */
 const issue = defineObject(
     {
@@ -575,10 +572,10 @@ const issue = defineObject(
     },
     (method) => ({
         create: method.create("create", {
-            fields: ["title", "status", ...ASSIGNEE, "projectId", "dueAt"],
+            fields: ["title", "status", "assignee", "project", "dueAt"],
         }),
         edit: method.update("update", {
-            fields: ["title", "status", ...ASSIGNEE, "projectId", "dueAt"],
+            fields: ["title", "status", "assignee", "project", "dueAt"],
         }),
     }),
 );
@@ -635,7 +632,7 @@ test("read the person, the time and a field of an input's object where the actio
                 issue.prepare("create", {
                     title,
                     dueAt: due,
-                    projectId: similar.projectId,
+                    project: similar.project,
                     assignee: similar.assignee,
                 }),
         },
@@ -643,11 +640,8 @@ test("read the person, the time and a field of an input's object where the actio
     );
     const one = issue.policy.reference("device-1", ISSUES[0]);
     const two = issue.policy.reference("device-2", ISSUES[1]);
-    const row = {
-        id: ISSUES[0],
-        projectId: "project-1",
-        ...ObjectReference.columns("assignee", PERSON.subject),
-    };
+    const listed = project.policy.reference("device-1", "project-1");
+    const row = { id: ISSUES[0], project: listed, assignee: PERSON.subject };
 
     expect({
         take: await invoked(take, { issues: [one, two] }),
@@ -656,21 +650,13 @@ test("read the person, the time and a field of an input's object where the actio
         // one call for each target, in its own scope
         take: ISSUES.map((id, index) => ({
             scope: `device-${index + 1}`,
-            input: {
-                id,
-                ...ObjectReference.columns("assignee", PERSON.subject),
-                dueAt: 1_767_355_200_000,
-            },
+            input: { id, assignee: PERSON.subject, dueAt: 1_767_355_200_000 },
         })),
         // the optional due date left out
         add: [
             {
                 scope: undefined,
-                input: {
-                    title: "Write",
-                    projectId: "project-1",
-                    ...ObjectReference.columns("assignee", PERSON.subject),
-                },
+                input: { title: "Write", project: listed, assignee: PERSON.subject },
             },
         ],
     });
@@ -686,24 +672,24 @@ const review = defineObject(
         fields: { reviewer: field.reference(principal.user).optional() },
         access: { permissions: { update: none() } },
     },
-    (method) => ({ edit: method.update("update", { fields: ["reviewerId"] }) }),
+    (method) => ({ edit: method.update("update", { fields: ["reviewer"] }) }),
 );
 
-test("read the person's identifier where a field stores one, refusing to while nobody is signed in", async () => {
+test("give the person as a reference, refusing to while nobody is signed in", async () => {
     // take a review oneself
     const taken = defineAction(
         {
             name: "review.reviewMyself",
             title: t`Review myself`,
             input: { reviews: selected(review) },
-            call: ({ reviews }) => reviews.prepare("edit", { reviewerId: me.id }),
+            call: ({ reviews }) => reviews.prepare("edit", { reviewer: me }),
         },
         { package: notes },
     );
     const values = { reviews: review.policy.reference("device-1", "review-1") };
 
     expect(await invoked(taken, values)).toEqual([
-        { scope: "device-1", input: { id: "review-1", reviewerId: PERSON.subject.id } },
+        { scope: "device-1", input: { id: "review-1", reviewer: PERSON.subject } },
     ]);
     await expect(invoked(taken, values, [], { ...PERSON, subject: undefined })).rejects.toThrow(
         new TypeError("variable 'me' has no person: nobody is signed in"),
@@ -767,8 +753,7 @@ test("fill an action from its places, the nearest first, and ask for the rest", 
             title: t`Move to project…`,
             summary: t`Move ${argument("issues")} to ${argument("project")}`,
             input: { issues: selected(issue), project: picked(project) },
-            call: (variables) =>
-                variables.issues.prepare("edit", { projectId: variables.project.id }),
+            call: (variables) => variables.issues.prepare("edit", { project: variables.project }),
         },
         owner,
     );
@@ -778,7 +763,7 @@ test("fill an action from its places, the nearest first, and ask for the rest", 
             title: t`New similar issue`,
             input: { similar: current(issue), title: field.string(schema.string()) },
             call: ({ similar, title }) =>
-                issue.prepare("create", { title, projectId: similar.projectId }),
+                issue.prepare("create", { title, project: similar.project }),
         },
         owner,
     );
@@ -795,7 +780,7 @@ test("fill an action from its places, the nearest first, and ask for the rest", 
                 issue.prepare("create", {
                     title: variables.title,
                     status: variables.status,
-                    projectId: variables.project.id,
+                    project: variables.project,
                 }),
         },
         owner,
@@ -854,7 +839,7 @@ test("fill an action from its places, the nearest first, and ask for the rest", 
             asked: [],
         },
         // offer every field a person can give of a method's own edit
-        editOne: ["title", "status", "assignee", "projectId", "dueAt"],
+        editOne: ["title", "status", "assignee", "project", "dueAt"],
     });
 });
 
@@ -866,7 +851,7 @@ test("label the inputs of a method's own action by the fields they write, with w
         ["title", t`Title`, "text"],
         ["status", t`Status`, "choice"],
         ["assignee", t`Assignee`, "person"],
-        ["projectId", t`Project`, "object"],
+        ["project", t`Project`, "object"],
         ["dueAt", t`Due`, "time"],
         ["labels", undefined, "json"],
     ]);
@@ -918,7 +903,7 @@ test("offer a setter per input people set, a subject's columns as one, refusing 
         .actions([{ id: "issue-1" }], [], PERSON.moment)
         .filter(({ name }) => name.startsWith("issue.set"))
         .map(({ name }) => name);
-    const named = ["status", "projectId", "assignee"].map((input) => issue.setter(input).name);
+    const named = ["status", "project", "assignee"].map((input) => issue.setter(input).name);
 
     expect([offered, named]).toEqual([
         [

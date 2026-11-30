@@ -1,5 +1,5 @@
 import { testSimulation, testEvents, serversOf, TestObjectStore } from "../src/test/index.ts";
-import { ObjectReference, type Call, RequestId, Scope } from "@destack/sync";
+import { type Call, RequestId, Scope } from "@destack/sync";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { AccessContext, Caller, none, accessRole, Role, Manager } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
@@ -28,9 +28,9 @@ const tier = defineObject(
             {
                 id: FREE,
                 createdAt: 0,
-                ...ObjectReference.columns("createdBy", undefined),
+                createdBy: null,
                 updatedAt: 0,
-                ...ObjectReference.columns("updatedBy", undefined),
+                updatedBy: null,
                 revision: 1,
                 labels: {},
                 ...Manager.values(null),

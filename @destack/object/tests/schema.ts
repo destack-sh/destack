@@ -124,7 +124,7 @@ export const task = defineObject(
     },
     (method) => ({
         create: method.create("write", { fields: ["title"] }),
-        update: method.update("write", { fields: ["title", "estimate", "currentId"] }),
+        update: method.update("write", { fields: ["title", "estimate", "current"] }),
         archive: method.mutation({ title: t`Archive`, permission: "write" }),
         export: method.mutation({
             title: t`Export`,
@@ -169,7 +169,7 @@ export const taskVersion = defineObject(
         },
         traits: [
             nested({ in: task, delete: "cascade", add: "write" }),
-            numbered({ within: "parentId" }),
+            numbered({ within: "parent" }),
         ],
     },
     (method) => ({ create: method.create("add") }),

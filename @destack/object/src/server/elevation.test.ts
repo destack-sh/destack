@@ -5,7 +5,7 @@ import { expect, onTestFinished, test } from "@destack/test";
 import { schema } from "@destack/schema";
 import { Policy, principal, relation, Caller } from "@destack/access";
 import { Authorizer } from "@destack/access/authorizer";
-import { defineTable, text } from "@destack/db";
+import { defineTable, text, Table } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { Health } from "./health.ts";
 import { Procedure } from "../procedure/index.ts";
@@ -68,7 +68,12 @@ test("challenge a hand-written procedure's caller for its elevated permission, t
     );
     await storage.database
         .insert(vaults)
-        .values({ id: "main", scope: hosting.scope, owner: "alice" });
+        .values(
+            Table.completeRow(
+                vaults,
+                Table.values(vaults, { id: "main", scope: hosting.scope, owner: "alice" }),
+            ),
+        );
 
     // serve renaming with the permission
     const procedures = {

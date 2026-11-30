@@ -19,14 +19,14 @@ test("predict recorded calls as one mutation, which the server executes together
             method: "create",
             release: note.package.version,
             edition: 1,
-            input: { spaceId, parentId, title: "Packing" },
+            input: { spaceId, parent: { id: parentId }, title: "Packing" },
         },
         {
             type: note.typeReference,
             method: "create",
             release: note.package.version,
             edition: 1,
-            input: { spaceId, parentId, title: "Tickets" },
+            input: { spaceId, parent: { id: parentId }, title: "Tickets" },
         },
     ]);
     await submitted.predicted;

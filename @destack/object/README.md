@@ -230,7 +230,7 @@ A trait adds fields, methods and rules to a type, each declared with its options
 | `searchable`  | finds objects by text, and indexes filter and sort fields | `{ text, filter, sort }`, each a list of fields      | `searchable({ text: ["title"], sort: ["title"] })`          |
 | `orderable`   | orders objects among their siblings, and moves them       | none, or `{ within, move }`                          | `orderable({ within: "state", move: "write" })`             |
 | `presentable` | shows objects with an icon, a cover, a color and views    | none, or `{ title, subtitle, icon, color, cover }`   | `presentable({ subtitle: "summary" })`                      |
-| `numbered`    | numbers objects, each number issued once by the store     | none, or `{ within, start, at, identifier, prefix }` | `numbered({ within: "teamId", identifier: "live" })`        |
+| `numbered`    | numbers objects, each number issued once by the store     | none, or `{ within, start, at, identifier, prefix }` | `numbered({ within: "team", identifier: "live" })`        |
 | `recoverable` | deletes objects to a restorable trash                     | `{ within, by, purge, retain }`                      | `recoverable({ within: { days: 30 }, by: "delete" })`       |
 | `archivable`  | archives objects out of lists, read-only until unarchived | `{ by }`                                             | `archivable({ by: "manage" })`                              |
 | `expiring`    | removes objects once a rule's window passes               | a list of `{ after, from }` rules                    | `expiring([{ after: { days: 7 }, from: "expiresAt" }])`     |
@@ -775,6 +775,8 @@ import { argument, plural, t } from "@destack/locale";
 import { definePackage, defineObject, field, numbered, Numbered } from "@destack/object";
 import type { ClientOf } from "@destack/object/client";
 import type { Snapshot } from "@destack/db/database";
+import type { Identifier } from "@destack/schema";
+import type { ObjectReference } from "@destack/sync";
 
 // address teams by their key, such as TRK
 const team = defineObject({
@@ -794,7 +796,7 @@ const issue = defineObject({
     container: "scope",
     fields: { team: field.reference(team, { delete: "restrict" }), title: field.string() },
     access: { permissions: ["read", "write"] },
-    traits: [numbered({ within: "teamId", identifier: "live" })],
+    traits: [numbered({ within: "team", identifier: "live" })],
 });
 
 // number invoices once finalized, their identifier printed as INV-ACME-1 for good
@@ -812,7 +814,7 @@ const invoice = defineObject({
         }),
     },
     access: { permissions: ["read", "write"] },
-    traits: [numbered({ within: "teamId", at: "finalize", identifier: "frozen", prefix: "INV-" })],
+    traits: [numbered({ within: "team", at: "finalize", identifier: "frozen", prefix: "INV-" })],
 });
 const tracker = definePackage({
     title: t`Tracker`,
@@ -826,11 +828,11 @@ const tracker = definePackage({
 export async function file(
     client: ClientOf<typeof tracker>,
     scope: string,
-    teamId: string,
+    team: ObjectReference & { readonly id: Identifier<"team"> },
     requestId: string,
     reader: Pick<Snapshot, "read">,
 ) {
-    const filed = await client.issue.create({ scope, requestId, teamId, title: "Usage" });
+    const filed = await client.issue.create({ scope, requestId, team, title: "Usage" });
 
     return await Numbered.identifier(issue, filed, reader);
 }

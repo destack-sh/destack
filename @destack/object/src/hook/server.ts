@@ -2,7 +2,15 @@ import { Method } from "../method/method.ts";
 import { AccessContext, Caller, principal, Decision } from "@destack/access";
 import { BranchEntry } from "../branch/entry.ts";
 import { RelationGraph } from "../query/query.ts";
-import { Condition, Key, OrderBy, TABLE, Table, RelationalQueryBuilder } from "@destack/db";
+import {
+    Condition,
+    Key,
+    OrderBy,
+    type Row,
+    TABLE,
+    Table,
+    RelationalQueryBuilder,
+} from "@destack/db";
 import { JsonValue, present, schema } from "@destack/schema";
 import type { ServerContext, WorkloadImplementation } from "../workload/workload.ts";
 import { Subject } from "@destack/sync";
@@ -122,7 +130,7 @@ export class HookServer implements NonNullable<WorkloadImplementation["hook"]> {
             input: record.input,
             id: record.id,
             target:
-                record.target === undefined ? undefined : Table.decode(object.table, record.target),
+                record.target === undefined ? undefined : Table.parse(object.table, record.target),
             caller: AccessContext.of(record.caller, record.now),
             location: {
                 kind: "sandbox",
@@ -161,7 +169,7 @@ export class HookServer implements NonNullable<WorkloadImplementation["hook"]> {
         mutation: string,
         table: Definition,
         columns: "logged" | "all",
-        decode: (row: JsonValue) => Read,
+        decode: (row: JsonValue) => Row,
     ): RelationalQueryBuilder<Definition, Read> {
         // ask the store for the rows of a query
         const ask = async (
@@ -208,11 +216,11 @@ export class HookServer implements NonNullable<WorkloadImplementation["hook"]> {
         return {
             read: (table) =>
                 this.#query(mutation, table, "logged", (row) =>
-                    Table.image(table, Table.decode(table, JsonValue.object(row))),
+                    Table.parse(table, JsonValue.object(row)),
                 ),
             reveal: (table) =>
                 this.#query(mutation, table, "all", (row) =>
-                    Table.complete(table, Table.decode(table, JsonValue.object(row))),
+                    Table.complete(table, Table.parse(table, JsonValue.object(row))),
                 ),
             events: (table, read) =>
                 this.#request(mutation, { kind: "events", table: table[TABLE].sqlName, read }),

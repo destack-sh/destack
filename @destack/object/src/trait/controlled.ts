@@ -96,8 +96,8 @@ export const Controlled = {
         .handle(async (context) => {
             // refuse an observation of a generation the record has not arrived at, or of a field it lacks
             const { observedGeneration, conditions, fields } = context.input;
-            const columns = new Set(context.object.table[TABLE].entries.map(([name]) => name));
-            const unknown = Object.keys(fields ?? {}).find((name) => !columns.has(name));
+            const known = new Set(context.object.table[TABLE].fields);
+            const unknown = Object.keys(fields ?? {}).find((name) => !known.has(name));
             if (observedGeneration > context.target.generation) {
                 throw ObjectError.of(
                     "GENERATION_CONFLICT",
@@ -134,7 +134,7 @@ export const Controlled = {
             const { syncedGeneration } = context.target;
 
             return context.updateStatus({
-                ...Table.decode(context.object.table, fields ?? {}),
+                ...Table.parse(context.object.table, fields ?? {}),
                 conditions: { ...current, ...merged },
                 syncedGeneration: isSynced
                     ? Math.max(syncedGeneration, observedGeneration)

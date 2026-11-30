@@ -338,8 +338,8 @@ export const Comparison = {
         return COMPARISONS[value.kind];
     },
 
-    /** Match an object with a related row whose column has one of some values. */
-    through(column: string): Comparison {
+    /** Match an object with a related row whose reference refers to one of some objects. */
+    through(reference: string): Comparison {
         return {
             ...IS,
             name: "has",
@@ -348,12 +348,13 @@ export const Comparison = {
             write: (values) => {
                 const comparison = IS.write(values);
 
-                return comparison === undefined ? undefined : { [column]: comparison };
+                return comparison === undefined ? undefined : { [reference]: { id: comparison } };
             },
             read: (comparison) => {
-                const nested = only(comparison, column);
+                const nested = only(comparison, reference);
+                const id = isEntry(nested) ? only(nested, "id") : undefined;
 
-                return isScalar(nested) || isEntry(nested) ? IS.read(nested) : undefined;
+                return isScalar(id) || isEntry(id) ? IS.read(id) : undefined;
             },
         };
     },

@@ -171,7 +171,7 @@ export const branchEntry = defineObject(
             actors: field.json(schema.array(Subject)).default([]),
         },
         constraints: {
-            position: { kind: "unique", on: ["parentId", "position"] },
+            position: { kind: "unique", on: ["parent", "position"] },
         },
         access: {
             permissions: { read: through("parent", "read"), record: through("parent", "push") },
@@ -188,10 +188,7 @@ export const branchEntry = defineObject(
                 "input",
                 "release",
                 "edition",
-                "authorPackageId",
-                "authorType",
-                "authorScope",
-                "authorId",
+                "author",
                 "actors",
             ],
         }),

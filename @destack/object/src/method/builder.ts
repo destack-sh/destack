@@ -1,5 +1,5 @@
 import { present, type JsonObject, schema } from "@destack/schema";
-import { type Expression, type Insert, Row, Table } from "@destack/db";
+import { type Expression, type InsertRecord, type JsonCondition, Table, TABLE } from "@destack/db";
 
 import { MethodContext } from "./context.ts";
 import { Step } from "./step.ts";
@@ -274,8 +274,8 @@ export interface CustomDefinition<
     readonly audit?: { readonly details: schema.Object<Record<string, schema.Schema>> };
     /** What the method acts on: by default its target, loaded under the caller's permission. */
     readonly target?: Target;
-    /** The columns of every object a scoped method acts on, else the input's columns. */
-    readonly selected?: (input: JsonObject) => Row;
+    /** The condition every object a scoped method acts on meets, else the input's fields. */
+    readonly selected?: (input: JsonObject) => JsonCondition;
     /** The inverse method name, or a function deriving inverse calls. */
     readonly inverse?: string | ((step: Step) => readonly sync.Call[] | undefined);
     /** Compose a step into the previous one as one call doing both, absent when apart. */
@@ -418,7 +418,7 @@ export type IdAddress<Rows extends Table = Table> = { id: RowIdSchema<Rows> };
 type Address<Rows extends Table, Key extends string> = [Key] extends [never]
     ? IdAddress<Rows>
     : ("parent" extends Key ? RowParentFields<Rows> : {}) &
-          ColumnFields<ObjectType, Exclude<Key, "parent">, false, never, Insert<Rows>>;
+          ColumnFields<ObjectType, Exclude<Key, "parent">, false, never, InsertRecord<Rows>>;
 
 /** Route a method on one object by its identifier, else by its name where a unique key finds it. */
 function objectPath(name: string, key: readonly string[] | undefined): `/${string}` {
@@ -548,7 +548,7 @@ export class MethodBuilder<
 
                 // append an events type's object to the event log
                 if (context.object.storage === "events") {
-                    const row = ObjectRecord.createdRow(
+                    const row = Table.complete(
                         context.object.table,
                         await execution.store.record.createdValues(context, execution),
                     );
@@ -668,12 +668,20 @@ export class MethodBuilder<
                 }),
                 output: schemas.row,
             }),
-            handler: (context) => context.update(Table.decode(context.object.table, context.input)),
+            handler: (context) => {
+                // read the written fields from JSON, each reference as one value
+                const table: Table = context.object.table;
+                const decoded = Table.parse(table, context.input);
+                const recorded: MethodContext<{ readonly table: Table }, unknown> = context;
+
+                return recorded.update(table[TABLE].record(decoded));
+            },
             inverse: (step) => ObjectRecord.restoreUpdated(step),
             compose: (previous, next) => Step.compose(previous, next),
             async execute(context, execution) {
                 // refuse changing managed fields and unwritable fields
-                const changed = Object.keys(context.input).filter((name) =>
+                const input: JsonObject = context.input;
+                const changed = Object.keys(input).filter((name) =>
                     Object.hasOwn(context.object.fields, name),
                 );
                 execution.store.record.requireUnmanagedFields(context, execution, changed);
@@ -682,13 +690,14 @@ export class MethodBuilder<
                 }
 
                 // move each state the call changes only as a transition between the two states does
+                const target: Readonly<Record<string, unknown>> = context.target;
                 const moved = changed.filter(
                     (name) =>
                         context.object.fields[name]?.machine !== undefined &&
-                        context.input[name] !== context.target[name],
+                        input[name] !== target[name],
                 );
                 for (const name of moved) {
-                    const to = schema.string().parse(context.input[name]);
+                    const to = schema.string().parse(input[name]);
                     await Transitions.require(context, name, to, execution.isPredicted);
                 }
 

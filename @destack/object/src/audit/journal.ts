@@ -6,12 +6,7 @@ import type { EventStore } from "@destack/event/store";
 import { canonicalize, Digest, Duration } from "@destack/schema";
 import { CallError } from "../error/call.ts";
 import type { CallKey } from "./key.ts";
-import {
-    REQUEST_LIFETIME_MILLISECONDS,
-    RequestId,
-    ObjectReference,
-    type Outcome,
-} from "@destack/sync";
+import { REQUEST_LIFETIME_MILLISECONDS, RequestId, type Outcome, Subject } from "@destack/sync";
 
 import { ObjectError } from "../error/index.ts";
 import { call } from "./call.ts";
@@ -273,6 +268,16 @@ export class Journal {
         return entry.execution.outcome !== undefined && entry.execution.finishedAt !== undefined;
     }
 
+    /** Write the actor of a call as the query keys its event stores. */
+    static #actor(actor: Subject) {
+        return {
+            actorPackageId: actor.packageId,
+            actorType: actor.type,
+            actorScope: actor.scope,
+            actorId: actor.id,
+        };
+    }
+
     /** Write an ended call as an event of its scope. */
     static event(ended: CallEvent) {
         const { execution } = ended;
@@ -283,10 +288,7 @@ export class Journal {
             id: execution.id,
             time: EventTime.of(execution.startedAt),
             keys: {
-                ...ObjectReference.columns(
-                    "actor",
-                    AuditCaller.actor(execution.context.caller).subject,
-                ),
+                ...Journal.#actor(AuditCaller.actor(execution.context.caller).subject),
                 method: ended.method,
                 packageId: execution.context.package.id,
                 category: execution.category,

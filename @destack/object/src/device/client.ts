@@ -1556,8 +1556,9 @@ export class ObjectClient<
 
     /** Refuse conditions relating objects of another storage. */
     #requireOneStorage(object: ObjectType, where: Condition, extras: Extras): void {
+        const stored = object.table[TABLE].condition(where);
         const relations = Predicate.relations(
-            Condition.resolve(where, Namespace.fields(object.table, { extras })),
+            Condition.resolve(stored, Namespace.fields(object.table, { extras })),
         );
         for (const { via } of relations) {
             if (this.relations.related(object, via).object.storage !== object.storage) {
@@ -1768,22 +1769,23 @@ export class ObjectClient<
         const created = Method.resultId(result) ?? id;
         const after = created === undefined ? undefined : await this.row(database, object, created);
 
-        // store the result and the rows in the JSON form the server answers
+        // store the result as the server answers it, a record in JSON form, and the rows in JSON form
+        const table = object.table[TABLE];
         const answered =
             result === undefined || method.result !== "object"
                 ? result
-                : object.table[TABLE].encode(Row.parse(result));
+                : table.record(table.encode(table.row(Row.parse(result))));
         const step: StoredStep = {
             object: object.typeReference,
             release: object.package.version,
             name,
             input,
             ...(answered === undefined ? {} : { result: answered }),
-            ...(before === undefined ? {} : { before: object.table[TABLE].encode(before) }),
-            ...(after === undefined ? {} : { after: object.table[TABLE].encode(after) }),
+            ...(before === undefined ? {} : { before: table.encode(before) }),
+            ...(after === undefined ? {} : { after: table.encode(after) }),
         };
 
-        return { step, result };
+        return { step, result: answered };
     }
 
     /** Find the row a creation lands on, predicting it once in a savepoint it rolls back. */
@@ -2079,7 +2081,7 @@ export class ObjectClient<
         const { where } = lookup.target.query;
         const conditions = [
             ...(where === undefined ? [] : [where]),
-            { [lookup.column]: { in: keys } },
+            lookup.target.object.table[TABLE].compare(lookup.column, { in: keys }),
             ...(lookup.where === undefined ? [] : [lookup.where]),
         ];
 

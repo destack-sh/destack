@@ -45,6 +45,11 @@ const folder = defineObject(
     (method) => ({ create: method.create("write") }),
 );
 
+/** Refer to a folder by its identifier. */
+function folderOf(id: string) {
+    return { packageId: folder.package.id, type: "folder", id };
+}
+
 /** Pages with every trait that undo inverts. */
 const page = defineObject(
     {
@@ -238,8 +243,8 @@ test("invert each trait's methods into the calls that undo them, and leave the r
     // move back under the parent the page left, and transition back to the state it left
     expect([
         invert("move", {
-            input: { ...target, parentId: "folder-2" },
-            before: { parentId: "folder-1" },
+            input: { ...target, parent: folderOf("folder-2") },
+            before: { parent: folderOf("folder-1") },
         }),
         invert("publish", { input: target, before: { status: "draft" } }),
         invert("retract", { input: target, before: { status: "published" } }),
@@ -250,7 +255,7 @@ test("invert each trait's methods into the calls that undo them, and leave the r
                 method: "move",
                 release: page.package.version,
                 edition: 1,
-                input: { ...target, parentId: "folder-1" },
+                input: { ...target, parent: folderOf("folder-1") },
             },
         ],
         [

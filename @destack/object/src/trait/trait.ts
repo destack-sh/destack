@@ -8,6 +8,7 @@ import {
 } from "@destack/access";
 import type { Column, ColumnBuilder, Table, TableConstraint, TableOptions } from "@destack/db";
 import type { PackageId } from "@destack/package";
+import type { Field } from "../field/field.ts";
 import type { Method } from "../method/method.ts";
 import type { ObjectController } from "../object/controller.ts";
 import type {
@@ -27,6 +28,8 @@ export interface TraitObject {
     readonly packageId: PackageId;
     /** The object's table, once derived. */
     readonly table: () => Table;
+    /** The object's type, once assembled. */
+    readonly type: () => ObjectType;
     /** Where the objects live. */
     readonly storage: ObjectStorage;
     /** Whether each object represents a principal, which acts on its row. */
@@ -86,7 +89,7 @@ export interface TraitBehavior<Options> {
     readonly options: (
         definition: ObjectDefinition<string, Readonly<Record<string, Method>>>,
     ) => Options | undefined;
-    /** Add the columns an object with the trait has. */
+    /** Add the columns an object with the trait has, beside its fields. */
     columns(options: Options, object: TraitObject): Record<string, ColumnBuilder>;
     /** Constrain the object's derived columns. */
     constraints(

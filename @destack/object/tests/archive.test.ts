@@ -2,7 +2,15 @@ import { principal } from "@destack/access";
 import { schema } from "@destack/schema";
 import { RequestId, Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
-import { archivable, defineObject, definePackage, field, nested, shareable } from "../src/index.ts";
+import {
+    archivable,
+    defineObject,
+    definePackage,
+    field,
+    ListPage,
+    nested,
+    shareable,
+} from "../src/index.ts";
 import { TestObjectStore, testIdentity } from "../src/test/index.ts";
 import { space } from "../src/test/space.ts";
 import { users } from "./fixture/user.ts";
@@ -67,7 +75,9 @@ test("archive a project out of lists and bulk changes, keep it read-only and clo
     const lists = [await names("exclude"), await names("only"), await names("include")];
     const refused = [
         await refusal(client.project.update({ ...request(), id: launch.id, name: "Relaunch" })),
-        await refusal(client.task.create({ ...request(), parentId: launch.id, title: "Post" })),
+        await refusal(
+            client.task.create({ ...request(), parent: { id: launch.id }, title: "Post" }),
+        ),
         await refusal(client.project.archive({ ...request(), id: launch.id })),
         await refusal(client.task.list({ spaceId, archived: "only" })),
     ];
@@ -128,7 +138,11 @@ test("keep an archived project as its tasks' parent, and delete it with them", a
     const spaceId = objects.scope;
     const request = () => ({ spaceId, requestId: RequestId.create(objects.environment) });
     const launch = await client.project.create({ ...request(), name: "Launch" });
-    const post = await client.task.create({ ...request(), parentId: launch.id, title: "Post" });
+    const post = await client.task.create({
+        ...request(),
+        parent: { id: launch.id },
+        title: "Post",
+    });
     await client.project.archive({ ...request(), id: launch.id });
     const related = await client.task.list({ spaceId, with: { parent: true } });
     await client.project.delete({ ...request(), id: launch.id });

@@ -216,7 +216,7 @@ export const relationship = defineObject(
                 const { target } = context;
 
                 return Relationship.revoke(
-                    ObjectReference.at("object", target),
+                    target.object,
                     target.id,
                     Execution.store(execution, context).authorization,
                 );
@@ -236,6 +236,9 @@ export const relationshipShape = defineShape({
     }),
     objects: [relationship],
     queries: ({ subjectType, subjectId }) => [
-        relationship.query({ scopes: "every", where: { subjectType, subjectId } }),
+        relationship.query({
+            scopes: "every",
+            where: { subject: { type: subjectType, id: subjectId } },
+        }),
     ],
 });

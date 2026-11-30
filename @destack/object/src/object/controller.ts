@@ -1,9 +1,9 @@
 import { type Call, RequestId, Scope } from "@destack/sync";
 import {
-    type Condition,
     eq,
     type Relation,
-    type RowImage,
+    type RecordImage,
+    type TableCondition,
     type Row,
     TABLE,
     type Table,
@@ -90,13 +90,13 @@ export type ObjectController<Object extends ObjectType = ObjectType> = {
 type ObjectTrigger<Object extends ObjectType> =
     | ({
           /** The condition of the objects with work now, which may compare time fields to `now`. */
-          readonly when: Condition<RowImage<Object["table"]>>;
+          readonly when: TableCondition<Object["table"]>;
           /** The fields grouping objects worked on together, the identifier by default. */
-          readonly by?: readonly (keyof RowImage<Object["table"]> & string)[];
+          readonly by?: readonly (keyof RecordImage<Object["table"]> & string)[];
       } & ObjectWork<Object>)
     | ({
           /** The one field keying the objects worked on, the type's key field by default. */
-          readonly by?: readonly [keyof RowImage<Object["table"]> & string];
+          readonly by?: readonly [keyof RecordImage<Object["table"]> & string];
           /** The other table whose column lists every key, the type's own by default. */
           readonly for?: Projection["all"];
           /** The controlled objects a pass reports Synced on, its own by default. */
@@ -114,7 +114,7 @@ export interface ObjectReport<Object extends ObjectType = ObjectType> {
     /** The controlled type reported on. */
     readonly object: ObjectType;
     /** Read the identifiers of the objects reported on for a key's projected objects. */
-    identifiers(rows: readonly RowImage<Object["table"]>[]): readonly string[];
+    identifiers(rows: readonly RecordImage<Object["table"]>[]): readonly string[];
 }
 
 /** One key's reconciliation: its objects, and methods reconciling them as the store. */
@@ -124,7 +124,7 @@ export interface ObjectReconciliation<
     /** The key worked on: the keying field's value, else the grouping fields as canonical JSON. */
     readonly key: string;
     /** The objects of the key, matching the condition where the controller has one. */
-    readonly rows: readonly RowImage<Object["table"]>[];
+    readonly rows: readonly RecordImage<Object["table"]>[];
     /** The reconcile time, in UTC epoch milliseconds. */
     readonly now: number;
     /** The objects' database. */
@@ -203,8 +203,8 @@ export const ObjectController = {
         const shape = {
             name: ObjectController.job(object, work.name),
             table: object.table,
-            when: declared.when,
-            by: key,
+            when: object.table[TABLE].condition(declared.when),
+            by: object.table[TABLE].stored(key),
             reads: [
                 ...(declared.reads ?? []).map((watch) => ObjectController.watch(store, watch)),
                 ObjectController.released(),
@@ -262,7 +262,8 @@ export const ObjectController = {
     ): Projection {
         // key it by its one grouping field, listing every key from the table it is for
         const work = ObjectController.work(object, declared);
-        const field = declared.by?.[0] ?? object.keyed ?? "id";
+        const keyed = declared.by?.[0] ?? object.keyed ?? "id";
+        const field = object.table[TABLE].composites[keyed]?.keyColumn ?? keyed;
         const keyColumn = object.table[TABLE].column(field);
         const all = declared.for ?? { table: object.table, column: field };
         const reads = declared.reads ?? [];
@@ -402,7 +403,7 @@ export const ObjectController = {
 
         return {
             key: reconciliation.key,
-            rows,
+            rows: rows.map((row) => object.table[TABLE].record(row)),
             now,
             database: store.database,
             store,

@@ -442,7 +442,7 @@ test("type in a new run after the store refuses an edit, so later typing lands",
         refused: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'edit' is forbidden: it is not granted",
+            `permission 'document.edit' is forbidden: user 'universe/${users.bob}' cannot edit document '${spaceId}/${id}'`,
         ],
         text: "yes",
     });

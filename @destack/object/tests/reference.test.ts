@@ -103,7 +103,7 @@ test("include and get references to several types", async () => {
         await alice.bookmark.create({
             spaceId,
             requestId: RequestId.create(world),
-            ...ObjectReference.columns("target", reference),
+            target: reference,
         });
     }
 

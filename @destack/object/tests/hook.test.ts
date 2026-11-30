@@ -142,9 +142,12 @@ async function serveCards(
     onTestFinished(() => storage.close());
     await storage.database.transaction(
         async (transaction) =>
-            await transaction
-                .insert(space.table)
-                .values({ id: spaceId, scope: "universe", createdAt: 1, updatedAt: 1 }),
+            await transaction.insert(space.table).values({
+                id: spaceId,
+                scope: "universe",
+                createdAt: 1,
+                updatedAt: 1,
+            }),
     );
     await openSpace(storage.database, world, spaceId);
 

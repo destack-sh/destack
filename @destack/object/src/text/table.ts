@@ -1,5 +1,16 @@
-import { defineTable, identifier, index, integer, json, TABLE, text, unique } from "@destack/db";
+import {
+    Composite,
+    defineTable,
+    identifier,
+    index,
+    integer,
+    json,
+    TABLE,
+    text,
+    unique,
+} from "@destack/db";
 import { schema } from "@destack/schema";
+import { ObjectReference } from "@destack/sync";
 import { TextRun, TextMark } from "../sequence/index.ts";
 
 /** The include with each owner's chunks. */
@@ -32,6 +43,8 @@ export const textChunkTable = defineTable(
     },
     {
         log: {},
+        // read the owner as one value over its columns
+        composites: { parent: PARENT },
         fullText: ["text"],
         constraints: (columns) => [
             // index pieces by text and run, and nodes by type and value
@@ -83,6 +96,8 @@ export const textNodeTable = defineTable(
     },
     {
         log: {},
+        // read the owner as one value over its columns
+        composites: { parent: PARENT },
         constraints: (columns) => [
             // hold each node once per field, and find the texts holding a node
             unique("text_node_field").on(

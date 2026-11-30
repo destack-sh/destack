@@ -1,4 +1,4 @@
-import type { Select, Table, RelationalQueryBuilder } from "@destack/db";
+import type { SelectRecord, Table, RelationalQueryBuilder } from "@destack/db";
 import type { PermissionReference, Decision } from "@destack/access";
 import type { JsonValue } from "@destack/schema";
 import type * as sync from "@destack/sync";
@@ -11,14 +11,14 @@ export type ReadColumns = "logged" | "all";
 
 /** A hook's session with its store in its mutation: reads, decisions, sends and positions. */
 export interface Session {
-    /** Read a table's logged columns in the mutation. */
+    /** Read a table's logged records in the mutation. */
     readonly read: <Definition extends Table>(
         table: Definition,
     ) => RelationalQueryBuilder<Definition>;
-    /** Read the whole rows of a type of the hook's package in the mutation. */
+    /** Read the whole records of a type of the hook's package in the mutation. */
     readonly reveal: <Definition extends Table>(
         table: Definition,
-    ) => RelationalQueryBuilder<Definition, Select<Definition>>;
+    ) => RelationalQueryBuilder<Definition, SelectRecord<Definition>>;
     /** Read events of a type of the hook's package, answered as JSON. */
     readonly events: (table: Table, read: EventRequest) => Promise<JsonValue>;
     /** Decide whether the hook's caller has a permission on an object. */

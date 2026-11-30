@@ -11,11 +11,11 @@ import {
     through,
     union,
 } from "@destack/access";
-import type { Select, Table } from "@destack/db";
+import type { SelectRecord, Table } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { Failure } from "@destack/error";
 import { type JsonValue, schema } from "@destack/schema";
-import { Call, ObjectReference, Subject } from "@destack/sync";
+import { Call, Subject } from "@destack/sync";
 import { CallError } from "../error/call.ts";
 import { ObjectError } from "../error/error.ts";
 import { field } from "../field/field.ts";
@@ -111,17 +111,7 @@ export const changeRequest = defineObject(
     },
     (method) => ({
         create: method.create("open", {
-            fields: [
-                "call",
-                "count",
-                "asPackageId",
-                "asType",
-                "asScope",
-                "asId",
-                "asRelation",
-                "stepUp",
-                "grant",
-            ],
+            fields: ["call", "count", "as", "stepUp", "grant"],
             input: schema.object({
                 /** The principals or subject sets asked, the grant delegator when absent. */
                 approvers: schema.array(Subject).min(1).exactOptional(),
@@ -134,8 +124,7 @@ export const changeRequest = defineObject(
         create: async (context, next) => {
             // ask the approvers given, the approver the call runs as, or those the caller's kind of request asks
             const { subject, actors } = context.caller;
-            const as =
-                context.input.asId === undefined ? undefined : ChangeRequest.as(context.input);
+            const as = context.input.as ?? undefined;
             const approvers =
                 context.input.approvers ??
                 (as === undefined ? ChangeRequest.approvers(context.caller) : [as]);
@@ -170,7 +159,7 @@ export const changeRequest = defineObject(
                         ...context.input,
                         count,
                         actors: [...actors],
-                        ...ObjectReference.columns("requester", subject),
+                        requester: Subject.object(subject),
                     },
                 }),
             );
@@ -178,15 +167,10 @@ export const changeRequest = defineObject(
             await context.mutate(
                 context.self,
                 approvers.map((approver) => {
-                    const asked = Subject.parse(approver);
-
                     return approval.call("create", {
                         ...approval.in(context.scope),
                         parent: { ...parent, id: row.id },
-                        ...ObjectReference.columns("approver", asked),
-                        ...(asked.relation === undefined
-                            ? {}
-                            : { approverRelation: asked.relation }),
+                        approver: Subject.parse(approver),
                         ...(context.input.stepUp === undefined
                             ? {}
                             : { stepUp: context.input.stepUp }),
@@ -234,23 +218,11 @@ export const changeRequest = defineObject(
 /** A call one principal asks others to approve, as its row stores it. */
 export class ChangeRequest {
     /** The change request's row. */
-    readonly row: Select<typeof changeRequest.table>;
+    readonly row: SelectRecord<typeof changeRequest.table>;
 
     /** Read a change request from its row. */
-    constructor(row: Select<typeof changeRequest.table>) {
+    constructor(row: SelectRecord<typeof changeRequest.table>) {
         this.row = row;
-    }
-
-    /** Read the approver a change runs as: a principal, or a subject set by its relation. */
-    static as(
-        row: Parameters<typeof ObjectReference.at<"as">>[1] & {
-            readonly asRelation?: string | null;
-        },
-    ): Subject {
-        const as = ObjectReference.at("as", row);
-        const set = row.asRelation;
-
-        return set === undefined || set === null ? as : { ...as, relation: set };
     }
 
     /** Ask a delegated caller's delegator, refusing a direct caller naming no approvers. */
@@ -312,9 +284,9 @@ export class ChangeRequest {
         const approvals = await this.#approvals(ChangeRequest.#reader(context));
         const approved = approvals.filter((row) => row.state === "approved");
         let caller: AccessContext;
-        if (this.row.asId === null) {
-            const subject = ObjectReference.at("requester", this.row);
-            const chain = { subject, actors: this.row.actors };
+        const as = this.row.as;
+        if (as === null) {
+            const chain = { subject: this.row.requester, actors: this.row.actors };
             const acting = await Grant.chain(ChangeRequest.#reader(context), chain, context.now);
             const approvers = approved.map((row) => Approval.decider(row));
             caller = AccessContext.of(acting, context.now, { approvers });
@@ -326,7 +298,7 @@ export class ChangeRequest {
                 decided === undefined ||
                 added.length > 0 ||
                 approvals.length > 1 ||
-                !Subject.same(Approval.asked(decided), ChangeRequest.as(this.row))
+                !Subject.same(decided.approver, as)
             ) {
                 throw ObjectError.of(
                     "APPROVERS_INVALID",
@@ -352,7 +324,7 @@ export class ChangeRequest {
 
     /** Decide on the approvals decided by others than the acting principal. */
     #decide(approvals: readonly Approval[]): ApprovalState {
-        const acting = this.row.actors.at(-1) ?? ObjectReference.at("requester", this.row);
+        const acting = this.row.actors.at(-1) ?? this.row.requester;
         const decisions = approvals.filter(
             (row) => row.state === "requested" || !Subject.same(acting, Approval.decider(row)),
         );
@@ -362,13 +334,13 @@ export class ChangeRequest {
 
     /** Read the change's approvals. */
     async #approvals(reader: Pick<Snapshot, "read">): Promise<Approval[]> {
-        return reader.read(approval.table).findMany({
-            where: {
-                parentPackageId: changeRequest.package.id,
-                parentType: changeRequest.name,
-                parentId: this.row.id,
-            },
-        });
+        const parent = {
+            packageId: changeRequest.package.id,
+            type: changeRequest.name,
+            id: this.row.id,
+        };
+
+        return reader.read(approval.table).findMany({ where: { parent } });
     }
 
     /** Read a call's tables as a snapshot does. */

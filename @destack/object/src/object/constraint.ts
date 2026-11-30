@@ -14,7 +14,7 @@ import {
 import { Casing } from "./name.ts";
 import type { ObjectType } from "./object.ts";
 
-/** A constraint over an object's columns by property, which a definition keys by name. */
+/** A constraint over an object's fields, a foreign key's on another type's fields too. */
 export type ObjectConstraint<Property extends string = string, Foreign extends string = string> =
     | {
           /** A condition every object meets. */
@@ -41,15 +41,15 @@ export type ObjectConstraint<Property extends string = string, Foreign extends s
           readonly on: readonly Property[];
       }
     | (ReferenceAction & {
-          /** A reference from some columns to those of another table. */
+          /** A reference from some columns to those of another table, which it maps pairwise. */
           readonly kind: "foreignKey";
-          /** The referencing columns, in order. */
+          /** The referencing fields, in order. */
           readonly on: readonly Property[];
           /** The referenced object type, or the objects' type, and its columns in order. */
           readonly references: {
               /** The referenced object type, or "self" for the objects' type. */
               readonly object: (() => ObjectType) | "self";
-              /** The referenced columns, in matching order. */
+              /** The referenced fields, in matching order. */
               readonly on: readonly Foreign[];
           };
       });
@@ -61,13 +61,15 @@ export const ObjectConstraint = {
         const sqlName = `${table[TABLE].name}_${Casing.snake(name)}`;
         switch (constraint.kind) {
             case "check":
-                return check(sqlName, constraint.condition);
+                return check(sqlName, table[TABLE].condition(constraint.condition));
             case "index": {
                 const selected = (constraint.unique ? uniqueIndex : index)(sqlName).on(
                     ...ObjectConstraint.readColumns(constraint.on, table),
                 );
                 const filtered =
-                    constraint.where === undefined ? selected : selected.where(constraint.where);
+                    constraint.where === undefined
+                        ? selected
+                        : selected.where(table[TABLE].condition(constraint.where));
 
                 return constraint.nullsNotDistinct ? filtered.nullsNotDistinct() : filtered;
             }
@@ -91,11 +93,11 @@ export const ObjectConstraint = {
         }
     },
 
-    /** Read a table's columns by property, in order, refusing a constraint without columns. */
-    readColumns(properties: readonly string[], table: Table): [Column, ...Column[]] {
-        // refuse a constraint without columns
-        const [first, ...rest] = properties;
+    /** Read the columns some fields are stored in, in order, a reference's each; refuse none. */
+    readColumns(fields: readonly string[], table: Table): [Column, ...Column[]] {
+        // spread each reference into its columns, then refuse a constraint without columns
         const definition = table[TABLE];
+        const [first, ...rest] = definition.stored(fields);
         if (first === undefined) {
             throw new TypeError(`a constraint on '${definition.name}' has no column`);
         }

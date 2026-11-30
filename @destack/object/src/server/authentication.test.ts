@@ -19,7 +19,7 @@ import {
     Relationship,
 } from "@destack/access";
 import { Authorizer } from "@destack/access/authorizer";
-import { boolean, defineTable, eq, text } from "@destack/db";
+import { boolean, defineTable, eq, text, Table } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { Jwt, KeyPair } from "@destack/identity";
 import { TokenIssuer, type TokenTrust, TokenVerifier } from "@destack/access/token";
@@ -345,7 +345,9 @@ test.each(["direct", "forwarded"])("host personal notes through %s requests", as
     await database
         .insert(noteTable)
         .values(
-            ["one", "two"].map((id) => ({ id, scope: spaceId, owner: owner.id, public: false })),
+            ["one", "two"]
+                .map((id) => ({ id, scope: spaceId, owner: owner.id, public: false }))
+                .map((each) => Table.completeRow(noteTable, Table.values(noteTable, each))),
         );
     const asOwner = AccessContext.of(Caller.of(owner), world.clock.now());
 
@@ -460,7 +462,7 @@ test.each(["direct", "forwarded"])("host personal notes through %s requests", as
     expect(await refusal(client.read({ id: "two" }))).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'read' is forbidden: it is not granted",
+        "permission 'note.read' is forbidden: user 'universe/owner' cannot read note 'space-019f7480-0000-7000-8000-000000000002/two'",
     ]);
 
     // grant a collaborator one object
@@ -468,7 +470,7 @@ test.each(["direct", "forwarded"])("host personal notes through %s requests", as
     expect(await refusal(client.read({ id: "one" }))).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'read' is forbidden: it is not granted",
+        "permission 'note.read' is forbidden: user 'universe/guest' cannot read note 'space-019f7480-0000-7000-8000-000000000002/one'",
     ]);
     const byOwner = <Value>(call: (authorization: Authorization) => Promise<Value>) =>
         Authorization.run(authorizer, database, () => asOwner, world, call);
@@ -486,13 +488,13 @@ test.each(["direct", "forwarded"])("host personal notes through %s requests", as
     expect(await refusal(client.read({ id: "two" }))).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'read' is forbidden: it is not granted",
+        "permission 'note.read' is forbidden: user 'universe/guest' cannot read note 'space-019f7480-0000-7000-8000-000000000002/two'",
     ]);
     await byOwner((authorization) => Relationship.revoke(shared.object, shared.id, authorization));
     expect(await refusal(client.read({ id: "one" }))).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'read' is forbidden: it is not granted",
+        "permission 'note.read' is forbidden: user 'universe/guest' cannot read note 'space-019f7480-0000-7000-8000-000000000002/one'",
     ]);
 
     // allow public notes and reject invalid credentials
@@ -527,7 +529,7 @@ test.each(["direct", "forwarded"])("host personal notes through %s requests", as
     expect(await refusal(stream.next())).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'read' is forbidden: it is not granted",
+        "permission 'note.read' is forbidden: anonymous 'universe/anonymous' cannot read note 'space-019f7480-0000-7000-8000-000000000002/one'",
     ]);
     expect(invocations).toBe(5);
     expect(outcomes).toEqual([

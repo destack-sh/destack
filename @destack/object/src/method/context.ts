@@ -16,8 +16,6 @@ import type { Authorizer } from "@destack/access/authorizer";
 import {
     and,
     eq,
-    type Insert,
-    type InsertValue,
     Key,
     type JsonOf,
     Row,
@@ -26,6 +24,8 @@ import {
     Table,
     type LogPosition,
     type RelationalQueryBuilder,
+    type InsertRecord,
+    type SelectRecord,
 } from "@destack/db";
 import type { Transaction } from "@destack/db/database";
 import type { EventKeyFields, EventKind } from "@destack/event";
@@ -53,7 +53,7 @@ import type { ServerContext } from "../workload/workload.ts";
 import type { SettlementContext } from "./settlement.ts";
 import type { IsSum } from "./builder.ts";
 import type { list } from "../query/list.ts";
-import { ParentReference } from "../trait/nested.ts";
+import type { ParentValue } from "./procedure.ts";
 import type { Session } from "./reader.ts";
 import type { Follow, FollowKey } from "../replica/shape.ts";
 import { EventView } from "../query/event.ts";
@@ -96,7 +96,7 @@ export class MethodContext<
     Configuration extends MethodConfiguration = MethodConfiguration,
     Prepared = PreparedOf<Configuration>,
     Id extends string | undefined = IdOf<Configuration>,
-    Target extends Select<TableOf<Configuration>> | undefined = TargetOf<Configuration>,
+    Target extends SelectRecord<TableOf<Configuration>> | undefined = TargetOf<Configuration>,
 > {
     /** The object type. */
     readonly object: ObjectOf<{ table: TableOf<Configuration> }>;
@@ -405,11 +405,11 @@ export class MethodContext<
         return new MethodContext({ ...this.#fields, id });
     }
 
-    /** Read the context as acting on one target row, loaded. */
+    /** Read the context as acting on one loaded target, as its record. */
     at(
-        row: Select<TableOf<Configuration>>,
-    ): MethodContext<Configuration, Prepared, string, Select<TableOf<Configuration>>> {
-        return new MethodContext({ ...this.#fields, id: RecordedRow.parse(row).id, target: row });
+        target: SelectRecord<TableOf<Configuration>>,
+    ): MethodContext<Configuration, Prepared, string, SelectRecord<TableOf<Configuration>>> {
+        return new MethodContext({ ...this.#fields, id: RecordedRow.parse(target).id, target });
     }
 
     /** The store executing the call, refusing a sandbox's, whose writes go through its session. */
@@ -472,12 +472,12 @@ export class MethodContext<
         return Object.getPrototypeOf(source) === Object.prototype;
     }
 
-    /** Read the whole rows of a type of the call's package, sensitive columns included. */
+    /** Read the whole records of a type of the call's package, sensitive columns included. */
     reveal<Read extends Table>(type: {
         readonly table: Read;
         readonly name: string;
         readonly package: { readonly id: string };
-    }): RelationalQueryBuilder<Read, Select<Read>> {
+    }): RelationalQueryBuilder<Read, SelectRecord<Read>> {
         // refuse another package's type, by the packages declaring them
         if (type.package.id !== this.object.package.id) {
             throw ObjectError.of(
@@ -708,15 +708,17 @@ export class MethodContext<
         // read the given parent of a nested object
         const declared = this.object.parent;
         const input: JsonObject = this.input;
-        const named = declared?.object === "any" ? input["parent"] : input["parentId"];
+        const named = input["parent"];
         if (declared === undefined || named === undefined || named === null) {
             return undefined;
         }
 
-        // place the parent in the object's scope
-        return declared.object === "any"
-            ? ObjectReference.parse({ ...ParentReference.parse(named), scope: this.scope })
-            : declared.object.reference(this.scope, schema.string().parse(named));
+        // store the parent in the call's scope, refusing another, and read it back whole
+        const composite = present(this.object.table[TABLE].composites["parent"], "the parent");
+        const row = { scope: this.scope };
+        const stored = composite.write("parent", JsonValue.of(named), row);
+
+        return ObjectReference.parse(composite.read({ ...stored, ...row }));
     }
 
     /** Read the parent the call's input refers to, refusing a call without one. */
@@ -727,28 +729,6 @@ export class MethodContext<
         }
 
         return parent;
-    }
-
-    /** Read the parent columns the call's input writes. */
-    parentColumns(): Row {
-        // write nothing for an object without a parent, and the typed parent's identifier as given
-        const declared = this.object.parent;
-        if (declared === undefined) {
-            return {};
-        } else if (declared.object !== "any") {
-            const input: JsonObject = this.input;
-
-            return input["parentId"] === undefined
-                ? {}
-                : Table.decode(this.object.table, { parentId: input["parentId"] });
-        }
-
-        // write no parent, or the reference's fields
-        const parent = this.parent();
-
-        return parent === undefined
-            ? { parentPackageId: null, parentType: null, parentId: null }
-            : { parentPackageId: parent.packageId, parentType: parent.type, parentId: parent.id };
     }
 
     /** Follow a shape's key on demand in a prepare, unavailable until its rows are here. */
@@ -770,9 +750,9 @@ export class MethodContext<
     /** Insert an object of the package's own type as its create method does, with its texts. */
     async insert<Inserted extends Table>(
         type: ObjectType & { readonly table: Inserted },
-        values: Readonly<Partial<Insert<Inserted>>>,
+        values: Readonly<Partial<InsertRecord<Inserted>>>,
         texts: Readonly<Record<string, readonly TextSpan[]>> = {},
-    ): Promise<Select<Inserted>> {
+    ): Promise<SelectRecord<Inserted>> {
         // refuse another package's type, and a call outside the store
         const location = this.#location;
         if (type.package.id !== this.object.package.id) {
@@ -784,24 +764,14 @@ export class MethodContext<
             throw new TypeError(`'${this.object.name}.${this.name}' can only insert at its home`);
         }
 
-        // create as the type's create method, its parent given by the parent columns
-        const input = type.table[TABLE].encode(Row.parse(values));
-        const parent =
-            type.parent?.object === "any" && input["parentId"] !== undefined
-                ? {
-                      parent: {
-                          packageId: input["parentPackageId"],
-                          type: input["parentType"],
-                          id: input["parentId"],
-                      },
-                  }
-                : {};
+        // create as the type's create method, from the record given
+        const input = JsonValue.object(values);
         const creating = new MethodContext<MethodConfiguration, unknown, undefined, undefined>({
             ...this.#fields,
             object: type,
             name: "create",
             method: type.method("create"),
-            input: { ...input, ...texts, ...parent },
+            input: { ...input, ...texts },
             id: undefined,
             target: undefined,
         });
@@ -820,8 +790,8 @@ export class MethodContext<
     /** Update the target's desired state at its revision, advancing a controlled generation. */
     async update<Recorded extends Table>(
         this: MethodContext<{ readonly table: Recorded }, unknown>,
-        changes: Readonly<Partial<InsertValue<Recorded>>>,
-    ): Promise<Select<Recorded>> {
+        changes: Readonly<Partial<InsertRecord<Recorded>>>,
+    ): Promise<SelectRecord<Recorded>> {
         // number a target at the method issuing its number, or anew once moved
         const numbered =
             this.object.numbering === undefined
@@ -837,7 +807,15 @@ export class MethodContext<
             await Numbered.raise(this.object, row, this, location);
         }
 
-        return Table.complete(this.object.table, row);
+        return this.#record(row);
+    }
+
+    /** Read a written record as callers see it, complete. */
+    #record<Recorded extends Table>(
+        this: MethodContext<{ readonly table: Recorded }, unknown>,
+        written: Row,
+    ): SelectRecord<Recorded> {
+        return Table.complete(this.object.table, written);
     }
 
     /** Stamp changes with the next revision, time and author, advancing a controlled generation. */
@@ -868,7 +846,12 @@ export class MethodContext<
             revision: target.revision + 1,
             ...(Object.hasOwn(columns, "updatedAt") ? { updatedAt: this.now } : {}),
             ...(Object.hasOwn(columns, "updatedById")
-                ? ObjectReference.columns("updatedBy", this.caller.subject)
+                ? {
+                      updatedBy:
+                          this.caller.subject === undefined
+                              ? null
+                              : Subject.object(this.caller.subject),
+                  }
                 : {}),
         };
     }
@@ -876,9 +859,9 @@ export class MethodContext<
     /** Update the target's observed state at the loaded revision and generation. */
     async updateStatus<Recorded extends Table>(
         this: MethodContext<{ readonly table: Recorded }, unknown>,
-        changes: Readonly<Partial<InsertValue<Recorded>>>,
-    ): Promise<Select<Recorded>> {
-        return Table.complete(this.object.table, await this.#write(this.#stamped(changes)));
+        changes: Readonly<Partial<InsertRecord<Recorded>>>,
+    ): Promise<SelectRecord<Recorded>> {
+        return this.#record(await this.#write(this.#stamped(changes)));
     }
 
     /** Delete the target at the loaded revision. */
@@ -917,17 +900,15 @@ export class MethodContext<
         this: MethodContext<{ readonly table: Table }, unknown>,
         stamped: Row,
     ): Promise<Row> {
-        // write the stamped changes over the target
+        // write the changes over the target as the transaction has it, whose commit refuses a target changed since
         const table: Table = this.object.table;
         const target = RecordedRow.parse(this.target);
-
-        // write over the target as the transaction has it, whose commit refuses a target changed since
         const { transaction } = this.#store;
         const current = await this.#current(transaction);
         await transaction.write({
             table,
             before: current,
-            after: Table.values(table, Row.parse({ ...current, ...stamped })),
+            after: Row.parse({ ...current, ...stamped }),
         });
 
         return present(
@@ -1011,7 +992,7 @@ export class MethodContext<
         MethodConfiguration & { readonly table: ManagedTable },
         Prepared,
         Id,
-        Select<ManagedTable> | undefined
+        SelectRecord<ManagedTable> | undefined
     > {
         return this.object.isDeclarable();
     }
@@ -1074,7 +1055,7 @@ export type MethodContextOptions<
     Configuration extends MethodConfiguration = MethodConfiguration,
     Prepared = PreparedOf<Configuration>,
     Id extends string | undefined = IdOf<Configuration>,
-    Target extends Select<TableOf<Configuration>> | undefined = TargetOf<Configuration>,
+    Target extends SelectRecord<TableOf<Configuration>> | undefined = TargetOf<Configuration>,
 > = Pick<
     MethodContext<Configuration, Prepared, Id, Target>,
     | "object"
@@ -1082,7 +1063,6 @@ export type MethodContextOptions<
     | "method"
     | "scope"
     | "chain"
-    | "input"
     | "id"
     | "target"
     | "caller"
@@ -1095,6 +1075,15 @@ export type MethodContextOptions<
     | "run"
     | "expansion"
 > & {
+    /** The input, which a creation's or update's hook may extend by any field it writes. */
+    readonly input: InputValueOf<Configuration> &
+        (OptionOf<Configuration, "kind", MethodKind> extends "create" | "update"
+            ? WrittenInput<
+                  TableOf<Configuration>,
+                  Extract<keyof InsertRecord<TableOf<Configuration>>, string>,
+                  true
+              >
+            : {});
     /** Where the call runs: executed by a store or a client, or hooked in a sandbox. */
     readonly location: CallLocation;
 };
@@ -1131,7 +1120,7 @@ export type InputOf<Input extends schema.Schema> = [Input] extends [never]
     ? JsonObject
     : schema.Schema extends Input
       ? JsonObject
-      : schema.Output<Input> & JsonObject;
+      : schema.Output<Input>;
 
 /** A method's object identifier: present for a creation and for a method acting on one object. */
 type IdOf<Configuration extends MethodConfiguration> =
@@ -1198,8 +1187,8 @@ type MatchInput<Configuration extends MethodConfiguration> = {
 /** A method's target: the loaded row for a method loading its object, else absent. */
 type TargetOf<Configuration extends MethodConfiguration> =
     OptionOf<Configuration, "target", "object"> extends "object"
-        ? Select<TableOf<Configuration>>
-        : Select<TableOf<Configuration>> | undefined;
+        ? SelectRecord<TableOf<Configuration>>
+        : SelectRecord<TableOf<Configuration>> | undefined;
 
 /** The external work a method prepares, as its schema reads it, absent without one. */
 export type PreparedOf<Configuration extends MethodConfiguration> = [
@@ -1216,20 +1205,15 @@ export type MethodResult<Configuration extends MethodConfiguration> = [
 ] extends [never]
     ? OptionOf<Configuration, "kind", MethodKind> extends "list"
         ? Awaited<ReturnType<typeof list>>
-        : Select<TableOf<Configuration>>
+        : SelectRecord<TableOf<Configuration>>
     : schema.Output<OptionOf<Configuration, "output", never>>;
 
 /** A creation's parent: a reference for several types, else an identifier, if any. */
-type ParentInput<Definition extends Table> =
-    Select<Definition> extends { readonly parentId: infer Parent }
-        ? Select<Definition> extends { readonly parentType: unknown }
-            ? null extends Parent
-                ? { readonly parent?: ParentReference }
-                : { readonly parent: ParentReference }
-            : null extends Parent
-              ? { readonly parentId?: NonNullable<Parent> }
-              : { readonly parentId: Parent }
-        : {};
+type ParentInput<Definition extends Table> = "parentId" extends keyof Select<Definition>
+    ? null extends Select<Definition>["parentId" & keyof Select<Definition>]
+        ? { readonly parent?: ParentValue<Definition> }
+        : { readonly parent: ParentValue<Definition> }
+    : {};
 
 /** The written fields of a creation or update in JSON column form, optional for updates. */
 type WrittenInput<
@@ -1237,7 +1221,7 @@ type WrittenInput<
     Fields extends string,
     IsPartial extends boolean,
     Filled extends string = never,
-    Written = Pick<Insert<Definition>, Extract<Fields, keyof Insert<Definition>>>,
+    Written = Pick<InsertRecord<Definition>, Extract<Fields, keyof InsertRecord<Definition>>>,
 > = IsPartial extends true
     ? { readonly [Name in keyof Written]?: JsonOf<Exclude<Written[Name], undefined>> }
     : {
@@ -1271,7 +1255,7 @@ type VariantInput<Definition extends Table, Sum> =
 type RequiredInput<
     Definition extends Table,
     Fields extends string,
-    Written = Pick<Insert<Definition>, Extract<Fields, keyof Insert<Definition>>>,
+    Written = Pick<InsertRecord<Definition>, Extract<Fields, keyof InsertRecord<Definition>>>,
 > = { readonly [Name in keyof Written]-?: JsonOf<NonNullable<Written[Name]>> };
 
 /** An object type as its methods' types read it: its table and its methods by name. */

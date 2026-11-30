@@ -43,14 +43,14 @@ export const issue = defineObject(
             title: field.string(schema.string().min(1)),
         },
         traits: [
-            numbered({ within: "teamId", identifier: "live" }),
+            numbered({ within: "team", identifier: "live" }),
             archivable({ by: "manage" }),
             shareable({}),
         ],
     },
     (method) => ({
         create: method.create("manage"),
-        update: method.update("manage", { fields: ["teamId", "title"] }),
+        update: method.update("manage", { fields: ["team", "title"] }),
     }),
     { package: TRACKER },
 );

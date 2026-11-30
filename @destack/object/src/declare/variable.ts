@@ -1,11 +1,11 @@
-import type { Now, Select } from "@destack/db";
+import type { Now } from "@destack/db";
 import type { Message } from "@destack/locale";
 import { ModuleMetadata, type PackageVersion } from "@destack/package";
 import { type Identifier, type JsonObject, JsonValue, schema } from "@destack/schema";
 import { ObjectReference, type ObjectTypeReference } from "@destack/sync";
-import type { Field } from "../field/field.ts";
+import type { Field, IdentifierOf } from "../field/field.ts";
 import type { CallInput, MethodName } from "../method/procedure.ts";
-import type { ObjectType } from "../object/object.ts";
+import type { InstanceOf, ObjectType } from "../object/object.ts";
 import type { ConditionOf } from "../query/index.ts";
 import { Place } from "./place.ts";
 
@@ -37,20 +37,14 @@ export class Variable<Value = unknown> {
 }
 
 /** The person an action runs for, such as `assignee: me` to assign an object to oneself. */
-export const me: Variable<ObjectReference> & { readonly id: Variable<Identifier<"user">> } =
-    Object.assign(new Variable<ObjectReference>(ME), {
-        id: new Variable<Identifier<"user">>(`${ME}.id`),
-    });
+export const me: Variable<ObjectReference & { readonly id: Identifier<"user"> }> & {
+    readonly id: Variable<Identifier<"user">>;
+} = Object.assign(new Variable<ObjectReference & { readonly id: Identifier<"user"> }>(ME), {
+    id: new Variable<Identifier<"user">>(`${ME}.id`),
+});
 
 /** The space an action runs in, such as `owner: space` to give it to the space. */
 export const space = new Variable<string>(SPACE);
-
-/** The names of the object references an input spreads into columns. */
-export type SubjectField<Input> = string extends keyof Input
-    ? never
-    : {
-          [Name in keyof Input]: Name extends `${infer Property}PackageId` ? Property : never;
-      }[keyof Input];
 
 /** An input whose values variables may stand for, a person by their field's name. */
 export type VariableInput<Input> = {
@@ -59,8 +53,6 @@ export type VariableInput<Input> = {
         | Variable<Input[Name]>
         | Variable<NonNullable<Input[Name]>>
         | (number extends Input[Name] ? Now : never);
-} & {
-    readonly [Name in SubjectField<Input>]?: ObjectReference | Variable<ObjectReference>;
 };
 
 /** The call an action makes, its values variables where it reads them. */
@@ -75,20 +67,15 @@ export interface ActionTemplate {
     readonly target?: string;
 }
 
-/** The fields of an input's object that a call reads, a person's by their field's name. */
+/** The fields of an input's object that a call reads, each reference as one. */
 export type ObjectFields<Object extends ObjectType> = {
-    readonly [Column in keyof Select<Object["table"]> & string]: Variable<
-        Select<Object["table"]>[Column]
-    >;
-} & {
-    readonly [
-        Column in keyof Select<Object["table"]> &
-            string as Column extends `${infer Property}PackageId` ? Property : never
-    ]: Variable<ObjectReference>;
+    readonly [Name in keyof InstanceOf<Object> & string]: Variable<InstanceOf<Object>[Name]>;
 };
 
 /** An input's object, whose fields a call reads and whose methods it calls. */
-export type ObjectVariable<Object extends ObjectType> = Variable<ObjectReference> &
+export type ObjectVariable<Object extends ObjectType> = Variable<
+    ObjectReference & { readonly id: IdentifierOf<Object> }
+> &
     ObjectFields<Object> & {
         /** Prepare a call of a method on the object, or on each of several. */
         readonly prepare: <const Name extends MethodName<Object>>(
@@ -211,10 +198,10 @@ export function picked<Object extends ObjectType>(
 
 /** What an object of a type created at a place starts with, such as a column's status. */
 export class ObjectStart<Object extends ObjectType = ObjectType> implements PlaceVariable<
-    Readonly<Partial<Select<Object["table"]>>>
+    Readonly<Partial<InstanceOf<Object>>>
 > {
     /** The value places give, as a type only. */
-    declare readonly [VALUE]?: Readonly<Partial<Select<Object["table"]>>>;
+    declare readonly [VALUE]?: Readonly<Partial<InstanceOf<Object>>>;
     /** The type of the object. */
     readonly object: Object;
 

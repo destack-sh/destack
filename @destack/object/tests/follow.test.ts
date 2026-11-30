@@ -12,7 +12,7 @@ import {
     TestObjectStore,
 } from "../src/test/index.ts";
 import { MemoryBlobStorage } from "@destack/resource";
-import { defineDatabase, eq, Key, TABLE, BLOB_TABLES, lease, lock } from "@destack/db";
+import { defineDatabase, eq, Key, TABLE, BLOB_TABLES, lease, lock, Table } from "@destack/db";
 import { ControlLoop, type DatabaseConnection, ReadSet } from "@destack/db/database";
 import { subjectContext, testCallKey } from "@destack/object/test";
 import { TestDatabase } from "@destack/db/test";
@@ -252,14 +252,22 @@ test("decide calls over a relayed replica of access as the holder does, through 
     await home.database.transaction(
         async (transaction) =>
             await transaction.insert(accessRelationship).values(
-                Relationship.encode({
-                    id: schema.identifier("relationship").parse(`relationship-${Uuid.v7(world)}`),
-                    object: accountObject,
-                    relation: "member",
-                    subject: carol,
-                    createdAt: 0,
-                    expiresAt: null,
-                }),
+                Table.completeRow(
+                    accessRelationship,
+                    Table.values(
+                        accessRelationship,
+                        Relationship.encode({
+                            id: schema
+                                .identifier("relationship")
+                                .parse(`relationship-${Uuid.v7(world)}`),
+                            object: accountObject,
+                            relation: "member",
+                            subject: carol,
+                            createdAt: 0,
+                            expiresAt: null,
+                        }),
+                    ),
+                ),
             ),
     );
 
@@ -394,9 +402,13 @@ test("record the reads of a replica listing, so only a change of a followed sour
     const id = Identifier.create("document", world);
     await machine.database.transaction(
         async (transaction) =>
-            await transaction
-                .insert(document.table)
-                .values({ id, scope: spaceId, title: "Follow", createdAt: 1, updatedAt: 1 }),
+            await transaction.insert(document.table).values({
+                id,
+                scope: spaceId,
+                title: "Follow",
+                createdAt: 1,
+                updatedAt: 1,
+            }),
     );
     const subscriber = present(store.subscriber, "the store's subscriber");
     const reads = new ReadSet();
@@ -480,13 +492,17 @@ test("read a row follow's keys again only for the source rows a change touched, 
     await machine.database.transaction(
         async (transaction) =>
             await transaction.insert(document.table).values(
-                ids.map((id) => ({
-                    id,
-                    scope: spaceId,
-                    title: "Notes",
-                    createdAt: 1,
-                    updatedAt: 1,
-                })),
+                ids
+                    .map((id) => ({
+                        id,
+                        scope: spaceId,
+                        title: "Notes",
+                        createdAt: 1,
+                        updatedAt: 1,
+                    }))
+                    .map((each) =>
+                        Table.completeRow(document.table, Table.values(document.table, each)),
+                    ),
             ),
     );
     const subscriber = present(store.subscriber, "the store's subscriber");
@@ -612,13 +628,17 @@ test("follow no shape at a home's own scope, whose rows it writes itself", async
     await machine.database.transaction(
         async (transaction) =>
             await transaction.insert(document.table).values(
-                ["own", "other"].map((title) => ({
-                    id: Identifier.create("document", world),
-                    scope: spaceId,
-                    title,
-                    createdAt: 1,
-                    updatedAt: 1,
-                })),
+                ["own", "other"]
+                    .map((title) => ({
+                        id: Identifier.create("document", world),
+                        scope: spaceId,
+                        title,
+                        createdAt: 1,
+                        updatedAt: 1,
+                    }))
+                    .map((each) =>
+                        Table.completeRow(document.table, Table.values(document.table, each)),
+                    ),
             ),
     );
     const annotations = defineShape({
@@ -1277,9 +1297,17 @@ test("replicate the chains of an installation's two served spaces in one replica
         );
         await home.database.transaction(
             async (transaction) =>
-                await transaction
-                    .insert(space.table)
-                    .values({ id, scope: accountId, createdAt: 1, updatedAt: 1 }),
+                await transaction.insert(space.table).values(
+                    Table.completeRow(
+                        space.table,
+                        Table.values(space.table, {
+                            id,
+                            scope: accountId,
+                            createdAt: 1,
+                            updatedAt: 1,
+                        }),
+                    ),
+                ),
         );
     }
 
@@ -1378,7 +1406,7 @@ test("replicate the chains of an installation's two served spaces in one replica
         refused: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'replicate' is forbidden: it is not granted",
+            "permission 'space.replicate' is forbidden: installation 'space-01996ab0-0000-7000-8000-000000000005/installation-01996ab0-0000-7000-8000-000000000006' cannot replicate space 'account-01996ab0-0000-7000-8000-000000000001/space-01996ab0-0000-7000-8000-000000000003'",
         ],
         scopes: new Set([accountId, spaceId, otherSpaceId]),
         outside: [
@@ -1408,9 +1436,12 @@ test("refuse a chain follow with no via to a caller without replicate on the sco
     await access.replicateScope(space.reference(accountId, spaceId), space.policy);
     await home.database.transaction(
         async (transaction) =>
-            await transaction
-                .insert(space.table)
-                .values({ id: spaceId, scope: accountId, createdAt: 1, updatedAt: 1 }),
+            await transaction.insert(space.table).values({
+                id: spaceId,
+                scope: accountId,
+                createdAt: 1,
+                updatedAt: 1,
+            }),
     );
     const source = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
@@ -1500,7 +1531,7 @@ test("refuse a chain follow with no via to a caller without replicate on the sco
         refused: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'replicate' is forbidden: it is not granted",
+            "permission 'space.replicate' is forbidden: installation 'space-01996ab0-0000-7000-8000-000000000002/installation-01996ab0-0000-7000-8000-000000000006' cannot replicate space 'account-01996ab0-0000-7000-8000-000000000001/space-01996ab0-0000-7000-8000-000000000002'",
         ],
         claimed: ["NOT_FOUND", "SCOPE_NOT_FOUND", `'${spaceId}' in '${FOREIGN_ACCOUNT}' not found`],
         reached: ["NOT_FOUND", "SCOPE_NOT_FOUND", `'${spaceId}' in '${FOREIGN_ACCOUNT}' not found`],
@@ -1527,9 +1558,12 @@ test("replicate a partition's chain via its installation's space, whose source h
     await access.replicateScope(space.reference(accountId, spaceId), space.policy);
     await home.database.transaction(
         async (transaction) =>
-            await transaction
-                .insert(space.table)
-                .values({ id: spaceId, scope: accountId, createdAt: 1, updatedAt: 1 }),
+            await transaction.insert(space.table).values({
+                id: spaceId,
+                scope: accountId,
+                createdAt: 1,
+                updatedAt: 1,
+            }),
     );
     const source = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
@@ -1612,7 +1646,7 @@ test("replicate a partition's chain via its installation's space, whose source h
         refused: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'replicate' is forbidden: it is not granted",
+            "permission 'space.replicate' is forbidden: installation 'space-01996ab0-0000-7000-8000-000000000002/installation-01996ab0-0000-7000-8000-000000000006' cannot replicate space 'account-01996ab0-0000-7000-8000-000000000001/space-01996ab0-0000-7000-8000-000000000002'",
         ],
         claimed: [
             "NOT_FOUND",
@@ -1646,24 +1680,29 @@ test("request no via chain for the rows a subject's follow brought, which their 
     const alice = principal.user.reference(Scope.universe.id, Identifier.create("user", world));
     await database.transaction(
         async (transaction) =>
-            await transaction
-                .insert(space.table)
-                .values({ id: spaceId, scope: accountId, createdAt: 1, updatedAt: 1 }),
+            await transaction.insert(space.table).values({
+                id: spaceId,
+                scope: accountId,
+                createdAt: 1,
+                updatedAt: 1,
+            }),
     );
     const name = `activity:${spaceId}`;
     await database.transaction(async (transaction) => {
         const table = space.table[TABLE].sqlName;
         await transaction.insert(sync.replica).values({ name, scope: spaceId, tables: [table] });
-        await transaction
-            .insert(sync.replicaScope)
-            .values({ name, scope: spaceId, table, living: spaceId });
+        await transaction.insert(sync.replicaScope).values({
+            name,
+            scope: spaceId,
+            table,
+            living: spaceId,
+        });
     });
     await database.transaction(
         async (transaction) =>
-            await transaction.insert(sync.replicaSubscription).values({
-                name,
-                scope: spaceId,
-                ...sync.ReplicaSet.subscriptionColumns(
+            await transaction.insert(sync.replicaSubscription).values(
+                sync.ReplicaSet.subscriptionColumns(
+                    { name, scope: spaceId },
                     {
                         name,
                         publication: "queries",
@@ -1674,7 +1713,7 @@ test("request no via chain for the rows a subject's follow brought, which their 
                     },
                     "caller",
                 ),
-            }),
+            ),
     );
     await database.insert(sync.replicaKey).values({
         name,
@@ -1750,7 +1789,8 @@ test("wait before serving for the store's chain replicas, never for its followed
             stream: async function* () {
                 yield* [];
                 throw CallError.http("FORBIDDEN", {
-                    message: "permission 'follow' is forbidden: it is not granted",
+                    message:
+                        "permission 'node.follow' is forbidden: user 'universe/user-1' cannot follow node 'space-1/node-1'",
                 });
             },
         }),
@@ -1758,14 +1798,19 @@ test("wait before serving for the store's chain replicas, never for its followed
         events: await testEvents(database, world),
         origin: { package: document.package },
     });
-    await database.insert(followKey).values({
-        shape: ACCOUNTS.name,
-        scope: Scope.universe.id,
-        parameters: canonicalize({}),
-        subject: canonicalize(store.principal),
-        follower: STORE_FOLLOWER,
-        expiresAt: world.clock.now() + 60_000,
-    });
+    await database.insert(followKey).values(
+        Table.completeRow(
+            followKey,
+            Table.values(followKey, {
+                shape: ACCOUNTS.name,
+                scope: Scope.universe.id,
+                parameters: canonicalize({}),
+                subject: canonicalize(store.principal),
+                follower: STORE_FOLLOWER,
+                expiresAt: world.clock.now() + 60_000,
+            }),
+        ),
+    );
 
     // gate on the chain alone, listing the store's universe follows, the documents with the acquired accounts, and alice's two without gating
     const listed = await present(store.subscriber, "the store's subscriber").subscriptions(
@@ -1886,21 +1931,34 @@ test("replicate a scoped table an installation's database declares beside its fo
         await access.replicateScope(space.reference(accountId, id), space.policy);
         await home.database.transaction(
             async (transaction) =>
-                await transaction
-                    .insert(space.table)
-                    .values({ id, scope: accountId, createdAt: 1, updatedAt: 1 }),
+                await transaction.insert(space.table).values(
+                    Table.completeRow(
+                        space.table,
+                        Table.values(space.table, {
+                            id,
+                            scope: accountId,
+                            createdAt: 1,
+                            updatedAt: 1,
+                        }),
+                    ),
+                ),
         );
         await home.database.transaction(
             async (transaction) =>
-                await transaction.insert(document.table).values({
-                    id: schema
-                        .identifier("document")
-                        .parse(`document-${id.slice("space-".length)}`),
-                    scope: id,
-                    title: id,
-                    createdAt: 1,
-                    updatedAt: 1,
-                }),
+                await transaction.insert(document.table).values(
+                    Table.completeRow(
+                        document.table,
+                        Table.values(document.table, {
+                            id: schema
+                                .identifier("document")
+                                .parse(`document-${id.slice("space-".length)}`),
+                            scope: id,
+                            title: id,
+                            createdAt: 1,
+                            updatedAt: 1,
+                        }),
+                    ),
+                ),
         );
     }
 
@@ -2030,9 +2088,17 @@ test("replicate the chains of the accounts an installation's rows relate to, bes
         await access.replicateScope(account.reference(Scope.universe.id, id), account.policy);
         await home.database.transaction(
             async (transaction) =>
-                await transaction
-                    .insert(account.table)
-                    .values({ id, scope: Scope.universe.id, createdAt: 1, updatedAt: 1 }),
+                await transaction.insert(account.table).values(
+                    Table.completeRow(
+                        account.table,
+                        Table.values(account.table, {
+                            id,
+                            scope: Scope.universe.id,
+                            createdAt: 1,
+                            updatedAt: 1,
+                        }),
+                    ),
+                ),
         );
     }
     const subject = principal.installation.reference(followingSpaceId, followingId);
@@ -2127,9 +2193,17 @@ test("replicate the chain of an account another replica brought first, once the 
     await access.replicateScope(account.reference(Scope.universe.id, accountId), account.policy);
     await home.database.transaction(
         async (transaction) =>
-            await transaction
-                .insert(account.table)
-                .values({ id: accountId, scope: Scope.universe.id, createdAt: 1, updatedAt: 1 }),
+            await transaction.insert(account.table).values(
+                Table.completeRow(
+                    account.table,
+                    Table.values(account.table, {
+                        id: accountId,
+                        scope: Scope.universe.id,
+                        createdAt: 1,
+                        updatedAt: 1,
+                    }),
+                ),
+            ),
     );
     const subject = principal.installation.reference(followingSpaceId, followingId);
     await access.replicateRelationship(
@@ -2307,9 +2381,12 @@ test("require replicate via a scope for an in-process follower inside the scopes
     await fixture.replicateScope(region.reference(Scope.universe.id, regionId), region.policy);
     await home.database.transaction(
         async (transaction) =>
-            await transaction
-                .insert(machine.table)
-                .values({ id: machineId, scope: regionId, createdAt: 1, updatedAt: 1 }),
+            await transaction.insert(machine.table).values({
+                id: machineId,
+                scope: regionId,
+                createdAt: 1,
+                updatedAt: 1,
+            }),
     );
     const store = await TestObjectStore.receive(space.reference(Scope.universe.id, otherSpaceId), {
         chain: async () => undefined,
@@ -2347,7 +2424,7 @@ test("require replicate via a scope for an in-process follower inside the scopes
         own: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'replicate' is forbidden: it is not granted",
+            "permission 'region.replicate' is forbidden: space 'universe/space-01996ab0-0000-7000-8000-000000000003' cannot replicate region 'universe/region-01996ab0-0000-7000-8000-00000000000a'",
         ],
     });
 });

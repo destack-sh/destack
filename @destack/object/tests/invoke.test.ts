@@ -129,7 +129,7 @@ const shelf = defineObject(
         lend: async (call) => {
             const [slipped] = await call.mutate(call.self, [
                 slip.call("issue", {
-                    borrowerId: call.input.borrower,
+                    borrower: principal.user.reference(Scope.universe.id, call.input.borrower),
                     shelf: call.target.name,
                 }),
             ]);
@@ -142,7 +142,7 @@ const shelf = defineObject(
         forge: async (call) => {
             await call.mutate(call.caller, [
                 slip.call("issue", {
-                    borrowerId: call.input.borrower,
+                    borrower: principal.user.reference(Scope.universe.id, call.input.borrower),
                     shelf: call.target.name,
                 }),
             ]);

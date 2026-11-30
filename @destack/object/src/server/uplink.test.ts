@@ -12,7 +12,7 @@ import { TestDatabase } from "@destack/db/test";
 import { expect, onTestFinished, test, refusal } from "@destack/test";
 import { AccessContext, Caller, none, principal, relation } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
-import { defineDatabase, eq } from "@destack/db";
+import { defineDatabase, eq, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { present, schema } from "@destack/schema";
 import { defineObject, defineShape, field, QUERIES_PUBLICATION, Shape } from "../index.ts";
@@ -143,13 +143,18 @@ async function serveHome(world: Environment) {
     }
     await home.database.transaction(
         async (transaction) =>
-            await transaction.insert(person.table).values({
-                id: adaId,
-                name: "Ada",
-                scope: Scope.universe.id,
-                createdAt: 1,
-                updatedAt: 1,
-            }),
+            await transaction.insert(person.table).values(
+                Table.completeRow(
+                    person.table,
+                    Table.values(person.table, {
+                        id: adaId,
+                        name: "Ada",
+                        scope: Scope.universe.id,
+                        createdAt: 1,
+                        updatedAt: 1,
+                    }),
+                ),
+            ),
     );
 
     // serve people at home, and replicate them into the space over the home's uplink

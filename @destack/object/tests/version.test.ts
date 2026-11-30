@@ -1,3 +1,5 @@
+import { Table } from "@destack/db";
+import { principal } from "@destack/access";
 import { testSimulation } from "../src/test/index.ts";
 import type { CallableName, MethodOutput } from "../src/index.ts";
 import { expect, onTestFinished, test } from "@destack/test";
@@ -30,14 +32,19 @@ test("number versions within their parent and point the parent at its current on
     const taskId = schema.identifier("task").parse(`task-${Uuid.v7(world)}`);
     await database.transaction(
         async (transaction) =>
-            await transaction.insert(task.table).values({
-                id: taskId,
-                scope: spaceId,
-                ownerId: users.frank,
-                title: "Plan",
-                createdAt: world.clock.now(),
-                updatedAt: world.clock.now(),
-            }),
+            await transaction.insert(task.table).values(
+                Table.completeRow(
+                    task.table,
+                    Table.values(task.table, {
+                        id: taskId,
+                        scope: spaceId,
+                        owner: principal.user.reference(Scope.universe.id, users.frank),
+                        title: "Plan",
+                        createdAt: world.clock.now(),
+                        updatedAt: world.clock.now(),
+                    }),
+                ),
+            ),
     );
 
     // create versions numbered from one, taking the number the runtime assigns
@@ -66,8 +73,8 @@ test("number versions within their parent and point the parent at its current on
             { requestId: RequestId.create(world), ...input },
             context,
         );
-    const first = await execute("create", { parentId: taskId, title: "Plan" });
-    const second = await execute("create", { parentId: taskId, title: "Ship" });
+    const first = await execute("create", { parent: { id: taskId }, title: "Plan" });
+    const second = await execute("create", { parent: { id: taskId }, title: "Ship" });
     expect([first.number, second.number]).toEqual([1, 2]);
 
     // point the task at each version in turn through its update
@@ -75,9 +82,16 @@ test("number versions within their parent and point the parent at its current on
         store
             .mutate(context.access(), {
                 id: RequestId.create(world),
-                calls: [task.call("update", { spaceId, id: taskId, revision, currentId: id })],
+                calls: [
+                    task.call("update", {
+                        spaceId,
+                        id: taskId,
+                        revision,
+                        current: taskVersion.reference(spaceId, taskVersion.identifier(id)),
+                    }),
+                ],
             })
             .then(([written]) => written);
     const pointed = await point(first.id, 1);
-    expect((await point(second.id, pointed.revision)).currentId).toBe(second.id);
+    expect((await point(second.id, pointed.revision)).current?.id).toBe(second.id);
 });

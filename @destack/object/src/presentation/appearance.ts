@@ -1,6 +1,6 @@
 import { Hue } from "@destack/style";
 import { Condition, type Moment } from "@destack/db";
-import { type JsonObject, schema } from "@destack/schema";
+import { type JsonObject, schema, present } from "@destack/schema";
 import type { Localization } from "@destack/locale";
 import type { ObjectType } from "../object/object.ts";
 import { Numbered } from "../trait/numbered.ts";
@@ -76,11 +76,9 @@ export const ObjectAppearance = {
         localization: Localization,
         key: string | undefined,
     ): string {
-        const keyed = type.keyed;
-
-        return keyed === undefined
+        return type.keyed === undefined
             ? ObjectAppearance.title(type, row, localization, key)
-            : schema.string().parse(row[keyed]);
+            : present(type.readKey(row), `the key of a ${type.name}`);
     },
 
     /** Read the identifier people use for an object: its number's, such as TRK-214, else its id. */

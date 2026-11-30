@@ -90,7 +90,8 @@ test("group a view's objects by a reference in its objects' order, live, those o
     const client = await openClient();
     const inbox = await client.mutate(list).create({ name: "Inbox" }).predicted;
     const later = await client.mutate(list).create({ name: "Later" }).predicted;
-    await client.mutate(task).create({ title: "Ship", listId: later.id }).predicted;
+    await client.mutate(task).create({ title: "Ship", list: list.reference(later.scope, later.id) })
+        .predicted;
     await client.mutate(task).create({ title: "Loose" }).predicted;
 
     // follow the groups by list, empty ones shown, then place a third list

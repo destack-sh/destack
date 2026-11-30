@@ -68,7 +68,13 @@ test("refuse a third post of an author within a minute, saying when the next is 
     const write = (author: Identifier<"user">) =>
         store.mutate(userContext(author, spaceId, { environment: world }).access(), {
             id: RequestId.create(world),
-            calls: [post.call("create", { spaceId, authorId: author, title: "Hello" })],
+            calls: [
+                post.call("create", {
+                    spaceId,
+                    author: principal.user.reference("universe", author),
+                    title: "Hello",
+                }),
+            ],
         });
 
     // write two posts as alice, refuse her third, allow bob's, and allow alice again half a minute later

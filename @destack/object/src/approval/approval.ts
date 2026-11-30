@@ -1,3 +1,4 @@
+import type { SelectRecord } from "@destack/db";
 import {
     accepts,
     AccessContext,
@@ -10,9 +11,8 @@ import {
     StepUp,
     through,
 } from "@destack/access";
-import type { Select } from "@destack/db";
-import { schema } from "@destack/schema";
-import { ObjectReference, Subject } from "@destack/sync";
+import { present, schema } from "@destack/schema";
+import { Subject } from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
 import { field } from "../field/field.ts";
 import type { MethodContext } from "../method/context.ts";
@@ -71,7 +71,7 @@ export const approval = defineObject(
         constraints: {
             approver: {
                 kind: "unique",
-                on: ["parentPackageId", "parentType", "parentId", "approverId"],
+                on: ["parent", "approver"],
             },
         },
         access: {
@@ -86,14 +86,7 @@ export const approval = defineObject(
     },
     (method) => ({
         create: method.create("request", {
-            fields: [
-                "approverPackageId",
-                "approverType",
-                "approverScope",
-                "approverId",
-                "approverRelation",
-                "stepUp",
-            ],
+            fields: ["approver", "stepUp"],
         }),
         list: method.list("read"),
         comment: method.update("decide", { fields: ["comment"] }),
@@ -102,7 +95,7 @@ export const approval = defineObject(
     methods: {
         create: async (context, next) => {
             // refuse asking a subject the approver relation does not accept, contributed sets among them
-            const asked = Approval.asked(context.input);
+            const asked = context.input.approver;
             const { authorizer } = context;
             if (!accepts(authorizer.relation(context.object.policy, "approver"), asked)) {
                 const subject =
@@ -137,7 +130,7 @@ export const approval = defineObject(
 });
 
 /** An approval as its table stores it. */
-export type Approval = Select<typeof approval.table>;
+export type Approval = SelectRecord<typeof approval.table>;
 
 /** Decide who decides approvals. */
 export const Approval = {
@@ -177,21 +170,9 @@ export const Approval = {
         }
     },
 
-    /** Read who an approval or its input asks: a principal, or a subject set by its relation. */
-    asked(
-        row: Parameters<typeof ObjectReference.at<"approver">>[1] & {
-            readonly approverRelation?: string | null;
-        },
-    ): Subject {
-        const asked = ObjectReference.at("approver", row);
-        const set = row.approverRelation;
-
-        return set === undefined || set === null ? asked : { ...asked, relation: set };
-    },
-
     /** Read who decided an approval last: its approver, or the member of its set who did. */
     decider(row: Approval): Subject {
-        return ObjectReference.at("updatedBy", row);
+        return present(row.updatedBy, `the decider of approval ${row.id}`);
     },
 };
 

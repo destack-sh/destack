@@ -113,7 +113,8 @@ const gate = defineObject(
                             code: "FORBIDDEN",
                             reason: "PERMISSION_DENIED",
                             domain: "@destack/access",
-                            message: "permission 'bind' is forbidden: it is not granted",
+                            message:
+                                "permission 'node.bind' is forbidden: user 'universe/user-1' cannot bind node 'space-1/node-1'",
                         });
                     } else if (row.outcome === "unavailable") {
                         throw Failure.error(
@@ -158,7 +159,8 @@ const latch = defineObject(
                         code: "FORBIDDEN",
                         reason: "PERMISSION_DENIED",
                         domain: "@destack/access",
-                        message: "permission 'bind' is forbidden: it is not granted",
+                        message:
+                            "permission 'node.bind' is forbidden: user 'universe/user-1' cannot bind node 'space-1/node-1'",
                     });
                 }
             },
@@ -199,7 +201,7 @@ const lever = defineObject(
         },
     },
     (method) => ({
-        create: method.create("write", { fields: ["toggleId", "outcome"] }),
+        create: method.create("write", { fields: ["toggle", "outcome"] }),
         update: method.update("write", { fields: ["outcome"] }),
     }),
 ).implement({
@@ -207,7 +209,7 @@ const lever = defineObject(
         {
             name: "derive",
             reads: [],
-            reports: { object: toggle, identifiers: (rows) => rows.map((row) => row.toggleId) },
+            reports: { object: toggle, identifiers: (rows) => rows.map((row) => row.toggle.id) },
             // refuse a lever whose outcome says so
             reconcile: async ({ rows }) => {
                 if (rows.some((row) => row.outcome === "refused")) {
@@ -215,7 +217,8 @@ const lever = defineObject(
                         code: "FORBIDDEN",
                         reason: "PERMISSION_DENIED",
                         domain: "@destack/access",
-                        message: "permission 'bind' is forbidden: it is not granted",
+                        message:
+                            "permission 'node.bind' is forbidden: user 'universe/user-1' cannot bind node 'space-1/node-1'",
                     });
                 }
             },
@@ -429,7 +432,11 @@ test("run a controller's calls as the space, audited with the controller's name,
         await send(users.grace),
     ]).toEqual([
         [[{ subject: spacePrincipal(spaceId) }, "reminder"]],
-        ["FORBIDDEN", "PERMISSION_DENIED", "permission 'send' is forbidden: it is not granted"],
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            `permission 'reminder.send' is forbidden: user 'universe/${users.frank}' cannot send reminder '${spaceId}/${due.id}'`,
+        ],
         ["NOT_FOUND", "NOT_FOUND", `reminder '${due.id}' not found`],
     ]);
 });
@@ -501,7 +508,7 @@ test("record a lasting reconcile failure on a controlled object as its synced co
                         observedGeneration: 1,
                         reason: "ReconcileError",
                         message:
-                            "@destack/access PERMISSION_DENIED: permission 'bind' is forbidden: it is not granted",
+                            "@destack/access PERMISSION_DENIED: permission 'node.bind' is forbidden: user 'universe/user-1' cannot bind node 'space-1/node-1'",
                         lastTransitionAt: at,
                     },
                 },
@@ -672,7 +679,7 @@ test("record a lasting projection failure on a controlled object as its synced c
                     observedGeneration: 1,
                     reason: "ReconcileError",
                     message:
-                        "@destack/access PERMISSION_DENIED: permission 'bind' is forbidden: it is not granted",
+                        "@destack/access PERMISSION_DENIED: permission 'node.bind' is forbidden: user 'universe/user-1' cannot bind node 'space-1/node-1'",
                     lastTransitionAt: at,
                 },
             },
@@ -729,7 +736,13 @@ test("record a projection's lasting failure and its sync on the controlled objec
     const toggleId = present(created, "the toggle").id;
     const [pulled] = await store.mutate(access, {
         id: RequestId.create(world),
-        calls: [lever.call("create", { spaceId, toggleId, outcome: "refused" })],
+        calls: [
+            lever.call("create", {
+                spaceId,
+                toggle: toggle.reference(spaceId, toggleId),
+                outcome: "refused",
+            }),
+        ],
     });
     await loop.idle();
     const state = async () => {
@@ -760,7 +773,7 @@ test("record a projection's lasting failure and its sync on the controlled objec
                     observedGeneration: 1,
                     reason: "ReconcileError",
                     message:
-                        "@destack/access PERMISSION_DENIED: permission 'bind' is forbidden: it is not granted",
+                        "@destack/access PERMISSION_DENIED: permission 'node.bind' is forbidden: user 'universe/user-1' cannot bind node 'space-1/node-1'",
                     lastTransitionAt: at,
                 },
             },

@@ -12,7 +12,7 @@ import { testCallKey } from "@destack/object/test";
 import { TestDatabase } from "@destack/db/test";
 import { none, principal, relation, universe } from "@destack/access";
 
-import { eq, defineDatabase } from "@destack/db";
+import { eq, defineDatabase, Table } from "@destack/db";
 import { schema, Uuid } from "@destack/schema";
 import { Scope, RequestId } from "@destack/sync";
 import { Replica } from "@destack/sync/dataflow";
@@ -197,15 +197,17 @@ test("leave the expired rows a database replicates to the deletes their home sen
                         [spaceId, "Owned"],
                         [other, "Replicated"],
                     ] as const
-                ).map(([scope, title]) => ({
-                    id: alert.identifier(`alert-${Uuid.v7(world)}`),
-                    scope,
-                    ownerId: users.frank,
-                    title,
-                    createdAt: now - 400 * DAY,
-                    updatedAt: now - 400 * DAY,
-                    readAt: null,
-                })),
+                )
+                    .map(([scope, title]) => ({
+                        id: alert.identifier(`alert-${Uuid.v7(world)}`),
+                        scope,
+                        owner: principal.user.reference(Scope.universe.id, users.frank),
+                        title,
+                        createdAt: now - 400 * DAY,
+                        updatedAt: now - 400 * DAY,
+                        readAt: null,
+                    }))
+                    .map((each) => Table.completeRow(alert.table, Table.values(alert.table, each))),
             ),
     );
 
@@ -280,7 +282,9 @@ test("remove the expired objects of several people at once, one mutation per sco
                     createdAt: now - DAY,
                     updatedAt: now - DAY,
                     expiresAt: now - 1,
-                })),
+                })).map((each) =>
+                    Table.completeRow(reminder.table, Table.values(reminder.table, each)),
+                ),
             ),
     );
 

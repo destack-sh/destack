@@ -111,9 +111,7 @@ export const Tracked = {
                     );
                 }
 
-                return Object.keys(changes).length === 0
-                    ? target
-                    : context.update(Table.values(context.object.table, changes));
+                return Object.keys(changes).length === 0 ? target : context.update(changes);
             },
             inverse: (step) => {
                 // restore reverted fields unchanged since, each state only along a transition back

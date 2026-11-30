@@ -65,7 +65,7 @@ const marker = defineObject(
         },
     },
     (method) => ({
-        create: method.create("write", { fields: ["stickerId", "note"] }),
+        create: method.create("write", { fields: ["sticker", "note"] }),
         get: method.get("write"),
     }),
 );
@@ -143,9 +143,12 @@ test("declare records as their create inputs in reference order, the name fillin
     await openSpace(database, world, spaceId);
     await database.transaction(
         async (transaction) =>
-            await transaction
-                .insert(space.table)
-                .values({ id: spaceId, scope: Scope.universe.id, createdAt: 0, updatedAt: 0 }),
+            await transaction.insert(space.table).values({
+                id: spaceId,
+                scope: Scope.universe.id,
+                createdAt: 0,
+                updatedAt: 0,
+            }),
     );
     const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
@@ -227,10 +230,10 @@ test("declare records as their create inputs in reference order, the name fillin
         stickers: (await read.read(sticker.table).findMany()).map((row) => [row.name, row.color]),
         stamps: (await read.read(stamp.table).findMany()).map((row) => [
             row.managerName,
-            row.parentId === redSticker?.id,
+            row.parent.id === redSticker?.id,
         ]),
         markers: (await read.read(marker.table).findMany())
-            .map((row) => [row.managerName, row.stickerId === redSticker?.id, row.note])
+            .map((row) => [row.managerName, row.sticker.id === redSticker?.id, row.note])
             .toSorted((left, right) => String(left[0]).localeCompare(String(right[0]))),
         badges: Object.fromEntries(
             (await read.read(badge.table).findMany()).map((row): [string, unknown] => [

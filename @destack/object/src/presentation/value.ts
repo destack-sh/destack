@@ -1,3 +1,4 @@
+import { ObjectReference } from "@destack/sync";
 import { type JsonValue, schema } from "@destack/schema";
 import { type Field, type FieldType, StateMachine, type StateStage } from "../field/field.ts";
 import type { Localization, NumberFormat } from "@destack/locale";
@@ -90,14 +91,16 @@ export const ObjectValue = {
 
             return { ...choiceOf(field, state, localization), kind, value: state, stage };
         } else if (kind === "reference" && target !== undefined) {
-            return { kind, value: schema.string().parse(value), target };
+            return { kind, value: ObjectReference.parse(value).id, target };
         } else if (kind === "subject") {
-            return { kind, value: schema.string().parse(value) };
+            return { kind, value: ObjectReference.parse(value).id };
         } else if (kind === "choice") {
             const chosen = schema.union([schema.string(), schema.number()]).parse(value);
 
             return { ...choiceOf(field, chosen, localization), kind, value: chosen };
-        } else if (kind === "text" || kind === "reference") {
+        } else if (kind === "reference") {
+            return { kind: "text", value: ObjectReference.parse(value).id };
+        } else if (kind === "text") {
             return { kind: "text", value: schema.string().parse(value) };
         }
 

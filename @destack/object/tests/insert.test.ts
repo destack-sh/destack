@@ -6,10 +6,10 @@ import {
     TestObjectStore,
 } from "../src/test/index.ts";
 import { principal, relation, through } from "@destack/access";
-import { defineDatabase, Change } from "@destack/db";
+import { defineDatabase, Change, Table } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { schema } from "@destack/schema";
-import { ObjectReference, RequestId } from "@destack/sync";
+import { RequestId, Subject } from "@destack/sync";
 import { refusal, expect, onTestFinished, test } from "@destack/test";
 import { defineObject, field, tablesOf, nested } from "../src/index.ts";
 import objectPackage from "../src/package.ts";
@@ -81,7 +81,7 @@ const pinboard = defineObject(
             })
             .handle(async (context) => {
                 const inserted = await context.insert(card, {
-                    parentId: context.input.boardId,
+                    parent: { id: context.input.boardId },
                     label: context.input.label,
                 });
 
@@ -142,12 +142,12 @@ test("insert an object of the calling package's type from another method, as its
     );
 
     // write the card stamped as a created one, and log its insert
-    const rows = await storage.database.select().from(card.table);
+    const rows = await storage.database.snapshot().read(card.table).findMany();
     const { changes } = await storage.database.log.read({ tables: [card.table], after: before });
     const logged = changes.map((change) => ({
         operation: change.operation,
         key: change.key,
-        image: Change.image(change),
+        image: Table.record(card.table, Change.image(change)),
         changedAt: change.changedAt,
     }));
     const cardId = schema.looseObject({ id: schema.string() }).parse(pinned).id;
@@ -155,7 +155,7 @@ test("insert an object of the calling package's type from another method, as its
     const row = {
         id: cardId,
         scope: SPACE_ID,
-        parentId: boardId,
+        parent: board.reference(SPACE_ID, boardId),
         label: "Ship",
         revision: 1,
         labels: {},
@@ -166,8 +166,8 @@ test("insert an object of the calling package's type from another method, as its
         managerPackageId: null,
         createdAt: START,
         updatedAt: START,
-        ...ObjectReference.columns("createdBy", author),
-        ...ObjectReference.columns("updatedBy", author),
+        createdBy: Subject.object(author),
+        updatedBy: Subject.object(author),
     };
     expect({ rows, logged, refused }).toEqual({
         rows: [row],
@@ -175,7 +175,7 @@ test("insert an object of the calling package's type from another method, as its
         refused: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'write' is forbidden: it is not granted",
+            `permission 'board.write' is forbidden: user 'universe/${users.bob}' cannot write board '${SPACE_ID}/${boardId}'`,
         ],
     });
 });

@@ -54,7 +54,7 @@ export const tagging = defineObject(
             tag: field.reference(tag, { delete: "cascade" }),
         },
         constraints: {
-            once: { kind: "unique", on: ["parentPackageId", "parentType", "parentId", "tagId"] },
+            once: { kind: "unique", on: ["parent", "tag"] },
         },
         access: {
             // read a tag on an object as the object's readers, and put one on as its taggers
@@ -70,7 +70,7 @@ export const tagging = defineObject(
         }),
         update: false,
         untag: method.delete("write", {
-            key: ["parent", "tagId"],
+            key: ["parent", "tag"],
             title: t.context("action")`Remove tag`,
         }),
     }),

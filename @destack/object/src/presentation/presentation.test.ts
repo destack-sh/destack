@@ -39,7 +39,7 @@ const task = defineObject({
     access: { permissions: { read: through("scope", "read"), write: through("scope", "read") } },
     presentable: {
         card: ["state", "dueAt"],
-        page: { sections: [{ title: "Plan", fields: ["state", "dueAt", "projectId"] }] },
+        page: { sections: [{ title: "Plan", fields: ["state", "dueAt", "project"] }] },
         views: [
             {
                 name: "open",
@@ -55,16 +55,16 @@ const task = defineObject({
 /** The moment views read their times at: noon of 2026-11-19 in Vienna. */
 const MOMENT = { now: Date.UTC(2026, 10, 19, 12), timeZone: "Europe/Vienna" };
 
-/** A space's project, as a row. */
+/** A space's project, as a record. */
 const PROJECT = { id: "project-1", scope: "space-1", name: "Launch", lead: null, icon: null };
 
-/** A task in the project, as a row. */
+/** A task in the project, as a record. */
 const TASK = {
     id: "task-1",
     scope: "space-1",
     title: "Write docs",
     state: "started",
-    projectId: "project-1",
+    project: project.reference("space-1", "project-1"),
     dueAt: 1000,
     notes: "a long note",
     color: "cyan",
@@ -76,7 +76,7 @@ test("offer the declared views first, default to the first, and extend a query b
     const [open] = task.views;
     const query = task.viewed(
         ObjectView.parse(open),
-        { where: { projectId: "project-1" } },
+        { where: { project: { id: "project-1" } } },
         MOMENT,
     );
 
@@ -88,7 +88,7 @@ test("offer the declared views first, default to the first, and extend a query b
         views: ["open"],
         defaults: ["open", "table"],
         query: {
-            where: { AND: [{ projectId: "project-1" }, { state: { ne: "done" } }] },
+            where: { AND: [{ project: { id: "project-1" } }, { state: { ne: "done" } }] },
             orderBy: { state: "asc" },
         },
     });
@@ -134,7 +134,7 @@ test("read an object's appearance, its key fields by the declared card or the fi
                     },
                     { field: "dueAt", value: { kind: "time", value: 1000 } },
                     {
-                        field: "projectId",
+                        field: "project",
                         value: { kind: "reference", value: "project-1", target: "project" },
                     },
                 ],
@@ -143,11 +143,11 @@ test("read an object's appearance, its key fields by the declared card or the fi
         related: [
             {
                 type: "task",
-                field: "projectId",
+                field: "project",
                 view: {
-                    name: "task-by-project-id",
+                    name: "task-by-project",
                     title: task.definition.title,
-                    where: { projectId: "project-1" },
+                    where: { project: { id: "project-1" } },
                     layout: { kind: "table" },
                 },
             },

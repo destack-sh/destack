@@ -54,7 +54,7 @@ const presence = defineObject(
             profile: field.reference((): ObjectOf<{ identity: "profile" }> => profile).optional(),
         },
         constraints: {
-            writer: { kind: "unique", on: ["parentId", "writerId"] },
+            writer: { kind: "unique", on: ["parent", "writerId"] },
         },
         access: {
             permissions: {
@@ -202,7 +202,7 @@ test("share presence on a board across instances, guarded by access, gone after 
         const bob = await openClient(world, west, users.bob);
         const seen = bob.client.query.presence.findMany().subscribe();
         const shown = async () =>
-            (await seen.read()).map((row) => [row["memberId"], row["activity"], row["cursor"]]);
+            (await seen.read()).map((row) => [row.member?.id, row["activity"], row["cursor"]]);
         await until(simulation, seen, (rows) => rows.length === 1);
         const first = await shown();
         await alice.client.mutate(presence).update({ id: mine.id, cursor: 12 }).confirmed;
@@ -330,7 +330,7 @@ test("write and follow presence through object clients of both instances", async
             cursor: 3,
         }).confirmed;
         await until(simulation, seen, (rows) => rows.length === 1);
-        expect((await seen.read()).map((row) => [row["memberId"], row["cursor"]])).toEqual([
+        expect((await seen.read()).map((row) => [row.member?.id, row["cursor"]])).toEqual([
             [users.alice, 3],
         ]);
 
@@ -403,7 +403,7 @@ test("include live presence with durable profiles, and count live viewers per bo
         }
         const card = await east.call(users.alice, profile, "create", {
             requestId: RequestId.create(world),
-            parentId: plans.id,
+            parent: { id: plans.id },
             name: "Alice",
         });
 
@@ -418,7 +418,7 @@ test("include live presence with durable profiles, and count live viewers per bo
                 id: plans.id,
             },
             activity: "editing",
-            profileId: card.id,
+            profile: profile.reference(card.scope, card.id),
         }).confirmed;
         const boards = bob.client.query.board
             .findMany({

@@ -1,7 +1,7 @@
 import { Caller, PermissionReference } from "@destack/access";
 import { SERIES_FOLDS } from "@destack/event";
 import { BranchEntry } from "../branch/entry.ts";
-import { Condition, OrderBy, Row, Table, TABLE, LogPosition } from "@destack/db";
+import { Condition, OrderBy, Row, Table, LogPosition } from "@destack/db";
 import { schema, type JsonValue } from "@destack/schema";
 
 import * as sync from "@destack/sync";
@@ -104,7 +104,7 @@ export const CallRecord = Object.assign(callRecord, {
             chain: [...context.chain],
             input: JsonObject.parse(context.input),
             ...(id === undefined ? {} : { id }),
-            ...(target === undefined ? {} : { target: object.table[TABLE].encode(target) }),
+            ...(target === undefined ? {} : { target: Table.json(object.table, target) }),
             caller: Caller.schema.parse(
                 schema.defined({ subject, actors, groups, contacts, grants }),
             ),
@@ -383,7 +383,6 @@ export const HookResult = {
     encode(context: MethodContext, value: unknown): JsonValue {
         // write a value as it is
         const { method, object } = context;
-        const table = object.table[TABLE];
         if (method.result === "value") {
             return schema.json().parse(value ?? null);
         }
@@ -391,10 +390,13 @@ export const HookResult = {
         else if (method.result === "page") {
             const { items, ...page } = Page.parse(value);
 
-            return { ...JsonObject.parse(page), items: items.map((row) => table.encode(row)) };
+            return {
+                ...JsonObject.parse(page),
+                items: items.map((item) => Table.json(object.table, item)),
+            };
         }
 
-        return table.encode(Row.parse(value));
+        return Table.json(object.table, Row.parse(value));
     },
 
     /** Read a call's result from JSON. */
@@ -408,9 +410,9 @@ export const HookResult = {
         else if (method.result === "page") {
             const { items, ...page } = EncodedPage.parse(value);
 
-            return { ...page, items: items.map((row) => Table.decode(object.table, row)) };
+            return { ...page, items: items.map((row) => Table.parse(object.table, row)) };
         }
 
-        return Table.decode(object.table, JsonObject.parse(value));
+        return Table.parse(object.table, JsonObject.parse(value));
     },
 };

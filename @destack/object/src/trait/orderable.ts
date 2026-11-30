@@ -1,4 +1,4 @@
-import { type Column, index, type TableConstraint } from "@destack/db";
+import { type Column, index, type OpenCondition, TABLE, type TableConstraint } from "@destack/db";
 import { present } from "@destack/schema";
 import { field } from "../field/field.ts";
 import { FractionalIndex } from "../field/fractional-index.ts";
@@ -85,17 +85,15 @@ export const Orderable = {
 
     /** Read the column a field orders within, a reference's its object's identifier. */
     column(definition: Pick<ObjectDefinition, "name" | "fields">, within: string): string {
-        // take the field as declared, or by its column once references are expanded
-        const { fields = {} } = definition;
-        const identifier = `${within}Id`;
-        const declared = fields[within];
-        if (declared === undefined && fields[identifier] === undefined) {
+        // take the declared field's column
+        const declared = definition.fields?.[within];
+        if (declared === undefined) {
             throw new TypeError(
                 `object '${definition.name}' orders within '${within}', but does not declare it`,
             );
         }
 
-        return declared === undefined ? identifier : declared.key(within);
+        return declared.key(within);
     },
 
     /** Place an object with some values among its siblings there. */
@@ -105,25 +103,25 @@ export const Orderable = {
         placement: Placement,
         context: MethodContext,
     ): Promise<string> {
-        // read the siblings in the object's scope, leaving out the object
+        // read the siblings in the object's scope by the stored columns they share, leaving out the object
         const ordering = present(object.ordering, `the ordering of ${object.name}`);
-        const shared = Object.fromEntries(
-            ordering.within.map((name) => {
-                const value = values[name];
+        const definition = object.table[TABLE];
+        const stored = definition.row<unknown>(values);
+        const shared = ordering.within.map((column) => {
+            const value = stored[column];
 
-                return [name, typeof value === "string" ? value : { isNull: true }];
-            }),
-        );
+            return definition.compare(column, typeof value === "string" ? value : { isNull: true });
+        });
         const scope = present(
             typeof values["scope"] === "string" ? values["scope"] : undefined,
             "the ordered object's scope",
         );
         const id = typeof values["id"] === "string" ? { id: { ne: values["id"] } } : {};
-        const siblings = { ...shared, ...id, scope };
+        const siblings = { AND: [...shared, { ...id, scope }] };
         const reader = context.read(object.table);
-        const edge = async (direction: "asc" | "desc", where: object) => {
+        const edge = async (direction: "asc" | "desc", where: OpenCondition) => {
             const [row] = await reader.findMany({
-                where: { ...siblings, ...where },
+                where: { AND: [siblings, where] },
                 orderBy: { position: direction },
                 limit: 1,
             });
@@ -139,7 +137,7 @@ export const Orderable = {
             return FractionalIndex.place(undefined, await edge("asc", {}), random);
         }
         const anchor = await reader.findFirst({
-            where: { AND: [{ ...siblings }, { id: placement.after }] },
+            where: { AND: [siblings, { id: placement.after }] },
         });
         if (anchor === undefined) {
             throw ObjectError.of(

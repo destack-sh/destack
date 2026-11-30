@@ -1,9 +1,9 @@
 import { principal } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { schema } from "@destack/schema";
-import { ObjectReference, RequestId, Scope } from "@destack/sync";
+import { RequestId, Scope, Subject } from "@destack/sync";
 import { expect, test } from "@destack/test";
-import { defineObject, definePackage, field, link, shareable } from "../src/index.ts";
+import { defineObject, definePackage, field, link, ListPage, shareable } from "../src/index.ts";
 import objectPackage from "../src/package.ts";
 import { TestObjectStore, testIdentity } from "../src/test/index.ts";
 import { users } from "./fixture/user.ts";
@@ -31,8 +31,7 @@ const workPackage = definePackage({
 /** A link's source and target as titles, and its kind. */
 const Linked = schema.looseObject({
     kind: schema.string(),
-    parent: schema.looseObject({ title: schema.string() }),
-    targetId: schema.string(),
+    parent: schema.looseObject({ id: schema.string() }),
 });
 
 test("link tasks, read what each blocks and what blocks it, link once, and unlink", async () => {
@@ -61,7 +60,7 @@ test("link tasks, read what each blocks and what blocks it, link once, and unlin
             ...request(),
             ...from(ids.design),
             kind: "blocks",
-            ...ObjectReference.columns("target", reference(ids.build)),
+            target: Subject.object(reference(ids.build)),
         });
     await blocks();
     await blocks();
@@ -69,7 +68,7 @@ test("link tasks, read what each blocks and what blocks it, link once, and unlin
         ...request(),
         ...from(ids.build),
         kind: "related",
-        ...ObjectReference.columns("target", reference(ids.ship)),
+        target: Subject.object(reference(ids.ship)),
     });
 
     // read what links point at build, each with its source, then unlink design from build
@@ -100,7 +99,7 @@ test("link tasks, read what each blocks and what blocks it, link once, and unlin
         ...request(),
         ...from(ids.design),
         kind: "blocks",
-        ...ObjectReference.columns("target", reference(ids.build)),
+        target: Subject.object(reference(ids.build)),
     });
 
     expect({

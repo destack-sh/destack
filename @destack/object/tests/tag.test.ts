@@ -2,7 +2,7 @@ import { principal } from "@destack/access";
 import { PackageId } from "@destack/package";
 import { argument, plural, t } from "@destack/locale";
 import { present, schema } from "@destack/schema";
-import { RequestId, Scope } from "@destack/sync";
+import { RequestId, Scope, ObjectReference } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import {
     type Action,
@@ -13,6 +13,7 @@ import {
     shareable,
     tag,
     tagging,
+    ListPage,
 } from "../src/index.ts";
 import objectPackage from "../src/package.ts";
 import { TestObjectStore, testIdentity } from "../src/test/index.ts";
@@ -49,7 +50,7 @@ const note = defineObject(
 /** What a tag action's call passes to each tagging call: the object, and the tag. */
 const Tagged = schema.object({
     parent: schema.object({ packageId: PackageId, type: schema.string(), id: schema.string() }),
-    tagId: schema.string(),
+    tag: ObjectReference.extend({ id: schema.identifier("tag") }),
 });
 
 /** Tasks and notes, with this package's own tags beside them, as this test module belongs to it. */
@@ -79,7 +80,7 @@ test("tag objects of two types, then read, filter, find and untag them by tag", 
             ...request(),
             scope: spaceId,
             parent: { packageId: object.policy.definition.packageId, type: object.name, id },
-            tagId,
+            tag: tag.reference(spaceId, tag.identifier(tagId)),
         });
     await put(task, post.id, q4.id);
     await put(task, run.id, health.id);
@@ -98,19 +99,22 @@ test("tag objects of two types, then read, filter, find and untag them by tag", 
         scope: spaceId,
         where: { taggings: present(has?.write([q4.id, health.id]), "the condition") },
     });
-    const tagged = await work.task.list({ scope: spaceId, where: { taggings: { tagId: q4.id } } });
-    const on = await work.tagging.list({ scope: spaceId, where: { tagId: q4.id } });
+    const tagged = await work.task.list({
+        scope: spaceId,
+        where: { taggings: { tag: { id: q4.id } } },
+    });
+    const on = await work.tagging.list({ scope: spaceId, where: { tag: { id: q4.id } } });
 
     // take Q4 off the post again, by the post and the tag alone
     await work.tagging.untag({
         ...request(),
         scope: spaceId,
         parent: { packageId: task.policy.definition.packageId, type: task.name, id: post.id },
-        tagId: q4.id,
+        tag: tag.reference(spaceId, q4.id),
     });
     const untagged = await work.task.list({
         scope: spaceId,
-        where: { taggings: { tagId: q4.id } },
+        where: { taggings: { tag: { id: q4.id } } },
     });
     const tagsOf = (id: string) =>
         schema
@@ -124,7 +128,7 @@ test("tag objects of two types, then read, filter, find and untag them by tag", 
             listing.items.map((item) => item.title).toSorted(),
         ),
         on: on.items
-            .map((item) => [item.parentType, item.parentId])
+            .map((item) => [item.parent.type, item.parent.id])
             .toSorted((left, right) => String(left[0]).localeCompare(String(right[0]))),
     }).toEqual({
         tags: [["Q4"], ["Health"]],
@@ -165,7 +169,7 @@ test("offer adding and removing a tag on selected objects, adding it once howeve
     };
     const values = {
         tasks: [post, run].map((each) => task.reference(spaceId, each.id)),
-        tagId: tag.reference(spaceId, health.id),
+        tag: tag.reference(spaceId, health.id),
     };
     const inputs = async (action: Action) =>
         (
@@ -176,7 +180,10 @@ test("offer adding and removing a tag on selected objects, adding it once howeve
         ).map((invocation) => Tagged.parse(invocation.input));
     const healthy = async () =>
         (
-            await work.task.list({ scope: spaceId, where: { taggings: { tagId: health.id } } })
+            await work.task.list({
+                scope: spaceId,
+                where: { taggings: { tag: { id: health.id } } },
+            })
         ).items.map((item) => item.title);
 
     // add Health to both twice, then remove it from both

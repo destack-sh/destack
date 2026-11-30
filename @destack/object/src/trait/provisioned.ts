@@ -1,6 +1,6 @@
 import { callableTrait } from "./trait.ts";
 import { principal, relation, none } from "@destack/access";
-import type { Select, Table } from "@destack/db";
+import type { SelectRecord, Table } from "@destack/db";
 import { PackageId } from "@destack/package";
 import { ResourcePlacement, ResourceRetention, Risk } from "@destack/resource";
 import { Digest, schema } from "@destack/schema";
@@ -8,7 +8,7 @@ import { t } from "@destack/locale";
 import { ObjectError } from "../error/error.ts";
 import { Execution } from "../method/execution.ts";
 import { Scope } from "@destack/sync";
-import { field, type FieldsByColumn } from "../field/field.ts";
+import { field } from "../field/field.ts";
 import { method, MethodBuilder } from "../method/builder.ts";
 import {
     ObjectPermissions,
@@ -50,7 +50,7 @@ const RESOURCE_CONSTRAINTS: Readonly<Record<string, ObjectConstraint>> = {
     },
     machine: {
         kind: "check",
-        condition: { OR: [{ machineId: { isNull: true } }, { provider: { isNotNull: true } }] },
+        condition: { OR: [{ machine: { isNull: true } }, { provider: { isNotNull: true } }] },
     },
 };
 
@@ -116,7 +116,7 @@ export type ProvisionedFieldsOf<Definition> = Definition extends {
 export type ResourceTable<Scope> = ObjectTable<
     string,
     ScopeIdentityOf<Scope>,
-    FieldsByColumn<ProvisionedFieldsOf<ProvisionedDefinition>>,
+    ProvisionedFieldsOf<ProvisionedDefinition>,
     ProvisionedTraitsOf<ProvisionedDefinition>
 >;
 
@@ -132,7 +132,7 @@ export type ResourceType<Scope> =
         : never;
 
 /** The row of a kind's resource in its space, as code generic over kinds reads it. */
-export type Resource = Select<ResourceTable<"space">>;
+export type Resource = SelectRecord<ResourceTable<"space">>;
 
 /** The permission every resource takes, none for other objects. */
 export type ProvisionedPermissionOf<Provisioned> = [Provisioned] extends [undefined]

@@ -1,4 +1,4 @@
-import { Condition, type JsonCondition, type Row } from "@destack/db";
+import { Condition, type JsonCondition } from "@destack/db";
 import { SERIES_FOLDS } from "@destack/event";
 import { schema } from "@destack/schema";
 import type { MethodContext } from "../method/context.ts";
@@ -81,7 +81,7 @@ export const Series = {
             title: t.context("action")`Read series`,
             permission: "read",
             target: "scope",
-            selected: (input): Row => Series.selectedKeys(SeriesQuery.parse(input).where),
+            selected: (input): JsonCondition => SeriesQuery.parse(input).where ?? {},
             input: SeriesQuery,
             output: SeriesResult,
         }),
@@ -122,17 +122,5 @@ export const Series = {
         return {
             series: folded.map((each) => ({ group: { ...each.group }, steps: [...each.steps] })),
         };
-    },
-
-    /** Read the key values a series condition requires at its top level. */
-    selectedKeys(where: JsonCondition | undefined): Row {
-        return Object.fromEntries(
-            Condition.conjuncts(where).flatMap((condition) =>
-                Object.entries(condition).filter(
-                    ([name, value]) =>
-                        name !== "AND" && (typeof value === "string" || typeof value === "number"),
-                ),
-            ),
-        );
     },
 };

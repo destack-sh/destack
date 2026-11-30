@@ -1,5 +1,5 @@
 import { Address, type Plan, type Step } from "@destack/resource";
-import { ObjectReference, Scope, type Subject, type Call, RequestId } from "@destack/sync";
+import { ObjectReference, Scope, Subject, type Call, RequestId } from "@destack/sync";
 import { AccessContext, anyone, type Policy, Caller, Manager } from "@destack/access";
 import { Authorizer } from "@destack/access/authorizer";
 import { type ColumnValue, type Condition, type Row, type Select, TABLE, Table } from "@destack/db";
@@ -37,6 +37,9 @@ import type { MethodName, OmitEach, ParsedInput } from "../method/procedure.ts";
 import { CallSite } from "../method/site.ts";
 import type { BuildReader } from "@destack/package/manifest";
 import type {} from "@destack/package/import-meta";
+
+/** The parent a declaration resolves to: its identifier in the object's scope. */
+const PARENT_ID = schema.object({ id: schema.string() });
 
 /** One section of a stack document: declarations by name. */
 const DECLARED = schema.record(schema.string(), schema.unknown());
@@ -306,9 +309,10 @@ export class Stack {
             return "every";
         }
 
-        // follow the handler's types and each referenced type
+        // follow the handler's types and each other referenced type, a reference to its own type ordering none
         const referenced = references.filter(
-            (reference): reference is ObjectType => typeof reference !== "string",
+            (reference): reference is ObjectType =>
+                typeof reference !== "string" && !reference.same(object),
         );
 
         return [...after, ...referenced];
@@ -506,7 +510,7 @@ export class StackPlan {
         // take the written fields but the references, and fill a name field with the declaration's name
         const written = DECLARED.parse(declared);
         const references = Object.entries(object.stackTargets);
-        const referenced = new Set(references.map(([field]) => ObjectType.declaredField(field)));
+        const referenced = new Set(references.map(([field]) => field));
         const input: Record<string, unknown> = Object.fromEntries(
             Object.entries(written).filter(([field]) => !referenced.has(field)),
         );
@@ -519,7 +523,7 @@ export class StackPlan {
 
         // resolve each reference into its create field, an absent object reference to the stack's scope
         for (const [field, reference] of references) {
-            const value = written[ObjectType.declaredField(field)];
+            const value = written[field];
             // resolve an object, the stack's scope when absent
             if (reference === "object") {
                 input[field] = await this.resolveObject(
@@ -533,18 +537,28 @@ export class StackPlan {
             // resolve a present reference to one type's record
             else if (reference !== "subject" && value !== undefined) {
                 const named = StackReference.of(reference.identity).parse(value);
-                input[field] = await this.resolveRecord(reference, named);
+                const id = await this.resolveRecord(reference, named);
+
+                // write the parent by its identifier, a reference field as its reference, an input as is
+                const isReference = Object.hasOwn(object.table[TABLE].composites, field);
+                input[field] =
+                    field === "parent"
+                        ? { id }
+                        : isReference
+                          ? reference.reference(this.stack.scope, id)
+                          : id;
             }
         }
 
         // wait for a provisioned parent's provider before writing into it
         const parent = object.parent?.object;
-        const parentId = input["parentId"];
+        const given = input["parent"];
+        const parentId = given === undefined ? undefined : PARENT_ID.parse(given).id;
         if (
             parent !== undefined &&
             parent !== "any" &&
             Provisioned.is(parent) &&
-            typeof parentId === "string"
+            parentId !== undefined
         ) {
             const [row] = await this.transaction
                 .read(parent.table)
@@ -1059,7 +1073,7 @@ export class StackPlan {
             revision: RecordedRow.parse(row).revision + 1,
             ...(Object.hasOwn(columns, "updatedAt") ? { updatedAt: this.now } : {}),
             ...(Object.hasOwn(columns, "updatedById")
-                ? ObjectReference.columns("updatedBy", this.stack.as)
+                ? { updatedBy: Subject.object(this.stack.as) }
                 : {}),
         };
 
@@ -1109,9 +1123,14 @@ export class StackPlan {
 
     /** Read the owner a stack supplies a declaration: the scope enclosing the stack's. */
     async #supplied(object: ObjectType): Promise<JsonObject> {
-        const { ownerColumn } = object;
+        // supply nothing to a type without an owner
+        const { ownerField } = object;
+        if (ownerField === undefined) {
+            return {};
+        }
+        const owner = await Scope.object(this.transaction.view(), await this.enclosing());
 
-        return ownerColumn === undefined ? {} : { [ownerColumn]: await this.enclosing() };
+        return { [ownerField]: owner };
     }
 
     /** Create the record of a declaration missing one in its scope, as its manager. */
@@ -1186,21 +1205,14 @@ export class StackPlan {
 
         // compare the declared fields with the record as its declaration reads it, leaving the detached ones
         const current = await this.#declared(declaration, row);
-        const created = Object.keys(InputSchema.fields(object.input("create")).shape);
-        const byDeclared = new Map(
-            created.map((field) => [ObjectType.declaredField(field), field]),
-        );
+        const created = new Set(Object.keys(InputSchema.fields(object.input("create")).shape));
         const detached = new Set(row.detachedFields);
         const compared = new Set(
             [
                 ...Object.keys(input),
-                ...Object.keys(last).flatMap((field) => {
-                    const createdField = byDeclared.get(field);
-
-                    return createdField === undefined || object.supplied.includes(createdField)
-                        ? []
-                        : [createdField];
-                }),
+                ...Object.keys(last).filter(
+                    (field) => created.has(field) && !object.supplied.includes(field),
+                ),
             ].filter((field) => !detached.has(field)),
         );
         const defaults = object.table[TABLE].defaults({});

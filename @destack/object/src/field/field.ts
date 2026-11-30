@@ -1,3 +1,4 @@
+import { ObjectReference, Subject } from "@destack/sync";
 import type { IconName } from "@destack/icon";
 import {
     ActionInput,
@@ -25,6 +26,7 @@ import {
     type ColumnDefinition,
     type Condition,
     type ColumnValue,
+    Composite,
     type SQL,
     type Encryption,
     type Select,
@@ -407,9 +409,6 @@ export interface JsonOptions {
 /** How a field refers to another object: not, by identifier, or by object reference. */
 export type ReferenceKind = "none" | "identifier" | "object";
 
-/** The column suffixes of an object reference beside its identifier. */
-const REFERENCE_COLUMNS = ["PackageId", "Type", "Scope"] as const;
-
 /** The fields keyed by column, each reference expanded into its columns. */
 export type FieldsByColumn<Fields> = {
     readonly [
@@ -455,16 +454,14 @@ type OpenFieldOf<Fields> = {
         : never;
 }[keyof Fields & string];
 
-/** Each object reference field's columns beside its identifier, as key, suffix and signature. */
+/** Each reference field's columns beside its identifier, as key, suffix and signature. */
 type ReferenceColumnOf<Fields> = {
     [Key in keyof Fields & string]: Fields[Key] extends Field<infer Configuration>
-        ? Configuration["reference"] extends "object"
-            ? {
-                  readonly key: Key;
-                  readonly suffix: (typeof REFERENCE_COLUMNS)[number];
-                  readonly configuration: Configuration;
-              }
-            : never
+        ? {
+              readonly key: Key;
+              readonly suffix: ReferenceSuffix<Configuration>;
+              readonly configuration: Configuration;
+          }
         : never;
 }[keyof Fields & string];
 
@@ -976,11 +973,73 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         }
     }
 
+    /** Describe how a reference is one value over its columns, none for other fields. */
+    composite(property: string): Composite | undefined {
+        // store a subject with its relation, and a reference to several types with its package and type
+        if (this.reference === "object" && this.isOpen) {
+            return Subject.composite(property);
+        } else if (this.reference === "object") {
+            const { packages, types } = this.#referred();
+            const { scope, ...columns } = Field.columnsOf(property);
+            const whole = schema.object({
+                packageId: packages,
+                type: types,
+                scope: schema.string().min(1),
+                id: schema.string().min(1),
+            });
+
+            return new Composite({
+                schema: whole,
+                ...(this.isLocal
+                    ? {
+                          parts: columns,
+                          shared: { scope: "scope" },
+                      }
+                    : { parts: { ...columns, scope } }),
+                key: "id",
+            });
+        }
+
+        // store a reference to one type by its scope and identifier, its package and type fixed
+        const target = this.#reference;
+        if (this.reference !== "identifier" || target === undefined) {
+            return undefined;
+        }
+
+        // take the target's identifier, or its key, which a call resolves to the identifier
+        const address = schema.lazy(() =>
+            target.kind === "object"
+                ? target.target().addressSchema
+                : schema.identifier(target.target.name),
+        );
+
+        return new Composite({
+            schema: ObjectReference.extend({ id: address }),
+            ...(this.isLocal
+                ? {
+                      parts: { id: `${property}Id` },
+                      shared: { scope: "scope" },
+                  }
+                : { parts: { scope: `${property}Scope`, id: `${property}Id` } }),
+            constants: () => {
+                const policy = target.kind === "object" ? target.target().policy : target.target;
+
+                return { packageId: policy.definition.packageId, type: policy.name };
+            },
+            key: "id",
+        });
+    }
+
     /** List the fields an object has for this one under a property. */
     expand(property: string): Readonly<Record<string, Field>> {
-        // store an identifier under `<property>Id`
+        // store an identifier under `<property>Id`, beside its target's scope
         if (this.reference === "identifier") {
-            return { [`${property}Id`]: this.relate(property) };
+            return {
+                ...(this.isLocal
+                    ? {}
+                    : { [`${property}Scope`]: this.#column(schema.string().min(1)) }),
+                [`${property}Id`]: this.relate(property),
+            };
         }
         // store an object reference as its package, type, scope and identifier
         else if (this.reference === "object") {
@@ -990,7 +1049,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             return {
                 [columns.packageId]: this.#column(packages),
                 [columns.type]: this.#column(types),
-                [columns.scope]: this.#column(schema.string().min(1)),
+                ...(this.isLocal ? {} : { [columns.scope]: this.#column(schema.string().min(1)) }),
                 [columns.id]: this.relate(property),
                 ...(this.isOpen
                     ? {
@@ -1013,9 +1072,18 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
 
     /** Read the object types a reference to several types names, any type for none. */
     static #objectTypes(declared: readonly (ObjectType | Policy)[]): readonly ObjectType[] | "any" {
-        const types = declared.filter((each): each is ObjectType => !(each instanceof Policy));
+        // refuse a type known only by its policy, whose objects an input cannot read
+        const types = declared.map((each) => {
+            if (each instanceof Policy) {
+                throw new TypeError(
+                    `object input of '${each.name}' is invalid: it has no object type`,
+                );
+            }
 
-        return declared.length === 0 ? "any" : types;
+            return each;
+        });
+
+        return types.length === 0 ? "any" : types;
     }
 
     /** List the columns of an object reference under a property. */
@@ -1046,14 +1114,15 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
 
         // allow only the declared types' package and type pairs, or no reference when optional
         const pairs: Condition[] = this.#pairs().map(([pairPackage, pairType]) => ({
-            [packageId]: pairPackage,
-            [type]: pairType,
+            [property]: { packageId: pairPackage, type: pairType },
         }));
         const absent: Condition = {
-            [packageId]: { isNull: true },
-            [type]: { isNull: true },
-            [scope]: { isNull: true },
-            [id]: { isNull: true },
+            [property]: {
+                packageId: { isNull: true },
+                type: { isNull: true },
+                scope: { isNull: true },
+                id: { isNull: true },
+            },
         };
         const pair: ObjectConstraint = {
             kind: "check",

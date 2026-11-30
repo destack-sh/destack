@@ -161,19 +161,15 @@ export const Bindable = {
                 const rows = await context.read(accessRelationship).findMany({
                     where: {
                         scope: context.scope,
-                        objectPackageId: packageId,
-                        objectType: context.object.name,
+                        object: { packageId, type: context.object.name },
                         relation: CONSUMER,
-                        subjectPackageId: consumer.packageId,
-                        subjectType: consumer.type,
-                        subjectScope: consumer.scope,
-                        subjectId: consumer.id,
+                        subject: consumer,
                     },
                 });
 
                 // bind exactly them with the target added or removed, as the store's work binds
                 const id = context.id;
-                const others = rows.map((row) => row.objectId).filter((each) => each !== id);
+                const others = rows.map((row) => row.object.id).filter((each) => each !== id);
                 const ids = action === "bind" ? [...others, id] : others;
                 await context.mutate(context.caller, [
                     context.object.call("bind", { consumer, ids }),

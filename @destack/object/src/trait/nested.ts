@@ -1,18 +1,16 @@
 import { ObjectReference } from "@destack/sync";
 import { Duration, type Identifier, present, schema } from "@destack/schema";
-import { boolean, type ColumnBuilder, identifier, index, text, uniqueIndex } from "@destack/db";
-import type { PackageId } from "@destack/package";
+import { boolean, type ColumnBuilder, index, uniqueIndex } from "@destack/db";
 import type { ObjectType } from "../object/object.ts";
-import { idColumn, type FieldColumn } from "../field/field.ts";
+import { field, type FieldOf } from "../field/field.ts";
 import { type TraitBehavior, callableTrait } from "./trait.ts";
 
-/** The parent a tree node refers to, null for a root. */
-export const PARENT = schema.string().nullable();
-
-/** A parent of any type, in the scope of the object referring to it. */
-export const ParentReference = ObjectReference.omit({ scope: true });
-/** A parent of any type, in the scope of the object referring to it. */
-export type ParentReference = schema.Infer<typeof ParentReference>;
+/** A parent as a call gives it, in the call's scope when it leaves the scope out. */
+export const ParentInput = ObjectReference.extend({
+    scope: ObjectReference.shape.scope.exactOptional(),
+});
+/** A parent as a call gives it, in the call's scope when it leaves the scope out. */
+export type ParentInput = schema.Infer<typeof ParentInput>;
 
 /** The options of nesting under a parent. */
 export type NestedDefinition = {
@@ -73,25 +71,11 @@ const nestedTrait: TraitBehavior<NestedDefinition> = {
                 parentType: text("parent_type"),
                 parentId: text("parent_id"),
             };
-
-            return options.optional === true
-                ? columns
-                : {
-                      parentPackageId: columns.parentPackageId.notNull(),
-                      parentType: columns.parentType.notNull(),
-                      parentId: columns.parentId.notNull(),
-                  };
         }
 
-        // reference the owner object, or the table itself for trees
-        const owner = options.in === "self" ? undefined : options.in;
-        const column = identifier("parent_id", owner?.identity ?? object.identity).references(
-            () => idColumn(owner?.table ?? object.table()),
-            {
-                // cascade a purge of the parent to its children, trashed with it or not, and restrict otherwise
-                onDelete: options.delete === "restrict" ? "no action" : "cascade",
-            },
-        );
+        // refer to the owner type, or to the type itself in a tree, cascading a purge of the parent unless restricted
+        const target = options.in === "self" ? object.type : options.in;
+        const action = { delete: options.delete === "restrict" ? "restrict" : "cascade" } as const;
 
         // mark the children their parent's deletion moved to the trash, which its restore brings back
         const trashed =
@@ -105,6 +89,11 @@ const nestedTrait: TraitBehavior<NestedDefinition> = {
 
         return { parentId: options.optional === true ? column : column.notNull(), ...trashed };
     },
+    columns: (options): Record<string, ColumnBuilder> =>
+        // mark the children their parent's deletion moved to the trash, which its restore brings back
+        options.delete === "trash"
+            ? { isTrashedWithParent: boolean("is_trashed_with_parent").notNull().default(false) }
+            : {},
     // index the parent, by type for attachments, once for extensions, and within the scope for a tree's walk down
     constraints: (options, table, columns) =>
         options.in === "any"

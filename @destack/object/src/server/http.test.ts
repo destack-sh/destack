@@ -148,7 +148,8 @@ test.for([
             authorizeMachine: async () => {
                 if (isRevoked) {
                     throw CallError.http("FORBIDDEN", {
-                        message: "permission 'watch' is forbidden: it is not granted",
+                        message:
+                            "permission 'node.watch' is forbidden: user 'universe/user-1' cannot watch node 'space-1/node-1'",
                     });
                 }
             },

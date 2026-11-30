@@ -1,6 +1,6 @@
 import type { ObjectReference } from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
-import { Table } from "@destack/db";
+import { type RecordImage, Table } from "@destack/db";
 import type { Transaction, Snapshot } from "@destack/db/database";
 import { schema, canonicalize, Identifier, type JsonValue, present, Uuid } from "@destack/schema";
 
@@ -30,10 +30,10 @@ export { TEXT_READ } from "./policy.ts";
 const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /** One chunk of a text. */
-type Chunk = typeof textChunkTable.$inferSelect;
+type Chunk = RecordImage<typeof textChunkTable>;
 
 /** One node a text field holds, with how many times it holds it. */
-type TextNodeRow = typeof textNodeTable.$inferSelect;
+type TextNodeRow = RecordImage<typeof textNodeTable>;
 
 /** The input of an edit: the text field and its edits in order. */
 const EDIT_INPUT = schema.looseObject({
@@ -52,8 +52,8 @@ const INCLUDED_CHUNK = schema.looseObject({
 /** The chunk rows a listed page includes for one owner. */
 const INCLUDED_CHUNKS = schema.array(INCLUDED_CHUNK);
 
-/** The columns identifying one text field of one owner. */
-type Parent = Pick<Chunk, "scope" | "parentPackageId" | "parentType" | "parentId" | "field">;
+/** The values identifying one text field of one owner. */
+type Parent = Pick<Chunk, "scope" | "parent" | "field">;
 
 /** Whether a text field has every element a query asks about. */
 export const Containment = schema.object({
@@ -81,9 +81,7 @@ export const Chunk = {
         // find each element among its run's chunks
         const parent: Parent = {
             scope: owner.scope,
-            parentPackageId: owner.packageId,
-            parentType: owner.type,
-            parentId: owner.id,
+            parent: owner,
             field,
         };
         const entries = await seekEntries(view, parent, elements, new Map());
@@ -118,9 +116,11 @@ export const Chunk = {
                       .findMany({
                           where: {
                               scope,
-                              parentPackageId: owner.policy.definition.packageId,
-                              parentType: owner.name,
-                              parentId: { in: [...ids] },
+                              parent: {
+                                  packageId: owner.policy.definition.packageId,
+                                  type: owner.name,
+                                  id: { in: [...ids] },
+                              },
                           },
                       });
 
@@ -129,7 +129,7 @@ export const Chunk = {
                 id,
                 Chunk.text(
                     owner,
-                    rows.filter((row) => row.parentId === id),
+                    rows.filter((row) => row.parent.id === id),
                 ),
             ]),
         );
@@ -264,9 +264,7 @@ async function editField(
     const owner = context.object;
     const parent: Parent = {
         scope: context.scope,
-        parentPackageId: owner.policy.definition.packageId,
-        parentType: owner.name,
-        parentId: id,
+        parent: owner.reference(context.scope, id),
         field,
     };
     const rows = await readTouched(context, parent, edits);
@@ -505,7 +503,7 @@ async function seekEntries(
         [...seeks.values()].map((element) =>
             view.read(runEntry).findMany({
                 where: {
-                    parentId: parent.parentId,
+                    parentId: parent.parent.id,
                     field: parent.field,
                     run: element.run,
                     start: { lte: element.offset },
@@ -661,9 +659,9 @@ async function issueOrders(
     // count within the field
     const key = {
         scope: parent.scope,
-        packageId: parent.parentPackageId,
-        type: parent.parentType,
-        within: `${parent.parentId}/${parent.field}`,
+        packageId: parent.parent.packageId,
+        type: parent.parent.type,
+        within: `${parent.parent.id}/${parent.field}`,
     };
     const [before] = await context.read(counter).findMany({ where: key });
     const first = (before?.last ?? 0) + 1;
@@ -719,9 +717,7 @@ async function recount(
     // read the field's rows of those nodes
     const known = await context.read(textNodeTable).findMany({
         where: {
-            parentPackageId: parent.parentPackageId,
-            parentType: parent.parentType,
-            parentId: parent.parentId,
+            parent: parent.parent,
             field: parent.field,
             key: { in: changed.map(({ key }) => key) },
         },

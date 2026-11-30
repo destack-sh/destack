@@ -1,8 +1,9 @@
+import { Scope } from "@destack/sync";
 import { testSimulation } from "../src/test/index.ts";
 import { users } from "./fixture/user.ts";
 import { expect, onTestFinished, test } from "@destack/test";
 import { principal, accessRelationship, Relationship } from "@destack/access";
-import { eq } from "@destack/db";
+import { eq, Table } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { schema, Uuid } from "@destack/schema";
 import { comment, folder, objectDatabase, task } from "./schema.ts";
@@ -26,21 +27,32 @@ test("store parents, delete children and every relationship with them, and nest 
     const commentId = schema.identifier("comment").parse(`comment-${Uuid.v7(world)}`);
     await database.transaction(
         async (transaction) =>
-            await transaction
-                .insert(task.table)
-                .values({ ...record, id: taskId, ownerId: users.owner, title: "Plan" }),
+            await transaction.insert(task.table).values(
+                Table.completeRow(
+                    task.table,
+                    Table.values(task.table, {
+                        ...record,
+                        id: taskId,
+                        owner: principal.user.reference(Scope.universe.id, users.owner),
+                        title: "Plan",
+                    }),
+                ),
+            ),
     );
     await database.transaction(
         async (transaction) =>
-            await transaction
-                .insert(comment.table)
-                .values({ ...record, id: commentId, parentId: taskId, text: "Looks good" }),
+            await transaction.insert(comment.table).values({
+                ...record,
+                id: commentId,
+                parentId: taskId,
+                text: "Looks good",
+            }),
     );
     await database.transaction(
         async (transaction) =>
             await transaction.insert(accessRelationship).values(
-                [task.reference(spaceId, taskId), comment.reference(spaceId, commentId)].map(
-                    (object) =>
+                [task.reference(spaceId, taskId), comment.reference(spaceId, commentId)]
+                    .map((object) =>
                         Relationship.encode({
                             id: schema
                                 .identifier("relationship")
@@ -51,7 +63,13 @@ test("store parents, delete children and every relationship with them, and nest 
                             createdAt: record.createdAt,
                             expiresAt: null,
                         }),
-                ),
+                    )
+                    .map((each) =>
+                        Table.completeRow(
+                            accessRelationship,
+                            Table.values(accessRelationship, each),
+                        ),
+                    ),
             ),
     );
 
@@ -69,7 +87,14 @@ test("store parents, delete children and every relationship with them, and nest 
     const root = schema.identifier("folder").parse(`folder-${Uuid.v7(world)}`);
     await database.transaction(
         async (transaction) =>
-            await transaction.insert(folder.table).values({ ...record, id: root, name: "Work" }),
+            await transaction
+                .insert(folder.table)
+                .values(
+                    Table.completeRow(
+                        folder.table,
+                        Table.values(folder.table, { ...record, id: root, name: "Work" }),
+                    ),
+                ),
     );
     await database.transaction(
         async (transaction) =>

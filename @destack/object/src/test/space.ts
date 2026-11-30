@@ -1,3 +1,4 @@
+import { Table } from "@destack/db";
 import type { Environment } from "@destack/environment";
 import {
     anyone,
@@ -53,14 +54,20 @@ export async function openSpace(
         await database.transaction(
             async (transaction) =>
                 await transaction.insert(accessRelationship).values(
-                    Relationship.encode({
-                        id: Identifier.create("relationship", environment),
-                        object,
-                        relation: "reader",
-                        subject: anyone.reference("*", "*"),
-                        createdAt: 0,
-                        expiresAt: null,
-                    }),
+                    Table.completeRow(
+                        accessRelationship,
+                        Table.values(
+                            accessRelationship,
+                            Relationship.encode({
+                                id: Identifier.create("relationship", environment),
+                                object,
+                                relation: "reader",
+                                subject: anyone.reference("*", "*"),
+                                createdAt: 0,
+                                expiresAt: null,
+                            }),
+                        ),
+                    ),
                 ),
         );
     }

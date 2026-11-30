@@ -14,7 +14,7 @@ import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import { RelationalQuery } from "../src/client/index.ts";
 import { ObjectClient } from "../src/device/index.ts";
 import { nth, schema, present } from "@destack/schema";
-import { RequestId, ObjectReference, type Page } from "@destack/sync";
+import { RequestId, type Page } from "@destack/sync";
 import { note, notebook } from "../src/test/note.ts";
 import { principal } from "@destack/access";
 
@@ -37,7 +37,7 @@ test("store notes private until shared, move them between notebooks and sync the
     const filed = await alice.note.create({
         spaceId,
         requestId: RequestId.create(environment),
-        parentId: research.id,
+        parent: { id: research.id },
         title: "Sources",
     });
     const loose = await alice.note.create({
@@ -96,7 +96,7 @@ test("store notes private until shared, move them between notebooks and sync the
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'manage' is forbidden: it is not granted",
+        `permission 'note.manage' is forbidden: user 'universe/${users.bob}' cannot manage note '${spaceId}/${filed.id}'`,
     ]);
 
     // move a note only as its manager into an editable notebook
@@ -105,7 +105,7 @@ test("store notes private until shared, move them between notebooks and sync the
         id: loose.id,
         requestId: RequestId.create(environment),
         revision: loose.revision,
-        parentId: research.id,
+        parent: { id: research.id },
     });
     expect(await titles()).toEqual(["Ideas", "Sources"]);
     expect(
@@ -115,13 +115,13 @@ test("store notes private until shared, move them between notebooks and sync the
                 id: loose.id,
                 requestId: RequestId.create(environment),
                 revision: 2,
-                parentId: null,
+                parent: null,
             }),
         ),
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'manage' is forbidden: it is not granted",
+        `permission 'note.manage' is forbidden: user 'universe/${users.bob}' cannot manage note '${spaceId}/${loose.id}'`,
     ]);
 
     // leave deleted notes restorable from the trash, and refuse changing them there
@@ -175,8 +175,8 @@ test("store notes private until shared, move them between notebooks and sync the
     await device.waitFor(() => device.titles(), ["Ideas", "Sources"]);
     const questions = device.client
         .mutate(note)
-        .create({ parentId: research.id, title: "Questions" });
-    expect(ObjectReference.at("owner", await questions.predicted)).toEqual(
+        .create({ parent: { id: research.id }, title: "Questions" });
+    expect((await questions.predicted).owner).toEqual(
         principal.user.reference("universe", users.bob),
     );
     expect(await device.titles()).toEqual(["Ideas", "Questions", "Sources"]);
@@ -195,7 +195,9 @@ test("queue notes offline, write batches atomically, drop rejected predictions a
     const device = await openDevice(users.alice);
     const travel = device.client.mutation(async (mutation) => {
         const book = await mutation.call(notebook).create({ name: "Travel" });
-        const first = await mutation.call(note).create({ parentId: book.id, title: "Packing" });
+        const first = await mutation
+            .call(note)
+            .create({ parent: { id: book.id }, title: "Packing" });
 
         return { book, first };
     });
@@ -231,7 +233,7 @@ test("queue notes offline, write batches atomically, drop rejected predictions a
                 release: note.package.version,
                 edition: 1,
                 input: {
-                    parentId: book.id,
+                    parent: { id: book.id },
                     title: "Packing",
                     id: first.id,
                     spaceId,
@@ -288,13 +290,13 @@ test("queue notes offline, write batches atomically, drop rejected predictions a
     await bob.waitFor(() => bob.titles(), ["Luggage"]);
     const intrusion = bob.client.mutation(async (mutation) => {
         await mutation.call(notebook).create({ name: "Mine" });
-        await mutation.call(note).create({ parentId: book.id, title: "Graffiti" });
+        await mutation.call(note).create({ parent: { id: book.id }, title: "Graffiti" });
     });
     await intrusion.predicted;
     expect(await refusal(intrusion.confirmed)).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'write' is forbidden: it is not granted",
+        `permission 'notebook.write' is forbidden: user 'universe/${users.bob}' cannot write notebook '${spaceId}/${book.id}'`,
     ]);
     expect(await bob.titles()).toEqual(["Luggage"]);
     expect(
@@ -310,7 +312,7 @@ test("queue notes offline, write batches atomically, drop rejected predictions a
     // push again a note the server confirmed and lost when its database was restored
     await device.offline();
     device.push();
-    const lost = device.client.mutate(note).create({ parentId: book.id, title: "Tickets" });
+    const lost = device.client.mutate(note).create({ parent: { id: book.id }, title: "Tickets" });
     const { id: lostId } = await lost.predicted;
     await device.waitFor(() => device.client.prediction.pending(device.client.database), []);
     await database.transaction(
@@ -337,7 +339,7 @@ test("replicate only the queries a device subscribes to, with their includes, as
         alice.note.create({
             spaceId,
             requestId: RequestId.create(environment),
-            parentId: schema.identifier("notebook").parse(parentId),
+            parent: { id: schema.identifier("notebook").parse(parentId) },
             title,
         });
     const travel = await notebookNamed("Travel");
@@ -348,7 +350,7 @@ test("replicate only the queries a device subscribes to, with their includes, as
     // replicate the travel notes and the notebook they belong to, nothing of work
     const device = await openDevice(users.alice, []);
     const travelNotes = device.client.query.note
-        .findMany({ where: { parentId: travel.id }, with: { parent: true } })
+        .findMany({ where: { parent: { id: travel.id } }, with: { parent: true } })
         .subscribe();
     device.online();
     await travelNotes.ready;
@@ -363,14 +365,14 @@ test("replicate only the queries a device subscribes to, with their includes, as
         spaceId,
         id: plan.id,
         requestId: RequestId.create(environment),
-        parentId: travel.id,
+        parent: { id: travel.id },
     });
     await device.waitFor(() => device.titles(), ["Packing", "Plan"]);
     await alice.note.move({
         spaceId,
         id: plan.id,
         requestId: RequestId.create(environment),
-        parentId: work.id,
+        parent: { id: work.id },
     });
     await device.waitFor(() => device.titles(), ["Packing"]);
 
@@ -411,7 +413,9 @@ test("count a notebook's notes outside the trash, predicted on a device before t
         async () => device.client.database.select({ id: notebook.table.id }).from(notebook.table),
         [{ id: travel.id }],
     );
-    const created = device.client.mutate(note).create({ parentId: travel.id, title: "Packing" });
+    const created = device.client
+        .mutate(note)
+        .create({ parent: { id: travel.id }, title: "Packing" });
     const { id } = await created.predicted;
     const count = async () => {
         const [row] = await device.client.database
@@ -518,7 +522,7 @@ test("share one device between tabs, letting a closed tab's queries lapse, handi
 
     // hand the device over once the leading tab closes, and go on writing through the second
     await first.close();
-    const packing = second.mutate(note).create({ parentId: id, title: "Packing" });
+    const packing = second.mutate(note).create({ parent: { id: id }, title: "Packing" });
     await packing.confirmed;
     expect((await alice.note.list({ spaceId })).items.map((item) => item.title)).toEqual([
         "Packing",
@@ -939,7 +943,7 @@ test("read notebooks with their notes and notes with their notebook in a method'
             title,
             ...(parentId === undefined
                 ? {}
-                : { parentId: schema.identifier("notebook").parse(parentId) }),
+                : { parent: { id: schema.identifier("notebook").parse(parentId) } }),
         });
     const travel = await create("Travel");
     const work = await create("Work");

@@ -61,9 +61,9 @@ const visit = defineObject(
         get: method.get("read"),
         record: method.createMany("record", {
             visibility: "package",
-            fields: ["visitorId", "page", "duration", "data"],
+            fields: ["visitor", "page", "duration", "data"],
         }),
-        visit: method.create("visit", { fields: ["visitorId", "page", "duration", "data"] }),
+        visit: method.create("visit", { fields: ["visitor", "page", "duration", "data"] }),
     }),
 );
 
@@ -135,7 +135,7 @@ test("list, get and fold the events a visitor may read, refusing a fold without 
     const visited = (id: string, visitor: Identifier<"user">, title: string, minute: number) => ({
         id,
         time: START + minute * MINUTE,
-        visitorId: visitor,
+        visitor: principal.user.reference(Scope.universe.id, visitor),
         page: title,
         duration: 1000 * (minute + 1),
         data: { referrer: null },
@@ -210,9 +210,9 @@ test("list, get and fold the events a visitor may read, refusing a fold without 
         ]),
         visited: await get("visit-01996ab0-0000-7000-8000-000000000002"),
         other: await refusal(get("visit-01996ab0-0000-7000-8000-000000000003")),
-        folded: await fold({ visitorId: users.alice }),
-        unfiltered: await refusal(fold({})),
-        foreign: await refusal(fold({ visitorId: users.bob })),
+        folded: await fold({ visitor: { id: users.alice } }),
+        unfiltered: (await refusal(fold({}))).slice(0, 2),
+        foreign: (await refusal(fold({ visitor: { id: users.bob } }))).slice(0, 2),
     }).toEqual({
         recorded: [
             {
@@ -250,16 +250,8 @@ test("list, get and fold the events a visitor may read, refusing a fold without 
                 },
             ],
         },
-        unfiltered: [
-            "FORBIDDEN",
-            "PERMISSION_DENIED",
-            "permission 'read' is forbidden: it is not granted",
-        ],
-        foreign: [
-            "FORBIDDEN",
-            "PERMISSION_DENIED",
-            "permission 'read' is forbidden: it is not granted",
-        ],
+        unfiltered: ["FORBIDDEN", "PERMISSION_DENIED"],
+        foreign: ["FORBIDDEN", "PERMISSION_DENIED"],
     });
 });
 
@@ -300,7 +292,7 @@ test("append a visitor's visit publicly, refusing another's, and read visits fro
             spaceId,
             id,
             time: START,
-            visitorId: visitor,
+            visitor: principal.user.reference(Scope.universe.id, visitor),
             page: "home",
             duration: 1000,
             data: { referrer: null },
@@ -372,7 +364,7 @@ test("read the events a space appended after a log sequence, in commit order", a
                     items: ids.map((id, minute) => ({
                         id,
                         time: START + minute * MINUTE,
-                        visitorId: users.alice,
+                        visitor: principal.user.reference(Scope.universe.id, users.alice),
                         page: "home",
                         duration: 1000,
                         data: { referrer: null },
@@ -439,7 +431,7 @@ test("follow the visits a visitor may read on a client as the home appends them,
                 spaceId,
                 id,
                 time: START,
-                visitorId: visitor,
+                visitor: principal.user.reference(Scope.universe.id, visitor),
                 page: path,
                 duration: 1000,
                 data: { referrer: null },

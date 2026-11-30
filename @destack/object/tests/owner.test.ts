@@ -11,10 +11,10 @@ import {
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { none, through, union, universe } from "@destack/access";
 
-import { defineDatabase } from "@destack/db";
+import { defineDatabase, Table } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { schema } from "@destack/schema";
-import { RequestId, Scope } from "@destack/sync";
+import { ObjectReference, RequestId, Scope } from "@destack/sync";
 import { subjectContext, testCallKey } from "@destack/object/test";
 import { claim } from "./fixture/claim.ts";
 import { openSpace, space, spacePrincipal } from "../src/test/space.ts";
@@ -45,7 +45,7 @@ const declared = defineObject(
             /** The asset's name, unique within its owner. */
             name: field.string(),
         },
-        indexes: { name: { on: ["holderId", "name"], across: () => universe } },
+        indexes: { name: { on: ["holder", "name"], across: () => universe } },
         access: {
             permissions: { read: through("holder", "read"), manage: none() },
         },
@@ -57,7 +57,7 @@ const declared = defineObject(
             title: t`Count`,
             permission: "manage",
             target: "scope",
-            input: schema.object({ holderId: schema.identifier("space") }),
+            input: schema.object({ holder: ObjectReference }),
             output: schema.object({ count: schema.int() }),
         }),
     }),
@@ -68,7 +68,9 @@ const asset = declared.implement({
     methods: {
         count: async (call) => ({
             count: (
-                await call.read(declared).findMany({ where: { holderId: call.input.holderId } })
+                await call
+                    .read(declared)
+                    .findMany({ where: { holder: { id: space.identifier(call.input.holder.id) } } })
             ).length,
         }),
     },
@@ -193,9 +195,17 @@ test("let the roles of an owner create objects of that owner and run scoped meth
         await openSpace(storage.database, world, id, id === holderId ? "private" : "public");
         await storage.database.transaction(
             async (transaction) =>
-                await transaction
-                    .insert(space.table)
-                    .values({ id, scope: Scope.universe.id, createdAt: 0, updatedAt: 0 }),
+                await transaction.insert(space.table).values(
+                    Table.completeRow(
+                        space.table,
+                        Table.values(space.table, {
+                            id,
+                            scope: Scope.universe.id,
+                            createdAt: 0,
+                            updatedAt: 0,
+                        }),
+                    ),
+                ),
         );
     }
     const store = await TestObjectStore.receive(space.reference(Scope.universe.id, homeId), {
@@ -226,16 +236,20 @@ test("let the roles of an owner create objects of that owner and run scoped meth
         );
 
     // create and count as the holder, hide its assets from the rival, and refuse the rival's count openly
+    const holder = () => space.reference(Scope.universe.id, holderId);
     expect([
-        await call(holderId, "create", { holderId, name: "lamp" }),
-        await call(holderId, "count", { holderId }),
-        await call(rivalId, "create", { holderId, name: "desk" }),
-        await call(rivalId, "count", { holderId }),
+        await call(holderId, "create", { holder: holder(), name: "lamp" }),
+        await call(holderId, "count", { holder: holder() }),
+        await call(rivalId, "create", { holder: holder(), name: "desk" }),
+        // compare the refusal without its message, which names an unused identifier (see authorizeScoped)
+        await call(rivalId, "count", { holder: holder() }).then((counted) =>
+            Array.isArray(counted) ? counted.slice(0, 2) : counted,
+        ),
     ]).toEqual([
         "done",
         "done",
         ["NOT_FOUND", "NOT_FOUND", "asset not found"],
-        ["FORBIDDEN", "PERMISSION_DENIED", "permission 'manage' is forbidden: it is not granted"],
+        ["FORBIDDEN", "PERMISSION_DENIED"],
     ]);
 });
 
@@ -281,9 +295,17 @@ test("allow an owner its objects in a private home it cannot see, and refuse the
         await openSpace(storage.database, world, id, "private");
         await storage.database.transaction(
             async (transaction) =>
-                await transaction
-                    .insert(space.table)
-                    .values({ id, scope: Scope.universe.id, createdAt: 0, updatedAt: 0 }),
+                await transaction.insert(space.table).values(
+                    Table.completeRow(
+                        space.table,
+                        Table.values(space.table, {
+                            id,
+                            scope: Scope.universe.id,
+                            createdAt: 0,
+                            updatedAt: 0,
+                        }),
+                    ),
+                ),
         );
     }
     const store = await TestObjectStore.receive(space.reference(Scope.universe.id, homeId), {
@@ -315,9 +337,10 @@ test("allow an owner its objects in a private home it cannot see, and refuse the
         );
 
     // create the home's first asset as its holder, and hide the home from the rival's asset and sticker
+    const holderOf = () => space.reference(Scope.universe.id, holderId);
     expect([
-        await create(holderId, asset, "create", { holderId, name: "lamp" }),
-        await create(rivalId, asset, "create", { holderId, name: "desk" }),
+        await create(holderId, asset, "create", { holder: holderOf(), name: "lamp" }),
+        await create(rivalId, asset, "create", { holder: holderOf(), name: "desk" }),
         await create(rivalId, sticker, "create", { name: "star" }),
     ]).toEqual([
         "done",

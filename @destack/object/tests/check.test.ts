@@ -4,7 +4,7 @@ import { users } from "./fixture/user.ts";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { principal } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
-import { defineDatabase } from "@destack/db";
+import { defineDatabase, Table } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { present, schema } from "@destack/schema";
 import { subjectContext, testCallKey } from "@destack/object/test";
@@ -135,11 +135,14 @@ test("list an object's relationships to whoever may read them, and revoke one on
     const list = (caller: Subject) =>
         store.query(
             subjectContext(caller, SPACE_ID, { environment: world }).access(),
-            relationship.call("list", { scope: Scope.universe.id, where: { objectId: SPACE_ID } }),
+            relationship.call("list", {
+                scope: Scope.universe.id,
+                where: { object: { id: SPACE_ID } },
+            }),
         );
     const listed = async (caller: Subject) =>
         (await list(caller)).items
-            .map((row) => [row.relation ?? "owner", row.subjectId])
+            .map((row) => [row.relation ?? "owner", row.subject.id])
             .toSorted((left, right) => left.join(" ").localeCompare(right.join(" ")));
 
     // list the space's relationships as alice, bob and carol
@@ -183,7 +186,7 @@ test("list an object's relationships to whoever may read them, and revoke one on
         bob: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'share' is forbidden: it is not granted",
+            "permission 'space.share' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-000000000101' cannot share space 'universe/space-01996ab0-0000-7000-8000-000000000041'",
         ],
         alice: "done",
         after: [["owner", users.alice]],
@@ -220,7 +223,7 @@ test("touch a relationship into being once, keeping it on a second touch", async
         subjectContext(alice, SPACE_ID, { environment: world }).access(),
         relationship.call("list", {
             scope: Scope.universe.id,
-            where: { objectId: SPACE_ID, relation: "reader", subjectId: carol.id },
+            where: { object: { id: SPACE_ID }, relation: "reader", subject: { id: carol.id } },
         }),
     );
     expect([second, readers.items.map((row) => row.id)]).toEqual([first, [first]]);
@@ -249,9 +252,17 @@ async function serveSpace(world: Environment, partition?: string) {
     await fixture.replicateRelationship(object, "reader", bob);
     await storage.database.transaction(
         async (transaction) =>
-            await transaction
-                .insert(space.table)
-                .values({ id: SPACE_ID, scope: Scope.universe.id, createdAt: 1, updatedAt: 1 }),
+            await transaction.insert(space.table).values(
+                Table.completeRow(
+                    space.table,
+                    Table.values(space.table, {
+                        id: SPACE_ID,
+                        scope: Scope.universe.id,
+                        createdAt: 1,
+                        updatedAt: 1,
+                    }),
+                ),
+            ),
     );
     const store = TestObjectStore.of({
         chain: async () => undefined,

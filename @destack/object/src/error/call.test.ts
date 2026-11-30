@@ -100,7 +100,7 @@ test("find the denial a missing scope conceals, through a family failure, and no
     // conceal a refusal behind the scope's absence, and fail with a missing scope alone
     const denial = ObjectError.of(
         "PERMISSION_DENIED",
-        "permission 'read' is forbidden: it is not granted",
+        "permission 'node.read' is forbidden: user 'universe/user-1' cannot read node 'space-1/node-1'",
         {
             data: { permission: "note.read", object: "note space-1/note-1", caller: "anonymous" },
         },
@@ -115,5 +115,11 @@ test("find the denial a missing scope conceals, through a family failure, and no
     expect([
         found === undefined ? undefined : [found.code, found.message],
         findDenial(missing),
-    ]).toEqual([["FORBIDDEN", "permission 'read' is forbidden: it is not granted"], undefined]);
+    ]).toEqual([
+        [
+            "FORBIDDEN",
+            "permission 'node.read' is forbidden: user 'universe/user-1' cannot read node 'space-1/node-1'",
+        ],
+        undefined,
+    ]);
 });

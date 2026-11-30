@@ -1,5 +1,5 @@
 import type { Creation } from "@destack/access";
-import { type InsertValue, Row, Scalar, Table } from "@destack/db";
+import { Row, Scalar, Table } from "@destack/db";
 
 import { LabelMap } from "@destack/resource";
 import { type JsonObject, present, schema } from "@destack/schema";
@@ -182,17 +182,17 @@ export const ObjectRecord = {
 
     /** Refuse moving numbered objects to another value they count within, which renumbers each. */
     requireUnnumbered(object: ObjectType, written: readonly string[]): void {
-        const within = object.numbering?.within;
-        if (within !== undefined && written.includes(within)) {
+        const numbering = object.numbering;
+        if (numbering !== undefined && written.includes(numbering.field)) {
             throw new TypeError(
-                `object ${object.name} numbers within '${within}', so it cannot apply many updates to it at once`,
+                `object ${object.name} numbers within '${numbering.within}', so it cannot apply many updates to it at once`,
             );
         }
     },
 
     /** Decode the written fields an input gives values. */
     writtenValues(table: Table, input: JsonObject, written: readonly string[]): Row {
-        return Table.decode(
+        return Table.parse(
             table,
             Object.fromEntries(
                 written.flatMap((name) => {
@@ -202,11 +202,6 @@ export const ObjectRecord = {
                 }),
             ),
         );
-    },
-
-    /** Build a created object's complete row from its written values and the columns' defaults. */
-    createdRow(table: Table, values: InsertValue<Table>): Row {
-        return Table.complete(table, Table.values(table, Row.parse(values)));
     },
 
     /** Relate the caller to a new object, and a new scope's owner role to its holders. */

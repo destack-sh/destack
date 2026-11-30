@@ -1,14 +1,5 @@
 import { Duration, present, schema } from "@destack/schema";
-import {
-    type ColumnBuilder,
-    identifier,
-    integer,
-    Now,
-    type Row,
-    type Select,
-    text,
-} from "@destack/db";
-import { ObjectReference } from "@destack/sync";
+import { type ColumnBuilder, integer, Now, type Row, type SelectRecord, TABLE } from "@destack/db";
 import { t } from "@destack/locale";
 import { ObjectError } from "../error/error.ts";
 import type { MethodContext } from "../method/context.ts";
@@ -16,7 +7,7 @@ import type { Execution } from "../method/execution.ts";
 import { defineMethod, Method } from "../method/method.ts";
 import { type IdAddress, method, MethodBuilder } from "../method/builder.ts";
 import { Step } from "../method/step.ts";
-import type { FieldColumn } from "../field/field.ts";
+import { type FieldColumn, field } from "../field/field.ts";
 import type { TraitTable } from "../object/table.ts";
 import {
     Empty,
@@ -192,7 +183,7 @@ type RestorationConfiguration = {
 
 /** The columns, methods and handlers of objects deleted to a trash. */
 export const Recoverable = {
-    /** Declare the time a record was deleted and who deleted it. */
+    /** Declare the time a record was deleted. */
     columns: deletionColumns,
 
     /** Restore a deleted object, or purge it for good. */
@@ -288,7 +279,7 @@ export const Recoverable = {
     async restore(
         context: MethodContext<{ readonly table: RecoverableTable }, unknown>,
         execution: Execution,
-    ): Promise<Select<RecoverableTable>> {
+    ): Promise<SelectRecord<RecoverableTable>> {
         // require an unpurged deletion within its window
         const { object } = context;
         const target = context.target;
@@ -311,7 +302,7 @@ export const Recoverable = {
         }
 
         // restore it under a live parent, with the children trashed with it
-        const row: Row = target;
+        const row: Row = context.object.table[TABLE].row(target);
         const parentId = row["parentId"];
         await execution.store.record.requireParentReady(
             context,
@@ -319,7 +310,7 @@ export const Recoverable = {
         );
         const restored = await context.update({
             deletedAt: null,
-            ...ObjectReference.columns("deletedBy", undefined),
+            deletedBy: null,
         });
         await execution.store.record.trashChildren(
             context,
@@ -388,19 +379,11 @@ function restorationShape(kind: "restore" | "purge", permission: string) {
     } as const;
 }
 
-/** Declare the time a record was deleted and who deleted it. */
+/** Declare the time a record was deleted. */
 function deletionColumns() {
     return {
         /** The time the record was deleted, null otherwise. */
         deletedAt: integer("deleted_at"),
-        /** The package of the subject that deleted the record, null otherwise. */
-        deletedByPackageId: identifier("deleted_by_package_id", "package"),
-        /** The type of the subject that deleted the record. */
-        deletedByType: text("deleted_by_type"),
-        /** The scope of the subject that deleted the record. */
-        deletedByScope: text("deleted_by_scope"),
-        /** The identifier of the subject that deleted the record. */
-        deletedById: text("deleted_by_id"),
     };
 }
 

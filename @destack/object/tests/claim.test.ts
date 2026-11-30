@@ -8,7 +8,14 @@ import {
 } from "../src/test/index.ts";
 import { users } from "./fixture/user.ts";
 import { Scope, RequestId } from "@destack/sync";
-import { type Row, defineDatabase, sql, Change, type RelationalQueryBuilder } from "@destack/db";
+import {
+    type Row,
+    defineDatabase,
+    sql,
+    Change,
+    type RelationalQueryBuilder,
+    Table,
+} from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { claimReservation, type UniverseDirectory, implementPackage } from "../src/server/index.ts";
 import {
@@ -247,24 +254,34 @@ test("claim the names of writes outside the object store and finish expired rese
     const after = (await east.database.log.position()).sequence;
     const row = {
         scope: east.spaceId,
-        ownerId: users.carol,
+        owner: principal.user.reference(Scope.universe.id, users.carol),
         handle: "carol",
         createdAt: now,
         updatedAt: now,
     };
     await east.database.transaction(
         async (transaction) =>
-            await transaction.insert(profile.table).values({
-                ...row,
-                id: schema.identifier("profile").parse(`profile-${Uuid.v7(world)}`),
-            }),
+            await transaction.insert(profile.table).values(
+                Table.completeRow(
+                    profile.table,
+                    Table.values(profile.table, {
+                        ...row,
+                        id: schema.identifier("profile").parse(`profile-${Uuid.v7(world)}`),
+                    }),
+                ),
+            ),
     );
     await east.database.transaction(
         async (transaction) =>
-            await transaction.insert(profile.table).values({
-                ...row,
-                id: schema.identifier("profile").parse(`profile-${Uuid.v7(world)}`),
-            }),
+            await transaction.insert(profile.table).values(
+                Table.completeRow(
+                    profile.table,
+                    Table.values(profile.table, {
+                        ...row,
+                        id: schema.identifier("profile").parse(`profile-${Uuid.v7(world)}`),
+                    }),
+                ),
+            ),
     );
     const { changes } = await east.database.log.read({ tables: [profile.table], after });
     const replace = async (position: number) => {
@@ -297,7 +314,12 @@ test("claim the names of writes outside the object store and finish expired rese
         async (transaction) =>
             await transaction
                 .insert(profile.table)
-                .values({ ...row, id: existing, handle: "existing" }),
+                .values(
+                    Table.completeRow(
+                        profile.table,
+                        Table.values(profile.table, { ...row, id: existing, handle: "existing" }),
+                    ),
+                ),
     );
     const reserve = async (key: string, objectId: string, at: number) => {
         // reserve at the home and record the reservation here, as a write that then crashed would
@@ -324,9 +346,13 @@ test("claim the names of writes outside the object store and finish expired rese
         );
         await east.database.transaction(
             async (transaction) =>
-                await transaction
-                    .insert(claimReservation)
-                    .values({ requestId: "request", objectId, owner, index, expiresAt: at }),
+                await transaction.insert(claimReservation).values({
+                    requestId: "request",
+                    objectId,
+                    owner,
+                    index,
+                    expiresAt: at,
+                }),
         );
     };
     await reserve('["universe","existing"]', existing, now);

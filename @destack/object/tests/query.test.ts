@@ -43,7 +43,7 @@ test("read a query's rows, includes and aggregates with predictions before the s
     const created = device.client.mutation(async (mutation) => {
         const book = await mutation.call(notebook).create({ name: "Travel" });
         for (const title of ["Tickets", "Packing", "Maps"]) {
-            await mutation.call(note).create({ parentId: book.id, title });
+            await mutation.call(note).create({ parent: { id: book.id }, title });
         }
 
         return book.id;
@@ -62,7 +62,7 @@ test("read a query's rows, includes and aggregates with predictions before the s
     ]);
 
     // count a fourth note at once, before the server counts it
-    const fourth = device.client.mutate(note).create({ parentId: bookId, title: "Visa" });
+    const fourth = device.client.mutate(note).create({ parent: { id: bookId }, title: "Visa" });
     await fourth.predicted;
     expect([await counts.read(), await shelf()]).toEqual([
         [{ group: { parentId: bookId }, values: { notes: 4 } }],
@@ -106,7 +106,7 @@ test("watch a query's rows, includes and counts change with each local commit", 
     expect(await shelf()).toEqual([["Work", [], { notes: 0 }]]);
 
     // follow a predicted note into its notebook and its count
-    await device.client.mutate(note).create({ parentId: work.id, title: "Plan" }).predicted;
+    await device.client.mutate(note).create({ parent: { id: work.id }, title: "Plan" }).predicted;
     expect(await shelf()).toEqual([["Work", ["Plan"], { notes: 1 }]]);
     controller.abort();
 });
@@ -126,7 +126,7 @@ test("list a query's rows page by page with what they include beside them, and i
             await alice.note.create({
                 spaceId,
                 requestId: RequestId.create(environment),
-                parentId: created.id,
+                parent: { id: created.id },
                 title,
             });
         }
@@ -191,7 +191,7 @@ test("list and read a query filtered, sorted and paged by computed values, with 
             await alice.note.create({
                 spaceId,
                 requestId: RequestId.create(environment),
-                parentId: created.id,
+                parent: { id: created.id },
             });
         }
 
@@ -263,7 +263,7 @@ test("list and read the notebooks with a starred note outside the trash", async 
         const filed = await alice.note.create({
             spaceId,
             requestId: RequestId.create(environment),
-            parentId: created.id,
+            parent: { id: created.id },
             starred,
         });
 
@@ -325,7 +325,7 @@ test("follow the newest notebooks and notes as one feed", async () => {
     const book = await device.client.mutate(notebook).create({ name: "Home" }).predicted;
     for (const title of ["Chores", "Budget"]) {
         await simulation.jump(clock.now() + 1);
-        await device.client.mutate(note).create({ parentId: book.id, title }).predicted;
+        await device.client.mutate(note).create({ parent: { id: book.id }, title }).predicted;
     }
     await simulation.jump(clock.now() + 1);
     await device.client.mutate(notebook).create({ name: "Travel" }).predicted;
@@ -360,7 +360,7 @@ test("list and read notes sorted by their notebook's name", async () => {
             await alice.note.create({
                 spaceId,
                 requestId: RequestId.create(environment),
-                parentId: created.id,
+                parent: { id: created.id },
                 title,
             });
         }
@@ -411,7 +411,7 @@ test("list and read notebooks by how many starred notes outside the trash they h
             const filed = await alice.note.create({
                 spaceId,
                 requestId: RequestId.create(environment),
-                parentId: created.id,
+                parent: { id: created.id },
                 starred: true,
             });
             notes.push(filed.id);
@@ -591,7 +591,7 @@ test("watch a query reusing each unchanged row as the same object after another 
         const book = await mutation.call(notebook).create({ name: "Kitchen" });
         const ids: string[] = [];
         for (const title of ["Apples", "Bread", "Cheese"]) {
-            ids.push((await mutation.call(note).create({ parentId: book.id, title })).id);
+            ids.push((await mutation.call(note).create({ parent: { id: book.id }, title })).id);
         }
 
         return ids;
@@ -627,15 +627,6 @@ test("watch a query reusing each unchanged row as the same object after another 
         renamed[2] === initial[0],
     ]).toEqual([["Bread", "Cheese", "Dates"], true, true, false]);
 });
-
-/** Read what a listed row includes under an include's name. */
-function readIncluded(
-    includes: Readonly<Record<string, Readonly<Record<string, unknown>>>> | undefined,
-    name: string,
-    id: string,
-): unknown {
-    return present(present(includes, "the listed rows' includes")[name], `include ${name}`)[id];
-}
 
 /** Read the titles of the rows a listed row includes under an include's name. */
 function includedTitles(

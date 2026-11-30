@@ -1,6 +1,6 @@
 import { type Identifier, schema } from "@destack/schema";
 import type { Snapshot, Transaction, RowChange } from "@destack/db/database";
-import type { Row } from "@destack/db";
+import { type Row, TABLE } from "@destack/db";
 import type { Permission, Manager } from "@destack/access";
 import type { ObjectType } from "../object/object.ts";
 import type { Authorization } from "../server/authorization.ts";
@@ -90,15 +90,24 @@ export const Execution = {
     },
 
     /** Keep the rows the caller holds a permission on, every row in a prediction. */
-    async permitted(
+    async permitted<Recorded extends Row>(
         execution: Execution,
         object: ObjectType,
         permission: Permission,
-        rows: readonly Row[],
-    ): Promise<readonly Row[]> {
-        return execution.isPredicted
-            ? rows
-            : (await execution.authorization.filter(object, permission, rows)).rows;
+        records: readonly Recorded[],
+    ): Promise<readonly Recorded[]> {
+        // keep every record in a prediction
+        if (execution.isPredicted) {
+            return records;
+        }
+
+        // check the records as their rows store them, and keep the permitted ones
+        const table = object.table[TABLE];
+        const rows = records.map((record) => table.row(record));
+        const { rows: kept } = await execution.authorization.filter(object, permission, rows);
+        const ids = new Set(kept.map((row) => row["id"]));
+
+        return records.filter((record) => ids.has(record["id"]));
     },
 
     /** Read the manager the call writes for at the home, none in a prediction. */

@@ -91,6 +91,6 @@ test("derive each role's permissions on an object, inherited from its parent or 
             read: union(...holders("owner", "editor", "commenter", "viewer"), relation("auditor")),
         },
         ["auditor", "commenter", "editor", "owner", "viewer"],
-        ["ownerPackageId", "ownerType", "ownerScope", "ownerId", "starred"],
+        ["owner", "starred"],
     ]);
 });

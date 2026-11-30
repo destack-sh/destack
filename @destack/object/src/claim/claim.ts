@@ -131,6 +131,13 @@ export const Claim = Object.assign(claim, {
             : schema.string().parse(row[column]);
     },
 
+    /** List the columns storing an index's values, a reference's by its key column. */
+    columns(type: ObjectType, declared: ObjectIndex): string[] {
+        const { composites } = type.table[TABLE];
+
+        return declared.on.map((field) => composites[field]?.keyColumn ?? field);
+    },
+
     /** List the names a row claims in its type's indexes, with enclosing scopes from a snapshot. */
     async list(type: ObjectType, row: Row, snapshot: Snapshot): Promise<Claim[]> {
         // record the names under the row's owner, or under its scope
@@ -141,7 +148,7 @@ export const Claim = Object.assign(claim, {
         const claims: Claim[] = [];
         for (const [name, declared] of Object.entries(type.indexes)) {
             // skip rows missing a value
-            const values = declared.on.map((field) => row[field]);
+            const values = Claim.columns(type, declared).map((column) => row[column]);
             if (values.some((value) => value === null || value === undefined)) {
                 continue;
             }
@@ -646,10 +653,12 @@ export const Claimant = Object.assign(claimant, {
         }
 
         // compare the indexed values, the owner and scope, and whether the row is trashed or purged
-        const fields = Object.values(type.indexes).flatMap((declared) => declared.on);
+        const columns = Object.values(type.indexes).flatMap((declared) =>
+            Claim.columns(type, declared),
+        );
         const claimed = (row: Row) =>
             canonicalize([
-                ...fields.map((field) => row[field] ?? null),
+                ...columns.map((column) => row[column] ?? null),
                 Claim.owning(type, row),
                 ObjectKey.parse(row).scope,
                 Claim.isSet(row, "deletedAt"),

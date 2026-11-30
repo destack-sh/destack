@@ -1,7 +1,7 @@
 import { TestObjectStore } from "../src/test/index.ts";
 import { testSimulation } from "../src/test/index.ts";
 import { eq, defineDatabase } from "@destack/db";
-import { ObjectReference, RequestId, Scope } from "@destack/sync";
+import { RequestId, Scope } from "@destack/sync";
 import { testCallKey } from "@destack/object/test";
 import { TestDatabase } from "@destack/db/test";
 import { testEvents, serversOf } from "../src/test/index.ts";
@@ -47,7 +47,7 @@ const credential = defineObject(
         ],
     },
     (method) => ({
-        create: method.create("write", { fields: ["custodianId", "value"] }),
+        create: method.create("write", { fields: ["custodian", "value"] }),
     }),
 );
 
@@ -107,7 +107,7 @@ test("purge a retained record through its handler under its permission or as the
     ) => serve(object).then((store) => request(store, object, name, spaceId, input, context));
     // restore within the declared window
     const created = await execute(handled, "create", {
-        custodianId: users.grace,
+        custodian: principal.user.reference(Scope.universe.id, users.grace),
         value: "hunter2",
     });
     await execute(handled, "delete", { id: created.id, revision: created.revision });
@@ -115,7 +115,10 @@ test("purge a retained record through its handler under its permission or as the
     expect(restored.deletedAt).toBeNull();
 
     // refuse restoring past the declared window
-    const lapsed = await execute(handled, "create", { custodianId: users.grace, value: "old" });
+    const lapsed = await execute(handled, "create", {
+        custodian: principal.user.reference("universe", users.grace),
+        value: "old",
+    });
     await execute(handled, "delete", { id: lapsed.id, revision: lapsed.revision });
     await database.transaction(
         async (transaction) =>
@@ -135,7 +138,7 @@ test("purge a retained record through its handler under its permission or as the
     expect(await refusal(execute(handled, "purge", { id: created.id }))).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'purge' is forbidden: it is not granted",
+        `permission 'credential.purge' is forbidden: user 'universe/${users.frank}' cannot purge credential '${spaceId}/${created.id}'`,
     ]);
 
     // refuse a record-retaining purge without a handler destroying the content
@@ -148,19 +151,19 @@ test("purge a retained record through its handler under its permission or as the
 
     // destroy the value and retain the record, marked purged
     await execute(handled, "purge", { id: created.id });
-    const [purged] = await database
-        .select()
-        .from(credential.table)
-        .where(eq(credential.table.id, created.id));
+    const purged = await database
+        .snapshot()
+        .read(credential.table)
+        .findFirst({ where: { id: created.id } });
     // record the owner as the deleter and the custodian as the last writer
     expect(purged).toEqual({
         ...created,
         value: null,
         revision: 5,
         updatedAt: clock.now(),
-        ...ObjectReference.columns("updatedBy", principal.user.reference("universe", users.grace)),
+        updatedBy: principal.user.reference("universe", users.grace),
         deletedAt: clock.now(),
-        ...ObjectReference.columns("deletedBy", principal.user.reference("universe", users.frank)),
+        deletedBy: principal.user.reference("universe", users.frank),
         purgedAt: clock.now(),
     });
 
@@ -192,7 +195,7 @@ test("purge a retained record through its handler under its permission or as the
 
     // purge the next deletion once its window ends, and not a millisecond before
     const pending = await execute(handled, "create", {
-        custodianId: users.grace,
+        custodian: principal.user.reference(Scope.universe.id, users.grace),
         value: "later",
     });
     await execute(handled, "delete", { id: pending.id, revision: pending.revision });
@@ -295,7 +298,7 @@ test("discard a trashed letter once purged, refusing it before", async () => {
         letter,
         "create",
         spaceId,
-        { parentId: made.id, text: "secret" },
+        { parent: { id: made.id }, text: "secret" },
         context,
     );
     await request(

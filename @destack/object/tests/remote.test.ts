@@ -71,13 +71,13 @@ test("call and list objects by their descriptions, refusing input their methods'
     // create a notebook and a note by name, the note pushed as a mutation of one call
     const book = Identified.parse(await client.run(type("notebook"), "create", { name: "Travel" }));
     const tickets = Identified.parse(
-        await client.run(type("note"), "create", { parentId: book.id, title: "Tickets" }),
+        await client.run(type("note"), "create", { parent: { id: book.id }, title: "Tickets" }),
     );
-    await client.run(type("note"), "create", { parentId: book.id, title: "Maps" });
+    await client.run(type("note"), "create", { parent: { id: book.id }, title: "Maps" });
 
     // list the notes a condition selects, in order, and read one by its get method
     const listed = await client.list(type("note"), {
-        where: { parentId: book.id },
+        where: { parent: { id: book.id } },
         orderBy: { title: "asc" },
     });
     const read = await client.run(type("note"), "get", { id: tickets.id });
@@ -127,12 +127,12 @@ test("list every row across a server's pages, continuing each from its cursor, a
     });
     const book = Identified.parse(await client.run(type("notebook"), "create", { name: "Travel" }));
     for (const title of ["Maps", "Tickets", "Visas"]) {
-        await client.run(type("note"), "create", { parentId: book.id, title });
+        await client.run(type("note"), "create", { parent: { id: book.id }, title });
     }
     pages.splice(0);
 
     // list them all page by page, then two of them
-    const query = { where: { parentId: book.id }, orderBy: { title: "asc" } } as const;
+    const query = { where: { parent: { id: book.id } }, orderBy: { title: "asc" } } as const;
     const all = await client.list(type("note"), query);
     const every = pages.splice(0);
     const two = await client.list(type("note"), { ...query, limit: 2 });

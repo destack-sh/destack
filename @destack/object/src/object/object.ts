@@ -23,7 +23,7 @@ import {
     Scope,
     ObjectReference,
     ObjectTypeReference,
-    type Subject,
+    Subject,
     Call,
     type Mutation,
     RequestId,
@@ -45,6 +45,9 @@ import {
     TABLE,
     type Table,
     type TreeColumns,
+    type RecordImage,
+    type SelectRecord,
+    type TableCondition,
 } from "@destack/db";
 import type { Cursor, Snapshot } from "@destack/db/database";
 import {
@@ -80,13 +83,7 @@ import {
 } from "../declare/variable.ts";
 import { ModuleMetadata, type PackageVersion } from "@destack/package";
 import { type Delivery, EventKind, type EventRetention, EventTable } from "@destack/event";
-import {
-    Field,
-    type FieldsByColumn,
-    type FieldType,
-    type ReferenceOf,
-    type TextField,
-} from "../field/field.ts";
+import { Field, type FieldType, type ReferenceOf, type TextField } from "../field/field.ts";
 import type { Handler, TypesOf } from "../method/context.ts";
 import { CallSite } from "../method/site.ts";
 import { Method, METHOD_KINDS, type MethodKind, type Phase } from "../method/method.ts";
@@ -203,7 +200,7 @@ import type { ObjectStore } from "../server/store.ts";
 
 import type { DeclarationHandler } from "../server/stack.ts";
 import { Casing } from "./name.ts";
-import type { PermissionScope, PermissionSet } from "@destack/access";
+import type { BrandedId, PermissionScope, PermissionSet } from "@destack/access";
 import { ObjectPolicy } from "./access.ts";
 import { type ConstraintColumn, ObjectTable, type TraitOf, type TraitTable } from "./table.ts";
 import { FormerKey } from "./former.ts";
@@ -311,15 +308,15 @@ const FILLED_FIELDS: ReadonlySet<string> = new Set(["requestId", "revision"]);
 /** The input field of the object a method acts on. */
 const TARGET_FIELD = "id";
 
+/** A reference input as one value, whose identifier may be its target's key. */
+const REFERENCE_KEY = schema.looseObject({ id: schema.string() });
+
 /** The view a type offers when it declares none: a table of every object. */
 const TABLE_VIEW: ObjectView = {
     name: "table",
     title: t.context("option")`Table`,
     layout: { kind: "table" },
 };
-
-/** The columns storing a parent of any type, which its reference input writes as one. */
-const ANY_PARENT_COLUMNS: readonly string[] = ["parentPackageId", "parentType", "parentId"];
 
 /** The method kinds whose input writes the object's fields by name. */
 const WRITING_KINDS: ReadonlySet<MethodKind> = new Set(["create", "update"]);
@@ -885,14 +882,14 @@ export type MethodDescription = schema.Infer<typeof MethodDescription>;
 export type InstanceOf<Type extends ObjectType> =
     Type extends ObjectType<infer Configuration>
         ? Omit<
-              RowImage<Configuration["table"]>,
+              RecordImage<Configuration["table"]>,
               GuardedField<Configuration["fields"]> | GuardedColumn<Type>
           > &
               Partial<
                   Pick<
-                      RowImage<Configuration["table"]>,
+                      RecordImage<Configuration["table"]>,
                       (GuardedField<Configuration["fields"]> | GuardedColumn<Type>) &
-                          keyof RowImage<Configuration["table"]>
+                          keyof RecordImage<Configuration["table"]>
                   >
               > & {
                   readonly [Name in TextFieldName<Configuration["fields"]>]: readonly TextSpan[];
@@ -1259,37 +1256,18 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             throw new TypeError(`object '${this.name}' has no unique key '${key}'`);
         }
         const covered = declared.kind === "index" ? declared.where : undefined;
+        const definition = this.table[TABLE];
 
-        return { on: declared.on, ...(covered === undefined ? {} : { where: covered }) };
+        return {
+            on: definition.stored(declared.on),
+            ...(covered === undefined ? {} : { where: definition.condition(covered) }),
+        };
     }
 
-    /** List the columns a field stores its value in: a reference's, an any parent's, or its own. */
-    columnsOf(this: ObjectType, field: string): readonly string[] {
-        // spread a parent of any type, and a reference by its relation
-        const declared = this.declared.source.fields?.[field];
-        if (field === "parent" && this.parent?.object === "any") {
-            return ANY_PARENT_COLUMNS;
-        } else if (
-            declared?.source.builder === "object" ||
-            declared?.source.builder === "subject"
-        ) {
-            return Object.values(Field.columnsOf(field));
-        }
-
-        return [field];
-    }
-
-    /** List the inputs a method's key reads: a parent as given, a reference as its columns. */
-    keyInputs(this: ObjectType, method: string): readonly string[] {
-        const { key = [] } = this.method(method);
-
-        return key.flatMap((each) => (each === "parent" ? [each] : this.columnsOf(each)));
-    }
-
-    /** Find the unique key some fields form, a parent of any type as its columns. */
+    /** Find the unique key some fields form, each reference as its columns. */
     keyOf(this: ObjectType, fields: readonly string[]): UniqueKey {
-        // read the fields' columns, the scope aside
-        const columns = new Set(fields.flatMap((each) => this.columnsOf(each)));
+        // read the fields' columns, each reference's from its composite, the scope aside
+        const columns = new Set(this.table[TABLE].stored(fields));
 
         // take the identifier, or the unique constraint on exactly those columns
         const constraints = Object.keys(this.definition.constraints ?? {}).map((name) =>
@@ -1424,10 +1402,28 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Match the object a value addresses in a scope: by identifier, else the live key holder. */
     address(scope: string, value: string): Condition {
-        const column = this.identify(value);
-        const isLive = column !== "id" && this.defersDeletion();
+        // match the identifier, a text key, or a reference key's identifier
+        const field = this.identify(value);
+        const isLive = field !== "id" && this.defersDeletion();
+        const isReference = field !== "id" && (this.fields[field]?.reference ?? "none") !== "none";
+        const matched = isReference ? { id: value } : value;
 
-        return { scope, [column]: value, ...(isLive ? { deletedAt: { isNull: true } } : {}) };
+        return { scope, [field]: matched, ...(isLive ? { deletedAt: { isNull: true } } : {}) };
+    }
+
+    /** Read an object's key from its record: a text field's value, or a reference's identifier. */
+    readKey(values: Readonly<Record<string, unknown>>): string | undefined {
+        // read nothing for a type without a key, or an object without one
+        const { keyed } = this;
+        const value = keyed === undefined ? undefined : values[keyed];
+        if (keyed === undefined || value === undefined || value === null) {
+            return undefined;
+        }
+
+        // read a reference key's identifier, else the text itself
+        const isReference = (this.fields[keyed]?.reference ?? "none") !== "none";
+
+        return isReference ? ObjectReference.parse(value).id : schema.string().parse(value);
     }
 
     /** The rows the scopes inside each object's scope replicate, for propagated objects. */
@@ -1528,7 +1524,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const where = conditions.length <= 1 ? conditions[0] : { AND: conditions };
 
         // order by its group, then its own order
-        const grouped = view.groupBy === undefined ? {} : { [this.grouping(view).column]: "asc" };
+        const grouped = view.groupBy === undefined ? {} : { [this.grouping(view).name]: "asc" };
         const orderBy = { ...grouped, ...view.orderBy, ...query.orderBy };
         const ordered = {
             ...query,
@@ -1550,9 +1546,16 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         rows: readonly Item[],
         values: readonly (string | number)[] | undefined,
     ): ObjectGroup<Item>[] {
-        // bucket the rows by their value in one pass, then take the values given, else the rows'
-        const by = this.grouping(view).column;
-        const bucketed = Map.groupBy(rows, (row) => row[by]);
+        // bucket the rows by their value in one pass, a reference's by its identifier
+        const { field, name } = this.grouping(view);
+        const valueOf = (row: Item) => {
+            const value = row[name];
+
+            return field.reference === "none" || value === null || value === undefined
+                ? value
+                : ObjectReference.parse(value).id;
+        };
+        const bucketed = Map.groupBy(rows, (row) => valueOf(row));
         const found = [...bucketed.keys()].filter((value) => typeof value === "string");
         const ordered = values ?? found;
 
@@ -1563,7 +1566,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
         // put the rows without a listed value first
         const ordering = new Set<unknown>(ordered);
-        const rest = rows.filter((row) => !ordering.has(row[by]));
+        const rest = rows.filter((row) => !ordering.has(valueOf(row)));
 
         return rest.length === 0 ? shown : [{ value: null, rows: rest }, ...shown];
     }
@@ -1646,8 +1649,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         });
     }
 
-    /** Read the field a view groups by and its value's column, refusing one that groups nothing. */
-    grouping(view: ObjectView): { readonly field: Field; readonly column: string } {
+    /** Read the field a view groups by and its name, refusing one that groups nothing. */
+    grouping(view: ObjectView): { readonly field: Field; readonly name: string } {
         // require a declared field that groups objects
         const by = present(view.groupBy, `the field view '${view.name}' groups by`);
         const { fields = {} } = this.declared.source;
@@ -1659,7 +1662,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             );
         }
 
-        return { field, column: field.key(by) };
+        return { field, name: by };
     }
 
     /** The columns of a tree of this object type, absent unless it nests in itself. */
@@ -1673,7 +1676,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** Reference one object in its scope. */
-    reference(scope: string, id: string): ObjectReference {
+    reference<Id extends string>(
+        scope: string,
+        id: Id,
+    ): ObjectReference & { readonly id: BrandedId<Id> } {
         return this.policy.reference(scope, id);
     }
 
@@ -1798,30 +1804,17 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const { kind, key } = this.method(method);
         const fields = WRITING_KINDS.has(kind) || key !== undefined ? this.fields : {};
         const names = Object.keys(properties).filter((name) => !left.has(name));
-        const spread = new Set(
-            names.flatMap((name) => {
-                const { id, ...columns } = Field.columnsOf(fields[name]?.relation ?? "");
 
-                return id === name && fields[name]?.reference === "object"
-                    ? Object.values(columns)
-                    : [];
-            }),
-        );
+        return names.map((name) => {
+            // take what the field it writes takes, else what its schema does
+            const field = fields[name];
+            const presence = required.includes(name) ? "required" : "optional";
+            if (field === undefined) {
+                return ActionInput.ofSchema(name, properties[name] ?? {}, presence);
+            }
 
-        return names
-            .filter((name) => !spread.has(name))
-            .map((name) => {
-                // take what the field it writes takes, else what its schema does
-                const field = fields[name];
-                const presence = required.includes(name) ? "required" : "optional";
-                if (field === undefined) {
-                    return ActionInput.ofSchema(name, properties[name] ?? {}, presence);
-                }
-                const isReference = field.type === "subject" || field.type === "object";
-                const property = isReference ? (field.relation ?? name) : name;
-
-                return field.actionInput(property, presence);
-            });
+            return field.actionInput(field.relationAt(name), presence);
+        });
     }
 
     /** Read how an object of the type looks from its row: its title in a locale, icon and color. */
@@ -1870,15 +1863,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Build the variable an action's call reads an object of the type by. */
     variable(this: ObjectType, name: string): Variable {
-        // read each column, and each person or object by their field
-        const columns = Object.keys(this.table[TABLE].columns);
-        const references = Object.entries(this.fields).flatMap(([column, field]) =>
-            field.reference === "object" && Field.columnsOf(field.relation ?? "").id === column
-                ? [field.relation ?? column]
-                : [],
-        );
+        // read each field of the object's record
         const fields = new Map(
-            [...columns, ...references].map((field) => [field, new Variable(`${name}.${field}`)]),
+            this.table[TABLE].fields.map((field) => [field, new Variable(`${name}.${field}`)]),
         );
         if (PREPARE in this.table[TABLE].columns) {
             throw new TypeError(
@@ -2029,7 +2016,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return settable;
     }
 
-    /** Read the field an input writes: its column, or the subject named by its relation. */
+    /** Read the field an input writes: its own, or the subject named by its relation. */
     #fieldOf(this: ObjectType, input: string): Field | undefined {
         return (
             this.fields[input] ??
@@ -2281,13 +2268,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // target one object as the call addressed it: by its identifier, else by its unique key's values
         const declared = ObjectType.#methodsOf(this)[name];
         if (declared !== undefined && declared.target !== "scope") {
-            const keyed = this.keyInputs(name);
+            const { key } = this.method(name);
             const addressed =
-                keyed.length === 0
+                key === undefined
                     ? input["id"]
-                    : JSON.stringify(
-                          Object.fromEntries(keyed.map((field) => [field, input[field]])),
-                      );
+                    : JSON.stringify(Object.fromEntries(key.map((field) => [field, input[field]])));
             const target = { type: this.name, id: schema.string().parse(addressed) };
 
             return { action: this.audit(name), values: { target, details: {} } };
@@ -2440,8 +2425,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** Write a query of the objects as data, as clients and shapes send it. */
     query<Self extends ObjectType>(
         this: Self,
-        options: Omit<ObjectQuery, "object" | "package" | "permission"> & {
+        options: Omit<ObjectQuery, "object" | "package" | "permission" | "where"> & {
             readonly permission?: PermissionOf<Self>;
+            readonly where?: TableCondition<Self["table"]>;
         } = {},
     ): ObjectQuery {
         return { object: this.name, package: this.package.id, ...options };
@@ -2558,54 +2544,71 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         scope: string,
         view: Pick<Snapshot, "read">,
     ): Promise<JsonObject> {
-        // list the fields an input may name by key
-        const resolved: Record<string, string> = {};
+        // list the references an input may give by key: reference fields, the parent, and declared inputs
         const parent = this.parent?.object;
         const references: [string, ObjectType | undefined][] = [
             ...Object.entries(this.fields).map(
-                ([column, field]): [string, ObjectType | undefined] => [
-                    column,
+                ([name, field]): [string, ObjectType | undefined] => [
+                    name,
                     field.type === "reference" ? field.target?.() : undefined,
                 ],
             ),
-            ["parentId", parent === "any" ? undefined : parent],
-            ...Object.entries(this.inputTargets).map(
-                ([name, target]): [string, ObjectType | undefined] => [
-                    name,
-                    target instanceof ObjectType ? target : undefined,
-                ],
-            ),
+            ["parent", parent === "any" ? undefined : parent],
         ];
-        for (const [column, target] of references) {
-            // leave a missing value, an identifier, and a reference to a type without a key
-            const value = input[column];
-            if (
-                typeof value !== "string" ||
-                target === undefined ||
-                target.identify(value) === "id"
-            ) {
-                continue;
-            }
+        const targets = Object.entries(this.inputTargets).flatMap(
+            ([name, target]): [string, ObjectType][] =>
+                target instanceof ObjectType ? [[name, target]] : [],
+        );
 
-            // read the key in the call's scope
-            const scopes = target.route.field === undefined ? [Scope.universe.id] : [scope];
-            const searched = target.isInUniverse
-                ? [...new Set([...scopes, Scope.universe.id])]
-                : scopes;
-            let id: string | undefined;
-            for (const at of searched) {
-                id ??= await target.holder(view, at, value);
+        // replace the key a reference's value holds, and the key a declared input is
+        const resolved: Record<string, JsonValue> = {};
+        for (const [name, target] of references) {
+            const value = input[name];
+            if (target !== undefined && value !== undefined && value !== null) {
+                const { id: key } = REFERENCE_KEY.parse(value);
+                const id = await ObjectType.#holderOf(target, key, scope, view);
+                resolved[name] = { ...JsonValue.object(value), id };
             }
-            if (id === undefined) {
-                throw ObjectError.of(
-                    "REFERENCE_NOT_FOUND",
-                    `'${target.name}' with key '${value}' not found`,
-                );
+        }
+        for (const [name, target] of targets) {
+            const value = input[name];
+            if (typeof value === "string") {
+                resolved[name] = await ObjectType.#holderOf(target, value, scope, view);
             }
-            resolved[column] = id;
         }
 
         return { ...input, ...resolved };
+    }
+
+    /** Read the identifier of the object holding a key in the call's scope. */
+    static async #holderOf(
+        target: ObjectType,
+        key: string,
+        scope: string,
+        view: Pick<Snapshot, "read">,
+    ): Promise<string> {
+        // take an identifier as it is
+        if (target.identify(key) === "id") {
+            return key;
+        }
+
+        // read the key in the call's scope, and the universe's for a type living there too
+        const scopes = target.route.field === undefined ? [Scope.universe.id] : [scope];
+        const searched = target.isInUniverse
+            ? [...new Set([...scopes, Scope.universe.id])]
+            : scopes;
+        let id: string | undefined;
+        for (const at of searched) {
+            id ??= await target.holder(view, at, key);
+        }
+        if (id === undefined) {
+            throw ObjectError.of(
+                "REFERENCE_NOT_FOUND",
+                `'${target.name}' with key '${key}' not found`,
+            );
+        }
+
+        return id;
     }
 
     /** The object types the type refers to: reference targets and relation subject types. */
@@ -2710,17 +2713,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 named.set(column, name);
             }
         }
-        for (const declared of Object.values(this.fields)) {
-            if (declared.reference !== "none" && declared.relation !== undefined) {
-                const { packageId, type, scope, id } = Field.columnsOf(declared.relation);
-                for (const column of [packageId, type, scope, id]) {
-                    named.set(column, declared.relation);
-                }
-            }
-        }
-
         // list each key column once, by its relation or its field
-        const names = key.columns.map((field) => named.get(field) ?? field);
+        const names = definition.names(key.columns).map((field) => named.get(field) ?? field);
         const columns = new Intl.ListFormat("en").format([...new Set(names)]);
 
         return ObjectError.of(
@@ -2797,39 +2791,37 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** The create input fields a stack supplies each declaration. */
     get supplied(): readonly string[] {
         const { field } = this.route;
-        const { ownerColumn } = this;
+        const { ownerField } = this;
 
         return [
             ...(field === undefined ? [] : [field]),
             "id",
-            ...(ownerColumn === undefined ? [] : [ownerColumn]),
+            ...(ownerField === undefined ? [] : [ownerField]),
             ...Object.keys(ObjectType.creator(this, undefined)),
             ...(this.declared.declarable ?? []),
         ];
     }
 
-    /** State a creator in the caller columns a type's server-only creation takes. */
+    /** State a creator in the caller fields a type's server-only creation takes. */
     static creator(
         object: ObjectType,
         subject: Subject | undefined,
-    ): Record<string, string | null> {
+    ): Record<string, ObjectReference | string | null> {
         // leave a type without creation, or one created through routes, which fill them
         const create = object.methods["create"];
         if (create === undefined || Method.isRouted(create)) {
             return {};
         }
 
-        // state the creator in each caller field's columns
-        const columns: Record<string, string | null> = {};
+        // state the creator in each caller field
+        const fields: Record<string, ObjectReference | string | null> = {};
         for (const [name, declared] of Object.entries(object.fields)) {
-            if (declared.isCallerFilled && declared.reference === "object") {
-                Object.assign(columns, ObjectReference.columns(declared.relationAt(name), subject));
-            } else if (declared.isCallerFilled && declared.reference !== "none") {
-                columns[name] = subject?.id ?? null;
+            if (declared.isCallerFilled && declared.reference !== "none") {
+                fields[name] = subject === undefined ? null : Subject.object(subject);
             }
         }
 
-        return columns;
+        return fields;
     }
 
     /** Read the scope an object's row has, its required text column. */
@@ -2946,10 +2938,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                                     ? [field, written.exactOptional()]
                                     : target === undefined
                                       ? [field, written]
-                                      : [
-                                            ObjectType.declaredField(field),
-                                            ObjectType.#stackTarget(target, written),
-                                        ];
+                                      : [field, ObjectType.#stackTarget(target, written)];
                             }),
                     ),
                 ),
@@ -2957,11 +2946,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         this.cache.declaration = derived;
 
         return derived;
-    }
-
-    /** Name a reference field as a declaration writes it, without `Id`: `tagId` as `tag`. */
-    static declaredField(field: string): string {
-        return field.length > 2 && field.endsWith("Id") ? field.slice(0, -2) : field;
     }
 
     /** Read a declared reference field's schema, optional for objects and optional fields. */
@@ -3031,17 +3015,24 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
         // refer to the parent, and by the listed fields
         const parent = this.parent?.object;
-        const parentId: [string, StackTarget][] =
-            parent === undefined || parent === "any" ? [] : [["parentId", parent]];
+        const parents: [string, StackTarget][] =
+            parent === undefined || parent === "any" ? [] : [["parent", parent]];
 
         // cache them for the type's later reads
-        const derived = Object.fromEntries([...fields, ...parentId, ...declared]);
+        const derived = Object.fromEntries([...fields, ...parents, ...declared]);
         this.cache.stackTargets = derived;
 
         return derived;
     }
 
-    /** The column of the reference to the objects' owner, absent for objects without an owner. */
+    /** The field of the reference to the objects' owner, absent for objects without an owner. */
+    get ownerField(): string | undefined {
+        const { ownerColumn } = this;
+
+        return ownerColumn === undefined ? undefined : this.table[TABLE].names([ownerColumn])[0];
+    }
+
+    /** The column storing the owner relation's identifier, absent without an owner. */
     get ownerColumn(): string | undefined {
         const { owner } = this;
         if (owner === undefined) {
@@ -3650,14 +3641,16 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Require each index over logged fields, unique within an enclosing scope or the universe. */
     static #requireIndexes(type: ObjectType): void {
-        const { logged } = type.table[TABLE];
+        const { logged, composites } = type.table[TABLE];
         for (const [name, declared] of Object.entries(type.indexes)) {
             // find a missing or unlogged field beside the identifier, and the scope the keys are unique within
             const across = declared.across();
             const missing = declared.on.find(
                 (field) => field !== "id" && !Object.hasOwn(type.fields, field),
             );
-            const unlogged = declared.on.find((field) => !Object.hasOwn(logged, field));
+            const unlogged = declared.on.find(
+                (field) => !Object.hasOwn(logged, composites[field]?.keyColumn ?? field),
+            );
             const isEnclosing =
                 across instanceof ObjectType
                     ? type.ancestors.some((ancestor) => ancestor.same(across))
@@ -3701,26 +3694,32 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         definition: Pick<ObjectDefinition, "name" | "guard"> & { readonly table: Table },
         fields: readonly (readonly [string, Field])[],
     ): Readonly<Record<string, string>> {
-        // take each field's own read guard
+        // read a field's columns: a reference's, else its own, refusing one the type lacks
+        const { columns, composites } = definition.table[TABLE];
+        const stored = (name: string): readonly string[] => {
+            const composite = composites[name];
+            if (composite === undefined && !Object.hasOwn(columns, name)) {
+                throw new TypeError(`object '${definition.name}' guard names no field '${name}'`);
+            }
+
+            return composite?.columns ?? [name];
+        };
+
+        // take each field's own read guard on its columns
         const guards: Record<string, string> = Object.fromEntries(
-            fields.flatMap(([name, declared]) =>
-                declared.access?.read === undefined ? [] : [[name, declared.access.read]],
-            ),
+            fields.flatMap(([name, declared]) => {
+                const read = declared.access?.read;
+
+                return read === undefined ? [] : stored(name).map((column) => [column, read]);
+            }),
         );
         const guard = definition.guard;
         if (guard === undefined) {
             return guards;
         }
 
-        // refuse showing a column the type lacks
-        const columns = definition.table[TABLE].columns;
-        const unknown = guard.except.find((name) => !Object.hasOwn(columns, name));
-        if (unknown !== undefined) {
-            throw new TypeError(`object '${definition.name}' guard shows no column '${unknown}'`);
-        }
-
-        // guard every other column but the identifier and the scope
-        const shown = new Set(["id", "scope", ...guard.except]);
+        // guard every other column but the identifier, the scope and the shown fields
+        const shown = new Set(["id", "scope", ...guard.except.flatMap((name) => stored(name))]);
         for (const column of Object.keys(columns)) {
             if (!shown.has(column) && guards[column] === undefined) {
                 guards[column] = guard.read;
@@ -3792,7 +3791,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         property: string,
     ): readonly string[] {
         // take an object or principal reference's columns, an identifier reference's, or a text field
-        const field = fields[`${property}Id`] ?? fields[property];
+        const field = fields[property];
         if (field?.reference === "object") {
             const { packageId, type, scope, id } = Field.columnsOf(property);
 
@@ -3905,10 +3904,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
         return Object.fromEntries(
             Object.entries(fields).flatMap(([property, field]) => {
-                const column = `${property}Id`;
+                const column = field.key(property);
                 const isFollowed = followed.has(Casing.kebab(field.relationAt(property)));
 
-                return field.reference === "identifier" && isFollowed && !leading.has(column)
+                return field.reference === "identifier" && isFollowed && !leading.has(property)
                     ? [[property, { kind: "index", on: [column] } satisfies ObjectConstraint]]
                     : [];
             }),
@@ -3941,12 +3940,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             ),
         );
 
-        // key each reference under its relation's columns, constraining object references
+        // constrain object references by their fields
         const fields = expanded.fields ?? {};
         const constraints = expanded.constraints ?? {};
         const definition = {
             ...expanded,
-            fields: ObjectType.#keyFields(fields),
+            fields,
             constraints: {
                 ...Object.fromEntries(
                     Object.entries(fields).flatMap(([name, field]) =>
@@ -3983,54 +3982,67 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // keep the definition as declared, deriving trait methods and the table on first use
         const source = { ...written, ...(built === undefined ? {} : { methods: built }) };
 
-        return new ObjectType(owner, ObjectType.#declared({ ...definition, source }), {
-            methods: () => {
-                // add trait methods, but those the definition declares or removes
-                const declared: Readonly<Record<string, Method>> = definition.methods ?? {};
-                const derived = traits.map(({ trait, options }) =>
-                    trait.methods(options, { ...defined, ...declared }),
-                );
-                const traitMethods = Object.fromEntries(
-                    derived
-                        .flatMap((each) => Object.entries(each))
-                        .map(([name, traitMethod]): [string, Method] => [
-                            name,
-                            Method.declared(traitMethod),
-                        ]),
-                );
-
-                // let a declarable type's managers detach its records from their declarations and attach them again
-                const isDeclarable = ObjectType.declares({
-                    ...definition,
-                    methods: { ...declared, ...traitMethods },
-                });
-                const managing = isDeclarable
-                    ? {
-                          detach: Method.declared(Declarable.detach),
-                          attach: Method.declared(Declarable.attach),
-                      }
-                    : {};
-                const clash = [...Object.keys(traitMethods), ...Object.keys(managing)].find(
-                    (name) => Object.hasOwn(defined ?? {}, name),
-                );
-                if (clash !== undefined) {
-                    throw new TypeError(
-                        `object '${definition.name}' declares or removes method '${clash}', but a trait derives it`,
+        // build the type, whose trait fields refer to it once assembled
+        const type: ObjectType = new ObjectType(
+            owner,
+            ObjectType.#declared({ ...definition, source }),
+            {
+                methods: () => {
+                    // add trait methods, but those the definition declares or removes
+                    const declared: Readonly<Record<string, Method>> = definition.methods ?? {};
+                    const derived = traits.map(({ trait, options }) =>
+                        trait.methods(options, { ...defined, ...declared }),
                     );
-                }
+                    const traitMethods = Object.fromEntries(
+                        derived
+                            .flatMap((each) => Object.entries(each))
+                            .map(([name, traitMethod]): [string, Method] => [
+                                name,
+                                Method.declared(traitMethod),
+                            ]),
+                    );
 
-                return { ...declared, ...traitMethods, ...managing };
-            },
-            definition: (methods) => {
-                // derive the table
-                const packageId = (definition.represents?.package ?? owner).id;
-                const table =
-                    foreign ??
-                    ObjectTable.derive({ ...definition, methods }, traits, packageId, module);
+                    // let a declarable type's managers detach its records from their declarations and attach them again
+                    const isDeclarable = ObjectType.declares({
+                        ...definition,
+                        methods: { ...declared, ...traitMethods },
+                    });
+                    const managing = isDeclarable
+                        ? {
+                              detach: Method.declared(Declarable.detach),
+                              attach: Method.declared(Declarable.attach),
+                          }
+                        : {};
+                    const clash = [...Object.keys(traitMethods), ...Object.keys(managing)].find(
+                        (name) => Object.hasOwn(defined ?? {}, name),
+                    );
+                    if (clash !== undefined) {
+                        throw new TypeError(
+                            `object '${definition.name}' declares or removes method '${clash}', but a trait derives it`,
+                        );
+                    }
 
-                return ObjectType.#assembled(owner, { ...definition, table, methods, source });
+                    return { ...declared, ...traitMethods, ...managing };
+                },
+                definition: (methods) => {
+                    // derive the table, which a tree's parent refers to this type for
+                    const packageId = (definition.represents?.package ?? owner).id;
+                    const table =
+                        foreign ??
+                        ObjectTable.derive(
+                            { ...definition, methods },
+                            traits,
+                            packageId,
+                            module,
+                            () => type,
+                        );
+
+                    return ObjectType.#assembled(owner, { ...definition, table, methods, source });
+                },
             },
-        });
+        );
+
+        return type;
     }
 
     /** List the traits in application order, read at use as traits import this module. */
@@ -4070,13 +4082,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                   return options === undefined ? [] : [{ trait, options }];
               })
             : [{ trait: readable, options: {} }];
-    }
-
-    /** Key each reference under its relation's columns, declaring its relation. */
-    static #keyFields(fields: Readonly<Record<string, Field>>): Readonly<Record<string, Field>> {
-        return Object.fromEntries(
-            Object.entries(fields).flatMap(([name, field]) => Object.entries(field.expand(name))),
-        );
     }
 
     /** Decide whether a permission allows the holders of a related object's permission. */
@@ -4338,7 +4343,7 @@ type ReferencedColumn<Constraint, Column extends string> = Constraint extends {
         : Referenced extends () => ObjectType<infer Configuration>
           ? string extends Configuration["name"]
               ? string
-              : keyof Configuration["table"][typeof TABLE]["columns"] & string
+              : keyof SelectRecord<Configuration["table"]> & string
           : string
     : string;
 
@@ -4375,14 +4380,12 @@ type DefinedTraits<Definition> = DefinitionTraits<Definition> &
     >;
 
 /** The fields a definition's objects have: its fields, and those of its sharing, kind, traits. */
-type DefinedFields<Definition extends ObjectDefinition> = FieldsByColumn<
-    NonNullable<Definition["fields"]> &
-        RoleFieldsOf<Option<Definition, "shareable">, Option<Definition, "isScope", false>> &
-        ProvisionedFieldsOf<Option<Definition, "provisioned">> &
-        PresentationFieldsOf<Option<Definition, "presentable">> &
-        OrderedFieldsOf<Option<Definition, "orderable">> &
-        NumberedFieldsOf<Option<Definition, "numbered">>
->;
+type DefinedFields<Definition extends ObjectDefinition> = NonNullable<Definition["fields"]> &
+    RoleFieldsOf<Option<Definition, "shareable">, Option<Definition, "isScope", false>> &
+    ProvisionedFieldsOf<Option<Definition, "provisioned">> &
+    PresentationFieldsOf<Option<Definition, "presentable">> &
+    OrderedFieldsOf<Option<Definition, "orderable">> &
+    NumberedFieldsOf<Option<Definition, "numbered">>;
 
 /** The permissions a definition's objects have. */
 type DefinedPermissions<Definition> =
@@ -4402,18 +4405,22 @@ type DefinedIdentity<Definition extends ObjectDefinition> = Option<
 >;
 
 /** The table a definition derives. */
-type DefinedTable<Definition extends ObjectDefinition> = ObjectTable<
-    Definition["name"],
-    DefinedScope<Definition>,
-    DefinedFields<Definition>,
-    TableTraitsOf<DefinedTraits<Definition>>,
-    DefinedIdentity<Definition>,
-    StorageKind<Option<Definition, "storage", "durable">>
->;
+type DefinedTable<Definition extends ObjectDefinition> = Definition extends {
+    readonly mapping: { readonly table: Table };
+}
+    ? ForeignTable<Definition>
+    : ObjectTable<
+          Definition["name"],
+          DefinedScope<Definition>,
+          DefinedFields<Definition>,
+          TableTraitsOf<DefinedTraits<Definition>>,
+          DefinedIdentity<Definition>,
+          StorageKind<Option<Definition, "storage", "durable">>
+      >;
 
 /** The columns a definition's constraints name. */
 type DefinedColumn<Definition extends ObjectDefinition> = ConstraintColumn<
-    FieldsByColumn<NonNullable<Definition["fields"]>>,
+    NonNullable<Definition["fields"]>,
     StorageKind<Option<Definition, "storage", "durable">>
 >;
 
@@ -4475,7 +4482,7 @@ type TableConfiguration<Definition extends ObjectDefinition, Methods> = {
         SeriesMethodMap<StorageKind<Option<Definition, "storage", "durable">>> &
         ManagerMethodMap<Definition, Methods> &
         TraitMethods<
-            FieldsByColumn<NonNullable<Definition["fields"]>>,
+            NonNullable<Definition["fields"]>,
             DefinedTraits<Definition> & {
                 readonly shareable: Option<Definition, "partition"> extends true
                     ? undefined

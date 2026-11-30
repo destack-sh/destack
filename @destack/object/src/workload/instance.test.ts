@@ -2,7 +2,7 @@ import { BuildLayer } from "@destack/package/manifest";
 import { schema } from "@destack/schema";
 import { ResourceContext } from "@destack/resource/context";
 import { MemoryBuild } from "@destack/package/test";
-import { defineTable, text } from "@destack/db";
+import { defineTable, text, Table } from "@destack/db";
 import { ControlLoop, type Controller } from "@destack/db/database";
 import { TestDatabase } from "@destack/db/test";
 import { expect, onTestFinished, test } from "@destack/test";
@@ -470,7 +470,11 @@ test("run one start's controllers at a time, stopping the previous start's befor
     onTestFinished(() => storage.close());
     await storage.database.transaction(
         async (transaction) =>
-            await transaction.insert(marker).values({ id: "key", scope: "space" }),
+            await transaction
+                .insert(marker)
+                .values(
+                    Table.completeRow(marker, Table.values(marker, { id: "key", scope: "space" })),
+                ),
     );
     const events: string[] = [];
     const running = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];

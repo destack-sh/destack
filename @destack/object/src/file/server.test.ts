@@ -1,4 +1,4 @@
-import { BLOB_TABLES, bucket, defineTable, integer, json } from "@destack/db";
+import { BLOB_TABLES, bucket, defineTable, integer, json, Table } from "@destack/db";
 import { BlobStore } from "@destack/db/database";
 import { TestDatabase } from "@destack/db/test";
 import { MemoryBlobStorage } from "@destack/resource";
@@ -140,7 +140,9 @@ test("keep a file's parts while a row has it, and forget parts no file came of",
         type: "text/plain",
     });
     await database.transaction(async (transaction) => {
-        await transaction.insert(row).values({ id: 1, file });
+        await transaction
+            .insert(row)
+            .values(Table.completeRow(row, Table.values(row, { id: 1, file })));
     });
     await simulation.jump(simulation.clock.now() + 25 * 60 * 60_000);
     await blobs.collect();

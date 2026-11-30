@@ -169,8 +169,8 @@ test("group objects by a reference in the given order, those of a value no longe
         hasEmptyGroups: true,
     };
     const rows = [
-        { title: "a", statusId: "status-2" },
-        { title: "b", statusId: "status-9" },
+        { title: "a", status: status.reference("space-1", "status-2") },
+        { title: "b", status: status.reference("space-1", "status-9") },
     ];
     const groups = task.groups(view, rows, ["status-1", "status-2"]);
 
@@ -191,7 +191,7 @@ test("group objects by a reference in the given order, those of a value no longe
 test("order objects within a reference's objects, a move writing the reference", () => {
     expect({ ordering: task.ordering, moves: task.method("move").fields }).toEqual({
         ordering: { within: ["statusId"] },
-        moves: ["statusId"],
+        moves: ["status"],
     });
 });
 

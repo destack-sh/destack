@@ -1,5 +1,5 @@
 import { ReplicaSet, Subject, type SubscriptionRecord } from "@destack/sync";
-import type { Condition, RowImage } from "@destack/db";
+import type { RecordImage, TableCondition } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import { canonicalize, type Duration, nth, present, schema } from "@destack/schema";
 import type { ObjectType } from "../object/object.ts";
@@ -289,10 +289,10 @@ export type Follow<Parameters extends object = object, From extends ObjectType =
           /** The object type of the follower's rows its keys come from. */
           readonly from: From;
           /** The condition on those rows, every row when absent. */
-          readonly where?: Condition<RowImage<From["table"]>>;
+          readonly where?: TableCondition<From["table"]>;
           /** Read a row's key as the follower, absent for a row it follows nothing for. */
           key(
-              row: RowImage<From["table"]>,
+              row: RecordImage<From["table"]>,
               view: Snapshot,
               space: string | undefined,
           ): Promise<FollowKey<Parameters> | undefined>;

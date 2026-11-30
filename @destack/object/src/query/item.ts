@@ -35,6 +35,18 @@ export type ConditionOf<
     Computed extends Extras = {},
 > = db.ConditionOf<ModelOf<Object, Objects>, Computed>;
 
+/** The options a read takes as written: its condition checked as itself, the rest as inferred. */
+export type FindInput<
+    Object extends ObjectType,
+    Objects extends ObjectType,
+    Options,
+    Computed extends Extras = {},
+> = {
+    readonly [Key in keyof Options]: Key extends "where"
+        ? ConditionOf<Object, Objects, Computed>
+        : Options[Key];
+} & FindOptions<Object, Objects, "many", Computed> & { readonly extras?: Computed };
+
 /** One relational read result of an object type: selected fields, extras and relation results. */
 export type FindResult<
     Object extends ObjectType,
