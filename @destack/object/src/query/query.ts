@@ -235,14 +235,20 @@ export class RelationGraph {
                 }
             }
         }
-        this.#variants.set(object.table, variants);
         const parent = this.#of(object.parent?.object);
+        const toParent = { kind: "key", column: "id", parent: "parentId" } as const;
         if (parent !== undefined && !parent.same(object)) {
-            relate(
-                "parent",
-                QueryDerivation.one(parent, { kind: "key", column: "id", parent: "parentId" }),
-            );
+            relate("parent", QueryDerivation.one(parent, toParent));
         }
+        // relate a parent of any type through each listed host taking the type, by its own key
+        else if (object.parent?.object === "any") {
+            for (const host of this.#listed.filter((each) => each.attaches(object))) {
+                const name = RelationName.of("parent", RelationGraph.#table(host));
+                relate(name, QueryDerivation.one(host, toParent));
+                variants.set("parent", [...(variants.get("parent") ?? []), name]);
+            }
+        }
+        this.#variants.set(object.table, variants);
 
         // relate the children nested in, attached to or referencing the type, in listed order
         const near = this.#near.get(RelationGraph.#table(object)) ?? new Set();
@@ -252,17 +258,16 @@ export class RelationGraph {
             }
             const isAttached = !children.same(object) && object.attaches(children);
             const column = QueryDerivation.childColumn(children, object, isAttached);
-            if (column !== undefined) {
-                const where = isAttached
-                    ? {
-                          parentPackageId: object.policy.definition.packageId,
-                          parentType: object.name,
-                      }
-                    : undefined;
-                relate(
-                    children.plural,
-                    QueryDerivation.many(children, { kind: "key", column, parent: "id" }, where),
-                );
+            const where = isAttached
+                ? { parentPackageId: object.policy.definition.packageId, parentType: object.name }
+                : undefined;
+            // relate an extension once, by its type's name, and other children by their plural
+            if (column !== undefined && isAttached && children.parent?.once === true) {
+                const on = { kind: "key", column, parent: "id" } as const;
+                relate(children.name, QueryDerivation.one(children, on, where));
+            } else if (column !== undefined) {
+                const on = { kind: "key", column, parent: "id" } as const;
+                relate(children.plural, QueryDerivation.many(children, on, where));
             }
         }
 
@@ -478,11 +483,12 @@ const QueryDerivation = {
     },
 
     /** Relate one object of a type, leaving its trash out. */
-    one(target: ObjectType, on: Relation["on"]): Relation {
+    one(target: ObjectType, on: Relation["on"], where?: Condition): Relation {
         return QueryDerivation.excludeSelected(target, {
             table: target.table,
             cardinality: "one",
             on,
+            ...(where === undefined ? {} : { where }),
         });
     },
 

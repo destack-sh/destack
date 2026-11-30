@@ -732,6 +732,8 @@ type ObjectParent =
           readonly object: ObjectType | "any";
           /** Whether an object may have no parent. */
           readonly optional: boolean;
+          /** Whether a parent has at most one, which extends it. */
+          readonly once: boolean;
           /** The parent permission a caller needs to create or move an object under it. */
           readonly add: string;
           /** Delete objects with their parent, trash them with it, or refuse deleting it. */
@@ -929,6 +931,8 @@ export interface ObjectConfiguration {
     readonly owner: string | undefined;
     /** The identities of the attachment types the objects take, never for none. */
     readonly attachments: string;
+    /** Whether a parent has at most one of the objects, which then extends it. */
+    readonly isOnce: boolean;
     /** Whether the objects join two other types, which relate to each other through them. */
     readonly isJunction: boolean;
 }
@@ -1259,14 +1263,33 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return { on: declared.on, ...(covered === undefined ? {} : { where: covered }) };
     }
 
+    /** List the columns a field stores its value in: a reference's, an any parent's, or its own. */
+    columnsOf(this: ObjectType, field: string): readonly string[] {
+        // spread a parent of any type, and a reference by its relation
+        const declared = this.declared.source.fields?.[field];
+        if (field === "parent" && this.parent?.object === "any") {
+            return ANY_PARENT_COLUMNS;
+        } else if (
+            declared?.source.builder === "object" ||
+            declared?.source.builder === "subject"
+        ) {
+            return Object.values(Field.columnsOf(field));
+        }
+
+        return [field];
+    }
+
+    /** List the inputs a method's key reads: a parent as given, a reference as its columns. */
+    keyInputs(this: ObjectType, method: string): readonly string[] {
+        const { key = [] } = this.method(method);
+
+        return key.flatMap((each) => (each === "parent" ? [each] : this.columnsOf(each)));
+    }
+
     /** Find the unique key some fields form, a parent of any type as its columns. */
     keyOf(this: ObjectType, fields: readonly string[]): UniqueKey {
         // read the fields' columns, the scope aside
-        const columns = new Set(
-            fields.flatMap((each) =>
-                each === "parent" && this.parent?.object === "any" ? ANY_PARENT_COLUMNS : [each],
-            ),
-        );
+        const columns = new Set(fields.flatMap((each) => this.columnsOf(each)));
 
         // take the identifier, or the unique constraint on exactly those columns
         const constraints = Object.keys(this.definition.constraints ?? {}).map((name) =>
@@ -1569,7 +1592,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 presence: "optional",
                 value: {
                     kind: "object",
-                    type: reference.target,
+                    types: [reference.target],
                     source: "picked",
                     where: undefined,
                 },
@@ -1794,7 +1817,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 if (field === undefined) {
                     return ActionInput.ofSchema(name, properties[name] ?? {}, presence);
                 }
-                const property = field.type === "subject" ? (field.relation ?? name) : name;
+                const isReference = field.type === "subject" || field.type === "object";
+                const property = isReference ? (field.relation ?? name) : name;
 
                 return field.actionInput(property, presence);
             });
@@ -1951,7 +1975,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             name: this.plural,
             label: undefined,
             presence: "required",
-            value: { kind: "object", type: this, source: "selected", where: undefined },
+            value: { kind: "object", types: [this], source: "selected", where: undefined },
         });
         const inputs = attachment.inputs(name).filter((input) => input.name !== "parent");
         const template = Template.of(
@@ -2257,11 +2281,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // target one object as the call addressed it: by its identifier, else by its unique key's values
         const declared = ObjectType.#methodsOf(this)[name];
         if (declared !== undefined && declared.target !== "scope") {
-            const { key } = this.method(name);
+            const keyed = this.keyInputs(name);
             const addressed =
-                key === undefined
+                keyed.length === 0
                     ? input["id"]
-                    : JSON.stringify(Object.fromEntries(key.map((field) => [field, input[field]])));
+                    : JSON.stringify(
+                          Object.fromEntries(keyed.map((field) => [field, input[field]])),
+                      );
             const target = { type: this.name, id: schema.string().parse(addressed) };
 
             return { action: this.audit(name), values: { target, details: {} } };
@@ -2486,12 +2512,29 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return inArray(this.table[TABLE].column("id"), [...ids]);
     }
 
-    /** Take these objects as attachments of a host. */
+    /** Take these objects as attachments of a host, many to each. */
     attach(options: {
         readonly by: string;
     }): Attachment<ObjectType & { readonly identity: Configuration["identity"] }> {
+        // refuse a type a host has once, which extends it instead
         if (this.parent?.object !== "any") {
             throw new TypeError(`object '${this.name}' is not nested in any parent`);
+        } else if (this.parent.once) {
+            throw new TypeError(`object '${this.name}' is once per parent: extend with it`);
+        }
+
+        return { object: this, by: options.by };
+    }
+
+    /** Take one of these objects as an extension of a host, which it then also is. */
+    extend(options: {
+        readonly by: string;
+    }): Attachment<ObjectType & { readonly identity: Configuration["identity"] }> {
+        // refuse a type a host may have many of, which attaches to it instead
+        if (this.parent?.object !== "any") {
+            throw new TypeError(`object '${this.name}' is not nested in any parent`);
+        } else if (!this.parent.once) {
+            throw new TypeError(`object '${this.name}' is not once per parent: attach it`);
         }
 
         return { object: this, by: options.by };
@@ -4164,6 +4207,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             definition.nested && {
                 object: definition.nested.in === "self" ? type : definition.nested.in,
                 optional: definition.nested.optional ?? false,
+                once: definition.nested.once ?? false,
                 add: definition.nested.add,
                 delete: definition.nested.delete ?? "cascade",
             }
@@ -4231,6 +4275,7 @@ type MappingConfiguration<Definition extends ObjectDefinition, Methods> = {
     readonly parent: undefined;
     readonly owner: Option<Definition, "owner">;
     readonly attachments: never;
+    readonly isOnce: false;
     readonly isJunction: false;
     readonly storage: "durable";
     readonly events: undefined;
@@ -4453,6 +4498,7 @@ type TableConfiguration<Definition extends ObjectDefinition, Methods> = {
         : undefined;
     readonly owner: Option<Definition, "owner">;
     readonly attachments: IdentityOf<Option<Definition, "attachments", []>[number]["object"]>;
+    readonly isOnce: Option<Definition, "nested"> extends { readonly once: true } ? true : false;
     readonly isJunction: Option<Definition, "isJunction"> extends true ? true : false;
     readonly storage: StorageKind<Option<Definition, "storage", "durable">>;
     readonly events: StorageKind<Option<Definition, "storage", "durable">> extends "events"

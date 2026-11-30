@@ -49,6 +49,7 @@ type RelationsOf<Object extends ObjectType, Objects extends ObjectType> =
                   ParentRelation<Object, Configuration["parent"], Objects> &
                   TreeRelations<Object, Configuration> &
                   ChildRelations<Object, Objects> &
+                  ExtensionRelations<Object, Objects> &
                   JunctionRelations<Object, ChildRelations<Object, Objects>, Objects>
         : never;
 
@@ -98,14 +99,26 @@ type ObjectByIdentifier<Objects, Value> = string extends Value
           : never
       : never;
 
-/** The relation to a served parent type. */
+/** The relation to a served parent type, or to one of the served hosts of a type of any parent. */
 type ParentRelation<Object extends ObjectType, Parent, Objects> = [Parent] extends ["self"]
     ? { readonly parent: One<Object> }
-    : [Parent] extends [undefined | "any"]
+    : [Parent] extends [undefined]
       ? {}
-      : [ObjectByIdentity<Objects, Parent>] extends [never]
-        ? {}
-        : { readonly parent: One<ObjectByIdentity<Objects, Parent>> };
+      : [Parent] extends ["any"]
+        ? [HostOf<Object, Objects>] extends [never]
+            ? {}
+            : { readonly parent: One<HostOf<Object, Objects>> }
+        : [ObjectByIdentity<Objects, Parent>] extends [never]
+          ? {}
+          : { readonly parent: One<ObjectByIdentity<Objects, Parent>> };
+
+/** The served types taking an object type as an attachment or an extension. */
+type HostOf<Object extends ObjectType, Objects> =
+    Objects extends ObjectType<infer Configuration>
+        ? IdentityOf<Object> extends Configuration["attachments"]
+            ? Objects
+            : never
+        : never;
 
 /** The served object types of an identity. */
 type ObjectByIdentity<Objects, Identity> =
@@ -124,10 +137,39 @@ type TreeRelations<Object extends ObjectType, Configuration extends ObjectConfig
 
 /** The relations to the served types listing an object type, by their plural. */
 type ChildRelations<Object extends ObjectType, Objects extends ObjectType> = {
-    readonly [Plural in PluralOf<ChildOf<Object, Objects>>]: Many<
-        ObjectByPlural<ChildOf<Object, Objects>, Plural>
+    readonly [
+        Plural in PluralOf<Exclude<ChildOf<Object, Objects>, ExtensionOf<Object, Objects>>>
+    ]: Many<ObjectByPlural<ChildOf<Object, Objects>, Plural>>;
+};
+
+/** The relations to the served types extending an object type, one each, by their name. */
+type ExtensionRelations<Object extends ObjectType, Objects extends ObjectType> = {
+    readonly [Name in NameOf<ExtensionOf<Object, Objects>>]: One<
+        ObjectByName<ExtensionOf<Object, Objects>, Name>
     >;
 };
+
+/** The served types an object type takes once, which extend it. */
+type ExtensionOf<Object extends ObjectType, Objects> =
+    Objects extends ObjectType<infer Configuration>
+        ? Configuration["isOnce"] extends true
+            ? Configuration["identity"] extends AttachmentsOf<Object>
+                ? Objects
+                : never
+            : never
+        : never;
+
+/** The names of object types. */
+type NameOf<Objects> =
+    Objects extends ObjectType<infer Configuration> ? Configuration["name"] : never;
+
+/** The object types of a name. */
+type ObjectByName<Objects, Name> =
+    Objects extends ObjectType<infer Configuration>
+        ? Configuration["name"] extends Name
+            ? Objects
+            : never
+        : never;
 
 /** The served types nested in, attached to, or referencing an object type through one field. */
 type ChildOf<Object extends ObjectType, Objects> =

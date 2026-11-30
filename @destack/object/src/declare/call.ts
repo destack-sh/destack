@@ -157,7 +157,7 @@ export class ActionCall {
             name: TARGET_INPUT,
             label: undefined,
             presence: "required",
-            value: { kind: "object", type: object, source: "selected", where: undefined },
+            value: { kind: "object", types: [object], source: "selected", where: undefined },
         });
         const isTargeted = object.method(method).target !== "scope";
         const input = Object.fromEntries(inputs.map(({ name }) => [name, new Variable(name)]));
@@ -179,7 +179,7 @@ export class ActionCall {
             name: TARGET_INPUT,
             label: undefined,
             presence: "required",
-            value: { kind: "object", type: object, source: "selected", where: undefined },
+            value: { kind: "object", types: [object], source: "selected", where: undefined },
         });
         const input = present(
             object.inputs(method).find(({ name }) => name === field),
@@ -237,9 +237,12 @@ export class ActionCall {
             return id;
         }
 
-        return relation === undefined
-            ? value.type.reference(scope, id)
-            : ObjectReference.at(relation, row);
+        // a reference to several types keeps its type, one type's identifier takes it
+        const [only] = value.types === "any" ? [] : value.types;
+
+        return relation === undefined && only !== undefined
+            ? only.reference(scope, id)
+            : ObjectReference.at(present(relation, `the reference holding '${field}'`), row);
     }
 
     /** Query the targets the call applies to: every one, or those among some objects. */
@@ -302,7 +305,7 @@ export class ActionCall {
                 throw refuseInput(values, [
                     {
                         path: [input.name],
-                        message: `it takes ${input.value.kind === "object" ? input.value.type.name : input.value.kind}`,
+                        message: `it takes ${input.value.kind === "object" ? ActionCall.#typesOf(input.value.types) : input.value.kind}`,
                     },
                 ]);
             }
@@ -397,22 +400,30 @@ export class ActionCall {
             return;
         }
 
-        // read the rows at once, and refuse one that is gone or does not meet the condition
+        // read each type's rows at once, and refuse one that is gone or does not meet the condition
         const references = ActionCall.#references(values[name]);
-        const read = await runner.read(objects.type, references);
-        for (const reference of references) {
-            const row = read.find((each) => each["id"] === reference.id);
-            if (
-                row === undefined ||
-                (where !== undefined &&
-                    !Condition.matches(where, objects.type.table, row, runner.context.moment))
-            ) {
-                throw ObjectError.of(
-                    "CALL_BLOCKED",
-                    `cannot call '${this.object.name}.${this.method}': it does not apply to ${reference.type} '${reference.id}'`,
-                );
+        const types = objects.types === "any" ? [] : objects.types;
+        const typeOf = (reference: ObjectReference) =>
+            present(
+                types.find((type) => type.policy.is(reference)),
+                `the type of ${reference.type} '${reference.id}'`,
+            );
+        for (const [type, group] of Map.groupBy(references, typeOf)) {
+            const read = await runner.read(type, group);
+            for (const reference of group) {
+                const row = read.find((each) => each["id"] === reference.id);
+                if (
+                    row === undefined ||
+                    (where !== undefined &&
+                        !Condition.matches(where, type.table, row, runner.context.moment))
+                ) {
+                    throw ObjectError.of(
+                        "CALL_BLOCKED",
+                        `cannot call '${this.object.name}.${this.method}': it does not apply to ${reference.type} '${reference.id}'`,
+                    );
+                }
+                rows.set(ObjectReference.key(reference), row);
             }
-            rows.set(ObjectReference.key(reference), row);
         }
     }
 
@@ -441,6 +452,12 @@ export class ActionCall {
     }
 
     /** List the references of objects given: one, or several. */
+    /** Say which types an input's objects are of. */
+    static #typesOf(types: readonly ObjectType[] | "any"): string {
+        return types === "any" ? "any object" : types.map((type) => type.name).join(" or ");
+    }
+
+    /** Read the references a value holds, one or several. */
     static #references(value: JsonValue | undefined): ObjectReference[] {
         return schema.array(ObjectReference).parse(Array.isArray(value) ? value : [value]);
     }

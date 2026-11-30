@@ -196,7 +196,7 @@ export function objectSchema(object: ObjectType): ObjectSchema {
         return {
             ...(key.includes("parent") ? parent : {}),
             ...written(
-                key.filter((each) => each !== "parent"),
+                key.filter((each) => each !== "parent").flatMap((each) => object.columnsOf(each)),
                 false,
             ),
         };

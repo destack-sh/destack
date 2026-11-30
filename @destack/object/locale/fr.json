@@ -173,6 +173,12 @@
             "locations": ["src/claim/method.ts"],
             "translation": "Confirmer"
         },
+        "1s5neco3eh4gk": {
+            "source": "Related to",
+            "context": "option",
+            "locations": ["src/link/link.ts"],
+            "translation": "Lié à"
+        },
         "1tvq7mnollipz": {
             "source": "Observe",
             "context": "action",
@@ -232,6 +238,16 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "est après"
         },
+        "2660nygl6ctje": {
+            "source": [".input {$count :number}", ".match $count", "one {{Link}}", "* {{Links}}"],
+            "locations": ["src/link/link.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Lien}}",
+                "* {{Liens}}"
+            ]
+        },
         "27h4fkaiul71u": {
             "source": "Read owner",
             "context": "action",
@@ -270,6 +286,12 @@
             "source": "Build a text of about fifty thousand characters with marks and paragraphs, then type, delete, mark, unmark, insert and change nodes, and read spans in it.",
             "locations": ["src/sequence/rope.scenario.ts"],
             "translation": "Construire un texte d'environ cinquante mille caractères avec marques et paragraphes, puis y taper, supprimer, marquer, démarquer, insérer et modifier des nœuds, et lire des portions."
+        },
+        "2ejebsy7k1f2q": {
+            "source": "Blocks",
+            "context": "option",
+            "locations": ["src/link/link.ts"],
+            "translation": "Bloque"
         },
         "2eld37waqf0ll": {
             "source": "Edit",
@@ -412,6 +434,12 @@
             "locations": ["src/object/object.scenario.ts"],
             "translation": "Créer, obtenir, lister, mettre à jour, imbriquer et supprimer des carnets en tant que personne, chaque verbe dans ses instructions."
         },
+        "38u0l58mhsshd": {
+            "source": "Link",
+            "context": "action",
+            "locations": ["src/link/link.ts"],
+            "translation": "Lier"
+        },
         "394exosfathl3": {
             "source": "is before",
             "context": "option",
@@ -451,6 +479,12 @@
             "locations": ["src/claim/method.ts"],
             "translation": "Libérer"
         },
+        "3i327ebyp8rql": {
+            "source": "Kind",
+            "context": "label",
+            "locations": ["src/link/link.ts"],
+            "translation": "Type"
+        },
         "3iatwq7s2e8gz": {
             "source": "starts with",
             "context": "option",
@@ -468,6 +502,12 @@
             "context": "label",
             "locations": ["src/object/object.ts"],
             "translation": "Créé"
+        },
+        "3lb31w0wwap9v": {
+            "source": "Remove link",
+            "context": "action",
+            "locations": ["src/link/link.ts"],
+            "translation": "Supprimer le lien"
         },
         "3o5srklfmx4am": {
             "source": [
@@ -499,6 +539,12 @@
             "context": "action",
             "locations": ["src/trait/move.ts"],
             "translation": "Déplacer"
+        },
+        "3tsufnywqbjoq": {
+            "source": "Target",
+            "context": "label",
+            "locations": ["src/link/link.ts"],
+            "translation": "Cible"
         },
         "3txpb5ok4j4l8": {
             "source": "Purge",
@@ -647,6 +693,12 @@
             "source": "Delete each page's quick, keeping the word another person typed inside it, each edit within its statements.",
             "locations": ["src/text/text.scenario.ts"],
             "translation": "Supprimer le « quick » de chaque page en gardant le mot qu'une autre personne y a tapé, chaque modification dans ses instructions."
+        },
+        "p8eovlqfj5h6": {
+            "source": "Duplicates",
+            "context": "option",
+            "locations": ["src/link/link.ts"],
+            "translation": "Duplique"
         },
         "p9dbawt3jww2": {
             "source": [

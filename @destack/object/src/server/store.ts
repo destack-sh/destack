@@ -162,6 +162,7 @@ import { RecordExecution } from "./record.ts";
 import { FILE_PATH, ObjectFile } from "../file/file.ts";
 import { ObjectFileServer } from "../file/server.ts";
 import { HmacKey } from "../webhook/hmac.ts";
+import { RelationName } from "../query/name.ts";
 
 /** How long a scope's access rows stay followed after their last follower: five minutes. */
 const ACCESS_TTL = { minutes: 5 } as const;
@@ -3775,7 +3776,7 @@ export class ObjectStore {
         // split off the identifier or the unique key's fields, the revision, the scope and the view of a read
         const field = object.route.field;
         const isViewed = method.kind === "get" || method.kind === "list";
-        const keys = new Set<string>(method.key ?? []);
+        const keys = new Set<string>(object.keyInputs(name));
         const { id, revision, ...named } = parsed.data;
         const { at, branch, ...viewed } = named;
         const entries = Object.entries(isViewed ? viewed : named);
@@ -4418,7 +4419,7 @@ export class ObjectStore {
 
             return {
                 ...page,
-                ...(included === undefined ? {} : { included: rest }),
+                ...(included === undefined ? {} : { included: RelationName.merge(rest) }),
                 items: redacted.rows.map((row) => ({
                     ...table[TABLE].encode(row),
                     ...(chunks === undefined

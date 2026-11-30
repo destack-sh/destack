@@ -1,6 +1,6 @@
 import { ObjectReference } from "@destack/sync";
 import { Duration, type Identifier, present, schema } from "@destack/schema";
-import { boolean, type ColumnBuilder, identifier, index, text } from "@destack/db";
+import { boolean, type ColumnBuilder, identifier, index, text, uniqueIndex } from "@destack/db";
 import type { PackageId } from "@destack/package";
 import type { ObjectType } from "../object/object.ts";
 import { idColumn, type FieldColumn } from "../field/field.ts";
@@ -20,6 +20,8 @@ export type NestedDefinition = {
     readonly in: ObjectType | "self" | "any";
     /** Whether an object may have no parent. */
     readonly optional?: boolean;
+    /** Whether a parent has at most one, which extends it, such as a task extending an email. */
+    readonly once?: boolean;
     /** Delete children with their parent, trash them with it, or refuse deleting it. */
     readonly delete?: "cascade" | "trash" | "restrict";
     /** The parent permission that adds an object under it, by creating or moving it there. */
@@ -103,11 +105,11 @@ const nestedTrait: TraitBehavior<NestedDefinition> = {
 
         return { parentId: options.optional === true ? column : column.notNull(), ...trashed };
     },
-    // index the parent, by type for attachments and within the scope for a tree's walk down
+    // index the parent, by type for attachments, once for extensions, and within the scope for a tree's walk down
     constraints: (options, table, columns) =>
         options.in === "any"
             ? [
-                  index(`${table}_parent`).on(
+                  (options.once === true ? uniqueIndex : index)(`${table}_parent`).on(
                       present(columns["parentPackageId"], "the parent package column"),
                       present(columns["parentType"], "the parent type column"),
                       present(columns["parentId"], "the parent column"),

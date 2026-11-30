@@ -102,8 +102,8 @@ export class ObjectStoreDescription {
         const types = new Map([[ObjectTypeReference.key(type.typeReference), type]]);
         for (const { description } of declared) {
             for (const input of description.call?.inputs ?? []) {
-                if (input.type !== undefined) {
-                    types.set(ObjectTypeReference.key(input.type), await this.type(input.type));
+                for (const each of input.types === "any" ? [] : (input.types ?? [])) {
+                    types.set(ObjectTypeReference.key(each), await this.type(each));
                 }
             }
         }

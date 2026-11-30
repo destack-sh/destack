@@ -608,24 +608,31 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
 
     /** Build the action input the field takes: an object, a choice, or a value of its kind. */
     actionInput(name: string, presence?: InputPresence): ActionInput {
-        // take an object of a reference's type, one of the field's choices, or a value
+        // take an object of a reference's type or types, one of the field's choices, or a value
         const type = this.type === "reference" ? this.target?.() : undefined;
         const { source } = this;
         const value: ActionValue =
             type !== undefined
-                ? { kind: "object", type, source: "picked", where: undefined }
-                : this.choices !== undefined
-                  ? { kind: "choice", choices: this.choices }
-                  : source.builder === "integer" || source.builder === "number"
-                    ? { kind: "number", ...Field.numbers(source, this.format) }
-                    : source.builder === "json"
-                      ? {
-                            kind: "json",
-                            schema: JsonValue.object(toJsonSchema(source.arguments[0])),
-                        }
-                      : this.principals !== undefined
-                        ? { kind: "person" }
-                        : Field.plain(VALUE_KIND[this.type]);
+                ? { kind: "object", types: [type], source: "picked", where: undefined }
+                : source.builder === "object"
+                  ? {
+                        kind: "object",
+                        types: Field.#objectTypes(source.arguments),
+                        source: "picked",
+                        where: undefined,
+                    }
+                  : this.choices !== undefined
+                    ? { kind: "choice", choices: this.choices }
+                    : source.builder === "integer" || source.builder === "number"
+                      ? { kind: "number", ...Field.numbers(source, this.format) }
+                      : source.builder === "json"
+                        ? {
+                              kind: "json",
+                              schema: JsonValue.object(toJsonSchema(source.arguments[0])),
+                          }
+                        : this.principals !== undefined
+                          ? { kind: "person" }
+                          : Field.plain(VALUE_KIND[this.type]);
         const declared = this.isDefault ? "default" : this.required ? "required" : "optional";
 
         return new ActionInput({
@@ -1002,6 +1009,13 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     /** Name the column holding the relation of a subject set a field names. */
     static relationColumnOf(property: string): string {
         return `${property}Relation`;
+    }
+
+    /** Read the object types a reference to several types names, any type for none. */
+    static #objectTypes(declared: readonly (ObjectType | Policy)[]): readonly ObjectType[] | "any" {
+        const types = declared.filter((each): each is ObjectType => !(each instanceof Policy));
+
+        return declared.length === 0 ? "any" : types;
     }
 
     /** List the columns of an object reference under a property. */

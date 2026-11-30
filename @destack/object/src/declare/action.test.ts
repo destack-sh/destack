@@ -213,7 +213,7 @@ test("describe actions by their keys, icons, inputs and template, and read them 
                             name: "notes",
                             presence: "required",
                             kind: "object",
-                            type: note.typeReference,
+                            types: [note.typeReference],
                             source: "selected",
                             where: { status: "open" },
                         },

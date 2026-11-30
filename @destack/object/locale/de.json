@@ -173,6 +173,12 @@
             "locations": ["src/claim/method.ts"],
             "translation": "Bestätigen"
         },
+        "1s5neco3eh4gk": {
+            "source": "Related to",
+            "context": "option",
+            "locations": ["src/link/link.ts"],
+            "translation": "Verwandt mit"
+        },
         "1tvq7mnollipz": {
             "source": "Observe",
             "context": "action",
@@ -232,6 +238,16 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "ist nach"
         },
+        "2660nygl6ctje": {
+            "source": [".input {$count :number}", ".match $count", "one {{Link}}", "* {{Links}}"],
+            "locations": ["src/link/link.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Verknüpfung}}",
+                "* {{Verknüpfungen}}"
+            ]
+        },
         "27h4fkaiul71u": {
             "source": "Read owner",
             "context": "action",
@@ -270,6 +286,12 @@
             "source": "Build a text of about fifty thousand characters with marks and paragraphs, then type, delete, mark, unmark, insert and change nodes, and read spans in it.",
             "locations": ["src/sequence/rope.scenario.ts"],
             "translation": "Einen Text von etwa fünfzigtausend Zeichen mit Markierungen und Absätzen aufbauen, dann darin tippen, löschen, markieren, Markierungen entfernen, Knoten einfügen und ändern und Abschnitte lesen."
+        },
+        "2ejebsy7k1f2q": {
+            "source": "Blocks",
+            "context": "option",
+            "locations": ["src/link/link.ts"],
+            "translation": "Blockiert"
         },
         "2eld37waqf0ll": {
             "source": "Edit",
@@ -412,6 +434,12 @@
             "locations": ["src/object/object.scenario.ts"],
             "translation": "Notizbücher als eine Person erstellen, abrufen, auflisten, aktualisieren, verschachteln und löschen, jedes Verb innerhalb seiner Anweisungen."
         },
+        "38u0l58mhsshd": {
+            "source": "Link",
+            "context": "action",
+            "locations": ["src/link/link.ts"],
+            "translation": "Verknüpfen"
+        },
         "394exosfathl3": {
             "source": "is before",
             "context": "option",
@@ -451,6 +479,12 @@
             "locations": ["src/claim/method.ts"],
             "translation": "Freigeben"
         },
+        "3i327ebyp8rql": {
+            "source": "Kind",
+            "context": "label",
+            "locations": ["src/link/link.ts"],
+            "translation": "Art"
+        },
         "3iatwq7s2e8gz": {
             "source": "starts with",
             "context": "option",
@@ -468,6 +502,12 @@
             "context": "label",
             "locations": ["src/object/object.ts"],
             "translation": "Erstellt"
+        },
+        "3lb31w0wwap9v": {
+            "source": "Remove link",
+            "context": "action",
+            "locations": ["src/link/link.ts"],
+            "translation": "Verknüpfung entfernen"
         },
         "3o5srklfmx4am": {
             "source": [
@@ -499,6 +539,12 @@
             "context": "action",
             "locations": ["src/trait/move.ts"],
             "translation": "Verschieben"
+        },
+        "3tsufnywqbjoq": {
+            "source": "Target",
+            "context": "label",
+            "locations": ["src/link/link.ts"],
+            "translation": "Ziel"
         },
         "3txpb5ok4j4l8": {
             "source": "Purge",
@@ -647,6 +693,12 @@
             "source": "Delete each page's quick, keeping the word another person typed inside it, each edit within its statements.",
             "locations": ["src/text/text.scenario.ts"],
             "translation": "Das „quick“ jeder Seite löschen und das Wort behalten, das eine andere Person darin getippt hat, jede Bearbeitung innerhalb ihrer Anweisungen."
+        },
+        "p8eovlqfj5h6": {
+            "source": "Duplicates",
+            "context": "option",
+            "locations": ["src/link/link.ts"],
+            "translation": "Dupliziert"
         },
         "p9dbawt3jww2": {
             "source": [

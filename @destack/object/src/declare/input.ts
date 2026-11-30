@@ -76,8 +76,8 @@ export type ActionValue =
     | { readonly kind: "choice"; readonly choices: readonly FieldChoice[] }
     | {
           readonly kind: "object";
-          /** The type of the objects. */
-          readonly type: ObjectType;
+          /** The types the objects are of, any type for a reference that names none. */
+          readonly types: readonly ObjectType[] | "any";
           /** Where they come from. */
           readonly source: ActionSource;
           /** The condition they meet for the action to apply, absent for any. */
@@ -124,8 +124,13 @@ export class ActionInput {
     title(localization: Localization): string {
         return this.label !== undefined
             ? localization.render(this.label)
-            : this.value.kind === "object"
-              ? localization.render(this.value.type.declared.title, { count: 1 })
+            : this.value.kind === "object" &&
+                this.value.types !== "any" &&
+                this.value.types.length === 1
+              ? localization.render(
+                    present(this.value.types[0], "the input's type").declared.title,
+                    { count: 1 },
+                )
               : this.name;
     }
 
@@ -141,7 +146,7 @@ export class ActionInput {
                 presence: isOptional ? "default" : "required",
                 value: {
                     kind: "object",
-                    type,
+                    types: [type],
                     source,
                     where: where === undefined ? undefined : type.condition(where),
                 },
@@ -204,14 +209,13 @@ export class ActionInput {
             return variable === undefined ? undefined : Place.nearest(places, [variable]);
         }
 
-        // take the nearest objects
-        const { type, source } = objects;
-        const found = new ObjectInput({
-            object: type,
-            source,
-            where: undefined,
-            isOptional: false,
-        }).read(places);
+        // take the nearest objects of each type, for objects places give rather than people pick
+        const { types, source } = objects;
+        const found = (types === "any" ? [] : types).flatMap((type) =>
+            new ObjectInput({ object: type, source, where: undefined, isOptional: false }).read(
+                places,
+            ),
+        );
 
         return source === "selected" && found.length > 0 ? found : found[0];
     }
@@ -235,7 +239,12 @@ export class ActionInput {
                 .array(ObjectReference)
                 .safeParse(isSeveral ? value : [value]).data;
 
-            return references?.every((each) => taken.type.policy.is(each)) === true;
+            return (
+                references?.every(
+                    (each) =>
+                        taken.types === "any" || taken.types.some((type) => type.policy.is(each)),
+                ) === true
+            );
         } else if (taken.kind === "choice") {
             return typeof value === "string" && taken.choices.some((each) => each.value === value);
         } else if (taken.kind === "person") {
@@ -279,7 +288,8 @@ export class ActionInput {
         } else if (value.kind === "object") {
             return {
                 ...shared,
-                type: value.type.typeReference,
+                types:
+                    value.types === "any" ? "any" : value.types.map((type) => type.typeReference),
                 source: value.source,
                 ...(value.where === undefined ? {} : { where: value.where }),
             };
@@ -301,7 +311,10 @@ export class ActionInput {
                 : kind === "object"
                   ? {
                         kind,
-                        type: typeOf(present(description.type, `the type of input '${name}'`)),
+                        types: ActionInput.#typesOf(
+                            present(description.types, `the types of input '${name}'`),
+                            typeOf,
+                        ),
                         source: present(description.source, `the source of input '${name}'`),
                         where: description.where,
                     }
@@ -324,6 +337,14 @@ export class ActionInput {
             description: description.description,
             default: description.default,
         });
+    }
+
+    /** Find the types a description's objects are of, keeping any type as it is. */
+    static #typesOf(
+        types: "any" | readonly ObjectTypeReference[],
+        typeOf: (reference: ObjectTypeReference) => ObjectType,
+    ): readonly ObjectType[] | "any" {
+        return types === "any" ? "any" : types.map((each) => typeOf(each));
     }
 
     /** Read an input a JSON Schema takes. */
@@ -362,8 +383,8 @@ export const ActionInputDescription = schema.object({
     schema: schema.jsonObject().exactOptional(),
     /** The choices of a choice. */
     choices: schema.array(FieldChoice).exactOptional(),
-    /** The type of an object. */
-    type: ObjectTypeReference.exactOptional(),
+    /** The types of an input's objects, any type for a reference that names none. */
+    types: schema.union([schema.literal("any"), schema.array(ObjectTypeReference)]).exactOptional(),
     /** Where an object comes from. */
     source: schema.enum(["selected", "current", "picked"]).exactOptional(),
     /** The condition an object meets. */
