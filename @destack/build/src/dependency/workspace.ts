@@ -52,7 +52,7 @@ const GLOBAL_BUNFIG = ".bunfig.toml";
 
 /** The registry a building machine resolves Destack packages from. */
 export interface WorkspaceRegistry {
-    /** The universe's npm address, such as `https://destack.app/.npm/`. */
+    /** The universe's npm address, such as `https://destack.app/.npm/universe-…/`. */
     readonly url: string;
     /** The builtins' scopes it serves. */
     readonly scopes: readonly string[];
@@ -1268,7 +1268,7 @@ export class WorkspacePackage {
                       .array(EvaluatedDeclaration)
                       .parse(JSON.parse(new TextDecoder().decode(known)));
 
-        // take the build for those declarations and the dependencies' interfaces, compiling it when missing
+        // take the build of those declarations and interfaces, compiling it when missing
         const key = await this.#key(member, options, sources, isUnreleased, declarations);
 
         return await cache.build(key, () => this.#compile(member, stamped, sources, declarations));
