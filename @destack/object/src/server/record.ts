@@ -646,13 +646,7 @@ export const RecordExecution = {
         }
 
         // read the key's columns: the identifier, or a unique key's
-        const declared = context.object.definition.constraints?.[key];
-        const isUnique =
-            declared?.kind === "unique" || (declared?.kind === "index" && declared.unique === true);
-        if (key !== "id" && (declared === undefined || !isUnique || !("on" in declared))) {
-            throw new TypeError(`${context.object.name} has no unique key '${key}'`);
-        }
-        const columns = declared !== undefined && "on" in declared ? declared.on : ["id"];
+        const { on: columns, where: covered } = context.object.uniqueKey(key);
 
         // match the written values on those columns, the identifier the caller gives among them
         const created =
@@ -668,7 +662,6 @@ export const RecordExecution = {
         const equal = Condition.equal(MATCH.parse(matched));
 
         // match only the rows a partial unique index covers
-        const covered = declared?.kind === "index" ? declared.where : undefined;
         const where = covered === undefined ? equal : { AND: [equal, covered] };
         const [row] = await context.read(context.object.table).findMany({ where, limit: 1 });
         if (row === undefined) {

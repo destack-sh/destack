@@ -1,5 +1,5 @@
 import { present, type JsonObject, schema } from "@destack/schema";
-import { type Expression, Row, Table } from "@destack/db";
+import { type Expression, type Insert, Row, Table } from "@destack/db";
 
 import { MethodContext } from "./context.ts";
 import { Step } from "./step.ts";
@@ -22,6 +22,8 @@ import {
     type WrittenFields,
     type IdSchema,
     type ParentFields,
+    type RowIdSchema,
+    type RowParentFields,
     type Procedure,
     type ReplayFields,
     type RowSchema,
@@ -104,6 +106,7 @@ export interface UpdateOptions<
     Input extends InputObject,
     Prepared extends schema.Schema,
     Visibility extends MethodVisibility = MethodVisibility,
+    Key extends string = string,
 > {
     /** Who may call the update. */
     readonly visibility?: Visibility;
@@ -119,6 +122,8 @@ export interface UpdateOptions<
     readonly convert?: Readonly<Record<number, Readonly<Record<string, Expression>>>>;
     /** How often the method runs per key, and whose limit a call counts against. */
     readonly limits?: MethodLimits;
+    /** The fields of a unique key the update finds its object by, in place of its identifier. */
+    readonly key?: readonly Key[];
 }
 
 /** How a bulk update matches and writes objects. */
@@ -149,6 +154,7 @@ export interface DeleteManyOptions<Match extends string> {
 export interface RemoveOptions<
     Prepared extends schema.Schema,
     Visibility extends MethodVisibility = MethodVisibility,
+    Key extends string = string,
 > {
     /** Who may call the deletion. */
     readonly visibility?: Visibility;
@@ -156,6 +162,8 @@ export interface RemoveOptions<
     readonly prepared?: Prepared;
     /** Whether clients predict the deletion. */
     readonly isPredicted?: boolean;
+    /** The fields of a unique key the deletion finds its object by, in place of its identifier. */
+    readonly key?: readonly Key[];
 }
 
 /** Describe a bulk update of matching objects, or of listed objects at their revisions. */
@@ -301,7 +309,7 @@ export type RecordProcedures<Object extends ObjectType, Declaration extends Meth
     >;
     update: Procedure<
         schema.Object<
-            TargetFields<Object> &
+            AddressFields<Object, Declaration> &
                 ReplayFields<Object> &
                 typeof RevisionFields &
                 WrittenFields<Object, Declaration, true> &
@@ -323,7 +331,9 @@ export type RecordProcedures<Object extends ObjectType, Declaration extends Meth
         schema.Object<{ count: schema.Schema<number> }>
     >;
     delete: Procedure<
-        schema.Object<TargetFields<Object> & ReplayFields<Object> & typeof RevisionFields>,
+        schema.Object<
+            AddressFields<Object, Declaration> & ReplayFields<Object> & typeof RevisionFields
+        >,
         schema.Object<{}>
     >;
     deleteMany: Procedure<
@@ -392,6 +402,24 @@ type MatchFields<Object extends ObjectType, Declaration extends Method> = Column
         : NonNullable<Declaration["match"]>[number],
     true
 >;
+
+/** The fields finding the object a method acts on: its scope, and the address its builder wrote. */
+type AddressFields<Object extends ObjectType, Declaration extends Method> = ScopeFields<Object> &
+    NonNullable<Declaration["address"]>;
+
+/** The field finding an object of a table by its identifier. */
+export type IdAddress<Rows extends Table = Table> = { id: RowIdSchema<Rows> };
+
+/** The fields a method finds its object by: its identifier, else its unique key's fields. */
+type Address<Rows extends Table, Key extends string> = [Key] extends [never]
+    ? IdAddress<Rows>
+    : ("parent" extends Key ? RowParentFields<Rows> : {}) &
+          ColumnFields<ObjectType, Exclude<Key, "parent">, false, never, Insert<Rows>>;
+
+/** Route a method on one object by its identifier, else by its name where a unique key finds it. */
+function objectPath(name: string, key: readonly string[] | undefined): `/${string}` {
+    return key === undefined ? "/{id}" : `/${Casing.kebab(name)}`;
+}
 
 /** The identifier a caller may choose for a created object, and an event's identity and time. */
 type CreationFields<Object extends ObjectType> = Object["storage"] extends "events"
@@ -600,7 +628,11 @@ export class MethodBuilder<
         Input extends InputObject = never,
         Prepared extends schema.Schema = never,
         const Visibility extends MethodVisibility = "client",
-    >(permission: Permission, options: UpdateOptions<Fields, Input, Prepared, Visibility> = {}) {
+        const Key extends string = never,
+    >(
+        permission: Permission,
+        options: UpdateOptions<Fields, Input, Prepared, Visibility, Key> = {},
+    ) {
         return defineMethod<{
             kind: "update";
             target: "object";
@@ -609,6 +641,8 @@ export class MethodBuilder<
             prepared: NoInfer<Prepared>;
             mutates: true;
             fields: NoInfer<Fields>;
+            key: NoInfer<Key>;
+            address: Address<Definition, Key>;
             table: Definition;
             visibility: NoInfer<Visibility>;
         }>({
@@ -619,9 +653,9 @@ export class MethodBuilder<
             ...options,
             target: "object",
             result: "object",
-            procedure: (_name, schemas) => ({
-                route: { method: "PATCH", path: "/{id}" },
-                input: schemas.target.extend({
+            procedure: (name, schemas) => ({
+                route: { method: "PATCH", path: objectPath(name, options.key) },
+                input: schemas.at(options.key).extend({
                     ...schemas.replay,
                     ...RevisionFields,
                     ...schemas.written(options.fields, true),
@@ -717,7 +751,8 @@ export class MethodBuilder<
         const Permission extends Granted,
         Prepared extends schema.Schema = never,
         const Visibility extends MethodVisibility = "client",
-    >(permission: Permission, options: RemoveOptions<Prepared, Visibility> = {}) {
+        const Key extends string = never,
+    >(permission: Permission, options: RemoveOptions<Prepared, Visibility, Key> = {}) {
         return defineMethod<{
             kind: "delete";
             target: "object";
@@ -725,6 +760,8 @@ export class MethodBuilder<
             output: typeof Empty;
             prepared: NoInfer<Prepared>;
             mutates: true;
+            key: NoInfer<Key>;
+            address: Address<Definition, Key>;
             table: Definition;
             visibility: NoInfer<Visibility>;
         }>({
@@ -736,11 +773,19 @@ export class MethodBuilder<
             ...options,
             target: "object",
             result: "value",
-            procedure: (_name, schemas) => ({
-                route: { method: "DELETE", path: "/{id}" },
-                input: schemas.target.extend({ ...schemas.replay, ...RevisionFields }),
-                output: Empty,
-            }),
+            procedure: (name, schemas) => {
+                // find the object by its identifier, else by its unique key's fields
+                const { key } = options;
+                const input = schemas
+                    .at(key)
+                    .extend({ ...schemas.replay, ...(key === undefined ? RevisionFields : {}) });
+
+                return {
+                    route: { method: "DELETE", path: objectPath(name, key) },
+                    input,
+                    output: Empty,
+                };
+            },
             handler: (context, execution) => execution.store.record.deleteObject(context),
             inverse: (step) => {
                 // restore from the trash

@@ -1,4 +1,4 @@
-import { type Insert, type JsonOf, jsonShape, type Select, TABLE } from "@destack/db";
+import { type Insert, type JsonOf, jsonShape, type Select, TABLE, type Table } from "@destack/db";
 import { Scope, RequestId } from "@destack/sync";
 import { type Identifier, mapValues, schema } from "@destack/schema";
 import { PackageVersion } from "@destack/package";
@@ -64,6 +64,8 @@ export interface ObjectSchema {
     readonly required: (names: readonly string[]) => InputObject["shape"];
     /** Read the columns a transition records, an optional one cleared by null. */
     readonly recorded: (names: readonly string[]) => InputObject["shape"];
+    /** Read the fields selecting one object: its identifier, else a unique key's fields. */
+    readonly at: (key: readonly string[] | undefined) => InputObject;
 }
 
 /** An HTTP method and a path below an object's collection. */
@@ -185,6 +187,20 @@ export function objectSchema(object: ObjectType): ObjectSchema {
 
     // read the written columns, and the caller columns a server-only creation writes
     const written = ObjectProcedure.writtenSchema(object);
+    const target = selection.extend({ id: object.addressSchema });
+
+    // read a unique key's fields: the parent as the creation takes it, the other columns as written
+    const keyShape = (key: readonly string[]): InputObject["shape"] => {
+        const { parent } = ObjectProcedure.parentShapes(object);
+
+        return {
+            ...(key.includes("parent") ? parent : {}),
+            ...written(
+                key.filter((each) => each !== "parent"),
+                false,
+            ),
+        };
+    };
     const callers = Object.entries(object.fields)
         .filter(([, declared]) => declared.isCallerFilled)
         .map(([name]) => name);
@@ -209,8 +225,9 @@ export function objectSchema(object: ObjectType): ObjectSchema {
                 }),
             ),
         callers: written(callers, false),
+        at: (key) => (key === undefined ? target : selection.extend(keyShape(key))),
         scope: selection,
-        target: selection.extend({ id: object.addressSchema }),
+        target,
         created:
             object.storage === "events"
                 ? { id, time: object.table[TABLE].column("time").definition.json }
@@ -403,59 +420,61 @@ export type TargetFields<Object extends ObjectType> = ScopeFields<Object> & {
 };
 
 /** The validator of an object's identifier, accepting the plain string its brand reads. */
-export type IdSchema<Object extends ObjectType> = schema.Schema<IdOf<Object>, string>;
+export type IdSchema<Object extends ObjectType> = RowIdSchema<Object["table"]>;
 
-/** The identifier of an object in its JSON form. */
-type IdOf<Object extends ObjectType> = JsonOf<
-    Select<Object["table"]>["id" & keyof Select<Object["table"]>]
+/** The validator of a table's row identifier, accepting the plain string its brand reads. */
+export type RowIdSchema<Rows extends Table> = schema.Schema<
+    JsonOf<Select<Rows>["id" & keyof Select<Rows>]>,
+    string
 >;
 
 /** The value a field's validator accepts: an identifier's plain string, else the value. */
 type Accepted<Value> = Value extends Identifier<string> ? string : Value;
 
 /** The input field with the parent. */
-type ParentField<Object extends ObjectType> = "parentType" extends keyof Select<Object["table"]>
+type ParentField<Rows extends Table> = "parentType" extends keyof Select<Rows>
     ? "parent"
     : "parentId";
 
 /** The value identifying an object's parent. */
-type ParentValue<Object extends ObjectType> = "parentType" extends keyof Select<Object["table"]>
+type ParentValue<Rows extends Table> = "parentType" extends keyof Select<Rows>
     ? ParentReference
-    : NonNullable<Select<Object["table"]>["parentId" & keyof Select<Object["table"]>]>;
+    : NonNullable<Select<Rows>["parentId" & keyof Select<Rows>]>;
 
 /** Whether an object may have no parent. */
-type IsOrphanable<Object extends ObjectType> = null extends Select<Object["table"]>["parentId" &
-    keyof Select<Object["table"]>]
+type IsOrphanable<Rows extends Table> = null extends Select<Rows>["parentId" & keyof Select<Rows>]
     ? true
     : false;
 
 /** A child's parent-selecting field. */
-export type ParentFields<Object extends ObjectType> = "parentId" extends keyof Select<
-    Object["table"]
->
+export type ParentFields<Object extends ObjectType> = RowParentFields<Object["table"]>;
+
+/** A child row's parent-selecting field, by its table. */
+export type RowParentFields<Rows extends Table> = "parentId" extends keyof Select<Rows>
     ? {
-          [Field in ParentField<Object>]: IsOrphanable<Object> extends true
-              ? schema.ExactOptional<
-                    schema.Schema<ParentValue<Object>, Accepted<ParentValue<Object>>>
-                >
-              : schema.Schema<ParentValue<Object>, Accepted<ParentValue<Object>>>;
+          [Field in ParentField<Rows>]: IsOrphanable<Rows> extends true
+              ? schema.ExactOptional<schema.Schema<ParentValue<Rows>, Accepted<ParentValue<Rows>>>>
+              : schema.Schema<ParentValue<Rows>, Accepted<ParentValue<Rows>>>;
       }
     : {};
 
 /** The parent a moved object moves to, null where it may have none. */
 type DestinationSchema<Object extends ObjectType> =
-    IsOrphanable<Object> extends true
-        ? schema.Schema<ParentValue<Object> | null, Accepted<ParentValue<Object>> | null>
-        : schema.Schema<ParentValue<Object>, Accepted<ParentValue<Object>>>;
+    IsOrphanable<Object["table"]> extends true
+        ? schema.Schema<
+              ParentValue<Object["table"]> | null,
+              Accepted<ParentValue<Object["table"]>> | null
+          >
+        : schema.Schema<ParentValue<Object["table"]>, Accepted<ParentValue<Object["table"]>>>;
 
 /** The parent a moved object moves to, optional where a move may keep the parent. */
 export type DestinationFields<
     Object extends ObjectType,
     Parent extends MoveParent,
 > = Parent extends "required"
-    ? { [Field in ParentField<Object>]: DestinationSchema<Object> }
+    ? { [Field in ParentField<Object["table"]>]: DestinationSchema<Object> }
     : Parent extends "optional"
-      ? { [Field in ParentField<Object>]: schema.ExactOptional<DestinationSchema<Object>> }
+      ? { [Field in ParentField<Object["table"]>]: schema.ExactOptional<DestinationSchema<Object>> }
       : {};
 
 /** The place among its siblings a moved object takes: after one, first for null, else last. */
@@ -465,7 +484,9 @@ export type PlacementFields<
 > = Parent extends "required"
     ? {}
     : {
-          after: schema.ExactOptional<schema.Schema<IdOf<Object> | null, string | null>>;
+          after: schema.ExactOptional<
+              schema.Schema<schema.Output<RowIdSchema<Object["table"]>> | null, string | null>
+          >;
           position: schema.ExactOptional<typeof FractionalIndex>;
       };
 

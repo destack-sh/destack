@@ -81,6 +81,10 @@ export interface MethodConfiguration {
     readonly filled?: string;
     /** The columns a bulk update or deletion matches objects by. */
     readonly match?: string;
+    /** The fields of a unique key a method finds its object by. */
+    readonly key?: string;
+    /** The input fields finding the object a method acts on, beside its scope. */
+    readonly address?: object;
     /** The column sets of a sum type creation, by discriminating field and value. */
     readonly variants?: object;
     /** The table of the method's object type. */
@@ -202,6 +206,10 @@ export interface Method<Configuration extends MethodConfiguration = MethodConfig
     readonly parent?: OptionOf<Configuration, "parent", MoveParent>;
     /** The columns a bulk update or deletion matches objects by. */
     readonly match?: readonly OptionOf<Configuration, "match", string>[];
+    /** The fields of a unique key a method finds its object by, in place of its identifier. */
+    readonly key?: readonly OptionOf<Configuration, "key", never>[];
+    /** The input fields finding the object beside its scope, as a type only, never set. */
+    readonly address?: OptionOf<Configuration, "address", never>;
     /** The column sets of a sum type a creation writes, one beside the shared fields. */
     readonly variants?: OptionOf<Configuration, "variants", never>;
     /** The caller-supplied values beyond columns. */

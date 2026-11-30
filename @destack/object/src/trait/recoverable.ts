@@ -14,7 +14,7 @@ import { ObjectError } from "../error/error.ts";
 import type { MethodContext } from "../method/context.ts";
 import type { Execution } from "../method/execution.ts";
 import { defineMethod, Method } from "../method/method.ts";
-import { method, MethodBuilder } from "../method/builder.ts";
+import { type IdAddress, method, MethodBuilder } from "../method/builder.ts";
 import { Step } from "../method/step.ts";
 import type { FieldColumn } from "../field/field.ts";
 import type { TraitTable } from "../object/table.ts";
@@ -57,7 +57,12 @@ export type DeletionBuilderMap<Deletion> = Deletion extends RecoverableDefinitio
 /** The methods recoverable deletion derives. */
 export type RecoverableMethodMap<Deletion> = Deletion extends RecoverableDefinition
     ? {
-          readonly delete: Method<{ kind: "delete"; permission: Deletion["by"]; mutates: true }>;
+          readonly delete: Method<{
+              kind: "delete";
+              permission: Deletion["by"];
+              mutates: true;
+              address: IdAddress;
+          }>;
           readonly restore: Method<{ kind: "restore"; permission: Deletion["by"]; mutates: true }>;
           readonly purge: Method<{
               kind: "purge";

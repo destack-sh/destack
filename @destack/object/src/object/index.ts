@@ -27,6 +27,7 @@ export {
     MethodDescription,
     type ObjectTypeOf,
     type ObjectIndex,
+    type UniqueKey,
     type ObjectScope,
     type ObjectStorage,
 } from "./object.ts";

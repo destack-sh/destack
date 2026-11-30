@@ -299,6 +299,9 @@ const TABLE_VIEW: ObjectView = {
     layout: { kind: "table" },
 };
 
+/** The columns storing a parent of any type, which its reference input writes as one. */
+const ANY_PARENT_COLUMNS: readonly string[] = ["parentPackageId", "parentType", "parentId"];
+
 /** The method kinds whose input writes the object's fields by name. */
 const WRITING_KINDS: ReadonlySet<MethodKind> = new Set(["create", "update"]);
 
@@ -805,6 +808,14 @@ export interface ObjectKeyDefinition {
     readonly renamed?: "former" | "released";
 }
 
+/** A unique key of an object type: its columns, and the rows a partial one covers. */
+export interface UniqueKey {
+    /** The key's columns, in key order. */
+    readonly on: readonly string[];
+    /** The rows a partial unique index covers, every row when absent. */
+    readonly where?: Condition;
+}
+
 /** A unique index the key index has across databases. */
 export interface ObjectIndex {
     /** The indexed fields, in key order. */
@@ -1210,6 +1221,63 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.declared.indexes;
     }
 
+    /** Read a unique key's columns, the identifier's or a unique constraint's, and its rows. */
+    uniqueKey(this: ObjectType, key: string): UniqueKey {
+        // take the identifier
+        if (key === "id") {
+            return { on: ["id"] };
+        }
+
+        // take a unique constraint or index, refusing another key
+        const declared = this.definition.constraints?.[key];
+        const isUnique =
+            declared?.kind === "unique" || (declared?.kind === "index" && declared.unique === true);
+        if (declared === undefined || !isUnique || !("on" in declared)) {
+            throw new TypeError(`object '${this.name}' has no unique key '${key}'`);
+        }
+        const covered = declared.kind === "index" ? declared.where : undefined;
+
+        return { on: declared.on, ...(covered === undefined ? {} : { where: covered }) };
+    }
+
+    /** Find the unique key some fields form, a parent of any type as its columns. */
+    keyOf(this: ObjectType, fields: readonly string[]): UniqueKey {
+        // read the fields' columns, the scope aside
+        const columns = new Set(
+            fields.flatMap((each) =>
+                each === "parent" && this.parent?.object === "any" ? ANY_PARENT_COLUMNS : [each],
+            ),
+        );
+
+        // take the identifier, or the unique constraint on exactly those columns
+        const constraints = Object.keys(this.definition.constraints ?? {}).map((name) =>
+            this.#uniqueKeyMaybe(name),
+        );
+        const found = [{ on: ["id"] }, ...constraints].find((key) => {
+            const on = key?.on.filter((each) => each !== "scope") ?? [];
+
+            return on.length === columns.size && on.every((each) => columns.has(each));
+        });
+        if (found === undefined) {
+            throw new TypeError(
+                `object '${this.name}' has no unique key on '${fields.join(", ")}'`,
+            );
+        }
+
+        return found;
+    }
+
+    /** Read a constraint as a unique key, none for a constraint that is no unique one. */
+    #uniqueKeyMaybe(this: ObjectType, name: string): UniqueKey | undefined {
+        const declared = this.definition.constraints?.[name];
+        const isUnique =
+            declared?.kind === "unique" || (declared?.kind === "index" && declared.unique === true);
+
+        return isUnique && declared !== undefined && "on" in declared
+            ? this.uniqueKey(name)
+            : undefined;
+    }
+
     /** The rows every database has identical, which no call writes. */
     get predefined(): readonly Row[] {
         return this.table[TABLE].predefined;
@@ -1607,7 +1675,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             TARGET_FIELD,
             ...(route === undefined ? [] : [route]),
         ]);
-        const fields = WRITING_KINDS.has(this.method(method).kind) ? this.fields : {};
+        const { kind, key } = this.method(method);
+        const fields = WRITING_KINDS.has(kind) || key !== undefined ? this.fields : {};
         const names = Object.keys(properties).filter((name) => !left.has(name));
         const spread = new Set(
             names.flatMap((name) => {
@@ -2042,11 +2111,15 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Build a call's audit action and values: its object if targeted, else the collection. */
     auditCall(name: string, input: JsonObject, scope: string) {
-        // target one object
+        // target one object as the call addressed it: by its identifier, else by its unique key's values
         const declared = ObjectType.#methodsOf(this)[name];
         if (declared !== undefined && declared.target !== "scope") {
-            const id = schema.string().parse(input["id"]);
-            const target = { type: this.name, id };
+            const { key } = this.method(name);
+            const addressed =
+                key === undefined
+                    ? input["id"]
+                    : JSON.stringify(Object.fromEntries(key.map((field) => [field, input[field]])));
+            const target = { type: this.name, id: schema.string().parse(addressed) };
 
             return { action: this.audit(name), values: { target, details: {} } };
         }
@@ -3290,6 +3363,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 );
             }
             declared.validate?.(type);
+
+            // require the unique key a method finds its object by
+            if (declared.key !== undefined) {
+                type.keyOf(declared.key);
+            }
         }
 
         // require a permission for each description

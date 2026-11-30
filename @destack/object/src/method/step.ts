@@ -58,8 +58,8 @@ export const Step = {
 
     /** Build the input identifying the step's object: the object it created, else its target. */
     target(step: Step): JsonObject {
-        // read the object's identifier
-        const id = step.after?.["id"] ?? step.input["id"];
+        // read the object's identifier, from its row where a unique key found it
+        const id = step.after?.["id"] ?? step.before?.["id"] ?? step.input["id"];
         if (id === undefined) {
             throw new TypeError(`'${step.object.name}.${step.name}' has no object`);
         }

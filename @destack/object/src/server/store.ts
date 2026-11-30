@@ -1,5 +1,6 @@
 import { AccessAudience } from "./audience.ts";
 import { FormerKey } from "../object/former.ts";
+import { ParentReference } from "../trait/nested.ts";
 import type { Health } from "./health.ts";
 import { Casing } from "../object/name.ts";
 import { RelationGraph } from "../query/query.ts";
@@ -3643,15 +3644,16 @@ export class ObjectStore {
 
         // parse the input and build the call in its scope as the installation serving its type
         const { database } = transaction;
-        const { fields, id, revision, at, branch } = ObjectStore.#fields(object, name, input);
+        const { fields, id, keyed, revision, at, branch } = ObjectStore.#fields(
+            object,
+            name,
+            input,
+        );
         authorization.requireScopeOf(object);
         const snapshot = await this.#view(database, authorization, scope, at, branch);
         const view = snapshot ?? transaction.view();
         const resolved = await object.resolve(fields, scope, view);
-        const targetId =
-            id === undefined
-                ? undefined
-                : await ObjectStore.#identifier(object, schema.string().parse(id), scope, view);
+        const targetId = await ObjectStore.#targetId(object, name, { id, keyed }, scope, view);
         const execution: StoreExecution = {
             kind: "store",
             store: this,
@@ -3714,13 +3716,10 @@ export class ObjectStore {
         // parse the input, resolving the target's key, as the home does
         const method = object.method(name);
         const scope = object.readScope(name, input);
-        const { fields, id, revision } = ObjectStore.#fields(object, name, input);
+        const { fields, id, keyed, revision } = ObjectStore.#fields(object, name, input);
         const view = transaction.view();
         const resolved = await object.resolve(fields, scope, view);
-        const targetId =
-            id === undefined
-                ? undefined
-                : await ObjectStore.#identifier(object, schema.string().parse(id), scope, view);
+        const targetId = await ObjectStore.#targetId(object, name, { id, keyed }, scope, view);
 
         // build the call in the scope's chain the store follows, writing through the transaction
         const execution: Execution = {
@@ -3761,6 +3760,7 @@ export class ObjectStore {
     ): {
         readonly fields: JsonObject;
         readonly id: JsonValue | undefined;
+        readonly keyed: JsonObject;
         readonly revision: JsonValue | undefined;
         readonly at?: JsonValue | undefined;
         readonly branch?: JsonValue | undefined;
@@ -3772,16 +3772,21 @@ export class ObjectStore {
             throw refuseInput(input, parsed.error.issues);
         }
 
-        // split off the identifier, the revision, the scope and the view of a read
+        // split off the identifier or the unique key's fields, the revision, the scope and the view of a read
         const field = object.route.field;
         const isViewed = method.kind === "get" || method.kind === "list";
+        const keys = new Set<string>(method.key ?? []);
         const { id, revision, ...named } = parsed.data;
         const { at, branch, ...viewed } = named;
+        const entries = Object.entries(isViewed ? viewed : named);
         const fields = Object.fromEntries(
-            Object.entries(isViewed ? viewed : named).filter(([property]) => property !== field),
+            entries.filter(([property]) => property !== field && !keys.has(property)),
         );
+        const keyed = Object.fromEntries(entries.filter(([property]) => keys.has(property)));
 
-        return isViewed ? { fields, id, revision, at, branch } : { fields, id, revision };
+        return isViewed
+            ? { fields, id, keyed, revision, at, branch }
+            : { fields, id, keyed, revision };
     }
 
     /** Name a hidden or missing target as the caller addressed it. */
@@ -3801,6 +3806,66 @@ export class ObjectStore {
                   cause: missing.cause,
               })
             : error;
+    }
+
+    /** Read the identifier of a call's target, by its identifier or key, else its method's key. */
+    static async #targetId(
+        object: ObjectType,
+        name: string,
+        input: { readonly id: JsonValue | undefined; readonly keyed: JsonObject },
+        scope: string,
+        view: Pick<Snapshot, "read">,
+    ): Promise<string | undefined> {
+        // address the target by its identifier or key, else by the unique key its method finds it by
+        const { key } = object.method(name);
+        if (input.id !== undefined) {
+            return await ObjectStore.#identifier(
+                object,
+                schema.string().parse(input.id),
+                scope,
+                view,
+            );
+        } else if (key !== undefined) {
+            return await ObjectStore.#keyHolder(object, key, input.keyed, scope, view);
+        } else {
+            return undefined;
+        }
+    }
+
+    /** Find the object a unique key's fields address in a scope, refusing a key nobody holds. */
+    static async #keyHolder(
+        object: ObjectType,
+        key: readonly string[],
+        fields: JsonObject,
+        scope: string,
+        view: Pick<Snapshot, "read">,
+    ): Promise<string> {
+        // read the key's columns from the fields, a parent's from its reference
+        const { on, where: covered } = object.keyOf(key);
+        const parent = ParentReference.safeParse(fields["parent"]).data;
+        const given: JsonObject = {
+            ...fields,
+            ...(parent === undefined
+                ? {}
+                : {
+                      parentPackageId: parent.packageId,
+                      parentType: parent.type,
+                      parentId: parent.id,
+                  }),
+            scope,
+        };
+        const values = Object.fromEntries(on.map((column) => [column, given[column]]));
+
+        // find the live holder, refusing a key nobody holds
+        const isLive = object.defersDeletion();
+        const equal = { scope, ...values, ...(isLive ? { deletedAt: { isNull: true } } : {}) };
+        const where = covered === undefined ? equal : { AND: [equal, covered] };
+        const row = await view.read(object.table).findFirst({ where });
+        if (row === undefined) {
+            throw CallError.http("NOT_FOUND", { message: `${object.name} not found` });
+        }
+
+        return schema.string().parse(row["id"]);
     }
 
     /** Read the identifier of the object a call names by its identifier or its key in a scope. */

@@ -1,7 +1,7 @@
 import type { Table } from "@destack/db";
 import type { Method } from "../method/method.ts";
 import type { Empty } from "../method/procedure.ts";
-import { method } from "../method/builder.ts";
+import { type IdAddress, method } from "../method/builder.ts";
 import { ObjectPermissions, ObjectType } from "../object/object.ts";
 import type { TraitBehavior } from "./trait.ts";
 
@@ -39,6 +39,7 @@ type WriteMethod<Verb, Defined extends Table, Written extends string> = Verb ext
             prepared: never;
             mutates: true;
             fields: Written;
+            address: IdAddress<Defined>;
             table: Defined;
         }>
       : Method<{
@@ -48,6 +49,7 @@ type WriteMethod<Verb, Defined extends Table, Written extends string> = Verb ext
             output: typeof Empty;
             prepared: never;
             mutates: true;
+            address: IdAddress<Defined>;
             table: Defined;
         }>;
 

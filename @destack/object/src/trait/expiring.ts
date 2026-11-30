@@ -6,6 +6,7 @@ import { defineMethod } from "../method/method.ts";
 import { Empty } from "../method/procedure.ts";
 import type { ObjectType } from "../object/object.ts";
 import { type TraitBehavior, callableTrait } from "./trait.ts";
+import type { IdAddress } from "../method/builder.ts";
 
 /** The most objects one expiry mutation removes: about a millisecond of deletes. */
 const EXPIRE_ROWS = 100;
@@ -49,7 +50,12 @@ export const expiring = callableTrait("expiring", expiringTrait);
 /** The expiry of objects: removing them, and checking the rules that time it. */
 export const Expiring = {
     /** Remove an expired object at any revision, past the trash. */
-    expire: defineMethod<{ kind: "delete"; permission: "expire"; mutates: true }>({
+    expire: defineMethod<{
+        kind: "delete";
+        permission: "expire";
+        mutates: true;
+        address: IdAddress;
+    }>({
         title: t.context("action")`Expire`,
         kind: "delete",
         permission: "expire",
