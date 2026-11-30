@@ -104,7 +104,8 @@ test("present a page in its person's language, their display settings' style and
 
     // present the page, then again once the person turns off the notes package's commands
     const person = { locale: "de-AT", chain: [PERSON] };
-    const values = () => storage.database.select().from(setting.table);
+    const values = () =>
+        storage.database.snapshot().read(setting.table).findMany();
     const presented = Presentation.resolve(page, person, await values(), []);
     await place(sources, { [notes.id]: false });
     const turnedOff = Presentation.resolve(page, person, await values(), []);
@@ -129,7 +130,7 @@ test("present a page in its person's language, their display settings' style and
                 updatedAt: now,
             }),
     );
-    const kept = await storage.database.select().from(deviceSetting.table);
+    const kept = await storage.database.snapshot().read(deviceSetting.table).findMany();
     const onDevice = Presentation.resolve(page, person, await values(), kept);
 
     // expect the person's presentation with their keybindings, commands off once turned off, and the device's style
@@ -168,9 +169,9 @@ test("show a person the theme they chose, else Destack's, and a visitor the page
     const { storage, place } = await placing(simulation.environment("page"));
     const own = defineTheme({ name: "own", ground: GROUND }, { package: notes });
     const chosen = { name: "chosen", ground: CHOSEN };
-    const unchosen = await storage.database.select().from(setting.table);
+    const unchosen = await storage.database.snapshot().read(setting.table).findMany();
     await place(theme, chosen);
-    const values = await storage.database.select().from(setting.table);
+    const values = await storage.database.snapshot().read(setting.table).findMany();
 
     // read the page's background for its person before and after they choose, and for a visitor
     const person = { locale: "en", chain: [PERSON] } as const;
