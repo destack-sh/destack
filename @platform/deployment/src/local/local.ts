@@ -370,7 +370,13 @@ export class LocalUniverse {
         );
 
         // build the checkout's releases at the version the forge releases next, as a deploy's prepare reads it
-        const version = await PlatformBuild.next(session, deployment.universe.origin, environment);
+        const released = await PlatformBuild.releases(CHECKOUT, environment);
+        const version = await PlatformBuild.next(
+            session,
+            deployment.universe.origin,
+            environment,
+            released,
+        );
         await using build = await PlatformBuild.build(CHECKOUT, environment, {
             version,
         });
