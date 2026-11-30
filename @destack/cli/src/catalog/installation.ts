@@ -427,7 +427,7 @@ export class InstallationTarget {
 
         return new InstallationTarget({
             packageId: found.id,
-            selection: isLatest ? { kind: "latest" } : { kind: "release", version: released },
+            selection: { kind: "release", version: isLatest ? "latest" : released },
             fallback: PackageName.split(packageName).local,
             output: {
                 package: packageName,
