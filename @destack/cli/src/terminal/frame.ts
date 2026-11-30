@@ -1,7 +1,6 @@
 import {
     Casing,
     Choice,
-    Field,
     ObjectAppearance,
     ObjectDetail,
     type ObjectType,
@@ -12,7 +11,8 @@ import {
 import { TABLE } from "@destack/db";
 import { account, space, user } from "@destack/account/object";
 import { installation } from "@destack/stack/object";
-import { type JsonObject, present, schema, type TimeScale } from "@destack/schema";
+import { type JsonObject, type JsonValue, present, schema, type TimeScale } from "@destack/schema";
+import { ObjectReference } from "@destack/sync";
 import type { CommandContext } from "../command/context.ts";
 import type { Terminal } from "./index.ts";
 import type { CatalogType } from "../catalog/type.ts";
@@ -184,32 +184,33 @@ export class Frame {
         return new Frame(terminal, now, references);
     }
 
-    /** List the objects rows refer to by column and type, a subject's type read from each row. */
+    /** Read the identifier a reference field's value refers to, none for no value. */
+    static #identifier(
+        type: ObjectType,
+        field: string,
+        value: JsonValue | undefined,
+    ): string | undefined {
+        const kind = type.fields[field]?.reference ?? "none";
+
+        return kind === "none" || value === null || value === undefined
+            ? undefined
+            : ObjectReference.parse(value).id;
+    }
+
+    /** List the objects rows refer to by field and type, each reference read from its value. */
     static #references(type: ObjectType, rows: readonly JsonObject[]): Reference[] {
-        // collect the references of each reference field
+        // collect the references of each reference field, each one value with its type and scope
         const found = new Map<string, Reference>();
         const { fields = {} } = type.declared.source;
-        for (const [name, field] of Object.entries(fields).filter(
-            ([, each]) => each.reference !== "none",
-        )) {
-            // take an identifier reference's type from its target, an object reference's from the row
-            const column = field.key(name);
-            const target = field.target?.()?.typeReference;
-            const columns = Field.columnsOf(name);
+        for (const [column, field] of Object.entries(fields)) {
+            if (field.reference === "none") {
+                continue;
+            }
             for (const row of rows) {
-                const id = row[column];
-                const packageId =
-                    field.reference === "object" ? row[columns.packageId] : target?.packageId;
-                const referred = field.reference === "object" ? row[columns.type] : target?.type;
-                const scope = field.reference === "object" ? row[columns.scope] : row["scope"];
-
-                // add the id to its column's and type's reference, with its object's scope
-                if (
-                    typeof id === "string" &&
-                    typeof packageId === "string" &&
-                    typeof referred === "string" &&
-                    typeof scope === "string"
-                ) {
+                // add the id to its field's and type's reference, with its object's scope
+                const value = row[column];
+                if (value !== null && value !== undefined) {
+                    const { packageId, type: referred, scope, id } = ObjectReference.parse(value);
                     const key = JSON.stringify([column, packageId, referred]);
                     const reference = found.get(key) ?? {
                         column,
@@ -295,8 +296,8 @@ export class Frame {
 
             // write a reference as its object's label, any other value by its meaning
             const value = row[column];
-            const referenced =
-                typeof value === "string" ? this.references.get(column)?.get(value) : undefined;
+            const id = Frame.#identifier(type, column, value);
+            const referenced = id === undefined ? undefined : this.references.get(column)?.get(id);
             const cell =
                 referenced === undefined
                     ? Cell.of(
@@ -337,12 +338,12 @@ export class Frame {
     /** Read the key of the object a row's number counts within, none when it counts within none. */
     key(type: ObjectType, row: JsonObject): string | undefined {
         // find the owner among the frame's referenced rows, and read its key
-        const within = type.numbering?.within;
-        const value = within === undefined ? undefined : row[within];
+        const within = type.numbering?.field;
+        const id = within === undefined ? undefined : Frame.#identifier(type, within, row[within]);
         const owner =
-            within === undefined || typeof value !== "string"
+            within === undefined || id === undefined
                 ? undefined
-                : this.references.get(within)?.get(value);
+                : this.references.get(within)?.get(id);
         const keyed = owner?.type.keyed;
 
         return owner === undefined || keyed === undefined
@@ -408,10 +409,10 @@ export class Frame {
     groups(rows: readonly JsonObject[], view: ObjectView, type: ObjectType): HeadedGroup[] {
         // head each group by the field's choice of its value, else by the object it references
         const { localization } = this.terminal;
-        const { field, column } = type.grouping(view);
+        const { field, name } = type.grouping(view);
         const choices =
             field.choices === undefined
-                ? this.#referenced(column, rows)
+                ? this.#referenced(type, name, rows)
                 : field.choices.map((each) => Choice.of(each, localization));
         const values = choices.flatMap((each) =>
             typeof each.value === "string" || typeof each.value === "number" ? [each.value] : [],
@@ -425,11 +426,15 @@ export class Frame {
     }
 
     /** List the objects a column's references point to as choices, in their own order. */
-    #referenced(column: string, rows: readonly JsonObject[]): Choice[] {
+    #referenced(type: ObjectType, column: string, rows: readonly JsonObject[]): Choice[] {
         // label each object found, and leave one unread as its identifier
         const referenced = this.references.get(column);
         const ids = new Set(
-            rows.flatMap((row) => (typeof row[column] === "string" ? [row[column]] : [])),
+            rows.flatMap((row) => {
+                const id = Frame.#identifier(type, column, row[column]);
+
+                return id === undefined ? [] : [id];
+            }),
         );
         const found = [...ids].map((id) => ({ id, object: referenced?.get(id) }));
         const ordered = found.toSorted((one, other) =>
@@ -464,7 +469,7 @@ export class Frame {
         const width =
             Math.floor((columns - MARGIN.length) / Math.max(1, groups.length)) - GAP.length;
         if (layout.kind === "board" && width >= BOARD_COLUMN) {
-            return BoardPage.draw(this, groups, type, width, type.grouping(view).column);
+            return BoardPage.draw(this, groups, type, width, type.grouping(view).name);
         } else if (layout.kind === "calendar" && columns >= SIDE_BY_SIDE) {
             return CalendarPage.draw(this, this.page(rows, view, type, window));
         } else if (layout.kind === "gallery") {

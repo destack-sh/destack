@@ -4,6 +4,7 @@ import { expect, test } from "@destack/test";
 import { schema } from "@destack/schema";
 import { TerminalFixture } from "../test/terminal.ts";
 import { Plan } from "@destack/resource";
+import { installationRevision } from "@destack/stack/object";
 import { InstallationStatus } from "./status.ts";
 
 /** The approval a waiting plan's change request asks. */
@@ -88,9 +89,9 @@ test("render a stack's readiness with aligned resources and the plan it waits on
         revisionId: schema
             .identifier("installation-revision")
             .parse("installation-revision-01996ab0-0000-7000-8000-000000000002"),
-        targetRevisionId: null,
-        appliedRevisionId: null,
-        servedRevisionId: null,
+        targetRevision: null,
+        appliedRevision: null,
+        servedRevision: null,
         conditions: { Ready: condition("false", "WaitingForResources") },
     };
     const resources: InstallationStatus["resources"] = [
@@ -175,9 +176,9 @@ test("render an application waiting to be granted more access, approved by its n
             scope: spaceId,
             export: null,
             generation: 2,
-            targetRevisionId: revisionId,
-            appliedRevisionId: revisionId,
-            servedRevisionId: null,
+            targetRevision: installationRevision.reference(spaceId, revisionId),
+            appliedRevision: installationRevision.reference(spaceId, revisionId),
+            servedRevision: null,
             conditions: {
                 Ready: {
                     ...condition("false", "AwaitingApproval"),

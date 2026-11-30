@@ -474,9 +474,9 @@ export class InstallationTarget {
         }
         const placed =
             found !== undefined
-                ? { parentId: found.id }
+                ? { parent: { id: found.id } }
                 : parent.kind === "none"
-                  ? { parentId: null }
+                  ? { parent: null }
                   : {};
 
         // create it, refusing a name another package's installation has
@@ -493,7 +493,7 @@ export class InstallationTarget {
                 packageId,
                 selection,
                 ...stack,
-                ...(found === undefined ? {} : { parentId: found.id }),
+                ...(found === undefined ? {} : { parent: { id: found.id } }),
                 name,
             });
 

@@ -13,7 +13,7 @@ import type { ObjectClient } from "@destack/object/device";
 import type registryPackage from "@destack/registry/package";
 import { PackageName } from "@destack/package";
 import type { Setting } from "@destack/setting";
-import { Account, type PlacementEndpoint } from "@destack/account/object";
+import { Account, type PlacementEndpoint, AccountReference } from "@destack/account/object";
 import type { Device, LoopbackCredential } from "@destack/machine/device";
 import type { Session, SessionConsent, UserIdentity } from "@destack/account/client";
 import { Contact, principal, type StepUp } from "@destack/access";
@@ -96,7 +96,7 @@ export class CommandContext implements AsyncDisposable {
 
     /** Read the person signed in on this machine, as `@me` reads, absent before anyone signs in. */
     async me(): Promise<string | undefined> {
-        return (await this.login())?.subjectId;
+        return (await this.login())?.subject.id;
     }
 
     /** Read the login the terminal acts as, once, absent before anyone signs in. */
@@ -187,12 +187,12 @@ export class CommandContext implements AsyncDisposable {
         return (await this.device()).find(await this.session(), name, aliases);
     }
 
-    /** Resolve the account claiming a handle. */
-    async claimant(handle: string): Promise<Identifier<"account">> {
+    /** Resolve the account claiming a handle, in the scope holding it. */
+    async claimant(handle: string): Promise<AccountReference> {
         const address = Address.parse(`${HANDLE_PREFIX}${handle}`);
         const { object } = await (await this.lookup()).resolve(address, undefined);
 
-        return schema.identifier("account").parse(object.id);
+        return AccountReference.parse(object);
     }
 
     /** Read the space the command line acts in, refusing a command line acting in none. */
@@ -272,12 +272,12 @@ export class CommandContext implements AsyncDisposable {
         /** The region's home serving the registry. */
         readonly home: Identifier<"space">;
         /** The account of the name's handle. */
-        readonly accountId: Identifier<"account">;
+        readonly account: AccountReference;
     }> {
         // find the account of the name's handle and its home, whose forge serves its packages
         const device = await this.device();
-        const accountId = await this.claimant(PackageName.split(name).handle);
-        const home = Account.home(accountId);
+        const account = await this.claimant(PackageName.split(name).handle);
+        const home = Account.home(account.id);
 
         // call the registry the home serves
         const { createClient } = await this.module(() => import("@destack/object/client"));
@@ -290,7 +290,7 @@ export class CommandContext implements AsyncDisposable {
         return {
             client: createClient(registryPackage, endpoint, device.environment),
             home,
-            accountId,
+            account,
         };
     }
 

@@ -54,8 +54,7 @@ const Sync = schema.object({
 /** An installation as `installations --json` lists it. */
 const Installation = schema.looseObject({
     name: schema.string(),
-    versionType: schema.string().nullable(),
-    versionId: schema.string().nullable(),
+    version: schema.looseObject({ type: schema.string(), id: schema.string() }).nullable(),
     conditions: schema
         .record(schema.string(), schema.looseObject({ message: schema.string().exactOptional() }))
         .exactOptional(),
@@ -77,7 +76,7 @@ async function notes(terminal: TerminalFixture) {
         return Installation.array()
             .parse(JSON.parse(listed.output))
             .filter((row) => row.name === "notes")
-            .map((row) => row.versionType);
+            .map((row) => row.version?.type ?? null);
     };
 
     return { directory, name, versions };
@@ -132,7 +131,7 @@ test("develop a checkout in its own space", async () => {
     const job = terminal.start(["--space", "home", "dev", directory, "--json"]);
     await job.waitLines(1);
     const { id, space } = Development.parse(jsonLines(job.output())[0]);
-    const first = await terminal.installation(id, (row) => row.versionType === "build", space);
+    const first = await terminal.installation(id, (row) => row.version?.type === "build", space);
 
     // change the package's declaration and wait for the next build
     const { files } = terminal.computer.environment;
@@ -141,7 +140,7 @@ test("develop a checkout in its own space", async () => {
     await files.writeTextFile(source, changed);
     await terminal.installation(
         id,
-        (row) => row.versionType === "build" && row.versionId !== first.versionId,
+        (row) => row.version?.type === "build" && row.version.id !== first.version?.id,
         space,
     );
 
@@ -183,7 +182,7 @@ test("serve a developed view live, sending a hot update at each saved change", a
     const { id, space, name: installed, url } = Development.parse(jsonLines(job.output())[0]);
     const ready = await terminal.installation(
         id,
-        (row) => row.conditions["Ready"]?.status === "true" && row.servedRevisionId !== null,
+        (row) => row.conditions["Ready"]?.status === "true" && row.servedRevision !== null,
         space,
     );
 
@@ -274,13 +273,13 @@ test("serve a developed view live, sending a hot update at each saved change", a
         module: [module.status, module.headers.get("cache-control")],
         types: messages.map((message) => HotMessage.safeParse(message).data?.type),
         isEdited: edited.includes("Saved"),
-        build: after.versionId,
+        build: after.version?.id,
     }).toEqual({
         entry: `${DEVELOPMENT}/@id/virtual:@destack/view/view/page`,
         module: [200, "no-store"],
         types: ["connected", "update"],
         isEdited: true,
-        build: ready.versionId,
+        build: ready.version?.id,
     });
 });
 
@@ -378,10 +377,10 @@ test("run a developed workload's saved server code live, recording no build", as
     await job.printed;
 
     // expect the saved words from the same build, as the workload loads its modules live
-    expect({ before, after, build: settled.versionId }).toEqual({
+    expect({ before, after, build: settled.version?.id }).toEqual({
         before: "hello",
         after: "saved",
-        build: ready.versionId,
+        build: ready.version?.id,
     });
 });
 

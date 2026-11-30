@@ -58,7 +58,7 @@ async function json(
 /** Read the build an installation's targeted revision runs, through the command line. */
 async function build(terminal: TerminalFixture, target: Installation) {
     // read the revision, then its build
-    const revisionId = present(target.targetRevisionId, `the revision of ${target.name}`);
+    const revisionId = present(target.targetRevision, `the revision of ${target.name}`).id;
     const revision = Revised.parse(await json(terminal, ["installation-revision", revisionId]));
     const built = Built.parse(await json(terminal, ["stack:build", revision.buildId]));
 
@@ -94,7 +94,8 @@ async function git(directory: string, ...command: readonly string[]): Promise<st
 
 /** Read an installation's name, its version and its readiness, without its change time. */
 function readiness(target: Installation) {
-    const { name, versionType, conditions } = target;
+    const { name, version, conditions } = target;
+    const versionType = version?.type ?? null;
     const { lastTransitionAt: _changed, ...ready } = present(conditions["Ready"], "a Ready");
 
     return { name, versionType, ready };

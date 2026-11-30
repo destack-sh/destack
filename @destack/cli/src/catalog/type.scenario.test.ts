@@ -380,9 +380,9 @@ test("pass a flag with an object's identifier or key, refusing a key of another 
         const placed = await universe.storage.database
             .snapshot()
             .read(placement.table)
-            .findFirst({ where: { spaceId: schema.identifier("space").parse(id) } });
+            .findFirst({ where: { space: { id: schema.identifier("space").parse(id) } } });
 
-        return [created.code, placed?.machineId];
+        return [created.code, placed?.machine.id];
     };
     expect({
         byIdentifier: await placedOn(byIdentifier),

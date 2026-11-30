@@ -266,8 +266,8 @@ async function publish(
         await context.environment.files.realPath(directory),
         context.environment.files,
     );
-    const accountId = await context.claimant(PackageName.split(read.package.name).handle);
-    const home = Account.home(accountId);
+    const account = await context.claimant(PackageName.split(read.package.name).handle);
+    const home = Account.home(account.id);
     const built = await build(context, directory, json, values, home, "release");
 
     // publish the build and the account's builds it pins that the forge lacks, as the person
@@ -277,7 +277,7 @@ async function publish(
         spaceId: built.space,
         id: built.id,
         requestId: RequestId.create(device.environment),
-        account: accountId,
+        account,
     });
 
     // print each release, its dependencies before it

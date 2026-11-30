@@ -21,6 +21,6 @@ export const ListPage = {
             rows: group.rows,
         }));
 
-        return frame.grouped(groups, type, [type.grouping(view).column], [], rows);
+        return frame.grouped(groups, type, [type.grouping(view).name], [], rows);
     },
 };

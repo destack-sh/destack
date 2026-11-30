@@ -80,9 +80,9 @@ test("restrict a list by flags of its row fields: any of comma values, the perso
     ).toEqual({
         AND: [
             { title: "Ship it" },
-            { assigneeId: "user-1" },
             { due: day(10, 9) },
             { OR: [{ status: "open" }, { status: "done" }] },
+            { assignee: { id: "user-1" } },
         ],
     });
 
@@ -108,7 +108,7 @@ test("build a method's input from flags over a JSON input, refusing values outsi
     ).toEqual({
         title: "Ship it",
         status: "open",
-        assigneeId: "user-1",
+        assignee: { id: "user-1" },
         due: day(10, 7),
         priority: "high",
     });
@@ -139,7 +139,7 @@ test("read today and the coming days in the person's time zone, across a change 
     ]);
 });
 
-test("take a subject as one flag of a person, written into its columns, and clear it by null", async () => {
+test("take a subject as one flag of a person, written as one value, and clear it by null", async () => {
     const flags = FlagSet.input(card, "create");
     const filter = flags.filter("user-1", NOW, "UTC");
 
@@ -156,12 +156,7 @@ test("take a subject as one flag of a person, written into its columns, and clea
         options: ["title", "owner"],
         argument: "@handle|email|id",
         input: { title: "Ship" },
-        addressed: {
-            ownerPackageId: ben.packageId,
-            ownerType: "user",
-            ownerScope: "universe",
-            ownerId: "user-2",
-        },
-        cleared: { ownerPackageId: null, ownerType: null, ownerScope: null, ownerId: null },
+        addressed: { owner: ben },
+        cleared: { owner: null },
     });
 });

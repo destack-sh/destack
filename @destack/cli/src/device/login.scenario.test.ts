@@ -38,7 +38,7 @@ test("sign a person in with a mailed code, and switch to their home when no spac
     const stored = await device.local.query.login.findMany();
 
     // switch to the home once, keeping one login for the person
-    expect({ first, second, stored: stored.map((row) => [row.id, row.subjectId]) }).toEqual({
+    expect({ first, second, stored: stored.map((row) => [row.id, row.subject.id]) }).toEqual({
         first: {
             code: 0,
             output: `Signed in  as '${terminal.login.name}'\nSwitched  to space '${terminal.address("home")}'\n`,
@@ -49,7 +49,7 @@ test("sign a person in with a mailed code, and switch to their home when no spac
             output: `${JSON.stringify({ login: stored[0], space: null })}\n`,
             error: `Sent  a code to '${OWNER_EMAIL}'\n`,
         },
-        stored: [[terminal.login.id, terminal.login.subjectId]],
+        stored: [[terminal.login.id, terminal.login.subject.id]],
     });
 });
 
@@ -59,7 +59,7 @@ test("act as a person signing in beside another, in their home instead of the ot
     const { device } = terminal;
     const other = await terminal.computer.signIn(OTHER_EMAIL);
     await device.set(currentLogin, other.id);
-    await device.set(currentSpace, Account.home(Account.personal(other.subjectId)));
+    await device.set(currentSpace, Account.home(Account.personal(other.subject.id)));
 
     // sign the owner in, and act as them in their home
     const signedIn = await terminal.signIn(

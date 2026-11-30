@@ -77,7 +77,7 @@ test("install a published app, returning once the space serves its revision", as
             statuses.at(-1)?.version,
             statuses.at(-1)?.installation.servedRevisionId,
         ],
-        served: served.servedRevisionId,
+        served: served.servedRevision?.id,
         installed,
         version: installed.version,
         watched: [watched.code, jsonLines(watched.output), watched.error],
@@ -93,8 +93,8 @@ test("install a published app, returning once the space serves its revision", as
     }).toEqual({
         installing: [0, ""],
         // follow the latest release, showing the installation until the space serves its revision
-        followed: ["latest", "latest · updates automatically", served.targetRevisionId],
-        served: served.targetRevisionId,
+        followed: ["latest", "latest · updates automatically", served.targetRevision?.id],
+        served: served.targetRevision?.id,
         installed: {
             id: installed.id,
             follows: "latest",
@@ -111,7 +111,7 @@ test("install a published app, returning once the space serves its revision", as
             {
                 parentType: "notebook",
                 parentId: notebook.id,
-                fields: ["ownerPackageId", "ownerType", "ownerScope", "ownerId", "title"],
+                fields: ["owner", "title"],
                 changes: 1,
             },
         ],

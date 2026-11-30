@@ -70,7 +70,7 @@ test("switch to a space as this computer's space setting, which --space override
                 code: 0,
                 output: [
                     `name     ${login.name}`,
-                    `user     ${login.subjectId}`,
+                    `user     ${login.subject.id}`,
                     `issuer   ${login.issuer}`,
                     "session  authenticated",
                     `space    ${deskAddress}`,

@@ -86,7 +86,7 @@ export class LocalCheckout {
         // find the checkout of the directory, registering its working tree when none has it
         const client = await context.device();
         const canonical = await context.environment.files.realPath(directory);
-        const { machineId } = await client.loopback.computer();
+        const machineId = (await client.loopback.computer()).machine.id;
         const register = (source: WorkingTreeSource) =>
             client.machine().checkout.create({
                 machineId,
@@ -108,12 +108,12 @@ export class LocalCheckout {
         const isRemembered =
             remembered !== undefined && (await LocalCheckout.#isHosted(remembered, context));
         const name = isRemembered ? remembered : isFork ? forked : packageJson.package.name;
-        const { client: registry, home, accountId } = await context.registry(name);
+        const { client: registry, home, account: holder } = await context.registry(name);
         const local = PackageName.split(name).local;
         const [listed] = (
             await registry.repository.list({
                 spaceId: home,
-                where: { accountId, name: local },
+                where: { account: holder, name: local },
                 limit: 1,
             })
         ).items;
@@ -123,7 +123,7 @@ export class LocalCheckout {
             listed ??
             (await registry.repository.create({
                 spaceId: home,
-                accountId,
+                account: holder,
                 requestId: RequestId.create(client.environment),
                 name: local,
                 visibility: packageJson.publishConfig?.access === "public" ? "public" : "private",
@@ -219,10 +219,10 @@ export class LocalCheckout {
         }
 
         // find the repository in the account's forge
-        const { client: registry, home, accountId } = await context.registry(name);
+        const { client: registry, home, account: holder } = await context.registry(name);
         const { items } = await registry.repository.list({
             spaceId: home,
-            where: { accountId, name: local },
+            where: { account: holder, name: local },
             limit: 1,
         });
 

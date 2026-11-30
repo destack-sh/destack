@@ -5,7 +5,7 @@ import { approval, type Progress, type Resource, Status } from "@destack/object"
 import { Plan, type Risk, type StepKind } from "@destack/resource";
 import type { Identifier } from "@destack/schema";
 import objectPackage from "@destack/object/package";
-import { ObjectReference, RequestId } from "@destack/sync";
+import { RequestId } from "@destack/sync";
 import { vault } from "@destack/vault/object";
 import type { EventState, ListState, Terminal, Tone } from "../terminal/index.ts";
 import type { CommandContext } from "../command/context.ts";
@@ -71,9 +71,9 @@ export class InstallationStatus {
         | "conditions"
         | "export"
         | "generation"
-        | "targetRevisionId"
-        | "appliedRevisionId"
-        | "servedRevisionId"
+        | "targetRevision"
+        | "appliedRevision"
+        | "servedRevision"
     >;
     /** The version the installation runs, in words. */
     readonly version: string;
@@ -116,7 +116,7 @@ export class InstallationStatus {
         const lines = [
             terminal.event(word, state, said, Status.condition(installed)?.reason),
             `  ${terminal.style("dim", "version ")}  ${this.version}`,
-            `  ${terminal.style("dim", "revision")}  ${this.installation.appliedRevisionId ?? "-"}`,
+            `  ${terminal.style("dim", "revision")}  ${this.installation.appliedRevision?.id ?? "-"}`,
         ];
 
         // list each resource with its dot, what it reports, and the reason's code dim for searching
@@ -255,7 +255,7 @@ export class InstallationWatch {
             where: {
                 OR: [
                     { managerInstallationId: id },
-                    ObjectReference.columns("owner", principal.installation.reference(space, id)),
+                    { owner: principal.installation.reference(space, id) },
                 ],
             },
             orderBy: { name: "asc" },
@@ -298,9 +298,10 @@ export class InstallationWatch {
                     ? undefined
                     : { ...planned, approval: planned.approval };
             // describe its version once per version row
-            if (described?.id !== installed.versionId) {
+            const versionId = installed.version?.id ?? null;
+            if (described?.id !== versionId) {
                 described = {
-                    id: installed.versionId,
+                    id: versionId,
                     version: describeVersion(installed),
                 };
             }

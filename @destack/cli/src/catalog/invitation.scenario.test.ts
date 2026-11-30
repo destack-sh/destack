@@ -26,7 +26,7 @@ test("share a space with a person by email, who accepts it and then switches to 
 
     // act as the person in their home: list their spaces and invitations, accept, and list again
     await device.set(currentLogin, other.id);
-    await device.set(currentSpace, Account.home(Account.personal(other.subjectId)));
+    await device.set(currentSpace, Account.home(Account.personal(other.subject.id)));
     const before = await terminal.printed(["switch", "desk"]);
     const pending = await terminal.printed(["invited", "--json"]);
     const accepted = await terminal.printed(["accept", invitation.id]);

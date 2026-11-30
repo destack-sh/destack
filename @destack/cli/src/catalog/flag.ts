@@ -1,7 +1,6 @@
 import {
     type ActionInput,
     Casing,
-    Field,
     type ObjectFileLimits,
     isAccepted,
     type ObjectType,
@@ -275,28 +274,18 @@ export class TimeFlag extends Flag {
 
 /** A flag of a subject field, taking a person by handle, email or identifier. */
 export class SubjectFlag extends Flag {
-    /** The input columns the subject's reference fills, by the reference's property. */
-    readonly columns: ReturnType<typeof Field.columnsOf>;
+    /** The subject field the flag writes. */
+    readonly property: string;
 
     /** Refer to a subject field by its flag's name and its property. */
     constructor(name: string, property: string) {
         super(name, [property], { type: "string", isKeyed: false });
-        this.columns = Field.columnsOf(property);
+        this.property = property;
     }
 
-    /** Report whether an input has every column of a subject property. */
-    static isIn(property: string, properties: Readonly<Record<string, unknown>>): boolean {
-        return Object.values(Field.columnsOf(property)).every((column) => column in properties);
-    }
-
-    /** Write a subject's reference, or null, as its columns. */
+    /** Write a subject's reference, or null, as the field's one value. */
     write(reference: ObjectReference | null): JsonObject {
-        return {
-            [this.columns.packageId]: reference?.packageId ?? null,
-            [this.columns.type]: reference?.type ?? null,
-            [this.columns.scope]: reference?.scope ?? null,
-            [this.columns.id]: reference?.id ?? null,
-        };
+        return { [this.property]: reference };
     }
 
     /** Describe the flag's command-line option: the person it takes. */
@@ -342,16 +331,13 @@ export class FlagSet {
             );
         }
 
-        // take each subject whose columns the input has as one flag of a person, its id column relating its property
-        const subjects = Object.values(type.fields)
-            .flatMap((field) =>
-                field.type === "subject" && field.relation !== undefined ? [field.relation] : [],
-            )
-            .filter((property) => SubjectFlag.isIn(property, properties))
-            .map((property) => new SubjectFlag(Casing.kebab(property), property));
-        const columns = new Set(subjects.flatMap((flag) => Object.values(flag.columns)));
+        // take each subject field the input has as one flag of a person
+        const subjects = Object.entries(type.fields)
+            .filter(([property, field]) => field.type === "subject" && property in properties)
+            .map(([property]) => new SubjectFlag(Casing.kebab(property), property));
+        const subjectFields = new Set(subjects.map((flag) => flag.property));
         const rest = Object.fromEntries(
-            Object.entries(properties).filter(([property]) => !columns.has(property)),
+            Object.entries(properties).filter(([property]) => !subjectFields.has(property)),
         );
 
         // collect a flag per other path, structured fields included
@@ -440,7 +426,7 @@ export class FlagSet {
         }
 
         return {
-            fields: new Set(Object.keys(this.type.table[TABLE].columns)),
+            fields: new Set(this.type.table[TABLE].fields),
             values,
             convert: (path, literal) => this.#convert(path, literal, timeZone),
         };
@@ -467,7 +453,7 @@ export class FlagSet {
         return identified;
     }
 
-    /** Read the people the subject flags give as their columns, cleared by null. */
+    /** Read the people the subject flags give, each as one value, cleared by null. */
     async address(
         options: CommandCall["options"],
         subject: (named: string) => Promise<ObjectReference>,
@@ -484,7 +470,7 @@ export class FlagSet {
             }),
         );
 
-        return Object.fromEntries(written.flatMap((columns) => Object.entries(columns)));
+        return Object.fromEntries(written.flatMap((values) => Object.entries(values)));
     }
 
     /** Read the columns --fields names, refusing a field the rows lack, absent without it. */
@@ -495,9 +481,7 @@ export class FlagSet {
             return undefined;
         }
         const named = fields.split(",").filter((field) => field !== "");
-        const unknown = named.find(
-            (field) => !Object.hasOwn(this.type.table[TABLE].columns, field),
-        );
+        const unknown = named.find((field) => !this.type.table[TABLE].fields.includes(field));
         if (unknown !== undefined) {
             throw CliError.of(
                 "USAGE_INVALID",
@@ -628,7 +612,7 @@ export class FlagSet {
             // leave out a routed or reserved property
             const path = [...prefix, property];
             const name = [
-                FlagSet.#propertyName(type, nth(path, 0)),
+                Casing.kebab(nth(path, 0)),
                 ...path.slice(1).map((segment) => Casing.kebab(segment)),
             ].join("-");
             if (routed.includes(property) || RESERVED.has(name)) {
@@ -643,12 +627,21 @@ export class FlagSet {
                 return [new TimeFlag(name, path)];
             }
 
-            // take a scalar, and the scalars of a structured value where nested
+            // take a scalar, a reference by its identifier, and the scalars of a structured value where nested
             const scalar = FlagSet.#scalar(alternatives);
+            const isReference =
+                prefix.length === 0 && (type.fields[property]?.reference ?? "none") !== "none";
+            const parts = isReference ? FlagSet.#properties(alternatives) : undefined;
+            const identifier =
+                parts?.["id"] === undefined ? undefined : FlagSet.#scalar(parts["id"]);
             const nested = isNested ? FlagSet.#properties(alternatives) : undefined;
             // take a scalar
             if (scalar !== undefined) {
                 return [new Flag(name, path, scalar)];
+            }
+            // take a reference as one flag of its identifier
+            else if (identifier !== undefined) {
+                return [new Flag(name, [...path, "id"], identifier)];
             }
             // take the scalars of a nested structured value
             else if (nested !== undefined) {
@@ -659,17 +652,6 @@ export class FlagSet {
                 return [];
             }
         });
-    }
-
-    /** Choose a top-level property's flag name, in kebab case. */
-    static #propertyName(type: ObjectType, property: string): string {
-        const field = type.fields[property];
-        const name =
-            field?.type === "reference" && property.endsWith("Id")
-                ? property.slice(0, -2)
-                : property;
-
-        return Casing.kebab(name);
     }
 
     /** List a value's alternatives: its schema, or each of a union's, without null. */

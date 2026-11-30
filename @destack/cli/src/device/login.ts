@@ -245,7 +245,7 @@ async function switchHome(
     acting: Login["row"] | undefined,
 ): Promise<SpaceAddress | undefined> {
     // retain a space the same person switched to before
-    const isSamePerson = acting?.subjectId === login.subjectId;
+    const isSamePerson = acting?.subject.id === login.subject.id;
     if (isSamePerson && (await client.setting(currentSpace)) !== null) {
         return undefined;
     }
@@ -268,7 +268,7 @@ function render(
     const margin = terminal.isTerminal ? "  " : "";
     const facts = [
         ["name", login.name],
-        ["user", login.subjectId],
+        ["user", login.subject.id],
         ["issuer", login.issuer],
         ["session", login.status],
         ["space", acted ?? "-"],

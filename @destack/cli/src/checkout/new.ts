@@ -47,7 +47,7 @@ export const newCommand: CommandBody = {
         const forge = await context.registry(name);
         const repository = await forge.client.repository.create({
             spaceId: forge.home,
-            accountId: forge.accountId,
+            account: forge.account,
             requestId: RequestId.create(device.environment),
             name: PackageName.split(name).local,
             hosting: "platform",
@@ -66,7 +66,7 @@ export const newCommand: CommandBody = {
                 ? UniverseHome.current(context.environment).checkout(remote)
                 : resolve(directory);
         const created = await device.machine().checkout.create({
-            machineId: (await device.loopback.computer()).machineId,
+            machineId: (await device.loopback.computer()).machine.id,
             requestId: RequestId.create(device.environment),
             directory: target,
             source: {

@@ -424,8 +424,16 @@ async function invoke(
             const value = values[name];
             if (typeof value === "string" && takes.kind === "person") {
                 return [name, principal.user.reference(Scope.universe.id, value)];
-            } else if (typeof value === "string" && takes.kind === "object") {
-                return [name, takes.type.policy.reference(scopeOf(remote), value)];
+            }
+            // find an object's type by its identifier's prefix, refusing an input of any type
+            else if (typeof value === "string" && takes.kind === "object") {
+                const types = takes.types === "any" ? [] : takes.types;
+                const type = present(
+                    types.find((each) => each.idSchema.safeParse(value).success),
+                    `the type of '${value}' for input '${name}': give its full reference`,
+                );
+
+                return [name, type.policy.reference(scopeOf(remote), value)];
             }
 
             return [name, value];
