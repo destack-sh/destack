@@ -293,6 +293,7 @@ function spawnLauncher(
             HOME: temporary,
             TMPDIR: temporary,
             CLAUDE_CODE_TMPDIR: temporary,
+            DESTACK_VERSION: import.meta.destack.package.version,
         },
         stdin: "pipe",
         stdout: "pipe",
