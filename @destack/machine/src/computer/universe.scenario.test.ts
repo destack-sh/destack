@@ -65,3 +65,31 @@ test("forward npm clients to the forge at the universe's npm address alone, refu
         [404],
     ]);
 });
+
+test("answer public packages from the npm mirror to the machine's installs alone", async () => {
+    // ask for a public package at the mirror, without a token and with the machine's
+    const { home } = await TestComputer.home();
+    const { universe } = await home.machine.enrolled("asking for a public package");
+    const registry = await home.machine.registry();
+    const mirror = `${universe.origin}${new URL(registry.url).pathname}npmjs`;
+    const anonymous = await home.browse(new Request(`${mirror}/zod`));
+    const authorization = { authorization: `Bearer ${registry.token}` };
+    const authorized = await home.browse(new Request(`${mirror}/zod`, { headers: authorization }));
+
+    // read the listing's versions
+    const listing = NpmListing.parse(await authorized.json());
+    const versions = Object.keys(listing.versions);
+
+    // refuse the anonymous caller, and point the machine's install at the mirror's tarballs
+    expect([
+        [anonymous.status, anonymous.headers.get("www-authenticate")],
+        [
+            authorized.status,
+            listing.name,
+            Object.values(listing.versions).map((each) => each.dist.tarball),
+        ],
+    ]).toEqual([
+        [401, "Bearer"],
+        [200, "zod", versions.map((version) => `${mirror}/zod/-/zod-${version}.tgz`)],
+    ]);
+});

@@ -42,7 +42,7 @@ import { packageObject, release } from "@destack/registry/object";
 import { Distribution } from "./distribution.ts";
 import registryPackage from "@destack/registry/package";
 import { RegistryError } from "@destack/registry/error";
-import { NPM_PREFIX_HEADER } from "@destack/registry/npm";
+import { NPM_PREFIX_HEADER, NpmMirror } from "@destack/registry/npm";
 import type { Keyring } from "@destack/identity";
 import {
     CallError,
@@ -124,6 +124,12 @@ const LISTED_LATEST = schema.looseObject({ latest: schema.string().nullable() })
 
 /** The prefix of the root retaining a space's builds in its machine's builds. */
 const SPACE_ROOT_PREFIX = "space:";
+
+/** The path of a public package below the universe's npm address, which its mirror answers. */
+const MIRROR_PATH = /^\/\.npm\/(universe-[^/]+)\/npmjs\/(.+)$/u;
+
+/** The path of a tarball below the mirror: its package and its file. */
+const MIRROR_TARBALL = /^(.+)\/-\/([^/]+\.tgz)$/u;
 
 /** The path of a handle's packages below the universe's origin and identifier. */
 const NPM_PATH = /^\/\.npm\/(universe-[^/]+)(\/@([^/%]+)(?:\/|%2[fF]).+)$/u;
@@ -259,6 +265,8 @@ export class Machine {
     #provides: Promise<ReadonlySet<string>> | undefined;
     /** Its universe's identifier, read from the issuer's metadata once. */
     readonly #universeId = new Once<Identifier<"universe">>();
+    /** The mirror of public npm packages its universe's npm address answers. */
+    readonly #mirror: NpmMirror;
     /** The URL the machine answers at: a cloud machine's declared origin, else its local one. */
     readonly endpoint: string;
     /** The origin the machine answers at: its endpoint, else its relayed name once renewed. */
@@ -343,6 +351,11 @@ export class Machine {
         this.views = options.views;
         this.#relayMemory = options.relayMemory;
         this.distribution = new Distribution(options.releases, options.builtins);
+        this.#mirror = new NpmMirror(
+            options.builds.cache,
+            (request) => this.send(request),
+            options.environment,
+        );
 
         // set where peers call the machine and how it verifies and reports
         this.endpoint = options.endpoint;
@@ -706,10 +719,15 @@ export class Machine {
         // send the builtins' scopes to its universe's npm address
         const builtins = await this.builds.builtins();
         const scopes = builtins.map((name) => `@${PackageName.split(name).handle}`);
-        const { universe } = await this.enrolled("resolving Destack packages");
-        const npm = UniverseOrigin.npm(universe.origin, await this.universeId());
+        const enrollment = await this.enrolled("resolving Destack packages");
+        const npm = UniverseOrigin.npm(enrollment.universe.origin, await this.universeId());
 
-        return { url: `${npm}/`, scopes: [...new Set(scopes)] };
+        // read the token its installs show the npm mirror
+        const send: Fetch = (request) => this.send(request);
+        const identity = this.identity.at(Machine.#issuer(enrollment), send);
+        const token = await identity.token(registryPackage.id, {});
+
+        return { url: `${npm}/`, scopes: [...new Set(scopes)], token };
     }
 
     /** Read its universe's identifier from the issuer's metadata, once. */
@@ -1286,6 +1304,7 @@ export class Machine {
         // take a request at the universe's origin, leaving every other origin's paths to it
         const url = new URL(request.url);
         const [, id, path, handle] = NPM_PATH.exec(url.pathname) ?? [];
+        const [, mirrorId, mirrorPath] = MIRROR_PATH.exec(url.pathname) ?? [];
         const isUniverse = url.origin === (await this.universe()).origin;
         if (!isUniverse) {
             return undefined;
@@ -1293,6 +1312,10 @@ export class Machine {
         // answer destack.json's schema from the bundled package declaring it
         else if (url.pathname === SCHEMA_PATH) {
             return await this.#schema();
+        }
+        // answer a public package from the npm mirror
+        else if (mirrorId !== undefined && mirrorPath !== undefined) {
+            return await this.#serveMirror(request, mirrorId, mirrorPath);
         }
         // leave every other path but npm's
         else if (path === undefined || handle === undefined) {
@@ -1339,6 +1362,32 @@ export class Machine {
                 this.environment.telemetry,
             );
         });
+    }
+
+    /** Answer a public package's listing or tarball from the npm mirror. */
+    async #serveMirror(request: Request, id: string, mirrorPath: string): Promise<Response> {
+        // answer 404 for another universe's npm address
+        const universeId = await this.universeId();
+        if (id !== universeId) {
+            return new Response(null, { status: 404 });
+        }
+        // refuse anything but reads
+        else if (request.method !== "GET" && request.method !== "HEAD") {
+            return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
+        }
+        // refuse a caller without a machine's token
+        else if ((await this.authenticate(request, registryPackage.id)) === undefined) {
+            return new Response(null, { status: 401, headers: { "www-authenticate": "Bearer" } });
+        }
+
+        // answer a tarball, else the package's listing
+        const path = decodeURIComponent(mirrorPath);
+        const [, name, file] = MIRROR_TARBALL.exec(path) ?? [];
+        const origin = new URL(request.url).origin;
+
+        return name !== undefined && file !== undefined
+            ? await this.#mirror.tarball(name, file)
+            : await this.#mirror.listing(path, `${UniverseOrigin.npm(origin, universeId)}/npmjs`);
     }
 
     /** Answer destack.json's JSON Schema from the package that declares it. */
