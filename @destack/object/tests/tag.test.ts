@@ -169,7 +169,7 @@ test("offer adding and removing a tag on selected objects, adding it once howeve
     };
     const inputs = async (action: Action) =>
         (
-            await present(action.call, "the action's call").invocations(
+            await present(action.call, "the action's call").calls(
                 { values },
                 { context, read: async () => [] },
             )

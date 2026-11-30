@@ -590,7 +590,7 @@ function invoked(
     rows: readonly (JsonObject & { readonly id: string })[] = [],
     context: ActionContext = PERSON,
 ) {
-    return present(action.call, "the action's call").invocations(
+    return present(action.call, "the action's call").calls(
         { values },
         {
             context,
@@ -954,14 +954,14 @@ test("read a field named as a variable's own name, and start a creation as its p
 
     expect({
         resolved,
-        invocations: await call.invocations(resolved, {
+        calls: await call.calls(resolved, {
             context: PERSON,
             read: async () => [row],
         }),
     }).toEqual({
         // the column's status kept for the created team, which no input sets
         resolved: { values: { source }, initial: { status: "closed" }, asked: [] },
-        invocations: [{ scope: undefined, input: { status: "closed", name: "Atlas" } }],
+        calls: [{ scope: undefined, input: { status: "closed", name: "Atlas" } }],
     });
 });
 
@@ -1180,7 +1180,7 @@ test("read a declared variable the nearest place gives, the space, and refuse on
     expect({
         described: call.describe().inputs,
         resolved,
-        invocations: await invoked(plan, resolved.values),
+        calls: await invoked(plan, resolved.values),
         missing: await refusal(() => invoked(plan, {})),
         wrong: await Promise.all(
             [
@@ -1188,7 +1188,7 @@ test("read a declared variable the nearest place gives, the space, and refuse on
                 { issues: "issue-1" },
             ].map((values) =>
                 refusal(() =>
-                    ActionCall.of(issue, "edit").invocations(
+                    ActionCall.of(issue, "edit").calls(
                         { values: { target: values.issues } },
                         { context: PERSON, read: async () => [] },
                     ),
@@ -1207,7 +1207,7 @@ test("read a declared variable the nearest place gives, the space, and refuse on
             },
         ],
         resolved: { values: { week: { start: 1, end: 2 } }, initial: {}, asked: [] },
-        invocations: [{ scope: undefined, input: { title: "device-1", dueAt: 2 } }],
+        calls: [{ scope: undefined, input: { title: "device-1", dueAt: 2 } }],
         missing: [
             "PRECONDITION_FAILED",
             "CALL_BLOCKED",

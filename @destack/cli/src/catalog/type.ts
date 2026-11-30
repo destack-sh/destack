@@ -433,7 +433,7 @@ async function invoke(
     );
 
     // call the method for each target, as the person, reading the rows it needs
-    const invocations = await call.invocations(
+    const calls = await call.calls(
         { values: JsonValue.object(referred) },
         {
             context: acting,
@@ -442,7 +442,7 @@ async function invoke(
         },
     );
     let result: JsonValue = null;
-    for (const { input } of invocations) {
+    for (const { input } of calls) {
         result = await remote.run(call.object, call.method, { ...input, ...required });
     }
 

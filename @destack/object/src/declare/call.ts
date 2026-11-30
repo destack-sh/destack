@@ -37,7 +37,7 @@ export interface ActionResolution {
 }
 
 /** One call of a method an action makes, in the scope of the object it acts on. */
-export interface ActionInvocation {
+export interface MethodCall {
     /** The scope, absent for the one the action runs in. */
     readonly scope: string | undefined;
     /** The method's input. */
@@ -287,10 +287,10 @@ export class ActionCall {
     }
 
     /** Write the calls of resolved inputs, refusing objects the action does not apply to. */
-    async invocations(
+    async calls(
         resolved: ActionArguments,
         runner: ActionRunner,
-    ): Promise<ActionInvocation[]> {
+    ): Promise<MethodCall[]> {
         // refuse a missing input, and one whose value it does not take
         const { values, initial = {} } = resolved;
         const { object, method } = this;

@@ -207,7 +207,7 @@ export class MethodContext<
         // write the calls from the transaction's rows
         const call = present(action.call, `the call of action '${action.name}'`);
         const { packageId, type: name, scope, id } = caller.subject;
-        const invocations = await call.invocations(
+        const calls = await call.calls(
             { values: JsonValue.object(values), initial },
             {
                 context: {
@@ -228,7 +228,7 @@ export class MethodContext<
         // run each as the caller, those without a scope in this call's
         return this.mutate(
             caller,
-            invocations.map(({ scope: target, input }) =>
+            calls.map(({ scope: target, input }) =>
                 call.object.record(call.method, input, target ?? this.scope),
             ),
         );

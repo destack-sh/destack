@@ -193,7 +193,7 @@ export const ObjectNode = {
     ): Submission<readonly unknown[]> {
         // resolve the call's inputs with the node's reads
         const call = present(action.call, `the call of action '${action.name}'`);
-        const invocations = call.invocations(
+        const calls = call.calls(
             { values: JsonValue.object(values), initial },
             {
                 context: node.context(),
@@ -204,7 +204,7 @@ export const ObjectNode = {
         // run an ephemeral or local method call by call, and any other as one mutation
         const { object, method } = call;
         const isSingle = object.storage === "ephemeral" || object.storage === "local";
-        const submitted = invocations.then((each): Submission<readonly unknown[]>[] =>
+        const submitted = calls.then((each): Submission<readonly unknown[]>[] =>
             isSingle
                 ? each.map(({ input }) => {
                       const { predicted, confirmed } = node.call(object, method, input);
