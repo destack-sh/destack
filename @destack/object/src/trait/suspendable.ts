@@ -41,6 +41,11 @@ export const Suspendable = {
     /** Build the column recording when a scope object was suspended. */
     columns: suspensionColumns,
 
+    /** Report whether a suspendable scope object's row is suspended. */
+    isSuspended(row: Readonly<Record<string, unknown>>): boolean {
+        return row["suspendedAt"] !== null;
+    },
+
     /** Declare the method suspending or resuming a scope object, undone by the other. */
     method<const Permission extends string>(
         kind: "suspend" | "resume",

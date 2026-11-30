@@ -3045,6 +3045,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.traits.some((applied) => applied.trait === controlled);
     }
 
+    /** Whether the scope objects can be suspended. */
+    get isSuspendable(): boolean {
+        return this.traits.some((applied) => applied.trait === suspendable);
+    }
+
     /** Decide whether the type stores records: its record trait, outside the event log. */
     isRecord(): this is ObjectOf<{ table: ObjectTable }> {
         return this.storage !== "events" && this.traits.some((applied) => applied.trait === record);

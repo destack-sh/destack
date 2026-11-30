@@ -1,3 +1,4 @@
+import { Suspendable } from "../trait/suspendable.ts";
 import type { ChainOptions } from "@destack/access/authorizer";
 import { CHAIN_PUBLICATION } from "@destack/access";
 import { TelemetryScope } from "@destack/telemetry";
@@ -716,9 +717,12 @@ export class ObjectSink {
                 // read the scope rows the database has
                 const rows = await view.read(scope.table).findMany();
 
-                // leave the chain's scopes, and the partitions other stores home with every object inside them
+                // leave the chain's scopes, suspended scopes, and the partitions other stores home
                 const { partitions } = this.store;
-                const stored = rows
+                const running = scope.isSuspendable
+                    ? rows.filter((row) => !Suspendable.isSuspended(row))
+                    : rows;
+                const stored = running
                     .map((row) => ({
                         id: schema.string().parse(row["id"]),
                         scope: schema.string().parse(row["scope"]),
