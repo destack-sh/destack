@@ -1,5 +1,5 @@
 {
-    "name": "@destack/view-notes-fixture",
+    "name": "@example/view-notes",
     "type": "module",
     "exports": {
         "./package": "./src/package.ts",
