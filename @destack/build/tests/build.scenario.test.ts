@@ -78,7 +78,7 @@ test.concurrent("ship a package's catalogs in its build, refusing a misnamed one
     const german = {
         package: owner,
         locale: "de",
-        messages: { a1: { source: "Note", translation: "Notiz" } },
+        messages: { a1: { source: "Note", locations: ["src/note.ts"], translation: "Notiz" } },
     };
     const write = (name: string, catalog: object) =>
         files.writeTextFile(join(input.source, "locale", name), JSON.stringify(catalog));
