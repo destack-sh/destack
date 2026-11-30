@@ -124,7 +124,7 @@ test("grant a trusted workflow a token once by its issuer's OIDC token, refusing
     );
     expect([
         answers,
-        publishers.map((related) => [related.subjectType, related.subjectId]),
+        publishers.map((related) => [related.subject.type, related.subject.id]),
     ]).toEqual([
         [
             "Bearer",

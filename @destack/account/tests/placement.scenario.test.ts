@@ -11,7 +11,7 @@ import {
 } from "@destack/access";
 import { TABLE } from "@destack/db";
 import { nth, Identifier, present, schema } from "@destack/schema";
-import { RequestId, ObjectReference, Scope } from "@destack/sync";
+import { RequestId, Scope } from "@destack/sync";
 import { expect, test, refusal, type Refusal } from "@destack/test";
 import { Directory } from "../src/client/index.ts";
 import {
@@ -137,7 +137,10 @@ function move(
 /** Decide a space's placement again as the store, as it does once the account's plan changes. */
 async function decide(fixture: TestAccount, spaceId: Identifier<"space">): Promise<void> {
     const placed = present(
-        await fixture.database.snapshot().read(placement.table).findFirst({ where: { spaceId } }),
+        await fixture.database
+            .snapshot()
+            .read(placement.table)
+            .findFirst({ where: { space: { id: spaceId } } }),
         `the placement of space ${spaceId}`,
     );
     await fixture.store.mutate(fixture.store.as(placement), {
@@ -191,12 +194,16 @@ function relayed(machineId: string): string {
 
 /** Read where a space runs as a caller. */
 async function locate(caller: TestCaller, accountId: string, spaceId: string) {
-    const { scope, machineId, epoch } = await caller.client(accountPackage).placement.get({
+    const {
+        scope,
+        machine: located,
+        epoch,
+    } = await caller.client(accountPackage).placement.get({
         accountId: schema.identifier("account").parse(accountId),
         id: schema.identifier("space").parse(spaceId),
     });
 
-    return { space: spaceId, scope, machine: machineId, epoch };
+    return { space: spaceId, scope, machine: located.id, epoch };
 }
 
 /** Read the URL a machine answers at as a caller, none once its tunnel lapsed. */
@@ -206,7 +213,7 @@ async function url(fixture: TestAccount, caller: TestCaller, scope: string, id: 
     const stored = await fixture.database
         .snapshot()
         .read(endpoint.table)
-        .findFirst({ where: { parentId } });
+        .findFirst({ where: { parent: { id: parentId } } });
     if (stored === undefined) {
         return undefined;
     }
@@ -523,7 +530,7 @@ test("follow a machine's chain via the universe as a machine of its account, and
         [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'replicate' is forbidden: it is not granted",
+            "permission 'claim.claim' is forbidden: machine 'universe/machine-01a0f4c2-c400-773f-8013-e748830ef4b5' cannot claim claim 'universe/claim-01a0f4c2-c400-776e-9797-9a45470e54af'",
         ],
     ]);
 });
@@ -596,7 +603,11 @@ test("move a space only to a standing machine of its account, which serves it fr
             unknownMachine(deleted),
         ],
         "done",
-        ["FORBIDDEN", "PERMISSION_DENIED", "permission 'place' is forbidden: it is not granted"],
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            "permission 'claim.claim' is forbidden: machine 'universe/machine-01a0f4c2-c400-7734-abf3-3afaa5176dc3' cannot claim claim 'universe/claim-01a0f4c2-c400-7773-83ec-a07e1fe614f8'",
+        ],
         { space: laptop, scope: accountId, machine: cloud.subject.id, epoch: 2 },
     ]);
 });
@@ -640,7 +651,7 @@ test("publish a machine's tunnel as the machine alone", async () => {
             [
                 "FORBIDDEN",
                 "PERMISSION_DENIED",
-                "permission 'relay' is forbidden: it is not granted",
+                "permission 'machine.replicate' is forbidden: machine 'universe/machine-01a0f4c2-c400-7747-a61e-49e3152fa552' cannot replicate machine 'account-01a0f4c2-c400-76f1-af64-340000004b57/machine-01a0f4c2-c400-7734-abf3-3afaa5176dc3'",
             ],
             "done",
         ],
@@ -702,13 +713,17 @@ test("move and withdraw a space only as the machine serving it, at the epoch it 
     const moving = await peer.client(accountPackage).placement.get(target);
     expect([
         moves,
-        [moving.machineId, moving.targetId],
+        [moving.machine.id, moving.target?.id],
         await withdraw(peer, 1),
         await withdraw(local, 1),
         await refusal(locate(local, accountId, laptop)),
     ]).toEqual([
         [
-            ["FORBIDDEN", "PERMISSION_DENIED", "permission 'move' is forbidden: it is not granted"],
+            [
+                "FORBIDDEN",
+                "PERMISSION_DENIED",
+                "permission 'machine.relay' is forbidden: machine 'universe/machine-01996ab0-0000-7000-8000-000000000004' cannot relay machine 'account-01a0f4c2-c400-76f1-af64-340000004b57/machine-01a0f4c2-c400-7734-abf3-3afaa5176dc3'",
+            ],
             [
                 "CONFLICT",
                 "EPOCH_CONFLICT",
@@ -717,7 +732,11 @@ test("move and withdraw a space only as the machine serving it, at the epoch it 
             "done",
         ],
         [local.subject.id, peer.subject.id],
-        ["FORBIDDEN", "PERMISSION_DENIED", "permission 'move' is forbidden: it is not granted"],
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            "permission 'claim.claim' is forbidden: machine 'universe/machine-01a0f4c2-c400-773f-8013-e748830ef4b5' cannot claim claim 'universe/claim-01a0f4c2-c400-776e-9797-9a45470e54af'",
+        ],
         "done",
         ["NOT_FOUND", "NOT_FOUND", `placement '${laptop}' not found`],
     ]);
@@ -744,7 +763,7 @@ test("replicate the spaces giving a machine work to that machine alone, until th
         await fixture.database
             .snapshot()
             .read(placement.table)
-            .findFirst({ where: { spaceId: created.id } }),
+            .findFirst({ where: { space: { id: created.id } } }),
         "the space's placement",
     );
 
@@ -839,9 +858,7 @@ test("remove a space's delegated grants when the space is finalized", async () =
 
     // leave the grants to the other space's installation and the person
     const grants = (await owner.client(objectPackage).grant.list({ scope: owner.id })).items;
-    expect(grants.map((grant) => ObjectReference.at("delegate", grant))).toEqual(
-        delegates.slice(1),
-    );
+    expect(grants.map((grant) => grant.delegate)).toEqual(delegates.slice(1));
 });
 
 test("replicate a drained machine's status to every machine through the directory", async () => {
@@ -933,7 +950,7 @@ test("schedule a space where its tenancy keeps it: unset, unentitled, placed, mo
         const row = await fixture.database
             .snapshot()
             .read(placement.table)
-            .findFirst({ where: { spaceId: laptop } });
+            .findFirst({ where: { space: { id: laptop } } });
 
         return present(row, "the laptop's placement").schedule;
     };
@@ -1017,7 +1034,7 @@ test("move a space off a draining machine, decide again once it is placed, and k
             await fixture.database
                 .snapshot()
                 .read(placement.table)
-                .findFirst({ where: { spaceId: laptop } }),
+                .findFirst({ where: { space: { id: laptop } } }),
             "the laptop's placement",
         );
     const placed = (await read()).schedule;
@@ -1061,7 +1078,7 @@ test("relate a move's target as the space's one receiver, keep it when asked aga
         Relationship.read(fixture.database.snapshot(), space.reference(accountId, laptop), {
             relation: "receiver",
         });
-    const receivers = async () => (await related()).map((row) => row.subjectId);
+    const receivers = async () => (await related()).map((row) => row.subject.id);
 
     // relate the peer, then the third machine in its place, keep it when asked again, then none once the laptop places it again
     const moved = [await move(fixture, local, target, 1, peer.subject.id)];
@@ -1073,7 +1090,7 @@ test("relate a move's target as the space's one receiver, keep it when asked aga
     moved.push(await serve(fixture, local, accountId, laptop, 1));
 
     // compare the relationships by identifier, as asking again keeps the same one
-    expect([moved, first, second.map((row) => row.subjectId), again, await receivers()]).toEqual([
+    expect([moved, first, second.map((row) => row.subject.id), again, await receivers()]).toEqual([
         ["done", "done", "done", "done"],
         [peer.subject.id],
         [third.subject.id],

@@ -4,7 +4,7 @@ import accountPackage from "../src/package.ts";
 import { defineDatabase } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { Identifier, schema } from "@destack/schema";
-import { RequestId } from "@destack/sync";
+import { RequestId, Scope } from "@destack/sync";
 import { expect, onTestFinished, Recording, test, refusal } from "@destack/test";
 import { MachineOrigin } from "../src/address/index.ts";
 import { Directory } from "../src/client/index.ts";
@@ -39,10 +39,10 @@ async function placements(
 ): Promise<unknown[]> {
     const { items } = await client.placement.list({ accountId });
 
-    return items.map(({ spaceId, scope, machineId, epoch }) => ({
-        space: spaceId,
+    return items.map(({ space, scope, machine, epoch }) => ({
+        space: space.id,
         scope,
-        machine: machineId,
+        machine: machine.id,
         epoch,
     }));
 }
@@ -271,6 +271,7 @@ test("locate each of many spaces placed on a machine in one statement for its pl
                     ...rest,
                     id: Identifier.create("placement", world),
                     spaceId,
+                    machineScope: Scope.universe.id,
                     machineId,
                     schedule: {
                         kind: "stay",

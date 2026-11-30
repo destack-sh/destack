@@ -1,5 +1,5 @@
 import { principal, through } from "@destack/access";
-import { type Select } from "@destack/db";
+import { type SelectRecord } from "@destack/db";
 import { approval, defineObject, field } from "@destack/object";
 import { account } from "./account.ts";
 import { organization } from "./organization.ts";
@@ -60,4 +60,4 @@ export const group = defineObject(
     }),
 );
 /** A group of an account or an organization. */
-export type Group = Select<typeof group.table>;
+export type Group = SelectRecord<typeof group.table>;

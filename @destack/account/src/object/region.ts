@@ -1,5 +1,5 @@
 import { anyone, none, principal, relation } from "@destack/access";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import { defineObject, field } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
@@ -87,7 +87,7 @@ export const region = defineObject(
     }),
 );
 /** A jurisdiction Destack stores data in. */
-export type Region = Select<typeof region.table>;
+export type Region = SelectRecord<typeof region.table>;
 
 /** A region as the universe declares it: its code, name, relay and the countries offered it. */
 export const RegionDefinition = schema.object({
@@ -105,6 +105,16 @@ export type RegionDefinition = schema.Infer<typeof RegionDefinition>;
 
 /** The rows of regions. */
 export const Region = {
+    /** Refer to a region by its code, which a call resolves to the region with that key. */
+    reference(code: RegionCode) {
+        return {
+            packageId: region.policy.definition.packageId,
+            type: region.name,
+            scope: Scope.universe.id,
+            id: code,
+        };
+    },
+
     /** Read a region's merchant as a subject set: whoever sells to its accounts. */
     merchant(id: Identifier<"region">): Subject {
         return { ...region.reference(Scope.universe.id, id), relation: "sell" };

@@ -2,7 +2,7 @@ import { TokenResponse } from "../src/authentication/index.ts";
 import { Failure } from "@destack/error";
 import { AuditCaller } from "@destack/object";
 import { auditedCalls } from "@destack/object/test";
-import { ObjectReference, Subject, RequestId } from "@destack/sync";
+import { Subject, RequestId } from "@destack/sync";
 import { Account, account, factor, passkey, session, userLogin } from "../src/object/index.ts";
 import { user } from "../src/object/user.ts";
 import { expect, single, test } from "@destack/test";
@@ -808,8 +808,10 @@ test("list and revoke a session over the account package", async () => {
         .from(session.table)
         .where(eq(session.table.userId, owner.id));
     expect(
-        listed.items.map(({ id, userId, revokedAt }) => ({ id, userId, revokedAt })).toSorted(byId),
-    ).toEqual(stored.map(({ id }) => ({ id, userId: owner.id, revokedAt: null })).toSorted(byId));
+        listed.items
+            .map(({ id, user: holder, revokedAt }) => ({ id, user: holder.id, revokedAt }))
+            .toSorted(byId),
+    ).toEqual(stored.map(({ id }) => ({ id, user: owner.id, revokedAt: null })).toSorted(byId));
 
     // revoke the other browser's session to sign it out
     const other = (await current(otherBrowser)).session.id;
@@ -825,7 +827,7 @@ test("list and revoke a session over the account package", async () => {
     expect([revoked, await answered(await otherBrowser.fetch("/get-session"))]).toEqual([
         {
             ...before,
-            ...ObjectReference.columns("updatedBy", owner.subject),
+            updatedBy: Subject.object(owner.subject),
             revokedAt: fixture.clock.now(),
             updatedAt: fixture.clock.now(),
             revision: before.revision + 1,

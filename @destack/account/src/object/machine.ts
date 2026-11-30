@@ -1,10 +1,10 @@
 import { none, permission, principal, relation, through, union } from "@destack/access";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { type MethodContext, defineObject, field, recoverable } from "@destack/object";
 import { ServerRuntime } from "@destack/package/runtime";
 import { type Identifier, schema } from "@destack/schema";
-import { Scope } from "@destack/sync";
+import { ObjectReference, Scope } from "@destack/sync";
 import type { AssertionKey } from "@destack/access/token";
 import { CompactProof, PublicKey } from "@destack/identity";
 import { Label } from "../address/label.ts";
@@ -26,7 +26,7 @@ const MACHINE_STATUSES = ["enabled", "draining", "disabled"] as const;
 const SELF_COLUMNS = ["platform", "architecture", "model"] as const;
 
 /** The columns only a managed machine has. */
-const MANAGED_COLUMNS = ["regionId", "providerCode", "location"] as const;
+const MANAGED_COLUMNS = ["region", "providerCode", "location"] as const;
 
 /** The sizes of a managed machine, smallest first. */
 export const MACHINE_SIZES = ["small", "medium", "large", "xlarge"] as const;
@@ -79,7 +79,7 @@ const ManagedMachine = schema.object({
     /** A machine a provider runs, declared and priced through the platform. */
     kind: schema.literal("managed"),
     /** The jurisdiction the machine serves. */
-    regionId: schema.identifier("region"),
+    region: ObjectReference,
     /** The provider running the machine. */
     providerCode: ProviderCode,
     /** The provider location, such as Cloudflare's eu jurisdiction. */
@@ -173,14 +173,14 @@ export const machine = defineObject(
                             platform: { isNotNull: true },
                             architecture: { isNotNull: true },
                             model: { isNotNull: true },
-                            regionId: { isNull: true },
+                            region: { isNull: true },
                             providerCode: { isNull: true },
                             location: { isNull: true },
                             size: { isNull: true },
                         },
                         {
                             kind: "managed",
-                            regionId: { isNotNull: true },
+                            region: { isNotNull: true },
                             providerCode: { isNotNull: true },
                             location: { length: { gt: 0 } },
                             platform: { isNull: true },
@@ -349,15 +349,8 @@ export const machine = defineObject(
 
 /** A persisted machine record with the fields of its kind. */
 export type Machine = Omit<
-    Select<typeof machine.table>,
-    | "kind"
-    | "platform"
-    | "architecture"
-    | "model"
-    | "regionId"
-    | "providerCode"
-    | "location"
-    | "size"
+    SelectRecord<typeof machine.table>,
+    "kind" | "platform" | "architecture" | "model" | "region" | "providerCode" | "location" | "size"
 > &
     MachineVariant;
 
@@ -365,7 +358,7 @@ export type Machine = Omit<
 export const Machine = {
     /** Read the tenancy a machine runs an account's spaces at: shared, self or dedicated. */
     tenancy(
-        row: Pick<Select<typeof machine.table>, "kind" | "scope">,
+        row: Pick<SelectRecord<typeof machine.table>, "kind" | "scope">,
         accountId: Identifier<"account">,
     ): Tenancy {
         // another account's machine
@@ -383,14 +376,14 @@ export const Machine = {
     },
 
     /** Read a machine record as its kind's variant. */
-    of(row: Select<typeof machine.table>): Machine {
+    of(row: SelectRecord<typeof machine.table>): Machine {
         // parse the columns of the row's kind apart from the common ones
         const {
             kind,
             platform,
             architecture,
             model,
-            regionId,
+            region: located,
             providerCode,
             location,
             size,
@@ -399,7 +392,7 @@ export const Machine = {
         const variant = MachineVariant.parse(
             kind === "self"
                 ? { kind, platform, architecture, model }
-                : { kind, regionId, providerCode, location, size },
+                : { kind, region: located, providerCode, location, size },
         );
 
         return { ...shared, ...variant };
@@ -438,8 +431,7 @@ export const Machine = {
                 AND: [
                     {
                         thumbprint,
-                        parentPackageId: machine.typeReference.packageId,
-                        parentType: machine.name,
+                        parent: { packageId: machine.typeReference.packageId, type: machine.name },
                     },
                     Key.authenticates(now),
                 ],
@@ -451,7 +443,7 @@ export const Machine = {
 
         return {
             id: found.thumbprint,
-            subject: principal.machine.reference(Scope.universe.id, found.parentId),
+            subject: principal.machine.reference(Scope.universe.id, found.parent.id),
             publicKey: found.publicKey,
         };
     },

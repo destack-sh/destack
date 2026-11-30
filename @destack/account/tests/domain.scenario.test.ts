@@ -1,5 +1,5 @@
 import type { ClientOf } from "@destack/object/client";
-import { ObjectReference, RequestId } from "@destack/sync";
+import { RequestId, Subject } from "@destack/sync";
 import { expect, test, refusal } from "@destack/test";
 import accountPackage from "../src/package.ts";
 import type { Environment } from "@destack/environment";
@@ -31,9 +31,9 @@ function claimedDomain(fixture: TestDomain, id: string) {
         revision: 1,
         labels: {},
         createdAt: fixture.clock.now(),
-        ...ObjectReference.columns("createdBy", creator),
+        createdBy: Subject.object(creator),
         updatedAt: fixture.clock.now(),
-        ...ObjectReference.columns("updatedBy", creator),
+        updatedBy: Subject.object(creator),
         managerInstallationId: null,
         managerPackageId: null,
         managerName: null,

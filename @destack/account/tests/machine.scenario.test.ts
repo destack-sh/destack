@@ -3,7 +3,7 @@ import objectPackage from "@destack/object/package";
 import { AccessContext, Caller } from "@destack/access";
 import { eq } from "@destack/db";
 import { present } from "@destack/schema";
-import { ObjectReference, RequestId } from "@destack/sync";
+import { RequestId, Subject } from "@destack/sync";
 import { MemoryKeychain } from "@destack/identity";
 import { expect, test, refusal } from "@destack/test";
 import { MachineKey } from "../src/client/index.ts";
@@ -176,7 +176,11 @@ test("let an operator read, drain and enable a machine and read its keys, and re
         "done",
         "draining",
         "done",
-        ["FORBIDDEN", "PERMISSION_DENIED", "permission 'rename' is forbidden: it is not granted"],
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            "permission 'machine.rename' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-000000000011' cannot rename machine 'account-01a0f4c2-c400-771b-a9a4-490000009878/machine-01a0f4c2-c400-7760-aa61-ea51b7834d7c'",
+        ],
         ["NOT_FOUND", "NOT_FOUND", `machine '${enrolled.machineId}' not found`],
     ]);
 });
@@ -223,7 +227,7 @@ test("record a machine's contact with what it reports, replacing its host, and r
     ]);
     expect(seen).toEqual({
         ...before,
-        ...ObjectReference.columns("updatedBy", fixture.as(enrolled).subject),
+        updatedBy: Subject.object(fixture.as(enrolled).subject),
         revision: before.revision + 1,
         version: "2026.9.1",
         runtimes: ["bun", "workerd"],
@@ -269,7 +273,7 @@ test("refuse a machine sharing or unmasking its own row, which no role of its ow
         shared: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'share' is forbidden: it is not granted",
+            "permission 'machine.share' is forbidden: machine 'universe/machine-01a0f4c2-c400-774b-8e64-4f32ab16f598' cannot share machine 'account-01a0f4c2-c400-7706-9104-aa0000008efe/machine-01a0f4c2-c400-774b-8e64-4f32ab16f598'",
         ],
         unmasked: { isAllowed: false },
     });

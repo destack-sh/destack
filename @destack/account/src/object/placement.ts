@@ -8,7 +8,7 @@ import {
     through,
     union,
 } from "@destack/access";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { Decision, defineObject, field, type ObjectOf } from "@destack/object";
 import { Digest, type DigestCrypto, Identifier, present, schema } from "@destack/schema";
@@ -81,12 +81,12 @@ export const Placement = Object.assign(PlacementSchema, {
     ): Promise<Placement[]> {
         const rows = await reader
             .read(placement.table)
-            .findMany({ where: { spaceId: { in: [...spaces] } } });
+            .findMany({ where: { space: { id: { in: [...spaces] } } } });
 
         return rows.map((row) => ({
-            space: row.spaceId,
+            space: row.space.id,
             scope: row.scope,
-            machine: row.machineId,
+            machine: row.machine.id,
             epoch: row.epoch,
         }));
     },
@@ -94,14 +94,16 @@ export const Placement = Object.assign(PlacementSchema, {
     /** List the machines an account's spaces may be placed on: its region's that admit it. */
     async candidates(
         reader: Pick<Snapshot, "read">,
-        tenant: Pick<Select<typeof account.table>, "id" | "scope" | "regionId">,
-    ): Promise<Select<typeof machine.table>["id"][]> {
+        tenant: Pick<SelectRecord<typeof account.table>, "id" | "scope" | "region">,
+    ): Promise<SelectRecord<typeof machine.table>["id"][]> {
         // read the machines relating the account or every account as a tenant
         const tenancies = await reader.read(accessRelationship).findMany({
             where: {
                 ...Relationship.heldBy([account.reference(tenant.scope, tenant.id)]),
-                objectPackageId: machine.typeReference.packageId,
-                objectType: machine.typeReference.type,
+                object: {
+                    packageId: machine.typeReference.packageId,
+                    type: machine.typeReference.type,
+                },
                 relation: "tenant",
             },
         });
@@ -109,8 +111,8 @@ export const Placement = Object.assign(PlacementSchema, {
         // keep the standing ones in the region
         const candidates = await reader.read(machine.table).findMany({
             where: {
-                id: { in: tenancies.map((row) => machine.identifier(row.objectId)) },
-                regionId: tenant.regionId,
+                id: { in: tenancies.map((row) => machine.identifier(row.object.id)) },
+                region: { id: tenant.region.id },
                 status: "enabled",
                 deletedAt: { isNull: true },
             },
@@ -151,7 +153,7 @@ export const Placement = Object.assign(PlacementSchema, {
 
     /** Refuse a call at an epoch other than the space's current epoch. */
     requireServed(
-        row: Pick<Select<typeof placement.table>, "spaceId" | "epoch">,
+        row: Pick<SelectRecord<typeof placement.table>, "space" | "epoch">,
         epoch: number,
     ): void {
         if (row.epoch !== epoch) {
@@ -196,11 +198,12 @@ export const placement = defineObject(
         plural: "placements",
         title: t`${plural(argument("count"), { one: "Placement", other: "Placements" })}`,
         scope: account,
-        key: "spaceId",
+        key: "space",
         fields: {
             /** The space placed. */
             space: field
                 .reference((): ObjectOf<{ identity: "space" }> => space, { delete: "cascade" })
+                .local()
                 .immutable(),
             /** The machine serving the space. */
             machine: field.reference(principal.machine),
@@ -217,24 +220,27 @@ export const placement = defineObject(
         },
         constraints: {
             // place each space once, whichever account it belongs to
-            space: { kind: "unique", on: ["spaceId"] },
+            space: { kind: "unique", on: ["space"] },
             epoch: { kind: "check", condition: { epoch: { gt: 0 } } },
             target: {
                 kind: "check",
                 condition: {
-                    targetId: { OR: [{ isNull: true }, { ne: { field: "machineId" } }] },
+                    OR: [
+                        { target: { isNull: true } },
+                        { target: { id: { ne: { field: "machine.id" } } } },
+                    ],
                 },
             },
             transfer: {
                 kind: "check",
                 condition: {
                     OR: [
-                        { targetId: { isNull: true }, transferId: { isNull: true } },
-                        { targetId: { isNotNull: true }, transferId: { isNotNull: true } },
+                        { target: { isNull: true }, transferId: { isNull: true } },
+                        { target: { isNotNull: true }, transferId: { isNotNull: true } },
                     ],
                 },
             },
-            targeted: { kind: "index", on: ["targetId"] },
+            targeted: { kind: "index", on: ["target"] },
         },
         access: {
             relations: {
@@ -264,7 +270,7 @@ export const placement = defineObject(
     (method) => ({
         create: method.create("create", {
             visibility: "package",
-            fields: ["spaceId", "machineId", "epoch", "schedule"],
+            fields: ["space", "machine", "epoch", "schedule"],
         }),
 
         /** Serve a space at an epoch. */
@@ -342,11 +348,11 @@ export const assignment = defineObject(
             /** The placement of the space with the work, whose removal ends the work. */
             placement: field.reference(placement, { delete: "cascade" }),
             /** The machine the work is for. */
-            machine: field.reference(principal.machine),
+            machine: field.reference(principal.machine).local(),
         },
         constraints: {
-            work: { kind: "unique", on: ["placementId", "machineId"] },
-            machine: { kind: "index", on: ["machineId"] },
+            work: { kind: "unique", on: ["placement", "machine"] },
+            machine: { kind: "index", on: ["machine"] },
         },
         access: {
             // let the machine with the work and the machine serving the space read it
@@ -359,7 +365,7 @@ export const assignment = defineObject(
     (method) => ({
         /** Give a machine work in a space, as the machine serving it. */
         create: method.create("give", {
-            fields: ["placementId", "machineId"],
+            fields: ["placement", "machine"],
             visibility: "package",
         }),
         /** End a machine's work in a space, as the machine serving it. */

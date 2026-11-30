@@ -12,7 +12,7 @@ import { type ClientOptions, type ClientTarget, createClient } from "@destack/ob
 import { Identifier, present, schema, type UuidEnvironment } from "@destack/schema";
 import { RequestId, Scope, type Subject } from "@destack/sync";
 import { type Issuer, type TokenBinding, TokenSet } from "../client/index.ts";
-import { Account } from "../object/index.ts";
+import { Account, Region } from "../object/index.ts";
 import type { RegionCode } from "../object/index.ts";
 import type { TestMail } from "./account.ts";
 import { ACCESS_TOKEN_TYPE, type SubjectToken } from "../oauth/exchange.ts";
@@ -169,7 +169,7 @@ export class TestPerson {
             handle,
             name,
             kind: "shared",
-            regionId: this.#signIn.regionId,
+            region: Region.reference(this.#signIn.regionId),
         });
 
         return created.id;

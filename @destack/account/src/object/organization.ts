@@ -1,4 +1,4 @@
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import { contained, none, permission, principal, relation, union } from "@destack/access";
 import { defineObject, field } from "@destack/object";
 import { schema } from "@destack/schema";
@@ -88,4 +88,4 @@ export const organization = defineObject(
     }),
 );
 /** A persisted organization. */
-export type Organization = Select<typeof organization.table>;
+export type Organization = SelectRecord<typeof organization.table>;

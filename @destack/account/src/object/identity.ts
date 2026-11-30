@@ -8,7 +8,7 @@ import {
 } from "@destack/access/token";
 import type { Crypto } from "@destack/environment";
 import { Scope } from "@destack/sync";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { defineObject, field, nested } from "@destack/object";
 import { IdentityOperation, KeySet, PublicKey } from "@destack/identity";
@@ -84,7 +84,7 @@ export const operation = defineObject(
             isNullified: field.boolean().default(false),
         },
         constraints: {
-            sequence: { kind: "unique", on: ["parentId", "sequence"] },
+            sequence: { kind: "unique", on: ["parent", "sequence"] },
             digest: { kind: "index", on: ["digest"] },
         },
         access: {
@@ -113,7 +113,7 @@ export const operation = defineObject(
     }),
 );
 /** An identity operation as its table stores it. */
-export type Operation = Select<typeof operation.table>;
+export type Operation = SelectRecord<typeof operation.table>;
 
 /** The reads of identities from their logs. */
 export const Identity = {
@@ -126,7 +126,7 @@ export const Identity = {
         }
 
         return reader.read(operation.table).findMany({
-            where: { parentId: found.id },
+            where: { parent: { id: found.id } },
             orderBy: { sequence: "asc" },
         });
     },

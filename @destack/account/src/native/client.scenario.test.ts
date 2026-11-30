@@ -5,7 +5,7 @@ import { MemoryKeychain } from "@destack/identity";
 import { Bookmark, ObjectRemote } from "@destack/object/client";
 import { ObjectClient } from "@destack/object/device";
 import { present, schema } from "@destack/schema";
-import { ObjectReference, RequestId, Scope } from "@destack/sync";
+import { ObjectReference, RequestId, Scope, Subject } from "@destack/sync";
 import { expect, onTestFinished, refusal, single, test } from "@destack/test";
 import { account } from "../object/account.ts";
 import { client } from "../object/client.ts";
@@ -40,20 +40,20 @@ async function consent(browser: TestBrowser, url: string): Promise<string> {
 }
 
 /** The login a sign-in writes for a person on the native device. */
-function loginRow(signedIn: { id: string; clientId: string }, person: TestPerson) {
+function loginRow(signedIn: { id: string; client: ObjectReference }, person: TestPerson) {
     return {
         id: signedIn.id,
         scope: DEVICE,
         issuer: ISSUER,
-        subjectId: person.id,
-        clientId: signedIn.clientId,
+        subject: principal.user.reference(Scope.universe.id, person.id),
+        client: signedIn.client,
         name: EMAIL,
         status: "authenticated",
         labels: {},
         createdAt: NOW,
-        ...ObjectReference.columns("createdBy", WRITER),
+        createdBy: Subject.object(WRITER),
         updatedAt: NOW,
-        ...ObjectReference.columns("updatedBy", WRITER),
+        updatedBy: Subject.object(WRITER),
         revision: 1,
     };
 }
@@ -157,7 +157,10 @@ test("sign a person in through a browser redirect with PKCE as a new client, and
     const page = single(pages);
 
     // expect a login of the new client, storing its refresh token in the keychain
-    const person = { issuer: ISSUER, subjectId: owner.id };
+    const person = {
+        issuer: ISSUER,
+        subject: principal.user.reference(Scope.universe.id, owner.id),
+    };
     expect({
         isStored: (await sessions.load(person)) !== undefined,
         page: [page.status, await page.text()],
@@ -167,7 +170,7 @@ test("sign a person in through a browser redirect with PKCE as a new client, and
         isStored: true,
         page: [200, "Signed in. You can close this window."],
         rows: [loginRow(signedIn, owner)],
-        clients: [...before, { id: signedIn.clientId, isRevoked: false }],
+        clients: [...before, { id: signedIn.client.id, isRevoked: false }],
     });
 
     // refuse a second use of the redirect, whose listener closed with the sign-in
@@ -199,7 +202,10 @@ test("end a login whose refresh grant the issuer refuses", async () => {
         laptop,
         new Bookmark(),
     );
-    const person = { issuer: ISSUER, subjectId: owner.id };
+    const person = {
+        issuer: ISSUER,
+        subject: principal.user.reference(Scope.universe.id, owner.id),
+    };
     await sessions.replace(person, "unknown-refresh-token");
 
     // refuse the refresh as signed out, and forget the refresh token
@@ -233,12 +239,15 @@ test("end a login whose client was revoked", async () => {
     );
     await owner.client(accountPackage).client.revoke({
         scope: owner.id,
-        id: client.identifier(row.clientId),
+        id: client.identifier(row.client.id),
         requestId: RequestId.create(accounts.store.environment),
     });
 
     // refuse the refresh as signed out, and forget the refresh token
-    const person = { issuer: ISSUER, subjectId: owner.id };
+    const person = {
+        issuer: ISSUER,
+        subject: principal.user.reference(Scope.universe.id, owner.id),
+    };
     expect({
         refused: await refusal(nativeClient.issue(signedIn)),
         session: await sessions.load(person),
@@ -319,8 +328,8 @@ test("sign a person in with a device code once they approve it, and replace the 
         rows: [{ ...loginRow(second, owner), revision: 2, id: first.id }],
         clients: [
             ...before,
-            { id: first.clientId, isRevoked: true },
-            { id: second.clientId, isRevoked: false },
+            { id: first.client.id, isRevoked: true },
+            { id: second.client.id, isRevoked: false },
         ],
     });
 });
@@ -347,7 +356,7 @@ test("sign a person in with a mailed code as a new client, refusing a wrong code
             "the token endpoint refused the request: invalid_grant: code is invalid: it is wrong or expired",
         ],
         rows: [loginRow(signedIn, owner)],
-        clients: [...before, { id: signedIn.clientId, isRevoked: false }],
+        clients: [...before, { id: signedIn.client.id, isRevoked: false }],
     });
 });
 
@@ -391,7 +400,7 @@ test("sign a new person up with a mailed code and their handle, refusing a new e
             "REQUEST_INVALID",
             "the token endpoint refused the request: invalid_request: handle 'bea' is invalid: it is taken, so choose another",
         ],
-        personal: [{ scope: present(signedIn, "the login").subjectId, kind: "personal" }],
+        personal: [{ scope: present(signedIn, "the login").subject.id, kind: "personal" }],
     });
 });
 

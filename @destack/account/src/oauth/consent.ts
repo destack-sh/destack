@@ -6,7 +6,7 @@ import type { Environment } from "@destack/environment";
 import { grant } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import type { Identifier } from "@destack/schema";
-import { ObjectReference, RequestId, Scope, type Subject } from "@destack/sync";
+import { RequestId, Scope, Subject } from "@destack/sync";
 import { ConsentList } from "../authentication/request.ts";
 import { ActiveSession } from "../better-auth/active-session.ts";
 import { AccountError } from "../error/error.ts";
@@ -165,8 +165,8 @@ export class ConsentEndpoint {
                 ? undefined
                 : await view.read(accessGrant).findFirst({
                       where: {
-                          ...ObjectReference.columns("delegator", person),
-                          ...ObjectReference.columns("delegate", consent.grant.delegate),
+                          delegator: Subject.object(person),
+                          delegate: Subject.object(consent.grant.delegate),
                       },
                   });
 

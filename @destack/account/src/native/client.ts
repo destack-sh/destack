@@ -1,7 +1,7 @@
-import type { StepUp } from "@destack/access";
+import { principal, type StepUp } from "@destack/access";
 import type { ObjectClient } from "@destack/object/device";
 import { Identifier, schema, Uuid } from "@destack/schema";
-import { RequestId } from "@destack/sync";
+import { RequestId, Scope } from "@destack/sync";
 import { untilAborted } from "@destack/environment";
 import { client, type ClientRegistration } from "../object/client.ts";
 import {
@@ -255,7 +255,7 @@ export class NativeClient implements LoginCredential {
 
         // refresh, failing on anything but a refusal that ends the login
         const refreshed = await signedIn.user.issuer
-            .refresh(client.identifier(signedIn.row.clientId), refreshToken)
+            .refresh(client.identifier(signedIn.row.client.id), refreshToken)
             .catch((error: unknown) => {
                 for (const code of ENDING_REFUSALS) {
                     if (OAuthError.is(error, code)) {
@@ -291,7 +291,7 @@ export class NativeClient implements LoginCredential {
 
     /** Prove a login's client with its private key. */
     prove(person: Login): Promise<string> {
-        return this.#options.keys.prove(client.identifier(person.row.clientId));
+        return this.#options.keys.prove(client.identifier(person.row.client.id));
     }
 
     /** Verify a proof of a client this computer registered, returning the client. */
@@ -329,7 +329,10 @@ export class NativeClient implements LoginCredential {
         const { tokens, userId: sub } = signedIn;
         const accounts = issuer.accounts(tokens.accessToken);
         const { name } = await accounts.user.get({ id: sub });
-        const person = { issuer: issuer.url, subjectId: sub };
+        const person = {
+            issuer: issuer.url,
+            subject: principal.user.reference(Scope.universe.id, sub),
+        };
 
         // store the refresh token, or adopt a racing sign-in's and revoke this one
         const refreshToken = TokenSet.refreshToken(tokens);
@@ -341,10 +344,10 @@ export class NativeClient implements LoginCredential {
         // report the client's details, and withdraw the client an earlier sign-in here registered
         await this.#describe(accounts, sub, clientId);
         const existing = await logins.query.login.findFirst({
-            where: { issuer: person.issuer, subjectId: person.subjectId },
+            where: { issuer: person.issuer, subject: person.subject },
         });
-        if (existing !== undefined && existing.clientId !== clientId) {
-            const withdrawn = client.identifier(existing.clientId);
+        if (existing !== undefined && existing.client.id !== clientId) {
+            const withdrawn = client.identifier(existing.client.id);
             await this.#withdraw(accounts, sub, withdrawn);
             await this.#options.keys.forget(withdrawn);
         }
@@ -354,10 +357,10 @@ export class NativeClient implements LoginCredential {
 
         return this.#upsert(existing, {
             issuer: person.issuer,
-            subjectId: person.subjectId,
+            subject: person.subject,
             name,
             status: "authenticated",
-            clientId,
+            client: principal.client.reference(Scope.universe.id, clientId),
         });
     }
 
@@ -398,14 +401,14 @@ export class NativeClient implements LoginCredential {
     /** Create the person's login, or update the one an earlier sign-in wrote. */
     async #upsert(
         existing: Login["row"] | undefined,
-        fields: Pick<Login["row"], "issuer" | "subjectId" | "name" | "status" | "clientId">,
+        fields: Pick<Login["row"], "issuer" | "subject" | "name" | "status" | "client">,
     ): Promise<Login["row"]> {
         // update it or create the first
         const { logins } = this.#options;
-        const { issuer, subjectId, ...changed } = fields;
+        const { issuer, subject, ...changed } = fields;
         const mutation =
             existing === undefined
-                ? logins.mutate(login).create({ issuer, subjectId, ...changed })
+                ? logins.mutate(login).create({ issuer, subject, ...changed })
                 : logins.mutate(login).update({ id: existing.id, ...changed });
         await mutation.confirmed;
 

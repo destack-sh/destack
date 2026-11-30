@@ -1,5 +1,5 @@
 import { AuthenticationAssurance, none } from "@destack/access";
-import { eq, type Select } from "@destack/db";
+import { eq, type SelectRecord, Table } from "@destack/db";
 import type { DatabaseConnection, Transaction } from "@destack/db/database";
 import type { Environment } from "@destack/environment";
 import { defineObject, field, expiring } from "@destack/object";
@@ -31,7 +31,7 @@ export const refreshToken = defineObject(
             /** The family the token rotates within: the code, device or session it began with. */
             family: field.string(),
             /** The consent the token rests on, whose revocation ends it. */
-            consent: field.reference(oauthConsent, { delete: "cascade" }),
+            consent: field.reference(oauthConsent, { delete: "cascade" }).local(),
             /** The granted OAuth scopes. */
             scopes: field.json(schema.array(schema.string())),
             /** The package the renewed access tokens are for, as its resource (RFC 8707). */
@@ -59,7 +59,7 @@ export const refreshToken = defineObject(
             fields: [
                 "digest",
                 "family",
-                "consentId",
+                "consent",
                 "scopes",
                 "resource",
                 "assurance",
@@ -94,7 +94,7 @@ export const refreshToken = defineObject(
     },
 });
 /** A stored refresh token. */
-export type RefreshToken = Select<typeof refreshToken.table>;
+export type RefreshToken = SelectRecord<typeof refreshToken.table>;
 
 /** The refresh tokens of consents, rotated at each use within a family (RFC 9700 4.14.2). */
 export const RefreshToken = {
@@ -133,7 +133,7 @@ export const RefreshToken = {
                         ...refreshToken.in(terms.row.scope),
                         digest: drawn.digest,
                         family: terms.family,
-                        consentId: terms.row.id,
+                        consent: oauthConsent.reference(terms.row.scope, terms.row.id),
                         scopes: [...terms.scopes],
                         resource: terms.resource ?? null,
                         assurance: terms.assurance ?? null,
@@ -177,18 +177,19 @@ export const RefreshToken = {
     ): Promise<{ readonly row: RefreshToken; readonly consent: OAuthConsent } | undefined> {
         // read the token by its digest, and its consent
         const digest = await Digest.of(token, environment.crypto);
-        const [row] = await database
+        const [found] = await database
             .select()
             .from(refreshToken.table)
             .where(eq(refreshToken.table.digest, digest))
             .limit(1);
+        const row = found === undefined ? undefined : Table.record(refreshToken.table, found);
         if (row === undefined || row.expiresAt <= environment.clock.now()) {
             return undefined;
         }
         const consent = await database
             .snapshot()
             .read(oauthConsent.table)
-            .findFirst({ where: { id: row.consentId } });
+            .findFirst({ where: { id: row.consent.id } });
 
         return { row, consent: present(consent, `the consent of refresh token ${row.id}`) };
     },

@@ -14,7 +14,7 @@ import type { Snapshot, DatabaseConnection } from "@destack/db/database";
 import type { PackageId } from "@destack/package";
 import { Digest } from "@destack/schema";
 import { Bearer, type TokenVerification, TokenVerifier } from "@destack/access/token";
-import { ObjectReference, Scope } from "@destack/sync";
+import { Scope, Subject } from "@destack/sync";
 import { Identity } from "../object/identity.ts";
 import { client } from "../object/client.ts";
 import { user, User } from "../object/user.ts";
@@ -157,7 +157,7 @@ export const AccountAuthentication = {
             .findFirst({
                 where: {
                     scope: row.userId,
-                    ...ObjectReference.columns("delegate", delegate),
+                    delegate: Subject.object(delegate),
                     expiresAt: { gt: now },
                 },
             });

@@ -27,6 +27,7 @@ Names address what the universe serves:
 Create a shared account and a space in it:
 
 ```ts
+import { Region } from "@destack/account/object";
 import type accountPackage from "@destack/account/package";
 import type { ClientOf } from "@destack/object/client";
 import type { Identifier } from "@destack/schema";
@@ -44,7 +45,7 @@ export async function createWorkspace(
         handle: "example",
         name: "Example",
         kind: "shared",
-        regionId: "eu",
+        region: Region.reference("eu"),
     });
 
     // create a space in it, and list the account's spaces

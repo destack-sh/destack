@@ -1,4 +1,4 @@
-import { type Select } from "@destack/db";
+import { type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { user } from "./user.ts";
@@ -30,11 +30,11 @@ export const factor = defineObject({
         status: field.enum(FACTOR_STATUSES),
     },
     constraints: {
-        user: { kind: "unique", on: ["userId"] },
+        user: { kind: "unique", on: ["user"] },
     },
     access: {
         permissions: ["read"],
     },
 });
 /** A persisted authenticator enrollment. */
-export type Factor = Select<typeof factor.table>;
+export type Factor = SelectRecord<typeof factor.table>;

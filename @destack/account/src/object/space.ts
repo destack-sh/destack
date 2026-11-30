@@ -1,4 +1,4 @@
-import { eq, sql, type Select, type SQL, type SQLWrapper } from "@destack/db";
+import { eq, sql, type SQL, type SQLWrapper, type SelectRecord } from "@destack/db";
 import type { DatabaseConnection, Snapshot, Watch } from "@destack/db/database";
 import {
     approval,
@@ -160,7 +160,7 @@ export const space = defineObject(
     }),
 ).implement({ methods: { rename: (call) => call.update({ name: call.input.name }) } });
 /** A space row in the space's database. */
-export type Space = Select<typeof space.table>;
+export type Space = SelectRecord<typeof space.table>;
 
 /** The resources whose use sets a space's conditions, each a condition of its name. */
 export const SPACE_RESOURCES = ["database", "bucket", "compute", "network"] as const;

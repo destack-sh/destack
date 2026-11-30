@@ -1,7 +1,7 @@
 import type { MethodContextOf, NextOf, ObjectReconciliation, ResultOf } from "@destack/object";
-import { accessRelationship } from "@destack/access";
-import type { Call } from "@destack/sync";
-import type { Select } from "@destack/db";
+import { accessRelationship, principal } from "@destack/access";
+import { type Call, Scope } from "@destack/sync";
+import type { SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { type DigestCrypto, type Identifier, present, schema } from "@destack/schema";
 import { SpaceAddress } from "../address/address.ts";
@@ -118,7 +118,11 @@ async function create(
             await placementCall(
                 context,
                 crypto,
-                { spaceId, scope: accountId, machineId: target },
+                {
+                    space: space.reference(accountId, spaceId),
+                    scope: accountId,
+                    machine: principal.machine.reference(Scope.universe.id, target),
+                },
                 entitlement,
             ),
         ]);
@@ -177,9 +181,9 @@ async function place(
     // read which spaces have no placement yet
     const reader = reconciliation.database.snapshot();
     const placed = await reader.read(placement.table).findMany({
-        where: { spaceId: { in: reconciliation.rows.map((row) => row.id) } },
+        where: { space: { id: { in: reconciliation.rows.map((row) => row.id) } } },
     });
-    const isPlaced = new Set<string>(placed.map((entry) => entry.spaceId));
+    const isPlaced = new Set<string>(placed.map((entry) => entry.space.id));
     const pending = reconciliation.rows.filter((row) => !isPlaced.has(row.id));
 
     // place each on the machine that scores highest for it
@@ -190,7 +194,11 @@ async function place(
         const spaceId = space.identifier(row.id);
         const target = await pickMachine(reader, crypto, accountId, spaceId, undefined);
         if (target !== undefined) {
-            const taken = { spaceId, scope: accountId, machineId: target };
+            const taken = {
+                space: space.reference(accountId, spaceId),
+                scope: accountId,
+                machine: principal.machine.reference(Scope.universe.id, target),
+            };
             calls.push(await placementCall(reader, crypto, taken, entitlement));
         }
     }
@@ -203,15 +211,15 @@ async function place(
 async function placementCall(
     reader: Pick<Snapshot, "read">,
     crypto: DigestCrypto,
-    placed: Pick<Select<typeof placement.table>, "spaceId" | "scope" | "machineId">,
+    placed: Pick<SelectRecord<typeof placement.table>, "space" | "scope" | "machine">,
     entitlement: (accountId: Identifier<"account">) => Entitlement,
 ): Promise<Call> {
     const decided = await decideSchedule(reader, placed, crypto, entitlement);
 
     return placement.call("create", {
         ...placement.in(placed.scope),
-        spaceId: placed.spaceId,
-        machineId: placed.machineId,
+        space: placed.space,
+        machine: placed.machine,
         epoch: 1,
         schedule: decided,
     });

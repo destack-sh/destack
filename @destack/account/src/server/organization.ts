@@ -1,4 +1,5 @@
 import { Caller, principal } from "@destack/access";
+import { Region } from "../object/region.ts";
 import type { MethodContextOf, NextOf, ResultOf } from "@destack/object";
 import { Subject } from "@destack/sync";
 import { account } from "../object/account.ts";
@@ -58,7 +59,7 @@ async function create(
             handle,
             name: row.name,
             kind: "shared",
-            regionId,
+            region: Region.reference(regionId),
             ...(stack === undefined ? {} : { stack }),
         }),
     ]);

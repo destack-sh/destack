@@ -1,4 +1,5 @@
-import { ObjectReference, RequestId, Scope } from "@destack/sync";
+import { Region } from "../src/object/index.ts";
+import { RequestId, Scope, Subject } from "@destack/sync";
 import { Account, account } from "../src/object/account.ts";
 import { expect, refusal, test } from "@destack/test";
 import { eq } from "@destack/db";
@@ -39,7 +40,7 @@ test("rename a user as themselves, the user created and changed on the store's c
     expect([person.createdAt, person.updatedAt]).toEqual([signedUpAt, signedUpAt]);
     expect(renamed).toEqual({
         ...person,
-        ...ObjectReference.columns("updatedBy", owner.subject),
+        updatedBy: Subject.object(owner.subject),
         name: "Florian",
         revision: person.revision + 1,
         updatedAt: fixture.clock.now(),
@@ -76,7 +77,7 @@ test("change a user's time zone and locale, and refuse an unknown time zone", as
         ],
         changed: {
             ...current,
-            ...ObjectReference.columns("updatedBy", owner.subject),
+            updatedBy: Subject.object(owner.subject),
             timeZone: "Europe/London",
             locale: "en-GB",
             revision: current.revision + 1,
@@ -95,7 +96,7 @@ test("create a person's shared account beside their personal one, and refuse a s
         requestId: RequestId.create(fixture.environment),
         handle: "florian",
         name: "Personal",
-        regionId: "eu" as const,
+        region: Region.reference("eu"),
         kind: "shared" as const,
     };
     const shared = await client.account.create(creation);
@@ -118,15 +119,15 @@ test("create a person's shared account beside their personal one, and refuse a s
         shared: {
             id: shared.id,
             createdAt: shared.createdAt,
-            ...ObjectReference.columns("createdBy", owner.subject),
+            createdBy: Subject.object(owner.subject),
             updatedAt: shared.createdAt,
-            ...ObjectReference.columns("updatedBy", owner.subject),
+            updatedBy: Subject.object(owner.subject),
             managerInstallationId: null,
             managerPackageId: null,
             managerName: null,
             detachedAt: null,
             detachedFields: [],
-            ...ObjectReference.columns("deletedBy", undefined),
+            deletedBy: null,
             revision: 1,
             labels: {},
             handle: "florian",
@@ -153,7 +154,7 @@ test("give every account's home the home stack, a shared account's and a person'
         requestId: RequestId.create(fixture.environment),
         handle: "shared-home",
         name: "Shared",
-        regionId: "eu",
+        region: Region.reference("eu"),
         kind: "shared",
     });
 
@@ -197,7 +198,7 @@ test("let another signed-in user find a person's accounts by their profile alone
                 requestId: RequestId.create(fixture.environment),
                 handle: "intruder",
                 name: "Intruder",
-                regionId: "eu",
+                region: Region.reference("eu"),
                 kind: "shared",
             }),
         ].map((attempt) => refusal(attempt)),
@@ -209,7 +210,7 @@ test("let another signed-in user find a person's accounts by their profile alone
         handle,
         name,
         kind,
-        regionId: shared.regionId,
+        regionId: shared.region.id,
         revision: 1,
         deletedAt: null,
     });
@@ -391,7 +392,7 @@ test("resolve the paying account: an organization's payer for it and its account
         handle: "example-second",
         name: "Example",
         kind: "shared",
-        regionId: "us",
+        region: Region.reference("us"),
     });
 
     // charge the organization and both its accounts to its payer, the person's account and home space to the account
@@ -423,20 +424,20 @@ test("create accounts in an organization, administered by its owner members", as
         handle: "initech",
         name: "Example",
         kind: "shared",
-        regionId: "us",
+        region: Region.reference("us"),
     });
     expect(created).toEqual({
         id: created.id,
         createdAt: created.createdAt,
-        ...ObjectReference.columns("createdBy", founder.subject),
+        createdBy: Subject.object(founder.subject),
         updatedAt: created.createdAt,
-        ...ObjectReference.columns("updatedBy", founder.subject),
+        updatedBy: Subject.object(founder.subject),
         managerInstallationId: null,
         managerPackageId: null,
         managerName: null,
         detachedAt: null,
         detachedFields: [],
-        ...ObjectReference.columns("deletedBy", undefined),
+        deletedBy: null,
         revision: 1,
         labels: {},
         handle: "initech",
@@ -474,7 +475,7 @@ test("create accounts in an organization, administered by its owner members", as
         name: "Example Inc",
         revision: 2,
         updatedAt: renamed.updatedAt,
-        ...ObjectReference.columns("updatedBy", partner.subject),
+        updatedBy: Subject.object(partner.subject),
     });
 });
 
@@ -495,8 +496,8 @@ test("create a person's home with their personal account at sign-up, placed on a
             transferId: placement.table.transferId,
         })
         .from(placement.table)
-        .where(eq(placement.table.spaceId, read.homeId));
-    expect([read.homeId, placed]).toEqual([
+        .where(eq(placement.table.spaceId, read.home.id));
+    expect([read.home.id, placed]).toEqual([
         Account.home(owner.account),
         [
             {
@@ -553,12 +554,12 @@ test("refuse where a person receives notifications to another person's home and 
         stranger: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'recipient' is forbidden: it is not granted",
+            "permission 'user.recipient' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-00000000000b' cannot recipient user 'universe/user-01996ab0-0000-7000-8000-00000000000a'",
         ],
         other: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'recipient' is forbidden: it is not granted",
+            "permission 'user.recipient' is forbidden: space 'universe/space-01996ab0-0000-7000-8000-00000000000b' cannot recipient user 'universe/user-01996ab0-0000-7000-8000-00000000000a'",
         ],
     });
 });

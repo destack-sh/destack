@@ -1,9 +1,9 @@
-import { AccessContext, accessGrant, Caller, principal } from "@destack/access";
-import type { Select, Table } from "@destack/db";
+import { AccessContext, accessGrant, Caller } from "@destack/access";
+import type { Table, SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { type MethodContext, defineAuditAction, defineObject, field, grant } from "@destack/object";
 import { schema } from "@destack/schema";
-import { type Call, RequestId, Scope } from "@destack/sync";
+import { type Call, RequestId } from "@destack/sync";
 import type { ObjectStore } from "@destack/object/server";
 import { Revocation } from "../credential/revocation.ts";
 import { client } from "./client.ts";
@@ -52,8 +52,8 @@ export const session = defineObject(
         },
         constraints: {
             token: { kind: "unique", on: ["token"] },
-            user: { kind: "index", on: ["userId"] },
-            client: { kind: "index", on: ["clientId"] },
+            user: { kind: "index", on: ["user"] },
+            client: { kind: "index", on: ["client"] },
             expiry: { kind: "index", on: ["expiresAt"] },
             expiryOrder: {
                 kind: "check",
@@ -79,7 +79,7 @@ export const session = defineObject(
             title: t.context("action")`Revoke others`,
             permission: "revoke",
         }),
-        link: method.update("link", { visibility: "package", fields: ["clientId"] }),
+        link: method.update("link", { visibility: "package", fields: ["client"] }),
     }),
 ).implement({
     methods: {
@@ -92,7 +92,7 @@ export const session = defineObject(
             const reader = { read: <Read extends Table>(table: Read) => call.read(table) };
             const calls = await Session.grantRevocations(reader, call.target.id);
             if (calls.length > 0) {
-                const person = principal.user.reference(Scope.universe.id, call.target.userId);
+                const person = call.target.user;
                 await call.mutate(AccessContext.of(Caller.of(person), call.now), calls);
             }
 
@@ -112,19 +112,18 @@ export const session = defineObject(
     },
 });
 /** A persisted session record. */
-export type Session = Select<typeof session.table>;
+export type Session = SelectRecord<typeof session.table>;
 
 /** A person's sign-in, which ends the grants they gave for it alone. */
 export const Session = {
     /** Revoke sessions as their people, each revoking the grants given for it alone. */
     async revoke(
         objects: Pick<ObjectStore, "mutate" | "environment">,
-        sessions: readonly Pick<Session, "id" | "scope" | "userId">[],
+        sessions: readonly Pick<Session, "id" | "scope" | "user">[],
         now: number,
     ): Promise<void> {
         for (const row of sessions) {
-            const person = principal.user.reference(Scope.universe.id, row.userId);
-            await objects.mutate(AccessContext.of(Caller.of(person), now), {
+            await objects.mutate(AccessContext.of(Caller.of(row.user), now), {
                 id: RequestId.create(objects.environment),
                 calls: [session.call("revoke", session.target(row))],
             });

@@ -1,4 +1,4 @@
-import { type Select } from "@destack/db";
+import { type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { user } from "./user.ts";
 import { argument, plural, t } from "@destack/locale";
@@ -32,7 +32,7 @@ export const passkey = defineObject(
         },
         constraints: {
             credential: { kind: "unique", on: ["credentialID"] },
-            user: { kind: "index", on: ["userId"] },
+            user: { kind: "index", on: ["user"] },
         },
         access: {
             permissions: ["read", "list"],
@@ -41,4 +41,4 @@ export const passkey = defineObject(
     (method) => ({ list: method.list("list") }),
 );
 /** A persisted WebAuthn credential. */
-export type Passkey = Select<typeof passkey.table>;
+export type Passkey = SelectRecord<typeof passkey.table>;

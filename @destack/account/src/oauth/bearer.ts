@@ -209,7 +209,7 @@ async function containment(database: DatabaseConnection, subject: Subject): Prom
 
     // contain it in its account and its account's region
     const inRegion = {
-        ...region.reference(Scope.universe.id, owner.regionId),
+        ...region.reference(Scope.universe.id, owner.region.id),
         relation: CONTAINED,
     };
     const inAccount = { ...account.reference(owner.scope, owner.id), relation: CONTAINED };
@@ -219,7 +219,7 @@ async function containment(database: DatabaseConnection, subject: Subject): Prom
     const people = isSpace
         ? await snapshot
               .read(user.table)
-              .findMany({ where: { homeId: space.identifier(subject.id) } })
+              .findMany({ where: { home: { id: space.identifier(subject.id) } } })
         : [];
 
     return [

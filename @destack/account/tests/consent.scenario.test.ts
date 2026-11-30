@@ -2,7 +2,7 @@ import objectPackage from "@destack/object/package";
 import { principal } from "@destack/access";
 import { eq } from "@destack/db";
 import { Identifier, present } from "@destack/schema";
-import { RequestId, ObjectReference, Scope } from "@destack/sync";
+import { RequestId, Scope } from "@destack/sync";
 import { expect, refusal, single, test } from "@destack/test";
 import { client, session } from "../src/object/index.ts";
 import accountPackage from "../src/package.ts";
@@ -82,11 +82,7 @@ test("let an installation act for a person under the grant the person created, u
         revision: grant.revision,
     });
     expect({
-        listed: listed.items.map((item) => [
-            item.id,
-            ObjectReference.at("delegate", item),
-            item.permissions,
-        ]),
+        listed: listed.items.map((item) => [item.id, item.delegate, item.permissions]),
         forgotten,
         unlinked,
         exchanged: await refusal(exchange()),

@@ -1,5 +1,5 @@
 import { none, through } from "@destack/access";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import { defineObject, field, type MethodContext } from "@destack/object";
 import { type Identifier, schema } from "@destack/schema";
 import { account } from "./account.ts";
@@ -22,7 +22,7 @@ export const endpoint = defineObject(
             /** When the tunnel's token lapses, null for a machine answering directly. */
             lapsesAt: field.time().optional(),
         },
-        constraints: { machine: { kind: "unique", on: ["parentId"] } },
+        constraints: { machine: { kind: "unique", on: ["parent"] } },
         access: {
             // let the universe's signed-in role grant reading endpoints, and the machine's declaration and relay record them
             permissions: {
@@ -54,7 +54,7 @@ export const endpoint = defineObject(
     }),
 );
 /** An endpoint as its table stores it. */
-export type Endpoint = Select<typeof endpoint.table>;
+export type Endpoint = SelectRecord<typeof endpoint.table>;
 
 /** The reads of endpoints. */
 export const Endpoint = {
@@ -69,12 +69,14 @@ export const Endpoint = {
         machineId: Identifier<"machine">,
         published: Pick<Endpoint, "url" | "relay" | "lapsesAt">,
     ): Promise<void> {
-        const existing = await context.read(endpoint).findFirst({ where: { parentId: machineId } });
+        const existing = await context
+            .read(endpoint)
+            .findFirst({ where: { parent: { id: machineId } } });
         await context.mutate(context.self, [
             existing === undefined
                 ? endpoint.call("create", {
                       ...endpoint.in(context.scope),
-                      parentId: machineId,
+                      parent: { id: machineId },
                       ...published,
                   })
                 : endpoint.call("update", { ...endpoint.target(existing), ...published }),

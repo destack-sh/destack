@@ -1,6 +1,7 @@
+import { principal } from "@destack/access";
 import type { UniverseOrigin } from "../address/address.ts";
 import type { AuthContext } from "better-auth";
-import { eq } from "@destack/db";
+import { eq, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { type Environment, Random } from "@destack/environment";
 import type { ObjectStore } from "@destack/object/server";
@@ -150,11 +151,13 @@ export class DeviceAuthorizationEndpoint {
         // read the codes by the user code's digest
         const { database, environment } = this.#options;
         const digest = await Digest.of(normalize(userCode), environment.crypto);
-        const [row] = await database
+        const [found] = await database
             .select()
             .from(deviceAuthorization.table)
             .where(eq(deviceAuthorization.table.userDigest, digest))
             .limit(1);
+        const row =
+            found === undefined ? undefined : Table.record(deviceAuthorization.table, found);
         if (row === undefined || row.expiresAt <= environment.clock.now()) {
             throw AccountError.of(
                 "DEVICE_CODE_NOT_FOUND",
@@ -225,7 +228,10 @@ export class DeviceAuthorizationEndpoint {
                 {
                     id: RequestId.create(environment),
                     calls: [
-                        deviceAuthorization.call("approve", { ...target, userId: session.userId }),
+                        deviceAuthorization.call("approve", {
+                            ...target,
+                            user: principal.user.reference(Scope.universe.id, session.userId),
+                        }),
                     ],
                 },
                 { transaction },
@@ -304,11 +310,13 @@ export function deviceGrant(options: Omit<DeviceOptions, "verification" | "sessi
         // find the client's codes
         const now = environment.clock.now();
         const digest = await Digest.of(asked.device_code, environment.crypto);
-        const [row] = await database
+        const [found] = await database
             .select()
             .from(deviceAuthorization.table)
             .where(eq(deviceAuthorization.table.deviceDigest, digest))
             .limit(1);
+        const row =
+            found === undefined ? undefined : Table.record(deviceAuthorization.table, found);
         if (row === undefined || row.clientId !== party.clientId) {
             throw OAuthError.of(
                 "GRANT_INVALID",

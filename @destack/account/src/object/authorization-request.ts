@@ -1,6 +1,6 @@
 import { GrantRequest } from "../authentication/request.ts";
 import { none } from "@destack/access";
-import { type Select } from "@destack/db";
+import { type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { expiring } from "@destack/object";
@@ -75,4 +75,4 @@ export const authorizationRequest = defineObject(
     }),
 );
 /** A stored authorization request. */
-export type AuthorizationRequest = Select<typeof authorizationRequest.table>;
+export type AuthorizationRequest = SelectRecord<typeof authorizationRequest.table>;

@@ -1,5 +1,5 @@
 import { GrantRequest } from "../authentication/request.ts";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import type { Transaction } from "@destack/db/database";
 import { type MethodContext, defineObject, field } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
@@ -51,7 +51,7 @@ export const oauthConsent = defineObject(
     }),
 );
 /** A stored OAuth consent. */
-export type OAuthConsent = Select<typeof oauthConsent.table>;
+export type OAuthConsent = SelectRecord<typeof oauthConsent.table>;
 
 /** The consents people give clients, and their ends. */
 export const OAuthConsent = {

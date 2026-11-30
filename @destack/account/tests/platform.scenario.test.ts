@@ -23,6 +23,7 @@ import {
     organization,
     space,
     Account,
+    Region,
 } from "../src/object/index.ts";
 import { Platform, PlatformDefinition, UniverseRole } from "../src/server/index.ts";
 import { LocalKeyring } from "@destack/identity";
@@ -77,7 +78,7 @@ function claim(fixture: TestAccount, person: TestPerson, handle: string): Promis
             handle,
             name: handle,
             kind: "shared",
-            regionId: "eu",
+            region: Region.reference("eu"),
         }),
     );
 }
@@ -400,9 +401,9 @@ test("apply the declared managed machines with their keys once, and the declared
                     { relation: "publisher" },
                 )
             ).map((relation) => [
-                relation.subjectType,
-                relation.subjectId,
-                relation.subjectRelation,
+                relation.subject.type,
+                relation.subject.id,
+                relation.subject.relation ?? null,
             ]),
         ]),
     );
@@ -474,7 +475,7 @@ test("invite a new operator as the platform's owner beside the first", async () 
         invited,
         (await stranger.client(accountPackage).user.invited({ id: stranger.id })).items,
         items
-            .map((membership) => [membership.subjectId, membership.relation])
+            .map((membership) => [membership.subject.id, membership.relation])
             .toSorted((left, right) => String(left[0]).localeCompare(String(right[0]))),
         (await operator.client(accountPackage).user.invited({ id: operator.id })).items,
     ]).toEqual([
@@ -520,7 +521,11 @@ test("enroll a cloud machine serving a region as an owner of the platform organi
         await refusal(fixture.enroll(accountId, stranger)),
     ]).toEqual([
         "done",
-        ["FORBIDDEN", "PERMISSION_DENIED", "permission 'operate' is forbidden: it is not granted"],
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            "permission 'region.operate' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-00000000000b' cannot operate region 'universe/region-01a0f4c2-c400-7346-b120-2c0000003674'",
+        ],
         "done",
     ]);
 });

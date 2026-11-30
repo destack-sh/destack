@@ -3,7 +3,7 @@ import { TokenCache } from "@destack/access/token";
 import type { Login } from "./login.ts";
 
 /** The person of a login at its issuer, keying their keychain entry. */
-type LoginKey = Pick<Login["row"], "issuer" | "subjectId">;
+type LoginKey = Pick<Login["row"], "issuer" | "subject">;
 
 /** The keychain service storing the refresh tokens of people signed in on a native device. */
 export const SESSIONS = "app.destack.login";
@@ -79,6 +79,6 @@ export class SessionStore {
 
     /** Find a login's keychain entry by the full issuer. */
     static #entry(login: LoginKey): string {
-        return `${login.subjectId}@${login.issuer}`;
+        return `${login.subject.id}@${login.issuer}`;
     }
 }

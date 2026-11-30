@@ -54,7 +54,7 @@ export const IdentityRegistry = {
                 call([
                     operation.call("create", {
                         ...operation.in(Scope.universe.id),
-                        parentId: IdentityOperation.read(signed).subject,
+                        parent: { id: IdentityOperation.read(signed).subject },
                         operation: signed,
                     }),
                 ]),
@@ -78,7 +78,7 @@ export const IdentityRegistry = {
             },
             extend: async (signed) => {
                 await accounts.operation.create({
-                    parentId: IdentityOperation.read(signed).subject,
+                    parent: { id: IdentityOperation.read(signed).subject },
                     requestId: RequestId.create(environment),
                     operation: signed,
                 });
@@ -97,7 +97,7 @@ export const IdentityRegistry = {
                     return Identity.current([]);
                 }
                 const { items } = await accounts.operation.list({
-                    where: { parentId: started.id },
+                    where: { parent: { id: started.id } },
                     limit: LOG_PAGE,
                 });
 

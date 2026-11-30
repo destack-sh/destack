@@ -817,7 +817,7 @@ export class TestAccount implements AsyncDisposable {
             requestId: RequestId.create(this.store.environment),
             handle: freshHandle(this.environment),
             name: "Account",
-            regionId,
+            region: Region.reference(regionId),
         });
     }
 
@@ -842,11 +842,14 @@ export class TestAccount implements AsyncDisposable {
     /** Act as the managed machine a space is placed on. */
     async machine(spaceId: Identifier<"space">): Promise<MachineKey> {
         const placed = present(
-            await this.database.snapshot().read(placement.table).findFirst({ where: { spaceId } }),
+            await this.database
+                .snapshot()
+                .read(placement.table)
+                .findFirst({ where: { space: { id: spaceId } } }),
             `the placement of ${spaceId}`,
         );
 
-        return this.managed(placed.machineId);
+        return this.managed(placed.machine.id);
     }
 
     /** Read the platform's merchant, the finance installation its home declares. */
@@ -912,7 +915,7 @@ export class TestAccount implements AsyncDisposable {
                 ? SELF_MACHINE
                 : {
                       kind: "managed",
-                      regionId: options.regionId,
+                      region: Region.reference(options.regionId),
                       providerCode: PROVIDER,
                       location: LOCATION,
                   }),
@@ -946,7 +949,7 @@ export class TestAccount implements AsyncDisposable {
                     ...machine.target({ scope: accountId, id: identity.machineId }),
                     name,
                     kind: "managed",
-                    regionId,
+                    region: Region.reference(regionId),
                     providerCode: PROVIDER,
                     location: LOCATION,
                     publicKey,
@@ -1349,7 +1352,7 @@ export class TestAccount implements AsyncDisposable {
                 handle: declared.handle,
                 name: declared.handle,
                 kind: declared.kind,
-                regionId: "eu",
+                region: Region.reference("eu"),
             });
         }
     }

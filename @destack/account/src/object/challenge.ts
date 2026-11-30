@@ -1,4 +1,4 @@
-import { type Select } from "@destack/db";
+import { type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { user } from "./user.ts";
 import { expiring } from "@destack/object";
@@ -28,4 +28,4 @@ export const challenge = defineObject({
     traits: [expiring([{ after: { milliseconds: 0 }, from: "expiresAt" }])],
 });
 /** A persisted second-factor challenge. */
-export type Challenge = Select<typeof challenge.table>;
+export type Challenge = SelectRecord<typeof challenge.table>;

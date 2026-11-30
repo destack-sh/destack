@@ -8,7 +8,7 @@ import {
     SCOPE_READ,
 } from "@destack/object";
 import { Identifier, schema } from "@destack/schema";
-import { ObjectReference, Scope } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import { Placement } from "../object/placement.ts";
 import { Account, account } from "../object/account.ts";
 import { type RelatedFields, StoreRelationship } from "./relationship.ts";
@@ -50,9 +50,12 @@ async function create(
         sessionId === undefined
             ? undefined
             : await context.read(session).findFirst({ where: { id: sessionId } });
-    if (sessionId !== undefined && calling?.clientId === null) {
+    if (sessionId !== undefined && calling?.client === null) {
         await context.mutate(context.self, [
-            session.call("link", { id: sessionId, clientId: created.id }),
+            session.call("link", {
+                id: sessionId,
+                client: client.reference(created.scope, created.id),
+            }),
         ]);
     }
 
@@ -125,7 +128,10 @@ async function link(
     // prove a key of the client, then link the calling session
     await requireProof(context);
     await context.mutate(context.self, [
-        session.call("link", { id: callingSession(context), clientId: context.target.id }),
+        session.call("link", {
+            id: callingSession(context),
+            client: client.reference(context.target.scope, context.target.id),
+        }),
     ]);
 
     return context.update({ lastActiveAt: context.now });
@@ -142,9 +148,7 @@ async function requireProof(
     const proof = Proof.read(schema.string().parse(context.input.proof));
     const found = await context.read(key).findFirst({
         where: {
-            parentPackageId: client.typeReference.packageId,
-            parentType: client.name,
-            parentId: target.id,
+            parent: { packageId: client.typeReference.packageId, type: client.name, id: target.id },
             thumbprint: proof.thumbprint,
             ...Key.standing(context.now),
         },
@@ -194,13 +198,11 @@ async function revoke(
     const keys = await Key.unrevoked(context, client, target.id);
     const sessions = await context
         .read(session)
-        .findMany({ where: { clientId: target.id, revokedAt: { isNull: true } } });
+        .findMany({ where: { client: { id: target.id }, revokedAt: { isNull: true } } });
 
     // read the person's grants to it
     const delegate = principal.client.reference(Scope.universe.id, target.id);
-    const grants = await context
-        .read(grant)
-        .findMany({ where: ObjectReference.columns("delegate", delegate) });
+    const grants = await context.read(grant).findMany({ where: { delegate } });
 
     // end the keys, sessions, grants and the provider's grants to it, then the client
     await OAuthConsent.withdraw(context, target.id);

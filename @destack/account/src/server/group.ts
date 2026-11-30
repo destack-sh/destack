@@ -51,10 +51,10 @@ const Nesting = {
 
     /** Read the relationship of a group's parent to its members, absent for a top-level group. */
     of(row: Group): RelatedFields | undefined {
-        return row.parentId === null
+        return row.parent === null
             ? undefined
             : {
-                  object: group.reference(row.scope, row.parentId),
+                  object: group.reference(row.scope, row.parent.id),
                   relation: "member",
                   subject: { ...group.reference(row.scope, row.id), relation: "member" },
               };

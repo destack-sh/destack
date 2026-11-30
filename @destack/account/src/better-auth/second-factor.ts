@@ -12,7 +12,7 @@ import {
     parseCookies,
     setSessionCookie,
 } from "better-auth/cookies";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import type { Environment } from "@destack/environment";
 import type { Keyring } from "@destack/identity";
 import { present, schema } from "@destack/schema";
@@ -258,8 +258,8 @@ type FactorContext = Parameters<typeof setSessionCookie>[0];
 async function readFactor(
     context: FactorContext,
     userId: string,
-): Promise<Select<typeof factor.table>> {
-    const row = await context.context.adapter.findOne<Select<typeof factor.table>>({
+): Promise<SelectRecord<typeof factor.table>> {
+    const row = await context.context.adapter.findOne<SelectRecord<typeof factor.table>>({
         model: "factor",
         where: [{ field: "userId", value: userId }],
     });
@@ -272,15 +272,15 @@ async function readFactor(
 
 /** What an accepted code changes on its factor. */
 type FactorUse = Partial<
-    Pick<Select<typeof factor.table>, "lastStep" | "recoveryCodes" | "status">
+    Pick<SelectRecord<typeof factor.table>, "lastStep" | "recoveryCodes" | "status">
 >;
 
 /** Check a code against a factor, counting the attempt toward its lockout before the check. */
 async function attempt(
     context: FactorContext,
     options: SecondFactorOptions,
-    row: Select<typeof factor.table>,
-    check: (claimed: Select<typeof factor.table>) => Promise<FactorUse>,
+    row: SelectRecord<typeof factor.table>,
+    check: (claimed: SelectRecord<typeof factor.table>) => Promise<FactorUse>,
 ): Promise<void> {
     // refuse a locked factor
     const { adapter } = context.context;
@@ -290,7 +290,7 @@ async function attempt(
     // claim an attempt below the most failures while unlocked, locking the factor once they run out
     const id = { field: "id", value: row.id } as const;
     const isLapsed = { field: "lockedUntil", operator: "lte", value: now } as const;
-    const claimed = await adapter.incrementOne<Select<typeof factor.table>>({
+    const claimed = await adapter.incrementOne<SelectRecord<typeof factor.table>>({
         model: "factor",
         where: [id, { field: "failures", operator: "lt", value: MAX_FAILURES }, isLapsed],
         increment: { failures: 1 },
@@ -332,7 +332,7 @@ async function attempt(
 async function answer(
     context: FactorContext & { readonly body: { readonly code: string } },
     options: SecondFactorOptions,
-    check: (row: Select<typeof factor.table>) => Promise<FactorUse>,
+    check: (row: SelectRecord<typeof factor.table>) => Promise<FactorUse>,
 ) {
     // read the challenge the browser keeps, refusing a lapsed one
     const { adapter, internalAdapter } = context.context;
@@ -346,7 +346,7 @@ async function answer(
         );
     }
     const digest = await Challenge.digest(token, environment.crypto);
-    const pending = await adapter.findOne<Select<typeof challenge.table>>({
+    const pending = await adapter.findOne<SelectRecord<typeof challenge.table>>({
         model: "challenge",
         where: [{ field: "digest", value: digest }],
     });
@@ -359,12 +359,12 @@ async function answer(
     Challenge.require(pending, environment.clock.now());
 
     // check the code against the person's factor, then spend the challenge and sign the person in
-    const row = await readFactor(context, pending.userId);
+    const row = await readFactor(context, pending.user.id);
     await attempt(context, options, row, check);
     await adapter.delete({ model: "challenge", where: [{ field: "id", value: pending.id }] });
     expireCookie(context, cookie);
     const person = present(
-        await internalAdapter.findUserById(pending.userId),
+        await internalAdapter.findUserById(pending.user.id),
         "the challenge's user",
     );
     const session = await internalAdapter.createSession(person.id);

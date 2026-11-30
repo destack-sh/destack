@@ -5,7 +5,7 @@ import { SpaceAddress } from "../src/address/index.ts";
 import { expect, test } from "@destack/test";
 import { Directory } from "../src/client/index.ts";
 import { AccountHandle } from "../src/address/handle.ts";
-import { space } from "../src/object/index.ts";
+import { space, Region } from "../src/object/index.ts";
 import { TestAccount } from "../src/test/index.ts";
 
 test("suggest the first free number of a person's email stem past the handles accounts take", async () => {
@@ -29,7 +29,7 @@ test("suggest the first free number of a person's email stem past the handles ac
         handle: "crowded-2",
         name: "Crowded",
         kind: "shared",
-        regionId: "eu",
+        region: Region.reference("eu"),
     });
 
     // suggest the third number

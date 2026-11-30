@@ -230,9 +230,11 @@ test("create a space at the universe owning itself, served by its machine and it
             .from(placement.table)
             .where(eq(placement.table.spaceId, created.id)),
         tuples: (
-            await snapshot.read(accessRelationship).findMany({ where: { objectId: created.id } })
+            await snapshot
+                .read(accessRelationship)
+                .findMany({ where: { object: { id: created.id } } })
         )
-            .map((row) => [row.scope, row.roleId, row.subjectType, row.subjectId])
+            .map((row) => [row.scope, row.roleId, row.subject.type, row.subject.id])
             .toSorted(bySubject),
     }).toEqual({
         row: [{ id: created.id, scope: owner.account, name: "work" }],

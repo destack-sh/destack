@@ -1,5 +1,5 @@
 import { none } from "@destack/access";
-import { type Select } from "@destack/db";
+import { type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { Digest, type Identifier, present, schema } from "@destack/schema";
 import { user } from "./user.ts";
@@ -37,7 +37,7 @@ export const deviceAuthorization = defineObject(
                         from: ["pending"],
                         to: "approved",
                         permission: "decide",
-                        fields: ["userId"],
+                        fields: ["user"],
                         visibility: "package",
                     },
                     deny: {
@@ -49,7 +49,7 @@ export const deviceAuthorization = defineObject(
                 },
             }),
             /** The approving user, set exactly when approved. */
-            user: field.reference(user, { delete: "cascade" }).optional(),
+            user: field.reference(user, { delete: "cascade" }).local().optional(),
             /** When the codes lapse. */
             expiresAt: field.time(),
         },
@@ -61,8 +61,8 @@ export const deviceAuthorization = defineObject(
                 kind: "check",
                 condition: {
                     OR: [
-                        { status: "approved", userId: { isNotNull: true } },
-                        { status: { ne: "approved" }, userId: { isNull: true } },
+                        { status: "approved", user: { isNotNull: true } },
+                        { status: { ne: "approved" }, user: { isNull: true } },
                     ],
                 },
             },
@@ -98,7 +98,7 @@ export const deviceAuthorization = defineObject(
     }),
 );
 /** A stored device authorization. */
-export type DeviceAuthorization = Select<typeof deviceAuthorization.table>;
+export type DeviceAuthorization = SelectRecord<typeof deviceAuthorization.table>;
 
 /** A person's decision on a device's sign-in: pending, approved by a user, or denied. */
 export type DeviceDecision =
@@ -109,10 +109,10 @@ export type DeviceDecision =
 /** The device sign-ins people decide on by their user codes (RFC 8628). */
 export const DeviceAuthorization = {
     /** Read a stored sign-in's decision. */
-    decision(row: Pick<DeviceAuthorization, "status" | "userId">): DeviceDecision {
+    decision(row: Pick<DeviceAuthorization, "status" | "user">): DeviceDecision {
         // read an approval with its user
         if (row.status === "approved") {
-            return { status: "approved", userId: present(row.userId, "the approving user") };
+            return { status: "approved", userId: present(row.user, "the approving user").id };
         }
 
         return { status: row.status };

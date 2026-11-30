@@ -4,6 +4,7 @@ import { and, eq, gt, isNull, isNotNull, or } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import type { AuthenticationAssurance } from "@destack/access";
 import { schema } from "@destack/schema";
+import type { ObjectReference } from "@destack/sync";
 import { factor } from "../object/factor.ts";
 import { passkey } from "../object/passkey.ts";
 import { session, type Session } from "../object/session.ts";
@@ -25,7 +26,7 @@ export class ActiveSession {
     /** The session. */
     readonly id: Session["id"];
     /** The signed-in user. */
-    readonly userId: Session["userId"];
+    readonly userId: Session["user"]["id"];
     /** The session expiry time. */
     readonly expiresAt: number;
     /** The last completed authentication ceremony. */
@@ -37,9 +38,14 @@ export class ActiveSession {
     /** Whether the user verified the email address. */
     readonly emailVerified: boolean;
 
+    /** The reference to the session, in its user's scope. */
+    get reference(): ObjectReference & { readonly id: Session["id"] } {
+        return session.reference(this.userId, this.id);
+    }
+
     /** Store a read session. */
     private constructor(
-        row: Omit<ActiveSession, "assurance" | "reachable" | "requireAuthentication">,
+        row: Omit<ActiveSession, "assurance" | "reachable" | "reference" | "requireAuthentication">,
     ) {
         // take the session's and its user's columns
         this.id = row.id;

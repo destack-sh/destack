@@ -11,8 +11,8 @@ import {
     universe,
     type Creation,
 } from "@destack/access";
-import { Scope, type ObjectReference, type Subject } from "@destack/sync";
-import type { Select, RelationalQueryBuilder } from "@destack/db";
+import { Scope, ObjectReference, type Subject } from "@destack/sync";
+import type { RelationalQueryBuilder, SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import {
     Claim,
@@ -134,7 +134,7 @@ export const account = defineObject(
             // show those who find the account without reading it its profile, region, revision and trash state
             guard: {
                 read: "view",
-                except: ["handle", "name", "kind", "regionId", "revision", "deletedAt"],
+                except: ["handle", "name", "kind", "region", "revision", "deletedAt"],
             },
             reserved: ["administer", "replicate", "serve", "sell", "claim", "place", "provision"],
             elevated: { delete: sudo, administer: sudo, impersonate: sudo },
@@ -144,7 +144,7 @@ export const account = defineObject(
     (method) => ({
         list: method.list("list"),
         create: method.create("create", {
-            fields: ["handle", "name", "kind", "regionId"],
+            fields: ["handle", "name", "kind", "region"],
             input: schema.object({
                 /** The stack of the account's home. */
                 stack: StackRelease.exactOptional(),
@@ -155,7 +155,12 @@ export const account = defineObject(
     }),
 );
 /** A persisted account record. */
-export type Account = Select<typeof account.table>;
+export type Account = SelectRecord<typeof account.table>;
+
+/** An account as references name it: in its user's or organization's scope. */
+export const AccountReference = ObjectReference.extend({ id: schema.identifier("account") });
+/** An account as references name it: in its user's or organization's scope. */
+export type AccountReference = schema.Infer<typeof AccountReference>;
 
 /** The region, relations and payers of accounts. */
 export const Account = {
@@ -253,7 +258,7 @@ export const Account = {
     /** Relate a new account's owner, home and merchant. */
     async creation(context: MethodContext, object: ObjectReference): Promise<Creation> {
         // read the region the account stores data in
-        const regionId = region.identifier(schema.string().parse(context.input["regionId"]));
+        const regionId = region.identifier(ObjectReference.parse(context.input["region"]).id);
 
         // relate the merchant and the home
         const merchant = { relation: "merchant", subject: Region.merchant(regionId) };

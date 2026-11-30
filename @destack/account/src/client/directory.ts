@@ -201,7 +201,7 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
                 ? undefined
                 : await this.snapshot
                       .read(endpoint.table)
-                      .findFirst({ where: { parentId: placed.placement.machine } });
+                      .findFirst({ where: { parent: { id: placed.placement.machine } } });
 
         return placed === undefined ||
             published === undefined ||
@@ -287,7 +287,7 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
     async answering(machineId: Identifier<"machine">, now: number): Promise<string> {
         const published = await this.snapshot
             .read(endpoint.table)
-            .findFirst({ where: { parentId: machineId } });
+            .findFirst({ where: { parent: { id: machineId } } });
         if (published === undefined || !Endpoint.isAnswering(published, now)) {
             const named = await this.snapshot
                 .read(machine.table)
@@ -305,15 +305,17 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
     async placement(
         spaceId: Identifier<"space">,
     ): Promise<Omit<PlacementEndpoint, "url"> | undefined> {
-        const placed = await this.snapshot.read(placement.table).findFirst({ where: { spaceId } });
+        const placed = await this.snapshot
+            .read(placement.table)
+            .findFirst({ where: { space: { id: spaceId } } });
 
         return placed === undefined
             ? undefined
             : {
                   placement: {
-                      space: placed.spaceId,
+                      space: placed.space.id,
                       scope: placed.scope,
-                      machine: placed.machineId,
+                      machine: placed.machine.id,
                       epoch: placed.epoch,
                   },
                   status: placed.status,

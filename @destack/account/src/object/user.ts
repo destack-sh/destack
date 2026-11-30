@@ -1,5 +1,5 @@
 import { anyone, Contact, none, principal, relation, union, Invitation } from "@destack/access";
-import { and, eq, isNull, type Select, type SQL } from "@destack/db";
+import { and, eq, isNull, type SQL, type SelectRecord } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { defineObject, field, recoverable, shareable } from "@destack/object";
 import { argument, LocaleTag, plural, t } from "@destack/locale";
@@ -41,7 +41,7 @@ export const user = defineObject(
             /** When the platform suspended the user, in UTC epoch milliseconds. */
             suspendedAt: field.time().optional().guard({ read: "self" }),
             /** The home space of the person's personal account, acting for them. */
-            home: field.reference(principal.space),
+            home: field.reference(principal.space).local(),
         },
         constraints: {
             email: { kind: "unique", on: ["email"] },
@@ -141,7 +141,7 @@ export const user = defineObject(
     }),
 );
 /** A persisted user record. */
-export type User = Select<typeof user.table>;
+export type User = SelectRecord<typeof user.table>;
 
 /** Users: their access at birth, their identification and their standing. */
 export const User = {

@@ -1,7 +1,7 @@
 import type { Environment } from "@destack/environment";
 import { eq } from "@destack/db";
 import { Identifier } from "@destack/schema";
-import { ObjectReference, RequestId } from "@destack/sync";
+import { RequestId, Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { session } from "../src/object/session.ts";
 import { KeyPair, Proof, type ProofRequest, PublicKey } from "@destack/identity";
@@ -53,8 +53,8 @@ test("register clients with proven keys and revoke them with the sessions linked
     expect(laptop).toEqual({
         id: laptop.id,
         createdAt: laptop.createdAt,
-        ...ObjectReference.columns("createdBy", owner.subject),
-        ...ObjectReference.columns("updatedBy", owner.subject),
+        createdBy: Subject.object(owner.subject),
+        updatedBy: Subject.object(owner.subject),
         managerInstallationId: null,
         managerPackageId: null,
         managerName: null,
@@ -115,8 +115,8 @@ test("register clients with proven keys and revoke them with the sessions linked
     expect(registered).toEqual({
         id: registered.id,
         createdAt: registered.createdAt,
-        ...ObjectReference.columns("createdBy", owner.subject),
-        ...ObjectReference.columns("updatedBy", owner.subject),
+        createdBy: Subject.object(owner.subject),
+        updatedBy: Subject.object(owner.subject),
         managerInstallationId: null,
         managerPackageId: null,
         managerName: null,

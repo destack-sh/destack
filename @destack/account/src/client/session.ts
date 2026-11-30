@@ -22,7 +22,7 @@ import type { PackageId } from "@destack/package";
 import { type Identifier, present } from "@destack/schema";
 import { SpaceAddress } from "../address/address.ts";
 import { AccountError } from "../error/index.ts";
-import { ObjectReference, RequestId, type Subject } from "@destack/sync";
+import { RequestId, type Subject } from "@destack/sync";
 import {
     ConsentRequest,
     type Decision,
@@ -293,7 +293,7 @@ export class Session<Principal extends Credential = Credential> {
         const scope = this.credential.subject.id;
         const { items } = await this.objects().grant.list({
             scope,
-            where: ObjectReference.columns("delegate", delegate),
+            where: { delegate },
         });
         const [found] = items;
 

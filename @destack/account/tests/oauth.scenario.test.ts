@@ -485,7 +485,7 @@ test("sign a device in to a confidential application through the device authoriz
         clientSecret: secret.digest,
         grantTypes: [DEVICE_CODE, "refresh_token"],
     });
-    expect([Object.hasOwn(registered, "clientSecret"), registered.userId]).toEqual([
+    expect([Object.hasOwn(registered, "clientSecret"), registered.user.id]).toEqual([
         false,
         owner.id,
     ]);

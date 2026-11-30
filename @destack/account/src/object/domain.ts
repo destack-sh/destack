@@ -1,5 +1,5 @@
 import { none, through, union } from "@destack/access";
-import { type Select } from "@destack/db";
+import { type SelectRecord } from "@destack/db";
 import { account } from "./account.ts";
 import { organization } from "./organization.ts";
 import { defineObject, field } from "@destack/object";
@@ -111,7 +111,7 @@ export const domain = defineObject(
     }),
 );
 /** A persisted domain record. */
-export type Domain = Select<typeof domain.table>;
+export type Domain = SelectRecord<typeof domain.table>;
 
 /** The hostnames a domain covers. */
 export const Domain = {

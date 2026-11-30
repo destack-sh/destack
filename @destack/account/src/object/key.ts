@@ -1,7 +1,7 @@
 import type { Crypto } from "@destack/environment";
 import { Scope } from "@destack/sync";
 import { type Credential, none, permission, through, union } from "@destack/access";
-import { Condition, type Select } from "@destack/db";
+import { Condition, type SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { MACHINE_KEY } from "@destack/access/token";
 import { account } from "./account.ts";
@@ -114,7 +114,7 @@ export const key = defineObject(
     },
 });
 /** A persisted key record. */
-export type Key = Select<typeof key.table>;
+export type Key = SelectRecord<typeof key.table>;
 
 /** The key columns and reads that proofs, assertions and tokens authenticate with. */
 export const Key = {
@@ -132,9 +132,11 @@ export const Key = {
     unrevoked(context: Pick<MethodContext, "read">, parent: ObjectType, parentId: string) {
         return context.read(key).findMany({
             where: {
-                parentPackageId: parent.typeReference.packageId,
-                parentType: parent.name,
-                parentId,
+                parent: {
+                    packageId: parent.typeReference.packageId,
+                    type: parent.name,
+                    id: parentId,
+                },
                 revokedAt: { isNull: true },
             },
         });

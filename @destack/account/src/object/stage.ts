@@ -1,4 +1,4 @@
-import { type Select } from "@destack/db";
+import { type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { account } from "./account.ts";
 import { argument, plural, t } from "@destack/locale";
@@ -48,4 +48,4 @@ export const stage = defineObject(
     }),
 );
 /** A persisted account stage. */
-export type Stage = Select<typeof stage.table>;
+export type Stage = SelectRecord<typeof stage.table>;

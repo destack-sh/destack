@@ -1,5 +1,5 @@
 import { AccessContext, Caller, GrantPermission, none, principal, through } from "@destack/access";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import type { DatabaseConnection, Transaction } from "@destack/db/database";
 import type { ObjectStore } from "@destack/object/server";
 import { RequestId, Scope } from "@destack/sync";
@@ -155,7 +155,7 @@ export const client = defineObject(
             fields: [
                 "name",
                 "kind",
-                "machineId",
+                "machine",
                 "platform",
                 "platformVersion",
                 "architecture",
@@ -234,7 +234,7 @@ export const client = defineObject(
     },
 });
 /** A persisted client record. */
-export type Client = Select<typeof client.table>;
+export type Client = SelectRecord<typeof client.table>;
 
 /** The reads and registrations of clients. */
 export const Client = {

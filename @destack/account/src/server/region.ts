@@ -22,7 +22,7 @@ export function implementRegion(): typeof region {
 async function relay(
     context: MethodContextOf<typeof region, "relay">,
 ): Promise<ResultOf<typeof region, "relay">> {
-    const { regionId } = await Account.of(context, context.input.account);
+    const regionId = (await Account.of(context, context.input.account)).region.id;
     const found = await Region.require(context, regionId);
 
     return { url: found.relay };

@@ -1,5 +1,5 @@
 import { principal } from "@destack/access";
-import { type Select } from "@destack/db";
+import { type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { Digest, schema } from "@destack/schema";
 import { account } from "./account.ts";
@@ -113,4 +113,4 @@ export const application = defineObject(
     }),
 );
 /** A persisted application. */
-export type Application = Select<typeof application.table>;
+export type Application = SelectRecord<typeof application.table>;

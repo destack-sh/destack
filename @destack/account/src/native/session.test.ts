@@ -1,3 +1,5 @@
+import { principal } from "@destack/access";
+import { Scope } from "@destack/sync";
 import { testSimulation } from "@destack/object/test";
 import { Jwt, MemoryKeychain } from "@destack/identity";
 import { TestJwt } from "../test/jwt.ts";
@@ -18,7 +20,7 @@ test("save the first of two racing sign-ins' sessions for both, and replace it o
     const sessions = new SessionStore(keychain);
     const person = {
         issuer: "https://accounts.destack.test",
-        subjectId: Identifier.create("user", world),
+        subject: principal.user.reference(Scope.universe.id, Identifier.create("user", world)),
     };
     const raced = await Promise.all([
         sessions.replace(person, "session-a"),
@@ -43,7 +45,7 @@ test("keep the session a racing sign-in saves after sign-out reads the old one, 
     const sessions = new SessionStore(new MemoryKeychain());
     const person = {
         issuer: "https://accounts.destack.test",
-        subjectId: Identifier.create("user", world),
+        subject: principal.user.reference(Scope.universe.id, Identifier.create("user", world)),
     };
     await sessions.replace(person, "session-a");
     const signedOut = present(await sessions.load(person), "the session sign-out read");
@@ -71,7 +73,7 @@ test("refresh a session's access token once for every caller at once, and anew o
     const sessions = new SessionStore(new MemoryKeychain());
     const person = {
         issuer: "https://accounts.destack.test",
-        subjectId: Identifier.create("user", world),
+        subject: principal.user.reference(Scope.universe.id, Identifier.create("user", world)),
     };
     await sessions.replace(person, "session-a");
     let refreshed = 0;
@@ -106,7 +108,7 @@ test("start a replacing session's access tokens anew, as its earlier client's no
     const sessions = new SessionStore(new MemoryKeychain());
     const person = {
         issuer: "https://accounts.destack.test",
-        subjectId: Identifier.create("user", world),
+        subject: principal.user.reference(Scope.universe.id, Identifier.create("user", world)),
     };
     await sessions.replace(person, "session-a");
     const first = sessions.accessTokens(person);

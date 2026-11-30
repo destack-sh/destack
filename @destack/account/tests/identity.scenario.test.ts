@@ -12,7 +12,7 @@ import { expect, refusal, test } from "@destack/test";
 import { found, Identifier, present, schema } from "@destack/schema";
 import { MachineKey } from "../src/client/index.ts";
 import { TOKEN_PATH } from "../src/authentication/path.ts";
-import { Account, account, Identity, key, machine, region } from "../src/object/index.ts";
+import { Account, account, Identity, key, machine, region, Region } from "../src/object/index.ts";
 import { JWT_BEARER } from "../src/oauth/index.ts";
 import accountPackage from "../src/package.ts";
 import { MemoryKeychain } from "@destack/identity";
@@ -120,7 +120,7 @@ async function enrollCloud(accounts: TestAccount) {
         requestId: RequestId.create(accounts.environment),
         name: "edge",
         kind: "managed",
-        regionId: "eu",
+        region: Region.reference("eu"),
         providerCode: "cloudflare",
         location: "eu",
     });
@@ -134,7 +134,7 @@ async function enrollCloud(accounts: TestAccount) {
         await accounts.database
             .snapshot()
             .read(key.table)
-            .findFirst({ where: { parentId: identity.machineId } }),
+            .findFirst({ where: { parent: { id: identity.machineId } } }),
         "the enrolled machine's key",
     );
 
@@ -270,7 +270,7 @@ test("enroll a machine as its account's owner, authenticate it across a key rota
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'rotate' is forbidden: it is not granted",
+        "permission 'machine.rotate' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-00000000000a' cannot rotate machine 'account-01996ab0-0000-7000-8000-00000000000a/machine-01a0f4c2-c400-7706-9104-aa3918988efe'",
     ]);
 
     // delete the machine as the owner
@@ -472,7 +472,7 @@ test("issue a machine's token at the store clock's time, verifiable after the cl
         await fixture.database
             .snapshot()
             .read(key.table)
-            .findFirst({ where: { parentId: identity.machineId } }),
+            .findFirst({ where: { parent: { id: identity.machineId } } }),
         "the declared machine's key",
     );
     const issuedAt = Math.floor(fixture.clock.now() / 1000);
@@ -660,7 +660,7 @@ async function containersOf(accounts: TestAccount, machineId: Identifier<"machin
 
     return [
         { ...account.reference(owner.scope, owner.id), relation: CONTAINED },
-        { ...region.reference(Scope.universe.id, owner.regionId), relation: CONTAINED },
+        { ...region.reference(Scope.universe.id, owner.region.id), relation: CONTAINED },
     ];
 }
 

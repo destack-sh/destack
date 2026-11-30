@@ -6,7 +6,7 @@ import { IdentityRegistry } from "../identity/registry.ts";
 import { identity } from "../object/identity.ts";
 import { implementIdentity } from "../server/identity.ts";
 import { implementOperation } from "../server/operation.ts";
-import { and, eq } from "@destack/db";
+import { and, eq, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { relationship } from "@destack/object";
 import { type UniverseDirectory, ObjectStore, RemoteStore } from "@destack/object/server";
@@ -142,6 +142,7 @@ export const TestDirectory = {
             scope: placedOrganization.id,
             handle: `placed-${placed.scope.slice(-12)}`,
             name: "Placed",
+            regionScope: Scope.universe.id,
             regionId: placedRegion.id,
             createdAt: now,
             updatedAt: now,
@@ -156,8 +157,10 @@ export const TestDirectory = {
         };
         const fields = {
             scope: placed.scope,
+            machineScope: Scope.universe.id,
             machineId: placed.machine,
             epoch: placed.epoch,
+            targetScope: move === undefined ? null : Scope.universe.id,
             targetId: move?.target ?? null,
             transferId: move?.transferId ?? null,
             schedule: {
@@ -219,7 +222,12 @@ export const TestDirectory = {
             const scope = await Relationship.scope(transaction.snapshot(), serving);
             await transaction
                 .insert(accessRelationship)
-                .values(Relationship.encode(serving, scope));
+                .values(
+                    Table.completeRow(
+                        accessRelationship,
+                        Table.values(accessRelationship, Relationship.encode(serving, scope)),
+                    ),
+                );
 
             // let it serve the space's account once, as the placement relates it
             const server = {
@@ -233,7 +241,12 @@ export const TestDirectory = {
             const accountScope = await Relationship.scope(transaction.snapshot(), server);
             await transaction
                 .insert(accessRelationship)
-                .values(Relationship.encode(server, accountScope))
+                .values(
+                    Table.completeRow(
+                        accessRelationship,
+                        Table.values(accessRelationship, Relationship.encode(server, accountScope)),
+                    ),
+                )
                 .onConflictDoNothing();
         });
     },

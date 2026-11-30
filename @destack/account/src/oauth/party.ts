@@ -1,6 +1,6 @@
 import { BasicCredential, type Environment } from "@destack/environment";
 import { OriginPath } from "@destack/package";
-import { eq } from "@destack/db";
+import { eq, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { Digest, schema } from "@destack/schema";
 import { OAuthError } from "../authentication/token.ts";
@@ -114,11 +114,13 @@ export class OAuthClient {
         }
 
         // read a registered application
-        const [registration] = await database
+        const [found] = await database
             .select()
             .from(application.table)
             .where(eq(application.table.clientId, clientId))
             .limit(1);
+        const registration =
+            found === undefined ? undefined : Table.record(application.table, found);
         if (registration === undefined) {
             throw OAuthError.of(
                 "CLIENT_UNAUTHENTICATED",

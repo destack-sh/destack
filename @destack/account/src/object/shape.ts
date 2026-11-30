@@ -25,7 +25,11 @@ export const spaceShape = defineShape({
     objects: [space, placement, assignment, machine],
     queries: ({ space: id, machine: machineId }) => [
         space.query({ scopes: "every", where: { id } }),
-        placement.query({ scopes: "every", where: { spaceId: id }, with: { assignments: true } }),
+        placement.query({
+            scopes: "every",
+            where: { space: { id } },
+            with: { assignments: true },
+        }),
         machine.query({ scopes: "every", where: { id: machineId } }),
     ],
 });
@@ -81,7 +85,7 @@ export const machineShape = defineShape({
     name: "machine",
     parameters: schema.object({ machine: schema.identifier("machine") }),
     objects: [assignment],
-    queries: ({ machine: id }) => [assignment.query({ where: { machineId: id } })],
+    queries: ({ machine: id }) => [assignment.query({ where: { machine: { id } } })],
 });
 
 /** The directory machines and routers read: regions, placements, names, machines, listings. */
@@ -98,7 +102,7 @@ export const directoryShape = defineShape({
         // replicate the keys of machines alone, leaving out people's clients
         key.query({
             scopes: "every",
-            where: { parentPackageId: machine.typeReference.packageId, parentType: machine.name },
+            where: { parent: { packageId: machine.typeReference.packageId, type: machine.name } },
         }),
         endpoint.query({ scopes: "every" }),
     ],

@@ -1,5 +1,5 @@
 import { none } from "@destack/access";
-import { eq, type Select } from "@destack/db";
+import { eq, type SelectRecord, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import type { Environment } from "@destack/environment";
 import { defineObject, field, expiring } from "@destack/object";
@@ -28,9 +28,9 @@ export const authorizationCode = defineObject(
             /** The SHA-256 digest of the code. */
             digest: field.string(Digest).sensitive("deterministic"),
             /** The consent the code returns, whose revocation voids it. */
-            consent: field.reference(oauthConsent, { delete: "cascade" }),
+            consent: field.reference(oauthConsent, { delete: "cascade" }).local(),
             /** The browser session that consented, which describes the person in the tokens. */
-            session: field.reference(session, { delete: "null" }).optional(),
+            session: field.reference(session, { delete: "null" }).local().optional(),
             /** The redirect the code returned to, which its redemption repeats. */
             redirectUri: field.string(schema.url()),
             /** The granted OAuth scopes. */
@@ -60,8 +60,8 @@ export const authorizationCode = defineObject(
         create: method.create("issue", {
             fields: [
                 "digest",
-                "consentId",
-                "sessionId",
+                "consent",
+                "session",
                 "redirectUri",
                 "scopes",
                 "nonce",
@@ -96,7 +96,7 @@ export const authorizationCode = defineObject(
     },
 });
 /** A stored authorization code. */
-export type AuthorizationCode = Select<typeof authorizationCode.table>;
+export type AuthorizationCode = SelectRecord<typeof authorizationCode.table>;
 
 /** The authorization codes of consents, each redeemed once (RFC 6749 4.1). */
 export const AuthorizationCode = {
@@ -116,11 +116,12 @@ export const AuthorizationCode = {
         // find the client's code by its digest
         const { database, objects, environment } = options;
         const digest = await Digest.of(code, environment.crypto);
-        const [row] = await database
+        const [found] = await database
             .select()
             .from(authorizationCode.table)
             .where(eq(authorizationCode.table.digest, digest))
             .limit(1);
+        const row = found === undefined ? undefined : Table.record(authorizationCode.table, found);
         if (row === undefined) {
             throw OAuthError.of(
                 "GRANT_INVALID",
@@ -133,7 +134,7 @@ export const AuthorizationCode = {
             await database
                 .snapshot()
                 .read(oauthConsent.table)
-                .findFirst({ where: { id: row.consentId } }),
+                .findFirst({ where: { id: row.consent.id } }),
             `the consent of code ${row.id}`,
         );
         if (consent.clientId !== clientId) {

@@ -9,7 +9,7 @@ import { isAPIError } from "better-auth/api";
 import { OAuthError, SECOND_MILLISECONDS } from "../authentication/token.ts";
 import { AccountAuthentication } from "../better-auth/authentication.ts";
 import { SignUp } from "../better-auth/sign-up.ts";
-import { Client } from "../object/client.ts";
+import { Client, client } from "../object/client.ts";
 import { factor } from "../object/factor.ts";
 import { OAuthConsent } from "../object/oauth-consent.ts";
 import { session } from "../object/session.ts";
@@ -99,7 +99,7 @@ export function emailGrant(options: EmailOptions): GrantType {
         const verified = await database
             .snapshot()
             .read(factor.table)
-            .findFirst({ where: { userId: person.id, status: "verified" } });
+            .findFirst({ where: { user: { id: person.id }, status: "verified" } });
         if (verified !== undefined) {
             throw OAuthError.of(
                 "GRANT_INVALID",
@@ -157,7 +157,7 @@ export function emailGrant(options: EmailOptions): GrantType {
                     calls: [
                         session.call("link", {
                             ...session.target({ scope: userId, id: signedIn.id }),
-                            clientId: party.clientId,
+                            client: client.reference(userId, client.identifier(party.clientId)),
                         }),
                     ],
                 },

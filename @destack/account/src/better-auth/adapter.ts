@@ -1,5 +1,5 @@
 import { AccessContext, Caller, principal, Authorization } from "@destack/access";
-import { RequestId, Scope } from "@destack/sync";
+import { type ObjectReference, RequestId, Scope } from "@destack/sync";
 import { user, User } from "../object/user.ts";
 import { createAdapterFactory, type CleanedWhere, type CustomAdapter } from "better-auth/adapters";
 import type { BetterAuthPlugin, DBAdapterInstance } from "better-auth";
@@ -11,7 +11,7 @@ import { present, schema } from "@destack/schema";
 import { AccountHandle } from "../address/handle.ts";
 import { APIError } from "better-auth/api";
 import { Account, account } from "../object/account.ts";
-import { RegionCode } from "../object/region.ts";
+import { Region, RegionCode } from "../object/region.ts";
 import { rateLimit, verification } from "../authentication/table.ts";
 import { userLogin } from "../object/user-login.ts";
 import { passkey } from "../object/passkey.ts";
@@ -33,6 +33,11 @@ const TABLES: Readonly<Record<string, Table>> = {
     verification,
     rateLimit,
 };
+
+/** The object types of the tables Better Auth writes references in by identifier. */
+const OBJECTS: ReadonlyMap<Table, ObjectType> = new Map(
+    [user, userLogin, session, passkey, factor, challenge].map((object) => [object.table, object]),
+);
 
 /** The user Better Auth writes. */
 const NewUser = schema.looseObject({
@@ -71,12 +76,15 @@ const BETTER_AUTH_TYPES: Partial<Record<string, "string" | "number" | "boolean" 
 export function betterAuthModel(type: ObjectType): BetterAuthModel {
     // describe each column
     const fields = Object.entries(type.definition.fields).map(([name, field]) => {
-        // describe a reference by its target's identifier
+        // describe a reference by its identifier column, referring to its target's identifier
         const target = field.target?.();
         if (target !== undefined) {
             const references = { model: target.name, field: "id" };
 
-            return [name, { type: "string", required: field.required, references }] as const;
+            return [
+                field.key(name),
+                { type: "string", required: field.required, references },
+            ] as const;
         }
 
         // describe a value column by its type, refusing a type the adapter cannot write
@@ -205,7 +213,10 @@ async function matching(database: DatabaseConnection, where: CleanedWhere[]) {
     const matched = filter(session.table, where);
     const condition = matched === undefined ? live : and(matched, live);
 
-    return database.select().from(session.table).where(condition);
+    // read them as records, which Better Auth's clauses compare on columns
+    const rows = await database.select().from(session.table).where(condition);
+
+    return rows.map((row) => Table.record(session.table, row));
 }
 
 /** Create, change, consume and delete authentication rows, each change one statement. */
@@ -372,8 +383,11 @@ async function createUser(
             // write the user's completed row, its home its personal account's
             const userId = schema.identifier("user").parse(values["id"]);
             const personal = Account.personal(userId);
-            const homed = { ...values, homeId: Account.home(personal) };
-            const row = Table.complete(source, Table.values(source, homed));
+            const homed = {
+                ...values,
+                homeId: Account.home(personal),
+            };
+            const row = Table.record(source, Table.completeRow(source, homed));
             await transaction.write({ table: source, before: null, after: row });
 
             // make it the owner of its scope, its public profile shown to anyone
@@ -397,7 +411,7 @@ async function createUser(
                             kind: "personal",
                             handle,
                             name: handle,
-                            regionId,
+                            region: Region.reference(regionId),
                         }),
                     ],
                 },
@@ -456,7 +470,56 @@ function revise(source: Table, data: unknown, now: number) {
 
 /** Read the columns Better Auth writes, which its date transform leaves as JSON values. */
 function readColumns(source: Table, data: unknown): Row {
-    return Table.values(source, Row.parse(data));
+    // refuse a column the table lacks
+    const row = Row.parse(data);
+    const unknown = Object.keys(row).find((name) => !Object.hasOwn(source[TABLE].columns, name));
+    if (unknown !== undefined) {
+        throw new TypeError(
+            `column '${unknown}' of '${source[TABLE].name}' is invalid: it does not exist`,
+        );
+    }
+
+    // store each reference Better Auth gives by identifier in its columns, the rest as given
+    const object = OBJECTS.get(source);
+    const references = object === undefined ? [] : referenced(object, row);
+    const keys = new Set(references.map(([, key]) => key));
+    const record = {
+        ...Object.fromEntries(Object.entries(row).filter(([name]) => !keys.has(name))),
+        ...Object.fromEntries(references.map(([name, , value]) => [name, value])),
+    };
+
+    return Table.values(source, record);
+}
+
+/** Read the references Better Auth gives by identifier, each in the scope its target lives in. */
+function referenced(
+    object: ObjectType,
+    row: Row,
+): [name: string, key: string, value: ObjectReference | null][] {
+    return Object.entries(object.fields).flatMap(([name, field]) => {
+        // take a reference whose identifier Better Auth writes
+        const key = field.key(name);
+        const id = row[key];
+        const target = field.target?.();
+        if (field.reference === "none" || target === undefined || id === undefined) {
+            return [];
+        }
+
+        // place it in the universe, refusing a target living in other scopes
+        if (target.route.field !== undefined) {
+            throw new TypeError(
+                `reference '${name}' of '${object.name}' is invalid: '${target.name}' lives outside the universe`,
+            );
+        }
+
+        return [
+            [
+                name,
+                key,
+                id === null ? null : target.reference(Scope.universe.id, schema.string().parse(id)),
+            ],
+        ];
+    });
 }
 
 /** Match at most one row, and apply the predicate in the atomic mutation. */

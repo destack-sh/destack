@@ -1,4 +1,4 @@
-import { type Select } from "@destack/db";
+import { type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { user } from "./user.ts";
 import { argument, plural, t } from "@destack/locale";
@@ -34,7 +34,7 @@ export const userLogin = defineObject(
         },
         constraints: {
             providerUser: { kind: "unique", on: ["providerId", "providerUserId"] },
-            user: { kind: "index", on: ["userId"] },
+            user: { kind: "index", on: ["user"] },
         },
         access: {
             permissions: ["read", "list"],
@@ -43,4 +43,4 @@ export const userLogin = defineObject(
     (method) => ({ list: method.list("list") }),
 );
 /** A persisted way a user signs in. */
-export type UserLogin = Select<typeof userLogin.table>;
+export type UserLogin = SelectRecord<typeof userLogin.table>;

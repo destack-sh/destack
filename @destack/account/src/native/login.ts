@@ -1,5 +1,5 @@
 import { principal, type StepUp, through } from "@destack/access";
-import { type Select } from "@destack/db";
+import { type SelectRecord } from "@destack/db";
 import type { Environment } from "@destack/environment";
 import { defineObject, device, field, type Fetch } from "@destack/object";
 import { type Bookmark } from "@destack/object/client";
@@ -32,7 +32,7 @@ export const login = defineObject({
         status: field.enum(["authenticated", "reauthentication"]),
     },
     constraints: {
-        subject: { kind: "unique", on: ["scope", "issuer", "subjectId"] },
+        subject: { kind: "unique", on: ["scope", "issuer", "subject"] },
     },
     access: {
         // let the people signed in on the device read and write them
@@ -54,7 +54,7 @@ export interface LoginCredential {
 /** A person signed in on a computer: the device's record of their sign-in and its credential. */
 export class Login {
     /** The login's row. */
-    readonly row: Select<typeof login.table>;
+    readonly row: SelectRecord<typeof login.table>;
     /** The user's calls to packages, with their tokens. */
     readonly session: Session<UserIdentity>;
     /** The credential issuing the person's account tokens and client proofs. */
@@ -80,7 +80,7 @@ export class Login {
         this.row = row;
         this.#credential = credential;
         const user = new UserIdentity(
-            schema.identifier("user").parse(row.subjectId),
+            schema.identifier("user").parse(row.subject.id),
             new Issuer(row.issuer, fetch, environment, bookmark),
             {
                 cache: credential.tokens(row),

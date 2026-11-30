@@ -1,8 +1,7 @@
 import { principal } from "@destack/access";
 import type { MethodContext, MethodContextOf, NextOf, ResultOf } from "@destack/object";
-import { Scope } from "@destack/sync";
 import { Proof, type PublicKey } from "@destack/identity";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import { Endpoint, endpoint } from "../object/endpoint.ts";
 import type { UniverseOrigin } from "../address/address.ts";
 import { key, Key } from "../object/key.ts";
@@ -42,7 +41,7 @@ async function enroll(
     // require the right to operate the region a managed machine would serve
     const { input } = context;
     if (input.kind === "managed") {
-        const served = region.reference(Scope.universe.id, input.regionId);
+        const served = region.reference(input.region.scope, region.identifier(input.region.id));
         await context.require(region.permission("operate"), served);
     }
 
@@ -116,7 +115,7 @@ async function remove(
     // delete the machine with its endpoint
     const published = await context
         .read(endpoint)
-        .findFirst({ where: { parentId: context.target.id } });
+        .findFirst({ where: { parent: { id: context.target.id } } });
     if (published !== undefined) {
         await context.mutate(context.caller, [endpoint.call("delete", endpoint.target(published))]);
     }
@@ -151,7 +150,7 @@ async function rename(
 /** Provision a new machine's first key. */
 async function provision(
     context: MethodContext,
-    created: Select<typeof machine.table>,
+    created: SelectRecord<typeof machine.table>,
     publicKey: PublicKey,
 ): Promise<void> {
     // enroll the key as the store

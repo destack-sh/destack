@@ -35,7 +35,7 @@ async function openRegistry(world: Environment) {
         /** Append an operation to the space's identity as the serving machine. */
         extend: (signed: string) =>
             serving.client(accountPackage).operation.create({
-                parentId: space,
+                parent: { id: space },
                 requestId: RequestId.create(environment),
                 operation: signed,
             }),

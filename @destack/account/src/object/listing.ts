@@ -1,5 +1,5 @@
 import { none, through } from "@destack/access";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { argument, plural, t } from "@destack/locale";
@@ -35,7 +35,7 @@ export const listing = defineObject(
     (method) => ({
         /** Record a public object's listing, replacing its fields when it exists. */
         create: method.create("record", {
-            fields: ["accountId", "objectType", "objectId", "fields"],
+            fields: ["account", "objectType", "objectId", "fields"],
             onConflict: { key: "id", update: ["fields"] },
             isPredicted: false,
         }),
@@ -48,4 +48,4 @@ export const listing = defineObject(
     }),
 );
 /** A listing as its table stores it. */
-export type Listing = Select<typeof listing.table>;
+export type Listing = SelectRecord<typeof listing.table>;

@@ -181,14 +181,14 @@ export const UniverseRole = {
         // take the organization whose owners it binds
         const owners = bindings.find(
             (row) =>
-                row.subjectPackageId === organization.typeReference.packageId &&
-                row.subjectType === organization.typeReference.type &&
-                row.subjectRelation === "owner",
+                row.subject.packageId === organization.typeReference.packageId &&
+                row.subject.type === organization.typeReference.type &&
+                row.subject.relation === "owner",
         );
 
         return owners === undefined
             ? undefined
-            : schema.identifier("organization").parse(owners.subjectId);
+            : schema.identifier("organization").parse(owners.subject.id);
     },
 };
 
@@ -253,13 +253,13 @@ export class Platform {
             .findMany({ where: { id: { in: ids } } });
         const published = await snapshot
             .read(endpoint.table)
-            .findMany({ where: { parentId: { in: ids } } });
+            .findMany({ where: { parent: { id: { in: ids } } } });
         for (const row of existing) {
             const declared = present(
                 this.definition.machines.find((entry) => entry.id === row.id),
                 `the definition of ${row.id}`,
             );
-            const origin = published.find((entry) => entry.parentId === row.id)?.url;
+            const origin = published.find((entry) => entry.parent.id === row.id)?.url;
             if (origin !== declared.origin) {
                 throw AccountError.of(
                     "ORIGIN_BLOCKED",
@@ -282,7 +282,7 @@ export class Platform {
                         ...target,
                         name: entry.name,
                         kind: "managed" as const,
-                        regionId: entry.regionId,
+                        region: Region.reference(entry.regionId),
                         providerCode: entry.providerCode,
                         location: entry.location,
                         rates: entry.rates,
@@ -556,7 +556,7 @@ export class Platform {
                         handle,
                         name: handle,
                         kind: "shared",
-                        regionId: this.definition.regionId,
+                        region: Region.reference(this.definition.regionId),
                     }),
                 ),
             );
@@ -628,12 +628,12 @@ export class Platform {
                     relation: "publisher",
                 });
                 for (const relationship of related) {
-                    const isPerson = relationship.subjectType === principal.user.name;
+                    const isPerson = relationship.subject.type === principal.user.name;
                     const isDeclared = declared.some(
                         (subject) =>
-                            relationship.subjectType === subject.type &&
-                            relationship.subjectId === subject.id &&
-                            relationship.subjectRelation === null,
+                            relationship.subject.type === subject.type &&
+                            relationship.subject.id === subject.id &&
+                            relationship.subject.relation === undefined,
                     );
                     if (!isPerson && !isDeclared) {
                         await Relationship.revoke(object, relationship.id, authorization);
@@ -689,7 +689,10 @@ export class Platform {
                 ]) {
                     await Relationship.touch(
                         {
-                            object: region.reference(Scope.universe.id, entry.id),
+                            object: region.reference(
+                                Scope.universe.id,
+                                region.identifier(entry.id),
+                            ),
                             relation: "merchant",
                             subject,
                         },

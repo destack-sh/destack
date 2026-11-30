@@ -729,7 +729,7 @@ export class AuthorizationEndpoint {
     async #issue(
         stored: AuthorizationRequest,
         consent: OAuthConsent,
-        session: ActiveSession,
+        active: ActiveSession,
         code: Awaited<ReturnType<typeof Credential.create>>,
         transaction: Transaction,
     ): Promise<string> {
@@ -743,8 +743,8 @@ export class AuthorizationEndpoint {
                     authorizationCode.call("create", {
                         ...authorizationCode.in(consent.scope),
                         digest: code.digest,
-                        consentId: consent.id,
-                        sessionId: session.id,
+                        consent: oauthConsent.reference(consent.scope, consent.id),
+                        session: active.reference,
                         redirectUri: stored.redirectUri,
                         scopes: stored.scopes,
                         nonce: stored.nonce,
@@ -953,8 +953,8 @@ export function codeGrant(
 
         // describe the person through the session that consented, refusing one that ended
         const resource = row.resource ?? undefined;
-        const sessionId = row.sessionId;
-        if (sessionId === null) {
+        const consented = row.session;
+        if (consented === null) {
             throw OAuthError.of(
                 "GRANT_INVALID",
                 "grant is invalid: the session that consented ended",
@@ -962,7 +962,7 @@ export function codeGrant(
         }
         const authentication = await AccountAuthentication.person(
             database,
-            { userId: consent.scope, clientId: party.clientId, sessionId },
+            { userId: consent.scope, clientId: party.clientId, sessionId: consented.id },
             PackageResource.audience(resource),
             environment.clock.now(),
         );
@@ -975,7 +975,7 @@ export function codeGrant(
             consent: {
                 row: consent,
                 family: row.id,
-                sessionId,
+                sessionId: consented.id,
                 ...(row.nonce === null ? {} : { nonce: row.nonce }),
             },
         });

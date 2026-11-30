@@ -9,7 +9,7 @@ import objectPackage from "@destack/object/package";
 import { type GrantPermission, principal } from "@destack/access";
 import { Identifier, present } from "@destack/schema";
 import { PackageId } from "@destack/package";
-import { Scope, Subject, ObjectReference, RequestId } from "@destack/sync";
+import { Scope, Subject, RequestId } from "@destack/sync";
 import { ObjectSink } from "@destack/object/server";
 import { expect, refusal, single, test } from "@destack/test";
 import { account } from "../src/object/account.ts";
@@ -66,8 +66,8 @@ test("issue a token client with its grant, act through it, and revoke both", asy
     expect(issued).toEqual({
         id: issued.id,
         createdAt: issued.createdAt,
-        ...ObjectReference.columns("createdBy", owner.subject),
-        ...ObjectReference.columns("updatedBy", owner.subject),
+        createdBy: Subject.object(owner.subject),
+        updatedBy: Subject.object(owner.subject),
         managerInstallationId: null,
         managerPackageId: null,
         managerName: null,
@@ -102,8 +102,8 @@ test("issue a token client with its grant, act through it, and revoke both", asy
             createdAt: issued.createdAt,
             revision: 1,
             scope: owner.id,
-            ...ObjectReference.columns("delegator", owner.subject),
-            ...ObjectReference.columns("delegate", token),
+            delegator: Subject.object(owner.subject),
+            delegate: Subject.object(token),
             delegateSpaceId: null,
             permissions,
             expiresAt,

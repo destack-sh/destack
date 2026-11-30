@@ -2,7 +2,7 @@ import type { Environment } from "@destack/environment";
 import type { Keyring } from "@destack/identity";
 import { Digest } from "@destack/schema";
 import { AccountError } from "../error/error.ts";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import type { challenge } from "../object/challenge.ts";
 import type { factor } from "../object/factor.ts";
 import { Totp } from "./totp.ts";
@@ -42,7 +42,7 @@ export const LOCKOUT_MILLISECONDS = 15 * 60_000;
 export interface Enrollment {
     /** The row's sealed secret, recovery code digests, pending status and zeroed counters. */
     readonly row: Pick<
-        Select<typeof factor.table>,
+        SelectRecord<typeof factor.table>,
         "secret" | "recoveryCodes" | "status" | "lastStep" | "failures" | "lockedUntil"
     >;
     /** The otpauth URI an authenticator app enrolls from. */
@@ -89,14 +89,14 @@ export const Factor = {
 
     /** Accept a code of a factor's authenticator, answering its step to store as the last. */
     async verify(
-        row: Pick<Select<typeof factor.table>, "userId" | "secret" | "lastStep">,
+        row: Pick<SelectRecord<typeof factor.table>, "user" | "secret" | "lastStep">,
         code: string,
         keyring: Keyring,
         environment: Pick<Environment, "clock" | "crypto">,
     ): Promise<number> {
         const secret = await keyring.decrypt(row.secret, {
             label: FACTOR_LABEL,
-            context: row.userId,
+            context: row.user.id,
         });
         const totp = await Totp.of(secret, environment.crypto);
 
@@ -104,7 +104,10 @@ export const Factor = {
     },
 
     /** Refuse a factor locked after too many failures. */
-    requireUnlocked(row: Pick<Select<typeof factor.table>, "lockedUntil">, now: number): void {
+    requireUnlocked(
+        row: Pick<SelectRecord<typeof factor.table>, "lockedUntil">,
+        now: number,
+    ): void {
         if (row.lockedUntil > now) {
             throw AccountError.of(
                 "FACTOR_EXHAUSTED",
@@ -115,7 +118,7 @@ export const Factor = {
 
     /** Spend a recovery code, answering the digests left. */
     async recover(
-        row: Pick<Select<typeof factor.table>, "recoveryCodes">,
+        row: Pick<SelectRecord<typeof factor.table>, "recoveryCodes">,
         code: string,
         crypto: Environment["crypto"],
     ): Promise<string[]> {
@@ -150,7 +153,7 @@ export const Challenge = {
     },
 
     /** Refuse a challenge that lapsed. */
-    require(row: Pick<Select<typeof challenge.table>, "expiresAt">, now: number): void {
+    require(row: Pick<SelectRecord<typeof challenge.table>, "expiresAt">, now: number): void {
         if (row.expiresAt <= now) {
             throw AccountError.of(
                 "CHALLENGE_UNAUTHENTICATED",

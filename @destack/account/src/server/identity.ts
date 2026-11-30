@@ -39,13 +39,13 @@ async function create(
         subject === Scope.universe.id && Subject.same(sender, Caller.principal(context.self));
     const spaceId = schema.identifier("space").safeParse(subject);
     const served = spaceId.success
-        ? await context.read(placement).findFirst({ where: { spaceId: spaceId.data } })
+        ? await context.read(placement).findFirst({ where: { space: { id: spaceId.data } } })
         : undefined;
     const isServing =
         served !== undefined &&
         sender !== undefined &&
         principal.machine.is(sender) &&
-        sender.id === served.machineId;
+        sender.id === served.machine.id;
     if (!isUniverse && !isServing) {
         throw AccountError.of(
             "IDENTITY_START_DENIED",
@@ -58,7 +58,7 @@ async function create(
     await context.mutate(context.caller, [
         operation.call("create", {
             ...operation.in(Scope.universe.id),
-            parentId: created.id,
+            parent: { id: created.id },
             operation: context.input.operation,
         }),
     ]);

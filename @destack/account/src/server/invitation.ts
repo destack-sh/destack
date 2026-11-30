@@ -20,16 +20,11 @@ export async function shared(
     const person = principal.user.reference(Scope.universe.id, context.target.id);
     const held = await context.read(accessRelationship).findMany({
         where: {
-            subjectPackageId: person.packageId,
-            subjectType: person.type,
-            subjectScope: person.scope,
-            subjectId: person.id,
-            subjectRelation: { isNull: true },
-            objectPackageId: space.typeReference.packageId,
-            objectType: space.name,
+            subject: person,
+            object: { packageId: space.typeReference.packageId, type: space.name },
         },
     });
-    const ids = [...new Set(held.map((row) => space.identifier(row.objectId)))];
+    const ids = [...new Set(held.map((row) => space.identifier(row.object.id)))];
 
     // read each space's name and its account's handle
     const spaces = await context.read(space).findMany({ where: { id: { in: ids } } });

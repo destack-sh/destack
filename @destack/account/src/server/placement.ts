@@ -5,7 +5,7 @@ import type {
     ObjectReconciliation,
     ResultOf,
 } from "@destack/object";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import type { Snapshot, Watch } from "@destack/db/database";
 import { canonicalize, type DigestCrypto, type Identifier, present, schema } from "@destack/schema";
 import { Account, account } from "../object/account.ts";
@@ -30,7 +30,7 @@ export function implementPlacement(
                 // let the machine it is placed on serve the space and its account
                 handle: async (context, next) => {
                     const created = await next();
-                    await serve(context, created, created.machineId);
+                    await serve(context, created, created.machine.id);
 
                     return created;
                 },
@@ -96,10 +96,10 @@ async function place(
 
     // leave the placement at its epoch, advance the epoch, or take the space over
     const current = context.target;
-    const isRetained = current.epoch === epoch && current.machineId === caller;
+    const isRetained = current.epoch === epoch && current.machine.id === caller;
     const isAdvanced =
         current.epoch + 1 === epoch &&
-        (current.machineId === caller || current.targetId === caller);
+        (current.machine.id === caller || current.target?.id === caller);
 
     // refuse any other epoch or machine
     if (!isRetained && !isAdvanced) {
@@ -111,19 +111,20 @@ async function place(
 
     // end any move and its receiver's access, and hand serving to a machine taking the space over
     await releaseReceivers(context, current, null);
-    if (current.machineId !== caller) {
-        await unserve(context, current, current.machineId);
+    if (current.machine.id !== caller) {
+        await unserve(context, current, current.machine.id);
         await serve(context, current, caller);
     }
 
     // serve the space at the epoch, decided again for the machine
-    const placed = { ...current, machineId: caller };
+    const machined = principal.machine.reference(Scope.universe.id, caller);
+    const placed = { ...current, machine: machined };
     const decided = await decideSchedule(context, placed, context.environment.crypto, entitlement);
 
     return context.update({
-        machineId: caller,
+        machine: machined,
         epoch,
-        targetId: null,
+        target: null,
         transferId: null,
         schedule: decided,
         status: "starting",
@@ -142,23 +143,26 @@ async function move(
     // relate the target as the space's one receiver, keeping its relationship when it already is one
     await releaseReceivers(context, target, context.input.target);
     await StoreRelationship.touch(context, {
-        object: space.reference(target.scope, target.spaceId),
+        object: space.reference(target.scope, target.space.id),
         relation: "receiver",
         subject: principal.machine.reference(Scope.universe.id, context.input.target),
     });
 
-    return context.update({ targetId: context.input.target, transferId: context.input.transferId });
+    return context.update({
+        target: principal.machine.reference(Scope.universe.id, context.input.target),
+        transferId: context.input.transferId,
+    });
 }
 
 /** Let a machine serve a placed space and its account, which the account's sellers meter by. */
 async function serve(
     context: MethodContext,
-    row: Pick<Select<typeof placement.table>, "spaceId" | "scope">,
+    row: Pick<SelectRecord<typeof placement.table>, "space" | "scope">,
     machineId: Identifier<"machine">,
 ): Promise<void> {
     const subject = principal.machine.reference(Scope.universe.id, machineId);
     await StoreRelationship.touch(context, {
-        object: space.reference(row.scope, row.spaceId),
+        object: space.reference(row.scope, row.space.id),
         relation: "machine",
         subject,
     });
@@ -172,20 +176,24 @@ async function serve(
 /** End a machine's serving of a placed space, and of its account once it serves none else. */
 async function unserve(
     context: MethodContext,
-    row: Pick<Select<typeof placement.table>, "spaceId" | "scope">,
+    row: Pick<SelectRecord<typeof placement.table>, "space" | "scope">,
     machineId: Identifier<"machine">,
 ): Promise<void> {
     // end its serving of the space
     const subject = principal.machine.reference(Scope.universe.id, machineId);
     await StoreRelationship.delete(context, {
-        object: space.reference(row.scope, row.spaceId),
+        object: space.reference(row.scope, row.space.id),
         relation: "machine",
         subject,
     });
 
     // end its serving of the account once no other space of it stays placed there
     const others = await context.read(placement).findMany({
-        where: { scope: row.scope, machineId, spaceId: { ne: row.spaceId } },
+        where: {
+            scope: row.scope,
+            machine: { id: machineId },
+            space: { id: { ne: row.space.id } },
+        },
     });
     if (others.length === 0) {
         await StoreRelationship.delete(context, {
@@ -199,17 +207,17 @@ async function unserve(
 /** Revoke the receivers of a space's moves but a kept machine, as the store. */
 async function releaseReceivers(
     context: MethodContext,
-    row: Pick<Select<typeof placement.table>, "spaceId" | "scope">,
+    row: Pick<SelectRecord<typeof placement.table>, "space" | "scope">,
     kept: Identifier<"machine"> | null,
 ): Promise<void> {
     // read the receivers other than the kept machine
-    const object = space.reference(row.scope, row.spaceId);
+    const object = space.reference(row.scope, row.space.id);
     const receivers = await Relationship.read(context, object, { relation: "receiver" });
-    const released = receivers.filter((each) => each.subjectId !== kept);
+    const released = receivers.filter((each) => each.subject.id !== kept);
 
     // revoke each, which ends its replication of the space's chain
     for (const each of released) {
-        const subject = ObjectReference.at("subject", each);
+        const subject = each.subject;
         await StoreRelationship.delete(context, { object, relation: "receiver", subject });
     }
 }
@@ -263,14 +271,16 @@ async function suspendRevoked(
         reconciliation.rows.map(async (row) => {
             const keys = await reader.read(key.table).findMany({
                 where: {
-                    parentPackageId: machine.typeReference.packageId,
-                    parentType: machine.name,
-                    parentId: row.machineId,
+                    parent: {
+                        packageId: machine.typeReference.packageId,
+                        type: machine.name,
+                        id: row.machine.id,
+                    },
                     revokedAt: { isNull: true },
                 },
             });
 
-            return keys.length === 0 ? [row.spaceId] : [];
+            return keys.length === 0 ? [row.space.id] : [];
         }),
     );
 
@@ -286,18 +296,18 @@ async function suspendRevoked(
 /** Decide where a space's tenancy places it, by its plan and the machines it may use. */
 export async function decideSchedule(
     reader: Pick<Snapshot, "read">,
-    row: Pick<Select<typeof placement.table>, "spaceId" | "scope" | "machineId">,
+    row: Pick<SelectRecord<typeof placement.table>, "space" | "scope" | "machine">,
     crypto: DigestCrypto,
     entitlement: (accountId: Identifier<"account">) => Entitlement,
 ): Promise<Schedule> {
     // read the space's tenancy and the machine serving it
     const placed = present(
-        await reader.read(space.table).findFirst({ where: { id: row.spaceId } }),
-        `space ${row.spaceId}`,
+        await reader.read(space.table).findFirst({ where: { id: row.space.id } }),
+        `space ${row.space.id}`,
     );
     const serving = present(
-        await reader.read(machine.table).findFirst({ where: { id: row.machineId } }),
-        `machine ${row.machineId}`,
+        await reader.read(machine.table).findFirst({ where: { id: row.machine.id } }),
+        `machine ${row.machine.id}`,
     );
 
     // keep the serving machine's tenancy while none is set, and the machine while it stands
@@ -316,7 +326,7 @@ export async function decideSchedule(
     // leave a space on a standing machine of its tenancy, saying whether a person set it
     else if (asked === current && isStanding) {
         const reason = placed.tenancy === null ? "Unset" : "Placed";
-        const message = `placed ${current} on ${row.machineId}`;
+        const message = `placed ${current} on ${row.machine.id}`;
 
         return { kind: "stay", condition: { status: "true", reason, message } };
     }
@@ -329,7 +339,7 @@ export async function decideSchedule(
 /** Find the machine running a tenancy for a space, a region's or the account's own. */
 async function tenancyMachine(
     reader: Pick<Snapshot, "read">,
-    row: Pick<Select<typeof placement.table>, "spaceId" | "scope">,
+    row: Pick<SelectRecord<typeof placement.table>, "space" | "scope">,
     asked: Tenancy,
     crypto: DigestCrypto,
 ): Promise<Schedule> {
@@ -339,7 +349,7 @@ async function tenancyMachine(
         await reader.read(account.table).findFirst({ where: { id: row.scope } }),
         `account ${row.scope}`,
     );
-    const { regionId } = owner;
+    const regionId = owner.region.id;
     const standing = { status: "enabled", deletedAt: { isNull: true } } as const;
     const ids =
         asked === "shared"
@@ -354,7 +364,7 @@ async function tenancyMachine(
 
     // pick a candidate for a shared space, staying where none serves it
     if (asked === "shared") {
-        const picked = await Placement.pick(row.spaceId, ids, crypto);
+        const picked = await Placement.pick(row.space.id, ids, crypto);
         const message = `no shared machine serves ${regionId}`;
 
         return picked === undefined
@@ -386,7 +396,7 @@ async function withdraw(
     // remove the placement at the machine's epoch, which removes the work its assignments give
     const { target } = context;
     Placement.requireServed(target, context.input.epoch);
-    await unserve(context, target, target.machineId);
+    await unserve(context, target, target.machine.id);
     await context.remove();
 
     return target;
@@ -408,7 +418,10 @@ async function assign(
     // read the machine's work in the space at the machine's epoch
     const { target } = context;
     Placement.requireServed(target, context.input.epoch);
-    const work = { placementId: target.id, machineId: context.input.machine };
+    const work = {
+        placement: placement.reference(target.scope, target.id),
+        machine: principal.machine.reference(Scope.universe.id, context.input.machine),
+    };
     const assigned = await context.read(assignment).findFirst({ where: work });
 
     // give the work once
@@ -426,9 +439,9 @@ async function unassign(
     // end the machine's work at the machine's epoch
     const { target } = context;
     Placement.requireServed(target, context.input.epoch);
-    const assigned = await context
-        .read(assignment)
-        .findMany({ where: { placementId: target.id, machineId: context.input.machine } });
+    const assigned = await context.read(assignment).findMany({
+        where: { placement: { id: target.id }, machine: { id: context.input.machine } },
+    });
     if (assigned.length > 0) {
         await context.mutate(
             context.self,

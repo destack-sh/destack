@@ -16,7 +16,7 @@ import { type DatabaseConnection, type Snapshot, Transaction } from "@destack/db
 import { PackageId } from "@destack/package";
 import { type Identifier, nth, schema } from "@destack/schema";
 import { PartitionId, TokenVerifier } from "@destack/access/token";
-import { ObjectReference, Scope, Subject } from "@destack/sync";
+import { Scope, Subject } from "@destack/sync";
 import { AccountAuthentication } from "../better-auth/authentication.ts";
 import { account, type Account } from "../object/account.ts";
 import { session } from "../object/session.ts";
@@ -499,7 +499,7 @@ class PartitionVerification {
         const represented = await this.authentication(
             verified,
             authorizer,
-            ObjectReference.at("delegator", nth(chain, 0)),
+            nth(chain, 0).delegator,
         );
 
         // act through the delegates under the grants, until the first grant lapses
@@ -509,7 +509,7 @@ class PartitionVerification {
         return {
             caller: {
                 ...represented.caller,
-                actors: chain.map((grant) => ObjectReference.at("delegate", grant)),
+                actors: chain.map((grant) => grant.delegate),
                 contacts: [],
                 grants: chain.map((grant) => Grant.claim(grant)),
             },
@@ -632,12 +632,12 @@ function describeDelegation(
     );
 
     // act as the first grant's delegator through each delegate
-    const delegator = ObjectReference.at("delegator", nth(chain, 0));
+    const delegator = nth(chain, 0).delegator;
 
     return {
         caller: {
             ...Caller.of(delegator),
-            actors: chain.map((grant) => ObjectReference.at("delegate", grant)),
+            actors: chain.map((grant) => grant.delegate),
             grants: chain.map((grant) => Grant.claim(grant)),
         },
         credential: {
@@ -673,7 +673,7 @@ async function readGrants(
         const grants = await snapshot.read(accessGrant).findMany({
             where: {
                 scope: parties.delegator.id,
-                ...ObjectReference.columns("delegate", caller.subject),
+                delegate: Subject.object(caller.subject),
             },
         });
         const live = grants.filter((grant) => grant.expiresAt === null || grant.expiresAt > now);
@@ -750,10 +750,9 @@ async function requireChain(
     for (const [index, id] of ids.entries()) {
         // link each grant from the prior grant's delegate, the last one to the given delegate
         const grant = await Grant.read(snapshot, id);
-        const from =
-            index === 0 ? delegator : ObjectReference.at("delegate", nth(chain, index - 1));
+        const from = index === 0 ? delegator : nth(chain, index - 1).delegate;
         const last = index === ids.length - 1 ? delegate : undefined;
-        const start = grant === undefined ? from : ObjectReference.at("delegate", grant);
+        const start = grant === undefined ? from : grant.delegate;
         chain.push(Grant.require(grant, id, { delegator: from, delegate: last ?? start }, now));
     }
 
@@ -817,7 +816,7 @@ async function sessionEnd(
     const isActive =
         found !== undefined &&
         principal.user.is(person) &&
-        found.userId === person.id &&
+        found.user.id === person.id &&
         found.revokedAt === null &&
         found.expiresAt > now;
     if (!isActive) {

@@ -4,7 +4,7 @@ import { and, eq } from "@destack/db";
 import type { Environment } from "@destack/environment";
 import objectPackage from "@destack/object/package";
 import { present } from "@destack/schema";
-import { ObjectReference, RequestId, Scope, type Subject } from "@destack/sync";
+import { RequestId, Scope, Subject } from "@destack/sync";
 import { expect, test, refusal, type Refusal } from "@destack/test";
 import { group } from "../src/object/group.ts";
 import { MEMBERSHIPS, type Membership, organization } from "../src/object/organization.ts";
@@ -132,7 +132,7 @@ test("grant an organization's members the access of their relations", async () =
             [
                 "FORBIDDEN",
                 "PERMISSION_DENIED",
-                `permission 'update' is forbidden: it is not granted`,
+                `permission 'account.update' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-00000000000f' cannot update account 'organization-01a0f4c2-c400-76f1-af64-340000004b57/account-01a0f4c2-c400-76f6-9fe1-72fe7dac742f'`,
             ],
         ],
         ["done", hidden, hidden],
@@ -152,7 +152,7 @@ test("change an organization's owners only as an owner, keeping at least one", a
     await fixture.join(founder, member, organizationId, "member");
     const founding = present(
         (await memberships(founder, organizationId)).find(
-            (entry) => entry.relation === "owner" && entry.subjectId === founder.id,
+            (entry) => entry.relation === "owner" && entry.subject.id === founder.id,
         ),
         "the founder's membership",
     );
@@ -251,8 +251,8 @@ test("list an invitation to a person's email to them, and make them a member onc
 
     // add the invitee as a member, who reads the organization from then on
     const members = (await memberships(founder, organizationId))
-        .filter((entry) => entry.subjectId !== founder.id)
-        .map((entry) => [entry.relation, entry.subjectId]);
+        .filter((entry) => entry.subject.id !== founder.id)
+        .map((entry) => [entry.relation, entry.subject.id]);
     expect([
         listed.items.map((entry) => entry.id),
         members,
@@ -294,9 +294,9 @@ test("serve an organization's accounts on hostnames below the domains it verifie
         revision: 1,
         labels: {},
         createdAt: fixture.clock.now(),
-        ...ObjectReference.columns("createdBy", founder.subject),
+        createdBy: Subject.object(founder.subject),
         updatedAt: fixture.clock.now(),
-        ...ObjectReference.columns("updatedBy", founder.subject),
+        updatedBy: Subject.object(founder.subject),
         managerInstallationId: null,
         managerPackageId: null,
         managerName: null,
@@ -325,7 +325,7 @@ test("make a nested group's members members of its parent, following moves and r
         scope: organizationId,
         id: team.id,
         requestId: RequestId.create(fixture.store.environment),
-        parentId: support.id,
+        parent: { id: support.id },
     });
     const moved = [await nesting(fixture, sales.id), await nesting(fixture, support.id)];
     await founder.client(accountPackage).group.delete({
