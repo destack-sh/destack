@@ -30,7 +30,7 @@ export const LIVE_BUILD_STATES = ["running", "succeeded"] as const;
 /** The states of a build that ended. */
 export const FINISHED_BUILD_STATES = ["succeeded", "failed", "cancelled"] as const;
 
-/** The source a build has: a commit or a release. */
+/** The source a build has: a commit, a release, or a computer's checkout. */
 export const BuildSource = schema.discriminatedUnion("kind", [
     schema.object({
         /** Committed repository history. */
@@ -50,6 +50,16 @@ export const BuildSource = schema.discriminatedUnion("kind", [
         /** The released version. */
         version: Version,
         /** The digest of the release's image: its build and every build it runs with. */
+        image: Digest,
+    }),
+    schema.object({
+        /** A computer's working tree. */
+        kind: schema.literal("checkout"),
+        /** The computer holding the checkout. */
+        machine: schema.identifier("machine"),
+        /** The checkout. */
+        checkout: schema.identifier("checkout"),
+        /** The image the computer built. */
         image: Digest,
     }),
 ]);
@@ -451,15 +461,19 @@ export const Build = {
     },
 };
 
-/** Read the package a build source has: a repository's directory, or a release. */
+/** Read the package a build source has: a repository's directory, a release, or a checkout. */
 function sourcePackage(source: BuildSource): readonly string[] {
     // group a repository's builds by its directory
     if (source.kind === "commit") {
         return [source.kind, source.repository, source.directory];
     }
     // group a release's builds by its package
-    else {
+    else if (source.kind === "release") {
         return [source.kind, source.package];
+    }
+    // group a checkout's builds by checkout
+    else {
+        return [source.kind, source.machine, source.checkout];
     }
 }
 
