@@ -249,7 +249,7 @@ test("refuse a handshake with a person's token, of a machine left keyless, and o
     const accounts = computer.owner.client(accountPackage);
     const { items } = await accounts.key.list({
         scope: computer.accountId,
-        where: { parentId: computer.machine.id },
+        where: { parent: { id: computer.machine.id } },
     });
     for (const key of items) {
         await accounts.key.revoke({
@@ -635,7 +635,7 @@ test("end a machine's tunnel once its last key is revoked, emitting why", async 
     const accounts = computer.owner.client(accountPackage);
     const { items } = await accounts.key.list({
         scope: computer.accountId,
-        where: { parentId: computer.machine.id },
+        where: { parent: { id: computer.machine.id } },
     });
     for (const key of items) {
         await accounts.key.revoke({

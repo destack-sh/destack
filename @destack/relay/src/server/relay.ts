@@ -211,7 +211,7 @@ export class Relay {
         const standing = await this.standing(machineId);
         const published = await this.#view
             .read(endpoint.table)
-            .findFirst({ where: { parentId: machineId } });
+            .findFirst({ where: { parent: { id: machineId } } });
 
         // close the tunnel of a machine that no longer stands
         if ("reason" in standing) {
@@ -445,7 +445,7 @@ export class Relay {
         // refuse a machine without an answering endpoint, by its name while the directory has it
         const published = await this.#view
             .read(endpoint.table)
-            .findFirst({ where: { parentId: machineId } });
+            .findFirst({ where: { parent: { id: machineId } } });
         if (published === undefined || !Endpoint.isAnswering(published, this.#clock.now())) {
             const named = await this.#machine(machineId);
             throw RelayError.of(
@@ -479,8 +479,7 @@ export class Relay {
     async #isKeyed(machineId: Identifier<"machine">, now: number): Promise<boolean> {
         const standing = await this.#view.read(key.table).findFirst({
             where: {
-                parentType: machine.name,
-                parentId: machineId,
+                parent: { type: machine.name, id: machineId },
                 revokedAt: { isNull: true },
                 suspendedAt: { isNull: true },
                 expiresAt: { gt: now },

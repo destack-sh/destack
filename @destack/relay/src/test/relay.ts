@@ -77,7 +77,7 @@ export class TestRelay implements AsyncDisposable {
             await directory.read(machine.table).findFirst({ where: { id: host.id } }),
             `the machine ${host.id}`,
         );
-        const { code } = await Region.require(directory, present(hosted.regionId, "a region"));
+        const { code } = await Region.require(directory, present(hosted.region, "a region").id);
         const hosting = principal.machine.reference(Scope.universe.id, host.id);
 
         // follow the universe's rows as the machine follows them

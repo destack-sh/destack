@@ -3,7 +3,7 @@ import { testSimulation } from "@destack/test/world";
 import { Failure } from "@destack/error";
 import { type ClientSocket, type Environment, MemoryWebSocket } from "@destack/environment";
 import { MachineOrigin } from "@destack/account/address";
-import { endpoint, type Endpoint, type RegionCode } from "@destack/account/object";
+import { endpoint, type Endpoint, type RegionCode, Region } from "@destack/account/object";
 import { PackageMount } from "@destack/object";
 import accountPackage from "@destack/account/package";
 import type { TestPerson } from "@destack/account/test";
@@ -108,15 +108,15 @@ export class TestTunnelMachine implements AsyncDisposable {
     }
 
     /** Enroll a computer of the example account in a region, Europe by default. */
-    static async open(region: RegionCode = "eu"): Promise<TestTunnelMachine> {
+    static async open(code: RegionCode = "eu"): Promise<TestTunnelMachine> {
         // run the universe in a simulation, driving its opening
         const simulation = testSimulation();
 
-        return await TestTunnelMachine.#open(simulation, region);
+        return await TestTunnelMachine.#open(simulation, code);
     }
 
     /** Open the universe on a simulation, granting relay tokens, and enroll the computer. */
-    static async #open(simulation: Simulation, region: RegionCode): Promise<TestTunnelMachine> {
+    static async #open(simulation: Simulation, code: RegionCode): Promise<TestTunnelMachine> {
         // open the universe, closed again should the enrollment fail
         await using opening = new AsyncDisposableStack();
         const universe = await TestUniverse.open({
@@ -134,7 +134,7 @@ export class TestTunnelMachine implements AsyncDisposable {
             handle: HANDLE,
             name: "Example",
             kind: "shared",
-            regionId: region,
+            region: Region.reference(code),
         });
 
         // enroll the computer, and place the work space on it
@@ -185,9 +185,9 @@ export class TestTunnelMachine implements AsyncDisposable {
     }
 
     /** Open a region's managed machine once, which hosts its relays and serves its spaces. */
-    async host(region: RegionCode): Promise<TestMachine> {
-        const opened = this.#hosts.get(region) ?? (await this.universe.machine(region));
-        this.#hosts.set(region, opened);
+    async host(code: RegionCode): Promise<TestMachine> {
+        const opened = this.#hosts.get(code) ?? (await this.universe.machine(code));
+        this.#hosts.set(code, opened);
 
         return opened;
     }
@@ -201,12 +201,12 @@ export class TestTunnelMachine implements AsyncDisposable {
         } = {},
     ): Promise<TestRelay> {
         // serve the relay as its region's managed machine hosts it, on a node of its own
-        const { region = "eu", hostname = `${region}.relay.test`, ...rest } = options;
+        const { region: code = "eu", hostname = `${code}.relay.test`, ...rest } = options;
         const relay = await TestRelay.open({
             ...rest,
             hostname,
             universe: this.universe,
-            host: await this.host(region),
+            host: await this.host(code),
             environment: this.simulation.environment(`relay-${this.#relays}`),
         });
         this.#relays += 1;
@@ -237,7 +237,7 @@ export class TestTunnelMachine implements AsyncDisposable {
         return this.universe.storage.database
             .snapshot()
             .read(endpoint.table)
-            .findFirst({ where: { parentId: this.machine.id } });
+            .findFirst({ where: { parent: { id: this.machine.id } } });
     }
 
     /** Read the computer's origin, by its identifier, which a rename leaves as it is. */
@@ -329,9 +329,9 @@ export class TestTunnelMachine implements AsyncDisposable {
     }
 
     /** Serve a region's managed machine at its declared origin, answering with a label. */
-    managed(region: RegionCode, label: string): void {
+    managed(code: RegionCode, label: string): void {
         // listen at the origin, answering the label and the Forwarded header
-        const origin = new URL(this.universe.machineOrigin(region));
+        const origin = new URL(this.universe.machineOrigin(code));
         const listener = this.simulation.network.server(`cloud-${label}`).http({
             hostname: origin.hostname,
             port: Number(origin.port || "443"),
