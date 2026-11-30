@@ -1,4 +1,4 @@
-import { type FileSystem, waitAborted } from "@destack/environment";
+import { type FileSystem, FileSystemError, waitAborted } from "@destack/environment";
 import type { Select } from "@destack/db";
 import type { Controller, Following } from "@destack/db/database";
 import type { NativeClient } from "@destack/account/native";
@@ -28,7 +28,10 @@ import { BuildImage, BuildManifest } from "@destack/package/manifest";
 import type {} from "@destack/package/import-meta";
 import { MachineError } from "../../../error/index.ts";
 
-/** How long a new package's install may take: 5 minutes, a cold cache of a few hundred packages. */
+/** The lockfile Bun writes at a workspace's root. */
+const LOCKFILE = "bun.lock";
+
+/** How long an install may take: 5 minutes, a cold cache of a few hundred packages. */
 const INSTALL_MILLISECONDS = 5 * 60_000;
 
 /** How long a push of a working tree may take: 1 minute, a 100 MB pack at 2 MB/s. */
@@ -232,8 +235,9 @@ export class CheckoutServer {
         );
         following.synced();
 
-        // stop at the row's next change or the follow's end, whichever comes first
-        await Promise.race([changed, waitAborted(following.signal)]);
+        // stop at the row's next change or the follow's end, failing at once with a failed development
+        const ended = Promise.race([changed, waitAborted(following.signal)]);
+        await Promise.race([ended, developing.then(() => ended)]);
         stopping.abort();
         await developing;
     }
@@ -246,8 +250,8 @@ export class CheckoutServer {
     ): Promise<void> {
         // compile the package's browser output live and deploy its server output once it changes
         const directory = join(row.directory, follower.directory);
-        const outputs = await this.builder.outputs(directory);
         let deployed: { readonly server: Digest | undefined | null } | undefined;
+        let dependencies: string | undefined;
         const compile = async () => {
             // stop once the installation runs something else, as its selection is the person's to change
             const clients = await this.#clients(follower);
@@ -260,7 +264,22 @@ export class CheckoutServer {
                 return false;
             }
 
+            // install the dependencies first, and again once their manifests change
+            const manifests = await this.#manifests(row.directory, directory);
+            if (manifests !== dependencies) {
+                await Workspace.install(directory, this.host, {
+                    isFrozen: false,
+                    signal: AbortSignal.any([
+                        signal,
+                        this.host.clock.timeout(INSTALL_MILLISECONDS),
+                    ]),
+                    registry: await this.machine.registry(),
+                });
+                dependencies = await this.#manifests(row.directory, directory);
+            }
+
             // compile the browser output for its pages and the server output, deploying a failure for the installation to report
+            const outputs = await this.builder.outputs(directory);
             const compiled = await this.#compile(follower, directory, outputs, signal).catch(
                 () => null,
             );
@@ -285,6 +304,22 @@ export class CheckoutServer {
                 isFollowing = await scope.span("destack.checkout.develop", attributes, compile);
             }
         }
+    }
+
+    /** Read a package's dependency manifests: its and the root's package.json, and the lockfile. */
+    async #manifests(root: string, directory: string): Promise<string> {
+        // read each, absent when missing
+        const { files } = this.host;
+        const paths = [
+            join(directory, "package.json"),
+            join(root, "package.json"),
+            join(root, LOCKFILE),
+        ];
+        const read = await Promise.all(
+            paths.map((path) => files.readTextFile(path).catch(FileSystemError.absent)),
+        );
+
+        return JSON.stringify(read);
     }
 
     /** Compile a package's browser output for its pages, then its server output's digest. */
