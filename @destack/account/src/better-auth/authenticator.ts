@@ -109,6 +109,8 @@ const MODELS = {
 export interface BetterAuthAuthenticatorOptions {
     /** The universe, whose issuer the oauth adapter answers below. */
     universe: UniverseOrigin;
+    /** The universe's identifier, which its issuer's metadata publishes. */
+    universeId: Identifier<"universe">;
     /** Proxy and address headers trusted by the deployment's HTTP ingress. */
     ipAddress: NonNullable<NonNullable<BetterAuthOptions["advanced"]>["ipAddress"]>;
     /** The universe's keystore, whose identity signs the universe's tokens. */
@@ -216,6 +218,7 @@ export class BetterAuthAuthenticator {
         const { environment } = options.objects;
         const server = new AuthorizationServer({
             universe: options.universe,
+            universeId: options.universeId,
             database: options.database,
             objects: options.objects,
             environment,

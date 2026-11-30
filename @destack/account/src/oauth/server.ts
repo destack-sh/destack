@@ -1,4 +1,5 @@
 import type { UniverseOrigin } from "../address/address.ts";
+import type { Identifier } from "@destack/schema";
 import type { Authorizer } from "@destack/access/authorizer";
 import type { DatabaseConnection } from "@destack/db/database";
 import type { Environment } from "@destack/environment";
@@ -65,6 +66,8 @@ const CLAIMS = [
 export interface AuthorizationServerOptions {
     /** The universe, whose issuer every endpoint answers below. */
     readonly universe: UniverseOrigin;
+    /** The universe's identifier, which the metadata publishes. */
+    readonly universeId: Identifier<"universe">;
     /** The account database. */
     readonly database: DatabaseConnection;
     /** The account objects, which store the server's records and register devices' clients. */
@@ -138,7 +141,11 @@ export class AuthorizationServer {
         );
 
         // describe the server in one document at both metadata paths
-        const metadata = { ...this.#metadata(issuer), domains: given.universe.domains };
+        const metadata = {
+            ...this.#metadata(issuer),
+            domains: given.universe.domains,
+            universe: given.universeId,
+        };
         const document: Endpoint = { fetch: () => Promise.resolve(Response.json(metadata)) };
         this.#endpoints = new Map<string, Endpoint>([
             ...METADATA_PATHS.map((path) => [path, document] as const),

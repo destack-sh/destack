@@ -56,6 +56,9 @@ const SPACE_IDENTIFIER = schema.identifier("space");
 /** The domain of a loopback machine's installation origins, apart from a universe's own. */
 export const LOOPBACK_DOMAIN = "space.localhost";
 
+/** The path of the universe's npm addresses below its origin. */
+const NPM_PATH = "/.npm";
+
 /** The path of the universe's issuer below its origin, the account's oauth mount. */
 export const OAUTH_PATH = "/oauth";
 
@@ -123,6 +126,11 @@ export class UniverseOrigin {
     /** Build the issuer URL of the universe at an origin, such as `https://destack.app/oauth`. */
     static issuer(origin: string): string {
         return `${new URL(origin).origin}${OAUTH_PATH}`;
+    }
+
+    /** Build the npm address of a universe at an origin, below the universe's identifier. */
+    static npm(origin: string, id: Identifier<"universe">): string {
+        return `${new URL(origin).origin}${NPM_PATH}/${id}`;
     }
 
     /** Read what a path addresses below a universe's origin: its issuer, a link or a package. */

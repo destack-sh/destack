@@ -142,10 +142,12 @@ export interface TokenBinding {
     readonly access?: "read";
 }
 
-/** The members of the issuer's metadata a client reads: the universe's domains. */
+/** The members of the issuer's metadata a client reads: the universe's domains and identifier. */
 const IssuerMetadata = schema.looseObject({
     /** The domains the universe serves beside its origin's. */
     domains: UniverseOrigin.schema.shape.domains,
+    /** The universe's identifier, which a reset universe draws anew. */
+    universe: schema.identifier("universe"),
 });
 
 /** The issuer a native device signs people in with, by redirect or device code. */
@@ -158,8 +160,8 @@ export class Issuer {
     readonly #environment: Environment;
     /** The positions the caller's calls saw, which the issuer's answers add to. */
     readonly #bookmark: Bookmark;
-    /** The universe's address, read from the issuer's metadata on first use. */
-    readonly #universe = new Once<UniverseOrigin>();
+    /** The issuer's metadata, read on first use. */
+    readonly #metadata = new Once<schema.Infer<typeof IssuerMetadata>>();
 
     /** Call an issuer through a fetch, in an environment, keeping the positions it answers. */
     constructor(url: string, fetch: Fetch, environment: Environment, bookmark: Bookmark) {
@@ -170,13 +172,20 @@ export class Issuer {
         this.#bookmark = bookmark;
     }
 
-    /** Read the universe's address from the issuer's metadata, once (RFC 8414 3). */
-    universe(): Promise<UniverseOrigin> {
-        return this.#universe.get(() => this.#discover());
+    /** Read the universe's address from the issuer's metadata (RFC 8414 3). */
+    async universe(): Promise<UniverseOrigin> {
+        const { domains } = await this.#metadata.get(() => this.#discover());
+
+        return new UniverseOrigin(new URL(this.url).origin, domains);
     }
 
-    /** Fetch the issuer's metadata and address the universe by it. */
-    async #discover(): Promise<UniverseOrigin> {
+    /** Read the universe's identifier from the issuer's metadata. */
+    async universeId(): Promise<Identifier<"universe">> {
+        return (await this.#metadata.get(() => this.#discover())).universe;
+    }
+
+    /** Fetch the issuer's metadata. */
+    async #discover(): Promise<schema.Infer<typeof IssuerMetadata>> {
         // fetch the metadata below the issuer's URL
         const [path] = METADATA_PATHS;
         const response = await this.#fetch(new Request(`${this.url}${path}`));
@@ -187,10 +196,7 @@ export class Issuer {
             );
         }
 
-        // address the universe at the issuer's origin with the domains it publishes
-        const { domains } = IssuerMetadata.parse(await response.json());
-
-        return new UniverseOrigin(new URL(this.url).origin, domains);
+        return IssuerMetadata.parse(await response.json());
     }
 
     /** Start a browser sign-in returning to a client's redirect, fresh for a step-up. */

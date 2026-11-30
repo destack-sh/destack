@@ -14,6 +14,7 @@ import {
     DOMAINS,
     ISSUER,
     UNIVERSE,
+    UNIVERSE_ID,
     ORIGIN,
     OPERATOR_EMAIL,
     TestAccount,
@@ -95,6 +96,8 @@ const Discovery = schema
         claims_supported: schema.array(schema.string()),
         /** The domains the universe serves beside its origin's. */
         domains: UniverseOrigin.schema.shape.domains,
+        /** The universe's identifier. */
+        universe: schema.identifier("universe"),
     })
     .strip();
 
@@ -203,11 +206,15 @@ test("sign a user in to another application through the authorization code flow 
                 "zoneinfo",
             ],
             domains: DOMAINS,
+            universe: UNIVERSE_ID,
         },
     ]);
 
-    // address the universe by the domains its metadata publishes, as an enrolling machine does
-    expect(await fixture.issuer.universe()).toEqual(UNIVERSE);
+    // address the universe by the domains and identifier its metadata publishes
+    expect([await fixture.issuer.universe(), await fixture.issuer.universeId()]).toEqual([
+        UNIVERSE,
+        UNIVERSE_ID,
+    ]);
 
     // authorize with a PKCE challenge, which sends the signed-in user to the consent page
     const verifier = Pkce.verifier(fixture.environment.random);

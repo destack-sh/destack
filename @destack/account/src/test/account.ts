@@ -95,6 +95,11 @@ export const DOMAINS: UniverseOrigin["domains"] = {
 /** The universe's address. */
 export const UNIVERSE = new UniverseOrigin(ORIGIN, DOMAINS);
 
+/** The universe's identifier, fixed so tests read one npm address. */
+export const UNIVERSE_ID = schema
+    .identifier("universe")
+    .parse("universe-01996ab0-0000-7000-8000-000000000001");
+
 /** The universe's issuer. */
 export const ISSUER = UNIVERSE.issuer;
 
@@ -1152,6 +1157,7 @@ export class TestAccount implements AsyncDisposable {
                 database,
                 callKey: testCallKey,
                 universe: UNIVERSE,
+                universeId: UNIVERSE_ID,
                 ipAddress: { disableIpTracking: true },
                 providers: {},
                 objects: store,
