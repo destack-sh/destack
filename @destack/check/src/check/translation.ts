@@ -5,6 +5,8 @@ import type { Diagnostic } from "../diagnostic/index.ts";
 import { MESSAGE_SEPARATOR } from "../lint/no-missing-translations.ts";
 import { type LintSettings, packageOf } from "../lint/package.ts";
 import { isTestFile } from "../lint/word.ts";
+import type { Toolchain } from "../toolchain/index.ts";
+import { formatSource } from "./format.ts";
 
 /** The directory of a package's catalogs. */
 const CATALOG_DIRECTORY = "locale";
@@ -24,7 +26,7 @@ const MISSING = "destack(no-missing-translations)";
 /** The code of a translation of no message. */
 const UNUSED = "destack(no-unused-translations)";
 
-/** The code of a translation whose source, context or note differs from its message's. */
+/** The code of a translation whose source, context, note or locations differ from its message's. */
 const STALE = "destack(no-stale-translations)";
 
 /** The files of a check whose messages the catalogs translate. */
@@ -41,6 +43,8 @@ export interface TranslationOptions {
     readonly files: FileSystem;
     /** Whether to write the catalogs from the code, dropping the translations of no message. */
     readonly isFix: boolean;
+    /** The toolchain whose formatter writes the catalogs. */
+    readonly toolchain: Toolchain;
 }
 
 /** A message a check found in a package's sources. */
@@ -57,6 +61,8 @@ interface Phrase {
     readonly context: MessageContext | undefined;
     /** The note its writer leaves its translators, absent without one. */
     readonly note: string | undefined;
+    /** The file using it, relative to its package. */
+    readonly location: string;
 }
 
 /** Keep the messages a catalog lacks, and add the translations of no message. */
@@ -73,6 +79,7 @@ export async function applyTranslations(
             // find the package the message is of
             const file = resolve(directory, diagnostic.filename);
             const owner = packageOf(file, { destack: settings })?.directory ?? ".";
+            const location = relative(join(root, owner), file);
 
             // split its context and note from its source
             const [context = "", note = "", ...rest] = diagnostic.message.split(MESSAGE_SEPARATOR);
@@ -86,6 +93,7 @@ export async function applyTranslations(
                 context: MESSAGE_CONTEXTS.find((each) => each === context),
                 note: note === "" ? undefined : note,
                 id,
+                location,
             };
         });
     const owners = Map.groupBy(messages, ({ owner }) => owner);
@@ -101,13 +109,20 @@ export async function applyTranslations(
             const catalogs = await readCatalogs(join(root, owner), files);
             findings.push(...own.flatMap((phrase) => missing(phrase, catalogs)));
 
-            // rewrite each catalog from the code, else refuse what differs from it
+            // know the used messages and their locations only once every source was read
             const used = isWhole ? new Set(own.map(({ id }) => id)) : undefined;
+            const locations = isWhole ? locationsOf(own) : undefined;
+
+            // rewrite each catalog from the code, else refuse what differs from it
             if (options.isFix) {
-                await rewrite(own, used, catalogs, files);
+                await rewrite(own, used, locations, catalogs, options);
             } else {
-                findings.push(...own.flatMap((phrase) => stale(phrase, catalogs, directory)));
+                const distinct = [...new Map(own.map((phrase) => [phrase.id, phrase])).values()];
+                findings.push(
+                    ...distinct.flatMap((phrase) => stale(phrase, locations, catalogs, directory)),
+                );
                 findings.push(...(used === undefined ? [] : unused(used, catalogs, directory)));
+                findings.push(...(await unwritten(catalogs, files, directory)));
             }
         }
     }
@@ -120,9 +135,9 @@ function missing(
     { diagnostic, id, source, context }: Phrase,
     catalogs: ReadonlyMap<string, CatalogSource>,
 ): Diagnostic[] {
-    // find the languages without it, and the catalogs that translate it with other variables
+    // find the languages without its translation, and the catalogs translating it with other variables
     const languages = [...catalogs.values()]
-        .filter((catalog) => isLanguage(catalog) && catalog.messages[id] === undefined)
+        .filter((catalog) => isLanguage(catalog) && catalog.messages[id]?.translation === undefined)
         .map(({ locale }) => locale);
     const variables = variablesOf(source);
     const others = [...catalogs.values()]
@@ -142,20 +157,21 @@ function missing(
 /** Refuse a translation whose source, context or note differs from its message's. */
 function stale(
     phrase: Phrase,
+    locations: ReadonlyMap<string, readonly string[]> | undefined,
     catalogs: ReadonlyMap<string, CatalogSource>,
     directory: string,
 ): Diagnostic[] {
     return [...catalogs].flatMap(([path, catalog]): Diagnostic[] => {
         // take a translation that differs from the message
         const translation = catalog.messages[phrase.id];
-        if (translation === undefined || isCurrent(translation, phrase)) {
+        if (translation === undefined || isCurrent(translation, phrase, locations)) {
             return [];
         }
 
         return [
             {
                 code: STALE,
-                message: `'${phrase.id}' ('${oneLine(phrase.source)}') differs from its message's source, context or note: run destack fix`,
+                message: `'${phrase.id}' ('${oneLine(phrase.source)}') differs from its message's source, context, note or locations: run destack fix`,
                 severity: "error",
                 filename: relative(directory, path),
                 labels: [],
@@ -164,24 +180,28 @@ function stale(
     });
 }
 
-/** Write each catalog's sources, contexts and notes from the code, dropping the unused. */
+/** Write each catalog's messages as the code has them, dropping the unused. */
 async function rewrite(
     phrases: readonly Phrase[],
     used: ReadonlySet<string> | undefined,
+    locations: ReadonlyMap<string, readonly string[]> | undefined,
     catalogs: ReadonlyMap<string, CatalogSource>,
-    files: FileSystem,
+    { files, toolchain }: TranslationOptions,
 ): Promise<void> {
     for (const [path, catalog] of catalogs) {
-        // take each message's source, context and note from the code, its translation as it is
+        // take each message from the code, keeping its translation,
+        //  and add the missing ones untranslated to a language, which its regions fall back to
         const messages = { ...catalog.messages };
         for (const phrase of phrases) {
-            const translation = messages[phrase.id];
-            if (translation !== undefined) {
+            const entry = messages[phrase.id];
+            const known = locations?.get(phrase.id) ?? entry?.locations;
+            if (known !== undefined && (entry !== undefined || isLanguage(catalog))) {
                 messages[phrase.id] = {
                     source: phrase.source,
                     ...(phrase.context === undefined ? {} : { context: phrase.context }),
                     ...(phrase.note === undefined ? {} : { note: phrase.note }),
-                    translation: translation.translation,
+                    locations: [...known],
+                    ...(entry?.translation === undefined ? {} : { translation: entry.translation }),
                 };
             }
         }
@@ -189,21 +209,41 @@ async function rewrite(
         // drop the translations of no message, once every source was read
         const kept = Object.entries(messages).filter(([id]) => used === undefined || used.has(id));
         const written = { ...catalog, messages: Object.fromEntries(kept) };
-        if (JSON.stringify(written) !== JSON.stringify(catalog)) {
-            await files.writeTextFile(path, `${JSON.stringify(written, null, 4)}\n`);
+
+        // write it as the formatter lays out package files, where that changes the file
+        const json = `${JSON.stringify(CatalogSource.json(written))}\n`;
+        const text = await formatSource(path, json, toolchain);
+        if (text !== (await files.readTextFile(path))) {
+            await files.writeTextFile(path, text);
         }
     }
 }
 
-/** Report whether a translation has its message's source, context and note. */
+/** Report whether a translation has its message's source, context, note and locations. */
 function isCurrent(
     translation: CatalogSource["messages"][string],
-    { source, context, note }: Phrase,
+    { id, source, context, note }: Phrase,
+    locations: ReadonlyMap<string, readonly string[]> | undefined,
 ): boolean {
+    const known = locations?.get(id);
+
     return (
         translation.source === source &&
         translation.context === context &&
-        translation.note === note
+        translation.note === note &&
+        (known === undefined || known.join("\n") === translation.locations.join("\n"))
+    );
+}
+
+/** List the files using each message, sorted, by the message's identifier. */
+function locationsOf(phrases: readonly Phrase[]): Map<string, readonly string[]> {
+    const grouped = Map.groupBy(phrases, ({ id }) => id);
+
+    return new Map(
+        [...grouped].map(([id, each]) => [
+            id,
+            [...new Set(each.map(({ location }) => location))].toSorted(),
+        ]),
     );
 }
 
@@ -224,6 +264,34 @@ function unused(
                 labels: [],
             })),
     );
+}
+
+/** Refuse a catalog with a text of several lines in one string, which diffs show as one line. */
+async function unwritten(
+    catalogs: ReadonlyMap<string, CatalogSource>,
+    files: FileSystem,
+    directory: string,
+): Promise<Diagnostic[]> {
+    const findings = await Promise.all(
+        [...catalogs].map(async ([path, catalog]): Promise<Diagnostic[]> => {
+            const stored = JSON.stringify(JSON.parse(await files.readTextFile(path)));
+            const written = JSON.stringify(CatalogSource.json(catalog));
+
+            return stored === written
+                ? []
+                : [
+                      {
+                          code: STALE,
+                          message: "write each text of several lines as its lines: run destack fix",
+                          severity: "error",
+                          filename: relative(directory, path),
+                          labels: [],
+                      },
+                  ];
+        }),
+    );
+
+    return findings.flat();
 }
 
 /** List the variables of a message, in order of their names. */

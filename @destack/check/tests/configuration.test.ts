@@ -18,6 +18,7 @@ import { readExpectations, applyExpectations } from "../src/check/expectation.ts
 import { applyTranslations } from "../src/check/translation.ts";
 import { OUTPUT_DIRECTORIES } from "../src/check/sources.ts";
 import { Toolchain } from "../src/toolchain/index.ts";
+import { schema } from "@destack/schema";
 
 /** The language libraries every package compiles against. */
 const LANGUAGE = [
@@ -302,16 +303,22 @@ test("accept the findings a package expects and refuse an expectation nothing ma
     expect(applyExpectations([], expectations, directory, ["tests"])).toEqual([]);
 });
 
-/** Write a translation as a catalog source stores it. */
+/** Write the finding of a catalog's translation that differs from its message. */
+function differs(catalog: string, id: string, source: string): string {
+    return `notes/locale/${catalog}.json destack(no-stale-translations) '${id}' ('${source}') differs from its message's source, context, note or locations: run destack fix`;
+}
+
+/** Write a translation as a catalog source stores it, used in the note's file. */
 function entry(source: string, translation: string, context?: "action") {
     return {
         source,
         ...(context === undefined ? {} : { context }),
+        locations: ["src/note.ts"],
         translation,
     };
 }
 
-test("refuse a message a language lacks or varies, a stale translation and an unused one, and fix the stale and unused", async () => {
+test("refuse missing, varying, stale, unused and unwritten translations, and fix all but translating", async () => {
     // write a package with catalogs of a language, its region and another, and a test's own package
     await using simulation = world();
     const { files } = simulation.environment("test");
@@ -340,6 +347,7 @@ test("refuse a message a language lacks or varies, a stale translation and an un
         [saved]: entry("Saved", "Gespeichert"),
         gone: entry("Gone", "Weg"),
         [count]: entry("{$p0} notes", "{$p0} Notizen"),
+        [lost]: entry("one {{Lost}}\n* {{Lost}}", "one {{Verloren}}\n* {{Verloren}}"),
     });
     await write("de-CH", { [saved]: entry("Saved", "Gspeicheret") });
     await write("de", { gone: entry("Gone", "Weg") }, "notes/tests/fixture/list");
@@ -362,6 +370,7 @@ test("refuse a message a language lacks or varies, a stale translation and an un
         found("notes/src/note.ts", "Saved", "action"),
         found("notes/src/note.ts", "one {{Lost}}\n* {{Lost}}"),
         found("notes/src/note.ts", "{$p0} notes"),
+        found("notes/src/menu.ts", "Saved"),
         found("tasks/src/task.ts", "Done"),
         finding("notes/src/note.ts", "eslint(curly)"),
     ];
@@ -374,35 +383,66 @@ test("refuse a message a language lacks or varies, a stale translation and an un
                 selection,
                 files,
                 isFix,
+                toolchain: Toolchain.workspace(),
             })
         ).map(({ code, filename, message }) => `${filename} ${code} ${message}`);
     const missing = [
         "notes/src/note.ts eslint(curly) finding",
         `notes/src/note.ts destack(no-missing-translations) translate 'Saved' ('${saved}') into fr`,
         `notes/src/note.ts destack(no-missing-translations) translate 'Saved' in 'action' ('${menu}') into de, fr`,
-        `notes/src/note.ts destack(no-missing-translations) translate 'one {{Lost}} * {{Lost}}' ('${lost}') into de, fr`,
+        `notes/src/note.ts destack(no-missing-translations) translate 'one {{Lost}} * {{Lost}}' ('${lost}') into fr`,
         `notes/src/note.ts destack(no-missing-translations) translate '{$p0} notes' ('${count}') with '$p0' in fr`,
+        `notes/src/menu.ts destack(no-missing-translations) translate 'Saved' ('${saved}') into fr`,
     ];
-    const stale = `notes/locale/fr.json destack(no-stale-translations) '${count}' ('{$p0} notes') differs from its message's source, context or note: run destack fix`;
+    const stale = differs("fr", count, "{$p0} notes");
+    const unwritten =
+        "notes/locale/de.json destack(no-stale-translations) write each text of several lines as its lines: run destack fix";
 
     // refuse what each selection finds, then fix the stale source and the unused translation
     const file = await apply(["notes/src/note.ts"]);
     const all = await apply(["notes/src", "notes/tests", "tasks"]);
     await apply(["notes/src", "notes/tests", "tasks"], true);
     const fixed = await apply(["notes/src", "notes/tests", "tasks"]);
-    const german = CatalogSource.parse(
-        JSON.parse(await files.readTextFile(join(root, "notes/locale/de.json"))),
+    const stored: unknown = JSON.parse(
+        await files.readTextFile(join(root, "notes/locale/de.json")),
     );
+    const german = CatalogSource.parse(stored);
 
-    expect({ file, all, fixed, german: Object.keys(german.messages).toSorted() }).toEqual({
-        file: [...missing, stale],
+    expect({
+        file,
+        all,
+        fixed,
+        german: Object.entries(german.messages).map(([id, { locations }]) => [id, locations]),
+        untranslated: Object.entries(german.messages).flatMap(([id, { translation }]) =>
+            translation === undefined ? [id] : [],
+        ),
+        lines: schema
+            .looseObject({
+                messages: schema.record(
+                    schema.string(),
+                    schema.looseObject({ translation: schema.json().exactOptional() }),
+                ),
+            })
+            .parse(stored).messages[lost]?.translation,
+    }).toEqual({
+        file: [...missing, stale, unwritten],
         all: [
             ...missing,
+            differs("de-CH", saved, "Saved"),
+            differs("de", saved, "Saved"),
             stale,
             "notes/locale/de.json destack(no-unused-translations) 'gone' ('Gone') translates no message: run destack fix",
+            unwritten,
         ],
         fixed: missing,
-        german: [count, saved].toSorted(),
+        german: [
+            [saved, ["src/menu.ts", "src/note.ts"]],
+            [lost, ["src/note.ts"]],
+            [count, ["src/note.ts"]],
+            [menu, ["src/note.ts"]],
+        ],
+        untranslated: [menu],
+        lines: ["one {{Verloren}}", "* {{Verloren}}"],
     });
 });
 
