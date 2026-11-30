@@ -292,10 +292,10 @@ export class InstallationTarget {
         }
 
         // leave a distribution's release already on the machine
-        const shipped = this.isDistribution
+        const release = this.isDistribution
             ? this.space.machine.distribution.require(packageId)
             : undefined;
-        if (shipped !== undefined && (await this.space.isPulled(shipped.image))) {
+        if (release !== undefined && (await this.space.isPulled(release.image))) {
             return undefined;
         }
 
@@ -317,7 +317,7 @@ export class InstallationTarget {
         }
 
         // resolve the distribution's release, or its release or latest at its registry
-        const resolved = shipped ?? (await selectedRelease(reader, this, this.space));
+        const resolved = release ?? (await selectedRelease(reader, this, this.space));
         if (resolved === undefined) {
             return undefined;
         }
@@ -378,12 +378,23 @@ export class InstallationTarget {
             ...(await BuildImage.releases(image, (digest) => this.space.builds.get(digest))),
         ];
 
+        // find the packages whose build here is the distribution's
+        const distribution = new Set<PackageId>();
+        for (const entry of releases.filter((each) => each.kind === "destack")) {
+            const release = machine.distribution.release(entry.package.id);
+            const distributionImage =
+                release === undefined ? undefined : await this.space.builds.image(release.image);
+            if (distributionImage?.root === entry.manifest) {
+                distribution.add(entry.package.id);
+            }
+        }
+
         // read the stack the image's root declares at the export
-        const definition = await StackDefinition.declared(
+        const definition = await StackDefinition.of(
             await this.space.builds.contents(image.root),
             releases,
             inputs.export,
-            { ...inputs, selection: this.row.selection },
+            { ...inputs, selection: this.row.selection, distribution },
         );
 
         return { ...inputs, definition };

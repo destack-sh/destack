@@ -1033,11 +1033,16 @@ test("declare a stack's installations as its document lists them, the space deri
 
     // declare notes alone, then notes beside pages, whose build the stack's image lacks
     const declare = async (installed: readonly FixtureRelease[]) =>
-        StackDefinition.declared(
+        StackDefinition.of(
             await installingStack(installed, world),
             Object.values(entriesOf([vault, library, notes])),
             "space",
-            { selection: { kind: "release", version: "2026.10.0" }, settings: {}, routes: {} },
+            {
+                selection: { kind: "release", version: "2026.10.0" },
+                distribution: new Set(),
+                settings: {},
+                routes: {},
+            },
         );
     const alone = StackDefinition.collections(await declare([notes]));
     const outside = await refusal(declare([notes, pages]));
@@ -1071,8 +1076,9 @@ test("keep a stack's installation pins as declared, also outside its image, and 
 
     // run the latest of notes and pages, which resolve through the registry, and vault at the release the stack's image has
     const { installations } = StackDefinition.collections(
-        await StackDefinition.declared(stack, Object.values(entriesOf([vault, notes])), "space", {
+        await StackDefinition.of(stack, Object.values(entriesOf([vault, notes])), "space", {
             selection: { kind: "release", version: "2026.10.0" },
+            distribution: new Set(),
             settings: {},
             routes: {},
         }),
