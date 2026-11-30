@@ -36,6 +36,9 @@ export const PackageError = defineErrorFamily(
             // required
             VERSION_REQUIRED: {},
 
+            // broken
+            DEVELOPMENT_BROKEN: {},
+
             // unavailable
             FILE_UNAVAILABLE: {},
         },
