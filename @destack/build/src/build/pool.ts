@@ -11,8 +11,8 @@ import type { NpmRelease } from "@destack/package";
 import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
 
-/** The warm compilers a machine runs at once: 4, each a TypeScript program of a few hundred MB. */
-const MAX_WARM_COMPILERS = 4;
+/** The warm compilers a machine runs at once: 2, each up to 3 GB warm (2026-11-30), 6 GB in all. */
+const MAX_WARM_COMPILERS = 2;
 
 /** How long an unused compiler stays warm: fifteen minutes, since a cold start costs seconds. */
 const IDLE_MILLISECONDS = 15 * 60_000;
