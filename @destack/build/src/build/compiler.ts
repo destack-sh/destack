@@ -326,7 +326,13 @@ export class Compiler implements AsyncDisposable {
                         `compiler exited ('${code}'): '${this.#stderr.trim()}'`,
                     );
                 }
-                this.#pending?.reject(this.#failure);
+
+                // fail the pending request, else report the exit
+                if (this.#pending !== undefined) {
+                    this.#pending.reject(this.#failure);
+                } else if (this.#failure !== undefined) {
+                    this.#scope.captureException(this.#failure, { isEscaped: true });
+                }
             },
             (cause: unknown) => {
                 this.#failure ??= BuildError.of(
@@ -374,7 +380,7 @@ export class Compiler implements AsyncDisposable {
             const lines = `${partial}${text}`.split("\n");
             partial = lines.pop() ?? "";
             for (const line of lines.filter((each) => each.trim() !== "")) {
-                this.#scope.log.debug("destack.compiler.stderr", {
+                this.#scope.log.info("destack.compiler.stderr", {
                     "destack.compiler.stderr": line,
                 });
             }
@@ -403,16 +409,18 @@ export class Compiler implements AsyncDisposable {
         for await (const message of readMessages(sandbox.stdout, (value) =>
             CompilerMessage.parse(value),
         )) {
-            // refuse a message no request awaits
-            const pending = this.#pending;
-            if (pending === undefined) {
-                throw BuildError.of("COMPILER_BROKEN", "compiler sent a message without a request");
-            }
-            // deliver the response to its request
-            else if (message.kind === "result") {
+            // deliver a result to its request
+            if (message.kind === "result") {
+                const pending = this.#pending;
+                if (pending === undefined) {
+                    throw BuildError.of(
+                        "COMPILER_BROKEN",
+                        "compiler sent a result without a request",
+                    );
+                }
                 pending.resolve(message);
             }
-            // answer a transform's cache request from the pending build's store
+            // answer a cache request at any time
             else {
                 void this.#answer(input, message).catch((error: unknown) =>
                     this.#fail(
