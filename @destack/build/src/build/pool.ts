@@ -144,9 +144,9 @@ export class CompilerPool implements AsyncDisposable {
             });
         }
 
-        // run it, then admit the work the freed core lets run
+        // run it as long work its world tracks, then admit the work the freed core lets run
         try {
-            return await work();
+            return await this.store.environment.scheduler.run(work, { isLong: true });
         } finally {
             this.#scheduled -= 1;
             this.#admit();
