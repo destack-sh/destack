@@ -1,7 +1,7 @@
 import { principal } from "@destack/access";
 import { schema } from "@destack/schema";
 import type { DeviceSettingValue, SettingValue } from "../../src/object/index.ts";
-import { ObjectReference, Scope } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import { SettingPlacement, SettingSelection } from "../../src/setting/placement.ts";
 import type { SettingSource } from "../../src/setting/resolution.ts";
 import type { Setting } from "../../src/setting/setting.ts";
@@ -38,9 +38,9 @@ export const selection = SettingSelection.parse({
 export const personal: SettingValue = {
     id: schema.identifier("setting").parse("setting-019f5530-8000-7000-8000-000000000006"),
     createdAt: 1000,
-    ...ObjectReference.columns("createdBy", undefined),
+    createdBy: null,
     updatedAt: 1000,
-    ...ObjectReference.columns("updatedBy", undefined),
+    updatedBy: null,
     revision: 1,
     labels: {},
     scope: alice,
@@ -65,9 +65,9 @@ export const laptop: DeviceSettingValue = {
         .identifier("device-setting")
         .parse("device-setting-019f5530-8000-7000-8000-000000000007"),
     createdAt: 1000,
-    ...ObjectReference.columns("createdBy", undefined),
+    createdBy: null,
     updatedAt: 1000,
-    ...ObjectReference.columns("updatedBy", undefined),
+    updatedBy: null,
     revision: 1,
     labels: {},
     scope: schema.identifier("device").parse("device-019f5530-8000-7000-8000-000000000009"),

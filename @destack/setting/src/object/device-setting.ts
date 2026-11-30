@@ -1,5 +1,5 @@
 import { through } from "@destack/access";
-import { type Select } from "@destack/db";
+import { type SelectRecord } from "@destack/db";
 import { defineObject, device, field } from "@destack/object";
 import { PackageId, DeclarationName } from "@destack/package";
 import { schema, Version } from "@destack/schema";
@@ -42,4 +42,4 @@ export const deviceSetting = defineObject(
 );
 
 /** A device's setting value as its row stores it. */
-export type DeviceSettingValue = Select<typeof deviceSetting.table>;
+export type DeviceSettingValue = SelectRecord<typeof deviceSetting.table>;

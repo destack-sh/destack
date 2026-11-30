@@ -1,6 +1,6 @@
 import { SettingError } from "../error/index.ts";
 import { DeclarationReference } from "@destack/package/declare";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import { deviceSetting, type DeviceSettingValue } from "./device-setting.ts";
 import { Scope } from "@destack/sync";
@@ -104,7 +104,7 @@ export const setting = defineObject(
 );
 
 /** A setting value as its row stores it. */
-export type SettingValue = Select<typeof setting.table>;
+export type SettingValue = SelectRecord<typeof setting.table>;
 
 /** The values a scope's chain places for some settings, nearest first, and a device's values. */
 export interface SettingChain {

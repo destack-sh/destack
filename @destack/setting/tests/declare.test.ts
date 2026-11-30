@@ -1,7 +1,6 @@
 import { Caller } from "@destack/access";
-import { ObjectReference } from "@destack/sync";
+import { Subject } from "@destack/sync";
 import { expect, refusal, single, test } from "@destack/test";
-import { asc, eq } from "@destack/db";
 import { Stack } from "@destack/object/server";
 import { Expression } from "@destack/db";
 import { nth, schema, type JsonObject } from "@destack/schema";
@@ -58,12 +57,12 @@ test("set, recommend and require declared values in the space and refuse undecla
         editor: { ...editor.reference, value: "vim", mode: "recommend" },
     });
     const rows = await served.database
-        .select()
-        .from(setting.table)
-        .orderBy(asc(setting.table.name));
+        .snapshot()
+        .read(setting.table)
+        .findMany({ orderBy: { name: "asc" } });
     const written = {
-        ...ObjectReference.columns("createdBy", served.store.principal),
-        ...ObjectReference.columns("updatedBy", served.store.principal),
+        createdBy: Subject.object(served.store.principal),
+        updatedBy: Subject.object(served.store.principal),
         scope: spaceId,
         revision: 1,
         labels: {},
@@ -134,9 +133,9 @@ test("set, recommend and require declared values in the space and refuse undecla
     });
     const requirement = single(
         await served.database
-            .select()
-            .from(setting.table)
-            .where(eq(setting.table.name, "editor.mode")),
+            .snapshot()
+            .read(setting.table)
+            .findMany({ where: { name: "editor.mode" } }),
     );
     expect(requirement).toEqual({
         ...written,
@@ -170,7 +169,7 @@ test("stamp a declared value with the release of the build declaring its setting
     }).apply(served.environment.clock.now());
 
     // stamp the value with the installed build's release, then check the write against that release
-    const placed = single(await served.database.select().from(setting.table));
+    const placed = single(await served.database.snapshot().read(setting.table).findMany());
     const { packageId } = editor.reference;
     expect([placed.release, opened]).toEqual([
         editor.package.version,

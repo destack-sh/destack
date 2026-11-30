@@ -1,5 +1,4 @@
-import { asc } from "@destack/db";
-import { ObjectReference, RequestId } from "@destack/sync";
+import { RequestId, Subject } from "@destack/sync";
 import { Duration } from "@destack/schema";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { setting, SettingValue } from "../src/object/index.ts";
@@ -40,12 +39,12 @@ test("write declared values at their placements and refuse invalid, undeclared a
         requestId: RequestId.create(served.environment),
     });
     const rows = await served.database
-        .select()
-        .from(setting.table)
-        .orderBy(asc(setting.table.revision), asc(setting.table.installation));
+        .snapshot()
+        .read(setting.table)
+        .findMany({ orderBy: { revision: "asc", installation: "asc" } });
     const stored = {
-        ...ObjectReference.columns("createdBy", aliceUser),
-        ...ObjectReference.columns("updatedBy", aliceUser),
+        createdBy: Subject.object(aliceUser),
+        updatedBy: Subject.object(aliceUser),
         ...placed,
         package: null,
         space: null,
@@ -148,9 +147,9 @@ test("set a value at its place over the one there, apart from the values of othe
 
     // keep one value per place, the second replacing the first
     const rows = await served.database
-        .select()
-        .from(setting.table)
-        .orderBy(asc(setting.table.revision));
+        .snapshot()
+        .read(setting.table)
+        .findMany({ orderBy: { revision: "asc" } });
     expect(rows.map((row) => [row.installation, row.value, row.revision])).toEqual([
         [installation, "vim", 1],
         [null, "standard", 2],
