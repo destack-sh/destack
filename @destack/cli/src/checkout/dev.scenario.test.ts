@@ -1,15 +1,27 @@
 import { PUBLISHER } from "@destack/machine/computer/test";
 import { join } from "node:path";
-import { schema } from "@destack/schema";
+import { WebSocketUpgrade } from "@destack/environment";
+import { present, schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { testHost } from "@destack/test/host";
 import { jsonLines, TerminalFixture } from "../test/terminal.ts";
+import type greeterPackage from "../../tests/fixture/greeter/src/package.ts";
+import { createClient } from "@destack/object/client";
+import { RequestId } from "@destack/sync";
 
 /** The world of every scenario: the example organization publishing the starter template. */
-const PUBLISHED = { organizations: [PUBLISHER], published: ["starter"] };
+const FIXTURES = { organizations: [PUBLISHER], published: ["starter", "viewer", "greeter"] };
 
-/** The lines a `dev --json` prints before a push at most: its installation's status lines. */
-const PUSH_LINES = 40;
+/** The entry module a page's document loads. */
+const ENTRY_PATTERN = /<script type="module" src="([^"]+)"><\/script>/u;
+
+/** The path below an origin at which a page loads its development modules. */
+const DEVELOPMENT = "/.destack/development";
+
+/** The token Vite's client sends when it opens its hot update socket. */
+const TOKEN_PATTERN = /const wsToken = "([^"]+)"/u;
+
+/** A message on Vite's hot update socket, by its type. */
+const HotMessage = schema.looseObject({ type: schema.string() });
 
 /** A printed build's state. */
 const Progress = schema.looseObject({ state: schema.string() });
@@ -20,21 +32,22 @@ const Summary = schema.looseObject({
     package: schema.looseObject({ name: schema.string() }),
 });
 
-/** What `dev --json` prints of the installation and each commit it pushes, beside status lines. */
-const Push = schema.looseObject({
+/** What `dev --json` prints first: the installation it develops, and where it answers. */
+const Development = schema.looseObject({
     id: schema.identifier("installation"),
     name: schema.string(),
-    commit: schema.string().regex(/^[0-9a-f]{40}$/u),
+    url: schema.string(),
 });
 
-/** Read the pushes a `dev --json` printed, leaving out its status lines. */
-function pushes(output: string) {
-    return jsonLines(output).flatMap((line) => {
-        const parsed = Push.safeParse(line);
-
-        return parsed.success ? [parsed.data] : [];
-    });
-}
+/** A line `dev --json` prints at a change of the checkout's sync. */
+const Sync = schema.object({
+    id: schema.identifier("installation"),
+    synced: schema.looseObject({
+        status: schema.string(),
+        reason: schema.string(),
+        message: schema.string(),
+    }),
+});
 
 /** An installation as `installations --json` lists it. */
 const Installation = schema.looseObject({
@@ -46,25 +59,10 @@ const Installation = schema.looseObject({
         .exactOptional(),
 });
 
-/** A build as `builds --json` lists it. */
-const Build = schema.looseObject({ state: schema.string() });
-
-/** The identity of the scenarios' commits. */
-const GIT_IDENTITY = ["-c", "user.name=Ada", "-c", "user.email=ada@example.test"] as const;
-
-/** Run git in a working tree, answering its trimmed output. */
-async function git(directory: string, ...command: readonly string[]): Promise<string> {
-    const ran = testHost().process.spawn(["git", "-C", directory, ...GIT_IDENTITY, ...command]);
-    const [output, code] = await Promise.all([new Response(ran.stdout).text(), ran.exited]);
-    expect(code).toBe(0);
-
-    return output.trim();
-}
-
 /** Make the owner's notes package from the starter template, committed and pushed by `new`. */
 async function notes() {
     // make it in the person's home directory under the owner's handle
-    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], PUBLISHED);
+    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], FIXTURES);
     const directory = join(terminal.device.home, "notes");
     const name = `@${terminal.computer.world.owner.handle}/notes`;
     const template = ["--template", "@example/starter"];
@@ -104,7 +102,7 @@ test("build a checkout's working tree at the commit its push answers, until the 
 
 test("build an organization's package in a member's own home, its repository at the organization's", async () => {
     // make the organization's widget, whose repository the organization's home keeps
-    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], PUBLISHED);
+    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], FIXTURES);
     const directory = join(terminal.device.home, "widget");
     const template = ["--template", "@example/starter"];
     const made = await terminal.printed(["new", "@example/widget", directory, ...template]);
@@ -125,103 +123,263 @@ test("build an organization's package in a member's own home, its repository at 
     ]);
 });
 
-test("develop a checkout: build each pushed change, run its build, and stop on an interrupt", async () => {
-    // develop the new package's checkout, which installs the build of its first push
-    const { terminal, directory, versions } = await notes();
+test("develop a checkout: run its first build, run each change, and pin the running build on an interrupt", async () => {
+    // develop the new package's checkout
+    const { terminal, directory } = await notes();
     const job = terminal.start(["--space", "home", "dev", directory, "--json"]);
-    const pushed = async (count: number) => {
-        // wait line by line, refusing a job that printed no push past its next lines
-        for (let lines = 1; pushes(job.output()).length < count; lines += 1) {
-            if (lines > PUSH_LINES) {
-                const { code, error } = await job.printed;
-                throw new Error(`dev exited ${code} before ${count} pushes: '${error}'`);
-            }
-            await job.waitLines(lines);
-        }
-    };
-    await pushed(1);
-    const developing = await versions();
+    await job.waitLines(1);
+    const { id } = Development.parse(jsonLines(job.output())[0]);
+    const first = await terminal.installed(id, (row) => row.versionType === "build");
 
-    // change a source file, and wait until the change is pushed
-    const { files } = terminal.device.environment;
-    await files.writeTextFile(join(directory, "src/note.ts"), "export const note = 1;\n");
-    await pushed(2);
+    // change the package's declaration and wait for the next build
+    const { files } = terminal.computer.environment;
+    const source = join(directory, "src/package.ts");
+    const changed = (await files.readTextFile(source)).replace('color: "cyan"', 'color: "green"');
+    await files.writeTextFile(source, changed);
+    const second = await terminal.installed(
+        id,
+        (row) => row.versionType === "build" && row.versionId !== first.versionId,
+    );
 
-    // stop as interrupted, the change pushed as a new commit of the same installation on HEAD
+    // interrupt, pinning the running build
     job.interrupt();
     const printed = await job.printed;
-    const [first, second] = pushes(printed.output);
-    const head = await git(directory, "rev-parse", "HEAD");
+    const stopped = await terminal.installed(id, (row) => row.selection.kind === "build");
     expect({
         code: [printed.code, printed.error],
-        installations: [first?.id, second?.id],
-        commits: [first?.commit === head, second?.commit === head],
-        parent: await git(directory, "rev-parse", `${second?.commit ?? ""}^`),
-        developing,
+        followed: first.selection.kind,
+        pinned: stopped.selection,
     }).toEqual({
         code: [130, ""],
-        installations: [first?.id, first?.id],
-        commits: [true, false],
-        parent: head,
-        developing: ["build"],
+        followed: "checkout",
+        pinned: { kind: "build", build: second.versionId },
     });
 });
 
-test("build a pushed commit again when its last build failed", async () => {
-    // commit a source file that fails to compile, so every push is HEAD itself
-    const { terminal, directory } = await notes();
-    const { files } = terminal.device.environment;
-    await files.writeTextFile(join(directory, "src/note.ts"), "export const note = ;\n");
-    await git(directory, "add", "--all");
-    await git(directory, "commit", "--quiet", "--message=Break the note");
-    const head = await git(directory, "rev-parse", "HEAD");
+test("serve a developed view live, sending a hot update at each saved change", async () => {
+    // make a package with a view from its template, without dependencies
+    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], FIXTURES);
+    const directory = join(terminal.device.home, "viewer");
+    const name = `@${terminal.computer.world.owner.handle}/viewer`;
+    const made = await terminal.printed(["new", name, directory, "--template", "@example/viewer"]);
+    expect([made.code, made.error]).toEqual([0, ""]);
+    await terminal.computer.environment.files.remove(join(directory, "node_modules"), {
+        recursive: true,
+    });
 
-    // build it once, which fails, then develop it, which pushes the same commit
-    const built = await terminal.printed(["--space", "home", "build", directory, "--json"]);
+    // develop it
     const job = terminal.start(["--space", "home", "dev", directory, "--json"]);
-    for (let lines = 1; pushes(job.output()).length < 1 && lines <= PUSH_LINES; lines += 1) {
-        await job.waitLines(lines);
-    }
+    await job.waitLines(1);
+    const { id, name: installation, url } = Development.parse(jsonLines(job.output())[0]);
+    const ready = await terminal.installed(
+        id,
+        (row) => row.conditions["Ready"]?.status === "true" && row.servedRevisionId !== null,
+    );
+
+    // open the page as its owner, trading the launch for the origin's cookie
+    const listener = terminal.computer.computer;
+    const session = await terminal.device.session(terminal.login.id);
+    const space = `@${terminal.computer.world.owner.handle}`;
+    const launched = await terminal.device
+        .lookup(session)
+        .open({ space, installation, view: "page", path: "/" });
+    const traded = await listener.fetch(new Request(launched.url));
+    const cookie = present(traded.headers.get("set-cookie"), "the origin's cookie").split(";")[0];
+    const fetch = (path: string) =>
+        listener.fetch(
+            new Request(`${url}${path}`, {
+                headers: { cookie: cookie ?? "", "sec-fetch-site": "same-origin" },
+            }),
+        );
+
+    // load the page and its entry from the development server
+    const html = await (await fetch("/")).text();
+    const entry = present(
+        ENTRY_PATTERN.exec(html)?.[1],
+        `the entry of the page: ${html.slice(0, 400)}`,
+    );
+    const module = await fetch(entry);
+    await module.arrayBuffer();
+
+    // load the view's component, as the entry imports it once the browser runs it
+    await (await fetch(`${DEVELOPMENT}/src/view/page.tsx`)).arrayBuffer();
+
+    // open the page's hot update socket at its origin with the client's token
+    const client = await (await fetch(`${DEVELOPMENT}/@vite/client`)).text();
+    const token = present(TOKEN_PATTERN.exec(client)?.[1], "the hot update token");
+    const socketUrl = `${url.replace(/^http/u, "ws")}${DEVELOPMENT}/?token=${token}`;
+    const host = present(listener.machine.hibernation, "the computer's sockets");
+    const open = (request: Request) => {
+        // open it as the page's browser does
+        const headers = new Headers(request.headers);
+        headers.set("cookie", cookie ?? "");
+        headers.set("origin", new URL(url).origin);
+        headers.set("sec-fetch-site", "same-origin");
+
+        return listener.fetch(new Request(request, { headers }));
+    };
+    const socket = host.open(open, WebSocketUpgrade.to(socketUrl, ["vite-hmr"]));
+    const messages: unknown[] = [];
+    const updated = Promise.withResolvers<void>();
+    socket.addEventListener("message", (event) => {
+        // keep each message, resolving at the first update
+        const message: unknown = JSON.parse(String(event.data));
+        messages.push(message);
+        if (HotMessage.safeParse(message).data?.type === "update") {
+            updated.resolve();
+        }
+    });
+    socket.addEventListener("close", (event) => {
+        // fail at once on a socket closing before an update
+        updated.reject(
+            new TypeError(
+                `the hot update socket closed with ${event.code} after ${JSON.stringify(messages)}`,
+            ),
+        );
+    });
+
+    // save the view's file, then read the module the update names
+    const { files } = terminal.computer.environment;
+    const page = join(directory, "src/view/page.tsx");
+    const saved = (await files.readTextFile(page)).replace("<h1>Page</h1>", "<h1>Saved</h1>");
+    await files.writeTextFile(page, saved);
+    await updated.promise;
+    const edited = await (await fetch(`${DEVELOPMENT}/src/view/page.tsx`)).text();
+    const after = await terminal.installed(id, () => true);
+    socket.close();
     job.interrupt();
     await job.printed;
 
-    // find two failed builds of the commit, the one dev created again failing as the first did
-    const listed = await terminal.printed([
-        "--space",
-        "home",
-        "builds",
-        "--json",
-        "--where",
-        `commit = ${head}`,
-    ]);
-    const builds = Build.array().parse(JSON.parse(listed.output));
-    const mirror = /'[^']*\/\.git\/destack-build\//gu;
-    const captured = terminal.computer.world.telemetry
-        .take()
-        .map((exception) => exception.message.replaceAll(mirror, "'<mirror>/"))
-        .toSorted();
-    const listedInstallations = await terminal.printed([
-        "--space",
-        "home",
-        "installations",
-        "--json",
-    ]);
-    const installed = Installation.array()
-        .parse(JSON.parse(listedInstallations.output))
-        .find((row) => row.name === "notes");
-
-    // expect both builds failed, and the installation refusing the one it selects, reported once
-    const invalid = "module '<mirror>/src/note.ts' is invalid: Unexpected token";
-    const selected = installed?.versionId;
+    // expect one update of the edited module, and no new build
     expect({
-        built: built.code,
-        builds: builds.map((build) => build.state),
-        captured,
-        synced: installed?.conditions?.["Synced"]?.message?.replaceAll(mirror, "'<mirror>/"),
+        entry,
+        module: [module.status, module.headers.get("cache-control")],
+        types: messages.map((message) => HotMessage.safeParse(message).data?.type),
+        isEdited: edited.includes("Saved"),
+        build: after.versionId,
     }).toEqual({
-        built: 1,
-        builds: ["failed", "failed"],
-        captured: [`cannot deploy build '${selected}' of 'notes': it failed: ${invalid}`],
-        synced: `@destack/stack BUILD_BLOCKED: cannot deploy build '${selected}' of 'notes': it failed: ${invalid}`,
+        entry: `${DEVELOPMENT}/@id/virtual:@destack/view/view/page`,
+        module: [200, "no-store"],
+        types: ["connected", "update"],
+        isEdited: true,
+        build: ready.versionId,
     });
 });
+
+test("print a failed sync while developing, and its recovery at the next save", async () => {
+    // make a package with a view from its template, without dependencies
+    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], FIXTURES);
+    const directory = join(terminal.device.home, "viewer");
+    const name = `@${terminal.computer.world.owner.handle}/viewer`;
+    const made = await terminal.printed(["new", name, directory, "--template", "@example/viewer"]);
+    expect([made.code, made.error]).toEqual([0, ""]);
+    const { files } = terminal.computer.environment;
+    await files.remove(join(directory, "node_modules"), { recursive: true });
+
+    // develop it until it runs
+    const job = terminal.start(["--space", "home", "dev", directory, "--json"]);
+    await job.waitLines(1);
+    const { id } = Development.parse(jsonLines(job.output())[0]);
+    await terminal.installed(id, (row) => row.conditions["Ready"]?.status === "true");
+
+    // save a declaration that does not parse, then save it as it was
+    const view = join(directory, "src/view/view.ts");
+    const source = await files.readTextFile(view);
+    await files.writeTextFile(view, `${source}export const broken = ;\n`);
+    await job.waitOutput((output) => syncsOf(output).length === 1);
+    await files.writeTextFile(view, source);
+    await job.waitOutput((output) => syncsOf(output).length === 2);
+    job.interrupt();
+    await job.printed;
+
+    // expect the failure naming the file and position, then the recovery
+    const failure = `declaration evaluation of '${name}' is invalid: it failed with 'src/view/view.ts:12:23: Unexpected token'`;
+    expect(syncsOf(job.output())).toEqual([
+        {
+            status: "false",
+            reason: "ReconcileError",
+            message: `@destack/build INSPECTION_INVALID: ${failure}`,
+        },
+        { status: "true", reason: "ReconcileSuccess", message: "" },
+    ]);
+});
+
+test("run a developed workload's saved server code live, recording no build", async () => {
+    // make the greeter from its template, without dependencies as a fresh clone has none
+    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], FIXTURES);
+    const directory = join(terminal.device.home, "greeter");
+    const { owner } = terminal.computer.world;
+    const made = await terminal.printed([
+        "new",
+        `@${owner.handle}/greeter`,
+        directory,
+        "--template",
+        "@example/greeter",
+    ]);
+    expect([made.code, made.error]).toEqual([0, ""]);
+    const { files } = terminal.computer.environment;
+    await files.remove(join(directory, "node_modules"), { recursive: true });
+
+    // develop it until its workloads run
+    const job = terminal.start(["--space", "home", "dev", directory, "--json"]);
+    await job.waitLines(1);
+    const { id } = Development.parse(jsonLines(job.output())[0]);
+    const ready = await terminal.installed(id, (row) => row.conditions["Ready"]?.status === "true");
+
+    // call a greeting as the owner through the package's own client
+    const imported: unknown = await import(join(directory, "src/package.ts"));
+    if (!isGreeterModule(imported)) {
+        throw new TypeError("the greeter's package module exports no package");
+    }
+    const greeter = imported.default;
+    const { device } = terminal;
+    const session = await device.session(terminal.login.id);
+    const client = createClient(
+        greeter,
+        session.endpoint(greeter.id, await device.locate(owner.home)),
+        device.environment,
+    );
+    const request = () => RequestId.create(device.environment);
+    const created = await client.greeting.create({ spaceId: owner.home, requestId: request() });
+    const say = () =>
+        client.greeting.say({ spaceId: owner.home, id: created.id, requestId: request() });
+    const before = await say();
+
+    // save new words, then call until the workload answers them
+    const words = join(directory, "src/words.ts");
+    await files.writeTextFile(words, (await files.readTextFile(words)).replace("hello", "saved"));
+    let after = before;
+    while (after !== "saved") {
+        after = await say();
+    }
+    const settled = await terminal.installed(id, () => true);
+    job.interrupt();
+    await job.printed;
+
+    // expect the saved words from the same build, as the workload loads its modules live
+    expect({ before, after, build: settled.versionId }).toEqual({
+        before: "hello",
+        after: "saved",
+        build: ready.versionId,
+    });
+});
+
+/** Read the syncs `dev --json` printed: each status, reason and message of the checkout. */
+function syncsOf(output: string): unknown[] {
+    return jsonLines(output).flatMap((line) => {
+        const parsed = Sync.safeParse(line);
+
+        // keep each condition's status, reason and message
+        if (!parsed.success) {
+            return [];
+        }
+        const { status, reason, message } = parsed.data.synced;
+
+        return [{ status, reason, message }];
+    });
+}
+
+/** Report whether a module exports the greeter's package as its default. */
+function isGreeterModule(value: unknown): value is { readonly default: typeof greeterPackage } {
+    return typeof value === "object" && value !== null && "default" in value;
+}
