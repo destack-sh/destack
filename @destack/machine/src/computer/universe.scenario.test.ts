@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import { UniverseOrigin } from "@destack/account/address";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { TestComputer } from "./test/index.ts";
@@ -29,18 +30,20 @@ test("answer destack.json's schema at the universe's origin from the package tha
     ]);
 });
 
-test("forward npm clients to the forge at the universe's origin alone, leaving a machine's own paths to it", async () => {
-    // ask for a published package at the universe's origin and at the cloud machine's own host
+test("forward npm clients to the forge at the universe's npm address alone, refusing other hosts and universes", async () => {
+    // ask for a published package at the universe, the machine's own host, and another universe
     const { home } = await TestComputer.home({ published: ["journal"] });
     const { universe } = await home.machine.enrolled("asking for a package");
     const registry = new URL((await home.machine.registry()).url).pathname;
     const path = `${registry}@example%2fjournal`;
     const atUniverse = await home.browse(new Request(`${universe.origin}${path}`));
     const atMachine = await home.browse(new Request(`https://eu.machine.test${path}`));
+    const stale = path.replace(/universe-[^/]+/u, "universe-01996ab0-0000-7000-8000-0000000000ff");
+    const atStale = await home.browse(new Request(`${universe.origin}${stale}`));
 
     // read the forwarded listing's tarballs, at the universe's npm address by version
     const listed = NpmListing.parse(await atUniverse.json());
-    const npm = `${universe.origin}/.npm`;
+    const npm = UniverseOrigin.npm(universe.origin, await home.machine.universeId());
     const versions = Object.keys(listed.versions);
 
     // answer the one at the universe from the publisher's forge, and the other as the machine's
@@ -51,12 +54,14 @@ test("forward npm clients to the forge at the universe's origin alone, leaving a
             Object.values(listed.versions).map((each) => each.dist.tarball),
         ],
         [atMachine.status],
+        [atStale.status],
     ]).toEqual([
         [
             200,
             "@example/journal",
             versions.map((version) => `${npm}/@example/journal/-/journal-${version}.tgz`),
         ],
+        [404],
         [404],
     ]);
 });

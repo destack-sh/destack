@@ -11,6 +11,7 @@ import { InstallationOrigin, UniverseOrigin } from "@destack/account/address";
 import {
     Directory,
     type Enrollment,
+    Issuer,
     type MachineKey,
     Session,
     type TokenBinding,
@@ -123,8 +124,8 @@ const LISTED_LATEST = schema.looseObject({ latest: schema.string().nullable() })
 /** The prefix of the root retaining a space's builds in its machine's builds. */
 const SPACE_ROOT_PREFIX = "space:";
 
-/** The path npm clients ask for a handle's packages at the universe's origin. */
-const NPM_PATH = /^\/\.npm(\/@([^/%]+)(?:\/|%2[fF]).+)$/u;
+/** The path of a handle's packages below the universe's origin and identifier. */
+const NPM_PATH = /^\/\.npm\/(universe-[^/]+)(\/@([^/%]+)(?:\/|%2[fF]).+)$/u;
 
 /** The path of destack.json's JSON Schema at the universe's origin. */
 const SCHEMA_PATH = "/schemas/destack.json";
@@ -257,6 +258,8 @@ export class Machine {
     #linkedImages: Promise<ReadonlyMap<string, BuildImage>> | undefined;
     /** The names of the packages it provides its apps, read once. */
     #provided: Promise<ReadonlySet<string>> | undefined;
+    /** Its universe's identifier, read from the issuer's metadata once. */
+    readonly #universeId = new Once<Identifier<"universe">>();
     /** The releases the machine ships, by package. */
     readonly bundled: ReadonlyMap<PackageId, PackageRelease>;
     /** The URL the machine answers at: a cloud machine's declared origin, else its local one. */
@@ -751,8 +754,26 @@ export class Machine {
         const builtins = await this.builds.builtins();
         const scopes = builtins.map((name) => `@${PackageName.split(name).handle}`);
         const { universe } = await this.enrolled("resolving Destack packages");
+        const npm = UniverseOrigin.npm(universe.origin, await this.universeId());
 
-        return { url: `${universe.origin}/.npm/`, scopes: [...new Set(scopes)] };
+        return { url: `${npm}/`, scopes: [...new Set(scopes)] };
+    }
+
+    /** Read its universe's identifier from the issuer's metadata, once. */
+    universeId(): Promise<Identifier<"universe">> {
+        return this.#universeId.get(async () => {
+            // ask the issuer this machine enrolled with
+            const enrollment = await this.enrolled("reading the universe's identifier");
+            const send: Fetch = (request) => this.send(request);
+            const issuer = new Issuer(
+                Machine.#issuer(enrollment),
+                send,
+                this.environment,
+                new Bookmark(),
+            );
+
+            return await issuer.universeId();
+        });
     }
 
     /** Report whether this machine is enrolled. */
@@ -1311,7 +1332,7 @@ export class Machine {
     async serveUniverse(request: Request): Promise<Response | undefined> {
         // take a request at the universe's origin, leaving every other origin's paths to it
         const url = new URL(request.url);
-        const [, path, handle] = NPM_PATH.exec(url.pathname) ?? [];
+        const [, id, path, handle] = NPM_PATH.exec(url.pathname) ?? [];
         const isUniverse = url.origin === (await this.universe()).origin;
         if (!isUniverse) {
             return undefined;
@@ -1323,6 +1344,11 @@ export class Machine {
         // leave every other path but npm's
         else if (path === undefined || handle === undefined) {
             return undefined;
+        }
+
+        // answer 404 for another universe's npm address, as a reset universe is a new registry
+        if (id !== (await this.universeId())) {
+            return new Response(null, { status: 404 });
         }
 
         // answer 404 for a handle no account holds, as npm clients expect
