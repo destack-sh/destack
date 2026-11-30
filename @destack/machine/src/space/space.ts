@@ -851,10 +851,7 @@ export class Space {
             return this.root(packageId, linked.image);
         }
         // resolve a planned installation's release
-        else if (
-            target !== undefined &&
-            (target.row.selection.kind === "release" || target.row.selection.kind === "latest")
-        ) {
+        else if (target !== undefined && target.row.selection.kind === "release") {
             const selected = await (await target.resolve())?.release(snapshot);
             if (selected !== undefined) {
                 return this.root(packageId, selected.image);
@@ -2493,7 +2490,7 @@ export class Space {
         );
 
         // refuse a stack whose release is not published, as the space runs nothing without it
-        if (version === undefined && hostImage === null && stack.version.kind !== "host") {
+        if (version === undefined && hostImage === null && stack.version.version !== "host") {
             throw StackError.of(
                 "STACK_NOT_FOUND",
                 `stack '${stack.packageId}' of '${spaceId}' not found: it has no release at its version yet`,

@@ -83,14 +83,26 @@ export class Builder {
         return { image, outputs: [...outputs] };
     }
 
-    /** Compile every output of a package directory as unreleased code. */
-    async compile(directory: string, signal: AbortSignal): Promise<void> {
+    /** Compile some outputs of a package directory as unreleased code, answering the build. */
+    async compile(
+        directory: string,
+        outputs: readonly string[],
+        signal: AbortSignal,
+    ): Promise<BuildReader> {
         const workspacePackage = await this.#package(directory);
-        await workspacePackage.build({
-            outputs: outputsOf(workspacePackage.root.packageJson),
+
+        return await workspacePackage.build({
+            outputs: outputsOf(workspacePackage.root.packageJson, outputs),
             isUnreleased: true,
             signal,
         });
+    }
+
+    /** List a package directory's outputs by name. */
+    async outputs(directory: string): Promise<readonly string[]> {
+        const workspacePackage = await this.#package(directory);
+
+        return Object.keys(outputsOf(workspacePackage.root.packageJson));
     }
 
     /** Open a package directory's workspace with its publisher's members. */

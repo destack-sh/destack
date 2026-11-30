@@ -112,6 +112,7 @@ export function openGateway(
             machine: {
                 directory,
                 accounts: () => space.machine.accounts(),
+                fetch: (audience, binding) => space.machine.fetch(audience, binding),
                 traffic: options.traffic ?? new Traffic(),
                 id: space.machine.id,
                 clock: space.machine.clock,

@@ -57,6 +57,7 @@ import {
     SYNCED,
     type Fetch,
     Status,
+    InstallationVersion,
 } from "@destack/object";
 import { ObjectStore, type PackageImplementation } from "@destack/object/server";
 import { BunSqliteDatabaseHost } from "@destack/db/bun";
@@ -2109,10 +2110,12 @@ export class TestSpace implements AsyncDisposable, TestScope {
     ): Promise<{ readonly kind: "build"; readonly build: Identifier<"build"> }> {
         // pull each installed release's image
         const { installations } = StackDefinition.collections(definition);
-        const released = Object.values(installations).flatMap(({ packageId, version }) =>
-            // image each installation's declared release, the host's and checkouts running without one
-            version?.kind === "release" ? [{ packageId, version: version.version }] : [],
-        );
+        const released = Object.values(installations).flatMap(({ packageId, version }) => {
+            // image each installation's pinned release, the others running without one
+            const pinned = version === undefined ? undefined : InstallationVersion.pinned(version);
+
+            return pinned === undefined ? [] : [{ packageId, version: pinned }];
+        });
         const builds = await this.builds();
         const requires: Record<string, string> = {};
         const readers: BuildReader[] = [];
@@ -2420,7 +2423,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const declared = {
             packageId: released.id,
             version: isHost
-                ? { kind: "host" as const }
+                ? { kind: "release" as const, version: "host" as const }
                 : { kind: "release" as const, version: released.version },
             status: "enabled" as const,
             name,

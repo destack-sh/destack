@@ -64,8 +64,11 @@ import {
     ViewState,
 } from "@destack/view/declare";
 import { LINK_SECRET_HEADER } from "@destack/object/server";
+import { PARTITION_HEADER } from "@destack/object/workload";
 import { ScopePrimary } from "./primary.ts";
 import { MachineError } from "../error/index.ts";
+import machinePackage from "../package.ts";
+import { CheckoutDevelopment, DEVELOPMENT_PATH } from "../computer/checkout/index.ts";
 import { OriginCookie } from "./cookie.ts";
 import { StaticHost, AssetIndex } from "./host.ts";
 
@@ -274,9 +277,12 @@ export class InstallationOriginServer {
             located.url,
         );
 
-        // open the view, else the space's main installation at its root, which serves its main view
-        const location =
-            request.kind === "view" ? ViewAddress.url(request.address, origin) : `${origin}/`;
+        // open the view, else the space's main installation at its root, naming the asking origin as the page's host
+        const opened = new URL(
+            request.kind === "view" ? ViewAddress.url(request.address, origin) : `${origin}/`,
+        );
+        opened.searchParams.set(HOST_PARAMETER, url.origin);
+        const location = opened.href;
 
         return new Response(null, {
             status: 303,
@@ -692,16 +698,30 @@ export class InstallationOriginServer {
         const { sequence } = await database.log.position();
         const target = { spaceId: this.#space.id, installation: page.installation.id };
         const isLoaded = async () => {
+            // compare a developed checkout's newest development build, else the served image
             const current = await Installation.requireServed(database, target);
+            const developed = await this.#development(current);
+            const served =
+                developed === undefined ? (await this.#image(current)).image : developed.build;
 
-            return (await this.#image(current)).image === loaded;
+            return served === loaded;
         };
 
         // send one change event once the served build differs, ending with the page's request
-        const changes = database.log.follow(
+        const followed = database.log.follow(
             { tables: [installation.table], after: sequence },
             request.signal,
         );
+        const changes = followed[Symbol.asyncIterator]();
+        const changed = async () => {
+            // wake at the installation's next change, or a developed checkout's next build
+            const current = await Installation.requireServed(database, target);
+            const developing =
+                current.selection.kind === "checkout"
+                    ? [this.#development(current, loaded, request.signal)]
+                    : [];
+            await Promise.race([changes.next(), ...developing]);
+        };
         const encoder = new TextEncoder();
         const body = new ReadableStream<Uint8Array>({
             start: async (controller) => {
@@ -713,12 +733,8 @@ export class InstallationOriginServer {
                 );
                 try {
                     // wait while the page's build is still the served one
-                    if (await isLoaded()) {
-                        for await (const changed of changes) {
-                            if (changed.changes.length > 0 && !(await isLoaded())) {
-                                break;
-                            }
-                        }
+                    while (!request.signal.aborted && (await isLoaded())) {
+                        await changed();
                     }
                     controller.enqueue(encoder.encode(RELOAD_FRAME));
                     controller.close();
@@ -1201,6 +1217,88 @@ export class InstallationOriginServer {
         return this.#file(request, file, () => build.load(file.path), headers, rewritten);
     }
 
+    /** Serve a file of the newest development build of the checkout an installation runs. */
+    async #developmentFile(
+        request: Request,
+        url: URL,
+        installed: Installation,
+        map: ImportMap,
+        policy: string,
+    ): Promise<Response> {
+        // ask the computer developing the checkout for the file
+        const pathname = InstallationOriginServer.#decoded(url);
+        const path = pathname.slice(OriginPath.development.length + 1);
+        const answered = await this.#askDeveloper(installed, `/files/${path}`, request.signal);
+        if (answered === undefined) {
+            throw MachineError.of(
+                "VIEW_NOT_FOUND",
+                `development file '${path}' of '${installed.name}' not found: it runs no checkout`,
+            );
+        }
+
+        // serve it fresh, a module with its imports mapped as the page maps them
+        const mediaType = answered.headers.get("content-type") ?? "";
+        const headers = { "cache-control": "no-store", "permissions-policy": policy };
+        const body =
+            mediaType === MODULE_TYPE
+                ? await ImportMap.apply(map, await answered.text(), url.href)
+                : await answered.arrayBuffer();
+
+        return new Response(body, { headers: { ...headers, "content-type": mediaType } });
+    }
+
+    /** Ask the computer developing an installation's checkout for its newest build. */
+    async #development(
+        installed: Installation,
+        after?: Digest,
+        signal?: AbortSignal,
+    ): Promise<
+        { readonly build: Digest; readonly views: CheckoutDevelopment["views"] } | undefined
+    > {
+        // ask once the build differs from the one given, none before the first
+        const query = after === undefined ? "" : `?after=${after}`;
+        const answered = await this.#askDeveloper(installed, query, signal);
+        const development =
+            answered === undefined ? undefined : CheckoutDevelopment.parse(await answered.json());
+
+        return development?.build === null || development === undefined
+            ? undefined
+            : { build: development.build, views: development.views };
+    }
+
+    /** Call the computer developing an installation's checkout, none without a checkout. */
+    async #askDeveloper(
+        installed: Installation,
+        below: string,
+        signal?: AbortSignal,
+    ): Promise<Response | undefined> {
+        // leave an installation running no checkout
+        const { selection } = installed;
+        if (selection.kind !== "checkout") {
+            return undefined;
+        }
+
+        // call the computer's own partition as this machine, failing loudly on a refusal
+        const { machine } = this.#space;
+        const computer = await machine.directory.answering(selection.machine, machine.clock.now());
+        const path = `${PackageMount.path(machinePackage.id)}${DEVELOPMENT_PATH}/${installed.id}`;
+        const fetch = machine.fetch(machinePackage.id, { partition: selection.machine });
+        const headers = { [PARTITION_HEADER]: selection.machine };
+        const request = new Request(
+            new URL(`${path}${below}`, computer).href,
+            signal === undefined ? { headers } : { headers, signal },
+        );
+        const answered = await fetch(request);
+        if (!answered.ok) {
+            throw MachineError.of(
+                "MACHINE_ANSWER_BROKEN",
+                `development of '${installed.name}' is broken: its computer answered '${answered.status}' with '${await answered.text()}'`,
+            );
+        }
+
+        return answered;
+    }
+
     /** Serve a file of the installation's build, else the document of the view its path names. */
     async #view(request: Request, url: URL, page: Page): Promise<Response> {
         // answer reads only, as static hosts answer their files and documents
@@ -1230,6 +1328,11 @@ export class InstallationOriginServer {
                     this.#space.machine.environment.crypto,
                 ),
         );
+
+        // serve a file of the checkout's newest development build, its modules mapped as the page's
+        if (pathname.startsWith(`${OriginPath.development}/`)) {
+            return await this.#developmentFile(request, url, found, map, policy);
+        }
 
         // serve a module of the image below its build and resolution
         if (pathname.startsWith(`${OriginPath.module}/`)) {
@@ -1433,12 +1536,16 @@ export class InstallationOriginServer {
             this.#space.id,
         );
         const entry = resolution.url(resolution.root, shown.entrypoint);
+
+        // read the view of a developed checkout's newest development build, which the browser renders
+        const developed = await this.#development(found);
+        const developedView = developed?.views[name];
         const context: ViewContext = {
             installation: found.id,
             space: this.#space.id,
             account: space.scope,
             view: name,
-            build: page.image,
+            build: developed === undefined ? page.image : developed.build,
             base,
             universe: this.#space.universe.origin,
             catalogs: await InstallationOriginServer.#memo(
@@ -1474,28 +1581,36 @@ export class InstallationOriginServer {
                 }),
         );
 
-        // render the example page on the device, and a view on the server as its visitor, linking what the page loads
+        // render a developed view and the example page on the device, and a view on the server as its visitor
+        const development = OriginPath.development.slice(1);
         const rendered =
-            name === EXAMPLE_VIEW
-                ? ViewContext.document(context, entry, view.stylesheets, preloads)
-                : await this.#gateway.render(found.id, {
-                      view: name,
-                      url: url.href,
-                      head: {
-                          script: entry,
-                          stylesheets: view.stylesheets.map((path) => `${base}/${path}`),
-                          preloads,
-                      },
+            developedView !== undefined
+                ? ViewContext.document(
                       context,
-                      visitor:
-                          visitor.kind === "person"
-                              ? {
-                                    subject: visitor.subject,
-                                    grants: visitor.grants,
-                                    credential: visitor.credential,
-                                }
-                              : { subject: ANONYMOUS, grants: [] },
-                  });
+                      `${base}${OriginPath.development}/${developedView.entrypoint}`,
+                      developedView.stylesheets.map((path) => `${development}/${path}`),
+                      [],
+                  )
+                : name === EXAMPLE_VIEW
+                  ? ViewContext.document(context, entry, view.stylesheets, preloads)
+                  : await this.#gateway.render(found.id, {
+                        view: name,
+                        url: url.href,
+                        head: {
+                            script: entry,
+                            stylesheets: view.stylesheets.map((path) => `${base}/${path}`),
+                            preloads,
+                        },
+                        context,
+                        visitor:
+                            visitor.kind === "person"
+                                ? {
+                                      subject: visitor.subject,
+                                      grants: visitor.grants,
+                                      credential: visitor.credential,
+                                  }
+                                : { subject: ANONYMOUS, grants: [] },
+                    });
         const document = new Response(rendered.body, rendered);
         document.headers.set("cache-control", "no-store");
         document.headers.set("permissions-policy", policy);

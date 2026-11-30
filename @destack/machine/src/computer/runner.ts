@@ -54,6 +54,11 @@ export class Runner {
     /** The directory of the functions' working directories. */
     readonly #directory: string;
 
+    /** The builder compiling on this machine. */
+    get builder(): Builder {
+        return this.#context.builder;
+    }
+
     /** Run the steps a machine replicates through the functions it has. */
     constructor(
         machine: Machine,

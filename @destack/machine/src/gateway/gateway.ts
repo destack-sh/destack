@@ -223,6 +223,7 @@ export type GatewaySpace = Pick<
         | "traffic"
         | "verifier"
         | "accounts"
+        | "fetch"
     >;
 };
 

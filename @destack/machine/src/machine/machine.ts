@@ -47,7 +47,8 @@ import {
     ClaimLookup,
     claimTable,
     type Fetch,
-    type InstallationVersion,
+    InstallationVersion,
+    type Release,
     type Follow,
     type MethodInput,
     type Package,
@@ -226,6 +227,10 @@ export class Machine {
     readonly #pulling = new Map<string, Promise<void>>();
     /** Each release version's image resolved so far, as the forge never moves a version's image. */
     readonly #releases = new Map<string, Promise<Digest>>();
+    /** The newest development build of each installation running a checkout here. */
+    readonly #developed = new Map<Identifier<"installation">, Digest>();
+    /** The signal of each change of an installation's development build. */
+    readonly #developing = new EventTarget();
     /** Whether the machine builds the commits its spaces' installations select. */
     readonly isRunner: boolean;
     /** Whether the machine checks its spaces' use against their accounts' entitlements. */
@@ -578,6 +583,35 @@ export class Machine {
         return this.#linked;
     }
 
+    /** Record an installation's newest development build, waking the pages showing an older one. */
+    develop(installed: Identifier<"installation">, build: Digest): void {
+        this.#developed.set(installed, build);
+        this.#developing.dispatchEvent(new Event(installed));
+    }
+
+    /** Read an installation's newest development build, none before its first. */
+    developed(installed: Identifier<"installation">): Digest | undefined {
+        return this.#developed.get(installed);
+    }
+
+    /** Wait until an installation's development build changes, or the signal aborts. */
+    async developedChange(
+        installed: Identifier<"installation">,
+        signal: AbortSignal,
+    ): Promise<void> {
+        // resolve at the installation's next build or the abort, whichever comes first
+        const { promise, resolve } = Promise.withResolvers<void>();
+        const listener = () => resolve();
+        this.#developing.addEventListener(installed, listener, { once: true });
+        signal.addEventListener("abort", listener, { once: true });
+        try {
+            await promise;
+        } finally {
+            this.#developing.removeEventListener(installed, listener);
+            signal.removeEventListener("abort", listener);
+        }
+    }
+
     /** Read the release this machine carries of a package: the linked one, else the shipped one. */
     release(packageId: PackageId): PackageRelease | undefined {
         return this.#linked.get(packageId) ?? this.bundled.get(packageId);
@@ -587,7 +621,7 @@ export class Machine {
     carries(packageId: PackageId, selection: InstallationVersion): PackageRelease | undefined {
         const carried = this.release(packageId);
         const isCarried =
-            selection.kind === "host" ||
+            InstallationVersion.isHost(selection) ||
             (selection.kind === "release" && selection.version === carried?.package.version);
 
         return isCarried ? carried : undefined;
@@ -618,17 +652,28 @@ export class Machine {
     }> {
         // run the host's release, or a release this machine carries, without a registry row
         const carried = this.carries(packageId, selection);
-        if (carried !== undefined || selection.kind === "host") {
+        if (carried !== undefined || InstallationVersion.isHost(selection)) {
             return { version: undefined, hostImage: carried?.image ?? null };
         }
+        // take a build of the scope
+        else if (selection.kind === "build") {
+            return {
+                version: stackObject.build.reference(scope, selection.build),
+                hostImage: null,
+            };
+        }
+        // take a checkout's newest build its computer made, none before the first
+        else if (selection.kind === "checkout") {
+            const version =
+                selection.build === null
+                    ? undefined
+                    : stackObject.build.reference(scope, selection.build);
 
-        // take a build of the scope, else find a release or the latest at its registry's home
-        const row =
-            selection.kind === "build"
-                ? stackObject.build.reference(scope, selection.build)
-                : await this.#published(packageId, selection);
+            return { version, hostImage: null };
+        }
 
-        return { version: row, hostImage: null };
+        // find a release or the latest at its registry's home
+        return { version: await this.#published(packageId, selection), hostImage: null };
     }
 
     /** Read a package's latest release: its listing here while public, else its home. */
@@ -661,7 +706,7 @@ export class Machine {
     /** Find the release or latest a selection names at its registry's home, none if unpublished. */
     async #published(
         packageId: PackageId,
-        selection: Extract<InstallationVersion, { readonly kind: "release" | "latest" }>,
+        selection: Release,
     ): Promise<ObjectReference | undefined> {
         // find the publisher's home, none while nobody has published the package yet
         const publisher = await this.directory.owner(packageObject, packageId);
@@ -672,7 +717,7 @@ export class Machine {
 
         // find the version selected, none before its first release
         const version =
-            selection.kind === "release" ? selection.version : await this.latest(packageId);
+            selection.version === "latest" ? await this.latest(packageId) : selection.version;
         if (version === undefined) {
             return undefined;
         }

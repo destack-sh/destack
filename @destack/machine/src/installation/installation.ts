@@ -23,6 +23,8 @@ import {
 } from "@destack/access";
 import { Now, type Relation, TABLE } from "@destack/db";
 import {
+    changeRequest,
+    InstallationVersion,
     type MethodContext,
     type MethodContextOf,
     type ObjectController,
@@ -34,7 +36,6 @@ import {
     PackageDescription,
     type ResourceType,
     type ResultOf,
-    changeRequest,
 } from "@destack/object";
 import { account, Space, space } from "@destack/account/object";
 import { quota, subscription } from "@destack/finance/object";
@@ -155,7 +156,7 @@ export function implementInstallations(options: InstallationOptions) {
                 // record a check of the latest once its interval passed, cleared once it selects no latest
                 const checked = call.target.checkedAt;
                 const isDue = checked === null || call.now - checked >= CHECK_INTERVAL_MILLISECONDS;
-                const isLatest = call.target.selection.kind === "latest";
+                const isLatest = InstallationVersion.isLatest(call.target.selection);
                 const checkedAt = isLatest ? (isDue ? call.now : checked) : null;
                 if (checkedAt !== checked) {
                     await call.observe(installation, call.target, {

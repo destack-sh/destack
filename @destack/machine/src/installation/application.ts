@@ -20,19 +20,20 @@ import { type RevisionOptions, InstallationTarget } from "./target.ts";
 import { account, space } from "@destack/account/object";
 import { planOf } from "../space/entitlement.ts";
 import {
+    InstallationBindingSpec,
+    InstallationKind,
+    InstallationVersion,
+    type MethodContext,
+    type MethodContextOf,
     ObjectDescription,
     ObjectType,
     ObjectTypePool,
     Observation,
+    PackageDescription,
+    RelationGraph,
+    Status,
     SYNCED,
     SYNCED_DECISION,
-    InstallationBindingSpec,
-    InstallationKind,
-    type MethodContext,
-    type MethodContextOf,
-    PackageDescription,
-    Status,
-    RelationGraph,
 } from "@destack/object";
 import { KNOWN_TYPES } from "@destack/stack/stack";
 import { Setting } from "@destack/setting";
@@ -531,14 +532,12 @@ export class ApplicationInstallation {
                 active.map((entry) => Deployment.drain(entry)),
             );
 
-            const kind = target.selection.kind;
             const isUnrevised = !isDeleted && target.status === "enabled" && revision === undefined;
             // report a package with no release yet, or a pinned release not published yet
-            if (isUnrevised && (kind === "release" || kind === "latest")) {
-                const message =
-                    kind === "latest"
-                        ? `${target.name} has no release yet`
-                        : `${target.name} runs a release that is not published yet`;
+            if (isUnrevised && target.selection.kind === "release") {
+                const message = InstallationVersion.isLatest(target.selection)
+                    ? `${target.name} has no release yet`
+                    : `${target.name} runs a release that is not published yet`;
                 await call.observe(installation, target, {
                     conditions: {
                         Ready: { status: "false", reason: "ReleaseNotPublished", message },

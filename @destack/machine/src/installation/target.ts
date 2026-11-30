@@ -20,6 +20,7 @@ import {
     InstallationBindingSpec,
     type InstallationBindingState,
     InstallationKind,
+    InstallationVersion,
     ObjectType,
     PackageDescription,
     type MethodContextOf,
@@ -102,9 +103,9 @@ export class InstallationTarget {
 
     /** Report whether an installation's build resolves without a build here: a release or a pin. */
     static isPinned(installed: Pick<Installation, "selection">): boolean {
-        const kind = installed.selection.kind;
+        const { selection } = installed;
 
-        return kind === "host" || kind === "release" || kind === "latest" || kind === "build";
+        return selection.kind === "release" || InstallationVersion.build(selection) !== undefined;
     }
 
     /** Whether it runs the host's build: the host's, or a release the machine carries. */
@@ -112,7 +113,7 @@ export class InstallationTarget {
         const { packageId, selection } = this.row;
 
         return (
-            selection.kind === "host" ||
+            InstallationVersion.isHost(selection) ||
             this.space.machine.carries(packageId, selection) !== undefined
         );
     }
@@ -129,8 +130,10 @@ export class InstallationTarget {
 
     /** Resolve the row its selection names: itself once it runs one, none while unpublished. */
     async resolve(): Promise<InstallationTarget | undefined> {
-        // take one that runs its row, or the host's release, which has none, resolving the latest again
-        if (!this.isPending && this.row.selection.kind !== "latest") {
+        // take one that runs its row, or the host's release, which has none, resolving the latest and a checkout again
+        const { selection: followed } = this.row;
+        const isMoving = InstallationVersion.isLatest(followed) || followed.kind === "checkout";
+        if (!this.isPending && !isMoving) {
             return this;
         }
 
@@ -151,14 +154,20 @@ export class InstallationTarget {
     async select(
         call: MethodContextOf<typeof installation, "reconcile">,
     ): Promise<Installation | undefined> {
-        // report it waiting while its selection names nothing published: its release, else its latest
+        // report it waiting while its selection names nothing yet: its release, its checkout's first build, else its latest
         const resolved = await this.resolve();
         if (resolved === undefined) {
             const { selection } = this.row;
+            const pinned = InstallationVersion.pinned(selection);
             const waiting =
-                selection.kind === "release"
-                    ? Installation.waitingForRelease(selection.version)
-                    : Installation.waitingForLatest();
+                pinned !== undefined
+                    ? Installation.waitingForRelease(pinned)
+                    : selection.kind === "checkout"
+                      ? Installation.waiting(
+                            "WaitingForBuild",
+                            "waiting for its checkout's first build",
+                        )
+                      : Installation.waitingForLatest();
             await call.observe(installation, this.row, { conditions: { Ready: waiting } });
 
             return undefined;
@@ -185,11 +194,10 @@ export class InstallationTarget {
         if (current === undefined) {
             return false;
         }
-        const kind = this.row.selection.kind;
         const released = current.source.kind === "release" ? current.source.version : undefined;
 
         // compare its release's or latest version at its registry
-        if (!this.isHosted && (kind === "release" || kind === "latest")) {
+        if (!this.isHosted && this.row.selection.kind === "release") {
             const version = await readVersion(this.space.machine, this.row);
 
             return version === released;
@@ -269,8 +277,7 @@ export class InstallationTarget {
         // leave an installation following a build of the space
         const installed = this.row;
         const { packageId } = installed;
-        const kind = this.row.selection.kind;
-        if ((!this.isHosted && kind !== "release" && kind !== "latest") || this.isPending) {
+        if ((!this.isHosted && this.row.selection.kind !== "release") || this.isPending) {
             return undefined;
         }
 
@@ -285,8 +292,9 @@ export class InstallationTarget {
             this.row.targetRevisionId === null
                 ? undefined
                 : await InstallationRevision.build(reader, this.row.targetRevisionId);
-        const latest =
-            kind === "latest" ? await readVersion(this.space.machine, this.row) : undefined;
+        const latest = InstallationVersion.isLatest(installed.selection)
+            ? await readVersion(this.space.machine, this.row)
+            : undefined;
         if (
             latest !== undefined &&
             current?.source.kind === "release" &&
@@ -504,16 +512,13 @@ async function selectBuild(
         return { image, source: { kind: "release", package: packageId, version, image } };
     }
     // leave a release or latest version to its pull
-    else if (installed.selection.kind !== "build") {
+    const named = InstallationVersion.build(installed.selection);
+    if (named === undefined) {
         return undefined;
     }
     // take the selected build once it succeeded, refusing one that failed
     else {
-        const selected = await Build.get(
-            snapshot,
-            Installation.space(row),
-            installed.selection.build,
-        );
+        const selected = await Build.get(snapshot, Installation.space(row), named);
         if (selected.state === "failed") {
             const { message } = present(selected.failure, `the failure of build '${selected.id}'`);
             throw StackError.of(
@@ -704,7 +709,7 @@ async function readVersion(
     >,
 ): Promise<string | undefined> {
     // read the package's latest now
-    if (row.selection.kind === "latest") {
+    if (InstallationVersion.isLatest(row.selection)) {
         return await machine.latest(PackageId.parse(row.packageId));
     }
     // read the pinned release's version
