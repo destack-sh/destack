@@ -576,7 +576,7 @@ export class PlatformBuild implements AsyncDisposable {
 
         return {
             packageId: BuildManifest.package(stack.manifest).id,
-            version: { kind: "host" },
+            version: { kind: "release", version: "distribution" },
             export: exported,
             settings: {},
             routes: {},
