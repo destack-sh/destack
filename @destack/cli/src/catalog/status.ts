@@ -380,16 +380,21 @@ export class InstallationStatus {
     }
 }
 
-/** Describe what an installation runs: the host's release, a build, a release or the latest. */
+/** Describe what an installation runs: a release, a build or a checkout. */
 function describeVersion(installed: Pick<Installation, "selection">): string {
     const { selection } = installed;
-    if (selection.kind === "host") {
-        return "shipped with Destack · updates with it";
-    } else if (selection.kind === "build") {
+    // describe a build or a checkout
+    if (selection.kind === "build") {
         return `build ${selection.build} · pinned`;
-    } else if (selection.kind === "release") {
-        return `${selection.version} · pinned`;
+    } else if (selection.kind === "checkout") {
+        return `checkout ${selection.checkout} · updates as it changes`;
+    }
+    // describe a release by who moves it
+    else if (selection.version === "host") {
+        return "shipped with Destack · updates with it";
+    } else if (selection.version === "latest") {
+        return "latest · updates automatically";
     }
 
-    return "latest · updates automatically";
+    return `${selection.version} · pinned`;
 }

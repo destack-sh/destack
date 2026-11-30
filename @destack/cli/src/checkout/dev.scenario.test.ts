@@ -8,9 +8,6 @@ import { jsonLines, TerminalFixture } from "../test/terminal.ts";
 /** The world of every scenario: the example organization publishing the starter template. */
 const PUBLISHED = { organizations: [PUBLISHER], published: ["starter"] };
 
-/** The lines a `dev --json` prints before a push at most: its installation's status lines. */
-const PUSH_LINES = 40;
-
 /** A printed build's state. */
 const Progress = schema.looseObject({ state: schema.string() });
 
@@ -20,21 +17,8 @@ const Summary = schema.looseObject({
     package: schema.looseObject({ name: schema.string() }),
 });
 
-/** What `dev --json` prints of the installation and each commit it pushes, beside status lines. */
-const Push = schema.looseObject({
-    id: schema.identifier("installation"),
-    name: schema.string(),
-    commit: schema.string().regex(/^[0-9a-f]{40}$/u),
-});
-
-/** Read the pushes a `dev --json` printed, leaving out its status lines. */
-function pushes(output: string) {
-    return jsonLines(output).flatMap((line) => {
-        const parsed = Push.safeParse(line);
-
-        return parsed.success ? [parsed.data] : [];
-    });
-}
+/** What `dev --json` prints first: the installation it develops. */
+const Developing = schema.looseObject({ id: schema.identifier("installation") });
 
 /** An installation as `installations --json` lists it. */
 const Installation = schema.looseObject({
@@ -125,45 +109,36 @@ test("build an organization's package in a member's own home, its repository at 
     ]);
 });
 
-test("develop a checkout: build each pushed change, run its build, and stop on an interrupt", async () => {
-    // develop the new package's checkout, which installs the build of its first push
-    const { terminal, directory, versions } = await notes();
+test("develop a checkout: run its first build, run each change, and pin the running build on an interrupt", async () => {
+    // develop the new package's checkout, which this computer builds and runs as the person
+    const { terminal, directory } = await notes();
     const job = terminal.start(["--space", "home", "dev", directory, "--json"]);
-    const pushed = async (count: number) => {
-        // wait line by line, refusing a job that printed no push past its next lines
-        for (let lines = 1; pushes(job.output()).length < count; lines += 1) {
-            if (lines > PUSH_LINES) {
-                const { code, error } = await job.printed;
-                throw new Error(`dev exited ${code} before ${count} pushes: '${error}'`);
-            }
-            await job.waitLines(lines);
-        }
-    };
-    await pushed(1);
-    const developing = await versions();
+    await job.waitLines(1);
+    const { id } = Developing.parse(jsonLines(job.output())[0]);
+    const first = await terminal.installed(id, (row) => row.versionType === "build");
 
-    // change a source file, and wait until the change is pushed
-    const { files } = terminal.native.environment;
-    await files.writeTextFile(join(directory, "src/note.ts"), "export const note = 1;\n");
-    await pushed(2);
+    // change the package's source on the computer, whose watch sees it, and wait until the installation runs its build
+    const { files } = terminal.computer.environment;
+    const source = join(directory, "src/package.ts");
+    const changed = `${await files.readTextFile(source)}\nexport const note = 1;\n`;
+    await files.writeTextFile(source, changed);
+    const second = await terminal.installed(
+        id,
+        (row) => row.versionType === "build" && row.versionId !== first.versionId,
+    );
 
-    // stop as interrupted, the change pushed as a new commit of the same installation on HEAD
+    // stop as interrupted, pinning the build the installation runs, which followed the checkout before
     job.interrupt();
     const printed = await job.printed;
-    const [first, second] = pushes(printed.output);
-    const head = await git(directory, "rev-parse", "HEAD");
+    const stopped = await terminal.installed(id, (row) => row.selection.kind === "build");
     expect({
         code: [printed.code, printed.error],
-        installations: [first?.id, second?.id],
-        commits: [first?.commit === head, second?.commit === head],
-        parent: await git(directory, "rev-parse", `${second?.commit ?? ""}^`),
-        developing,
+        followed: first.selection.kind,
+        pinned: stopped.selection,
     }).toEqual({
         code: [130, ""],
-        installations: [first?.id, first?.id],
-        commits: [true, false],
-        parent: head,
-        developing: ["build"],
+        followed: "checkout",
+        pinned: { kind: "build", build: second.versionId },
     });
 });
 
@@ -179,9 +154,9 @@ test("build a pushed commit again when its last build failed", async () => {
     // build it once, which fails, then develop it, which pushes the same commit
     const built = await terminal.printed(["--space", "home", "build", directory, "--json"]);
     const job = terminal.start(["--space", "home", "dev", directory, "--json"]);
-    for (let lines = 1; pushes(job.output()).length < 1 && lines <= PUSH_LINES; lines += 1) {
-        await job.waitLines(lines);
-    }
+    await job.waitLines(1);
+    const { id } = Developing.parse(jsonLines(job.output())[0]);
+    await terminal.installed(id, (row) => row.conditions["Synced"]?.status === "false");
     job.interrupt();
     await job.printed;
 

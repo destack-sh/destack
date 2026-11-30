@@ -1,6 +1,5 @@
 import { readPackageJson } from "@destack/build/local";
-import { type FileSystem, Telemetry } from "@destack/environment";
-import { relative, sep } from "node:path";
+import { relative } from "node:path";
 import type { PackageJson } from "@destack/package";
 import { PackageName } from "@destack/package";
 import { InstallationTarget } from "../catalog/installation.ts";
@@ -9,19 +8,12 @@ import { account } from "@destack/account/object";
 import { GitAuthor } from "@destack/git";
 import type { Commit, Identifier } from "@destack/schema";
 import { RequestId } from "@destack/sync";
-import { TelemetryScope } from "@destack/telemetry";
 import type { CommandContext } from "../command/context.ts";
 import type { WorkingTreeSource } from "@destack/machine/checkout";
 import stackPackage from "@destack/stack/package";
 
 /** The path of a repository at the universe's forge: `/@handle/name.git` below its origin. */
 const REPOSITORY_PATH = /^\/(@[^/]+\/[^/]+)\.git$/u;
-
-/** How long a package's files stay quiet before a watch pushes them: a save of several files. */
-const SETTLE_MILLISECONDS = 200;
-
-/** The directories whose changes no build reads: Git's files and installed dependencies. */
-const IGNORED_DIRECTORIES = new Set([".git", "node_modules"]);
 
 /** A directory's checkout on this computer, which pushes its working tree to its repository. */
 export class LocalCheckout {
@@ -192,74 +184,6 @@ export class LocalCheckout {
         });
     }
 
-    /** Push the working tree again once each burst of changes settles, until stopped. */
-    async watch(
-        context: CommandContext,
-        signal: AbortSignal,
-        pushed: (commit: Commit) => Promise<void>,
-    ): Promise<void> {
-        // stop the watcher and the settling with the watch, however it ends
-        const watching = new AbortController();
-        let settling = new AbortController();
-        try {
-            // wake once a burst of changes outside Git's files and dependencies settles, failing with the watcher
-            const { files, clock } = context.environment;
-            let wake = awake();
-            const changed = (path: string) => {
-                if (path.split(sep).some((segment) => IGNORED_DIRECTORIES.has(segment))) {
-                    return;
-                }
-                settling.abort();
-                const period = new AbortController();
-                settling = period;
-                clock.sleep(SETTLE_MILLISECONDS, period.signal).then(
-                    () => wake.resolve(),
-                    () => undefined,
-                );
-            };
-            const stopping = AbortSignal.any([signal, watching.signal]);
-            LocalCheckout.#changes(this.root, files, stopping, changed).catch((error: unknown) =>
-                wake.reject(error),
-            );
-
-            // push after each settled burst until stopped
-            const { telemetry } = context.environment;
-            const { span } = TelemetryScope.of(import.meta.destack.package, telemetry);
-            const save = async () => {
-                const { commit } = await this.push(context, "tree");
-                await pushed(commit);
-            };
-            const stopped = aborted(signal);
-            while (!signal.aborted) {
-                await Promise.race([wake.promise, stopped]);
-                if (!signal.aborted) {
-                    wake = awake();
-
-                    // save in a trace of its own, linked to the command's
-                    const attributes = { "destack.checkout.path": this.path };
-                    await Telemetry.detach(telemetry, (links) =>
-                        span("destack.checkout.save", attributes, save, { links, level: "info" }),
-                    );
-                }
-            }
-        } finally {
-            settling.abort();
-            watching.abort();
-        }
-    }
-
-    /** Report each change below a directory until stopped. */
-    static async #changes(
-        directory: string,
-        files: FileSystem,
-        signal: AbortSignal,
-        changed: (path: string) => void,
-    ): Promise<void> {
-        for await (const change of await files.watch(directory, { recursive: true, signal })) {
-            changed(change.path);
-        }
-    }
-
     /** Read the repository a universe's remote points at, as `@handle/name`, absent elsewhere. */
     static #repository(remote: string | null, universe: URL): string | undefined {
         // take a repository below the universe's origin
@@ -290,22 +214,4 @@ export class LocalCheckout {
 
         return items.length > 0;
     }
-}
-
-/** Open a wake of a watch, whose failure counts as handled until awaited. */
-function awake(): PromiseWithResolvers<void> {
-    const wake = Promise.withResolvers<void>();
-    wake.promise.catch(() => undefined);
-
-    return wake;
-}
-
-/** Resolve once a signal aborts, at once for an aborted one. */
-function aborted(signal: AbortSignal): Promise<void> {
-    return new Promise((resolve) => {
-        if (signal.aborted) {
-            resolve();
-        }
-        signal.addEventListener("abort", () => resolve(), { once: true });
-    });
 }

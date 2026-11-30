@@ -2,7 +2,7 @@ import { Manager } from "@destack/access";
 import { outputsOf } from "@destack/build";
 import { readPackageJson } from "@destack/build/local";
 import { type PackageJson, PackageName } from "@destack/package";
-import { type Identifier, present, type Version } from "@destack/schema";
+import { type Identifier, present, schema, type Version } from "@destack/schema";
 import * as stackObject from "@destack/stack/object";
 import { CommandOption, type CommandCall, type CommandBody } from "../command/command.ts";
 import type { CommandContext } from "../command/context.ts";
@@ -18,6 +18,7 @@ import { Interrupt } from "../command/failure.ts";
 import {
     INSTALLATION_PARENT_OPTIONS,
     InstallationParentOption,
+    InstallationTarget,
     PackageSpecifier,
 } from "../catalog/installation.ts";
 
@@ -65,10 +66,9 @@ export const devCommand: CommandBody = {
             );
         }
 
-        // open the checkout and its build, and the space's installations
+        // open the checkout, and the space's installation of its package
         const isFork = options["fork"] === true;
         const checkout = await LocalCheckout.open(specifier.directory, isFork, context);
-        const target = await checkout.target(context);
         const spaceId = await context.requireSpace();
         const native = await context.native();
         const place = await native.locate(spaceId);
@@ -78,93 +78,116 @@ export const devCommand: CommandBody = {
             where: { packageId: checkout.package.id },
             limit: 1,
         });
-        const declared = items.find((row) => Manager.isManaged(row));
+        const [installed] = items;
+        const isDeclared = installed !== undefined && Manager.isManaged(installed);
+        const selection = {
+            kind: "checkout",
+            machine: checkout.machine,
+            checkout: checkout.id,
+            build: null,
+        } as const;
+        const request = () => RequestId.create(native.environment);
 
-        // detach a declared installation's selection and select the checkout's build, else install it
-        const parent = InstallationParentOption.read(options);
-        if (declared !== undefined) {
+        // detach a declared installation's selection, then select the checkout
+        if (isDeclared) {
             await stack.installation.detach({
                 scope: spaceId,
-                id: declared.id,
-                requestId: RequestId.create(native.environment),
+                id: installed.id,
+                requestId: request(),
                 fields: ["selection"],
             });
-            const detached = await stack.installation.get({ scope: spaceId, id: declared.id });
+        }
+        if (installed !== undefined) {
+            const current = await stack.installation.get({ scope: spaceId, id: installed.id });
             await stack.installation.update({
                 scope: spaceId,
-                id: declared.id,
-                requestId: RequestId.create(native.environment),
-                revision: detached.revision,
-                selection: target.selection,
+                id: installed.id,
+                requestId: request(),
+                revision: current.revision,
+                selection,
             });
         }
+        // install the package following the checkout
         const { id, name } =
-            declared ?? (await target.install(undefined, undefined, parent, context));
-        const { terminal } = context;
+            installed ??
+            (await new InstallationTarget({
+                packageId: checkout.package.id,
+                selection,
+                fallback: PackageName.split(checkout.package.name).local,
+                output: { package: checkout.package.name, directory: checkout.path },
+                detail: `${checkout.package.name} from checkout '${checkout.path}'`,
+            }).install(undefined, undefined, InstallationParentOption.read(options), context));
+
+        // let this computer develop it as the person: compile on each change, live in its pages
+        const { home } = await context.registry(checkout.name);
+        const login = (await context.signedIn()).row.id;
+        const checkouts = native.machine().checkout;
+        await checkouts.follow({
+            machineId: checkout.machine,
+            id: checkout.id,
+            requestId: request(),
+            space: spaceId,
+            installation: id,
+            directory: checkout.path,
+            login,
+            repository: checkout.repository,
+            home,
+        });
 
         // print where the installation answers, as a development server prints its address
+        const { terminal } = context;
         const session = await context.session();
         const url = await native
             .lookup(session)
             .origin(await context.address(spaceId), name, place);
         await terminal.print(
             json
-                ? JSON.stringify({ id, name, url, ...target.output })
+                ? JSON.stringify({ id, name, url, package: checkout.package.name })
                 : terminal.event(
                       "Developing",
                       "running",
                       `installation '${name}' ${url}`,
-                      target.detail,
+                      `${checkout.package.name} from checkout '${checkout.path}' · live on each save`,
                   ),
         );
 
-        // show the installation at each change, failures included, while pushing each change, until interrupted
+        // show the installation at each change until interrupted
         using interrupt = new Interrupt(context.environment.process);
         const live = terminal.live(json);
-        const showing = (async () => {
+        try {
             for await (const status of InstallationStatus.follow(id, context, interrupt.signal)) {
                 await live.show(status.show(json, context));
             }
-        })();
-        const watching = checkout.watch(context, interrupt.signal, async (commit) => {
-            // build the pushed commit, and select that build, which the installation runs once it succeeds
-            const built = await checkout.build(commit, context);
-            const current = await stack.installation.get({ scope: spaceId, id });
-            await stack.installation.update({
-                scope: spaceId,
-                id,
-                requestId: RequestId.create(native.environment),
-                revision: current.revision,
-                selection: { kind: "build", build: built },
+        }
+        // stop developing, giving a declared selection back, else pinning the build it runs now
+        finally {
+            await checkouts.unfollow({
+                machineId: checkout.machine,
+                id: checkout.id,
+                requestId: request(),
+                installation: id,
             });
-
-            // print the push
-            await terminal.print(
-                json
-                    ? JSON.stringify({ id, name, commit })
-                    : terminal.event(
-                          "Pushed",
-                          "done",
-                          `commit '${commit}'`,
-                          `installation '${name}'`,
-                      ),
-            );
-
-            // draw the next state below the push
-            live.release();
-        });
-
-        // end with the first failure of either, attaching a detached selection, which the declaration applies again
-        try {
-            await Promise.all([showing, watching]);
-        } finally {
-            if (declared !== undefined) {
+            if (isDeclared) {
                 await stack.installation.attach({
                     scope: spaceId,
-                    id: declared.id,
-                    requestId: RequestId.create(native.environment),
+                    id,
+                    requestId: request(),
                     fields: ["selection"],
                 });
+            } else {
+                const running = await stack.installation.get({ scope: spaceId, id });
+                if (running.versionType === "build" && running.versionId !== null) {
+                    await stack.installation.update({
+                        scope: spaceId,
+                        id,
+                        requestId: request(),
+                        revision: running.revision,
+                        selection: {
+                            kind: "build",
+                            build: schema.identifier("build").parse(running.versionId),
+                        },
+                    });
+                }
             }
         }
         interrupt.require();
