@@ -322,7 +322,7 @@ export class ComputerServer {
             row === undefined
                 ? computer.call("create", {
                       ...computer.in(computerOf.device),
-                      machineId: computerOf.machine,
+                      machine: principal.machine.reference(Scope.universe.id, computerOf.machine),
                       ...recorded,
                   })
                 : computer.call("start", { ...computer.target(row), ...recorded });

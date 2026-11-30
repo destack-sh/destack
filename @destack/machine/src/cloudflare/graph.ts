@@ -236,16 +236,16 @@ export class GraphIndexObject {
 
         // read the rows from their JSON form
         const modules = body.modules.map((row) =>
-            Table.complete(module.table, Table.decode(module.table, row)),
+            Table.completeRow(module.table, Table.decode(module.table, row)),
         );
         const declarations = body.declarations.map((row) =>
-            Table.complete(declaration.table, Table.decode(declaration.table, row)),
+            Table.completeRow(declaration.table, Table.decode(declaration.table, row)),
         );
         const symbols = body.symbols.map((row) =>
-            Table.complete(symbol.table, Table.decode(symbol.table, row)),
+            Table.completeRow(symbol.table, Table.decode(symbol.table, row)),
         );
         const catalogs = body.catalogs.map((row) =>
-            Table.complete(catalog.table, Table.decode(catalog.table, row)),
+            Table.completeRow(catalog.table, Table.decode(catalog.table, row)),
         );
 
         // migrate the tables, then insert the rows and the completion mark in one transaction

@@ -21,7 +21,7 @@ import { type DatabaseConnection, databaseProvider } from "@destack/db/database"
 import { BunSqliteDatabaseHost } from "@destack/db/bun";
 import { ResourceId, ResourceRecord } from "@destack/resource";
 import { nth, Digest, Identifier, schema, present } from "@destack/schema";
-import { RequestId, Scope, ObjectReference } from "@destack/sync";
+import { RequestId, Scope } from "@destack/sync";
 import { ProviderIndex, SpaceTransfer } from "../src/index.ts";
 import {
     fixtureBuild,
@@ -132,10 +132,7 @@ test("move a space and back, each source destroying its copy", async () => {
     );
     const scratch = {
         ...scratchDeclared,
-        ...ObjectReference.columns(
-            "owner",
-            principal.space.reference(Scope.universe.id, ids.space),
-        ),
+        owner: principal.space.reference(Scope.universe.id, ids.space),
         reference: scratchProvision.reference,
         provider: "sqlite",
         appliedStates: [],
@@ -153,7 +150,7 @@ test("move a space and back, each source destroying its copy", async () => {
             spaceId: ids.space,
             id: Identifier.create("transfer", sourceMachine.machine.environment),
             requestId: RequestId.create(sourceMachine.machine.environment),
-            targetId: targetId,
+            target: principal.machine.reference(Scope.universe.id, targetId),
         });
 
     // receive it on the target, deleting the scratch database on the source as the target asks it to fence
@@ -317,13 +314,13 @@ test("refuse a transfer without step-up or to a foreign machine", async () => {
 
     // refuse each transfer with its reason
     const owner = fixture.as(fixture.owner.subject);
-    const refused = (target: string, isAuthenticatedNow: boolean) =>
+    const refused = (target: Identifier<"machine">, isAuthenticatedNow: boolean) =>
         refusal(
             (isAuthenticatedNow ? owner.stepUp() : owner).client(stackPackage).transfer.create({
                 spaceId: ids.space,
                 id: Identifier.create("transfer", fixture.environment),
                 requestId: RequestId.create(fixture.machine.environment),
-                targetId: target,
+                target: principal.machine.reference(Scope.universe.id, target),
             }),
         );
     expect([
@@ -495,7 +492,7 @@ test("cancel a fenced transfer and serve the space on its source", async () => {
         spaceId: ids.space,
         id: Identifier.create("transfer", fixture.environment),
         requestId: RequestId.create(fixture.machine.environment),
-        targetId: targetId,
+        target: principal.machine.reference(Scope.universe.id, targetId),
     });
 
     // let the target have the source fence once the source's replica shows the move, and stop as if its captures failed
@@ -593,7 +590,7 @@ test("move a space afresh after a cancelled takeover", async () => {
         spaceId: ids.space,
         id: Identifier.create("transfer", source.machine.environment),
         requestId: RequestId.create(source.machine.environment),
-        targetId,
+        target: principal.machine.reference(Scope.universe.id, targetId),
     });
     const paused = target.simulation.network.pause(targetId, UNIVERSE_NODE, (sent) =>
         sent.includes("/store/push"),
@@ -640,7 +637,7 @@ test("move a space afresh after a cancelled takeover", async () => {
         spaceId: ids.space,
         id: Identifier.create("transfer", source.machine.environment),
         requestId: RequestId.create(source.machine.environment),
-        targetId,
+        target: principal.machine.reference(Scope.universe.id, targetId),
     });
     await targeted(target, targetId);
     await target.serve();
@@ -789,7 +786,7 @@ async function moveSpace(
             spaceId: ids.space,
             id: Identifier.create("transfer", source.machine.environment),
             requestId: RequestId.create(source.machine.environment),
-            targetId,
+            target: principal.machine.reference(Scope.universe.id, targetId),
         });
 
     // receive it on the target as a standby

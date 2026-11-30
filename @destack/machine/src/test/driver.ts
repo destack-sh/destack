@@ -376,7 +376,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
             database,
             objects,
             scope: world.owner.home,
-            caller: principal.user.reference(Scope.universe.id, signedIn.subjectId),
+            caller: principal.user.reference(Scope.universe.id, signedIn.subject.id),
             remote,
         });
 
@@ -598,7 +598,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
     /** Read a person's principal: the owner's, or a member's. */
     #principal(person: string): JsonValue {
         const subjectId =
-            person === OWNER ? this.home.world.owner.id : this.#member(person).login.subjectId;
+            person === OWNER ? this.home.world.owner.id : this.#member(person).login.subject.id;
 
         return principal.user.reference(Scope.universe.id, subjectId);
     }
@@ -673,7 +673,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         await stack.transfer.create({
             spaceId,
             requestId: RequestId.create(environment),
-            targetId: target.machine.id,
+            target: principal.machine.reference(Scope.universe.id, target.machine.id),
         });
         await target.ready(spaceId);
     }
@@ -702,7 +702,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
             object: space.reference(world.owner.account, spaceId),
             relationship: {
                 role: Role.OWNER,
-                subject: principal.user.reference(Scope.universe.id, invited.subjectId),
+                subject: principal.user.reference(Scope.universe.id, invited.subject.id),
             },
         });
         this.#invitations.set(member, invitation.id);

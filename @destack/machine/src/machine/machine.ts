@@ -22,7 +22,7 @@ import { IdentityRegistry } from "@destack/account/identity";
 import * as accountObject from "@destack/account/object";
 import { Account, Identity, Key, placement } from "@destack/account/object";
 import accountPackage from "@destack/account/package";
-import { eq, or, type Select, type Table } from "@destack/db";
+import { eq, Table, type SelectRecord } from "@destack/db";
 import type {
     DatabaseConnection,
     Snapshot,
@@ -666,7 +666,7 @@ export class Machine {
         // find the release of the version at the home
         const { items } = await callRegistry(this, home).release.list({
             spaceId: home,
-            where: { parentId: packageId, version },
+            where: { parent: { id: packageId }, version },
             limit: 1,
         });
         const [row] = items;
@@ -1076,7 +1076,7 @@ export class Machine {
     async #placed(spaceId: Identifier<"space">): Promise<string | undefined> {
         const row = await this.directory.snapshot
             .read(accountObject.placement.table)
-            .findFirst({ where: { spaceId } });
+            .findFirst({ where: { space: { id: spaceId } } });
 
         return row === undefined ? undefined : JSON.stringify(row);
     }
@@ -1462,7 +1462,7 @@ export class Machine {
         );
         const region = await accountObject.Region.require(
             snapshot,
-            present(row.regionId, `the region of the managed machine ${this.id}`),
+            present(row.region, `the region of the managed machine ${this.id}`).id,
         );
 
         return new ProcessRelay({
@@ -1672,7 +1672,7 @@ export class Machine {
     }
 
     /** Sync the machine's spaces to the directory. */
-    async #sync(rows: readonly Select<typeof placement.table>[]): Promise<void> {
+    async #sync(rows: readonly SelectRecord<typeof placement.table>[]): Promise<void> {
         // start serving the spaces this machine stores
         const stored: Identifier<"space">[] = [];
         if (this.health.status !== "up") {
@@ -1684,7 +1684,7 @@ export class Machine {
         }
 
         // start each stored space and each one placed or moving here, at once, reporting each failed start
-        const spaces = new Set([...stored, ...rows.map((row) => row.spaceId)]);
+        const spaces = new Set([...stored, ...rows.map((row) => row.space.id)]);
         await Promise.all(
             [...spaces].map((space) =>
                 this.space(space).catch((error: unknown) => this.#capture(error)),
@@ -1708,7 +1708,7 @@ export class Machine {
                             }
 
                             // start it afresh while it moves here
-                            if (rows.some((row) => row.spaceId === id)) {
+                            if (rows.some((row) => row.space.id === id)) {
                                 await this.space(id);
                             }
                         }
@@ -1719,7 +1719,9 @@ export class Machine {
     }
 
     /** Pause serving: refuse requests and close every space. */
-    async #pause(status: Select<typeof accountObject.machine.table>["status"]): Promise<void> {
+    async #pause(
+        status: SelectRecord<typeof accountObject.machine.table>["status"],
+    ): Promise<void> {
         // refuse requests until the next serve
         this.health.set("down", `its account set its status to ${status}`);
 
@@ -1802,12 +1804,12 @@ export class Machine {
 
         // read the placements of the spaces the machine serves or receives
         const placements = await this.database
-            .select()
-            .from(placement.table)
-            .where(
-                or(eq(placement.table.machineId, this.id), eq(placement.table.targetId, this.id)),
-            )
-            .orderBy(placement.table.spaceId);
+            .snapshot()
+            .read(placement.table)
+            .findMany({
+                where: { OR: [{ machine: { id: this.id } }, { target: { id: this.id } }] },
+                orderBy: { space: "asc" },
+            });
 
         return { status: row?.status, placements };
     }

@@ -100,7 +100,7 @@ export class InstallationTarget {
 
     /** The row its version is, absent for the distribution's release. */
     get version(): ObjectReference | undefined {
-        return this.row.versionId === null ? undefined : ObjectReference.at("version", this.row);
+        return this.row.version === null ? undefined : this.row.version;
     }
 
     /** Report whether an installation's build resolves without a build here: a release or a pin. */
@@ -117,7 +117,7 @@ export class InstallationTarget {
 
     /** Whether its selection resolves to a row it does not run yet. */
     get isPending(): boolean {
-        return this.row.versionId === null && !this.isDistribution;
+        return this.row.version === null && !this.isDistribution;
     }
 
     /** The span attributes of a reconcile step: the space and the installation. */
@@ -142,9 +142,7 @@ export class InstallationTarget {
         }
 
         // take it at the resolved row
-        const fields = ObjectReference.columns("version", resolved.version);
-
-        return new InstallationTarget({ ...this.row, ...fields }, this.space);
+        return new InstallationTarget({ ...this.row, version: resolved.version }, this.space);
     }
 
     /** Record the row its selection resolves to, reporting it waiting while unpublished. */
@@ -177,11 +175,11 @@ export class InstallationTarget {
             return undefined;
         }
         // record a newly resolved row as its status
-        else if (resolved.row.versionId !== this.row.versionId) {
+        else if (resolved.row.version?.id !== this.row.version?.id) {
             const { version } = resolved;
             await call.observe(installation, this.row, {
                 conditions: {},
-                fields: ObjectReference.columns("version", version),
+                fields: { version },
             });
         }
 
@@ -192,9 +190,9 @@ export class InstallationTarget {
     async isCurrent(reader: Pick<Snapshot, "read">): Promise<boolean> {
         // follow nothing without a targeted build
         const current =
-            this.row.targetRevisionId === null
+            this.row.targetRevision === null
                 ? undefined
-                : await InstallationRevision.build(reader, this.row.targetRevisionId);
+                : await InstallationRevision.build(reader, this.row.targetRevision.id);
         if (current === undefined) {
             return false;
         }
@@ -222,15 +220,15 @@ export class InstallationTarget {
     ): Promise<ChosenBuild | undefined> {
         // read the build its targeted revision evaluates
         const revision =
-            this.row.targetRevisionId === null
+            this.row.targetRevision === null
                 ? undefined
                 : await reader
                       .read(installationRevision.table)
-                      .findFirst({ where: { id: this.row.targetRevisionId } });
+                      .findFirst({ where: { id: this.row.targetRevision.id } });
         const built =
             revision === undefined
                 ? undefined
-                : await reader.read(build.table).findFirst({ where: { id: revision.buildId } });
+                : await reader.read(build.table).findFirst({ where: { id: revision.build.id } });
         const current = built === undefined ? undefined : Build.of(built);
 
         // take the requested build, else its version's build, else its targeted one
@@ -268,7 +266,7 @@ export class InstallationTarget {
         // describe its revision, reusing the targeted one's for the same build
         const image = await this.space.builds.image(chosen.image);
         const described =
-            revision !== undefined && revision.buildId === chosen.build
+            revision !== undefined && revision.build.id === chosen.build
                 ? {
                       dependencies: revision.dependencies,
                       states: revision.states,
@@ -301,9 +299,9 @@ export class InstallationTarget {
 
         // leave the latest while it is still the targeted release and the machine holds its image
         const current =
-            this.row.targetRevisionId === null
+            this.row.targetRevision === null
                 ? undefined
-                : await InstallationRevision.build(reader, this.row.targetRevisionId);
+                : await InstallationRevision.build(reader, this.row.targetRevision.id);
         const latest = InstallationVersion.isLatest(installed.selection)
             ? await readVersion(this.space.machine, this.row)
             : undefined;
@@ -471,9 +469,9 @@ export class InstallationTarget {
     ) {
         return installationRevision.call("create", {
             ...installationRevision.in(this.row.scope),
-            installationId: this.row.id,
+            installation: installation.reference(this.row.scope, this.row.id),
             packageId: this.row.packageId,
-            buildId: evaluated.id,
+            build: build.reference(this.row.scope, evaluated.id),
             dependencies: described.dependencies,
             states: described.states,
             release: described.release,
@@ -728,10 +726,7 @@ async function declaredStates(
 /** Read the version a release or latest selection names at its registry, none before a release. */
 async function readVersion(
     machine: Machine,
-    row: Pick<
-        Installation,
-        "packageId" | "selection" | "versionType" | "versionScope" | "versionId"
-    >,
+    row: Pick<Installation, "packageId" | "selection" | "version">,
 ): Promise<string | undefined> {
     // read the package's latest now
     if (InstallationVersion.isLatest(row.selection)) {
@@ -739,7 +734,7 @@ async function readVersion(
     }
     // read the pinned release's version
     else {
-        const followed = ObjectReference.at("version", row);
+        const followed = present(row.version, `the pinned release of ${row.packageId}`);
         const home = schema.identifier("space").parse(followed.scope);
         const id = schema.identifier("release").parse(followed.id);
 

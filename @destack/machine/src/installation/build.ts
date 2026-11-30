@@ -11,14 +11,14 @@ import {
     type ResultOf,
 } from "@destack/object";
 import { ObjectError } from "@destack/object/error";
-import { account, Space } from "@destack/account/object";
+import { account, Space, AccountReference } from "@destack/account/object";
 import { SpaceAddress } from "@destack/account/address";
 import type { GrantRequest } from "@destack/account/authentication";
 import stackPackage from "@destack/stack/package";
 import type { MountFetch, ObjectStore } from "@destack/object/server";
 import { BuildManifest } from "@destack/package/manifest";
 import type { PackageRelease } from "@destack/package";
-import { Digest, type Identifier, present, schema } from "@destack/schema";
+import { Digest, present, schema } from "@destack/schema";
 import { RequestId, Scope, Subject } from "@destack/sync";
 import { build, Build, BuildSource, compile, installationRevision } from "@destack/stack/object";
 import { StackError } from "@destack/stack/error";
@@ -41,7 +41,7 @@ export interface BuildOptions {
     readonly publish: (
         store: BuildStore,
         image: Digest,
-        account: Identifier<"account">,
+        account: AccountReference,
         commit: string,
         caller: Caller,
         requested: GrantRequest,
@@ -190,7 +190,9 @@ export function implementBuild(options: BuildOptions) {
                     }
 
                     // run it on the machine asked for, else on the space's own runner
-                    const runnerId = context.input.runnerId ?? options.space.runner();
+                    const runner =
+                        context.input.runner ??
+                        principal.machine.reference(Scope.universe.id, options.space.runner());
 
                     // record it running under its source's key
                     const created = await next(
@@ -198,7 +200,7 @@ export function implementBuild(options: BuildOptions) {
                             input: {
                                 ...context.input,
                                 key,
-                                runnerId,
+                                runner,
                                 commit: source.commit,
                                 state: "running",
                                 startedAt: context.now,
@@ -269,7 +271,7 @@ export function implementBuild(options: BuildOptions) {
                     // push a succeeded build's image and its builds to its account's registry before the transaction
                     const image = Build.image(context.target);
                     const { machine, builds } = options.space;
-                    await machine.push(builds, image, context.input.account);
+                    await machine.push(builds, image, context.input.account.id);
 
                     return { image };
                 },
@@ -337,7 +339,7 @@ async function publishRequest(
         permissions: [
             {
                 ...account.permission("publish"),
-                objectId: context.input.account,
+                objectId: context.input.account.id,
                 within: "account",
                 description,
             },

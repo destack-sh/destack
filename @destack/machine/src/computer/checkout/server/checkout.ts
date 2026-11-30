@@ -1,3 +1,4 @@
+import { Table } from "@destack/db";
 import {
     BearerProtocol,
     copyRequest,
@@ -233,7 +234,10 @@ export class CheckoutServer {
                     string,
                     { readonly stop: AbortController; readonly done: Promise<void> }
                 >();
-                let row: Checkout | undefined = present(rows[0], "a followed checkout");
+                let row: Checkout | undefined = Table.record(
+                    checkout.table,
+                    present(rows[0], "a followed checkout"),
+                );
                 const failed = Promise.withResolvers<never>();
                 try {
                     while (row !== undefined && !following.signal.aborted) {

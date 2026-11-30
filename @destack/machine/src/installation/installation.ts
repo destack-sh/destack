@@ -12,7 +12,7 @@ import type accountPackage from "@destack/account/package";
 import type { ClientOf } from "@destack/object/client";
 import { Plan } from "@destack/resource";
 import { setting } from "@destack/setting/object";
-import { ObjectReference, ObjectTypeReference, Subject } from "@destack/sync";
+import { ObjectTypeReference, Subject } from "@destack/sync";
 import { canonicalize, nth, present, schema } from "@destack/schema";
 import {
     InstallationId,
@@ -114,7 +114,7 @@ export function implementInstallations(options: InstallationOptions) {
                     selection !== undefined &&
                     canonicalize(selection) !== canonicalize(call.target.selection);
                 if (isMoved) {
-                    const unresolved = ObjectReference.columns("version", undefined);
+                    const unresolved = { version: null };
                     await call.observe(installation, updated, {
                         conditions: {},
                         fields: unresolved,
@@ -185,12 +185,10 @@ export function implementInstallations(options: InstallationOptions) {
                 const isSubmitted =
                     principal.user.is(subject) &&
                     Subject.key(subject) !==
-                        (target.submittedById === null
-                            ? undefined
-                            : Subject.key(ObjectReference.at("submittedBy", target)));
+                        (target.submittedBy === null ? undefined : Subject.key(target.submittedBy));
 
                 return isSubmitted
-                    ? call.updateStatus(ObjectReference.columns("submittedBy", subject))
+                    ? call.updateStatus({ submittedBy: Subject.object(subject) })
                     : stored(call);
             },
             follow: {
@@ -204,7 +202,7 @@ export function implementInstallations(options: InstallationOptions) {
                             ? {}
                             : {
                                   appliedStack,
-                                  ...ObjectReference.columns("submittedBy", undefined),
+                                  submittedBy: null,
                               }),
                     });
                 },
@@ -376,7 +374,7 @@ async function resume(
 
     // present one nothing has applied yet as the pulled release's package does, none for a build declaring no package
     const presentation =
-        pulled === undefined || target.appliedRevisionId !== null
+        pulled === undefined || target.appliedRevision !== null
             ? null
             : await InstallationPresentation.of(
                   await options.space.root(target.packageId, pulled.image),
@@ -505,8 +503,8 @@ const UNAPPLIED: Relation = {
     on: { kind: "key", column: "scope", parent: "scope" },
     where: {
         OR: [
-            { appliedRevisionId: { isNull: true } },
-            { appliedRevisionId: { ne: { field: "targetRevisionId" } } },
+            { appliedRevision: { isNull: true } },
+            { appliedRevision: { id: { ne: { field: "targetRevision.id" } } } },
         ],
     },
 };
@@ -568,7 +566,7 @@ function resumeWatches(waited: readonly ObjectType[]): ObjectWatch[] {
                     table: installation.table,
                     cardinality: "many",
                     on: { kind: "key", column: "scope", parent: "scope" },
-                    where: { versionType: checkout.name },
+                    where: { version: { type: checkout.name } },
                 },
             ],
             on: { id: "id" },
@@ -610,18 +608,18 @@ async function request(
     const { permission } = context.input;
     const key = PermissionReference.key(permission);
     const revision =
-        target.appliedRevisionId === null
+        target.appliedRevision === null
             ? undefined
             : await context
                   .read(installationRevision)
-                  .findFirst({ where: { id: target.appliedRevisionId } });
+                  .findFirst({ where: { id: target.appliedRevision.id } });
     if (revision === undefined) {
         throw StackError.of(
             "PERMISSION_DENIED",
             `permission '${key}' is forbidden: '${target.name}' applies no revision declaring it`,
         );
     }
-    const built = await Build.require(context, Installation.space(target), revision.buildId);
+    const built = await Build.require(context, Installation.space(target), revision.build.id);
     const { packageId } = target;
     const declared = await PackageDescription.of(await options.space.root(packageId, built.image));
 
@@ -660,7 +658,7 @@ async function requested(
     if (!principal.user.is(opener)) {
         throw StackError.of("HOME_REQUIRED", `home of '${Subject.key(opener)}' is required`);
     }
-    const { homeId: home } = await options.accounts.user.get({
+    const { home: homed } = await options.accounts.user.get({
         id: schema.identifier("user").parse(opener.id),
     });
 
@@ -668,14 +666,14 @@ async function requested(
     const placed = await Space.read(context, target.scope);
     const permissions = Installation.describe(
         asked,
-        { space: target.scope, home: [opener.id, home], account: placed.scope },
+        { space: target.scope, home: [opener.id, homed.id], account: placed.scope },
         [...context.objects, ...options.known],
     );
 
     // refuse a permission placed where its type is never read through
     const kinds = new Map<string, ObjectTypeReference>([
         [target.scope, principal.space.typeReference],
-        [home, principal.space.typeReference],
+        [homed.id, principal.space.typeReference],
         [opener.id, principal.user.typeReference],
         [placed.scope, account.typeReference],
     ]);
@@ -698,7 +696,7 @@ async function requested(
         }
     }
 
-    return { home, permissions };
+    return { home: homed.id, permissions };
 }
 
 /** Open a view the installation's applied revision declares at a location, in the opener's home. */
@@ -710,17 +708,17 @@ async function open(
     // require the revision the installation applies, whose build serves its views
     const { view, path } = context.input;
     const revision =
-        target.appliedRevisionId === null
+        target.appliedRevision === null
             ? undefined
             : await context
                   .read(installationRevision)
-                  .findFirst({ where: { id: target.appliedRevisionId } });
+                  .findFirst({ where: { id: target.appliedRevision.id } });
     if (revision === undefined) {
         throw StackError.of("VIEW_NOT_FOUND", `view '${view}' of '${target.name}' not found`);
     }
 
     // read the revision's build and the view it mounts
-    const built = await Build.require(context, Installation.space(target), revision.buildId);
+    const built = await Build.require(context, Installation.space(target), revision.build.id);
     const reader = await options.space.root(target.packageId, built.image);
     const mounted = ViewDescription.list(reader.manifest)[view];
     if (mounted === undefined) {

@@ -407,7 +407,7 @@ export const SourceHandoff = {
         // read the active transfer and refuse a caller acting for none of its machines
         const record = await SpaceTransfer.readActive(database, spaceId);
         const acting = new Set([caller.subject, ...caller.actors].map((subject) => subject.id));
-        if (!acting.has(record.targetId)) {
+        if (!acting.has(record.target.id)) {
             throw StackError.of(
                 "TRANSFER_TO_CALLER_NOT_FOUND",
                 "transfer of this space to a machine the caller acts for not found",
@@ -439,7 +439,7 @@ export const SourceHandoff = {
         // request the snapshot once as the space, else answer the digest of the requested one
         const [existing] = await context.read(snapshot.table).findMany({
             where: {
-                spaceId: input.spaceId,
+                space: { id: input.spaceId },
                 resourceId: input.resourceId,
                 recipient: input.recipient,
             },
@@ -447,7 +447,11 @@ export const SourceHandoff = {
         if (existing === undefined) {
             const itself = principal.space.reference(Scope.universe.id, input.spaceId);
             await context.mutate(AccessContext.of(Caller.of(itself), context.now), [
-                snapshot.call("create", input),
+                snapshot.call("create", {
+                    space: itself,
+                    resourceId: input.resourceId,
+                    recipient: input.recipient,
+                }),
             ]);
 
             return { digest: null };
@@ -473,7 +477,7 @@ export const SourceHandoff = {
                 .read(snapshot.table)
                 .findMany({
                     where: {
-                        spaceId: input.spaceId,
+                        space: { id: input.spaceId },
                         resourceId: input.resourceId,
                         recipient: input.recipient,
                     },

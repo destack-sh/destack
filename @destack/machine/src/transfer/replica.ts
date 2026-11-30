@@ -3,7 +3,7 @@ import { identityKey } from "@destack/account/identity";
 import { canonicalize, Digest, type Identifier } from "@destack/schema";
 import { decisionTables, accessInvitation } from "@destack/access";
 import { call, journal, SYSTEM_TABLES } from "@destack/object";
-import { and, inArray, Order, type Row, type RowImage, TABLE, type Table } from "@destack/db";
+import { and, inArray, Order, type RecordImage, type Row, TABLE, type Table } from "@destack/db";
 import type { DatabaseConnection, Transaction } from "@destack/db/database";
 import { Recipient } from "@destack/identity";
 import { Scope, replica, replicaPosition } from "@destack/sync";
@@ -160,8 +160,8 @@ export class SpaceReplica {
     async rewrite<Rewritten extends Table>(
         transaction: Transaction,
         table: Rewritten,
-        before: RowImage<Rewritten>,
-        after: RowImage<Rewritten> | null,
+        before: RecordImage<Rewritten>,
+        after: RecordImage<Rewritten> | null,
     ): Promise<void> {
         await transaction.write({ table, before, after });
     }

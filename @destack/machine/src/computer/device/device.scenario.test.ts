@@ -114,7 +114,7 @@ test("push a person's mutation through a scope the session opens, confirmed once
     const signedIn = await computer.signIn(OWNER_EMAIL);
     const session = await device.session(signedIn.id);
     await using stack = new AsyncDisposableStack();
-    const settings = await device.open(session, { scope: signedIn.subjectId }, { setting }, stack);
+    const settings = await device.open(session, { scope: signedIn.subject.id }, { setting }, stack);
 
     // set the focus through that client
     const value = { schedules: [], allowed: [], isTimeSensitiveAllowed: false };

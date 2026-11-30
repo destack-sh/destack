@@ -1,6 +1,6 @@
 import { principal } from "@destack/access";
 import { schema } from "@destack/schema";
-import { ObjectReference, Scope, type Subject } from "@destack/sync";
+import { Scope, type Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 
 import { ids, TestSpace } from "../test/index.ts";
@@ -20,10 +20,10 @@ test("list a space's live sockets to its members only", async () => {
             .toSorted((left, right) => left.kind.localeCompare(right.kind))
             .map((item) => [
                 item.kind,
-                ObjectReference.at("principal", item),
-                item.clientId,
+                item.principal,
+                item.client?.id,
                 item.session,
-                item.installationId,
+                item.installation?.id,
                 item.lastActiveAt >= item.createdAt,
             ]);
     const machine = [
@@ -105,7 +105,7 @@ test("show a socket's client and session to its principal and the space's manage
     });
     const listed = async (user: string | Subject) =>
         (await fixture.as(user).client(stackPackage).socket.list({ spaceId: ids.space })).items.map(
-            (item) => [ObjectReference.at("principal", item), item.clientId, item.session],
+            (item) => [item.principal, item.client?.id, item.session],
         );
 
     // show the viewer its own tab's client and the owner every tab's

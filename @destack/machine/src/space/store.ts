@@ -143,8 +143,10 @@ export function openStore(
         chain: async (view) => {
             // read where the space is placed, and whether it moves here
             const served = schema.identifier("space").parse(space.principal.id);
-            const row = await view.read(placement.table).findFirst({ where: { spaceId: served } });
-            const isFollowing = start.role === "primary" || row?.targetId === space.machine.id;
+            const row = await view
+                .read(placement.table)
+                .findFirst({ where: { space: { id: served } } });
+            const isFollowing = start.role === "primary" || row?.target?.id === space.machine.id;
 
             // root the chain at the placement, wait for a primary's, and follow none elsewhere
             if (row !== undefined && isFollowing) {
@@ -387,29 +389,27 @@ function spaceFollows(space: Space, start: SpaceStart): readonly Follow[] {
         ...follows,
         // follow the profiles of the people related to the space once it is placed here
         profileShape.per(relationship, {
-            where: { subjectPackageId: user.typeReference.packageId, subjectType: user.name },
+            where: { subject: { packageId: user.typeReference.packageId, type: user.name } },
             key: async (row, view) => {
                 const placed = await view
                     .read(placement.table)
-                    .findFirst({ where: { spaceId: served } });
-                const isPerson = row.subjectRelation === null && user.identifies(row.subjectId);
+                    .findFirst({ where: { space: { id: served } } });
+                const isPerson =
+                    row.subject.relation === undefined && user.identifies(row.subject.id);
 
-                return isPerson && placed?.machineId === space.machine.id
-                    ? { key: { scope: Scope.universe.id, user: user.identifier(row.subjectId) } }
+                return isPerson && placed?.machine.id === space.machine.id
+                    ? { key: { scope: Scope.universe.id, user: user.identifier(row.subject.id) } }
                     : undefined;
             },
         }),
         // follow the grants people delegate to the space once it is placed here
         grantShape.per(placement, {
             key: async (row) =>
-                row.spaceId === served && row.machineId === space.machine.id
+                row.space.id === served && row.machine.id === space.machine.id
                     ? {
                           key: {
                               scope: Scope.universe.id,
-                              delegatePackageId: space.principal.packageId,
-                              delegateType: space.principal.type,
-                              delegateScope: space.principal.scope,
-                              delegateId: space.principal.id,
+                              delegate: space.principal,
                           },
                       }
                     : undefined,

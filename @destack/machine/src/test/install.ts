@@ -14,7 +14,7 @@ import type { DatabaseConnection } from "@destack/db/database";
 import { TestDatabase } from "@destack/db/test";
 import { testSimulation } from "@destack/object/test";
 import { Digest, Identifier, present, schema } from "@destack/schema";
-import { ObjectReference, Scope, type Subject } from "@destack/sync";
+import { ObjectReference, Scope, Subject } from "@destack/sync";
 import { release } from "@destack/registry/object";
 import type { InstallationVersion } from "@destack/object";
 import type { PackageId } from "@destack/package";
@@ -49,20 +49,23 @@ export async function openSpaceDatabase(declared: Database = spaceDatabase): Pro
             type: space.name,
         });
         await transaction.insert(space.table).values(
-            Table.complete(space.table, {
-                id: ids.space,
-                scope: ids.account,
-                name: "notes",
-                stack: {
-                    packageId: stackPackage.id,
-                    version: { kind: "release", version: stackPackage.version },
-                    export: "default",
-                    settings: {},
-                    routes: {},
-                },
-                createdAt: now,
-                updatedAt: now,
-            }),
+            Table.completeRow(
+                space.table,
+                Table.values(space.table, {
+                    id: ids.space,
+                    scope: ids.account,
+                    name: "notes",
+                    stack: {
+                        packageId: stackPackage.id,
+                        version: { kind: "release", version: stackPackage.version },
+                        export: "default",
+                        settings: {},
+                        routes: {},
+                    },
+                    createdAt: now,
+                    updatedAt: now,
+                }),
+            ),
         );
     });
 
@@ -100,25 +103,30 @@ export async function insertInstallation(
         scope,
         createdAt: now,
         updatedAt: now,
-        ...ObjectReference.columns("createdBy", installer),
-        ...ObjectReference.columns("updatedBy", installer),
+        createdBy: Subject.object(installer),
+        updatedBy: Subject.object(installer),
     };
 
     return await database.transaction(async (transaction) => {
         // write the selection, the row it resolves to, and a branch's directory
         const [inserted] = await transaction
             .insert(installation.table)
-            .values({
-                ...record,
-                packageId,
-                name,
-                selection,
-                ...ObjectReference.columns("version", version),
-                capabilities: [...capabilities],
-            })
+            .values(
+                Table.completeRow(
+                    installation.table,
+                    Table.values(installation.table, {
+                        ...record,
+                        packageId,
+                        name,
+                        selection,
+                        version: version ?? null,
+                        capabilities: [...capabilities],
+                    }),
+                ),
+            )
             .returning();
 
-        return present(inserted, `the installation ${id}`);
+        return Table.record(installation.table, present(inserted, `the installation ${id}`));
     });
 }
 
@@ -132,7 +140,7 @@ export async function readInstalled(
         .from(installation.table)
         .where(eq(installation.table.id, id));
 
-    return present(row, `the installation ${id}`);
+    return Table.record(installation.table, present(row, `the installation ${id}`));
 }
 
 /** The Synced condition a stack refusal records on an installation at its generation. */
@@ -156,7 +164,7 @@ export async function readStack(database: DatabaseConnection): Promise<Installat
         .from(installation.table)
         .where(isNotNull(installation.table.export));
 
-    return present(stack, "the space's stack");
+    return Table.record(installation.table, present(stack, "the space's stack"));
 }
 
 /** Record a release as a space's build, pulled and succeeded, as creating a release build does. */
@@ -325,7 +333,7 @@ async function deployNotes(
                 id: deploymentId,
                 installationId: ids.notes,
                 packageId: ids.package,
-                revisionId,
+                installationRevisionId: revisionId,
                 output: "server",
                 workload: "main",
                 runtime: "bun",
@@ -345,6 +353,7 @@ async function deployNotes(
                 ...record,
                 id: NOTES_INSTANCE,
                 deploymentId,
+                machineScope: Scope.universe.id,
                 machineId,
                 status: "running",
                 observedAt: now,

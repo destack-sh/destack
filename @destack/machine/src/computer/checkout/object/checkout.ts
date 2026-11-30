@@ -1,6 +1,6 @@
 import { contained, principal, through, union } from "@destack/access";
 import * as accountObject from "@destack/account/object";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import { controlled, defineObject, field, PackageDirectory } from "@destack/object";
 import { Commit, schema } from "@destack/schema";
 import { GitAuthor } from "@destack/git";
@@ -123,4 +123,4 @@ export const checkout = defineObject(
     }),
 );
 /** A checkout as its table stores it. */
-export type Checkout = Select<typeof checkout.table>;
+export type Checkout = SelectRecord<typeof checkout.table>;

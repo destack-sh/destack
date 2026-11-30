@@ -67,7 +67,7 @@ test("serve a build's modules, declarations and symbols to its readers", async (
 
         return [
             row.moniker,
-            row.moduleId,
+            row.module.id,
             row.kind,
             row.name,
             row.enclosing,
@@ -79,7 +79,7 @@ test("serve a build's modules, declarations and symbols to its readers", async (
 
         return [
             row.moniker,
-            row.moduleId,
+            row.module.id,
             row.name,
             row.declarations.map((each) => [each.kind, each.signature]),
             relations(row.relationships),

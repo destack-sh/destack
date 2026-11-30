@@ -83,20 +83,20 @@ export class Runner {
         return shapes.flatMap((shape) => [
             // follow the work in each space the machine serves
             shape.per(placement, {
-                where: { machineId },
-                key: async (row) => ({ key: { scope: row.spaceId, runner } }),
+                where: { machine: { id: machineId } },
+                key: async (row) => ({ key: { scope: row.space.id, runner } }),
             }),
             // follow the work in the space of each placement the machine has work in
             shape.per(assignment, {
-                where: { machineId },
+                where: { machine: { id: machineId } },
                 key: async (row, view) => {
                     const placed = await view
                         .read(placement.table)
-                        .findFirst({ where: { id: row.placementId } });
+                        .findFirst({ where: { id: row.placement.id } });
 
                     return placed === undefined
                         ? undefined
-                        : { key: { scope: placed.spaceId, runner } };
+                        : { key: { scope: placed.space.id, runner } };
                 },
             }),
         ]);

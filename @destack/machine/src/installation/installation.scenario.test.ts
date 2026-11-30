@@ -131,9 +131,9 @@ async function readRolled(fixture: TestSpace, id: Identifier<"installation">) {
 
     return {
         conditions,
-        target: present(rolled.targetRevisionId, "the targeted revision"),
-        applied: rolled.appliedRevisionId,
-        served: rolled.servedRevisionId,
+        target: present(rolled.targetRevision?.id, "the targeted revision"),
+        applied: rolled.appliedRevision?.id,
+        served: rolled.servedRevision?.id,
         presented: [rolled.title, rolled.icon, rolled.color, rolled.view],
     };
 }
@@ -317,7 +317,13 @@ test("roll an installation back by following an earlier revision's build, each t
             await fixture.simulation.idle();
         }
 
-        return { id, revisionId: (await readInstalled(fixture.database, id)).targetRevisionId };
+        return {
+            id,
+            revisionId: present(
+                (await readInstalled(fixture.database, id)).targetRevision,
+                `the target of ${id}`,
+            ).id,
+        };
     };
     const buildOf = async (id: Identifier<"installation-revision"> | null) =>
         (
@@ -343,7 +349,12 @@ test("roll an installation back by following an earlier revision's build, each t
         });
         await fixture.simulation.idle();
 
-        return await buildOf((await readInstalled(fixture.database, id)).targetRevisionId);
+        return await buildOf(
+            present(
+                (await readInstalled(fixture.database, id)).targetRevision,
+                `the target of ${id}`,
+            ).id,
+        );
     };
 
     // apply three releases, then roll back to the second
@@ -438,7 +449,7 @@ test("relate an in-process installation to its bound bucket until uninstalled", 
     const [revision] = await fixture.database
         .select()
         .from(object.installationRevision.table)
-        .where(eq(object.installationRevision.table.id, live.revisionId));
+        .where(eq(object.installationRevision.table.id, live.installationRevisionId));
     const bound = {
         target: nth(present(revision, "its revision").bindings, 0).target,
         runtime: live.runtime,

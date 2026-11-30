@@ -156,8 +156,8 @@ test("apply a stack submission, reapply it unchanged, and retire removed records
     const now = fixture.machine.clock.now();
     const store = await serve(fixture);
     const first = await submit(fixture, store, stack, submission);
-    expect([first.appliedRevisionId, first.conditions["Ready"]?.reason]).toEqual([
-        first.targetRevisionId,
+    expect([first.appliedRevision?.id, first.conditions["Ready"]?.reason]).toEqual([
+        first.targetRevision?.id,
         "Applied",
     ]);
     const databases = await database
@@ -171,7 +171,7 @@ test("apply a stack submission, reapply it unchanged, and retire removed records
 
     // submit the same build again without changes onto the same revision
     const again = await submit(fixture, store, stack, submission);
-    expect(again.appliedRevisionId).toBe(first.appliedRevisionId);
+    expect(again.appliedRevision?.id).toBe(first.appliedRevision?.id);
 
     // remove a resource from the definition and request its deletion
     const { archive: _archive, ...remaining } = schema.jsonObject().parse(definition["databases"]);
@@ -1006,9 +1006,9 @@ test("install a package and declare records of its type in one approved plan, ap
     await fixture.simulation.idle();
     const applied = await readStack(database);
     const declared = await database.select({ name: meter.table.managerName }).from(meter.table);
-    expect([applied.conditions["Ready"]?.reason, applied.appliedRevisionId, declared]).toEqual([
+    expect([applied.conditions["Ready"]?.reason, applied.appliedRevision?.id, declared]).toEqual([
         "Applied",
-        applied.targetRevisionId,
+        applied.targetRevision?.id,
         [{ name: "main" }],
     ]);
 });

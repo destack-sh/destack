@@ -1,3 +1,4 @@
+import { Scope } from "@destack/sync";
 import { installation, deployment, instance, installationRevision } from "@destack/stack/object";
 import { Identity } from "@destack/account/object";
 import { TokenVerifier, TokenIssuer } from "@destack/access/token";
@@ -238,7 +239,7 @@ export async function deployNotes(
                 id: deploymentId,
                 installationId: ids.notes,
                 packageId: ids.package,
-                revisionId,
+                installationRevisionId: revisionId,
                 output: "server",
                 workload: "main",
                 runtime: "bun",
@@ -252,6 +253,7 @@ export async function deployNotes(
                 ...record,
                 id: deployed.instanceId,
                 deploymentId,
+                machineScope: Scope.universe.id,
                 machineId: space.machine.id,
                 status: "running",
                 observedAt: now,

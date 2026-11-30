@@ -127,8 +127,8 @@ export const RouteRequest = {
         }
 
         // serve an entry of the route's installation
-        const installationId = found.installationId;
-        if (installationId === null) {
+        const installed = found.installation;
+        if (installed === null) {
             throw MachineError.of(
                 "ROUTE_NOT_FOUND",
                 `installation of an entry of route '${id}' not found`,
@@ -136,15 +136,15 @@ export const RouteRequest = {
         }
         // hand the installation's mount the request at its path, the path below the route's after it
         else if (entry.kind === "mount") {
-            const mount = mounts(installationId).find((each) => each.name === entry.mount);
+            const mount = mounts(installed.id).find((each) => each.name === entry.mount);
             if (mount === undefined) {
                 throw MachineError.of(
                     "ROUTE_NOT_FOUND",
-                    `mount '${entry.mount}' of route '${id}' in installation '${installationId}' not found`,
+                    `mount '${entry.mount}' of route '${id}' in installation '${installed.id}' not found`,
                 );
             }
             const url = new URL(changed.url);
-            const installation = InstallationMount.url(changed.url, space, installationId);
+            const installation = InstallationMount.url(changed.url, space, installed.id);
             const below = url.pathname.slice(base.length);
             const path = `${PackageMount.path(mount.packageId)}${mount.path}${below === "/" ? "" : below}`;
 
@@ -158,7 +158,7 @@ export const RouteRequest = {
         else if (entry.kind === "origin") {
             return {
                 kind: "view",
-                installation: installationId,
+                installation: installed.id,
                 mount: { base },
                 request: changed,
                 respond,
@@ -172,7 +172,7 @@ export const RouteRequest = {
                 ...(entry.object === undefined ? {} : { target: entry.object }),
             };
 
-            return { kind: "view", installation: installationId, mount, request: changed, respond };
+            return { kind: "view", installation: installed.id, mount, request: changed, respond };
         }
     },
 

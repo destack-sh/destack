@@ -657,7 +657,9 @@ export class Computer implements AsyncDisposable {
         view: Pick<Snapshot, "read">,
         machineId: Identifier<"machine">,
     ): Promise<MachineEnrollment | undefined> {
-        const row = await view.read(computer.table).findFirst({ where: { machineId } });
+        const row = await view
+            .read(computer.table)
+            .findFirst({ where: { machine: { id: machineId } } });
 
         return row?.enrollment ?? undefined;
     }

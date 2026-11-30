@@ -173,7 +173,7 @@ test("apply a submitted stack build and open its installations' views", async ()
     await followStack(fixture, stack.id, await fixture.recordStack("personal", definition));
     await fixture.simulation.idle();
     const applied = await readInstalled(fixture.database, stack.id);
-    expect([applied.appliedRevisionId === null, applied.conditions["Ready"]?.reason]).toEqual([
+    expect([applied.appliedRevision?.id === null, applied.conditions["Ready"]?.reason]).toEqual([
         false,
         "Applied",
     ]);
@@ -198,7 +198,7 @@ test("apply a submitted stack build and open its installations' views", async ()
         }),
     ).toEqual({
         installationId: notes.id,
-        revisionId: revised.targetRevisionId,
+        revisionId: revised.targetRevision?.id,
         image: await fixture.machine.resolve(ids.package, "2026.9.0"),
         view: "home",
         description: {
@@ -258,7 +258,7 @@ test("apply an earlier build submitted again after a later one, approving each p
             await fixture.simulation.idle();
         }
 
-        return { revision: (await read()).targetRevisionId, isWaiting };
+        return { revision: (await read()).targetRevision?.id, isWaiting };
     };
     const first = await submit("reviewer");
     const second = await submit("guest");
@@ -268,8 +268,8 @@ test("apply an earlier build submitted again after a later one, approving each p
     const applied = await readInstalled(fixture.database, stack.id);
     expect([
         [first.isWaiting, second.isWaiting, third.isWaiting],
-        applied.targetRevisionId,
-        applied.appliedRevisionId,
+        applied.targetRevision?.id,
+        applied.appliedRevision?.id,
         applied.conditions["Ready"]?.reason,
     ]).toEqual([[false, true, true], first.revision, first.revision, "Applied"]);
 });
@@ -302,7 +302,7 @@ test("install an application from a checkout by submitting its build, following 
         }),
     ).toEqual({
         installationId: notes.id,
-        revisionId: installed.targetRevisionId,
+        revisionId: installed.targetRevision?.id,
         image: await BuildImage.digest(
             BuildImage.of(await BuildStore.digest(reader.manifest, fixture.environment.crypto)),
             fixture.environment.crypto,
@@ -471,7 +471,7 @@ test("wait for an approval of an application's upgrade planned from the release 
     expect([
         refused,
         approved.id,
-        applied.appliedRevisionId === applied.targetRevisionId,
+        applied.appliedRevision?.id === applied.targetRevision?.id,
         applied.plan,
     ]).toEqual([
         [
@@ -673,7 +673,7 @@ test("list a public package on every machine, run its latest from the listing, a
 
         return row === undefined
             ? undefined
-            : [row.accountId, row.fields["name"], row.fields["latest"]];
+            : [row.account.id, row.fields["name"], row.fields["latest"]];
     };
     const shown = await listed();
 
@@ -1042,14 +1042,15 @@ test("refuse deploying a build needing a setting the space leaves unset", async 
     const submitted = await refusal(
         deployBuild(fixture, notes.id, await fixture.recordBuild(declaring)),
     );
-    expect([submitted, (await readInstalled(fixture.database, notes.id)).targetRevisionId]).toEqual(
+    expect([
+        submitted,
+        (await readInstalled(fixture.database, notes.id)).targetRevision?.id,
+    ]).toEqual([
         [
-            [
-                "PRECONDITION_FAILED",
-                "SETTING_BLOCKED",
-                `cannot read setting '${ids.package}/region': it has no default and is not set`,
-            ],
-            null,
+            "PRECONDITION_FAILED",
+            "SETTING_BLOCKED",
+            `cannot read setting '${ids.package}/region': it has no default and is not set`,
         ],
-    );
+        null,
+    ]);
 });

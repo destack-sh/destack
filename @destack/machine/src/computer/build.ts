@@ -1,6 +1,6 @@
 import { checkout } from "./checkout/index.ts";
 import { Git } from "./checkout/server/index.ts";
-import { eq } from "@destack/db";
+import { eq, type SelectRecord } from "@destack/db";
 import { type LocalGitEnvironment, GitLease } from "@destack/git/local";
 import { join } from "node:path";
 import {
@@ -17,7 +17,6 @@ import stackPackage, { PUSH_PATH } from "@destack/stack/package";
 import { RemoteBuildStore } from "@destack/build/store";
 import { build, type CompileOutput } from "@destack/stack/object";
 import { MethodContext } from "@destack/object";
-import type { Select } from "@destack/db";
 import type { CommitSource } from "../installation/build.ts";
 import type { RunnerContext } from "./runner.ts";
 import { WorkingTree } from "./checkout/index.ts";
@@ -26,7 +25,7 @@ import type {} from "@destack/package/import-meta";
 import { MachineError } from "../error/index.ts";
 
 /** A build's row as the run's actor reads it. */
-type BuildRow = Select<typeof build.table>;
+type BuildRow = SelectRecord<typeof build.table>;
 
 /** A build's package directory on this machine, removed on disposal. */
 type SourceDirectory = { readonly directory: string } & AsyncDisposable;

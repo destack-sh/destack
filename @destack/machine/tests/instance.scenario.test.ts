@@ -5,7 +5,6 @@ import {
     approval,
     type BindingTarget,
     changeRequest,
-    ChangeRequest,
     defineObject,
     field,
     type Field,
@@ -27,6 +26,7 @@ import {
     isNull,
     DatabaseState,
     sql,
+    Table,
 } from "@destack/db";
 import {
     defineKind,
@@ -46,7 +46,7 @@ import objectHandle from "@destack/object/package";
 import { MemoryBuild } from "@destack/package/test";
 import { testIdentity, describedTables } from "@destack/object/test";
 import { Plan } from "@destack/resource";
-import { ObjectReference, Scope, RequestId } from "@destack/sync";
+import { Scope, RequestId } from "@destack/sync";
 import { expect, refusal, single, test } from "@destack/test";
 import type { DatabaseConnection } from "@destack/db/database";
 import { Digest, nth, Identifier, present, schema, type VersionRange } from "@destack/schema";
@@ -374,7 +374,7 @@ async function recordBuild(
     const { id } = BuildManifest.package(reader.manifest);
     const version = {
         selection: { kind: "build", build: built.build } as const,
-        ...ObjectReference.columns("version", object.build.reference(ids.space, built.build)),
+        version: object.build.reference(ids.space, built.build),
     };
     const moved = await fixture.database
         .select({ id: installation.table.id })
@@ -535,7 +535,7 @@ async function approvePlan(
     const pending = await Approval.of(
         database.snapshot(),
         resources,
-        present(target, "the installation's rollout"),
+        Table.record(object.installation.table, present(target, "the installation's rollout")),
     );
     const plan = pending.plan();
     const digest = await Plan.digest(plan, database.state.environment.crypto);
@@ -570,7 +570,7 @@ test("retire a suspended application's deployment and instance", async () => {
     await fixture.simulation.idle();
     const running = nth(await database.select().from(object.instance.table), 0);
     const installed = await readInstalled(database, notes.id);
-    const revision = await revisionOf(database, nth(deployed, 0).revisionId);
+    const revision = await revisionOf(database, nth(deployed, 0).installationRevisionId);
     const run = nth(runtime.started, 0);
 
     // deploy only the bun output and run it without its main database, which its revision leaves out
@@ -586,7 +586,7 @@ test("retire a suspended application's deployment and instance", async () => {
         run: [run.instanceId, run.deploymentId, run.scope, run.output, run.workload],
         resources: run.resources,
         bindings: revision.bindings,
-        applied: installed.appliedRevisionId === installed.targetRevisionId,
+        applied: installed.appliedRevision?.id === installed.targetRevision?.id,
     }).toEqual({
         deployments: [["active", "server", "bun", "main", mainWorkload]],
         instance: ["running", fixture.machine.id],
@@ -623,7 +623,7 @@ test("keep an uninstalled application's tables, applying main without approval",
     const [revision] = await database
         .select({ states: object.installationRevision.table.states })
         .from(object.installationRevision.table)
-        .where(eq(object.installationRevision.table.id, deployed.revisionId));
+        .where(eq(object.installationRevision.table.id, deployed.installationRevisionId));
     const required = present(
         present(revision, "the deployed revision").states["main"],
         "main's tables",
@@ -775,10 +775,10 @@ test("serve an applied application again after its machine restarts", async () =
 
     // keep the applied revision and its one deployment, and start its instance again
     expect({
-        applied: [applied.appliedRevisionId, applied.conditions["Ready"]?.status],
+        applied: [applied.appliedRevision?.id, applied.conditions["Ready"]?.status],
         restarted: [
-            restarted.appliedRevisionId,
-            restarted.servedRevisionId,
+            restarted.appliedRevision?.id,
+            restarted.servedRevision?.id,
             restarted.conditions["Ready"]?.status,
         ],
         deployments: (await database.select().from(object.deployment.table)).length,
@@ -786,8 +786,8 @@ test("serve an applied application again after its machine restarts", async () =
         after: after.started.map((run) => run.instanceId),
         instances: recorded.map((entry) => [entry.id, entry.status]),
     }).toEqual({
-        applied: [applied.targetRevisionId, "true"],
-        restarted: [applied.targetRevisionId, applied.targetRevisionId, "true"],
+        applied: [applied.targetRevision?.id, "true"],
+        restarted: [applied.targetRevision?.id, applied.targetRevision?.id, "true"],
         deployments: 1,
         before: [nth(recorded, 0).id],
         after: [nth(recorded, 0).id],
@@ -822,7 +822,7 @@ test("replace a deployment only once the next revision runs", async () => {
         await database
             .select()
             .from(object.deployment.table)
-            .where(eq(object.deployment.table.revisionId, second.id)),
+            .where(eq(object.deployment.table.installationRevisionId, second.id)),
         0,
     );
 
@@ -845,17 +845,17 @@ test("replace a deployment only once the next revision runs", async () => {
             present(stopped?.stoppedAt, "the first stop") >=
             present(started?.startedAt, "the replacement's start"),
         deployments: deployed.map((entry) => [
-            entry.revisionId,
+            entry.installationRevisionId,
             entry.output,
             entry.workload,
             entry.status,
         ]),
         instances: recorded.map((entry) => [entry.deploymentId, entry.status, entry.restarts]),
-        applied: installed.appliedRevisionId,
+        applied: installed.appliedRevision?.id,
     }).toEqual({
         isServedUntilReplaced: true,
         deployments: [
-            [first.revisionId, "server", "main", "retired"],
+            [first.installationRevisionId, "server", "main", "retired"],
             [second.id, "server", "main", "active"],
         ],
         instances: [
@@ -938,7 +938,7 @@ test("redeploy once a captured binding targets another resource", async () => {
         .orderBy(object.deployment.table.createdAt, object.deployment.table.id);
     const bound = await Promise.all(
         deployed.map(async (entry) => {
-            const revision = await revisionOf(database, entry.revisionId);
+            const revision = await revisionOf(database, entry.installationRevisionId);
             const taken = revision.bindings.filter((each) => each.name === "files");
 
             return [entry.id, nth(taken, 0).target];
@@ -1013,7 +1013,7 @@ test("refuse a build with no output for the machine's runtimes", async () => {
         deployments: await database.select().from(object.deployment.table),
         refused,
         synced: installed.conditions["Synced"],
-        applied: installed.appliedRevisionId,
+        applied: installed.appliedRevision?.id,
     }).toEqual({
         deployments: [],
         refused: ["NOT_IMPLEMENTED", "RELEASE_UNSUPPORTED", message],
@@ -1042,10 +1042,10 @@ test("observe Ready at each generation of an unchanged revision", async () => {
     await fixture.simulation.idle();
     const next = await readInstalled(database, notes.id);
     expect({
-        revisions: [first.appliedRevisionId, next.appliedRevisionId],
+        revisions: [first.appliedRevision?.id, next.appliedRevision?.id],
         ready: [readyOf(first), readyOf(next)],
     }).toEqual({
-        revisions: [first.appliedRevisionId, first.appliedRevisionId],
+        revisions: [first.appliedRevision?.id, first.appliedRevision?.id],
         ready: [
             {
                 status: "true",
@@ -1123,7 +1123,7 @@ test("refuse a build declaring its own database", async () => {
         deployments: await database.select().from(object.deployment.table),
         refused,
         synced: installed.conditions["Synced"],
-        applied: installed.appliedRevisionId,
+        applied: installed.appliedRevision?.id,
     }).toEqual({
         deployments: [],
         refused: ["PRECONDITION_FAILED", "DATABASE_BLOCKED", message],
@@ -1419,10 +1419,7 @@ test("bind an installation binding once its target has an address", async () => 
     const record = { scope: ids.space, createdAt: now, updatedAt: now };
     const declared = {
         ...record,
-        ...ObjectReference.columns(
-            "owner",
-            principal.space.reference(Scope.universe.id, ids.space),
-        ),
+        owner: principal.space.reference(Scope.universe.id, ids.space),
         id: schema
             .identifier("dependency")
             .parse("dependency-01996ab0-0000-7000-8000-000000000021"),
@@ -1474,12 +1471,14 @@ test("bind an installation binding once its target has an address", async () => 
         0,
     );
     await fixture.simulation.idle();
-    const captured = (await revisionOf(database, deployed.revisionId)).bindings.map((entry) => ({
-        name: entry.name,
-        target: entry.target,
-        targetSpaceId: entry.targetSpaceId,
-        version: entry.version,
-    }));
+    const captured = (await revisionOf(database, deployed.installationRevisionId)).bindings.map(
+        (entry) => ({
+            name: entry.name,
+            target: entry.target,
+            targetSpaceId: entry.targetSpaceId,
+            version: entry.version,
+        }),
+    );
     const boardRun = present(runtime.started.at(-1), "the run bound to the board");
 
     // report the missing address, run with the declared address, then with the other space's installation apart from the space's own resources
@@ -1677,11 +1676,13 @@ test("grant an application its requested permissions until uninstalled", async (
                 .where(eq(accessRole.name, `installation/${notes.id}`))
         ).map((row) => Object.values(row));
     const grants = async () =>
-        (await database.select().from(accessGrant)).map((row) => ({
-            delegator: ObjectReference.at("delegator", row),
-            delegate: ObjectReference.at("delegate", row),
-            permissions: row.permissions,
-        }));
+        (await database.select().from(accessGrant))
+            .map((each) => Table.record(accessGrant, each))
+            .map((row) => ({
+                delegator: row.delegator,
+                delegate: row.delegate,
+                permissions: row.permissions,
+            }));
     const granted = { roles: await roles(), grants: await grants() };
 
     // uninstall it
@@ -1733,14 +1734,23 @@ async function holdForAccess() {
         .select()
         .from(object.installation.table)
         .where(eq(object.installation.table.id, notes.id));
-    const opened = single(
-        await database
-            .select()
-            .from(changeRequest.table)
-            .where(eq(changeRequest.table.parentId, present(rolled, "the rollout").id)),
+    const opened = Table.record(
+        changeRequest.table,
+        single(
+            await database
+                .select()
+                .from(changeRequest.table)
+                .where(eq(changeRequest.table.parentId, present(rolled, "the rollout").id)),
+        ),
     );
-    const asked = single(
-        await database.select().from(approval.table).where(eq(approval.table.parentId, opened.id)),
+    const asked = Table.record(
+        approval.table,
+        single(
+            await database
+                .select()
+                .from(approval.table)
+                .where(eq(approval.table.parentId, opened.id)),
+        ),
     );
 
     // decide it as the space's owner, a manager, and let the change request act on the decision
@@ -1786,10 +1796,10 @@ test("grant held access once a manager approves its change request", async () =>
     expect({
         held: [held.conditions["Ready"]?.reason, plan],
         before,
-        asked: { ...ObjectReference.at("approver", asked), relation: asked.approverRelation },
-        call: [opened.call.method, opened.call.input["plan"], ChangeRequest.as(opened)],
+        asked: asked.approver,
+        call: [opened.call.method, opened.call.input["plan"], opened.as],
         state: decided?.state,
-        applied: [applied.appliedRevisionId === applied.targetRevisionId, await roles()],
+        applied: [applied.appliedRevision?.id === applied.targetRevision?.id, await roles()],
     }).toEqual({
         held: [
             "AwaitingApproval",
@@ -1829,7 +1839,7 @@ test("fail a held plan once a manager rejects it", async () => {
     expect({
         refused,
         progress: [Status.progress(held), Status.message(held)],
-        upgraded: held.appliedRevisionId === held.targetRevisionId,
+        upgraded: held.appliedRevision?.id === held.targetRevision?.id,
     }).toEqual({
         refused: [
             "PRECONDITION_FAILED",

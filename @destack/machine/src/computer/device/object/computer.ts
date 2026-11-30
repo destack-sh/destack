@@ -31,7 +31,7 @@ export const computer = defineObject(
         plural: "computers",
         title: t`${plural(argument("count"), { one: "Computer", other: "Computers" })}`,
         scope: device,
-        key: "machineId",
+        key: "machine",
         fields: {
             /** The machine the computer runs. */
             machine: field.reference(principal.machine).immutable(),

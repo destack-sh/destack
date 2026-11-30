@@ -210,12 +210,12 @@ test("move an installation following the distribution to the release a restart s
             "the installation after the restart",
         );
         const served =
-            row.servedRevisionId === null
+            row.servedRevision === null
                 ? undefined
                 : await database
                       .snapshot()
                       .read(installationRevision.table)
-                      .findFirst({ where: { id: row.servedRevisionId } });
+                      .findFirst({ where: { id: row.servedRevision.id } });
 
         return served?.release;
     };

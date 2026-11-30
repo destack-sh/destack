@@ -1,3 +1,4 @@
+import { principal } from "@destack/access";
 import {
     installation,
     Installation,
@@ -24,7 +25,7 @@ import {
 } from "@destack/object";
 import { placement, Space, space } from "@destack/account/object";
 import { ResourceId } from "@destack/resource";
-import { and, eq, inArray, isNull, now, or, Condition, type Relation } from "@destack/db";
+import { and, eq, isNull, now, or, Condition, type Relation, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { PackageError, type PackageId, type Kind, type Provisioning } from "@destack/package";
 import {
@@ -259,16 +260,16 @@ class Reconcile {
         }
 
         // read its recorded instances
-        const current = served.deployment;
+        const current = Table.record(deployment.table, served.deployment);
         const recorded = await database
-            .select()
-            .from(instance.table)
-            .where(
-                and(
-                    eq(instance.table.deploymentId, current.id),
-                    inArray(instance.table.status, [...UNSTOPPED_STATUSES]),
-                ),
-            );
+            .snapshot()
+            .read(instance.table)
+            .findMany({
+                where: {
+                    deployment: { id: current.id },
+                    status: { in: [...UNSTOPPED_STATUSES] },
+                },
+            });
 
         return new Reconcile(current, recorded, reconciliation, options);
     }
@@ -294,7 +295,9 @@ class Reconcile {
         }
         // stop the instances of a deployment no longer active, running only this machine's
         else if (this.#recorded.length > 0) {
-            const own = this.#recorded.filter((entry) => entry.machineId === this.#options.machine);
+            const own = this.#recorded.filter(
+                (entry) => entry.machine.id === this.#options.machine,
+            );
             for (const stopped of isRunnable ? own : []) {
                 await this.#runtime().stop(stopped.id);
             }
@@ -320,13 +323,13 @@ class Reconcile {
     async #runActive(): Promise<void> {
         // stop the instances of other machines
         const machine = this.#options.machine;
-        const foreign = this.#recorded.filter((entry) => entry.machineId !== machine);
+        const foreign = this.#recorded.filter((entry) => entry.machine.id !== machine);
         await this.#reconciliation.mutate(
             foreign.map((row) => instance.call("stop", instance.target(row))),
         );
 
         // run this machine's instance or start one when none is recorded
-        const own = this.#recorded.find((entry) => entry.machineId === machine);
+        const own = this.#recorded.find((entry) => entry.machine.id === machine);
 
         return this.#run(own ?? (await this.#start()));
     }
@@ -341,7 +344,7 @@ class Reconcile {
             .from(deployment.table)
             .where(
                 and(
-                    eq(deployment.table.installationId, current.installationId),
+                    eq(deployment.table.installationId, current.installation.id),
                     eq(deployment.table.workload, current.workload),
                     eq(deployment.table.status, "active"),
                 ),
@@ -379,10 +382,10 @@ class Reconcile {
         const [called] = await database
             .select({ name: installation.table.name })
             .from(installation.table)
-            .where(eq(installation.table.id, current.installationId));
+            .where(eq(installation.table.id, current.installation.id));
         const name = present(
-            present(called, `installation ${current.installationId}`).name,
-            `the name of installation ${current.installationId}`,
+            present(called, `installation ${current.installation.id}`).name,
+            `the name of installation ${current.installation.id}`,
         );
         const dependencies = await database
             .select({ id: dependency.table.id })
@@ -423,8 +426,8 @@ class Reconcile {
         const [started] = await this.#reconciliation.mutate([
             instance.call("create", {
                 ...instance.in(current.scope),
-                deploymentId: current.id,
-                machineId: this.#options.machine,
+                deployment: deployment.reference(current.scope, current.id),
+                machine: principal.machine.reference(Scope.universe.id, this.#options.machine),
                 status: "starting",
                 observedAt: this.#reconciliation.now,
             }),
@@ -462,12 +465,15 @@ class Reconcile {
 
         // wait for the stack to revise a superseded host installation
         const snapshot = reconciliation.database.snapshot();
-        const built = await InstallationRevision.build(snapshot, this.#current.revisionId);
+        const built = await InstallationRevision.build(
+            snapshot,
+            this.#current.installationRevision.id,
+        );
         const installed = present(
             await snapshot
                 .read(installation.table)
-                .findFirst({ where: { id: this.#current.installationId } }),
-            `the installation ${this.#current.installationId}`,
+                .findFirst({ where: { id: this.#current.installation.id } }),
+            `the installation ${this.#current.installation.id}`,
         );
         if (Installation.isSuperseded(installed, built.image, this.#options.trusted)) {
             const message =
@@ -543,7 +549,7 @@ class Reconcile {
         await running.start(
             {
                 instanceId: recorded.id,
-                installationId: current.installationId,
+                installationId: current.installation.id,
                 name: present(installed.name, `the name of installation ${installed.id}`),
                 scope: current.scope,
                 deploymentId: current.id,
@@ -564,7 +570,7 @@ class Reconcile {
                 settings: await this.#options.space.settings(
                     this.#reconciliation.database,
                     reader,
-                    current.installationId,
+                    current.installation.id,
                 ),
             },
             (exit) => this.#recordExit(recorded.id, exit),
@@ -598,10 +604,10 @@ class Reconcile {
     /** Record a running instance failed when its workload exits unasked. */
     async #recordExit(instanceId: Identifier<"instance">, exit: InstanceExit): Promise<void> {
         const reconciliation = this.#reconciliation;
-        const [recorded] = await reconciliation.database
-            .select()
-            .from(instance.table)
-            .where(eq(instance.table.id, instanceId));
+        const recorded = await reconciliation.database
+            .snapshot()
+            .read(instance.table)
+            .findFirst({ where: { id: instanceId } });
         if (recorded?.status === "running") {
             await this.#observe(recorded, {
                 status: "failed",
@@ -672,8 +678,8 @@ class Reconcile {
         const revision = present(
             await snapshot
                 .read(installationRevision.table)
-                .findFirst({ where: { id: current.revisionId } }),
-            `revision ${current.revisionId}`,
+                .findFirst({ where: { id: current.installationRevision.id } }),
+            `revision ${current.installationRevision.id}`,
         );
 
         // add the space's main database at its current generation, which its migrations move
@@ -834,7 +840,7 @@ async function runningRevisions(
     scope: Identifier<"space">,
 ): Promise<InstallationRevision[]> {
     const running = await database
-        .select({ id: deployment.table.revisionId })
+        .select({ id: deployment.table.installationRevisionId })
         .from(deployment.table)
         .where(
             and(
@@ -843,10 +849,8 @@ async function runningRevisions(
             ),
         );
 
-    return database
-        .select()
-        .from(installationRevision.table)
-        .where(
-            inArray(installationRevision.table.id, [...new Set(running.map((entry) => entry.id))]),
-        );
+    return await database
+        .snapshot()
+        .read(installationRevision.table)
+        .findMany({ where: { id: { in: [...new Set(running.map((entry) => entry.id))] } } });
 }

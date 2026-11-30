@@ -1,9 +1,9 @@
 import { intersection, principal, relation, through } from "@destack/access";
 import type { ObjectClient } from "@destack/object/device";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import { defineObject, device, field } from "@destack/object";
 import { Identifier, schema, type Uuid } from "@destack/schema";
-import { ObjectReference, type Subject } from "@destack/sync";
+import { ObjectReference, Subject } from "@destack/sync";
 import { argument, plural, t } from "@destack/locale";
 
 /** The namespace of visits' identifiers: the DNS namespace's UUIDv8 of visit.destack.app. */
@@ -43,7 +43,7 @@ export const visit = defineObject(
     }),
 );
 /** A visit as its table stores it. */
-export type Visit = Select<typeof visit.table>;
+export type Visit = SelectRecord<typeof visit.table>;
 
 /** The visits this computer's machine records of the objects its people open. */
 export const Visit = {
@@ -67,9 +67,16 @@ export const Visit = {
         const [found] = await objects.query.visit.findMany({ where: { id } });
         const written =
             found === undefined
-                ? objects
-                      .mutate(visit)
-                      .create({ id, subjectId: subject.id, spaceId, object, openedAt })
+                ? objects.mutate(visit).create({
+                      id,
+                      subject: principal.user.reference(
+                          subject.scope,
+                          schema.identifier("user").parse(subject.id),
+                      ),
+                      spaceId,
+                      object,
+                      openedAt,
+                  })
                 : objects.mutate(visit).update({ id, openedAt });
         await written.confirmed;
     },

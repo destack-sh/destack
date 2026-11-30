@@ -1,5 +1,6 @@
+import { Table } from "@destack/db";
 import { principal } from "@destack/access";
-import { ObjectReference, Scope } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import { TestDatabase } from "@destack/db/test";
 import { testSimulation } from "@destack/object/test";
 import { nth, found, schema, zip } from "@destack/schema";
@@ -79,21 +80,23 @@ test("serve each space's buckets over S3 to its own credentials, concealing them
     for (const [space, bucketId] of zip(SPACES, BUCKETS)) {
         await storage.database.transaction(
             async (transaction) =>
-                await transaction.insert(bucket.table).values({
-                    id: bucketId,
-                    scope: space,
-                    ...ObjectReference.columns(
-                        "owner",
-                        principal.space.reference(Scope.universe.id, space),
+                await transaction.insert(bucket.table).values(
+                    Table.completeRow(
+                        bucket.table,
+                        Table.values(bucket.table, {
+                            id: bucketId,
+                            scope: space,
+                            owner: principal.space.reference(Scope.universe.id, space),
+                            name: "files",
+                            definitionPackageId: bucket.package.id,
+                            definitionVersion: bucket.package.version,
+                            definitionName: "files",
+                            spec: {},
+                            createdAt: now,
+                            updatedAt: now,
+                        }),
                     ),
-                    name: "files",
-                    definitionPackageId: bucket.package.id,
-                    definitionVersion: bucket.package.version,
-                    definitionName: "files",
-                    spec: {},
-                    createdAt: now,
-                    updatedAt: now,
-                }),
+                ),
         );
         await (await buckets.open({ bucketId }, space)).put("notes/a.txt", space);
     }

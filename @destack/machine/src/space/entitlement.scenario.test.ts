@@ -30,7 +30,7 @@ async function open() {
 
     // grant the account a metered feature per resource, within its plan until a test moves its quota, as finance's home does
     const entitlement = (resource: SpaceResource, state: "within" | "blocked") =>
-        fixture.universe.quota(ids.account, {
+        fixture.universe.quota(fixture.accountReference, {
             packageId: PLAN_PACKAGE,
             feature: resource,
             limit: LIMIT,

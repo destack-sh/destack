@@ -27,7 +27,7 @@ import {
     ObjectController,
 } from "@destack/object";
 import { AccessContext, Caller, principal } from "@destack/access";
-import { and, eq, type Row, type Table, TABLE, DatabaseState } from "@destack/db";
+import { and, eq, type Row, Table, TABLE, DatabaseState } from "@destack/db";
 import type { Projection, Snapshot } from "@destack/db/database";
 import { PackageId, Kind, type Provisioning } from "@destack/package";
 import { RequestId } from "@destack/sync";
@@ -856,11 +856,11 @@ export class Binder {
             where: {
                 ...Deployment.live(),
                 scope: Installation.space(target),
-                installationId: target.id,
+                installation: { id: target.id },
             },
         });
         const revisions = await context.read(installationRevision.table).findMany({
-            where: { id: { in: [...new Set(live.map((entry) => entry.revisionId))] } },
+            where: { id: { in: [...new Set(live.map((entry) => entry.installationRevision.id))] } },
         });
         const bound = revisions
             .flatMap((revision) => revision.bindings)
@@ -968,7 +968,7 @@ export class Binder {
                 // take them once a deployment runs or stops running a revision
                 {
                     table: deployment.table,
-                    fields: ["status", "revisionId"],
+                    fields: ["status", "installationRevisionId"],
                     on: { scope: "scope" },
                 },
                 // take the space's resources once its approval threshold or its placement changes
@@ -993,13 +993,13 @@ export class Binder {
         // read the resource and the served space it lives in, none for a resource of an account
         const connection = store.database;
         const object = this.#resourceObjects().find((each) => each.identifies(key));
-        const [row] =
+        const row =
             object === undefined
-                ? []
+                ? undefined
                 : await connection
-                      .select()
-                      .from(object.table)
-                      .where(object.withIds([key]));
+                      .snapshot()
+                      .read(object.table)
+                      .findFirst({ where: { id: object.identifier(key) } });
         const [served] =
             row === undefined || !space.identifies(row.scope)
                 ? []
@@ -1242,10 +1242,8 @@ async function consumersOf(
 
     // read their revisions once
     const ids = [
-        ...installed.flatMap((row) =>
-            row.targetRevisionId === null ? [] : [row.targetRevisionId],
-        ),
-        ...deployed.map((entry) => entry.revisionId),
+        ...installed.flatMap((row) => (row.targetRevision === null ? [] : [row.targetRevision.id])),
+        ...deployed.map((entry) => entry.installationRevision.id),
     ];
     const revisions = new Map(
         (
@@ -1268,7 +1266,7 @@ async function consumersOf(
     // list the targeted revisions of live installations, and the deployments running a revision
     const targeted = installed.flatMap((row) => {
         const revision =
-            row.targetRevisionId === null ? undefined : revisions.get(row.targetRevisionId);
+            row.targetRevision === null ? undefined : revisions.get(row.targetRevision.id);
         const isLive = !isMain || row.deletedAt === null;
 
         return revision === undefined || !isLive
@@ -1277,13 +1275,13 @@ async function consumersOf(
     });
     const running = deployed.flatMap((entry) => {
         // count a deployment current while active on the revision its live installation targets
-        const revision = revisions.get(entry.revisionId);
-        const owner = installed.find((each) => each.id === entry.installationId);
+        const revision = revisions.get(entry.installationRevision.id);
+        const owner = installed.find((each) => each.id === entry.installation.id);
         const isCurrent =
             entry.status === "active" &&
             owner !== undefined &&
             owner.deletedAt === null &&
-            owner.targetRevisionId === entry.revisionId;
+            owner.targetRevision?.id === entry.installationRevision.id;
 
         return revision === undefined
             ? []

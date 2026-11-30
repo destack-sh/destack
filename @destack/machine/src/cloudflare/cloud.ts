@@ -362,7 +362,7 @@ export class CloudMachine {
         );
         const region = await accountObject.Region.require(
             snapshot,
-            present(row.regionId, `the region of the managed machine ${this.id}`),
+            present(row.region, `the region of the managed machine ${this.id}`).id,
         );
 
         // follow the universe as the machine, and call each instance in its own object

@@ -1,6 +1,6 @@
 import { placement, Space } from "@destack/account/object";
 import { principal } from "@destack/access";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import type { ObjectWatch, Decision } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import { ObjectReference, RequestId, Scope } from "@destack/sync";
@@ -28,11 +28,13 @@ export const Scheduler = {
         const moving = await view
             .read(transfer.table)
             .findFirst({ where: { scope: row.id, completedAt: { isNull: true } } });
-        const placed = await view.read(placement.table).findFirst({ where: { spaceId: row.id } });
+        const placed = await view
+            .read(placement.table)
+            .findFirst({ where: { space: { id: row.id } } });
         const asked = placed?.schedule;
 
         // keep a person's move, and this scheduler's move while the decision still asks for it
-        const isAsked = asked?.kind === "move" && asked.machine === moving?.targetId;
+        const isAsked = asked?.kind === "move" && asked.machine === moving?.target.id;
         const isKept = moving !== undefined && (isAsked || !Scheduler.isOwn(moving));
 
         // wait for the placement to replicate here, which its watch schedules again
@@ -43,7 +45,11 @@ export const Scheduler = {
         }
         // let a kept move finish
         else if (moving !== undefined && isKept) {
-            return { status: "unknown", reason: "Moving", message: `moving to ${moving.targetId}` };
+            return {
+                status: "unknown",
+                reason: "Moving",
+                message: `moving to ${moving.target.id}`,
+            };
         }
         // cancel this scheduler's move the decision no longer asks for
         else if (moving !== undefined) {
@@ -51,7 +57,7 @@ export const Scheduler = {
                 id: RequestId.create(store.environment),
                 calls: [transfer.call("cancel", transfer.target(moving))],
             });
-            const message = `cancelled the move to ${moving.targetId}`;
+            const message = `cancelled the move to ${moving.target.id}`;
 
             return { status: "unknown", reason: "Cancelled", message };
         }
@@ -67,7 +73,7 @@ export const Scheduler = {
                     transfer.call("create", {
                         ...transfer.in(row.id),
                         id: transfer.generateId(store.environment),
-                        targetId: asked.machine,
+                        target: principal.machine.reference(Scope.universe.id, asked.machine),
                     }),
                 ],
             });
@@ -77,13 +83,10 @@ export const Scheduler = {
     },
 
     /** Report whether the space itself, whose own code runs this scheduler, requested a move. */
-    isOwn(moving: Select<typeof transfer.table>): boolean {
+    isOwn(moving: SelectRecord<typeof transfer.table>): boolean {
         // take the space, whose own code requests the scheduler's moves
         const own = principal.space.reference(Scope.universe.id, moving.scope);
 
-        return (
-            ObjectReference.key(ObjectReference.at("requestedBy", moving)) ===
-            ObjectReference.key(own)
-        );
+        return ObjectReference.key(moving.requestedBy) === ObjectReference.key(own);
     },
 };

@@ -6,7 +6,8 @@ export function implementInstallationRevision() {
         methods: {
             create: async (call, next) => {
                 // identify the revision by its installation and digest, reusing it once recorded
-                const { installationId, digest } = call.input;
+                const { digest } = call.input;
+                const installationId = call.input.installation.id;
                 const id = await InstallationRevision.id(
                     installationId,
                     digest,

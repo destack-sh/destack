@@ -38,7 +38,13 @@ import {
     DatabaseHandle,
 } from "@destack/db/database";
 import { type BuildReader, BuildImage, BuildLayer, BuildManifest } from "@destack/package/manifest";
-import { ObjectTypeReference, RequestId, type Subject, ObjectReference } from "@destack/sync";
+import {
+    ObjectTypeReference,
+    RequestId,
+    type Subject,
+    ObjectReference,
+    Scope,
+} from "@destack/sync";
 import { TestBearer, TestCaller, type TestSigner, type TestScope } from "@destack/object/test";
 import { TestTemplate, TestDatabase, TestRun, type TemplateStorage } from "@destack/db/test";
 import { onTestFinished, single, expect } from "@destack/test";
@@ -415,6 +421,11 @@ export class TestSpace implements AsyncDisposable, TestScope {
         this.stops = fields.stops;
         this.releases = fields.releases;
         this.#defer = fields.defer;
+    }
+
+    /** The account the space belongs to, as a reference in its owner's scope. */
+    get accountReference(): accountObject.AccountReference {
+        return accountObject.account.reference(this.owner.subject.id, this.account);
     }
 
     /** The machine hosting the space now. */
@@ -863,7 +874,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
             requestId: RequestId.create(universe.environment),
             handle: created.handle,
             name: created.handle,
-            regionId: "eu",
+            region: accountObject.Region.reference("eu"),
             kind: "shared",
         });
 
@@ -1649,7 +1660,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const released = BuildManifest.package(build.manifest);
         const { items } = await registry.release.list({
             spaceId: home.id,
-            where: { parentId: released.id, version: released.version },
+            where: { parent: { id: released.id }, version: released.version },
             limit: 1,
         });
         if (items.some((each) => each.image === image)) {
@@ -1661,7 +1672,10 @@ export class TestSpace implements AsyncDisposable, TestScope {
         await registry.package.publish({
             spaceId: home.id,
             requestId: RequestId.create(machine.environment),
-            accountId: FIXTURE_ACCOUNT.id,
+            account: accountObject.account.reference(
+                Scope.universe.id,
+                accountObject.account.identifier(FIXTURE_ACCOUNT.id),
+            ),
             image,
             commit: FIXTURE_COMMIT,
         });
@@ -1970,7 +1984,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 ? undefined
                 : await view.read(object.compile.step.table).findFirst({
                       where: {
-                          parentId: run.id,
+                          parent: { id: run.id },
                           function: { isNotNull: true },
                           completedAt: { isNull: true },
                       },

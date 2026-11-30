@@ -5,7 +5,7 @@ import type { ResourceDeclaration } from "@destack/resource";
 import { log, LogData } from "@destack/observability/object";
 import { BunWorkload } from "@destack/object/bun";
 import { MemoryBuild } from "@destack/package/test";
-import { eq } from "@destack/db";
+import { eq, Table } from "@destack/db";
 import settingPackage from "@destack/setting/package";
 import * as settingObject from "@destack/setting/object";
 import * as accountObject from "@destack/account/object";
@@ -29,7 +29,7 @@ import {
 import { MachineOrigin, UniverseOrigin } from "@destack/account/address";
 import accountPackage from "@destack/account/package";
 import { createClient } from "@destack/object/client";
-import { RequestId, Scope, ObjectReference } from "@destack/sync";
+import { RequestId, Scope } from "@destack/sync";
 import { defineWorkload, type WorkloadRunnerOptions } from "@destack/object/workload";
 import { BucketError } from "@destack/bucket";
 import * as stackObject from "@destack/stack/object";
@@ -264,21 +264,23 @@ async function keepBucket(
     const id = Identifier.create("bucket", computer.environment);
     const now = computer.clock.now();
     await database.transaction(async (transaction) => {
-        await transaction.insert(bucket.table).values({
-            id,
-            scope: space,
-            ...ObjectReference.columns(
-                "owner",
-                principal.space.reference(Scope.universe.id, space),
+        await transaction.insert(bucket.table).values(
+            Table.completeRow(
+                bucket.table,
+                Table.values(bucket.table, {
+                    id,
+                    scope: space,
+                    owner: principal.space.reference(Scope.universe.id, space),
+                    name: definition.name,
+                    definitionPackageId: definition.package.id,
+                    definitionVersion: definition.package.version,
+                    definitionName: definition.name,
+                    spec: definition.spec,
+                    createdAt: now,
+                    updatedAt: now,
+                }),
             ),
-            name: definition.name,
-            definitionPackageId: definition.package.id,
-            definitionVersion: definition.package.version,
-            definitionName: definition.name,
-            spec: definition.spec,
-            createdAt: now,
-            updatedAt: now,
-        });
+        );
     });
 
     // wait for the machine to provision it
@@ -530,7 +532,7 @@ test("move a space with its files to its caller's computer", async () => {
     const stuck = await owner.transfer.create({
         spaceId: source.space,
         requestId: RequestId.create(world.universe.environment),
-        targetId: target,
+        target: principal.machine.reference(Scope.universe.id, target),
     });
     const moving = (await source.computer.machine.space(source.space)).database;
     const whileCut = await call("/cut");
@@ -590,7 +592,7 @@ test("move a space with its files to its caller's computer", async () => {
     await owner.transfer.create({
         spaceId: source.space,
         requestId: RequestId.create(world.universe.environment),
-        targetId: target,
+        target: principal.machine.reference(Scope.universe.id, target),
     });
     await source.computer.waitUntil(
         universe,
@@ -711,7 +713,7 @@ test("authorize a move by step-up and its fence by a bound token", async () => {
         .transfer.create({
             spaceId: space,
             requestId: RequestId.create(computer.environment),
-            targetId: peer.machine.id,
+            target: principal.machine.reference(Scope.universe.id, peer.machine.id),
         })
         .then(
             () => undefined,
@@ -728,7 +730,7 @@ test("authorize a move by step-up and its fence by a bound token", async () => {
     ).transfer.create({
         spaceId: space,
         requestId: RequestId.create(computer.environment),
-        targetId: peer.machine.id,
+        target: principal.machine.reference(Scope.universe.id, peer.machine.id),
     });
     expect([
         (await computer.device.locate(space)).placement.machine,
@@ -781,7 +783,7 @@ test("authorize a move by step-up and its fence by a bound token", async () => {
     );
     expect({
         challenge,
-        moved: [moving.sourceId, moving.targetId],
+        moved: [moving.source.id, moving.target.id],
         outcomes,
         revoked: await refusal(fence(space, bound)),
     }).toEqual({

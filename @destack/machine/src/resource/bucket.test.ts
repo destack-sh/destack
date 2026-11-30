@@ -392,7 +392,7 @@ test("refuse callers without the bucket permission", async () => {
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'write' is forbidden: it is not granted",
+        `permission 'bucket.write' is forbidden: user 'universe/${fixture.userId}' cannot write bucket '${fixture.spaceId}/${bucket.id}'`,
     ]);
     expect(await client.files({ ...bucket, limit: 10 })).toEqual({
         files: [],
@@ -425,7 +425,7 @@ test("refuse callers without the bucket permission", async () => {
                         code: "FORBIDDEN",
                         reason: "PERMISSION_DENIED",
                         domain: "@destack/access",
-                        message: "permission 'write' is forbidden: it is not granted",
+                        message: `permission 'bucket.write' is forbidden: user 'universe/${member.id}' cannot write bucket '${fixture.spaceId}/${bucket.id}'`,
                         data: {
                             permission: "bucket.write",
                             object: `bucket ${fixture.spaceId}/${bucket.id}`,

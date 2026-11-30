@@ -1,4 +1,4 @@
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import { join } from "node:path";
 import type { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
@@ -127,7 +127,7 @@ export class Loopback {
     }
 
     /** Read the computer the running machine records, failing once it does not answer in time. */
-    async computer(): Promise<Select<typeof computer.table>> {
+    async computer(): Promise<SelectRecord<typeof computer.table>> {
         const { machine, device } = await this.read();
         const signal = this.environment.clock.timeout(STATUS_TIMEOUT_MILLISECONDS);
 

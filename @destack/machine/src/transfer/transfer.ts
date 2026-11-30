@@ -5,15 +5,14 @@ import {
     desc,
     eq,
     inArray,
-    isNotNull,
     isNull,
     lt,
     or,
-    type RowImage,
     sql,
     type SQL,
-    type Table,
+    Table,
     TABLE,
+    type TableCondition,
     DatabaseState,
 } from "@destack/db";
 import {
@@ -38,7 +37,7 @@ import {
     type Transfer,
     type Fence,
 } from "@destack/stack/object";
-import { RequestId, type Call, ObjectReference, Scope, type Subject } from "@destack/sync";
+import { RequestId, type Call, Scope, Subject } from "@destack/sync";
 import { Replica } from "@destack/sync/dataflow";
 import { placement, Placement, type space } from "@destack/account/object";
 import { SpaceReplica } from "./replica.ts";
@@ -129,8 +128,7 @@ export function implementTransfer(options: TransferOptions) {
                                 ...context.input,
                                 sourceId: located.machine,
                                 sourceEpoch: located.epoch,
-                                ...ObjectReference.columns(
-                                    "requestedBy",
+                                requestedBy: Subject.object(
                                     requester(context.caller.subject, context.scope),
                                 ),
                             },
@@ -187,7 +185,7 @@ export function implementTransfer(options: TransferOptions) {
                     // retire its snapshots as the space
                     const retired = await context
                         .read(snapshot.table)
-                        .findMany({ where: { spaceId: located.space } });
+                        .findMany({ where: { space: { id: located.space } } });
                     await context.mutate(
                         AccessContext.of(
                             Caller.of(principal.space.reference(Scope.universe.id, located.space)),
@@ -206,7 +204,7 @@ export function implementTransfer(options: TransferOptions) {
                     const cancelled = await SpaceTransfer.of(
                         { database: context.database, blobs: options.blobs },
                         prepared,
-                        record.targetId,
+                        record.target.id,
                     );
                     await cancelled.lift(options.providers);
                 },
@@ -226,7 +224,7 @@ async function mark(
         readonly scope: string;
         readonly now: number;
         readonly environment: UuidEnvironment;
-        readonly input: { readonly targetId: string };
+        readonly input: { readonly target: { readonly id: string } };
         readonly id: string;
     },
     options: TransferOptions,
@@ -249,7 +247,7 @@ async function mark(
         calls: [
             placement.call("move", {
                 ...move,
-                target: input.targetId,
+                target: input.target.id,
                 transferId,
             }),
         ],
@@ -423,10 +421,10 @@ export class SpaceTransfer {
         ).span("destack.transfer.plan", {}, async () => {
             // refuse a space placed elsewhere now
             const [located] = await Placement.find(options.database.snapshot(), [record.scope]);
-            if (located === undefined || located.machine !== record.sourceId) {
+            if (located === undefined || located.machine !== record.source.id) {
                 throw StackError.of(
                     "PLACEMENT_CONFLICT",
-                    `cannot transfer '${record.scope}': it is no longer placed on '${record.sourceId}'`,
+                    `cannot transfer '${record.scope}': it is no longer placed on '${record.source.id}'`,
                 );
             }
 
@@ -441,7 +439,7 @@ export class SpaceTransfer {
                           ),
                       );
 
-            return SpaceTransfer.of(options, located, record.targetId, states);
+            return SpaceTransfer.of(options, located, record.target.id, states);
         });
     }
 
@@ -450,10 +448,10 @@ export class SpaceTransfer {
         database: DatabaseConnection,
         spaceId: Identifier<"space">,
     ): Promise<Transfer> {
-        const [record] = await database
-            .select()
-            .from(transfer.table)
-            .where(and(eq(transfer.table.scope, spaceId), isNull(transfer.table.completedAt)));
+        const record = await database
+            .snapshot()
+            .read(transfer.table)
+            .findFirst({ where: { scope: spaceId, completedAt: { isNull: true } } });
         if (record === undefined) {
             throw StackError.of(
                 "ACTIVE_TRANSFER_NOT_FOUND",
@@ -466,10 +464,7 @@ export class SpaceTransfer {
 
     /** Read a transfer by its identifier, refusing one this database has no record of. */
     static async read(database: DatabaseConnection, id: Identifier<"transfer">): Promise<Transfer> {
-        const [record] = await database
-            .select()
-            .from(transfer.table)
-            .where(eq(transfer.table.id, id));
+        const record = await database.snapshot().read(transfer.table).findFirst({ where: { id } });
         if (record === undefined) {
             throw StackError.of("TRANSFER_NOT_FOUND", `transfer '${id}' not found`);
         }
@@ -683,9 +678,9 @@ export class SpaceTransfer {
         for (const object of this.#moved(providers)) {
             // read the kind's resources in the space's database
             const rows = await this.space.database
-                .select()
-                .from(object.table)
-                .where(and(object.inScope(this.spaceId), isNotNull(object.table.reference)));
+                .snapshot()
+                .read(object.table)
+                .findMany({ where: { scope: this.spaceId, reference: { isNotNull: true } } });
 
             // leave the space's main database, which moves with the space's replica
             const moved = rows.filter((row) => row.provider !== SPACE_PROVIDER);
@@ -812,9 +807,12 @@ export class SpaceTransfer {
                 .filter((id) => !requested.has(id))
                 .map((resourceId) =>
                     restore.call("create", {
-                        spaceId: this.spaceId,
+                        space: principal.space.reference(Scope.universe.id, this.spaceId),
                         resourceId,
-                        sourceId: this.placement.machine,
+                        source: principal.machine.reference(
+                            Scope.universe.id,
+                            this.placement.machine,
+                        ),
                         sourceEpoch: this.placement.epoch,
                         ...(fencedAt === null ? {} : { fencedAt }),
                     }),
@@ -844,17 +842,14 @@ export class SpaceTransfer {
 
     /** Read the restores of the move's resources. */
     async #restores(database: DatabaseConnection): Promise<Restore[]> {
-        return database
-            .select()
-            .from(restore.table)
-            .where(Condition.render(this.#restoring(), restore.table));
+        return await database.snapshot().read(restore.table).findMany({ where: this.#restoring() });
     }
 
     /** Match the restores of the move's resources. */
-    #restoring(): Condition<RowImage<typeof restore.table>> {
+    #restoring(): TableCondition<typeof restore.table> {
         return {
-            spaceId: this.spaceId,
-            sourceId: this.placement.machine,
+            space: { id: this.spaceId },
+            source: { id: this.placement.machine },
             sourceEpoch: this.placement.epoch,
         };
     }
@@ -960,7 +955,8 @@ export class SpaceTransfer {
         );
 
         // destroy each resource a restore recorded through its provider here
-        for (const row of forgotten.filter((entry) => entry.restoredAt !== null)) {
+        const records = forgotten.map((entry) => Table.record(restore.table, entry));
+        for (const row of records.filter((entry) => entry.restoredAt !== null)) {
             const restored = Restore.restored(row);
             await providers.destroy(restored.provider, {
                 id: row.resourceId,
@@ -1050,7 +1046,10 @@ export class SpaceTransfer {
                             provider: copy.provider,
                             reference: copy.reference,
                             location: copy.location,
-                            machineId: options.machine,
+                            machine: principal.machine.reference(
+                                Scope.universe.id,
+                                options.machine,
+                            ),
                         });
                     }
                 }
@@ -1086,7 +1085,7 @@ export class SpaceTransfer {
         await this.space.rewrite(transaction, kind.table, main, {
             ...main,
             reference,
-            machineId: options.machine,
+            machine: principal.machine.reference(Scope.universe.id, options.machine),
         });
     }
 

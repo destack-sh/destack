@@ -1,6 +1,6 @@
 import type { Address } from "@destack/view/declare";
 import { join } from "node:path";
-import type { Select, Table } from "@destack/db";
+import type { Table, SelectRecord } from "@destack/db";
 import { MemoryBlobStorage } from "@destack/resource";
 import { pathToFileURL } from "node:url";
 import { AccessContext, Caller, principal, Authorization } from "@destack/access";
@@ -95,7 +95,7 @@ const IDENTITY_MODE = 0o600;
 export type MachineStatus =
     | { readonly kind: "absent" }
     | { readonly kind: "stopped" }
-    | { readonly kind: "running"; readonly computer: Select<typeof computer.table> };
+    | { readonly kind: "running"; readonly computer: SelectRecord<typeof computer.table> };
 
 /** A device's identity, as its identity file names it. */
 const DeviceIdentity = schema.object({
@@ -241,7 +241,8 @@ export class Device<
             const sessions = new SessionStore(keychain(SESSIONS));
             const keys = keychain(CLIENT_KEYS);
             for (const { issuer, subjectId, registration } of logins) {
-                await sessions.forget({ issuer, subjectId });
+                const subject = principal.user.reference(Scope.universe.id, subjectId);
+                await sessions.forget({ issuer, subject });
                 await keys.remove(registration);
             }
 
@@ -509,8 +510,8 @@ export class Device<
     async signOut(login: Login): Promise<void> {
         // revoke the client the person's sign-in registered, which ends its sessions there
         await login.session.accounts().client.revoke({
-            scope: schema.identifier("user").parse(login.row.subjectId),
-            id: schema.identifier("client").parse(login.row.clientId),
+            scope: schema.identifier("user").parse(login.row.subject.id),
+            id: schema.identifier("client").parse(login.row.client.id),
             requestId: RequestId.create(this.environment),
         });
 
@@ -550,7 +551,7 @@ export class Device<
     /** Pick the person this computer acts as among those signed in, as the login setting says. */
     choose(
         signedIn: readonly Login["row"][],
-        values: readonly Select<typeof deviceSetting.table>[],
+        values: readonly SelectRecord<typeof deviceSetting.table>[],
     ): Login["row"] | undefined {
         // resolve the login setting from this device's values
         const chosen = currentLogin.resolve({ scope: this.id }, [], [this.id], values).value;
@@ -662,7 +663,7 @@ export class Device<
         );
         await values.setting.set({
             ...declared.write(value, {}),
-            scope: signedIn.subjectId,
+            scope: signedIn.subject.id,
             requestId: RequestId.create(this.environment),
         });
     }
@@ -673,7 +674,7 @@ export class Device<
         stack: AsyncDisposableStack,
     ): Promise<ObjectClient<Objects>> {
         // require one package's objects in their scope's partition
-        const { machineId } = await this.loopback.computer();
+        const machineId = (await this.loopback.computer()).machine.id;
         const [first] = Object.values(objects);
         if (first === undefined) {
             throw MachineError.of(
@@ -957,7 +958,7 @@ export class Device<
         });
 
         // call a space of this computer's own machine on loopback
-        return located.placement.machine === recorded.machineId
+        return located.placement.machine === recorded.machine.id
             ? { ...located, url: await this.origin() }
             : located;
     }

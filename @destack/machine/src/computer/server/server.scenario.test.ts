@@ -1,6 +1,6 @@
 import { TEST_UNIVERSE } from "@destack/universe/test";
 import { log, LogData } from "@destack/observability/object";
-import { ObjectReference, Scope, RequestId } from "@destack/sync";
+import { ObjectReference, Scope, RequestId, Subject } from "@destack/sync";
 import { fileURLToPath } from "node:url";
 import {
     AccessContext,
@@ -143,7 +143,7 @@ test("authenticate the owner's direct calls and a client's key proof", async () 
     // sign the owner in, then forget every stored session
     const signedIn = await computer.signIn(OWNER_EMAIL);
     computer.keychain(SESSIONS).secrets.clear();
-    const registration = schema.identifier("client").parse(signedIn.clientId);
+    const registration = schema.identifier("client").parse(signedIn.client.id);
     const proof = await device.credential.prove(await device.signedIn(signedIn.id));
 
     // take the client's proof from this machine as the person
@@ -226,8 +226,8 @@ test("record each start of the computer under one identifier", async () => {
             enrollment: null,
             space: null,
             labels: {},
-            ...ObjectReference.columns("createdBy", writer),
-            ...ObjectReference.columns("updatedBy", writer),
+            createdBy: Subject.object(writer),
+            updatedBy: Subject.object(writer),
             ...Manager.values(null),
             revision: 2,
         },
@@ -481,7 +481,7 @@ test("decide checkout permissions for the owner, the machine and a stranger", as
         Identifier.create("user", opened.environment),
     );
     const target = checkout.reference(machine.id, registered.id);
-    const decide = async (subject: typeof owner, name: "read" | "relocate" | "push") => {
+    const decide = async (subject: ObjectReference, name: "read" | "relocate" | "push") => {
         const snapshot = partition.database.snapshot();
         const access = await partition.authorizer.resolve(
             snapshot,
@@ -502,7 +502,7 @@ test("decide checkout permissions for the owner, the machine and a stranger", as
     await opened.waitUntil(partition.database, async () =>
         decide(owner, "read").catch(() => false),
     );
-    const permissions = async (subject: typeof owner) => [
+    const permissions = async (subject: ObjectReference) => [
         await decide(subject, "read"),
         await decide(subject, "relocate"),
         await decide(subject, "push"),

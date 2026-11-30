@@ -2,7 +2,7 @@ import { installation, database } from "@destack/stack/object";
 import { Random } from "@destack/environment";
 import { WorkerdEnvironment } from "@destack/environment/workerd";
 import { principal } from "@destack/access";
-import { defineDatabase, defineTable, text } from "@destack/db";
+import { defineDatabase, defineTable, text, Table } from "@destack/db";
 import {
     CONTENT_PATH,
     type DurableObjectDatabaseBindings,
@@ -15,7 +15,7 @@ import { Plan, ResourceId } from "@destack/resource";
 import { MemoryContentStore } from "@destack/resource";
 import { schema } from "@destack/schema";
 import { refusal } from "@destack/object";
-import { ObjectReference, Scope } from "@destack/sync";
+import { Scope, Subject } from "@destack/sync";
 import { release } from "@destack/registry/object";
 import { SpaceStorage } from "../../space/storage.ts";
 import { DurableObjectSpaceDatabaseHost } from "../database.ts";
@@ -267,35 +267,45 @@ class Space {
             // record the application installation managing it once, as its rollout would
             await transaction
                 .insert(installation.table)
-                .values({
-                    id: installed.installationId,
-                    scope: installed.scope,
-                    packageId: installed.packageId,
-                    name: `app-${name}`,
-                    selection: { kind: "release", version: MODULE.package.version },
-                    ...ObjectReference.columns("version", MODULE_RELEASE),
-                    capabilities: [],
-                    createdAt: 0,
-                    updatedAt: 0,
-                })
+                .values(
+                    Table.completeRow(
+                        installation.table,
+                        Table.values(installation.table, {
+                            id: installed.installationId,
+                            scope: installed.scope,
+                            packageId: installed.packageId,
+                            name: `app-${name}`,
+                            selection: { kind: "release", version: MODULE.package.version },
+                            version: MODULE_RELEASE,
+                            capabilities: [],
+                            createdAt: 0,
+                            updatedAt: 0,
+                        }),
+                    ),
+                )
                 .onConflictDoNothing();
 
             // record the database the installation declares
-            await transaction.insert(database.table).values({
-                id: database.identifier(id),
-                scope: record.scope,
-                name,
-                definitionPackageId: MODULE.package.id,
-                definitionVersion: MODULE.package.version,
-                definitionName: name,
-                spec: record.spec,
-                ...ObjectReference.columns("owner", owner),
-                managerInstallationId: installed.installationId,
-                managerPackageId: installed.packageId,
-                managerName: name,
-                createdAt: 0,
-                updatedAt: 0,
-            });
+            await transaction.insert(database.table).values(
+                Table.completeRow(
+                    database.table,
+                    Table.values(database.table, {
+                        id: database.identifier(id),
+                        scope: record.scope,
+                        name,
+                        definitionPackageId: MODULE.package.id,
+                        definitionVersion: MODULE.package.version,
+                        definitionName: name,
+                        spec: record.spec,
+                        owner: Subject.object(owner),
+                        managerInstallationId: installed.installationId,
+                        managerPackageId: installed.packageId,
+                        managerName: name,
+                        createdAt: 0,
+                        updatedAt: 0,
+                    }),
+                ),
+            );
         });
 
         // provision it and apply its tables in the installation's object

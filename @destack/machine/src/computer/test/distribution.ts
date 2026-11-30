@@ -1,5 +1,5 @@
 import { fixtureGraph } from "@destack/build/test";
-import { Account } from "@destack/account/object";
+import { Account, account } from "@destack/account/object";
 import type { Environment } from "@destack/environment";
 import { fileURLToPath } from "node:url";
 import type { StackRelease } from "@destack/account/object";
@@ -8,7 +8,7 @@ import type { ReleaseRegistry } from "@destack/universe";
 import { type LocalBuildStore, Workspace } from "@destack/build";
 import { BuildStore, RemoteBuildStore } from "@destack/build/store";
 import { createClient } from "@destack/object/client";
-import { RequestId } from "@destack/sync";
+import { RequestId, Scope } from "@destack/sync";
 import { BuildLayer } from "@destack/package/manifest";
 import { testStore } from "@destack/build/test";
 import { FORGE_INSTALLATION } from "@destack/forge/package";
@@ -373,7 +373,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         await createClient(registryPackage, { url, fetch }, environment).package.publish({
             spaceId: home,
             requestId: RequestId.create(environment),
-            accountId,
+            account: account.reference(Scope.universe.id, account.identifier(accountId)),
             image,
             commit: TEST_COMMIT,
         });

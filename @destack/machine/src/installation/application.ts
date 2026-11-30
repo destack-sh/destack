@@ -208,10 +208,10 @@ export class ApplicationInstallation {
         const unserved = rows.filter(
             (row) =>
                 row.deletedAt === null &&
-                row.targetRevisionId !== null &&
-                row.servedRevisionId !== row.targetRevisionId,
+                row.targetRevision !== null &&
+                row.servedRevision?.id !== row.targetRevision.id,
         );
-        const targeted = unserved.map((row) => present(row.targetRevisionId, "the revision"));
+        const targeted = unserved.map((row) => present(row.targetRevision, "the revision").id);
         const revisions = await call
             .read(installationRevision.table)
             .findMany({ where: { id: { in: targeted } } });
@@ -221,13 +221,13 @@ export class ApplicationInstallation {
         const described: ObjectDescription[][] = [];
         for (const row of unserved) {
             const revision = present(
-                revisions.find((each) => each.id === row.targetRevisionId),
+                revisions.find((each) => each.id === row.targetRevision?.id),
                 `the revision of ${row.name}`,
             );
             const built = await Build.require(
                 { read: (table) => call.read(table) },
                 revision.scope,
-                revision.buildId,
+                revision.build.id,
             );
             const { image } = built;
             if (await options.space.isPulled(image)) {
@@ -283,15 +283,15 @@ export class ApplicationInstallation {
 
         // leave a targeted revision of the chosen build whose bindings still stand
         const targeted =
-            target.targetRevisionId === null
+            target.targetRevision === null
                 ? undefined
                 : await call
                       .read(installationRevision)
-                      .findFirst({ where: { id: target.targetRevisionId } });
+                      .findFirst({ where: { id: target.targetRevision.id } });
         const isCurrent =
             chosen !== undefined &&
             targeted !== undefined &&
-            targeted.buildId === chosen.build &&
+            targeted.build.id === chosen.build &&
             (await this.#span("current", async () =>
                 this.#options.binder.isCurrent(
                     reader,
@@ -314,12 +314,17 @@ export class ApplicationInstallation {
                     declarations: chosen.declarations,
                 }),
             );
-            if (revision.id !== target.targetRevisionId) {
+            if (revision.id !== target.targetRevision?.id) {
                 isRetargeted = true;
                 await call.mutate(call.self, [
                     Observation.call(installation, target, {
                         conditions: {},
-                        fields: { targetRevisionId: revision.id },
+                        fields: {
+                            targetRevision: installationRevision.reference(
+                                target.scope,
+                                revision.id,
+                            ),
+                        },
                     }),
                 ]);
             }
@@ -461,10 +466,10 @@ export class ApplicationInstallation {
         // read the revisions the live deployments run
         const target = this.#target;
         const live = await call.read(deployment).findMany({
-            where: { ...Deployment.live(), installationId: target.id },
+            where: { ...Deployment.live(), installation: { id: target.id } },
         });
         const running = await call.read(installationRevision).findMany({
-            where: { id: { in: [...new Set(live.map((entry) => entry.revisionId))] } },
+            where: { id: { in: [...new Set(live.map((entry) => entry.installationRevision.id))] } },
         });
 
         return running.flatMap((revision) => revision.requirements);
@@ -475,15 +480,15 @@ export class ApplicationInstallation {
         // read the revision it targets and its live deployments
         const target = this.#target;
         const revision =
-            target.targetRevisionId === null
+            target.targetRevision === null
                 ? undefined
                 : await call
                       .read(installationRevision)
-                      .findFirst({ where: { id: target.targetRevisionId } });
+                      .findFirst({ where: { id: target.targetRevision.id } });
         const live = await call.read(deployment).findMany({
             where: {
                 ...Deployment.live(),
-                installationId: target.id,
+                installation: { id: target.id },
             },
         });
 
@@ -555,11 +560,11 @@ export class ApplicationInstallation {
         // delete its retired deployments with their instances
         const retired = await call
             .read(deployment)
-            .findMany({ where: { installationId: target.id } });
+            .findMany({ where: { installation: { id: target.id } } });
         const ids = retired.map((entry) => entry.id);
         const instances = await call
             .read(instance)
-            .findMany({ where: { deploymentId: { in: ids } } });
+            .findMany({ where: { deployment: { id: { in: ids } } } });
         await call.mutate(call.self, [
             ...instances.map((row) => instance.call("delete", { id: row.id })),
             ...retired.map((row) => deployment.call("delete", { id: row.id })),
@@ -597,7 +602,7 @@ export class ApplicationInstallation {
         const built = await Build.require(
             { read: (table) => call.read(table) },
             revision.scope,
-            revision.buildId,
+            revision.build.id,
         );
         if (
             Installation.isSuperseded(
@@ -662,7 +667,7 @@ export class ApplicationInstallation {
             this.#partition(call, revision, workloads, live),
         );
         if (
-            target.appliedRevisionId === revision.id &&
+            target.appliedRevision?.id === revision.id &&
             fresh.length === 0 &&
             replaced.length === 0
         ) {
@@ -799,7 +804,10 @@ export class ApplicationInstallation {
         await call.mutate(call.self, [
             Observation.call(installation, target, {
                 conditions: {},
-                fields: { appliedRevisionId: revision.id, ...presentation },
+                fields: {
+                    appliedRevision: installationRevision.reference(target.scope, revision.id),
+                    ...presentation,
+                },
             }),
         ]);
     }
@@ -990,7 +998,7 @@ export class ApplicationInstallation {
         const { installed, requirements } = await this.#options.space.requirements(call);
         const resolved = Installation.resolve(installed, requirements);
         const applied = installed.flatMap((row) =>
-            row.appliedRevisionId === null ? [] : [row.appliedRevisionId],
+            row.appliedRevision === null ? [] : [row.appliedRevision.id],
         );
         const revisions = await call
             .read(installationRevision)
@@ -999,7 +1007,7 @@ export class ApplicationInstallation {
         // refuse a package the application requires at a release outside its range
         for (const entry of Installation.requires(target, revision, description)) {
             const row = installed.find((each) => each.packageId === entry.package.id);
-            const release = revisions.find((each) => each.id === row?.appliedRevisionId)?.release;
+            const release = revisions.find((each) => each.id === row?.appliedRevision?.id)?.release;
             const range = build.manifest.requires[entry.package.name];
             if (release !== undefined && range !== undefined && !Version.meets(release, range)) {
                 return StackError.of(
@@ -1077,16 +1085,16 @@ export class ApplicationInstallation {
     ): Promise<boolean> {
         // pass a first deploy and a redeploy of the applied revision
         const target = this.#target;
-        if (target.appliedRevisionId === null || target.appliedRevisionId === revision.id) {
+        if (target.appliedRevision === null || target.appliedRevision.id === revision.id) {
             return false;
         }
 
         // plan the upgrade from the applied revision, with the access the build asks beyond it
         const applied = await call
             .read(installationRevision)
-            .findFirst({ where: { id: target.appliedRevisionId } });
+            .findFirst({ where: { id: target.appliedRevision.id } });
         const plan = await this.#planUpgrade(
-            present(applied, `revision ${target.appliedRevisionId}`),
+            present(applied, `revision ${target.appliedRevision.id}`),
             build,
             image,
             call.environment.crypto,
@@ -1168,9 +1176,9 @@ export class ApplicationInstallation {
     ): Promise<void> {
         await call.mutate(call.self, [
             deployment.call("create", {
-                installationId: this.#target.id,
+                installation: installation.reference(this.#target.scope, this.#target.id),
                 packageId: this.#target.packageId,
-                revisionId: revision.id,
+                installationRevision: installationRevision.reference(revision.scope, revision.id),
                 output: workload.output,
                 workload: workload.name,
                 runtime: workload.runtime,
@@ -1553,7 +1561,7 @@ export async function describeUngranted(
                   },
               });
     const isResolved = (row: (typeof rows)[number]) =>
-        row.targetRevisionId !== null || InstallationTarget.isPinned(row);
+        row.targetRevision !== null || InstallationTarget.isPinned(row);
     const waiting = required
         .filter(
             (entry) =>
@@ -1582,7 +1590,7 @@ function isChosen(
     workloads: readonly BuildWorkload[],
 ): boolean {
     return (
-        entry.revisionId === revision.id &&
+        entry.installationRevision.id === revision.id &&
         workloads.some(
             (workload) =>
                 workload.name === entry.workload &&

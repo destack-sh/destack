@@ -2,7 +2,7 @@ import { PLAN_PACKAGE } from "@destack/universe/test";
 import { principal } from "@destack/access";
 import { Tenancy, space } from "@destack/account/object";
 import { eq } from "@destack/db";
-import { ObjectReference, RequestId, Scope } from "@destack/sync";
+import { RequestId, Scope } from "@destack/sync";
 import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { transfer } from "@destack/stack/object";
@@ -54,10 +54,11 @@ async function placement(fixture: TestSpace) {
         .from(space.table)
         .where(eq(space.table.id, ids.space));
     const condition = row?.conditions["placement"];
-    const transfers = (await fixture.database.select().from(transfer.table)).map((entry) => ({
-        sourceId: entry.sourceId,
-        targetId: entry.targetId,
-        requestedBy: ObjectReference.at("requestedBy", entry),
+    const recorded = await fixture.database.snapshot().read(transfer.table).findMany();
+    const transfers = recorded.map((entry) => ({
+        sourceId: entry.source.id,
+        targetId: entry.target.id,
+        requestedBy: entry.requestedBy,
         outcome: entry.outcome,
     }));
 

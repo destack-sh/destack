@@ -4,7 +4,7 @@ import { principal } from "@destack/access";
 import type { ObjectType } from "@destack/object";
 import { EphemeralStorage } from "@destack/object/server";
 import { type Identifier, present } from "@destack/schema";
-import { ObjectReference, type Subject } from "@destack/sync";
+import { Subject } from "@destack/sync";
 import { socket, type SocketKind } from "@destack/stack/object";
 import stackPackage from "@destack/stack/package";
 import type { Environment } from "@destack/environment";
@@ -84,15 +84,24 @@ export class SocketRegistry implements AsyncDisposable {
                     scope: spaceId,
                     writerId: id,
                     kind: options.kind,
-                    ...ObjectReference.columns("principal", options.principal),
+                    principalPackageId: options.principal.packageId,
+                    principalType: options.principal.type,
+                    principalScope: options.principal.scope,
+                    principalId: options.principal.id,
                     clientId: options.client ?? null,
                     session: options.session ?? null,
                     installationId: options.installation ?? null,
                     lastActiveAt: now,
                     createdAt: now,
-                    ...ObjectReference.columns("createdBy", undefined),
+                    createdByPackageId: null,
+                    createdByType: null,
+                    createdByScope: null,
+                    createdById: null,
                     updatedAt: now,
-                    ...ObjectReference.columns("updatedBy", undefined),
+                    updatedByPackageId: null,
+                    updatedByType: null,
+                    updatedByScope: null,
+                    updatedById: null,
                 });
             });
         } catch (error) {

@@ -1,9 +1,9 @@
 import { installation, bucket } from "@destack/stack/object";
 import { space, account } from "@destack/account/object";
-import { and, defineDatabase, eq } from "@destack/db";
+import { and, defineDatabase, eq, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { MemoryBlobStorage, type Lease } from "@destack/resource";
-import { Scope, Subject, ObjectReference } from "@destack/sync";
+import { Scope, Subject } from "@destack/sync";
 import {
     AccessContext,
     Authentication,
@@ -370,14 +370,20 @@ export class TestBucket implements AsyncDisposable {
         await this.database.transaction(
             async (transaction) =>
                 await transaction.insert(accessRelationship).values(
-                    Relationship.encode({
-                        id: Identifier.create("relationship", this.environment),
-                        object: space.reference(this.accountId, this.spaceId),
-                        role: this.roleId,
-                        subject,
-                        createdAt: this.clock.now(),
-                        expiresAt: null,
-                    }),
+                    Table.completeRow(
+                        accessRelationship,
+                        Table.values(
+                            accessRelationship,
+                            Relationship.encode({
+                                id: Identifier.create("relationship", this.environment),
+                                object: space.reference(this.accountId, this.spaceId),
+                                role: this.roleId,
+                                subject,
+                                createdAt: this.clock.now(),
+                                expiresAt: null,
+                            }),
+                        ),
+                    ),
                 ),
         );
     }
@@ -390,14 +396,23 @@ export class TestBucket implements AsyncDisposable {
         await this.database.transaction(
             async (transaction) =>
                 await transaction.insert(accessRelationship).values(
-                    Relationship.encode({
-                        id: Identifier.create("relationship", this.environment),
-                        object: bucket.reference(this.spaceId, this.bucketId),
-                        relation: "consumer",
-                        subject: principal.installation.reference(this.spaceId, installationId),
-                        createdAt: now,
-                        expiresAt: null,
-                    }),
+                    Table.completeRow(
+                        accessRelationship,
+                        Table.values(
+                            accessRelationship,
+                            Relationship.encode({
+                                id: Identifier.create("relationship", this.environment),
+                                object: bucket.reference(this.spaceId, this.bucketId),
+                                relation: "consumer",
+                                subject: principal.installation.reference(
+                                    this.spaceId,
+                                    installationId,
+                                ),
+                                createdAt: now,
+                                expiresAt: null,
+                            }),
+                        ),
+                    ),
                 ),
         );
 
@@ -548,20 +563,22 @@ export class TestBucket implements AsyncDisposable {
         // record its bucket
         await this.database.transaction(
             async (transaction) =>
-                await transaction.insert(bucket.table).values({
-                    ...record,
-                    id: bucketId,
-                    scope: spaceId,
-                    ...ObjectReference.columns(
-                        "owner",
-                        principal.space.reference(Scope.universe.id, spaceId),
+                await transaction.insert(bucket.table).values(
+                    Table.completeRow(
+                        bucket.table,
+                        Table.values(bucket.table, {
+                            ...record,
+                            id: bucketId,
+                            scope: spaceId,
+                            owner: principal.space.reference(Scope.universe.id, spaceId),
+                            name: "files",
+                            definitionPackageId: bucket.policy.definition.packageId,
+                            definitionVersion: PACKAGE.version,
+                            definitionName: "files",
+                            spec: {},
+                        }),
                     ),
-                    name: "files",
-                    definitionPackageId: bucket.policy.definition.packageId,
-                    definitionVersion: PACKAGE.version,
-                    definitionName: "files",
-                    spec: {},
-                }),
+                ),
         );
     }
 

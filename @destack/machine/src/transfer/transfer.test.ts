@@ -1,3 +1,4 @@
+import { Table } from "@destack/db";
 import { ReplicaSet, RequestId, Scope, replicaTables } from "@destack/sync";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
 import type { Environment } from "@destack/environment";
@@ -299,14 +300,20 @@ async function openSpace(database: DatabaseConnection, environment: Environment)
     await database.transaction(
         async (transaction) =>
             await transaction.insert(accessRelationship).values(
-                Relationship.encode({
-                    id: Identifier.create("relationship", environment),
-                    object,
-                    relation: "reader",
-                    subject: anyone.reference("*", "*"),
-                    createdAt: 0,
-                    expiresAt: null,
-                }),
+                Table.completeRow(
+                    accessRelationship,
+                    Table.values(
+                        accessRelationship,
+                        Relationship.encode({
+                            id: Identifier.create("relationship", environment),
+                            object,
+                            relation: "reader",
+                            subject: anyone.reference("*", "*"),
+                            createdAt: 0,
+                            expiresAt: null,
+                        }),
+                    ),
+                ),
             ),
     );
 }

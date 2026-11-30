@@ -1,6 +1,6 @@
 import { AccessContext, Caller, Authorization } from "@destack/access";
 import * as accountObject from "@destack/account/object";
-import type { Select } from "@destack/db";
+import { type SelectRecord, Table } from "@destack/db";
 import type { Controller } from "@destack/db/database";
 import type { ObjectStore } from "@destack/object/server";
 import type { Identifier } from "@destack/schema";
@@ -19,14 +19,18 @@ export const ScopeReceiver = {
             when: { id: machineId },
             // receive it again once its parent's scope arrives
             reads: [{ table: Scope.table, fields: [], isListing: true }],
-            reconcile: (rows) => ScopeReceiver.receive(store, rows),
+            reconcile: (rows) =>
+                ScopeReceiver.receive(
+                    store,
+                    rows.map((row) => Table.record(accountObject.machine.table, row)),
+                ),
         };
     },
 
     /** Receive the machine's scope below its parent, leaving one received or without its parent. */
     async receive(
         store: Pick<ObjectStore, "database" | "authorizer" | "environment" | "principal">,
-        rows: readonly Select<typeof accountObject.machine.table>[],
+        rows: readonly SelectRecord<typeof accountObject.machine.table>[],
     ): Promise<void> {
         // leave a machine whose scope this store serves
         const { database, authorizer, environment, principal } = store;

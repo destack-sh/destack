@@ -3,7 +3,8 @@ import { ResourceId } from "@destack/resource";
 import { type Digest, present, schema } from "@destack/schema";
 import { eq } from "@destack/db";
 import { MAIN_DATABASE } from "@destack/stack/declare";
-import { RequestId } from "@destack/sync";
+import { RequestId, Scope } from "@destack/sync";
+import { principal } from "@destack/access";
 import { createClient } from "@destack/object/client";
 import { expect, refusal, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
@@ -23,7 +24,7 @@ test("serve a moving space's target only the blobs the space's rows reference an
     await createClient(stackPackage, owner, fixture.machine.environment).transfer.create({
         spaceId: ids.space,
         requestId: RequestId.create(fixture.machine.environment),
-        targetId: target.id,
+        target: principal.machine.reference(Scope.universe.id, target.id),
     });
 
     // write a blob a snapshot of the space reads, and a stray no row references once its write's lease ends
@@ -117,7 +118,7 @@ test("list a moving space's stored blobs to its target, leaving out a bundled re
     await createClient(stackPackage, owner, fixture.machine.environment).transfer.create({
         spaceId: ids.space,
         requestId: RequestId.create(fixture.machine.environment),
-        targetId: target.id,
+        target: principal.machine.reference(Scope.universe.id, target.id),
     });
     await fixture.database.transaction(
         async (transaction) =>

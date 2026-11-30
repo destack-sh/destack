@@ -14,7 +14,7 @@ import {
 } from "@destack/object";
 import { Address, Plan } from "@destack/resource";
 import { principal } from "@destack/access";
-import { ObjectReference, ObjectTypeReference, Scope, type Subject } from "@destack/sync";
+import { ObjectTypeReference, Scope, Subject } from "@destack/sync";
 import type { Crypto } from "@destack/environment";
 import { canonicalize, Digest, type Identifier, present, schema } from "@destack/schema";
 import { MAIN_DATABASE } from "@destack/stack/declare";
@@ -157,10 +157,7 @@ export class Approval {
                               }),
                               plan: digest,
                           }),
-                          ...ObjectReference.columns("as", managers),
-                          ...(managers.relation === undefined
-                              ? {}
-                              : { asRelation: managers.relation }),
+                          as: managers,
                       }),
                   ];
         const calls = [
@@ -189,9 +186,11 @@ export class Approval {
         const found = await reader.read(changeRequest.table).findMany({
             where: {
                 scope: rolled.scope,
-                parentPackageId: installation.typeReference.packageId,
-                parentType: installation.typeReference.type,
-                parentId: rolled.id,
+                parent: {
+                    packageId: installation.typeReference.packageId,
+                    type: installation.typeReference.type,
+                    id: rolled.id,
+                },
                 state: { in: ["open", "rejected"] },
             },
         });
@@ -223,7 +222,7 @@ export class Approval {
                 ? undefined
                 : await reader
                       .read(approval.table)
-                      .findFirst({ where: { scope: rolled.scope, parentId: request.id } });
+                      .findFirst({ where: { scope: rolled.scope, parent: { id: request.id } } });
 
         return asked?.id ?? null;
     }
@@ -345,11 +344,11 @@ async function readResources(
 ): Promise<{ readonly object: ResourceType<typeof space>; readonly row: Resource }[]> {
     // read the targeted revision and the targets here it binds
     const revision =
-        target.targetRevisionId === null
+        target.targetRevision === null
             ? undefined
             : await view
                   .read(installationRevision.table)
-                  .findFirst({ where: { id: target.targetRevisionId } });
+                  .findFirst({ where: { id: target.targetRevision.id } });
     const bound = revision === undefined ? [] : revision.bindings;
     const main =
         revision?.states[MAIN_DATABASE] === undefined
@@ -362,10 +361,7 @@ async function readResources(
 
     // read each kind's managed, owned or bound resources in name order
     const found: { readonly object: ResourceType<typeof space>; readonly row: Resource }[] = [];
-    const owner = ObjectReference.columns(
-        "owner",
-        principal.installation.reference(target.scope, target.id),
-    );
+    const owner = { owner: principal.installation.reference(target.scope, target.id) };
     for (const object of resources) {
         const targeted = targets.filter((id) => object.identifies(id));
         const rows = await view.read(object.table).findMany({

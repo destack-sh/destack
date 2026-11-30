@@ -2,7 +2,7 @@ import { fixtureGraph } from "@destack/build/test";
 import { testHost } from "@destack/test/host";
 import { Failure } from "@destack/error";
 import { principal } from "@destack/access";
-import { ObjectReference, Scope, RequestId } from "@destack/sync";
+import { Scope, RequestId } from "@destack/sync";
 import { BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
 import { MemoryBuild } from "@destack/package/test";
 import { Commit, Digest, present } from "@destack/schema";
@@ -111,7 +111,7 @@ test("compile a commit's build on the space's runner and read its image back fro
 
     expect({
         created: created.state,
-        runner: ObjectReference.at("runner", step),
+        runner: step.runner,
         uploaded: [...uploaded].toSorted(),
         finished: [finished.state, finished.outputs, finished.commit, image],
         stored,
@@ -134,7 +134,7 @@ test("push a succeeded build to the registry as its space's owner, refusing its 
     const unfinished = await refusal(
         owner.build.push({
             ...target,
-            account: ids.account,
+            account: fixture.accountReference,
             requestId: RequestId.create(fixture.machine.environment),
         }),
     );
@@ -147,13 +147,13 @@ test("push a succeeded build to the registry as its space's owner, refusing its 
     const asRunner = await refusal(
         runner.build.push({
             ...target,
-            account: ids.account,
+            account: fixture.accountReference,
             requestId: RequestId.create(fixture.machine.environment),
         }),
     );
     const pushed = await owner.build.push({
         ...target,
-        account: ids.account,
+        account: fixture.accountReference,
         requestId: RequestId.create(fixture.machine.environment),
     });
 
@@ -260,7 +260,7 @@ test("compile a commit's build on the space's runner, and refuse one on a space 
     // place the compile on the serving machine, and refuse a commit's build without one
     const placed = await fixture.compileStep((await create(true, COMMIT)).id);
     const unplaced = await refusal(create(false, Commit.parse("d".repeat(40))));
-    expect([ObjectReference.at("runner", placed), unplaced]).toEqual([
+    expect([placed.runner, unplaced]).toEqual([
         principal.machine.reference(Scope.universe.id, fixture.machine.id),
         ["PRECONDITION_FAILED", "RUNNER_BLOCKED", "cannot run the work: this space has no runner"],
     ]);

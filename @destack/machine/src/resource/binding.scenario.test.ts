@@ -1,5 +1,5 @@
 import { installation } from "@destack/stack/object";
-import { ObjectReference, Scope } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import type { BindingSelection } from "@destack/object";
 import { AccessContext, Caller, principal, Authorization } from "@destack/access";
@@ -21,10 +21,7 @@ test("capture each binding at its target's generation or pin, and relate its res
         scope: ids.space,
         createdAt: now,
         updatedAt: now,
-        ...ObjectReference.columns(
-            "owner",
-            principal.space.reference(Scope.universe.id, ids.space),
-        ),
+        owner: principal.space.reference(Scope.universe.id, ids.space),
     };
     const resource = (name: string, generation: number) => ({
         ...record,
@@ -85,7 +82,7 @@ test("capture each binding at its target's generation or pin, and relate its res
     const [revision] = await database
         .select()
         .from(object.installationRevision.table)
-        .where(eq(object.installationRevision.table.id, created.revisionId));
+        .where(eq(object.installationRevision.table.id, created.installationRevisionId));
     const [target] = await database
         .select({ generation: object.bucket.table.generation })
         .from(object.bucket.table)

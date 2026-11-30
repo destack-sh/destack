@@ -1,4 +1,4 @@
-import { eq, type Select } from "@destack/db";
+import { eq, type SelectRecord, Table } from "@destack/db";
 import type { Controller, Following } from "@destack/db/database";
 import type { ObjectStore } from "@destack/object/server";
 import { waitAborted } from "@destack/environment";
@@ -35,13 +35,17 @@ export class SignInRunner {
             table: signIn.table,
             when: { deletedAt: { isNull: true } },
             concurrency: RUNNING_SIGN_INS,
-            follow: (rows, following) => this.follow(rows, following),
+            follow: (rows, following) =>
+                this.follow(
+                    rows.map((row) => Table.record(signIn.table, row)),
+                    following,
+                ),
         };
     }
 
     /** Run a sign-in from its start, then hold it until removed. */
     async follow(
-        rows: readonly Select<typeof signIn.table>[],
+        rows: readonly SelectRecord<typeof signIn.table>[],
         following: Following,
     ): Promise<void> {
         // read the sign-in, reporting the follow caught up at once
@@ -79,7 +83,7 @@ export class SignInRunner {
     }
 
     /** Sign the person in by the sign-in's method, writing what they see at each step. */
-    async #run(row: Select<typeof signIn.table>, signal: AbortSignal): Promise<Login["row"]> {
+    async #run(row: SelectRecord<typeof signIn.table>, signal: AbortSignal): Promise<Login["row"]> {
         // read the method and write each step as the person sees it
         const { method } = row;
         const advance = (state: SignInState) => this.#advance(row, state);
@@ -113,7 +117,7 @@ export class SignInRunner {
     }
 
     /** Wait until the person answers the mailed code. */
-    async #answered(row: Select<typeof signIn.table>, signal: AbortSignal): Promise<string> {
+    async #answered(row: SelectRecord<typeof signIn.table>, signal: AbortSignal): Promise<string> {
         // read the sign-in at each change of its table
         let code: string | undefined;
         const isAnswered = async () => {
@@ -131,7 +135,7 @@ export class SignInRunner {
     }
 
     /** Remove a sign-in, as the machine running it. */
-    async #remove(row: Select<typeof signIn.table>): Promise<void> {
+    async #remove(row: SelectRecord<typeof signIn.table>): Promise<void> {
         await this.#store.mutate(this.#store.as(signIn, this.#store.clock.now()), {
             id: RequestId.create(this.#store.environment),
             calls: [signIn.call("remove", signIn.target(row))],
@@ -139,7 +143,7 @@ export class SignInRunner {
     }
 
     /** Record where a sign-in stands, as the machine running it. */
-    async #advance(row: Select<typeof signIn.table>, state: SignInState): Promise<void> {
+    async #advance(row: SelectRecord<typeof signIn.table>, state: SignInState): Promise<void> {
         const call = signIn.call("advance", { ...signIn.target(row), state });
         await this.#store.mutate(this.#store.as(signIn, this.#store.clock.now()), {
             id: RequestId.create(this.#store.environment),

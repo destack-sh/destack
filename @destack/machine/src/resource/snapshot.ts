@@ -34,7 +34,9 @@ export async function retireSnapshots(
     spaceId: Identifier<"space">,
     time: number,
 ): Promise<void> {
-    const retired = await transaction.read(snapshot.table).findMany({ where: { spaceId } });
+    const retired = await transaction
+        .read(snapshot.table)
+        .findMany({ where: { space: { id: spaceId } } });
     await store.mutate(
         AccessContext.of(Caller.of(principal.space.reference(Scope.universe.id, spaceId)), time),
         {
@@ -56,7 +58,7 @@ export function implementSnapshot(options: TransferOptions) {
                     // take each pending snapshot
                     for (const row of reconciliation.rows) {
                         // find the resource and the provider that stores it here
-                        const { spaceId } = row;
+                        const spaceId = row.space.id;
                         const { object, row: resource } = present(
                             await options.providers.find(
                                 reconciliation.store.database.snapshot(),
@@ -114,9 +116,9 @@ export function implementSnapshot(options: TransferOptions) {
                 when: {
                     takenAt: { lte: now.minus({ milliseconds: SNAPSHOT_RETENTION_MILLISECONDS }) },
                 },
-                by: ["spaceId"],
+                by: ["space"],
                 reconcile: async ({ rows, store, now: at }) => {
-                    const { spaceId } = nth(rows, 0);
+                    const spaceId = nth(rows, 0).space.id;
                     const caller = Caller.of(principal.space.reference(Scope.universe.id, spaceId));
                     await store.mutate(
                         AccessContext.of(caller, at),
@@ -174,7 +176,7 @@ async function restoreRow(
     row: RestoreReconciliation["rows"][number],
 ): Promise<void> {
     // find the resource in this machine's copy of the space
-    const { spaceId } = row;
+    const spaceId = row.space.id;
     const found = present(
         await options.providers.find(
             reconciliation.store.database.snapshot(),
@@ -186,7 +188,7 @@ async function restoreRow(
 
     // have the source snapshot the resource for a recipient of this attempt
     const recipient = await Recipient.generate(reconciliation.store.environment);
-    const source = await options.source(row.sourceId, spaceId);
+    const source = await options.source(row.source.id, spaceId);
     const moving = await SpaceTransfer.readActive(reconciliation.store.database, spaceId);
     const requested = { resourceId: row.resourceId, recipient: recipient.key };
     const digest = await source.snapshot(moving, requested, { signal: reconciliation.signal });
@@ -253,7 +255,7 @@ async function restoreFirst(
         };
         await reconciliation.store.mutate(
             AccessContext.of(
-                Caller.of(principal.space.reference(Scope.universe.id, row.spaceId)),
+                Caller.of(principal.space.reference(Scope.universe.id, row.space.id)),
                 time,
             ),
             {
@@ -295,7 +297,7 @@ async function catchUp(
     // record the catch-up as the space
     await reconciliation.store.mutate(
         AccessContext.of(
-            Caller.of(principal.space.reference(Scope.universe.id, row.spaceId)),
+            Caller.of(principal.space.reference(Scope.universe.id, row.space.id)),
             reconciliation.now,
         ),
         {

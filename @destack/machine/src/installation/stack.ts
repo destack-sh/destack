@@ -192,11 +192,13 @@ export class StackInstallation {
             declarations: chosen.declarations,
             evaluation,
         });
-        if (revision.id !== target.targetRevisionId) {
+        if (revision.id !== target.targetRevision?.id) {
             await call.mutate(call.self, [
                 Observation.call(installation, target, {
                     conditions: {},
-                    fields: { targetRevisionId: revision.id },
+                    fields: {
+                        targetRevision: installationRevision.reference(target.scope, revision.id),
+                    },
                 }),
             ]);
 
@@ -218,11 +220,11 @@ export class StackInstallation {
         const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
         const { store, transaction } = call.execution;
         const revision =
-            stack.targetRevisionId === null
+            stack.targetRevision === null
                 ? undefined
                 : await reader
                       .read(installationRevision.table)
-                      .findFirst({ where: { id: stack.targetRevisionId } });
+                      .findFirst({ where: { id: stack.targetRevision.id } });
         const objects = declaredTypes(store.objects);
         const applied = await appliedDefinition(reader, stack);
         const placed = await reader
@@ -260,7 +262,7 @@ export class StackInstallation {
 
         // require an evaluated revision of this stack
         const { definition } = revision;
-        if (revision.installationId !== stack.id || !definition) {
+        if (revision.installation.id !== stack.id || !definition) {
             throw StackError.of(
                 "DEFINITION_INVALID",
                 "revision is invalid: it is not an evaluated revision of this stack",
@@ -310,7 +312,7 @@ export class StackInstallation {
             });
 
         // observe a plan waiting for its approval
-        const isApplied = stack.appliedRevisionId === revision.id;
+        const isApplied = stack.appliedRevision?.id === revision.id;
         if (outcome.waiting !== undefined) {
             await call.observe(installation, stack, outcome.waiting);
         }
@@ -341,7 +343,9 @@ export class StackInstallation {
             await call.mutate(call.self, [
                 Observation.call(installation, stack, {
                     conditions: {},
-                    fields: { appliedRevisionId: revision.id },
+                    fields: {
+                        appliedRevision: installationRevision.reference(stack.scope, revision.id),
+                    },
                 }),
             ]);
         }
@@ -384,12 +388,12 @@ async function appliedDefinition(
     stack: Installation,
 ): Promise<JsonObject> {
     // read the applied revision, which a stack's evaluation always defines
-    if (stack.appliedRevisionId === null) {
+    if (stack.appliedRevision === null) {
         return {};
     }
     const revision = await reader
         .read(installationRevision.table)
-        .findFirst({ where: { id: stack.appliedRevisionId } });
+        .findFirst({ where: { id: stack.appliedRevision.id } });
     const definition = revision?.definition;
     if (definition === undefined || definition === null) {
         throw StackError.of(
@@ -464,7 +468,7 @@ async function followingInstallations(
     });
 
     return managed.filter(
-        (entry) => entry.targetRevisionId !== null || InstallationTarget.isPinned(entry),
+        (entry) => entry.targetRevision !== null || InstallationTarget.isPinned(entry),
     );
 }
 

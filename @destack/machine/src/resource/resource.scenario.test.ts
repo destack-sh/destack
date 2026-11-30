@@ -1,8 +1,8 @@
 import type { Environment } from "@destack/environment";
 import { expect, onTestFinished, test } from "@destack/test";
-import { Scope, ObjectReference } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import { pathToFileURL } from "node:url";
-import { DatabaseKind, eq } from "@destack/db";
+import { DatabaseKind, eq, Table } from "@destack/db";
 import { databaseProvider } from "@destack/db/database";
 import * as sqlite from "@destack/db/bun";
 import { nth, schema } from "@destack/schema";
@@ -42,22 +42,24 @@ test("provision a space's database, and leave it alone while its space is fenced
     const now = fixture.machine.clock.now();
     await database.transaction(
         async (transaction) =>
-            await transaction.insert(object.database.table).values({
-                scope: ids.space,
-                ...ObjectReference.columns(
-                    "owner",
-                    principal.space.reference(Scope.universe.id, ids.space),
+            await transaction.insert(object.database.table).values(
+                Table.completeRow(
+                    object.database.table,
+                    Table.values(object.database.table, {
+                        scope: ids.space,
+                        owner: principal.space.reference(Scope.universe.id, ids.space),
+                        definitionPackageId: ids.package,
+                        definitionVersion: "1.0.0",
+                        definitionName: "kept",
+                        spec: { replicated: [] },
+                        createdAt: now,
+                        updatedAt: now,
+                        id: named.kept,
+                        name: "kept",
+                        retention: "forever",
+                    }),
                 ),
-                definitionPackageId: ids.package,
-                definitionVersion: "1.0.0",
-                definitionName: "kept",
-                spec: { replicated: [] },
-                createdAt: now,
-                updatedAt: now,
-                id: named.kept,
-                name: "kept",
-                retention: "forever",
-            }),
+            ),
     );
     await fixture.serve();
     const stored = async () =>
@@ -107,21 +109,23 @@ test("provision a resource as soon as its declaration changes", async () => {
     // declare a database and provision it from the change its insert commits
     await database.transaction(
         async (transaction) =>
-            await transaction.insert(object.database.table).values({
-                id: named.kept,
-                scope: ids.space,
-                ...ObjectReference.columns(
-                    "owner",
-                    principal.space.reference(Scope.universe.id, ids.space),
+            await transaction.insert(object.database.table).values(
+                Table.completeRow(
+                    object.database.table,
+                    Table.values(object.database.table, {
+                        id: named.kept,
+                        scope: ids.space,
+                        owner: principal.space.reference(Scope.universe.id, ids.space),
+                        name: "archive",
+                        definitionPackageId: ids.package,
+                        definitionVersion: "1.0.0",
+                        definitionName: "archive",
+                        spec: { replicated: [] },
+                        createdAt: now,
+                        updatedAt: now,
+                    }),
                 ),
-                name: "archive",
-                definitionPackageId: ids.package,
-                definitionVersion: "1.0.0",
-                definitionName: "archive",
-                spec: { replicated: [] },
-                createdAt: now,
-                updatedAt: now,
-            }),
+            ),
     );
     await fixture.simulation.idle();
     const [provisioned] = await database
@@ -160,22 +164,24 @@ test("retry a provisioning its provider failed", async () => {
     const now = fixture.machine.clock.now();
     await database.transaction(
         async (transaction) =>
-            await transaction.insert(object.database.table).values({
-                id: named.removed,
-                scope: ids.space,
-                ...ObjectReference.columns(
-                    "owner",
-                    principal.space.reference(Scope.universe.id, ids.space),
+            await transaction.insert(object.database.table).values(
+                Table.completeRow(
+                    object.database.table,
+                    Table.values(object.database.table, {
+                        id: named.removed,
+                        scope: ids.space,
+                        owner: principal.space.reference(Scope.universe.id, ids.space),
+                        name: "removed",
+                        retention: "delete",
+                        definitionPackageId: ids.package,
+                        definitionVersion: "1.0.0",
+                        definitionName: "removed",
+                        spec: { replicated: [] },
+                        createdAt: now,
+                        updatedAt: now,
+                    }),
                 ),
-                name: "removed",
-                retention: "delete",
-                definitionPackageId: ids.package,
-                definitionVersion: "1.0.0",
-                definitionName: "removed",
-                spec: { replicated: [] },
-                createdAt: now,
-                updatedAt: now,
-            }),
+            ),
     );
     await fixture.serve();
     const read = async () =>

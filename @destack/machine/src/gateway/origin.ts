@@ -601,7 +601,7 @@ export class InstallationOriginServer {
             credential: within.data,
             grant,
             installation: found.id,
-            revision: found.appliedRevisionId,
+            revision: found.appliedRevision === null ? null : found.appliedRevision.id,
             exp: now + SESSION_SECONDS,
         });
         url.searchParams.delete(TOKEN_PARAMETER);
@@ -665,8 +665,8 @@ export class InstallationOriginServer {
         found: Installation,
     ): Promise<{ readonly image: Digest; readonly reader: BuildReader }> {
         // refuse an installation following no revision yet
-        const followed = found.targetRevisionId;
-        if (followed === null) {
+        const following = found.targetRevision;
+        if (following === null) {
             throw MachineError.of(
                 "REVISION_UNAVAILABLE",
                 `'${found.name}' is unavailable: it has no revision to serve yet`,
@@ -674,6 +674,8 @@ export class InstallationOriginServer {
         }
 
         // read the revision's image and its root once per revision, as revisions never change
+        const followed = following.id;
+
         return await InstallationOriginServer.#memo(this.#builds, followed, async () => {
             // pull the revision's image and open its root
             const revision = present(
@@ -683,7 +685,7 @@ export class InstallationOriginServer {
             const built = await Build.require(
                 this.#space.database.snapshot(),
                 this.#space.id,
-                revision.buildId,
+                revision.build.id,
             );
             const packageId = PackageId.parse(found.packageId);
             const root = await this.#space.root(packageId, built.image);
@@ -775,7 +777,7 @@ export class InstallationOriginServer {
         // read the session the space signed for this installation
         const session = await this.#read(PageSession, cookie);
         const isForeign = session === undefined || session.installation !== found.id;
-        const isOutdated = session !== undefined && session.revision !== found.appliedRevisionId;
+        const isOutdated = session !== undefined && session.revision !== found.appliedRevision?.id;
 
         // load a page with an expired or foreign session as a visitor, who signs in again
         if (isForeign && ViewState.isPageLoad(request)) {

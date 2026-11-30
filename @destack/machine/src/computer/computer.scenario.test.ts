@@ -76,7 +76,7 @@ test("answer a relay-less computer's spaces at its loopback endpoint, and a rela
         await universe
             .snapshot()
             .read(endpoint.table)
-            .findFirst({ where: { parentId: relayed.machine.id } });
+            .findFirst({ where: { parent: { id: relayed.machine.id } } });
     await relayed.waitUntil(universe, async () => (await published())?.relay !== undefined);
     const tunnel = await published();
     expect([local.machine.origin, relayed.machine.origin, tunnel?.relay]).toEqual([
@@ -105,7 +105,7 @@ test("list a relayed computer's checkouts as its account's owner on another comp
         const published = await universe
             .snapshot()
             .read(endpoint.table)
-            .findFirst({ where: { parentId: relayed.machine.id } });
+            .findFirst({ where: { parent: { id: relayed.machine.id } } });
 
         return published?.relay !== undefined;
     });

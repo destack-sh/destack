@@ -21,6 +21,9 @@ const GB = 1_000_000_000;
 /** The space measured. */
 const SPACE = schema.identifier("space").parse("space-019f5530-8000-7000-8000-0000000000a1");
 
+/** The person owning the paying accounts, the scope they live in. */
+const OWNER = "user-019f5530-8000-7000-8000-000000000301";
+
 /** The account paying for most of the space's readings. */
 const BUYER = "account-019f5530-8000-7000-8000-000000000302";
 
@@ -54,7 +57,7 @@ test("fold a page of readings into each account's uses, a counter's amount as re
         scope: SPACE,
         id,
         time: EventTime.of(START + HOUR),
-        keys: { meter, installationId: null, sku, accountId, value },
+        keys: { meter, installationId: null, sku, accountId, accountScope: OWNER, value },
         data,
     });
     const folded = await Reading.uses(

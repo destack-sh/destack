@@ -1,6 +1,6 @@
-import { eq } from "@destack/db";
+import { eq, Table } from "@destack/db";
 import stackPackage from "@destack/stack/package";
-import { ObjectReference, RequestId, Scope } from "@destack/sync";
+import { RequestId, Scope } from "@destack/sync";
 import { principal } from "@destack/access";
 import { compile } from "@destack/stack/object";
 import { assignment, placement } from "@destack/account/object";
@@ -36,7 +36,7 @@ test("assign the machine of an unfinished compile placed on it, and withdraw it 
             async (transaction) =>
                 await transaction
                     .update(compile.step.table)
-                    .set(ObjectReference.columns("runner", subject))
+                    .set(Table.values(compile.step.table, { runner: subject }))
                     .where(eq(compile.step.table.id, placed.id)),
         );
 

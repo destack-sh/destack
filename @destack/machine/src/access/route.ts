@@ -18,19 +18,19 @@ export function implementRoute(isServingHostnames: boolean, universe: UniverseOr
                     );
                 }
                 await requireHostname(call, call.input.hostname);
-                requireRules(call.input.installationId !== undefined, call.input.rules);
+                requireRules(call.input.installation !== undefined, call.input.rules);
 
                 return next();
             },
             update: async (call, next) => {
                 // refuse rules that cannot serve, such as an entry of an installation the route lacks
                 const current = await call.read(route).findFirst({ where: { id: call.target.id } });
-                const installationId =
-                    call.input.installationId === undefined
-                        ? current?.installationId
-                        : call.input.installationId;
+                const installed =
+                    call.input.installation === undefined
+                        ? current?.installation
+                        : call.input.installation;
                 requireRules(
-                    installationId !== undefined && installationId !== null,
+                    installed !== undefined && installed !== null,
                     call.input.rules ?? current?.rules ?? [],
                 );
 

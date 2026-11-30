@@ -452,11 +452,11 @@ async function openShared(
         object,
         relationship: {
             role: Role.OWNER,
-            subject: principal.user.reference(Scope.universe.id, member.subjectId),
+            subject: principal.user.reference(Scope.universe.id, member.subject.id),
         },
     });
     const accepting = await computer.device.session(member.id);
-    const { items } = await accepting.accounts().user.invited({ id: member.subjectId });
+    const { items } = await accepting.accounts().user.invited({ id: member.subject.id });
     expect(items.map((each) => each.id)).toEqual([invitation.id]);
     await accepting.objects().invitation.accept({
         scope: computer.world.owner.account,
@@ -1427,7 +1427,7 @@ test("end a page's calls once its grant or client is revoked", async () => {
     const regranted = await openPage(home, address);
     await accounts.client.revoke({
         scope: owner.id,
-        id: present(regranted.signedIn.row.clientId, "the login's client"),
+        id: present(regranted.signedIn.row.client.id, "the login's client"),
         requestId: RequestId.create(home.computer.environment),
     });
     const signedOut = await list(regranted);
@@ -1548,7 +1548,7 @@ test("call a scope's home path within the start page's grant only", async () => 
     });
 
     // push revoking the owner's client over the page's connection to the universe, which the start page's grant does not allow
-    const client = schema.identifier("client").parse(page.signedIn.row.clientId);
+    const client = schema.identifier("client").parse(page.signedIn.row.client.id);
     const call = accountObject.client.call("revoke", {
         ...accountObject.client.target({ scope: user.identifier(owner.id), id: client }),
     });
@@ -2209,7 +2209,7 @@ async function createRoute(
         hostname: route.hostname,
         path: "/",
         match: "prefix",
-        installationId: route.installationId,
+        installation: stackObject.installation.reference(served.spaceId, route.installationId),
         rules: [{ entry: { kind: "origin" } }],
     });
     await served.computer.world.simulation.idle();

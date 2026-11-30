@@ -177,7 +177,7 @@ import { Reading, SpaceMeter } from "../meter/index.ts";
 import { MachineError } from "../error/index.ts";
 import type { GrantRequest } from "@destack/account/authentication";
 import * as accountObject from "@destack/account/object";
-import { Account } from "@destack/account/object";
+import { Account, AccountReference } from "@destack/account/object";
 import * as stackObject from "@destack/stack/object";
 
 /** The release a space's declared stack runs, resolved at its forge, with the stack's digest. */
@@ -782,7 +782,7 @@ export class Space {
 
         // leave out stacks' requirements: a stack's image carries every package any of its stacks installs, and its declarations are the roots
         const targeted = installed.flatMap((row) =>
-            row.targetRevisionId === null || row.export !== null ? [] : [row.targetRevisionId],
+            row.targetRevision === null || row.export !== null ? [] : [row.targetRevision.id],
         );
         const revisions = await call
             .read(installationRevision.table)
@@ -792,7 +792,7 @@ export class Space {
         const own = new Set<PackageId>(Object.values(BOOTSTRAP_PACKAGES).map((each) => each.id));
         const requirements: PackageRequirement[] = [];
         for (const row of installed) {
-            const revision = revisions.find((each) => each.id === row.targetRevisionId);
+            const revision = revisions.find((each) => each.id === row.targetRevision?.id);
             if (revision !== undefined) {
                 const declarations = await this.blobs.readJson(
                     revision.declarations,
@@ -840,8 +840,8 @@ export class Space {
             return this.root(packageId, this.machine.distribution.require(packageId).image);
         }
         // read the revision's build
-        else if (found !== undefined && found.targetRevisionId !== null) {
-            return InstallationRevision.reader(snapshot, found.targetRevisionId, packageId, this);
+        else if (found !== undefined && found.targetRevision !== null) {
+            return InstallationRevision.reader(snapshot, found.targetRevision.id, packageId, this);
         }
         // read the release the machine links, which runs until a revision replaces it
         else if (linked !== undefined) {
@@ -1021,15 +1021,15 @@ export class Space {
         // read the space's placement and whether its rows here are stale
         const placed = await this.machine.directory.snapshot
             .read(accountObject.placement.table)
-            .findFirst({ where: { spaceId: this.id } });
+            .findFirst({ where: { space: { id: this.id } } });
         const isStale =
             placed !== undefined &&
             (await SpaceTransfer.isStale(this.database, this.id, this.machine.id, placed.epoch));
 
         // decide the role of a placed space
-        if (placed?.machineId === this.machine.id) {
+        if (placed?.machine.id === this.machine.id) {
             return "primary";
-        } else if (placed?.targetId === this.machine.id && !isStale) {
+        } else if (placed?.target?.id === this.machine.id && !isStale) {
             return "standby";
         } else if (placed !== undefined) {
             return "leaving";
@@ -1545,13 +1545,15 @@ export class Space {
             .read(installation.table)
             .findMany({ where: { scope: spaceId } });
         const revisionIds = installations.flatMap((entry) =>
-            [entry.targetRevisionId, entry.appliedRevisionId].filter((id) => id !== null),
+            [entry.targetRevision, entry.appliedRevision].flatMap((each) =>
+                each === null ? [] : [each.id],
+            ),
         );
         const revisions = await snapshot
             .read(installationRevision.table)
             .findMany({ where: { scope: spaceId, id: { in: revisionIds } } });
         const builds = await snapshot.read(build.table).findMany({
-            where: { scope: spaceId, id: { in: revisions.map((entry) => entry.buildId) } },
+            where: { scope: spaceId, id: { in: revisions.map((entry) => entry.build.id) } },
         });
 
         // read each revision's build and its declarations, once
@@ -1560,14 +1562,14 @@ export class Space {
                 revisions.map(async (revision) => {
                     // open the revision's build by its installation's package and its image
                     const built = present(
-                        builds.find((each) => each.id === revision.buildId),
+                        builds.find((each) => each.id === revision.build.id),
                         `the build of revision ${revision.id}`,
                     );
                     const installed = present(
                         installations.find(
                             (entry) =>
-                                entry.targetRevisionId === revision.id ||
-                                entry.appliedRevisionId === revision.id,
+                                entry.targetRevision?.id === revision.id ||
+                                entry.appliedRevision?.id === revision.id,
                         ),
                         `the installation of revision ${revision.id}`,
                     );
@@ -1596,13 +1598,13 @@ export class Space {
             installations.map(async (entry) => {
                 // serve a bound revision whose build is open
                 const isBound =
-                    entry.targetRevisionId !== null &&
-                    declared.has(entry.targetRevisionId) &&
+                    entry.targetRevision !== null &&
+                    declared.has(entry.targetRevision.id) &&
                     Status.isCurrent(entry, "Bound") &&
                     entry.conditions["Bound"]?.status === "true";
-                const revisionId = isBound ? entry.targetRevisionId : entry.appliedRevisionId;
+                const revision = isBound ? entry.targetRevision : entry.appliedRevision;
 
-                return revisionId === null ? [] : [{ installation: entry, revisionId }];
+                return revision === null ? [] : [{ installation: entry, revisionId: revision.id }];
             }),
         );
 
@@ -1741,7 +1743,7 @@ export class Space {
             const [row] = await snapshot
                 .read(installation.table)
                 .findMany({ where: { id: target.id } });
-            const isApplied = row?.appliedRevisionId === revisionId;
+            const isApplied = row?.appliedRevision?.id === revisionId;
             const isGranted =
                 !isLent ||
                 (await Grant.find(snapshot, parties, this.machine.environment.clock.now())) !==
@@ -1914,8 +1916,10 @@ export class Space {
                 where: {
                     ...Deployment.live(),
                     scope: Installation.space(row),
-                    installationId: row.id,
-                    revisionId: present(row.targetRevisionId, `the revision of ${row.name}`),
+                    installation: { id: row.id },
+                    installationRevision: {
+                        id: present(row.targetRevision, `the revision of ${row.name}`).id,
+                    },
                     runtime: PROCESS_RUNTIME,
                 },
                 limit: 1,
@@ -2575,8 +2579,7 @@ export class Space {
                 calls: [
                     database.call("create", {
                         ...database.in(spaceId),
-                        ...ObjectReference.columns(
-                            "owner",
+                        owner: Subject.object(
                             principal.space.reference(Scope.universe.id, spaceId),
                         ),
                         name: MAIN_DATABASE,
@@ -2698,15 +2701,15 @@ export class Space {
         const reader = this.database.snapshot();
         const placed = await reader
             .read(accountObject.placement.table)
-            .findFirst({ where: { spaceId } });
+            .findFirst({ where: { space: { id: spaceId } } });
         const rows =
             placed === undefined
                 ? []
                 : await reader
                       .read(accountObject.assignment.table)
-                      .findMany({ where: { placementId: placed.id } });
+                      .findMany({ where: { placement: { id: placed.id } } });
 
-        return rows.map((row) => row.machineId);
+        return rows.map((row) => row.machine.id);
     }
 
     /** List the machines working in a space: its compiles' runners and deployments' machines. */
@@ -3193,20 +3196,20 @@ export class Space {
     async publish(
         store: BuildStore,
         image: Digest,
-        account: Identifier<"account">,
+        account: AccountReference,
         commit: string,
         caller: Caller,
         requested: GrantRequest,
     ): Promise<readonly PackageRelease[]> {
         // push the image and publish the account's packages in it, for the caller under the grant the space asks
         const { environment } = this.machine;
-        const home = Account.home(account);
+        const home = Account.home(account.id);
         const fetch = this.session(this.onBehalfOf(caller, requested)).fetch(registryPackage.id);
-        await this.machine.push(store, image, account, fetch);
+        await this.machine.push(store, image, account.id, fetch);
         const published = await callRegistry(this.machine, home, fetch).package.publish({
             spaceId: home,
             requestId: RequestId.create(environment),
-            accountId: account,
+            account,
             image,
             commit,
         });

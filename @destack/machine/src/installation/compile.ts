@@ -33,7 +33,7 @@ export function implementCompile(space: Space) {
                     if (source.kind === "commit") {
                         return principal.machine.reference(
                             Scope.universe.id,
-                            present(row.runnerId, `the runner of build '${row.id}'`),
+                            present(row.runner, `the runner of build '${row.id}'`).id,
                         );
                     } else {
                         throw StackError.of(
