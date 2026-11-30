@@ -242,6 +242,11 @@ export class BunProcess implements Process {
         return { user: user / MICROSECONDS_PER_SECOND, system: system / MICROSECONDS_PER_SECOND };
     }
 
+    /** Read the memory the machine has for more work, in bytes, within its container's limit. */
+    availableMemory(): number {
+        return process.availableMemory();
+    }
+
     /** Call a listener on each signal until the subscription disposes. */
     on(signal: Signal, listener: () => void): Disposable {
         process.on(signal, listener);

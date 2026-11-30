@@ -163,6 +163,8 @@ export class InstrumentedProcess implements Process {
 
     /** Read the process's CPU time. */
     readonly usage: Process["usage"] = () => this.source.usage();
+    /** Read the memory the machine has for more work, in bytes. */
+    readonly availableMemory: Process["availableMemory"] = () => this.source.availableMemory();
 
     /** End the process. */
     readonly exit: Process["exit"] = (code) => this.source.exit(code);

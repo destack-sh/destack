@@ -211,6 +211,8 @@ export interface Process {
     readonly onFailure: (listener: (error: unknown) => Promise<void> | void) => Disposable;
     /** Read the CPU time the process used so far, in seconds, by mode. */
     readonly usage: () => ProcessUsage;
+    /** Read the memory the machine has for more work, in bytes, within its container's limit. */
+    readonly availableMemory: () => number;
     /** The exit code the process ends with once its work settles, absent until one is set. */
     exitCode: number | undefined;
     /** End the process with an exit code, zero by default. */

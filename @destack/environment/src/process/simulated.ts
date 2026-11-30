@@ -17,6 +17,9 @@ import {
     type TerminalSize,
 } from "./process.ts";
 
+/** The memory a simulated machine has for more work: 8 GB, which admits two warm compilers. */
+const AVAILABLE_MEMORY_BYTES = 8 * 1024 ** 3;
+
 /** The process a simulation gives a node: its arguments, variables and working directory. */
 export interface ProcessOptions {
     /** The arguments after the executable and the script. */
@@ -181,6 +184,11 @@ export class SimulatedProcess implements Process {
     /** Read the CPU time the node used, none, as its work runs in the host's process. */
     usage(): ProcessUsage {
         return { user: 0, system: 0 };
+    }
+
+    /** Read the simulated machine's memory for more work, the same at every run. */
+    availableMemory(): number {
+        return AVAILABLE_MEMORY_BYTES;
     }
 
     /** Deliver a signal to its listeners, as the operating system does. */
