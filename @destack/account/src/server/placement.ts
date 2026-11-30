@@ -11,6 +11,7 @@ import { canonicalize, type DigestCrypto, type Identifier, present, schema } fro
 import { Account, account } from "../object/account.ts";
 import type { Entitlement } from "./entitlement.ts";
 import { Machine, machine } from "../object/machine.ts";
+import { key } from "../object/key.ts";
 import { assignment, Placement, placement, type Schedule } from "../object/placement.ts";
 import { ObjectReference, Scope } from "@destack/sync";
 import { space, type Tenancy } from "../object/space.ts";
@@ -73,6 +74,12 @@ export function implementPlacement(
                     ...watches,
                 ],
                 reconcile: (reconciliation) => decideChanged(reconciliation, entitlement),
+            },
+            {
+                name: "suspend",
+                // suspend a space once its machine's last key is revoked, as no machine serves it then
+                reads: [{ table: key.table, fields: ["revokedAt"], on: { scope: "scope" } }],
+                reconcile: suspendRevoked,
             },
         ],
     });
@@ -243,6 +250,36 @@ async function decideChanged(
         await reconciliation.mutate(
             changed.map(({ row }) => placement.call("decide", placement.target(row))),
         );
+    }
+}
+
+/** Suspend the running spaces whose machine has no unrevoked key left. */
+async function suspendRevoked(
+    reconciliation: ObjectReconciliation<typeof placement>,
+): Promise<void> {
+    // find the placements whose machine every key was revoked of
+    const reader = reconciliation.database.snapshot();
+    const revoked = await Promise.all(
+        reconciliation.rows.map(async (row) => {
+            const keys = await reader.read(key.table).findMany({
+                where: {
+                    parentPackageId: machine.typeReference.packageId,
+                    parentType: machine.name,
+                    parentId: row.machineId,
+                    revokedAt: { isNull: true },
+                },
+            });
+
+            return keys.length === 0 ? [row.spaceId] : [];
+        }),
+    );
+
+    // suspend their spaces that still run
+    const spaces = await reader
+        .read(space.table)
+        .findMany({ where: { id: { in: revoked.flat() }, suspendedAt: { isNull: true } } });
+    if (spaces.length > 0) {
+        await reconciliation.mutate(spaces.map((row) => space.call("suspend", space.target(row))));
     }
 }
 
