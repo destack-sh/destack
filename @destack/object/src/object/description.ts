@@ -53,6 +53,7 @@ import * as healthExports from "../health/index.ts";
 import * as bodyExports from "../http/body.ts";
 import * as hmacExports from "../webhook/hmac.ts";
 import * as webhookExports from "../webhook/standard.ts";
+import * as filterExports from "../filter/index.ts";
 
 /** The key with a described object's keys in written order, which sorted keys alone would lose. */
 const ORDER_KEY = "$order";
@@ -147,6 +148,7 @@ export class ExportIndex {
                 ...bodyExports,
                 ...hmacExports,
                 ...webhookExports,
+                ...filterExports,
             },
             "@destack/access": accessExports,
         });
