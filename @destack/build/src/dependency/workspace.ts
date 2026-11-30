@@ -161,6 +161,8 @@ export class Workspace {
     readonly #builds = new Map<WorkspaceMember, Map<string, Promise<DependencyBuild>>>();
     /** Each member's image, by options. */
     readonly #images = new Map<WorkspaceMember, Map<string, Promise<Digest>>>();
+    /** The graph attach of each build, once per build however many closures reach it. */
+    readonly #attached = new Map<Digest, Promise<void>>();
     /** Each member's attached graph, by options. */
     readonly #graphs = new Map<WorkspaceMember, Map<string, Promise<void>>>();
     /** Each manifest read, by digest. */
@@ -444,6 +446,20 @@ export class Workspace {
         start: () => Promise<void>,
     ): Promise<void> {
         return Workspace.#once(this.#graphs, member, shared, closure, start);
+    }
+
+    /** Attach a build's graph once, later callers waiting for the first, again after a failure. */
+    graphOnce(manifest: Digest, attach: () => Promise<void>): Promise<void> {
+        // join an attach in flight or done, else start one, forgetting it once it fails
+        const known = this.#attached.get(manifest);
+        if (known !== undefined) {
+            return known;
+        }
+        const attaching = attach();
+        this.#attached.set(manifest, attaching);
+        attaching.catch(() => this.#attached.delete(manifest));
+
+        return attaching;
     }
 
     /** Take a member's image once per options. */
@@ -1053,12 +1069,18 @@ export class WorkspacePackage {
         );
     }
 
+    /** Index the root and attach its graph, unless it has one, once per build in the workspace. */
+    attachGraph(manifest: Digest, members: ReadonlyMap<string, DependencyBuild>): Promise<void> {
+        return this.workspace.graphOnce(manifest, () => this.#attachGraph(manifest, members));
+    }
+
     /** Index the root and attach its graph, unless it has one. */
-    async attachGraph(
+    async #attachGraph(
         manifest: Digest,
         members: ReadonlyMap<string, DependencyBuild>,
     ): Promise<void> {
         // leave a build with a graph
+        // NOTE #Suspicious: the index reads the caller's closure versions, so two closures reaching one build may index it differently; the first attach wins
         const { store } = this.workspace.compilers;
         if (await store.isIndexed(manifest)) {
             return;
