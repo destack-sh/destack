@@ -47,6 +47,9 @@ const ADOPTED = schema.record(schema.string(), schema.string().min(1));
 /** A document's records a manager stops managing and leaves in place, by `<plural>/<name>`. */
 const RELEASED = schema.array(schema.string());
 
+/** The field of every record's labels, whose keys each writer owns alone (server-side apply). */
+const LABELS_FIELD = "labels";
+
 /** The document keys of adoption and release, which no object type declares. */
 const MANAGEMENT_KEYS: ReadonlySet<string> = new Set(["adopted", "released"]);
 
@@ -1019,6 +1022,22 @@ export class StackPlan {
         }
     }
 
+    /** Take the entries of a map at some keys, the keys a declaration owns that a record holds. */
+    static #keysOf(existing: JsonValue, keys: readonly string[]): JsonObject {
+        const held = JsonValue.object(existing ?? {});
+
+        return Object.fromEntries(keys.flatMap((key) => (key in held ? [[key, held[key]]] : [])));
+    }
+
+    /** Take the entries of a map outside some keys, the keys other writers own. */
+    static #keysOutside(existing: JsonValue | undefined, keys: readonly string[]): JsonObject {
+        const owned = new Set(keys);
+
+        return Object.fromEntries(
+            Object.entries(JsonValue.object(existing ?? {})).filter(([key]) => !owned.has(key)),
+        );
+    }
+
     /** Read a record again after a call changed it. */
     async #reread(
         declaration: TypeDeclaration,
@@ -1080,8 +1099,8 @@ export class StackPlan {
             }
             // update an attached record
             else {
-                const written = Object.keys(DECLARED.parse(applied[name] ?? {}));
-                steps.push(...(await this.#update(declaration, name, row, input, written)));
+                const last = JsonValue.object(JsonValue.of(DECLARED.parse(applied[name] ?? {})));
+                steps.push(...(await this.#update(declaration, name, row, input, last)));
             }
         }
 
@@ -1149,7 +1168,7 @@ export class StackPlan {
         name: string,
         loaded: Select<ManagedTable>,
         input: JsonObject,
-        written: readonly string[],
+        last: JsonObject,
     ): Promise<Step[]> {
         // restore a deleted record and unarchive an archived one, reading it again after
         const { object } = declaration;
@@ -1175,7 +1194,7 @@ export class StackPlan {
         const compared = new Set(
             [
                 ...Object.keys(input),
-                ...written.flatMap((field) => {
+                ...Object.keys(last).flatMap((field) => {
                     const createdField = byDeclared.get(field);
 
                     return createdField === undefined || object.supplied.includes(createdField)
@@ -1186,10 +1205,17 @@ export class StackPlan {
         );
         const defaults = object.table[TABLE].defaults({});
         const fields: Record<string, { before: JsonValue; after: JsonValue }> = {};
+        const owned = [
+            ...Object.keys(JsonValue.object(input[LABELS_FIELD] ?? {})),
+            ...Object.keys(JsonValue.object(last[LABELS_FIELD] ?? {})),
+        ];
         for (const field of compared) {
             // compare each field written now or last, a field the record leaves out as null and one the document leaves out at its default
-            const before = JsonValue.of(current[field] ?? null);
+            const existing = JsonValue.of(current[field] ?? null);
             const after = JsonValue.of(input[field] ?? defaults[field] ?? null);
+
+            // compare only the labels the declaration sets now or set last, as it owns those keys alone (server-side apply)
+            const before = field === LABELS_FIELD ? StackPlan.#keysOf(existing, owned) : existing;
             if (canonicalize(before) !== canonicalize(after)) {
                 fields[field] = { before, after };
             }
@@ -1225,9 +1251,17 @@ export class StackPlan {
             return [{ action: "replace", target, risk, detail: "replace", fields }];
         }
 
-        // update the changed fields as the record's manager
+        // update the changed fields as the record's manager, its declared labels beside the others' keys
         const changed = Object.fromEntries(
-            Object.entries(fields).map(([field, value]) => [field, value.after]),
+            Object.entries(fields).map(([field, value]) => [
+                field,
+                field === LABELS_FIELD
+                    ? {
+                          ...StackPlan.#keysOutside(JsonValue.of(current[field] ?? null), owned),
+                          ...JsonValue.object(value.after),
+                      }
+                    : value.after,
+            ]),
         );
         if (Object.keys(changed).length > 0) {
             await this.mutate(
