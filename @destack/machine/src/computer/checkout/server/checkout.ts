@@ -405,14 +405,16 @@ export class CheckoutServer {
             let dependencies = await this.#manifests(row.directory, directory);
             const isInstalling = dependencies !== manifests;
             if (isInstalling) {
-                await Workspace.install(directory, this.host, {
-                    isFrozen: false,
-                    signal: AbortSignal.any([
-                        signal,
-                        this.host.clock.timeout(INSTALL_MILLISECONDS),
-                    ]),
-                    registry: await this.machine.registry(),
-                });
+                await this.machine.scope.span("destack.checkout.install", attributes, async () =>
+                    Workspace.install(directory, this.host, {
+                        isFrozen: false,
+                        signal: AbortSignal.any([
+                            signal,
+                            this.host.clock.timeout(INSTALL_MILLISECONDS),
+                        ]),
+                        registry: await this.machine.registry(),
+                    }),
+                );
                 dependencies = await this.#manifests(row.directory, directory);
             }
 
@@ -443,10 +445,14 @@ export class CheckoutServer {
                 "destack.checkout.installing": isInstalling,
                 "destack.checkout.changed": [...(changed ?? [])],
             });
-            const server = await this.builder.serve(directory);
+            const server = await this.machine.scope.span("destack.checkout.start", attributes, () =>
+                this.builder.serve(directory),
+            );
             this.#servers.set(installed.installation, { server, space: installed.space });
             const isStandalone = await this.#isOnWorkerd(stack, installed);
-            await this.#record(row, installed, stack, directory, isStandalone, signal);
+            await this.machine.scope.span("destack.checkout.record", attributes, () =>
+                this.#record(row, installed, stack, directory, isStandalone, signal),
+            );
 
             return { server, dependencies, modules: new Set(server.modules) };
         });
