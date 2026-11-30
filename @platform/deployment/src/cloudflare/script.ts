@@ -65,15 +65,7 @@ const UNIVERSE_LOCATION = "weur";
 const UNIVERSE_CLASS = "DurableObjectUniverse";
 
 /** The universe Worker's Durable Object migrations, which each deploy applies up to the last. */
-const UNIVERSE_MIGRATIONS = [
-    { tag: "v1", new_sqlite_classes: [UNIVERSE_CLASS] },
-    // reset 2026-11-20: drop every object's storage, then serve the class again empty
-    { tag: "v2", deleted_classes: [UNIVERSE_CLASS] },
-    { tag: "v3", new_sqlite_classes: [UNIVERSE_CLASS] },
-    // reset 2026-11-30: drop every object's storage, then serve the class again empty
-    { tag: "v4", deleted_classes: [UNIVERSE_CLASS] },
-    { tag: "v5", new_sqlite_classes: [UNIVERSE_CLASS] },
-];
+const UNIVERSE_MIGRATIONS = [{ tag: "v1", new_sqlite_classes: [UNIVERSE_CLASS] }];
 
 /** The binding of the releases a Worker ships as its static assets. */
 const RELEASES_BINDING = "RELEASES";
@@ -93,15 +85,7 @@ const MACHINE_CLASSES = {
 } as const;
 
 /** The machine Workers' Durable Object migrations, which each deploy applies up to the last. */
-const MACHINE_MIGRATIONS = [
-    { tag: "v1", new_sqlite_classes: Object.values(MACHINE_CLASSES) },
-    // reset 2026-11-20: drop every space's storage, then serve the classes again empty
-    { tag: "v2", deleted_classes: Object.values(MACHINE_CLASSES) },
-    { tag: "v3", new_sqlite_classes: Object.values(MACHINE_CLASSES) },
-    // reset 2026-11-30: drop every space's storage, then serve the classes again empty
-    { tag: "v4", deleted_classes: Object.values(MACHINE_CLASSES) },
-    { tag: "v5", new_sqlite_classes: Object.values(MACHINE_CLASSES) },
-];
+const MACHINE_MIGRATIONS = [{ tag: "v1", new_sqlite_classes: Object.values(MACHINE_CLASSES) }];
 
 /** A Worker's wrangler configuration, as `wrangler.json` takes it. */
 export type WranglerConfiguration = Readonly<Record<string, unknown>>;
