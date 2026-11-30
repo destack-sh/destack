@@ -707,10 +707,12 @@ export class InstallationOriginServer {
             return served === loaded;
         };
 
-        // send one change event once the served build differs, ending with the page's request
+        // send one change event once the served build differs, ending its work with the stream
+        const ended = new AbortController();
+        const signal = AbortSignal.any([ended.signal, request.signal]);
         const followed = database.log.follow(
             { tables: [installation.table], after: sequence },
-            request.signal,
+            signal,
         );
         const changes = followed[Symbol.asyncIterator]();
         const changed = async () => {
@@ -718,7 +720,7 @@ export class InstallationOriginServer {
             const current = await Installation.requireServed(database, target);
             const developing =
                 current.selection.kind === "checkout"
-                    ? [this.#development(current, loaded, request.signal)]
+                    ? [this.#development(current, loaded, signal)]
                     : [];
             await Promise.race([changes.next(), ...developing]);
         };
@@ -726,10 +728,9 @@ export class InstallationOriginServer {
         const body = new ReadableStream<Uint8Array>({
             start: async (controller) => {
                 // keep the idle stream open until it ends
-                const ended = new AbortController();
                 const keeping = this.#keepAlive(
                     () => controller.enqueue(encoder.encode(KEEPALIVE_FRAME)),
-                    AbortSignal.any([ended.signal, request.signal]),
+                    signal,
                 );
                 try {
                     // wait while the page's build is still the served one
