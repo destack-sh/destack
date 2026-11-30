@@ -25,7 +25,7 @@ const HOME_PACKAGE = {
 export const HOME_DECLARATION = install(
     HOME_PACKAGE,
     {},
-    { name: HOME_INSTALLATION, version: { kind: "latest" } },
+    { name: HOME_INSTALLATION, version: { kind: "release", version: "latest" } },
 );
 
 /** The declarations of every account's home: its start page, forge, inbox and connections. */

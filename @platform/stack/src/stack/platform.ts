@@ -34,6 +34,10 @@ export const PLATFORM_STACK = defineStack({
             { stripe: "stripe", "stripe-webhook": "stripe-webhook" },
             { isolation: "host", name: REGION_MERCHANT },
         ),
-        site: install(sitePackage, {}, { name: "site", version: { kind: "host" } }),
+        site: install(
+            sitePackage,
+            {},
+            { name: "site", version: { kind: "release", version: "host" } },
+        ),
     },
 });
