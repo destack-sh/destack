@@ -1,6 +1,6 @@
 import { InstallationOrigin, type UniverseLink, UniverseOrigin } from "@destack/account/address";
 import { Directory, Issuer, Session } from "@destack/account/client";
-import { defineDatabase } from "@destack/db";
+import { defineDatabase, defineTable, eq, text } from "@destack/db";
 import type { Alarm, DatabaseConnection, Snapshot } from "@destack/db/database";
 import type { BlobStorage } from "@destack/resource";
 import {
@@ -31,7 +31,7 @@ import { ObjectConnectionHost, Health, Server } from "@destack/object/server";
 import objectServer, { implementPackage, ObjectStore } from "@destack/object/server";
 import { PackageVersion, PackageId, PackageRelease } from "@destack/package";
 import { ResourceContext } from "@destack/resource/context";
-import { Digest, type Identifier, present, schema } from "@destack/schema";
+import { Digest, Identifier, present, schema } from "@destack/schema";
 import { type Publisher, RequestId, Scope } from "@destack/sync";
 import { settingServer } from "@destack/setting/server";
 import settingPackage from "@destack/setting/package";
@@ -55,6 +55,14 @@ const REALM = "destack";
 
 /** The status of a request without valid credentials (RFC 9110 15.5.2). */
 const UNAUTHORIZED_STATUS = 401;
+
+/** The universe's own row, created with its database, as Kafka keeps its cluster.id. */
+const universeRow = defineTable("universe", {
+    /** The universe's scope, the row's one key. */
+    scope: text("scope").primaryKey(),
+    /** The universe's identifier, which a reset universe draws anew. */
+    id: text("id").notNull(),
+});
 
 /** What a host runs a universe with. */
 export interface UniverseOptions {
@@ -109,7 +117,7 @@ export class Universe implements AsyncDisposable {
         ...tablesOf({
             packages: UNIVERSE_PACKAGES,
             follows: [financeShape.at({ key: { scope: Scope.universe.id } })],
-            tables: [],
+            tables: [universeRow],
         }),
     });
 
@@ -176,6 +184,7 @@ export class Universe implements AsyncDisposable {
 
         // migrate the universe's tables
         await database.migrate(Universe.database.tables);
+        const id = await Universe.#id(database, options.environment);
 
         // record the universe's calls as call events, their segments in the bucket
         const events = new EventStore({
@@ -390,6 +399,7 @@ export class Universe implements AsyncDisposable {
                 keystore,
                 callKey,
                 universe: options.origin,
+                universeId: id,
                 ipAddress: options.ipAddress,
                 database,
                 providers: options.providers,
@@ -485,6 +495,25 @@ export class Universe implements AsyncDisposable {
         serving.resolve(universe);
 
         return universe;
+    }
+
+    /** Read the universe's identifier, drawing it on the first start, the first writer's kept. */
+    static async #id(
+        database: DatabaseConnection,
+        environment: UniverseOptions["environment"],
+    ): Promise<Identifier<"universe">> {
+        // draw an identifier once, keeping one another start drew first
+        const drawn = Identifier.create("universe", environment);
+        await database
+            .insert(universeRow)
+            .values({ scope: Scope.universe.id, id: drawn })
+            .onConflictDoNothing();
+        const [row] = await database
+            .select()
+            .from(universeRow)
+            .where(eq(universeRow.scope, Scope.universe.id));
+
+        return schema.identifier("universe").parse(present(row, "the universe's row").id);
     }
 
     /** Serve a request at the universe's origin: the issuer, a link, else a package's path. */
