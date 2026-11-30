@@ -56,6 +56,8 @@ export interface WorkspaceRegistry {
     readonly url: string;
     /** The builtins' scopes it serves. */
     readonly scopes: readonly string[];
+    /** The bearer token its npm mirror admits this machine's installs with. */
+    readonly token: string;
 }
 
 /** The files no build reads: test modules, the tests folder and recipes. */
@@ -304,12 +306,19 @@ export class Workspace {
             : [];
         const scopes = [...new Set([...registry.scopes, ...own, ...declared])].toSorted();
 
-        // write them into a bunfig
+        // write the npm mirror and the scopes into a bunfig
         const directory = await files.makeTemporaryDirectory("destack-registry-");
         const lines = scopes.map((scope) => `"${scope}" = { url = "${registry.url}" }`);
         await files.writeTextFile(
             join(directory, GLOBAL_BUNFIG),
-            ["[install.scopes]", ...lines, ""].join("\n"),
+            [
+                "[install]",
+                `registry = { url = "${registry.url}npmjs/", token = "${registry.token}" }`,
+                "",
+                "[install.scopes]",
+                ...lines,
+                "",
+            ].join("\n"),
         );
 
         return directory;

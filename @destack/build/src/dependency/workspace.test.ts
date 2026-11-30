@@ -76,7 +76,7 @@ test("resolve a package's own, declared and builtin scopes from the machine's re
     );
 
     // install it unfrozen with the machine's registry of the builtins' scope
-    const registry = { url: `${server.url.origin}/.npm/`, scopes: ["@destack"] };
+    const registry = { url: `${server.url.origin}/.npm/`, scopes: ["@destack"], token: "token" };
     const signal = new AbortController().signal;
     await refusal(Workspace.install(root, environment, { isFrozen: false, signal, registry }));
 
