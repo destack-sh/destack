@@ -114,7 +114,7 @@ test("derive the view workload rendering an app's client views on each server ou
     const version = Version.first(simulation.environment("test").clock.now());
     const workspace = await Workspace.open(NOTES, compilers, { version });
     const images = await (await workspace.package()).images({});
-    const { image } = present(images.get("@destack/view-notes-fixture"), "the app's image");
+    const { image } = present(images.get("@example/view-notes"), "the app's image");
     const { manifest } = await store.root(image);
 
     // expect a view workload on Bun and workerd, and none in the browser
@@ -142,7 +142,7 @@ test("link an app's image, inlining the builtins it runs with", async () => {
     const version = Version.first(simulation.environment("test").clock.now());
     const workspace = await Workspace.open(NOTES, compilers, { version });
     const images = await (await workspace.package()).images({});
-    const { image } = present(images.get("@destack/view-notes-fixture"), "the app's image");
+    const { image } = present(images.get("@example/view-notes"), "the app's image");
     const root = await store.root(image);
 
     // read the linked root's browser modules and source maps
@@ -379,15 +379,23 @@ test("serve a view live, sending a component's hot update when it is saved", asy
         "vite-hmr",
     ]);
     const messages: schema.Infer<typeof HotMessage>[] = [];
+    const connected = Promise.withResolvers<void>();
     const updated = Promise.withResolvers<void>();
     socket.addEventListener("message", (event) => {
-        // keep each message, resolving at the first update
+        // keep each message, resolving once connected and at the first update
         const message = HotMessage.parse(JSON.parse(String(event.data)));
         messages.push(message);
-        if (message.type === "update") {
+        if (message.type === "connected") {
+            connected.resolve();
+        } else if (message.type === "update") {
             updated.resolve();
         }
     });
+
+    // wait for the connection, as Vite sends updates to connected clients alone
+    await connected.promise;
+
+    // save the component, restoring it after its update
     const path = join(NOTES, "src/view/app.tsx");
     const source = await files.readTextFile(path);
     try {

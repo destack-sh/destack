@@ -1,5 +1,5 @@
 {
-    "name": "@destack/view-notebook-fixture",
+    "name": "@example/view-notebook",
     "type": "module",
     "exports": {
         ".": "./src/index.ts",
