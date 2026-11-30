@@ -1,0 +1,14 @@
+{
+    "name": "@example/viewer",
+    "type": "module",
+    "description": "Show a page of Example's.",
+    "exports": {
+        "./package": "./src/package.ts",
+        "./view": "./src/view/index.ts"
+    },
+    "dependencies": {
+        "@destack/locale": "workspace:*",
+        "@destack/object": "workspace:*",
+        "@destack/view": "workspace:*"
+    }
+}

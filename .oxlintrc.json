@@ -590,6 +590,11 @@
                     "description": "Start a package of Example's."
                 },
                 {
+                    "directory": "@destack/cli/tests/fixture/viewer",
+                    "name": "@example/viewer",
+                    "description": "Show a page of Example's."
+                },
+                {
                     "directory": "@destack/view/tests/fixture/notebook",
                     "name": "@destack/view-notebook-fixture"
                 },
@@ -716,6 +721,7 @@
                 "@destack/machine-start-fixture": "app",
                 "@example/notebooks": "app",
                 "@example/starter": "app",
+                "@example/viewer": "app",
                 "@destack/view-notebook-fixture": "library",
                 "@destack/view-notes-fixture": "app"
             }

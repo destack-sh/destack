@@ -39,6 +39,7 @@
         "coverage",
         "out",
         "tests/fixture/notebooks",
-        "tests/fixture/starter"
+        "tests/fixture/starter",
+        "tests/fixture/viewer"
     ]
 }

@@ -270,6 +270,14 @@
         "@destack/object": "workspace:*",
       },
     },
+    "@destack/cli/tests/fixture/viewer": {
+      "name": "@example/viewer",
+      "dependencies": {
+        "@destack/locale": "workspace:*",
+        "@destack/object": "workspace:*",
+        "@destack/view": "workspace:*",
+      },
+    },
     "@destack/code": {
       "name": "@destack/code",
       "dependencies": {
@@ -2143,6 +2151,8 @@
     "@example/regional": ["@example/regional@workspace:@destack/machine/tests/fixture/regional"],
 
     "@example/starter": ["@example/starter@workspace:@destack/cli/tests/fixture/starter"],
+
+    "@example/viewer": ["@example/viewer@workspace:@destack/cli/tests/fixture/viewer"],
 
     "@fontsource-variable/atkinson-hyperlegible-next": ["@fontsource-variable/atkinson-hyperlegible-next@5.3.0", "", {}, "sha512-UnLzNUy1RWoLDfydAatP4NaRm99X/WbQEph7q/PymJnCFIOOwKOx3pBmp5ys8trO0dM+CKGuJgeZP9fAR4mQpA=="],
 
