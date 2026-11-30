@@ -20,6 +20,9 @@ import type { Elevation } from "../context/elevation.ts";
 /** The brand of a policy's partition flag, a type with no value at runtime. */
 declare const PARTITION: unique symbol;
 
+/** An identifier's type as references keep it: its brand, else any text for a plain string. */
+export type BrandedId<Id extends string> = {} extends Omit<Id, keyof string> ? string : Id;
+
 /** The policy of one type of object, with typed references to its permissions and relations. */
 export class Policy<
     Name extends string = string,
@@ -103,7 +106,10 @@ export class Policy<
     }
 
     /** Identify an object of this type in the scope containing it. */
-    reference(scope: string, id: string): ObjectReference {
+    reference<Id extends string>(
+        scope: string,
+        id: Id,
+    ): ObjectReference & { readonly id: BrandedId<Id> } {
         return { packageId: this.definition.packageId, type: this.definition.name, scope, id };
     }
 
@@ -341,9 +347,21 @@ export type PermissionReference = schema.Infer<typeof permissionReference>;
 
 /** A permission of an object type, and its key. */
 export const PermissionReference = Object.assign(permissionReference, {
-    /** Write the refusal of a caller without a permission. */
-    forbidden(permission: Pick<PermissionReference, "name">): string {
-        return `permission '${permission.name}' is forbidden: it is not granted`;
+    /** Write the refusal of a caller without a permission on an object. */
+    forbidden(
+        permission: Pick<PermissionReference, "type" | "name">,
+        object: Pick<ObjectReference, "type" | "scope" | "id">,
+        caller: Pick<Subject, "type" | "scope" | "id"> | undefined,
+    ): string {
+        // name the permission, the caller and the object, quoting each value
+        const denied = `${permission.type}.${permission.name}`;
+        const who =
+            caller === undefined
+                ? "an anonymous caller"
+                : `${caller.type} '${caller.scope}/${caller.id}'`;
+        const on = `${object.type} '${object.scope}/${object.id}'`;
+
+        return `permission '${denied}' is forbidden: ${who} cannot ${permission.name} ${on}`;
     },
 
     /** Describe a refusal for its data: the permission, the object and the caller refused. */
