@@ -25,6 +25,7 @@ import type { PackageHandler } from "../server/index.ts";
 import type { Deriver } from "@destack/identity";
 import type { CallKey } from "../audit/key.ts";
 import type { Hibernation, SocketHandler } from "./socket.ts";
+import type { WorkloadStart } from "./start.ts";
 
 /** The export of a server output's workload entry: the workload its runtime hosts. */
 export const WORKLOAD_EXPORT = "Workload";
@@ -156,6 +157,8 @@ export interface ServerContext {
     readonly fetch: (request: Request) => Promise<Response>;
     /** The URL callers call the installation at, its packages mounted below. */
     readonly url: string;
+    /** The universe the installation lives in: its origin and its log. */
+    readonly universe: WorkloadStart["universe"];
     /** The clock, network and randomness the installation runs in. */
     readonly environment: Environment;
     /** Activate the installation before its controllers run, stopping once the signal aborts. */

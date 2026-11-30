@@ -52,6 +52,13 @@ export const WorkloadStart = schema.object({
     egress: schema.url(),
     /** The URL callers call the installation at, its packages mounted below. */
     url: schema.url(),
+    /** The universe the installation lives in: its origin, and its log, which tells it apart from earlier ones. */
+    universe: schema.object({
+        /** The universe's origin, such as `https://destack.app`. */
+        origin: schema.url(),
+        /** The universe's log, which a universe created again at the origin changes. */
+        log: schema.string().min(1),
+    }),
     /** How the workload samples and batches its telemetry. */
     telemetry: WorkloadTelemetry,
     /** The installation's root as 32 hexadecimal bytes, derived from its space's identity. */

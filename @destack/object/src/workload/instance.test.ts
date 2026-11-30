@@ -70,6 +70,7 @@ const serverIn = async (world: Environment): Promise<ServerContext> => ({
     fetch: (request) =>
         Promise.reject(new Error(`the fixture sends no request to '${request.url}'`)),
     url: "https://notes--home.test",
+    universe: { origin: "https://destack.test", log: "universe-log" },
     remote,
     connect: () => remote,
     connectAs: () => {

@@ -52,6 +52,7 @@ export async function testServerContext(
         fetch: (request) =>
             Promise.reject(new Error(`the fixture sends no request to '${request.url}'`)),
         url: `https://fixture--${space}.test`,
+        universe: { origin: "https://destack.test", log: "universe-log" },
         remote: IDLE,
         connect: () => IDLE,
         connectAs: () => {

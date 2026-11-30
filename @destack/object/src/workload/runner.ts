@@ -305,6 +305,7 @@ export class WorkloadRunner implements AsyncDisposable {
                 }),
             fetch: (request) => runner.environment.network.fetch(request),
             url: start.url,
+            universe: start.universe,
             at: (address) => ({
                 url: Egress.url(start.egress, address),
                 fetch: (request) => {
