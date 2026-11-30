@@ -54,10 +54,7 @@ export async function emailResolved(
         scope,
         requestId,
         to: { channel: "email", address: "dana@example.com" },
-        sourcePackageId: issue.packageId,
-        sourceType: issue.type,
-        sourceScope: issue.scope,
-        sourceId: issue.id,
+        source: issue,
         ciphertext,
     });
 }
@@ -128,10 +125,7 @@ export async function pushComment(
         scope,
         requestId,
         to: { channel: "push", ...browser },
-        sourcePackageId: issue.packageId,
-        sourceType: issue.type,
-        sourceScope: issue.scope,
-        sourceId: issue.id,
+        source: issue,
         ciphertext,
     });
 }

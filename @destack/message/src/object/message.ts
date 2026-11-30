@@ -1,5 +1,5 @@
 import type { Environment } from "@destack/environment";
-import { type Select } from "@destack/db";
+import { type SelectRecord } from "@destack/db";
 import { ConditionSet, defineObject, field } from "@destack/object";
 import * as identity from "@destack/identity";
 import { schema } from "@destack/schema";
@@ -154,7 +154,7 @@ export const message = defineObject(
         constraints: {
             source: {
                 kind: "index",
-                on: ["sourcePackageId", "sourceType", "sourceScope", "sourceId", "createdAt"],
+                on: ["source", "createdAt"],
             },
             pending: {
                 kind: "check",
@@ -202,14 +202,7 @@ export const message = defineObject(
     (method) => ({
         /** Send a message through its channel's provider, or show a desktop one at once. */
         create: method.create("send", {
-            fields: [
-                "to",
-                "sourcePackageId",
-                "sourceType",
-                "sourceScope",
-                "sourceId",
-                "ciphertext",
-            ],
+            fields: ["to", "source", "ciphertext"],
             isPredicted: false,
         }),
         /** Read the VAPID key a scope's pushes are signed with, which browsers subscribe with. */
@@ -263,7 +256,7 @@ export const message = defineObject(
     },
 });
 /** A message as its table stores it. */
-export type Message = Select<typeof message.table>;
+export type Message = SelectRecord<typeof message.table>;
 
 /** The conditions the message controller reports: Sent, once settled or while retrying. */
 export const messageConditions = new ConditionSet(["Sent"]);

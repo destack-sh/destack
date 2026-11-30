@@ -320,10 +320,7 @@ export class TestMessage {
             ...message.target({ scope: this.space.id, id }),
             requestId: RequestId.create(this.environment),
             to,
-            ...ObjectReference.columns(
-                "source",
-                space.reference(this.space.account, this.space.id),
-            ),
+            source: space.reference(this.space.account, this.space.id),
             ...(content === undefined ? {} : { ciphertext: await this.seal(content) }),
         });
 
@@ -407,13 +404,13 @@ export class TestMessage {
         // create the secret with the value as its first version, current
         const created = await client.secret.create({
             scope: this.space.id,
-            parentId: present(declared, "the space's vault").id,
+            parent: { id: present(declared, "the space's vault").id },
             name: `secret-${++this.#secrets}`,
             requestId: RequestId.create(this.environment),
         });
         const version = await client.version.create({
             scope: this.space.id,
-            parentId: created.id,
+            parent: { id: created.id },
             requestId: RequestId.create(this.environment),
             value: { encoding: "text", value },
         });

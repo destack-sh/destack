@@ -1,5 +1,5 @@
 import { none, through } from "@destack/access";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { Outcome } from "../provider/provider.ts";
 import { message } from "./message.ts";
@@ -28,4 +28,4 @@ export const messageAttempt = defineObject(
     }),
 );
 /** A message attempt as its table stores it. */
-export type MessageAttempt = Select<typeof messageAttempt.table>;
+export type MessageAttempt = SelectRecord<typeof messageAttempt.table>;

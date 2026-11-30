@@ -6,7 +6,7 @@ import {
     field,
     controlled,
 } from "@destack/object";
-import { type Select, LogPosition } from "@destack/db";
+import { LogPosition, type SelectRecord } from "@destack/db";
 import type { DatabaseConnection, LogCursor } from "@destack/db/database";
 import type { ObjectStore } from "@destack/object/server";
 import { Duration, schema } from "@destack/schema";
@@ -66,7 +66,7 @@ export const endpoint = defineObject(
     }),
 );
 /** A persisted endpoint. */
-export type Endpoint = Select<typeof endpoint.table>;
+export type Endpoint = SelectRecord<typeof endpoint.table>;
 
 /** The endpoints webhook messages go to. */
 export const Endpoint = {

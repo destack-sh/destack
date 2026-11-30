@@ -283,7 +283,7 @@ async function describeMessage(
         input: {
             to: { channel: "webhook" as const },
             ciphertext: await key.seal(sent.content, row.scope),
-            ...ObjectReference.columns("source", endpoint.reference(row.scope, row.id)),
+            source: endpoint.reference(row.scope, row.id),
         },
     };
 }
@@ -294,16 +294,16 @@ async function lastSettled(
     row: Endpoint,
 ): Promise<Pick<Message, "status" | "conditions"> | undefined> {
     // read the newest settled message on the source index
-    const source = ObjectReference.columns("source", endpoint.reference(row.scope, row.id));
+    const source = endpoint.reference(row.scope, row.id);
     const [last] = await database
         .select({ status: message.table.status, conditions: message.table.conditions })
         .from(message.table)
         .where(
             and(
-                eq(message.table.sourcePackageId, source.sourcePackageId),
-                eq(message.table.sourceType, source.sourceType),
-                eq(message.table.sourceScope, source.sourceScope),
-                eq(message.table.sourceId, source.sourceId),
+                eq(message.table.sourcePackageId, source.packageId),
+                eq(message.table.sourceType, source.type),
+                eq(message.table.sourceScope, source.scope),
+                eq(message.table.sourceId, source.id),
                 ne(message.table.status, "pending"),
             ),
         )

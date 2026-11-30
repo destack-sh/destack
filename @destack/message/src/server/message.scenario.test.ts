@@ -1,9 +1,9 @@
 import { principal } from "@destack/access";
 import { client } from "@destack/account/object";
-import { eq } from "@destack/db";
+import { eq, Table } from "@destack/db";
 import { implementPackage } from "@destack/object/server";
 import { schema } from "@destack/schema";
-import { ObjectReference, RequestId, Scope } from "@destack/sync";
+import { RequestId, Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { emailProvider } from "../email/index.ts";
 import { MailError } from "@destack/mail/error";
@@ -135,12 +135,13 @@ test("unsubscribe a browser its push service answers gone", async () => {
     await fixture.simulation.idle();
 
     // fail it as gone, and start the browser's unsubscription as the space
-    const started = await fixture.space.database.select().from(task.run.table);
+    const rows = await fixture.space.database.select().from(task.run.table);
+    const started = rows.map((row) => Table.record(task.run.table, row));
     expect({
         sending: await fixture.sending(id),
         started: started.map((row) => ({
             input: row["input"],
-            actor: ObjectReference.at("actor", row),
+            actor: row.actor,
         })),
     }).toEqual({
         sending: {

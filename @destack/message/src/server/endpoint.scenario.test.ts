@@ -93,10 +93,7 @@ test("refuse a webhook message unless the sender manages its endpoint", async ()
             }),
             requestId: RequestId.create(fixture.environment),
             to: { channel: "webhook" },
-            sourcePackageId: endpoint.package.id,
-            sourceType: endpoint.name,
-            sourceScope: fixture.space.id,
-            sourceId: id,
+            source: endpoint.reference(fixture.space.id, id),
             ciphertext: await fixture.seal({
                 channel: "webhook",
                 type: "x",

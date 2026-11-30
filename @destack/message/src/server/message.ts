@@ -1,7 +1,7 @@
 import { AccessContext, Caller, Grant, principal } from "@destack/access";
 import { client, type Recipient, user } from "@destack/account/object";
-import { ObjectReference, Scope } from "@destack/sync";
-import { count, eq, now } from "@destack/db";
+import { Scope } from "@destack/sync";
+import { count, eq, now, Table } from "@destack/db";
 import type { Deriver } from "@destack/identity";
 import type { ObjectReconciliation } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
@@ -59,7 +59,7 @@ export function implementMessage(options: MessageOptions) {
 
                 // let only an endpoint's managers post webhooks to it, with its secret
                 if (to.channel === "webhook") {
-                    const source = ObjectReference.at("source", call.input);
+                    const source = call.input.source;
                     await call.require(endpoint.permission("manage"), source);
                 }
                 // push only from the person's home, to a browser of theirs subscribed to pushes
@@ -132,12 +132,15 @@ async function reconcile(
 ): Promise<void> {
     // read the key's one message whole at its current revision
     const row = nth(reconciliation.rows, 0);
-    const whole = nth(
-        await reconciliation.database
-            .select()
-            .from(message.table)
-            .where(eq(message.table.id, row.id)),
-        0,
+    const whole = Table.record(
+        message.table,
+        nth(
+            await reconciliation.database
+                .select()
+                .from(message.table)
+                .where(eq(message.table.id, row.id)),
+            0,
+        ),
     );
 
     // send it and record the try with its next try's time, if any
@@ -177,7 +180,7 @@ async function observe(
         [
             messageAttempt.call("create", {
                 ...messageAttempt.in(row.scope),
-                parentId: row.id,
+                parent: { id: row.id },
                 outcome,
             }),
             message.call("observe", {
@@ -251,7 +254,7 @@ async function attempt(
     const sealed = present(whole.ciphertext, "an unsettled message's ciphertext");
     const key = await MessageKey.derive(options.keys, store.environment);
     const content = await key.open(sealed, whole.scope);
-    const source = ObjectReference.at("source", whole);
+    const source = whole.source;
 
     return provider.send({ ...whole, to: delivery, source, content }, store);
 }
