@@ -1,5 +1,5 @@
 import { type Localization, t } from "@destack/locale";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import { deviceSetting } from "@destack/setting/object";
 import type { Device } from "@destack/machine/device";
 import type { ObjectClient } from "@destack/object/device";
@@ -45,7 +45,7 @@ export class Autostart {
     }
 
     /** Register the desktop at login as the values say, and show the toggle checked as it. */
-    async show(values: readonly Select<typeof deviceSetting.table>[]): Promise<void> {
+    async show(values: readonly SelectRecord<typeof deviceSetting.table>[]): Promise<void> {
         // resolve this computer's value along a chain of the device alone
         const device = this.#device.id;
         const selection = { scope: device };

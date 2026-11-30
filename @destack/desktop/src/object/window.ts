@@ -1,5 +1,5 @@
 import { through } from "@destack/access";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import { defineObject, device, field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { controlled } from "@destack/object";
@@ -73,7 +73,7 @@ export const window = defineObject(
     },
 });
 /** A window as its table stores it. */
-export type WindowRow = Select<typeof window.table>;
+export type WindowRow = SelectRecord<typeof window.table>;
 
 /** The local object types the desktop stores on the device beside the machine's types. */
 export const DESKTOP_OBJECTS = { window };

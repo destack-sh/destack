@@ -1,7 +1,7 @@
 import { argument, type Localization, plural, t, verbatim } from "@destack/locale";
 import type { SpaceAddress } from "@destack/account/address";
 import { machine, placement, type Space, space } from "@destack/account/object";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import type { COMPUTER_TUNNELS, computer } from "@destack/machine/device";
 import type { Workbench } from "../workload/workbench.ts";
 import { RelationalQuery } from "@destack/object/client";
@@ -26,11 +26,11 @@ export type TrayStatus = "serving" | "syncing" | "paused" | "offline" | "error";
 type ComputerTunnel = (typeof COMPUTER_TUNNELS)[number];
 
 /** A machine as the tray reads it: whether it serves. */
-type TrayMachine = Pick<Select<typeof machine.table>, "status">;
+type TrayMachine = Pick<SelectRecord<typeof machine.table>, "status">;
 
-/** A placement as the tray reads it: its space's name and title, and the machine it moves to. */
-type TrayPlacement = Pick<Select<typeof placement.table>, "spaceId" | "targetId"> & {
-    readonly space: Pick<Space, "name" | "title"> | null;
+/** A placement as the tray reads it: its space in place, and the machine it moves to. */
+type TrayPlacement = Pick<SelectRecord<typeof placement.table>, "id" | "target"> & {
+    readonly space: Pick<Space, "id" | "name" | "title"> | null;
 };
 
 /** What the tray reads of this computer: its machine, its tunnel and its placements. */
@@ -118,7 +118,7 @@ export class Tray {
             return "offline";
         }
         // sync while a space moves to or from the machine
-        else if (placements.some((placed) => placed.targetId !== null)) {
+        else if (placements.some((placed) => placed.target !== null)) {
             return "syncing";
         }
         // serve otherwise
@@ -147,19 +147,19 @@ export class Tray {
         // list the spaces by title, marking the ones moving
         const served = read.placements
             .map((placed) => {
-                const { title, name } = present(placed.space, `space ${placed.spaceId}`);
+                const space = present(placed.space, `the space of placement ${placed.id}`);
 
-                return { placed, title: title ?? name };
+                return { placed, space, title: space.title ?? space.name };
             })
             .toSorted((left, right) => left.title.localeCompare(right.title))
-            .map(({ placed, title }): MenuEntry => ({
+            .map(({ placed, space, title }): MenuEntry => ({
                 kind: "action",
-                id: placed.spaceId,
+                id: space.id,
                 title:
-                    placed.targetId === null
+                    placed.target === null
                         ? title
                         : localization.render(t`${argument("title")} (Syncing)`, { title }),
-                run: () => open(placed.spaceId),
+                run: () => open(space.id),
             }));
         const entries: MenuEntry[] = [{ kind: "label", title: line }, ...served];
 
@@ -175,9 +175,11 @@ export class Tray {
         const followed = RelationalQuery.latest(
             {
                 machine: account.query.machine.findFirst({ where: { id: machineId } }),
-                record: computers.query.computer.findFirst({ where: { machineId } }),
+                record: computers.query.computer.findFirst({
+                    where: { machine: { id: machineId } },
+                }),
                 placements: account.query.placement.findMany({
-                    where: { OR: [{ machineId }, { targetId: machineId }] },
+                    where: { OR: [{ machine: { id: machineId } }, { target: { id: machineId } }] },
                     with: { space: true },
                 }),
             },

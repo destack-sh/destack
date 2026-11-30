@@ -1,3 +1,5 @@
+import { principal } from "@destack/access";
+import { Scope } from "@destack/sync";
 import { Catalog, Localization, SOURCE_LOCALE, t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
@@ -17,18 +19,28 @@ const PERSONAL = schema.identifier("space").parse("space-019f5530-8000-7000-8000
 const CLOUD = schema.identifier("machine").parse("machine-019f5530-8000-7000-8000-000000000003");
 
 /** The space shown by its title. */
-const PERSONAL_SPACE = { name: "personal", title: "Personal" };
+const PERSONAL_SPACE = { id: PERSONAL, name: "personal", title: "Personal" };
 
 /** The space shown by its name. */
-const NOTES_SPACE = { name: "notes", title: null };
+const NOTES_SPACE = { id: NOTES, name: "notes", title: null };
+
+/** The placement of the space shown by its title. */
+const PERSONAL_PLACEMENT = schema
+    .identifier("placement")
+    .parse("placement-019f5530-8000-7000-8000-000000000004");
+
+/** The placement of the space shown by its name. */
+const NOTES_PLACEMENT = schema
+    .identifier("placement")
+    .parse("placement-019f5530-8000-7000-8000-000000000005");
 
 /** The machine as it serves: enabled. */
 const SERVING = { status: "enabled" as const };
 
 /** The placements of both spaces, neither moving. */
 const PLACED = [
-    { spaceId: PERSONAL, targetId: null, space: PERSONAL_SPACE },
-    { spaceId: NOTES, targetId: null, space: NOTES_SPACE },
+    { id: PERSONAL_PLACEMENT, target: null, space: PERSONAL_SPACE },
+    { id: NOTES_PLACEMENT, target: null, space: NOTES_SPACE },
 ];
 
 /** Read a section's entries as the person sees them: each title, marked when it runs nothing. */
@@ -67,8 +79,12 @@ async function openNothing(): Promise<void> {}
 test("read syncing, paused, offline and withdrawn machines in that order of precedence", () => {
     // move one space away, drain the machine, lose its tunnel, and withdraw it
     const moving = [
-        { spaceId: PERSONAL, targetId: CLOUD, space: PERSONAL_SPACE },
-        { spaceId: NOTES, targetId: null, space: NOTES_SPACE },
+        {
+            id: PERSONAL_PLACEMENT,
+            target: principal.machine.reference(Scope.universe.id, CLOUD),
+            space: PERSONAL_SPACE,
+        },
+        { id: NOTES_PLACEMENT, target: null, space: NOTES_SPACE },
     ];
     const views = [
         Tray.view({ machine: SERVING, tunnel: "open", placements: moving }, openNothing, SOURCE),

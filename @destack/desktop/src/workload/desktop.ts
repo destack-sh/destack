@@ -1,5 +1,5 @@
 import { argument, LocaleTag, Localization, t } from "@destack/locale";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import type { Environment } from "@destack/environment";
 import { LineExporter } from "@destack/environment/line";
 import { TelemetryScope } from "@destack/telemetry";
@@ -515,7 +515,7 @@ export class Desktop implements AsyncDisposable {
     /** Replace the person shown with a login's once the machine enrolled, reporting a new one. */
     async #replace(
         login: Login["row"] | undefined,
-        record: Select<typeof computer.table> | undefined,
+        record: SelectRecord<typeof computer.table> | undefined,
     ): Promise<boolean> {
         // leave the person shown
         if (login?.id === this.#workbench?.login.row.id) {
@@ -557,7 +557,7 @@ export class Desktop implements AsyncDisposable {
                 this,
                 session,
                 signedIn,
-                record.machineId,
+                record.machine.id,
                 enrollment.accountId,
             );
             await this.menu.set(

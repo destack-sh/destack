@@ -163,7 +163,7 @@ export class Workbench {
             report: (error) => desktop.report("window.failed", error),
             universe: new URL(desktop.device.issuer.url).origin,
         };
-        this.#client = schema.identifier("client").parse(fields.login.row.clientId);
+        this.#client = schema.identifier("client").parse(fields.login.row.client.id);
         this.#capabilities = fields.capabilities;
         this.#stopping = new AbortController();
         this.#opened = new AsyncDisposableStack();
@@ -456,7 +456,7 @@ export class Workbench {
                 await this.tray.failed();
             }),
             this.shortcut
-                .follow(this.settings, this.login.row.subjectId, signal)
+                .follow(this.settings, this.login.row.subject.id, signal)
                 .catch((error: unknown) => report("shortcut.failed", error)),
         ]);
     }

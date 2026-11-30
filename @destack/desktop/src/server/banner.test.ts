@@ -1,6 +1,7 @@
 import { testSimulation } from "@destack/object/test";
 import type { Message } from "@destack/message/object";
 import { type Activity, Inbox, Notification } from "@destack/notification/client";
+import { activity, notification } from "@destack/notification/object";
 import { Identifier, schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { Banner, BannerCapabilities } from "./banner.ts";
@@ -59,15 +60,9 @@ const AUDIT = {
     labels: {},
     revision: 1,
     createdAt: OCCURRED_AT,
-    createdByPackageId: null,
-    createdByType: null,
-    createdByScope: null,
-    createdById: null,
+    createdBy: null,
     updatedAt: OCCURRED_AT,
-    updatedByPackageId: null,
-    updatedByType: null,
-    updatedByScope: null,
-    updatedById: null,
+    updatedBy: null,
     managerInstallationId: null,
     managerPackageId: null,
     managerName: null,
@@ -80,17 +75,24 @@ function stored(occurred: Banner["activity"]): Activity {
     return {
         ...AUDIT,
         ...occurred,
-        parentPackageId: PACKAGE,
-        parentType: "document",
-        parentId: "document-019f5530-8000-7000-8000-000000000008",
-        recipientPackageId: PACKAGE,
-        recipientType: "user",
-        recipientScope: HOME,
-        recipientId: "user-019f5530-8000-7000-8000-000000000007",
-        actorPackageId: PACKAGE,
-        actorType: "user",
-        actorScope: HOME,
-        actorId: "user-019f5530-8000-7000-8000-000000000010",
+        parent: {
+            packageId: PACKAGE,
+            type: "document",
+            scope: HOME,
+            id: "document-019f5530-8000-7000-8000-000000000008",
+        },
+        recipient: {
+            packageId: PACKAGE,
+            type: "user",
+            scope: HOME,
+            id: "user-019f5530-8000-7000-8000-000000000007",
+        },
+        actor: {
+            packageId: PACKAGE,
+            type: "user",
+            scope: HOME,
+            id: "user-019f5530-8000-7000-8000-000000000010",
+        },
         packageId: PACKAGE,
         name: "mention",
         key: null,
@@ -122,7 +124,7 @@ function inboxState(
         ...AUDIT,
         id: notificationOf(occurred.id),
         scope: HOME,
-        activityId: occurred.id,
+        activity: activity.reference(HOME, occurred.id),
         readAt,
         archivedAt,
         snoozedUntil: null,
@@ -205,12 +207,12 @@ function sentMessage(
     occurred: Banner["activity"],
     to: Message["to"],
     status: Message["status"] = "sent",
-): Pick<Message, "id" | "to" | "sourceId" | "status"> {
+): Pick<Message, "id" | "to" | "source" | "status"> {
     return {
         id: schema.identifier("message").parse(id),
         to,
         status,
-        sourceId: notificationOf(occurred.id),
+        source: notification.reference(HOME, notificationOf(occurred.id)),
     };
 }
 

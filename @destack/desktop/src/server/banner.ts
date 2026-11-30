@@ -74,7 +74,7 @@ export class Banner {
 
     /** Select a client's messages whose notification is still unread in the inbox, as banners. */
     static select(
-        messages: readonly Pick<Message, "id" | "to" | "sourceId" | "status">[],
+        messages: readonly Pick<Message, "id" | "to" | "source" | "status">[],
         inbox: Inbox,
         client: Identifier<"client">,
     ): Banner[] {
@@ -87,7 +87,7 @@ export class Banner {
 
         // take the messages to this client whose notification is unread
         return messages.flatMap((row): Banner[] => {
-            const entry = unread.get(row.sourceId);
+            const entry = unread.get(row.source.id);
             const isOwn = row.to.channel === "desktop" && row.to.client === client;
 
             return isOwn && entry !== undefined

@@ -1,6 +1,8 @@
 import { machine, placement, space } from "@destack/account/object";
 import { Login, login } from "@destack/account/native";
+import { principal } from "@destack/access";
 import { TokenCache } from "@destack/access/token";
+import { Scope } from "@destack/sync";
 import { Localization, SOURCE_LOCALE } from "@destack/locale";
 import { computer } from "@destack/machine/device";
 import { message } from "@destack/message/object";
@@ -58,8 +60,14 @@ async function signedIn(
     const logins = await localObjects({ login }, environment);
     const created = logins.mutate(login).create({
         issuer: "https://destack.test",
-        subjectId: Identifier.create("user", environment),
-        clientId: Identifier.create("client", environment),
+        subject: principal.user.reference(
+            Scope.universe.id,
+            Identifier.create("user", environment),
+        ),
+        client: principal.client.reference(
+            Scope.universe.id,
+            Identifier.create("client", environment),
+        ),
         name: "Florian",
         status: "authenticated",
     });
@@ -81,7 +89,7 @@ async function signedIn(
     const computers = await localObjects({ computer }, environment);
     await computers.call(computer, "create", {
         ...computer.in(computers.scope),
-        machineId,
+        machine: principal.machine.reference(Scope.universe.id, machineId),
         version: "2026.11.0",
         pid: 1,
         startedAt: environment.clock.now(),
