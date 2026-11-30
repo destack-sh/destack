@@ -1,3 +1,4 @@
+import { installation } from "@destack/stack/object";
 import { PUBLISHER } from "@destack/machine/computer/test";
 import { join } from "node:path";
 import { WebSocketUpgrade } from "@destack/environment";
@@ -35,6 +36,7 @@ const Summary = schema.looseObject({
 /** What `dev --json` prints first: the installation it develops, and where it answers. */
 const Development = schema.looseObject({
     id: schema.identifier("installation"),
+    space: schema.identifier("space"),
     name: schema.string(),
     url: schema.string(),
 });
@@ -59,10 +61,9 @@ const Installation = schema.looseObject({
         .exactOptional(),
 });
 
-/** Make the owner's notes package from the starter template, committed and pushed by `new`. */
-async function notes() {
+/** Make the owner's notes package from the starter template in a terminal, pushed by `new`. */
+async function notes(terminal: TerminalFixture) {
     // make it in the person's home directory under the owner's handle
-    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], FIXTURES);
     const directory = join(terminal.device.home, "notes");
     const name = `@${terminal.computer.world.owner.handle}/notes`;
     const template = ["--template", "@example/starter"];
@@ -79,12 +80,13 @@ async function notes() {
             .map((row) => row.versionType);
     };
 
-    return { terminal, directory, name, versions };
+    return { directory, name, versions };
 }
 
 test("build a checkout's working tree at the commit its push answers, until the build ends", async () => {
     // build the new package's checkout in the owner's home
-    const { terminal, directory, name } = await notes();
+    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], FIXTURES);
+    const { directory, name } = await notes(terminal);
     const built = await terminal.printed(["--space", "home", "build", directory, "--json"]);
     expect([built.code, built.error]).toEqual([0, ""]);
 
@@ -123,42 +125,50 @@ test("build an organization's package in a member's own home, its repository at 
     ]);
 });
 
-test("develop a checkout: run its first build, run each change, and pin the running build on an interrupt", async () => {
-    // develop the new package's checkout
-    const { terminal, directory } = await notes();
+test("develop a checkout in its own space", async () => {
+    // develop the checkout from the home
+    const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, FIXTURES);
+    const { directory } = await notes(terminal);
     const job = terminal.start(["--space", "home", "dev", directory, "--json"]);
     await job.waitLines(1);
-    const { id } = Development.parse(jsonLines(job.output())[0]);
-    const first = await terminal.installed(id, (row) => row.versionType === "build");
+    const { id, space } = Development.parse(jsonLines(job.output())[0]);
+    const first = await terminal.installation(id, (row) => row.versionType === "build", space);
 
     // change the package's declaration and wait for the next build
     const { files } = terminal.computer.environment;
     const source = join(directory, "src/package.ts");
     const changed = (await files.readTextFile(source)).replace('color: "cyan"', 'color: "green"');
     await files.writeTextFile(source, changed);
-    const second = await terminal.installed(
+    await terminal.installation(
         id,
         (row) => row.versionType === "build" && row.versionId !== first.versionId,
+        space,
     );
 
-    // interrupt, pinning the running build
+    // stop, and read the home's installations of the package
     job.interrupt();
     const printed = await job.printed;
-    const stopped = await terminal.installed(id, (row) => row.selection.kind === "build");
+    const stopped = await terminal.installation(id, () => true, space);
+    const { home } = terminal.computer.world.owner;
+    const homed = await (
+        await terminal.computer.machine.space(home)
+    ).database
+        .snapshot()
+        .read(installation.table)
+        .findMany({ where: { packageId: stopped.packageId } });
+
+    // leave the home without the package, and the installation on the checkout
     expect({
         code: [printed.code, printed.error],
-        followed: first.selection.kind,
-        pinned: stopped.selection,
-    }).toEqual({
-        code: [130, ""],
-        followed: "checkout",
-        pinned: { kind: "build", build: second.versionId },
-    });
+        isOutsideHome: space !== home,
+        homed: homed.length,
+        selection: stopped.selection.kind,
+    }).toEqual({ code: [130, ""], isOutsideHome: true, homed: 0, selection: "checkout" });
 });
 
 test("serve a developed view live, sending a hot update at each saved change", async () => {
     // make a package with a view from its template, without dependencies
-    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], FIXTURES);
+    const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, FIXTURES);
     const directory = join(terminal.device.home, "viewer");
     const name = `@${terminal.computer.world.owner.handle}/viewer`;
     const made = await terminal.printed(["new", name, directory, "--template", "@example/viewer"]);
@@ -170,19 +180,20 @@ test("serve a developed view live, sending a hot update at each saved change", a
     // develop it
     const job = terminal.start(["--space", "home", "dev", directory, "--json"]);
     await job.waitLines(1);
-    const { id, name: installation, url } = Development.parse(jsonLines(job.output())[0]);
-    const ready = await terminal.installed(
+    const { id, space, name: installed, url } = Development.parse(jsonLines(job.output())[0]);
+    const ready = await terminal.installation(
         id,
         (row) => row.conditions["Ready"]?.status === "true" && row.servedRevisionId !== null,
+        space,
     );
 
     // open the page as its owner, trading the launch for the origin's cookie
     const listener = terminal.computer.computer;
     const session = await terminal.device.session(terminal.login.id);
-    const space = `@${terminal.computer.world.owner.handle}`;
+    const address = await session.address(await terminal.device.locate(space));
     const launched = await terminal.device
         .lookup(session)
-        .open({ space, installation, view: "page", path: "/" });
+        .open({ space: address, installation: installed, view: "page", path: "/" });
     const traded = await listener.fetch(new Request(launched.url));
     const cookie = present(traded.headers.get("set-cookie"), "the origin's cookie").split(";")[0];
     const fetch = (path: string) =>
@@ -252,7 +263,7 @@ test("serve a developed view live, sending a hot update at each saved change", a
     await files.writeTextFile(page, saved);
     await updated.promise;
     const edited = await (await fetch(`${DEVELOPMENT}/src/view/page.tsx`)).text();
-    const after = await terminal.installed(id, () => true);
+    const after = await terminal.installation(id, () => true, space);
     socket.close();
     job.interrupt();
     await job.printed;
@@ -275,7 +286,7 @@ test("serve a developed view live, sending a hot update at each saved change", a
 
 test("print a failed sync while developing, and its recovery at the next save", async () => {
     // make a package with a view from its template, without dependencies
-    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], FIXTURES);
+    const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, FIXTURES);
     const directory = join(terminal.device.home, "viewer");
     const name = `@${terminal.computer.world.owner.handle}/viewer`;
     const made = await terminal.printed(["new", name, directory, "--template", "@example/viewer"]);
@@ -286,8 +297,8 @@ test("print a failed sync while developing, and its recovery at the next save", 
     // develop it until it runs
     const job = terminal.start(["--space", "home", "dev", directory, "--json"]);
     await job.waitLines(1);
-    const { id } = Development.parse(jsonLines(job.output())[0]);
-    await terminal.installed(id, (row) => row.conditions["Ready"]?.status === "true");
+    const { id, space } = Development.parse(jsonLines(job.output())[0]);
+    await terminal.installation(id, (row) => row.conditions["Ready"]?.status === "true", space);
 
     // save a declaration that does not parse, then save it as it was
     const view = join(directory, "src/view/view.ts");
@@ -313,7 +324,7 @@ test("print a failed sync while developing, and its recovery at the next save", 
 
 test("run a developed workload's saved server code live, recording no build", async () => {
     // make the greeter from its template, without dependencies as a fresh clone has none
-    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], FIXTURES);
+    const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, FIXTURES);
     const directory = join(terminal.device.home, "greeter");
     const { owner } = terminal.computer.world;
     const made = await terminal.printed([
@@ -330,8 +341,12 @@ test("run a developed workload's saved server code live, recording no build", as
     // develop it until its workloads run
     const job = terminal.start(["--space", "home", "dev", directory, "--json"]);
     await job.waitLines(1);
-    const { id } = Development.parse(jsonLines(job.output())[0]);
-    const ready = await terminal.installed(id, (row) => row.conditions["Ready"]?.status === "true");
+    const { id, space } = Development.parse(jsonLines(job.output())[0]);
+    const ready = await terminal.installation(
+        id,
+        (row) => row.conditions["Ready"]?.status === "true",
+        space,
+    );
 
     // call a greeting as the owner through the package's own client
     const imported: unknown = await import(join(directory, "src/package.ts"));
@@ -343,13 +358,12 @@ test("run a developed workload's saved server code live, recording no build", as
     const session = await device.session(terminal.login.id);
     const client = createClient(
         greeter,
-        session.endpoint(greeter.id, await device.locate(owner.home)),
+        session.endpoint(greeter.id, await device.locate(space)),
         device.environment,
     );
     const request = () => RequestId.create(device.environment);
-    const created = await client.greeting.create({ spaceId: owner.home, requestId: request() });
-    const say = () =>
-        client.greeting.say({ spaceId: owner.home, id: created.id, requestId: request() });
+    const created = await client.greeting.create({ spaceId: space, requestId: request() });
+    const say = () => client.greeting.say({ spaceId: space, id: created.id, requestId: request() });
     const before = await say();
 
     // save new words, then call until the workload answers them
@@ -359,7 +373,7 @@ test("run a developed workload's saved server code live, recording no build", as
     while (after !== "saved") {
         after = await say();
     }
-    const settled = await terminal.installed(id, () => true);
+    const settled = await terminal.installation(id, () => true, space);
     job.interrupt();
     await job.printed;
 

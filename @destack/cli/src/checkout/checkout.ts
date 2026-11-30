@@ -9,6 +9,7 @@ import { GitAuthor } from "@destack/git";
 import type { Commit, Identifier } from "@destack/schema";
 import { RequestId } from "@destack/sync";
 import type { CommandContext } from "../command/context.ts";
+import { CliError } from "../error/index.ts";
 import type { WorkingTreeSource } from "@destack/machine/checkout";
 import stackPackage from "@destack/stack/package";
 
@@ -61,6 +62,19 @@ export class LocalCheckout {
         this.repository = fields.repository;
         this.name = fields.name;
         this.author = fields.author;
+    }
+
+    /** Read this computer's own space, refusing a computer not enrolled. */
+    static async space(context: CommandContext): Promise<Identifier<"space">> {
+        const { space } = await (await context.device()).loopback.computer();
+        if (space === null) {
+            throw CliError.of(
+                "SPACE_REQUIRED",
+                "space of this computer is required: sign in on it to enroll it with its space",
+            );
+        }
+
+        return space;
     }
 
     /** Open the checkout of a package directory, registering it once, in a fork when asked. */

@@ -2,7 +2,7 @@ import { Manager } from "@destack/access";
 import { outputsOf } from "@destack/build";
 import { readPackageJson } from "@destack/build/local";
 import { type PackageJson, PackageName } from "@destack/package";
-import { type Identifier, present, schema, type Version } from "@destack/schema";
+import { type Identifier, present, type Version } from "@destack/schema";
 import * as stackObject from "@destack/stack/object";
 import * as checkoutObject from "@destack/machine/checkout";
 import { SYNCED } from "@destack/object";
@@ -12,17 +12,12 @@ import type { CommandContext } from "../command/context.ts";
 import { RequestId } from "@destack/sync";
 import { Account } from "@destack/account/object";
 import { LocalCheckout } from "./checkout.ts";
-import { InstallationStatus } from "../catalog/status.ts";
+import { InstallationWatch } from "../catalog/status.ts";
 import stackPackage from "@destack/stack/package";
 import type {} from "@destack/package/import-meta";
 import { CliError } from "../error/index.ts";
 import { Interrupt } from "../command/failure.ts";
-import {
-    INSTALLATION_PARENT_OPTIONS,
-    InstallationParentOption,
-    InstallationTarget,
-    PackageSpecifier,
-} from "../catalog/installation.ts";
+import { InstallationTarget, PackageSpecifier } from "../catalog/installation.ts";
 
 /** The option selecting the outputs a build builds. */
 const OUTPUTS_OPTION = {
@@ -55,7 +50,7 @@ export const devCommand: CommandBody = {
             usage: "./directory | installation | @scope/name",
         },
     ],
-    options: { ...INSTALLATION_PARENT_OPTIONS, ...FORK_OPTION },
+    options: FORK_OPTION,
     isJson: true,
     async run({ arguments: { target: given }, options, isJson: json }, context) {
         // read a path or a package by its specifier, else an installation of the space by its name
@@ -68,10 +63,10 @@ export const devCommand: CommandBody = {
             );
         }
 
-        // open the checkout, and the space's installation of its package
+        // open the checkout, this computer's space, and the space's installation of its package
         const isFork = options["fork"] === true;
         const checkout = await LocalCheckout.open(specifier.directory, isFork, context);
-        const spaceId = await context.requireSpace();
+        const spaceId = await LocalCheckout.space(context);
         const device = await context.device();
         const place = await device.locate(spaceId);
         const stack = await context.package(stackPackage, place);
@@ -80,8 +75,6 @@ export const devCommand: CommandBody = {
             where: { packageId: checkout.package.id },
             limit: 1,
         });
-        const [installed] = items;
-        const isDeclared = installed !== undefined && Manager.isManaged(installed);
         const selection = {
             kind: "checkout",
             machine: checkout.machine,
@@ -90,7 +83,9 @@ export const devCommand: CommandBody = {
         } as const;
         const request = () => RequestId.create(device.environment);
 
-        // detach a declared installation's selection, then select the checkout
+        // point the space's installation of the package at the checkout, detaching one its stack declares
+        const [installed] = items;
+        const isDeclared = installed !== undefined && Manager.isManaged(installed);
         if (isDeclared) {
             await stack.installation.detach({
                 scope: spaceId,
@@ -109,7 +104,8 @@ export const devCommand: CommandBody = {
                 selection,
             });
         }
-        // install the package following the checkout
+
+        // else install it following the checkout
         const { id, name } =
             installed ??
             (await new InstallationTarget({
@@ -118,7 +114,7 @@ export const devCommand: CommandBody = {
                 fallback: PackageName.split(checkout.package.name).local,
                 output: { package: checkout.package.name, directory: checkout.path },
                 detail: `${checkout.package.name} from checkout '${checkout.path}'`,
-            }).install(undefined, undefined, InstallationParentOption.read(options), context));
+            }).install(spaceId, undefined, undefined, { kind: "none" }, context));
 
         // let this computer develop it as the person
         const login = (await context.signedIn()).row.id;
@@ -143,6 +139,7 @@ export const devCommand: CommandBody = {
             json
                 ? JSON.stringify({
                       id,
+                      space: spaceId,
                       name,
                       url,
                       package: checkout.package.name,
@@ -160,7 +157,8 @@ export const devCommand: CommandBody = {
         using interrupt = new Interrupt(context.environment.process);
         const live = terminal.live(json);
         const showing = (async () => {
-            for await (const status of InstallationStatus.follow(id, context, interrupt.signal)) {
+            const watch = new InstallationWatch(id, spaceId, context);
+            for await (const status of watch.statuses(interrupt.signal)) {
                 await live.show(status.show(json, context));
             }
         })();
@@ -200,7 +198,7 @@ export const devCommand: CommandBody = {
         try {
             await Promise.all([showing, syncing]);
         }
-        // stop developing, pinning the running build
+        // stop following the checkout, attaching a declared installation to its stack again
         finally {
             await checkouts.unfollow({
                 machineId: checkout.machine,
@@ -215,20 +213,6 @@ export const devCommand: CommandBody = {
                     requestId: request(),
                     fields: ["selection"],
                 });
-            } else {
-                const running = await stack.installation.get({ scope: spaceId, id });
-                if (running.versionType === "build" && running.versionId !== null) {
-                    await stack.installation.update({
-                        scope: spaceId,
-                        id,
-                        requestId: request(),
-                        revision: running.revision,
-                        selection: {
-                            kind: "build",
-                            build: schema.identifier("build").parse(running.versionId),
-                        },
-                    });
-                }
             }
         }
         interrupt.require();
