@@ -223,7 +223,7 @@ export class PlatformBuild implements AsyncDisposable {
                 // publish each handle's images into its account's forge, after the handles they require
                 for (const { handle, names } of PlatformBuild.#runs(this.releases)) {
                     // find the handle's images its forge has yet to release
-                    const { registry, home, accountId, url, fetch } = await PlatformBuild.#registry(
+                    const { registry, home, owner, url, fetch } = await PlatformBuild.#registry(
                         session,
                         universe,
                         handle,
@@ -251,7 +251,7 @@ export class PlatformBuild implements AsyncDisposable {
                                 registry.package.publish({
                                     spaceId: home,
                                     requestId: RequestId.create(environment),
-                                    accountId,
+                                    account: owner,
                                     image: found(this.images, name),
                                     ...options,
                                 }),
@@ -306,8 +306,8 @@ export class PlatformBuild implements AsyncDisposable {
         if (claimed === null) {
             throw new Error(`no account claims '@${handle}'`);
         }
-        const accountId = account.identifier(claimed.objectId);
-        const home = Account.home(accountId);
+        const owner = account.reference(claimed.owner, account.identifier(claimed.objectId));
+        const home = Account.home(owner.id);
 
         // call the forge at the machine serving the home, as the session bound to the home
         const { clock, network } = environment;
@@ -316,7 +316,7 @@ export class PlatformBuild implements AsyncDisposable {
         const fetch = session.fetch(registryPackage.id, { partition: home });
         const registry = createClient(registryPackage, { url, fetch }, environment);
 
-        return { registry, home, accountId, url, fetch };
+        return { registry, home, owner, url, fetch };
     }
 
     /** Locate a space's mount at the machine serving it, following one move. */
