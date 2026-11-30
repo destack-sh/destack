@@ -47,6 +47,9 @@ const ADOPTED = schema.record(schema.string(), schema.string().min(1));
 /** A document's records a manager stops managing and leaves in place, by `<plural>/<name>`. */
 const RELEASED = schema.array(schema.string());
 
+/** The field of every record's labels, whose keys each writer owns alone (server-side apply). */
+const LABELS_FIELD = "labels";
+
 /** The document keys of adoption and release, which no object type declares. */
 const MANAGEMENT_KEYS: ReadonlySet<string> = new Set(["adopted", "released"]);
 
@@ -1019,6 +1022,14 @@ export class StackPlan {
         }
     }
 
+    /** Take the keys of a map another map declares, the declared keys a record holds. */
+    static #keysOf(existing: JsonValue, declared: JsonValue): JsonValue {
+        const held = JsonValue.object(existing ?? {});
+        const keys = Object.keys(JsonValue.object(declared ?? {}));
+
+        return Object.fromEntries(keys.flatMap((key) => (key in held ? [[key, held[key]]] : [])));
+    }
+
     /** Read a record again after a call changed it. */
     async #reread(
         declaration: TypeDeclaration,
@@ -1188,8 +1199,11 @@ export class StackPlan {
         const fields: Record<string, { before: JsonValue; after: JsonValue }> = {};
         for (const field of compared) {
             // compare each field written now or last, a field the record leaves out as null and one the document leaves out at its default
-            const before = JsonValue.of(current[field] ?? null);
+            const existing = JsonValue.of(current[field] ?? null);
             const after = JsonValue.of(input[field] ?? defaults[field] ?? null);
+
+            // compare only the labels the declaration sets, as it owns its keys alone (server-side apply)
+            const before = field === LABELS_FIELD ? StackPlan.#keysOf(existing, after) : existing;
             if (canonicalize(before) !== canonicalize(after)) {
                 fields[field] = { before, after };
             }
@@ -1225,9 +1239,17 @@ export class StackPlan {
             return [{ action: "replace", target, risk, detail: "replace", fields }];
         }
 
-        // update the changed fields as the record's manager
+        // update the changed fields as the record's manager, the declared labels over the record's others
         const changed = Object.fromEntries(
-            Object.entries(fields).map(([field, value]) => [field, value.after]),
+            Object.entries(fields).map(([field, value]) => [
+                field,
+                field === LABELS_FIELD
+                    ? {
+                          ...JsonValue.object(current[field] ?? {}),
+                          ...JsonValue.object(value.after),
+                      }
+                    : value.after,
+            ]),
         );
         if (Object.keys(changed).length > 0) {
             await this.mutate(
