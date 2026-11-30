@@ -63,6 +63,7 @@ test("make a package from a published template in a new repository and its check
         name: "@example/notes",
         entries: [
             ".git",
+            ".gitignore",
             "README.md",
             "bun.lock",
             "bunfig.toml",
