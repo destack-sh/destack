@@ -24,7 +24,7 @@ import {
     type BuildExtension,
     type TransformCache,
     type Compilation,
-    type CompiledOutput,
+    type Bundle,
     type DeclarationModule,
     type DefinitionModule,
     HostModuleResolver,
@@ -579,7 +579,7 @@ export class ModuleOutput implements Compilation {
         stylesheets: ReadonlyMap<string, readonly string[]>,
     ): void {
         // expose the exports, and the declarations and stylesheets of each entrypoint
-        const described: CompiledOutput = {
+        const bundle: Bundle = {
             exports: compiled.exported,
             declarations: (entrypoint) => this.#declarationsOf(entrypoint, compiled, facades),
             stylesheets: (entrypoint) =>
@@ -588,7 +588,7 @@ export class ModuleOutput implements Compilation {
 
         // merge each extension's description into the output
         for (const extension of this.extensions) {
-            merge(compiled.output, describe(extension, this, described));
+            merge(compiled.output, describe(extension, this, bundle));
         }
     }
 
@@ -1378,14 +1378,14 @@ function failOnWarning(
     }
 }
 
-/** Ask an extension to describe a compiled output, reporting its failure as a build failure. */
+/** Ask an extension to describe an output's bundle. */
 function describe(
     extension: BuildExtension,
     compilation: Compilation,
-    compiled: CompiledOutput,
+    bundle: Bundle,
 ): OutputDescription {
     try {
-        return extension.describe?.(compilation, compiled) ?? {};
+        return extension.describe?.(compilation, bundle) ?? {};
     } catch (cause) {
         throw extensionFailureOf(cause);
     }

@@ -3,7 +3,7 @@ import { type FileSystem, FileSystemError } from "@destack/environment";
 import type {
     BuildExtension,
     Compilation,
-    CompiledOutput,
+    Bundle,
     DeclarationModule,
     DefinitionModule,
     Plugin,
@@ -135,7 +135,7 @@ export const viewExtension: BuildExtension = {
 
         return [entryPlugin(views, compilation), ...(isServer ? [assetPlugin()] : [])];
     },
-    describe(compilation, compiled) {
+    describe(compilation, bundle) {
         // describe a server output's view workload: serving renders, with no packages, bindings or sandbox abilities
         if (compilation.runtime !== "browser") {
             const workload = WorkloadDescription.parse({
@@ -162,13 +162,13 @@ export const viewExtension: BuildExtension = {
         requireOneTheme(compilation, located.length);
         for (const view of located) {
             const entrypoint = `./view/${view.name}`;
-            const emitted = compiled.exports[entrypoint];
+            const emitted = bundle.exports[entrypoint];
             if (emitted === undefined) {
                 throw new TypeError(`missing view entrypoint: '${view.name}'`);
             }
             views[view.name] = {
                 entrypoint: emitted,
-                stylesheets: pageStylesheets(compilation, compiled, view),
+                stylesheets: pageStylesheets(compilation, bundle, view),
                 sandbox,
                 presents: view.presents,
                 opens: view.opens,
@@ -183,14 +183,14 @@ export const viewExtension: BuildExtension = {
         ViewDescription.main(views);
 
         // describe the example page a development build emits, which its origin serves at its reserved path
-        const entrypoint = compiled.exports[EXAMPLE_ENTRYPOINT];
+        const entrypoint = bundle.exports[EXAMPLE_ENTRYPOINT];
         if (entrypoint === undefined) {
             return { views };
         }
 
         return {
             views,
-            example: { entrypoint, stylesheets: compiled.stylesheets(EXAMPLE_ENTRYPOINT) },
+            example: { entrypoint, stylesheets: bundle.stylesheets(EXAMPLE_ENTRYPOINT) },
         };
     },
     prerender: {
@@ -302,17 +302,13 @@ async function filesBelow(
 }
 
 /** List a view's stylesheets: its entry's, then those of the module declaring it. */
-function pageStylesheets(
-    compilation: Compilation,
-    compiled: CompiledOutput,
-    view: LocatedView,
-): string[] {
+function pageStylesheets(compilation: Compilation, bundle: Bundle, view: LocatedView): string[] {
     const declaring = Object.entries(compilation.exports).find(
         ([, source]) => source === view.file,
     );
-    const own = declaring === undefined ? [] : compiled.stylesheets(declaring[0]);
+    const own = declaring === undefined ? [] : bundle.stylesheets(declaring[0]);
 
-    return [...new Set([...compiled.stylesheets(`./view/${view.name}`), ...own])];
+    return [...new Set([...bundle.stylesheets(`./view/${view.name}`), ...own])];
 }
 
 /** Refuse a package with views that declares more than one theme. */

@@ -8,7 +8,7 @@ import {
 import type {
     BuildExtension,
     Compilation,
-    CompiledOutput,
+    Bundle,
     OutputDescription,
     Plugin,
 } from "@destack/package/build";
@@ -33,14 +33,14 @@ export const stackBuild: BuildExtension = {
 
         return [workloadPlugin(workloads)];
     },
-    describe(compilation, compiled) {
+    describe(compilation, bundle) {
         // describe each declared workload by the declarations its entry imports, and the hook workload by its own
         const workloads: Record<string, WorkloadDescription> = {};
         for (const workload of runnable(compilation)) {
             workloads[workload.name] =
                 workload.name === HOOK_WORKLOAD
                     ? describeHooks(workload, compilation)
-                    : describe(workload, compilation, compiled);
+                    : describe(workload, compilation, bundle);
         }
 
         return { workloads } satisfies OutputDescription;
@@ -166,7 +166,7 @@ function describeHooks(workload: Runnable, compilation: Compilation): WorkloadDe
 function describe(
     workload: Runnable,
     compilation: Compilation,
-    compiled: CompiledOutput,
+    bundle: Bundle,
 ): WorkloadDescription {
     // select the resources and secrets the workload imports, and the package's own handles
     const selections: Record<"resources" | "secrets" | "packages", DeclarationReference[]> = {
@@ -175,7 +175,7 @@ function describe(
         packages: [],
     };
     const seen = new Set<string>();
-    for (const declaration of compiled.declarations(workload.entrypoint)) {
+    for (const declaration of bundle.declarations(workload.entrypoint)) {
         const owner = declaration.symbol.package;
         const { kind, package: defining } = declaration;
         const selected =

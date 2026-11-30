@@ -17,7 +17,7 @@ export interface BuildExtension {
     /** Return the plugins compiling one module output of a package that uses the dependency. */
     readonly compile?: (compilation: Compilation) => readonly PluginOption[];
     /** Describe the workloads and views of one compiled module output. */
-    readonly describe?: (compilation: Compilation, compiled: CompiledOutput) => OutputDescription;
+    readonly describe?: (compilation: Compilation, bundle: Bundle) => OutputDescription;
     /** Render a package's pages at build, whatever runtimes it ships. */
     readonly prerender?: Prerender;
 }
@@ -131,8 +131,8 @@ export interface Compilation {
     readonly entry: (entrypoint: string, module: string) => void;
 }
 
-/** A compiled output, as extensions describe it. */
-export interface CompiledOutput {
+/** An output's bundle: the module each entrypoint emits, with its declarations and stylesheets. */
+export interface Bundle {
     /** The emitted chunk of each package entrypoint. */
     readonly exports: Readonly<Record<string, string>>;
     /** Select the declarations in an entrypoint's modules, refusing imports its runtime lacks. */
