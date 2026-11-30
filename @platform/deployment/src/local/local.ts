@@ -289,6 +289,26 @@ export class LocalUniverse {
         };
     }
 
+    /** Run a cli command from its sources on the universe's device, answering its output. */
+    async cli(command: readonly string[]): Promise<string> {
+        // run it as the device's signed-in person
+        const { process } = this.environment;
+        const ran = await process.run([process.executable, "run", "src/main.ts", ...command], {
+            workingDirectory: join(CHECKOUT, "@destack/cli"),
+            variables: { ...process.variables, ...this.variables },
+        });
+
+        // refuse a failed run with its error output
+        const decoder = new TextDecoder();
+        if (ran.code !== 0) {
+            throw new Error(
+                `cli '${command.join(" ")}' failed: '${decoder.decode(ran.stderr).trim()}'`,
+            );
+        }
+
+        return decoder.decode(ran.stdout);
+    }
+
     /** Print a status line under the name of the process it concerns. */
     print(name: string, line: string): void {
         printStatus(name, line, this.environment);
