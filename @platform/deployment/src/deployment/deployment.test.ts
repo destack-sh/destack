@@ -6,7 +6,7 @@ import { PLATFORM_STACK, STACKS } from "@destack/account/test";
 import type { StackRelease } from "@destack/account/object";
 
 /** A build answering the account test fixture's stacks, and its stand-in stack for every home. */
-const BUILD = { stacks: () => STACKS, released: () => PLATFORM_STACK };
+const BUILD = { stacks: () => STACKS, following: () => PLATFORM_STACK };
 
 /** The ports of the default local universe. */
 const PORTS = LocalPorts.at(4100);
@@ -132,7 +132,7 @@ test("select the platform home's stack release with the routes of the platform's
     // select the home of both universes over a build answering each export with what it places
     const host = testSimulation().environment("deployment");
     const build = {
-        released: (exported: string, placed: Pick<StackRelease, "settings" | "routes">) => ({
+        following: (exported: string, placed: Pick<StackRelease, "settings" | "routes">) => ({
             ...PLATFORM_STACK,
             export: exported,
             ...placed,

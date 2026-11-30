@@ -228,11 +228,11 @@ export class Deployment {
     }
 
     /** Select the platform home's stack, with its settings and its domains' routes. */
-    home(build: Pick<PlatformBuild, "released">): StackRelease {
+    home(build: Pick<PlatformBuild, "following">): StackRelease {
         // serve the universe's pages from Home, and the site at its own domain
         const { domain, domains } = this.universe;
 
-        return build.released("PLATFORM_STACK", {
+        return build.following("PLATFORM_STACK", {
             settings: this.settings,
             routes: {
                 start: Deployment.#startRoute(domain, "home"),
@@ -279,7 +279,7 @@ export class Deployment {
     definition(
         operator: string,
         custody: Custody,
-        build: Pick<PlatformBuild, "released" | "stacks">,
+        build: Pick<PlatformBuild, "following" | "stacks">,
     ): UniverseDefinition {
         // declare each region's managed machine under the key its custody keeps, rating its spaces by the platform's SKUs
         const rates = Object.fromEntries(
