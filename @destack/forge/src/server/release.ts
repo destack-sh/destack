@@ -18,7 +18,7 @@ async function create(
     next: NextOf<typeof release, "create">,
 ): Promise<ResultOf<typeof release, "create">> {
     // answer the release this image published at its version
-    const { parentId: _parentId, ...packed } = context.input;
+    const { parent: _parent, ...packed } = context.input;
     const published = await existing(context, packed);
 
     return published ?? (await insert(context, next, packed));
@@ -43,7 +43,7 @@ async function existing(
 ): Promise<ResultOf<typeof release, "create"> | undefined> {
     // read the release of the version
     const [taken] = await context.read(release).findMany({
-        where: { parentId: context.input.parentId, version: packed.version },
+        where: { parent: { id: context.input.parent.id }, version: packed.version },
         limit: 1,
     });
 
@@ -51,12 +51,12 @@ async function existing(
     if (taken !== undefined && taken.image !== packed.image) {
         throw ForgeError.of(
             "RELEASE_EXISTS",
-            `release '${packed.version}' of '${context.input.parentId}' already exists: another image published it`,
+            `release '${packed.version}' of '${context.input.parent.id}' already exists: another image published it`,
         );
     } else if (taken !== undefined && taken.yankedAt !== null) {
         throw ForgeError.of(
             "RELEASE_EXISTS",
-            `release '${packed.version}' of '${context.input.parentId}' already exists: it is yanked`,
+            `release '${packed.version}' of '${context.input.parent.id}' already exists: it is yanked`,
         );
     }
 
@@ -77,9 +77,9 @@ async function resolve(
     const [published] =
         version === undefined || version === null
             ? []
-            : await context
-                  .read(release)
-                  .findMany({ where: { parentId, version, yankedAt: { isNull: true } } });
+            : await context.read(release).findMany({
+                  where: { parent: { id: parentId }, version, yankedAt: { isNull: true } },
+              });
     if (published === undefined) {
         throw ForgeError.of("RELEASE_NOT_FOUND", `release '${named}' of '${parentId}' not found`);
     }
@@ -100,14 +100,18 @@ async function yank(
     const target = context.target;
     const { isYanked } = context.input;
     const kept = await context.read(release).findMany({
-        where: { parentId: target.parentId, id: { ne: target.id }, yankedAt: { isNull: true } },
+        where: {
+            parent: { id: target.parent.id },
+            id: { ne: target.id },
+            yankedAt: { isNull: true },
+        },
     });
     const versions = [...kept.map((each) => each.version), ...(isYanked ? [] : [target.version])];
 
     // move the package's latest to the highest of them, none once every release is yanked
     const [latest] = versions.toSorted((left, right) => Version.compare(right, left));
     await context.mutate(context.caller, [
-        packageObject.call("advance", { id: target.parentId, latest: latest ?? null }),
+        packageObject.call("advance", { id: target.parent.id, latest: latest ?? null }),
     ]);
 
     return context.update({ yankedAt: isYanked ? (target.yankedAt ?? context.now) : null });
@@ -118,7 +122,7 @@ async function requireNextVersion(
     packed: Candidate,
 ): Promise<void> {
     // order every version after the newest release, dev builds in any order among themselves
-    const latest = await Forge.newest(context.input.parentId, context);
+    const latest = await Forge.newest(context.input.parent.id, context);
     if (latest !== undefined && Version.compare(packed.version, latest) < 0) {
         throw ForgeError.of(
             "VERSION_BLOCKED",
@@ -132,7 +136,7 @@ async function advance(
     packed: Candidate,
 ): Promise<void> {
     // read the package's vocabulary
-    const parentId = context.input.parentId;
+    const parentId = context.input.parent.id;
     const owner = await context.read(packageObject).findFirst({ where: { id: parentId } });
     if (owner === undefined) {
         throw new TypeError(`release package is missing: '${parentId}'`);

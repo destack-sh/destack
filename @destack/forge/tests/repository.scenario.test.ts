@@ -1,3 +1,4 @@
+import { account } from "@destack/account/object";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
 import forgePackage from "../src/package.ts";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
@@ -50,17 +51,17 @@ test("create, rename and refresh a platform repository as its owner", async () =
     // create a platform repository with its name in the directory and its storage on the platform
     const created = await owner.repository.create({
         spaceId: tenant.forge.space,
-        accountId,
+        account: account.reference(Scope.universe.id, account.identifier(accountId)),
         requestId: RequestId.create(tenant.forge.environment),
         name: "site",
         hosting: "platform",
     });
     expect([
         created.scope,
-        created.accountId,
+        created.account.id,
         created.name,
         created.hosting,
-        created.machineId,
+        created.machine?.id,
         created.provider,
         created.remote,
         created.defaultReference,
@@ -87,7 +88,7 @@ test("create, rename and refresh a platform repository as its owner", async () =
         await outcome(
             owner.repository.create({
                 spaceId: tenant.forge.space,
-                accountId,
+                account: account.reference(Scope.universe.id, account.identifier(accountId)),
                 requestId: RequestId.create(tenant.forge.environment),
                 name: "site",
                 hosting: "platform",
@@ -96,7 +97,7 @@ test("create, rename and refresh a platform repository as its owner", async () =
         await outcome(
             owner.repository.create({
                 spaceId: tenant.forge.space,
-                accountId,
+                account: account.reference(Scope.universe.id, account.identifier(accountId)),
                 requestId: RequestId.create(tenant.forge.environment),
                 name: "mixed",
                 hosting: "platform",
@@ -120,7 +121,7 @@ test("create, rename and refresh a platform repository as its owner", async () =
         await outcome(
             reader.repository.create({
                 spaceId: tenant.forge.space,
-                accountId,
+                account: account.reference(Scope.universe.id, account.identifier(accountId)),
                 requestId: RequestId.create(tenant.forge.environment),
                 name: "other",
                 hosting: "platform",
@@ -223,7 +224,7 @@ test("sync an account's references and packages to its readers and spaces", asyn
     // observe one branch of a platform repository
     const site = await owner.repository.create({
         spaceId: tenant.forge.space,
-        accountId,
+        account: account.reference(Scope.universe.id, account.identifier(accountId)),
         requestId: RequestId.create(tenant.forge.environment),
         name: "site",
         hosting: "platform",
@@ -251,7 +252,7 @@ test("sync an account's references and packages to its readers and spaces", asyn
     );
     await owner.package.create({
         spaceId: tenant.forge.space,
-        accountId,
+        account: account.reference(Scope.universe.id, account.identifier(accountId)),
         id,
         requestId: RequestId.create(tenant.forge.environment),
         name: "notes",
@@ -362,7 +363,7 @@ test("delete, restore and purge a repository through the trash", async () => {
     // store a platform repository with one observed branch, and an anonymous Git remote
     const site = await owner.repository.create({
         spaceId: tenant.forge.space,
-        accountId,
+        account: account.reference(Scope.universe.id, account.identifier(accountId)),
         requestId: RequestId.create(tenant.forge.environment),
         name: "site",
         hosting: "platform",
@@ -377,7 +378,7 @@ test("delete, restore and purge a repository through the trash", async () => {
     });
     const mirror = await owner.repository.create({
         spaceId: tenant.forge.space,
-        accountId,
+        account: account.reference(Scope.universe.id, account.identifier(accountId)),
         requestId: RequestId.create(tenant.forge.environment),
         name: "mirror",
         hosting: "git",
@@ -467,14 +468,14 @@ test("lease checkouts of platform and anonymous repositories by permission and v
     const [site, mirror] = [
         await owner.repository.create({
             spaceId: tenant.forge.space,
-            accountId,
+            account: account.reference(Scope.universe.id, account.identifier(accountId)),
             requestId: RequestId.create(tenant.forge.environment),
             name: "site",
             hosting: "platform",
         }),
         await owner.repository.create({
             spaceId: tenant.forge.space,
-            accountId,
+            account: account.reference(Scope.universe.id, account.identifier(accountId)),
             requestId: RequestId.create(tenant.forge.environment),
             name: "mirror",
             hosting: "git",
@@ -535,7 +536,7 @@ test("leave no storage of a platform repository its creation fails", async () =>
     const create = () =>
         owner.repository.create({
             spaceId: tenant.forge.space,
-            accountId: tenant.accountId,
+            account: account.reference(Scope.universe.id, account.identifier(tenant.accountId)),
             requestId: RequestId.create(tenant.forge.environment),
             name: "site",
             hosting: "platform",
@@ -574,11 +575,11 @@ test("leave a machine repository's references and checkouts to its machine", asy
     );
     const laptop = await owner.repository.create({
         spaceId: tenant.forge.space,
-        accountId,
+        account: account.reference(Scope.universe.id, account.identifier(accountId)),
         requestId: RequestId.create(tenant.forge.environment),
         name: "laptop",
         hosting: "machine",
-        machineId,
+        machine: principal.machine.reference(Scope.universe.id, machineId),
     });
 
     // report a branch and an annotated tag as the repository's machine for readers to see
@@ -742,7 +743,7 @@ test("keep a Git remote's credential in the forge's vault", async () => {
     ) =>
         owner.repository.create({
             spaceId: tenant.forge.space,
-            accountId: tenant.accountId,
+            account: account.reference(Scope.universe.id, account.identifier(tenant.accountId)),
             requestId: RequestId.create(tenant.forge.environment),
             name,
             hosting: "git",

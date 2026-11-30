@@ -18,6 +18,7 @@ It also keeps:
 Create a hosted repository, and lease write access to push to it:
 
 ```ts
+import type { AccountReference } from "@destack/account/object";
 import type { ClientOf } from "@destack/object/client";
 import type registryPackage from "@destack/registry/package";
 import type { Identifier } from "@destack/schema";
@@ -26,13 +27,13 @@ import type { Identifier } from "@destack/schema";
 export async function createSite(
     client: ClientOf<typeof registryPackage>,
     spaceId: Identifier<"space">,
-    accountId: Identifier<"account">,
+    account: AccountReference,
     requestId: string,
 ) {
     // create the repository on the forge
     const site = await client.repository.create({
         spaceId,
-        accountId,
+        account,
         requestId,
         name: "site",
         hosting: "platform",
@@ -79,6 +80,7 @@ A mirror reads its references with the credential the forge keeps in its vault.
 
 ```ts
 import type registryPackage from "@destack/registry/package";
+import type { AccountReference } from "@destack/account/object";
 import type { ClientOf } from "@destack/object/client";
 import type { Identifier } from "@destack/schema";
 
@@ -86,7 +88,7 @@ import type { Identifier } from "@destack/schema";
 export async function mirrorSite(
     client: ClientOf<typeof registryPackage>,
     spaceId: Identifier<"space">,
-    accountId: Identifier<"account">,
+    account: AccountReference,
     token: string,
     requestId: string,
 ) {
@@ -94,7 +96,7 @@ export async function mirrorSite(
     const remote = "https://github.com/example/site.git";
     const site = await client.repository.create({
         spaceId,
-        accountId,
+        account,
         requestId,
         name: "site",
         hosting: "git",
@@ -120,6 +122,7 @@ A deprecated release still resolves, with a message saying what to use.
 
 ```ts
 import type registryPackage from "@destack/registry/package";
+import type { AccountReference } from "@destack/account/object";
 import type { ClientOf } from "@destack/object/client";
 import type { Identifier } from "@destack/schema";
 

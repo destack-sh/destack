@@ -10,7 +10,7 @@ import {
     type ForgeObservation,
     type ForgeStep,
 } from "../scenario/interaction.ts";
-import { ACCOUNT_ID, TestForge } from "./forge.ts";
+import { TestForge } from "./forge.ts";
 
 /** The branch the driver commits, pushes and pulls. */
 const BRANCH = "main";
@@ -76,7 +76,7 @@ export class ForgeDriver implements Driver<ForgeStep, ForgeObservation> {
             this.#created += 1;
             const created = await owner.repository.create({
                 spaceId,
-                accountId: ACCOUNT_ID,
+                account: this.#forge.publisher,
                 requestId: RequestId.create(this.#forge.environment),
                 name: `site-${this.#created}`,
                 hosting: "platform",

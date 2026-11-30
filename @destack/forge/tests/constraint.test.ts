@@ -1,3 +1,4 @@
+import { Scope } from "@destack/sync";
 import { testSimulation } from "@destack/object/test";
 import { classifyError, DatabaseError, type Insert } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
@@ -26,6 +27,7 @@ test("refuse repository rows mixing the columns of their origins", async () => {
                 await transaction.insert(repository.table).values({
                     id: Identifier.create("repository", world),
                     scope,
+                    accountScope: Scope.universe.id,
                     accountId,
                     name: `site-${Identifier.create("space", world).slice(-8)}`,
                     createdAt: now,

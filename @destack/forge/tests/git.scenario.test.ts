@@ -1,6 +1,7 @@
+import { account } from "@destack/account/object";
 import { GitAdvertisement } from "@destack/git";
 import { Worktree } from "@destack/git/test";
-import { RequestId } from "@destack/sync";
+import { RequestId, Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import forgePackage from "../src/package.ts";
 import { ACCOUNT_ID, TestForge } from "../src/test/index.ts";
@@ -11,7 +12,7 @@ test("serve a platform repository's advertisement to git below its account's han
     const owner = forge.client(forge.owner);
     const created = await owner.repository.create({
         spaceId: forge.space,
-        accountId: ACCOUNT_ID,
+        account: account.reference(Scope.universe.id, account.identifier(ACCOUNT_ID)),
         requestId: RequestId.create(forge.environment),
         name: "site",
         hosting: "platform",

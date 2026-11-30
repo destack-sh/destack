@@ -132,7 +132,7 @@ test("find a published release by version, latest, digest and id, and refuse its
     const taken = await refusal(
         owner.package.create({
             spaceId,
-            accountId: ACCOUNT_ID,
+            account: forge.publisher,
             id: Identifier.create("package", forge.environment),
             requestId: RequestId.create(forge.environment),
             name: "answer",
@@ -172,7 +172,7 @@ test("release one image of a version once, refusing another image of it", async 
     expect([
         refused,
         (await owner.release.list({ spaceId: forge.space })).items.map((entry) => [
-            entry.parentId,
+            entry.parent.id,
             entry.version,
             entry.image,
         ]),
@@ -247,7 +247,7 @@ test("keep a version's first release when another image of its build publishes",
     // keep the one release of the first image, beside the library it released
     expect([
         (await owner.release.list({ spaceId: forge.space, where: { parentId: id } })).items.map(
-            (entry) => [entry.parentId, entry.version, entry.image],
+            (entry) => [entry.parent.id, entry.version, entry.image],
         ),
         (
             await owner.release.resolve({
@@ -284,7 +284,7 @@ test("publish an image's builds in dependency order", async () => {
     const listed = await owner.release.list({ spaceId: forge.space });
     expect(
         listed.items.map((entry) => [
-            entry.parentId === answerId ? "answer" : "greeting",
+            entry.parent.id === answerId ? "answer" : "greeting",
             entry.version,
         ]),
     ).toEqual([
@@ -364,7 +364,7 @@ test("release an image's unreleased package of the account before the package re
     const owner = forge.client(forge.owner);
     await owner.package.create({
         spaceId: forge.space,
-        accountId: ACCOUNT_ID,
+        account: forge.publisher,
         id: BuildManifest.package(answer.manifest).id,
         requestId: RequestId.create(forge.environment),
         name: "answer",
@@ -376,7 +376,7 @@ test("release an image's unreleased package of the account before the package re
     const listed = await owner.release.list({ spaceId: forge.space });
     expect(
         listed.items.map((entry) => [
-            entry.parentId === BuildManifest.package(answer.manifest).id ? "answer" : "greeting",
+            entry.parent.id === BuildManifest.package(answer.manifest).id ? "answer" : "greeting",
             entry.version,
         ]),
     ).toEqual([
@@ -467,8 +467,8 @@ test("deprecate and yank releases", async () => {
     const next = await forge.publish((await fixtureBuild("answer", "2026.9.1")).reader);
     await forge.publish((await fixtureBuild("greeting")).reader, "private", [answer.reader]);
     const owner = forge.client(forge.owner);
-    const named = (entry: { readonly parentId: string }) =>
-        entry.parentId === answer.packageId ? "answer" : "greeting";
+    const named = (entry: { readonly parent: { readonly id: string } }) =>
+        entry.parent.id === answer.packageId ? "answer" : "greeting";
     const releases = new Map(
         (await owner.release.list({ spaceId: forge.space })).items.map((entry) => [
             `${named(entry)}@${entry.version}`,
@@ -477,7 +477,7 @@ test("deprecate and yank releases", async () => {
     );
     const latest = async () =>
         (await owner.package.list({ spaceId: forge.space })).items
-            .map((entry) => `${named({ parentId: entry.id })} ${entry.latest}`)
+            .map((entry) => `${named({ parent: { id: entry.id } })} ${entry.latest}`)
             .toSorted();
     const deprecate = (key: string, message: string | null) =>
         owner.release.deprecate({
@@ -558,8 +558,8 @@ test("show packages to readers by their visibility", async () => {
     const answer = await forge.publish((await fixtureBuild("answer")).reader, "public");
     const greeting = await forge.publish((await fixtureBuild("greeting")).reader, "unlisted");
     const owner = forge.client(forge.owner);
-    const nameOf = (entry: { readonly parentId: string }) =>
-        entry.parentId === answer.packageId ? "answer" : "greeting";
+    const nameOf = (entry: { readonly parent: { readonly id: string } }) =>
+        entry.parent.id === answer.packageId ? "answer" : "greeting";
     const reads = async (user?: TestPerson) => {
         const client = forge.client(user);
 
@@ -567,7 +567,7 @@ test("show packages to readers by their visibility", async () => {
             (
                 await client.package.list({
                     spaceId: forge.space,
-                    where: { accountId: ACCOUNT_ID },
+                    where: { account: { id: ACCOUNT_ID } },
                 })
             ).items
                 .map((entry) => entry.name)
@@ -589,7 +589,7 @@ test("show packages to readers by their visibility", async () => {
 
     // forbid readers outside the account changing the package, and limit it to the account once private
     const current = (
-        await owner.package.list({ spaceId: forge.space, where: { accountId: ACCOUNT_ID } })
+        await owner.package.list({ spaceId: forge.space, where: { account: { id: ACCOUNT_ID } } })
     ).items.find((entry) => entry.id === greeting.packageId);
     if (current === undefined) {
         throw new TypeError("the owner lists no greeting package");

@@ -1,7 +1,8 @@
 import type { DatabaseConnection } from "@destack/db/database";
 import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
 import type { Environment } from "@destack/environment";
-import { Digest, Identifier } from "@destack/schema";
+import { Digest, Identifier, schema } from "@destack/schema";
+import type { ObjectReference } from "@destack/sync";
 import { NpmTarball } from "@destack/registry/npm";
 import { packageObject, release } from "@destack/registry/object";
 import { eq } from "@destack/db";
@@ -13,7 +14,7 @@ export const TEST_COMMIT = "0".repeat(40);
 export async function publishBuild(
     database: DatabaseConnection,
     scope: Identifier<"space">,
-    accountId: Identifier<"account">,
+    account: ObjectReference,
     build: BuildReader,
     environment: Environment,
 ): Promise<void> {
@@ -29,7 +30,8 @@ export async function publishBuild(
                 .values({
                     id: owner.id,
                     scope,
-                    accountId,
+                    accountScope: account.scope,
+                    accountId: schema.identifier("account").parse(account.id),
                     name: owner.name.slice(owner.name.indexOf("/") + 1),
                     visibility: "public",
                     role: build.manifest.role,

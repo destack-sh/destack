@@ -1,11 +1,17 @@
 import { BuildLayer, type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
-import { Account, account, type RegionCode } from "@destack/account/object";
+import {
+    Account,
+    account,
+    type AccountReference,
+    type RegionCode,
+    Region,
+} from "@destack/account/object";
 import accountPackage from "@destack/account/package";
 import type { TestPerson } from "@destack/account/test";
 import { RemoteBuildStore, BuildStore } from "@destack/build/store";
 import { TestBuildStore } from "@destack/build/test";
 import { Forge } from "../server/forge.ts";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import type { Environment } from "@destack/environment";
 import type { Simulation } from "@destack/environment/simulation";
 import { ClaimLookup, claimTable, type MethodInput } from "@destack/object";
@@ -17,7 +23,7 @@ import { type Digest, Identifier, present, schema } from "@destack/schema";
 import { join } from "node:path";
 import { installationRevision } from "@destack/stack/object";
 import { FORGE_HOME_OPTIONS, OWNER_EMAIL, TestSpace, ids } from "@destack/machine/test";
-import { RequestId, type Subject } from "@destack/sync";
+import { RequestId, type Subject, Scope } from "@destack/sync";
 import { LocalGitStorage } from "@destack/git/local";
 import { TEST_COMMIT } from "./release.ts";
 import { LATEST_TAG, packageObject, type Release } from "@destack/registry/object";
@@ -176,6 +182,11 @@ export class TestForge {
         return this.#owner;
     }
 
+    /** The account the owner publishes under, in the owner's scope. */
+    get publisher(): AccountReference {
+        return account.reference(this.owner.subject.id, account.identifier(ACCOUNT_ID));
+    }
+
     /** Sign the owner in again on a new client, as a person does once their session lapsed. */
     async signOwnerIn(): Promise<TestPerson> {
         this.#owner = await this.signIn(OWNER_EMAIL);
@@ -239,7 +250,7 @@ export class TestForge {
             ),
         );
 
-        return present(bound, "the forge's repository storage binding").installationId;
+        return present(bound, "the forge's repository storage binding").installation.id;
     }
 
     /** Call the forge as a person with their client's token, or anonymously. */
@@ -272,22 +283,22 @@ export class TestForge {
     /** Publish a build as the owner with the builds it runs with, creating its package. */
     async publish(
         reader: BuildReader,
-        visibility: Select<typeof packageObject.table>["visibility"] = "private",
+        visibility: SelectRecord<typeof packageObject.table>["visibility"] = "private",
         builds: readonly BuildReader[] = [],
     ): Promise<Published> {
         // push its image
-        const publisher = this.client(this.owner);
+        const client = this.client(this.owner);
         const { id: packageId, version } = BuildManifest.package(reader.manifest);
         const image = await this.push(reader, this.owner, builds);
-        await publisher.package.publish({
+        await client.package.publish({
             spaceId: this.space,
             requestId: RequestId.create(this.environment),
-            accountId: ACCOUNT_ID,
+            account: this.publisher,
             visibility,
             image,
             commit: TEST_COMMIT,
         });
-        const release = await publisher.release.resolve({
+        const release = await client.release.resolve({
             spaceId: this.space,
             parentId: packageId,
             release: version,
@@ -313,7 +324,10 @@ export class TestForge {
         await client.package.publish({
             spaceId: this.space,
             requestId: input.requestId ?? RequestId.create(this.environment),
-            accountId: input.accountId ?? ACCOUNT_ID,
+            account: account.reference(
+                Scope.universe.id,
+                account.identifier(input.accountId ?? ACCOUNT_ID),
+            ),
             image: input.image,
             commit: input.commit,
         });
@@ -336,7 +350,7 @@ export class TestForge {
         const published = await this.client(this.owner).package.publish({
             spaceId: this.space,
             requestId: RequestId.create(this.environment),
-            accountId: ACCOUNT_ID,
+            account: this.publisher,
             image,
             ...options,
         });
@@ -404,18 +418,18 @@ export class TestForge {
     }
 
     /** Take the template's next tenant of its region, else create an account of a new owner. */
-    async tenant(region: RegionCode = REGION): Promise<Tenant> {
+    async tenant(code: RegionCode = REGION): Promise<Tenant> {
         // take the template's next tenant, restoring its owner and viewer
         this.#tenants += 1;
         const handle = `tenant-${this.#tenants}`;
-        const templated = region === REGION ? this.#templated[this.#tenants - 1] : undefined;
+        const templated = code === REGION ? this.#templated[this.#tenants - 1] : undefined;
         const { universe } = this.home;
         const created =
             templated === undefined
                 ? await TestForge.#createTenant(
                       this.home,
                       `tenant-${this.#tenants + TEMPLATE_TENANTS}`,
-                      region,
+                      code,
                   )
                 : {
                       accountId: templated,
@@ -446,7 +460,7 @@ export class TestForge {
     static async #createTenant(
         home: TestSpace,
         handle: string,
-        region: RegionCode,
+        code: RegionCode,
     ): Promise<Pick<Tenant, "accountId" | "owner" | "reader">> {
         // sign the owner and the viewer in, and create the account as its owner
         const owner = await home.universe.signIn(`${handle}@example.test`);
@@ -457,7 +471,7 @@ export class TestForge {
             handle,
             name: "Tenant",
             kind: "shared",
-            regionId: region,
+            region: Region.reference(code),
         });
 
         // let the viewer read and pull the account's repositories
@@ -517,7 +531,7 @@ export class TestForge {
         const revisions = await this.home.database
             .snapshot()
             .read(installationRevision.table)
-            .findMany({ where: { installationId: this.installation } });
+            .findMany({ where: { installation: { id: this.installation } } });
         const bound = revisions.flatMap((revision) => revision.bindings);
         const target = present(
             bound.find((entry) => entry.name === repositoryStorage.name),

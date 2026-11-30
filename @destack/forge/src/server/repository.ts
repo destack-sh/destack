@@ -1,4 +1,4 @@
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import { BATCH_LIMIT, type MethodContextOf, type Fetch } from "@destack/object";
 import type { Runner } from "@destack/connection/server";
 import { type Lease, type LeaseMode, SecretReading } from "@destack/resource";
@@ -25,7 +25,7 @@ import {
 } from "@destack/git";
 
 /** A repository's row. */
-type Row = Select<typeof repository.table>;
+type Row = SelectRecord<typeof repository.table>;
 
 /** A call recording a listing of a repository's references. */
 type RecordCall =
@@ -221,9 +221,9 @@ export class RepositoryHosting {
                 remote,
             };
         }
-        // record a machine by its identifier
+        // record a machine as given
         else if (origin.hosting === "machine") {
-            return { ...OriginColumns.blank, hosting: "machine", machineId: origin.machineId };
+            return { ...OriginColumns.blank, hosting: "machine", machine: origin.machine };
         }
         // take a Git remote as given
         else {
@@ -235,7 +235,9 @@ export class RepositoryHosting {
     move(context: MethodContextOf<typeof repository, "update", unknown>): OriginMove {
         // leave the origin when the update changes none of its fields
         const target = context.target;
-        const isMoved = ORIGIN_FIELDS.some((name) => context.input[name] !== undefined);
+        const given: { readonly [Name in (typeof ORIGIN_FIELDS)[number]]?: unknown } =
+            context.input;
+        const isMoved = ORIGIN_FIELDS.some((name) => given[name] !== undefined);
         if (!isMoved) {
             return null;
         }
@@ -250,7 +252,7 @@ export class RepositoryHosting {
         const merged = Object.fromEntries(
             ORIGIN_FIELDS.map((name) => [
                 name,
-                context.input[name] === undefined ? target[name] : context.input[name],
+                given[name] === undefined ? target[name] : given[name],
             ]),
         );
         const moved = RepositoryOrigin.read(merged);
@@ -383,7 +385,7 @@ export class RepositoryHosting {
     static async record(call: RecordCall, listing: GitListing): Promise<Row> {
         // read the recorded references by name
         const { target } = call;
-        const rows = await call.read(reference).findMany({ where: { parentId: target.id } });
+        const rows = await call.read(reference).findMany({ where: { parent: { id: target.id } } });
         const recorded = new Set(rows.map((row) => row.name));
         const listed = new Map(listing.references.map((entry) => [entry.name, entry]));
 
@@ -418,7 +420,7 @@ export class RepositoryHosting {
     static #created(call: RecordCall, entries: readonly GitReference[]): Call {
         return reference.call("createMany", {
             items: entries.map((entry) => ({
-                parentId: call.target.id,
+                parent: { id: call.target.id },
                 name: entry.name,
                 object: entry.object,
                 commit: entry.commit,
@@ -430,7 +432,7 @@ export class RepositoryHosting {
     /** Build the update item of a recorded reference the listing moved, returned or dropped. */
     static #changed(
         call: RecordCall,
-        row: Select<typeof reference.table>,
+        row: SelectRecord<typeof reference.table>,
         entry: GitReference | undefined,
     ): {
         readonly id: string;

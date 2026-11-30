@@ -2,7 +2,7 @@ import { Caller, principal } from "@destack/access";
 import { BuildStore } from "@destack/build/store";
 import type { BuildLayer } from "@destack/package/manifest";
 import type { Environment } from "@destack/environment";
-import { inArray, type Select, TABLE } from "@destack/db";
+import { inArray, TABLE, type SelectRecord } from "@destack/db";
 import { type BlobStore, type Snapshot, Transaction } from "@destack/db/database";
 import { Lease } from "@destack/resource";
 import { UniverseOrigin } from "@destack/account/address";
@@ -244,7 +244,7 @@ export class Forge {
         name: string,
         reader: ClaimReader,
         home: Identifier<"space">,
-    ): Promise<Select<typeof repository.table>> {
+    ): Promise<SelectRecord<typeof repository.table>> {
         // resolve the account handle, then the repository claiming the name within the account
         await Forge.#acquire(reader, Claim.key(account, "handle", [handle]));
         const accountId = await new Directory(reader).account(handle);
@@ -276,7 +276,9 @@ export class Forge {
         packageId: Identifier<"package">,
         context: Pick<MethodContext, "read">,
     ): Promise<string | undefined> {
-        const published = await context.read(release).findMany({ where: { parentId: packageId } });
+        const published = await context
+            .read(release)
+            .findMany({ where: { parent: { id: packageId } } });
         const [newest] = published
             .map((each) => each.version)
             .toSorted((left, right) => Version.compare(right, left));
@@ -409,7 +411,7 @@ export class Forge {
         if (version !== undefined) {
             const [released] = await snapshot
                 .read(release.table)
-                .findMany({ where: { parentId, version }, limit: 1 });
+                .findMany({ where: { parent: { id: parentId }, version }, limit: 1 });
             if (released === undefined) {
                 throw ForgeError.of("RELEASE_NOT_FOUND", `release '${version}' not found`);
             }
@@ -423,7 +425,7 @@ export class Forge {
         // answer the listing of each release new installs take, with the package's latest
         const published = await snapshot
             .read(release.table)
-            .findMany({ where: { parentId, yankedAt: { isNull: true } } });
+            .findMany({ where: { parent: { id: parentId }, yankedAt: { isNull: true } } });
         const listing = NpmPackument.of(
             full,
             read.latest === null ? {} : { [LATEST_TAG]: read.latest },

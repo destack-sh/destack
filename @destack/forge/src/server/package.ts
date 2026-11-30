@@ -87,7 +87,7 @@ async function prepare(
         // leave a required package's version released before alone
         const required = BuildManifest.package(manifest);
         const [taken] = await context.read(release).findMany({
-            where: { parentId: required.id, version: required.version },
+            where: { parent: { id: required.id }, version: required.version },
             limit: 1,
         });
         if (digest !== read.root && taken !== undefined) {
@@ -112,7 +112,7 @@ async function check(
     publishing: ReadonlySet<string>,
 ): Promise<Publication> {
     // read the image's root build
-    const { accountId, commit } = context.input;
+    const { account, commit } = context.input;
     const read = await store.image(image);
     const contents = await store.contents(read.root);
 
@@ -137,7 +137,7 @@ async function check(
     // require the package's name to be the publishing account's, and not another package's
     const home = schema.identifier("space").parse(context.scope);
     const named = await Forge.find(name, context, home);
-    if (named.accountId !== accountId) {
+    if (named.accountId !== account.id) {
         throw ForgeError.of(
             "BUILD_INVALID",
             `image '${image}' is invalid: its root is a build of '${name}', not of the publishing account`,
@@ -158,7 +158,7 @@ async function check(
     // answer the release of this version again when another image of the same build published it
     const [taken] = await context
         .read(release)
-        .findMany({ where: { parentId: id, version }, limit: 1 });
+        .findMany({ where: { parent: { id }, version }, limit: 1 });
     const isRepeated =
         taken !== undefined &&
         taken.image !== image &&
@@ -230,8 +230,8 @@ async function requirePublished(
         .findMany({ where: { id: { in: dependencies.map((each) => each.id) } } });
     const released = await context
         .read(release)
-        .findMany({ where: { parentId: { in: hosted.map((each) => each.id) } } });
-    const releases = new Map(released.map((each) => [`${each.parentId}@${each.version}`, each]));
+        .findMany({ where: { parent: { id: { in: hosted.map((each) => each.id) } } } });
+    const releases = new Map(released.map((each) => [`${each.parent.id}@${each.version}`, each]));
 
     // refuse a hosted dependency whose locked version is yanked or not released, by this publish or before
     const ids = new Set(hosted.map((each) => each.id));
@@ -261,7 +261,7 @@ async function publish(
     context: MethodContextOf<typeof packageObject, "publish">,
 ): Promise<ResultOf<typeof packageObject, "publish">> {
     // publish each package in the order its checks ran, required ones first
-    const { accountId } = context.input;
+    const { account } = context.input;
     for (const published of context.prepared) {
         // create the package the first time, readable as asked, else as its package file asks
         const { id, name } = published.package;
@@ -269,7 +269,7 @@ async function publish(
         await context.mutate(context.caller, [
             packageObject.call("create", {
                 id,
-                accountId,
+                account,
                 name: PackageName.split(name).local,
                 role: published.release.role,
                 ...(visibility === undefined ? {} : { visibility }),
@@ -278,7 +278,7 @@ async function publish(
 
         // insert the release, which advances the package's role, vocabulary and latest
         await context.mutate(context.self, [
-            release.call("create", { parentId: id, ...published.release }),
+            release.call("create", { parent: { id }, ...published.release }),
         ]);
     }
 
