@@ -25,7 +25,7 @@ export const reaction = defineObject(
         constraints: {
             authorEmoji: {
                 kind: "unique",
-                on: ["parentPackageId", "parentType", "parentId", "authorId", "emoji"],
+                on: ["parent", "author", "emoji"],
             },
         },
         access: {

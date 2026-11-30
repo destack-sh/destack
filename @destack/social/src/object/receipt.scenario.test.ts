@@ -44,8 +44,8 @@ test("give each reader one receipt and one favourite of an article, marked again
 
     // show each reader only its own
     const owned = async (actor: Actor) => [
-        (await fixture.list(actor, receipt)).map((row) => row.ownerId),
-        (await fixture.list(actor, favourite)).map((row) => row.ownerId),
+        (await fixture.list(actor, receipt)).map((row) => row.owner.id),
+        (await fixture.list(actor, favourite)).map((row) => row.owner.id),
     ];
     expect([await owned("bob"), await owned("alice")]).toEqual([
         [[actors.bob.id], [actors.bob.id]],

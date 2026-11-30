@@ -2,7 +2,7 @@ import { space } from "@destack/account/object";
 import { intersection, permission, relation, through, union } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { ObjectReference, Subject } from "@destack/sync";
-import { type Select } from "@destack/db";
+import { type SelectRecord } from "@destack/db";
 import { activity, announcement, Subscription, subscription } from "@destack/notification/object";
 import { defineNotification } from "@destack/notification/declare";
 import {
@@ -68,14 +68,14 @@ export const comment = defineObject(
         ],
         constraints: {
             // find a thread's replies
-            thread: { kind: "index", on: ["threadId"] },
+            thread: { kind: "index", on: ["thread"] },
             // resolve a thread at a time and by someone together
             resolution: {
                 kind: "check",
                 condition: {
                     OR: [
-                        { resolvedAt: { isNull: true }, resolvedById: { isNull: true } },
-                        { resolvedAt: { isNotNull: true }, resolvedById: { isNotNull: true } },
+                        { resolvedAt: { isNull: true }, resolvedBy: { isNull: true } },
+                        { resolvedAt: { isNotNull: true }, resolvedBy: { isNotNull: true } },
                     ],
                 },
             },
@@ -112,7 +112,7 @@ export const comment = defineObject(
 /** A comment: its thread, where its notifications go, its excerpt and its mentions. */
 export class Comment {
     /** The comment's row. */
-    readonly row: Select<typeof comment.table>;
+    readonly row: SelectRecord<typeof comment.table>;
 
     /** Read a comment from its row. */
     constructor(row: Comment["row"]) {
@@ -121,7 +121,7 @@ export class Comment {
 
     /** Reference the comment's thread: its first comment. */
     get thread(): ObjectReference {
-        return comment.reference(this.row.scope, this.row.threadId ?? this.row.id);
+        return this.row.thread ?? comment.reference(this.row.scope, this.row.id);
     }
 
     /** Read the thread's resolution, absent while open. */
@@ -130,12 +130,17 @@ export class Comment {
 
         return resolvedAt === null
             ? undefined
-            : { at: resolvedAt, by: ObjectReference.at("resolvedBy", this.row) };
+            : {
+                  at: resolvedAt,
+                  by: present(this.row.resolvedBy, `the resolver of ${this.row.id}`),
+              };
     }
 
     /** Reference where the comment's notifications go: its thread for a reply, else its host. */
     get source(): ObjectReference {
-        return this.row.threadId === null ? ObjectReference.parent(this.row) : this.thread;
+        return this.row.thread === null
+            ? { ...this.row.parent, scope: this.row.scope }
+            : this.thread;
     }
 
     /** Read where a comment's notices go and which thread they join, from its row. */
@@ -143,7 +148,7 @@ export class Comment {
         readonly source: ObjectReference;
         readonly thread: string;
     } {
-        return { source: new Comment(row).source, thread: row.parentId };
+        return { source: new Comment(row).source, thread: row.parent.id };
     }
 
     /** Build the comment's excerpt from its body, without splitting a surrogate pair. */
@@ -152,7 +157,7 @@ export class Comment {
         const isSplit = /[\uD800-\uDBFF]$/u.test(text);
 
         return {
-            author: ObjectReference.at("author", this.row),
+            author: this.row.author,
             comment: this.row.id,
             thread: comment.identifier(this.thread.id),
             text: isSplit ? text.slice(0, -1) : text,
@@ -161,7 +166,7 @@ export class Comment {
 
     /** Require the comment to be the first of its thread. */
     requireFirst(): this {
-        if (this.row.threadId !== null) {
+        if (this.row.thread !== null) {
             throw SocialError.of(
                 "FIRST_COMMENT_REQUIRED",
                 "thread's first comment is required: only it takes replies and resolves the thread",
@@ -174,15 +179,15 @@ export class Comment {
     /** Build the calls subscribing its author and announcing a new comment, from its body. */
     announce(body: readonly TextSpan[]) {
         // read whether it replies and its author, leaving its mentions to the mention notices
-        const isReply = this.row.threadId !== null;
-        const author = ObjectReference.at("author", this.row);
+        const isReply = this.row.thread !== null;
+        const author = this.row.author;
 
         return [
             Subscription.subscribe(this.thread, author, isReply ? "participating" : "author"),
             (isReply ? reply : thread).call({
                 source: this.source,
                 audience: { kind: "subscribers" },
-                thread: this.row.parentId,
+                thread: this.row.parent.id,
                 payload: this.excerpt(body),
             }),
         ];

@@ -16,7 +16,7 @@ export const favourite = defineObject(
             owner: field.subject().caller(),
         },
         constraints: {
-            owner: { kind: "unique", on: ["parentPackageId", "parentType", "parentId", "ownerId"] },
+            owner: { kind: "unique", on: ["parent", "owner"] },
         },
         access: {
             permissions: { own: intersection(relation("owner"), through("parent", "favourite")) },

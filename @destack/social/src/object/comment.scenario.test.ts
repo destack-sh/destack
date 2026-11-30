@@ -74,8 +74,8 @@ test("let commenters start and reply to threads on an article, authors edit, edi
     expect(
         (await fixture.list("carol", comment)).map((row) => [
             TextSpan.plain(schema.array(TextSpan).parse(row["body"])),
-            row.authorId,
-            row.threadId,
+            row.author.id,
+            row.thread?.id ?? null,
             row.selection,
         ]),
     ).toEqual([

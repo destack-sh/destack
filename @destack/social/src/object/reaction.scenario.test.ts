@@ -133,9 +133,9 @@ test("let commenters react once per emoji to articles and their comments, counte
     ]);
     await fixture.call("bob", reaction.call("delete", { ...scope, id: thumbs.id }));
     const reactions = (await fixture.list("bob", reaction)).map((row) => [
-        row.parentType,
+        row.parent.type,
         row.emoji,
-        row.authorId,
+        row.author.id,
     ]);
     expect(reactions).toEqual([
         ["article", "👨🏻‍❤️‍💋‍👨🏼", actors.bob.id],

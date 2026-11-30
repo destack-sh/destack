@@ -31,7 +31,7 @@ export const presence = defineObject({
     constraints: {
         writer: {
             kind: "unique",
-            on: ["parentPackageId", "parentType", "parentId", "principalId", "writerId"],
+            on: ["parent", "principal", "writerId"],
         },
     },
     access: {

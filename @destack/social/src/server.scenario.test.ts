@@ -9,7 +9,7 @@ test("record activities for mentioned principals, announce threads and replies t
     await using fixture = await TestSocial.open();
     const { scope, actors } = fixture;
     const activities = async (actor: Actor) =>
-        (await fixture.list(actor, activity)).map((row) => [row.name, row.parentType, row.reason]);
+        (await fixture.list(actor, activity)).map((row) => [row.name, row.parent.type, row.reason]);
 
     // share an article with two commenters and a viewer subscribing to it
     const draft = await fixture.call(
@@ -126,8 +126,8 @@ test("record activities for mentioned principals, announce threads and replies t
     );
     const thread = (await fixture.list("bob", comment)).map((row) => [
         TextSpan.plain(schema.array(TextSpan).parse(row["body"])),
-        row.authorId,
-        row.threadId,
+        row.author.id,
+        row.thread?.id ?? null,
     ]);
     expect(thread).toEqual([
         ["\uFFFC, tighten the intro", actors.bob.id, null],
@@ -173,7 +173,7 @@ test("notify a principal mentioned twice in one comment once, and answer a reply
     // give bob one mention activity
     const activities = (await fixture.list("bob", activity)).map((row) => [
         row.name,
-        row.parentType,
+        row.parent.type,
         row.reason,
         row.payload,
     ]);
@@ -192,14 +192,14 @@ test("notify a principal mentioned twice in one comment once, and answer a reply
         comment.call("reply", { ...scope, id: first.id, body: [{ text: "Done" }] }),
     );
     const body = schema.array(TextSpan).parse(Reflect.get(replied, "body"));
-    expect([replied.threadId, TextSpan.plain(body)]).toEqual([first.id, "Done"]);
+    expect([replied.thread?.id, TextSpan.plain(body)]).toEqual([first.id, "Done"]);
 });
 
 test("subscribe a thread's author, repliers and newly mentioned readers, each privately, skip a mentioned stranger, and resubscribe on a new mention", async () => {
     await using fixture = await TestSocial.open();
     const { scope, actors } = fixture;
     const subscriptions = async (actor: Actor) =>
-        (await fixture.list(actor, subscription)).map((row) => [row.parentType, row.reason]);
+        (await fixture.list(actor, subscription)).map((row) => [row.parent.type, row.reason]);
 
     // subscribe the article's creator, and let a commenter subscribe before anyone mentions them
     const draft = await fixture.call(

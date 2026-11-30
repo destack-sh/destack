@@ -3,7 +3,7 @@ import { schema } from "@destack/schema";
 import { implementPackage } from "@destack/object/server";
 import { implementWorkflow } from "@destack/workflow/server";
 import { principal } from "@destack/access";
-import { ObjectReference } from "@destack/sync";
+import { Subject } from "@destack/sync";
 import { Comment, comment } from "./object/comment.ts";
 import { mentioned, mentioning, PASSAGE_LENGTH } from "./object/mention.ts";
 import { favourite, LOCATION_BYTES, presence, receipt } from "./object/index.ts";
@@ -98,7 +98,7 @@ export default implementPackage(socialPackage, {
 
                     return context.update({
                         resolvedAt: context.now,
-                        ...ObjectReference.columns("resolvedBy", context.caller.subject),
+                        resolvedBy: Subject.object(context.caller.subject),
                     });
                 },
 
@@ -114,7 +114,7 @@ export default implementPackage(socialPackage, {
 
                     return context.update({
                         resolvedAt: null,
-                        ...ObjectReference.columns("resolvedBy", undefined),
+                        resolvedBy: null,
                     });
                 },
 
@@ -125,10 +125,8 @@ export default implementPackage(socialPackage, {
                     const row = await context.insert(
                         comment,
                         {
-                            parentPackageId: target.parentPackageId,
-                            parentType: target.parentType,
-                            parentId: target.parentId,
-                            threadId: target.id,
+                            parent: target.parent,
+                            thread: comment.reference(target.scope, target.id),
                         },
                         { body },
                     );
@@ -192,10 +190,8 @@ function owned(context: MethodContext) {
     const parent = context.requireParent();
 
     return {
-        parentPackageId: parent.packageId,
-        parentType: parent.type,
-        parentId: parent.id,
-        ownerId: context.caller.subject.id,
+        parent: { packageId: parent.packageId, type: parent.type, id: parent.id },
+        owner: { id: context.caller.subject.id },
     };
 }
 
