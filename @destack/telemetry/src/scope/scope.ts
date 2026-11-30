@@ -238,7 +238,11 @@ function instrument(
                 return;
             }
             markCaptured(error);
-            const attributes = exceptionAttributes(error, capture?.isEscaped === true);
+            const attributes = {
+                ...exceptionAttributes(error, capture?.isEscaped === true),
+                // record where it was captured, which a thrown error's stack does not show
+                "code.stacktrace": new Error("captured").stack ?? "",
+            };
             emitException(logger, attributes, telemetry, capture);
         },
         captureMessage: (message, capture) =>

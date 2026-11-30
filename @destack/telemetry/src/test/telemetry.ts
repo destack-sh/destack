@@ -11,6 +11,9 @@ const COMPILER_STDERR = "destack.compiler.stderr";
 /** The one reader of each world's telemetry, which every part of a test world shares. */
 const READERS = new WeakMap<Pick<SimulatedTelemetry, "logs">, TestTelemetry>();
 
+/** The stack frames a captured exception's description shows: enough to find its thrower. */
+const STACK_FRAMES = 8;
+
 /** An exception a package captured, as a test reads it back. */
 export interface CapturedException {
     /** The capturing package's name, its records' instrumentation scope. */
@@ -107,10 +110,16 @@ export class TestTelemetry implements Disposable {
                               .map((section) => section.split("\n")[0])
                         : [];
 
+                // read the top frames of where it was thrown and where it was captured
+                const frames = TestTelemetry.#frames(stack);
+                const captured = TestTelemetry.#frames(record.attributes["code.stacktrace"]).filter(
+                    (line) => !line.includes("/@destack/telemetry/"),
+                );
+
                 // read what the capturing package tagged it with, such as its job and key
                 const tagged = Object.fromEntries(
                     Object.entries(record.attributes).filter(
-                        ([name]) => !name.startsWith("exception."),
+                        ([name]) => !name.startsWith("exception.") && name !== "code.stacktrace",
                     ),
                 );
 
@@ -119,6 +128,8 @@ export class TestTelemetry implements Disposable {
                     name: record.attributes["exception.type"],
                     message: record.attributes["exception.message"],
                     ...(causes.length === 0 ? {} : { causes }),
+                    ...(frames.length === 0 ? {} : { frames }),
+                    ...(captured.length === 0 ? {} : { captured }),
                     ...(Object.keys(tagged).length === 0 ? {} : { tagged }),
                 };
             });
@@ -140,6 +151,17 @@ export class TestTelemetry implements Disposable {
         if (this.take().length > 0) {
             throw new TypeError(`the test took no captured exceptions: '${described}'`);
         }
+    }
+
+    /** Read a stack's top frames, none for a missing stack. */
+    static #frames(stack: unknown): string[] {
+        return typeof stack === "string"
+            ? stack
+                  .split("\n")
+                  .filter((line) => line.trimStart().startsWith("at "))
+                  .slice(0, STACK_FRAMES)
+                  .map((line) => line.trim())
+            : [];
     }
 
     /** List the records emitted since the last take. */

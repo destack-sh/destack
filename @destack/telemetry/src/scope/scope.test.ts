@@ -149,7 +149,11 @@ test("capture handled failures and messages as exceptions with their error type 
                         record.severityText,
                         Object.fromEntries(
                             record.attributes
-                                .filter((attribute) => attribute.key !== "exception.stacktrace")
+                                .filter(
+                                    (attribute) =>
+                                        attribute.key !== "exception.stacktrace" &&
+                                        attribute.key !== "code.stacktrace",
+                                )
                                 .map((attribute) => [
                                     attribute.key,
                                     attribute.value.stringValue ??
