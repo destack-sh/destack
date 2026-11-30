@@ -39,7 +39,7 @@ import {
     WebSocketUpgrade,
 } from "@destack/environment";
 import { packageObject, release } from "@destack/registry/object";
-import { StackError } from "@destack/stack/error";
+import { Distribution } from "./distribution.ts";
 import registryPackage from "@destack/registry/package";
 import { RegistryError } from "@destack/registry/error";
 import { NPM_PREFIX_HEADER } from "@destack/registry/npm";
@@ -164,8 +164,8 @@ export type MachineOptions = Pick<
     readonly instances: SocketDelivery | undefined;
     /** Open the memory of each instance of the region's relay this machine hosts, if any. */
     readonly relayMemory?: (partition: string | undefined) => EphemeralHost;
-    /** The releases of the packages the machine links, by package. */
-    readonly linked: ReadonlyMap<PackageId, PackageRelease>;
+    /** The releases the machine runs in its own process and provides its apps, by package. */
+    readonly builtins: ReadonlyMap<PackageId, PackageRelease>;
     /** Read the machine's enrollment, through a controller's view when given. */
     readonly enrollment: (view?: Pick<Snapshot, "read">) => Promise<MachineEnrollment | undefined>;
     /** Serve the machine's own partition while it serves, absent for a machine without one. */
@@ -175,7 +175,7 @@ export type MachineOptions = Pick<
         Omit<MethodInput<typeof accountObject.machine, "report">, "id" | "version" | "runtimes">
     >;
     /** Every release the machine ships, whose manifests its registry answers before any forge's. */
-    readonly bundled: readonly PackageRelease[];
+    readonly releases: readonly PackageRelease[];
     /** The Destack versions whose releases the machine runs: the oldest it supports and its own. */
     readonly destack: VersionRange;
     /** The relay a personal machine tunnels through while enrolled, absent for none. */
@@ -247,22 +247,18 @@ export class Machine {
     readonly server: (image: Digest) => Promise<PackageImplementation | undefined>;
     /** Load an image's root view workload into the machine's process, absent for none. */
     readonly views: (image: Digest) => Promise<Workload | undefined>;
-    /** The images of the releases the machine runs in its process: those it ships or links. */
-    readonly #trusted: Set<Digest>;
-    /** The releases of the packages the machine links, by package. */
-    readonly #linked: Map<PackageId, PackageRelease>;
+    /** The releases the machine ships with it, some of them builtins it runs in its process. */
+    readonly distribution: Distribution;
     /** Open each instance's memory of the region's relay, absent where this machine hosts none. */
     readonly #relayMemory: MachineOptions["relayMemory"];
     /** The region's relay this machine hosts, started on first use, absent where it hosts none. */
     readonly #relay = new Once<ProcessRelay | undefined>();
     /** The images of the linked releases, pulled once, by package name. */
-    #linkedImages: Promise<ReadonlyMap<string, BuildImage>> | undefined;
+    #builtinImages: Promise<ReadonlyMap<string, BuildImage>> | undefined;
     /** The names of the packages it provides its apps, read once. */
-    #provided: Promise<ReadonlySet<string>> | undefined;
+    #provides: Promise<ReadonlySet<string>> | undefined;
     /** Its universe's identifier, read from the issuer's metadata once. */
     readonly #universeId = new Once<Identifier<"universe">>();
-    /** The releases the machine ships, by package. */
-    readonly bundled: ReadonlyMap<PackageId, PackageRelease>;
     /** The URL the machine answers at: a cloud machine's declared origin, else its local one. */
     readonly endpoint: string;
     /** The origin the machine answers at: its endpoint, else its relayed name once renewed. */
@@ -345,14 +341,8 @@ export class Machine {
         this.alarm = options.alarm;
         this.server = options.server;
         this.views = options.views;
-        this.#linked = new Map(options.linked);
         this.#relayMemory = options.relayMemory;
-        this.bundled = new Map(
-            options.bundled.map((each) => [PackageId.parse(each.package.id), each]),
-        );
-        this.#trusted = new Set(
-            [...options.bundled, ...options.linked.values()].map((each) => each.image),
-        );
+        this.distribution = new Distribution(options.releases, options.builtins);
 
         // set where peers call the machine and how it verifies and reports
         this.endpoint = options.endpoint;
@@ -449,9 +439,13 @@ export class Machine {
     /** Resolve a release's image: a bundled release first, else at its publisher's forge. */
     async resolve(packageId: PackageId, named: string): Promise<Digest> {
         // take the bundled release at the version
-        const bundled = PackageRelease.select([...this.bundled.values()], packageId, named);
-        if (bundled !== undefined) {
-            return bundled.image;
+        const shipped = PackageRelease.select(
+            [...this.distribution.releases.values()],
+            packageId,
+            named,
+        );
+        if (shipped !== undefined) {
+            return shipped.image;
         }
 
         // resolve a release version once, and a tag each time, as a tag moves
@@ -542,73 +536,40 @@ export class Machine {
     }
 
     /** Read the names of the packages the machine provides its apps, once. */
-    provided(): Promise<ReadonlySet<string>> {
-        this.#provided ??= this.linkedImages().then(
+    provides(): Promise<ReadonlySet<string>> {
+        this.#provides ??= this.builtinImages().then(
             async (linked) =>
                 new Set(
                     (await BuildImage.provided(linked, (digest) => this.builds.get(digest))).keys(),
                 ),
         );
-        this.#provided.catch(() => {
-            this.#provided = undefined;
+        this.#provides.catch(() => {
+            this.#provides = undefined;
         });
 
-        return this.#provided;
+        return this.#provides;
     }
 
     /** Pull the images of the releases the machine links once, by package name. */
-    linkedImages(): Promise<ReadonlyMap<string, BuildImage>> {
+    builtinImages(): Promise<ReadonlyMap<string, BuildImage>> {
         // take the images pulled or pulling already, as the machine links the same releases while it runs
-        if (this.#linkedImages !== undefined) {
-            return this.#linkedImages;
+        if (this.#builtinImages !== undefined) {
+            return this.#builtinImages;
         }
 
         // pull each image for the machine's runtimes, then read it, forgetting a failed pull
-        const pulled = [...this.#linked.values()].map(async (each) => {
+        const pulled = [...this.distribution.builtins.values()].map(async (each) => {
             await this.pull(each.package.id, { kind: "image", digest: each.image });
 
             return [each.package.name, await this.builds.image(each.image)] as const;
         });
         const pulling = Promise.all(pulled).then((images) => new Map(images));
-        this.#linkedImages = pulling;
+        this.#builtinImages = pulling;
         pulling.catch(() => {
-            this.#linkedImages = undefined;
+            this.#builtinImages = undefined;
         });
 
         return pulling;
-    }
-
-    /** The releases of the packages the machine links, by package. */
-    get linked(): ReadonlyMap<PackageId, PackageRelease> {
-        return this.#linked;
-    }
-
-    /** Read the release this machine carries of a package: the linked one, else the shipped one. */
-    release(packageId: PackageId): PackageRelease | undefined {
-        return this.#linked.get(packageId) ?? this.bundled.get(packageId);
-    }
-
-    /** Read the release this runs for a selection: the distribution's or one it carries. */
-    carries(packageId: PackageId, selection: InstallationVersion): PackageRelease | undefined {
-        const carried = this.release(packageId);
-        const isCarried =
-            InstallationVersion.isDistribution(selection) ||
-            (selection.kind === "release" && selection.version === carried?.package.version);
-
-        return isCarried ? carried : undefined;
-    }
-
-    /** Read the distribution's release of a package, refusing one this machine lacks. */
-    hosted(packageId: PackageId): PackageRelease {
-        const carried = this.release(packageId);
-        if (carried === undefined) {
-            throw StackError.of(
-                "TARGET_BLOCKED",
-                `cannot follow the distribution's release of '${packageId}': this machine provides none`,
-            );
-        }
-
-        return carried;
     }
 
     /** Resolve what a selection names in a scope: its row or the distribution's image. */
@@ -621,10 +582,12 @@ export class Machine {
         /** The host's image it runs, absent unless this machine carries the selected release. */
         readonly hostImage: Digest | null;
     }> {
-        // run the distribution's release, or a release this machine carries, without a registry row
-        const carried = this.carries(packageId, selection);
-        if (carried !== undefined || InstallationVersion.isDistribution(selection)) {
-            return { version: undefined, hostImage: carried?.image ?? null };
+        // run the distribution's release, or the release version it ships, without a registry row
+        if (this.distribution.follows(packageId, selection)) {
+            return {
+                version: undefined,
+                hostImage: this.distribution.release(packageId)?.image ?? null,
+            };
         }
 
         // find a release at its registry's home
@@ -698,22 +661,11 @@ export class Machine {
         return row === undefined ? undefined : release.reference(row.scope, row.id);
     }
 
-    /** The images of the releases the machine runs in its process: those it ships or links. */
-    get trusted(): ReadonlySet<Digest> {
-        return this.#trusted;
-    }
-
-    /** Link a package's release in place of the earlier one, as a newer distribution does. */
-    link(released: PackageRelease): void {
-        // trust the release's image in place of the replaced one
-        const id = PackageId.parse(released.package.id);
-        const replaced = this.#linked.get(id);
-        if (replaced !== undefined) {
-            this.#trusted.delete(replaced.image);
-        }
-        this.#linked.set(id, released);
-        this.#linkedImages = undefined;
-        this.#trusted.add(released.image);
+    /** Link a package's release in place of the earlier one, reading the builtin images anew. */
+    link(replacement: PackageRelease): void {
+        this.distribution.link(replacement);
+        this.#builtinImages = undefined;
+        this.#provides = undefined;
     }
 
     /** Follow the directory, the identities and a machine's own placements from the universe. */

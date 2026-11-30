@@ -47,7 +47,7 @@ async function installCaller(connect: readonly string[]) {
                 return { objects: [] };
             }),
         ],
-        linked: [build],
+        builtins: [build],
     });
     await fixture.install(build);
     await fixture.serve();

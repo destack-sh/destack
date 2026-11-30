@@ -128,7 +128,7 @@ export function openStore(
         // read by the space's jobs beside its rows, so a machine configured otherwise lists them again
         configuration: {
             runtimes: space.machine.runtimes.map((runtime) => runtime.name),
-            linked: [...space.machine.linked.values()].map((release) => [
+            builtins: [...space.machine.distribution.builtins.values()].map((release) => [
                 release.package.id,
                 release.image,
             ]),
@@ -269,7 +269,7 @@ function ownObjects(
             machine: space.machine.id,
             runtimes: new Map(space.machine.runtimes.map((runtime) => [runtime.name, runtime])),
             space,
-            trusted: space.machine.trusted,
+            trusted: space.machine.distribution.images,
         }),
         implementInstance(),
         implementBuild({ space, publish: space.publish.bind(space) }),

@@ -709,7 +709,7 @@ export class TestComputer implements AsyncDisposable {
                         defer,
                     );
                     const { id } = BuildManifest.package(build.manifest);
-                    if (!sent.has(fixture) && !home.machine.bundled.has(id)) {
+                    if (!sent.has(fixture) && !home.machine.distribution.releases.has(id)) {
                         sent.add(fixture);
                         await home.publish(TestDistribution.imageOf(fixture), owner);
                     }

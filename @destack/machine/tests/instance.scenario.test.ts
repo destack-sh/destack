@@ -1071,7 +1071,7 @@ test("refuse a build needing a newer builtin than linked", async () => {
         version: "2026.9.0",
     });
     const linked = await MemoryBuild.of(boxes, [], testHost().crypto, { role: "builtin" });
-    const fixture = await TestSpace.open({ linked: [linked] });
+    const fixture = await TestSpace.open({ builtins: [linked] });
     const { database } = fixture;
     await serveControllers(fixture);
     const requires = { [boxes.name]: "2026.10.0" };

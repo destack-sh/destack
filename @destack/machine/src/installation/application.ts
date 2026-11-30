@@ -619,7 +619,13 @@ export class ApplicationInstallation {
             revision.scope,
             revision.buildId,
         );
-        if (Installation.isSuperseded(target, built.image, this.#options.space.machine.trusted)) {
+        if (
+            Installation.isSuperseded(
+                target,
+                built.image,
+                this.#options.space.machine.distribution.images,
+            )
+        ) {
             const message = `waiting for the space's stack to move it to a release this machine runs`;
             await call.observe(installation, target, {
                 conditions: {
@@ -847,19 +853,22 @@ export class ApplicationInstallation {
 
     /** Describe an image's build requiring a newer release of a builtin than the machine links. */
     async #describeOutdated(image: Digest): Promise<Refusal | undefined> {
-        // index the version of each builtin the machine links by package name
-        const { linked } = this.#options.space.machine;
-        const builtins = new Map(
-            [...linked.values()].map((release) => [release.package.name, release.package.version]),
+        // index the version of each builtin the machine runs by package name
+        const { builtins } = this.#options.space.machine.distribution;
+        const versions = new Map(
+            [...builtins.values()].map((release) => [
+                release.package.name,
+                release.package.version,
+            ]),
         );
 
-        // refuse the first build requiring a release of a builtin newer than the linked one
+        // refuse the first build requiring a release of a builtin newer than the one it runs
         for (const {
             package: requiring,
             requires,
         } of await this.#options.space.builds.requirements(image)) {
             for (const [name, required] of Object.entries(requires)) {
-                const running = builtins.get(name);
+                const running = versions.get(name);
                 const isVersion = Version.safeParse(required).success;
                 if (running !== undefined && isVersion && Version.compare(running, required) < 0) {
                     const { name: owner, version } = requiring;
@@ -898,7 +907,7 @@ export class ApplicationInstallation {
         // refuse a host installation of a build the machine neither ships nor links
         else if (
             this.#target.isolation === "host" &&
-            !this.#options.space.machine.trusted.has(image)
+            !this.#options.space.machine.distribution.images.has(image)
         ) {
             const message = `${name} runs on the host, which only releases the machine ships or links may`;
 
@@ -1351,8 +1360,8 @@ export class ApplicationInstallation {
         packageId: PackageId,
     ): Promise<Digest> {
         // take the builtin the machine links, as every build resolves a linked package to it
-        const { linked } = this.#options.space.machine;
-        const builtin = linked.get(packageId);
+        const { builtins } = this.#options.space.machine.distribution;
+        const builtin = builtins.get(packageId);
         if (builtin !== undefined) {
             await this.#options.space.pull(packageId, builtin.image);
 
@@ -1377,8 +1386,8 @@ export class ApplicationInstallation {
         const installed = this.#target;
 
         return (
-            this.#options.space.machine.linked.get(installed.packageId)?.image === image ||
-            installed.isolation === "host"
+            this.#options.space.machine.distribution.builtins.get(installed.packageId)?.image ===
+                image || installed.isolation === "host"
         );
     }
 

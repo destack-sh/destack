@@ -243,7 +243,7 @@ test("apply a waiting stack again once its resources turn ready, without waking 
     let isHeld = true;
     const fixture = await TestSpace.open({
         servers: [gauges],
-        linked: [release],
+        builtins: [release],
         resources: (directory, environment) => {
             const host = new BunSqliteDatabaseHost(pathToFileURL(`${directory}/`), environment);
             const base = databaseProvider(host, object.database);
@@ -498,7 +498,7 @@ test("detach a declared installation's selection and apply it again once attache
 test("run a stack's host installation at the release the machine links, as it version the host's", async () => {
     // link a newer release of the fixture package, as a machine shipping it does
     const linked = await fixtureBuild(ids.package, "2026.10.0", testHost().crypto);
-    const fixture = await TestSpace.open({ linked: [linked] });
+    const fixture = await TestSpace.open({ builtins: [linked] });
     const { database } = fixture;
 
     // apply a stack declaring the package on the host, following the distribution's release
@@ -552,7 +552,7 @@ test("run a stack's host installation at the release the machine links, as it ve
 test("run a host installation at a restarted machine's linked release, then revise it there", async () => {
     // apply a stack declaring the package on the host while the machine links 2026.10.0
     const first = await fixtureBuild(ids.package, "2026.10.0", testHost().crypto);
-    const fixture = await TestSpace.open({ linked: [first] });
+    const fixture = await TestSpace.open({ builtins: [first] });
     const { database } = fixture;
     const notes = {
         packageId: ids.package,

@@ -308,17 +308,17 @@ export class Computer implements AsyncDisposable {
 
                 // read the releases the distribution ships on the host, its builtins linked to the servers the machine loads
                 const platform = DistributionPlatform.of(options.environment.host);
-                const bundled = DistributionManifest.releases(options.bundled, platform);
-                const linked = DistributionManifest.builtins(options.bundled, platform);
+                const releases = DistributionManifest.releases(options.bundled, platform);
+                const builtins = DistributionManifest.builtins(options.bundled, platform);
 
-                // open the machine's builds over the bundled builds read in place, the compilers and the spaces' storage
+                // open the machine's builds over the distribution's builds read in place, the compilers and the spaces' storage
                 const builds = stack.use(await Computer.#openBuilds(options, database));
 
                 // share the builtins with the servers the machine loads, from its compiled table or its files
                 const program = await Program.current(
                     async () =>
                         new Map(
-                            [...linked.values()].map((builtin) => [
+                            [...builtins.values()].map((builtin) => [
                                 builtin.package.name,
                                 import.meta.dirname,
                             ]),
@@ -351,7 +351,7 @@ export class Computer implements AsyncDisposable {
                     {
                         packages: builds,
                         program,
-                        builtins: [...linked.values()],
+                        builtins: [...builtins.values()],
                     },
                     () => machine,
                 );
@@ -423,8 +423,8 @@ export class Computer implements AsyncDisposable {
                     alarm: undefined,
                     server: (image) => processes.server(image),
                     views: (image) => processes.views(image),
-                    linked,
-                    bundled,
+                    builtins,
+                    releases,
                     endpoint,
                     destack: { oldest: OLDEST_DESTACK, newest: MACHINE_PACKAGE.version },
                     ...(options.relay === undefined

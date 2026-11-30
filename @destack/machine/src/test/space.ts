@@ -179,8 +179,8 @@ function spaceWorldOf<World extends JsonValue>(world: schema.Schema<World>) {
                 owner: schema.string(),
                 /** The stack the space declares, as the write last applied it. */
                 stack: schema.jsonObject(),
-                /** The linked release of each server's package the write installed, by package. */
-                linked: schema.array(schema.object({ packageId: PackageId, image: Digest })),
+                /** The builtin release of each server's package the write installed, by package. */
+                builtins: schema.array(schema.object({ packageId: PackageId, image: Digest })),
             }),
         ),
         /** What the fixture's write returned. */
@@ -351,7 +351,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
     >;
     /** The failures the world captured, which its disposal refuses untaken. */
     readonly telemetry: TestTelemetry;
-    /** The servers the world's spaces run in process, which its machines load by linked image. */
+    /** The servers the world's spaces run in process, which its machines load by builtin image. */
     readonly servers: PackageImplementation[];
     /** The function stopping each running machine's follow of its directory, by machine. */
     readonly stops: Map<Identifier<"machine">, () => Promise<void>>;
@@ -664,7 +664,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
 
     /** Describe what a copy restores of the space in addition to its database and owner. */
     #state(): Omit<SpaceWorld<null>["spaces"][number], "key" | "owner"> {
-        const linked = [...this.machine.linked.values()]
+        const builtins = [...this.machine.distribution.builtins.values()]
             .filter((release) => release.package.id !== stackPackage.id)
             .map((release) => ({ packageId: release.package.id, image: release.image }));
 
@@ -672,7 +672,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
             id: this.id,
             account: this.account,
             stack: this.#stack,
-            linked,
+            builtins,
         };
     }
 
@@ -813,8 +813,8 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 database,
             ]),
         );
-        const linked = value.spaces.flatMap((state) =>
-            state.linked.flatMap(({ packageId, image }) => {
+        const builtins = value.spaces.flatMap((state) =>
+            state.builtins.flatMap(({ packageId, image }) => {
                 const server = (options.servers ?? []).find(
                     (each) => each.package.id === packageId,
                 );
@@ -832,7 +832,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 defer,
                 directory,
                 databases: held,
-                linked,
+                builtins,
             });
             fixture.#stack = state.stack;
             spaces.set(state.id, await fixture.serve());
@@ -1040,9 +1040,9 @@ export class TestSpace implements AsyncDisposable, TestScope {
                         : { ...PLATFORM_STACK, export: HOME_EXPORT },
             },
             home: PLATFORM_STACK,
-            // ship the forge's and the space's linked builds, as a deploy ships its distribution
+            // ship the forge's and the space's builtin builds, as a deploy ships its distribution
             ...(await TestSpace.#distribution(
-                TestSpace.#withForge(options).linked ?? [],
+                TestSpace.#withForge(options).builtins ?? [],
                 environment,
             )),
             ...(storage === undefined ? {} : { storage }),
@@ -1085,7 +1085,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
             /** Create a space's database in the template a write runs in, a new one by default. */
             readonly create?: (space: Identifier<"space">) => Promise<TestDatabase>;
             /** The releases of the servers' packages the machine links from its start. */
-            readonly linked?: readonly PackageRelease[];
+            readonly builtins?: readonly PackageRelease[];
         },
     ): Promise<Machine> {
         // run each test machine once per world
@@ -1107,7 +1107,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
             readonly directory?: string;
             readonly databases?: ReadonlyMap<Identifier<"space">, TestDatabase>;
             readonly create?: (space: Identifier<"space">) => Promise<TestDatabase>;
-            readonly linked?: readonly PackageRelease[];
+            readonly builtins?: readonly PackageRelease[];
         },
     ): Promise<Machine> {
         // open the machine's files: its directory, buckets, builds and the spaces' own databases
@@ -1129,9 +1129,9 @@ export class TestSpace implements AsyncDisposable, TestScope {
             environment,
             credentials: async () => BUCKET_CREDENTIALS,
         });
-        // ship the system releases and the servers' linked builds in the machine's layer, as a deploy does
+        // ship the system releases and the servers' builtin builds in the machine's layer, as a deploy does
         const stack = await TestSpace.releases(environment.crypto);
-        const shipping = [stack.platform, stack.stack, stack.object, ...(withForge.linked ?? [])];
+        const shipping = [stack.platform, stack.stack, stack.object, ...(withForge.builtins ?? [])];
         const layer = options.layer ?? (await TestSpace.#distribution(shipping, environment)).layer;
         const builds = await TestBuildStore.open(join(directory, "builds"), environment, layer);
         defer(async () => {
@@ -1191,17 +1191,17 @@ export class TestSpace implements AsyncDisposable, TestScope {
         for (const build of [stack.platform, stack.stack, stack.object]) {
             await imageBuild(builds, build, []);
         }
-        const bundled: PackageRelease[] = [];
-        for (const build of withForge.linked ?? []) {
+        const servers: PackageRelease[] = [];
+        for (const build of withForge.builtins ?? []) {
             const { image } = await imageBuild(builds, build, []);
-            bundled.push({ package: BuildManifest.package(build.manifest), image });
+            servers.push({ package: BuildManifest.package(build.manifest), image });
         }
-        const linked = new Map<PackageId, PackageRelease>(
+        const builtins = new Map<PackageId, PackageRelease>(
             [
                 { package: PackageVersion.of(stackPackage), image: stack.image },
                 { package: PackageVersion.of(objectPackage), image: stack.objectImage },
-                ...(lifetime.linked ?? []),
-                ...bundled,
+                ...(lifetime.builtins ?? []),
+                ...servers,
             ].map((release) => [release.package.id, release]),
         );
         // read the machine's row at the universe, which says how it enrolled
@@ -1275,16 +1275,17 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 alarm: undefined,
                 server: async (image) =>
                     world.servers.find(
-                        (server) => machine.linked.get(server.package.id)?.image === image,
+                        (server) =>
+                            machine.distribution.builtins.get(server.package.id)?.image === image,
                     ),
                 views: async () => undefined,
-                linked: world.machines.get(test.id)?.linked ?? linked,
-                bundled: [
+                builtins: world.machines.get(test.id)?.distribution.builtins ?? builtins,
+                releases: [
                     {
                         package: BuildManifest.package(stack.platform.manifest),
                         image: stack.platformImage,
                     },
-                    ...bundled,
+                    ...servers,
                 ],
                 endpoint:
                     options.origin ?? (await test.directory.answering(test.id, test.clock.now())),
@@ -1404,7 +1405,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
             /** Create a space's database in the template a write runs in, a new one by default. */
             readonly create?: (space: Identifier<"space">) => Promise<TestDatabase>;
             /** The releases of the servers' packages the machine links from its start. */
-            readonly linked?: readonly PackageRelease[];
+            readonly builtins?: readonly PackageRelease[];
         },
     ): Promise<TestSpace> {
         // run the space's servers on the world's machine
@@ -1421,14 +1422,14 @@ export class TestSpace implements AsyncDisposable, TestScope {
             ...(lifetime.directory === undefined ? {} : { directory: lifetime.directory }),
             ...(lifetime.databases === undefined ? {} : { databases: lifetime.databases }),
             ...(lifetime.create === undefined ? {} : { create: lifetime.create }),
-            linked: lifetime.linked ?? [],
+            builtins: lifetime.builtins ?? [],
         });
         await gateway.serve(machine);
 
         // store and link the builds the space ships on a machine that started without them
-        for (const build of withForge.linked ?? []) {
+        for (const build of withForge.builtins ?? []) {
             const released = BuildManifest.package(build.manifest);
-            if (machine.linked.get(released.id) === undefined) {
+            if (machine.distribution.builtins.get(released.id) === undefined) {
                 const { image } = await imageBuild(machine.builds, build, []);
                 machine.link({ package: released, image });
             }
@@ -1668,18 +1669,18 @@ export class TestSpace implements AsyncDisposable, TestScope {
         return image;
     }
 
-    /** Write a layer of linked builds once per process, as a deploy ships its distribution. */
+    /** Write a layer of builtin builds once per process, as a deploy ships its distribution. */
     static async #distribution(
-        linked: readonly BuildReader[],
+        builtins: readonly BuildReader[],
         environment: Environment<"files" | "process" | "host">,
     ): Promise<Pick<TestUniverseOptions, "distribution" | "layer">> {
         // image each build in the run's store, then write their layer
         await using store = await testStore(environment);
         const images = await Promise.all(
-            linked.map(async (build) => (await imageBuild(store, build, [])).image),
+            builtins.map(async (build) => (await imageBuild(store, build, [])).image),
         );
         const layer = await TestDistribution.layer(images, store);
-        const distribution = linked.map((build, index) => ({
+        const distribution = builtins.map((build, index) => ({
             package: BuildManifest.package(build.manifest),
             image: nth(images, index),
         }));
@@ -1731,7 +1732,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
             ...options,
             packages: union(forge.packages, options.packages),
             servers: union(forge.servers, options.servers),
-            linked: union(forge.linked, options.linked),
+            builtins: union(forge.builtins, options.builtins),
             connectors: union(forge.connectors, options.connectors),
             providers: union(forge.providers, options.providers),
             tables: union(forge.tables, options.tables),
@@ -2413,8 +2414,9 @@ export class TestSpace implements AsyncDisposable, TestScope {
     ): Promise<Identifier<"installation">> {
         // follow the host's release in process or of a system package the machine links, else publish the build at the region's forge
         const released = BuildManifest.package(build.manifest);
-        const isDistributed = options.isolation === "host" || this.machine.linked.has(released.id);
-        if (!isDistributed) {
+        const followsDistribution =
+            options.isolation === "host" || this.machine.distribution.builtins.has(released.id);
+        if (!followsDistribution) {
             await this.publish(build);
         }
 
@@ -2422,7 +2424,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const name = released.name.slice(released.name.lastIndexOf("/") + 1);
         const declared = {
             packageId: released.id,
-            version: isDistributed
+            version: followsDistribution
                 ? { kind: "release" as const, version: "distribution" as const }
                 : { kind: "release" as const, version: released.version },
             status: "enabled" as const,
@@ -2536,8 +2538,8 @@ export interface TestSpaceOptions {
     /** The servers the store runs, whose packages' installations run in its process. */
     readonly servers?: readonly PackageImplementation[];
     /** The builds the machine links of its servers' packages, fixed before the space serves. */
-    readonly linked?: readonly BuildReader[];
-    /** The builds the machine ships, read in place, its system and linked releases by default. */
+    readonly builtins?: readonly BuildReader[];
+    /** The builds the machine ships, read in place, its system and builtin releases by default. */
     readonly layer?: BuildLayer;
     /** The providers the machine's volumes offer beside its database host. */
     readonly providers?: readonly (SpaceProvider | StoreProvider)[];

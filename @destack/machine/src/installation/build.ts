@@ -137,7 +137,7 @@ export function implementBuild(options: BuildOptions) {
                     if (source.kind !== "commit") {
                         const { image } = source;
                         const { targets } = options.space.machine;
-                        const provided = await options.space.machine.provided();
+                        const provided = await options.space.machine.provides();
                         const store = await options.space.builds.storeOf(
                             { kind: "image", digest: image },
                             targets,

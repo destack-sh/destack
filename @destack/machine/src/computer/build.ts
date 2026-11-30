@@ -38,7 +38,7 @@ export class Builder {
     /** The warm compilers. */
     readonly #compilers: CompilerPool;
     /** The host builtins' images, pulled once with all their files. */
-    #linked: Promise<readonly BuildImage[]> | undefined;
+    #images: Promise<readonly BuildImage[]> | undefined;
     /** The host the working trees are checked out on. */
     readonly #environment: LocalGitEnvironment;
     /** The end of the last build in each checkout's mirror. */
@@ -147,14 +147,14 @@ export class Builder {
     /** Pull the host builtins' images once with all their files. */
     #builtins(): Promise<readonly BuildImage[]> {
         // reuse a pull in progress
-        if (this.#linked !== undefined) {
-            return this.#linked;
+        if (this.#images !== undefined) {
+            return this.#images;
         }
 
         // pull every build of each image with all its files
-        const { linked } = this.#machine;
+        const { builtins } = this.#machine.distribution;
         const pulling = Promise.all(
-            [...linked.values()].map(async (release) => {
+            [...builtins.values()].map(async (release) => {
                 // pull the image whole, then read it
                 const root = { kind: "image", digest: release.image } as const;
                 await this.#machine.pull(release.package.id, root, "all");
@@ -162,8 +162,8 @@ export class Builder {
                 return await this.#machine.builds.image(release.image);
             }),
         );
-        this.#linked = pulling;
-        pulling.catch(() => (this.#linked = undefined));
+        this.#images = pulling;
+        pulling.catch(() => (this.#images = undefined));
 
         return pulling;
     }

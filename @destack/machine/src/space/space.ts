@@ -260,8 +260,6 @@ export interface InstallationBuild {
     readonly revisionId: Identifier<"installation-revision">;
     /** The image the machine runs. */
     readonly image: Digest;
-    /** The image the revision recorded, which differs while a host installation catches up. */
-    readonly recorded: Digest;
     /** The declarations of the build the machine runs. */
     readonly declarations: graph.Declaration[];
 }
@@ -625,9 +623,9 @@ export class Space {
         version?: string,
     ): Promise<BuildReader | undefined> {
         // read the installed release and the distribution's
-        const { bundled } = this.machine;
+        const { releases } = this.machine.distribution;
         const installed = await this.reader(view, spaceId, packageId, undefined);
-        const distributed = bundled.get(packageId);
+        const distributed = releases.get(packageId);
         const isInstalled =
             installed !== undefined &&
             (version === undefined || installed.manifest.package.version === version);
@@ -826,7 +824,7 @@ export class Space {
             },
         });
         const [found] = installed;
-        const linked = this.machine.linked.get(packageId);
+        const linked = this.machine.distribution.builtins.get(packageId);
         const target = found === undefined ? undefined : new InstallationTarget(found, this);
         if (installed.length > 1) {
             throw StackError.of(
@@ -839,8 +837,8 @@ export class Space {
             return undefined;
         }
         // read the release the machine carries for one following the distribution
-        else if (target?.isDistributed === true) {
-            return this.root(packageId, this.machine.hosted(packageId).image);
+        else if (target?.followsDistribution === true) {
+            return this.root(packageId, this.machine.distribution.require(packageId).image);
         }
         // read the revision's build
         else if (found !== undefined && found.targetRevisionId !== null) {
@@ -891,7 +889,7 @@ export class Space {
     async isPulled(image: Digest): Promise<boolean> {
         const root = { kind: "image", digest: image } as const;
 
-        const provided = await this.machine.provided();
+        const provided = await this.machine.provides();
 
         return (await this.builds.storeOf(root, this.machine.targets, provided)) !== undefined;
     }
@@ -917,7 +915,7 @@ export class Space {
         // pull a published image from its forge, unless it is pulled for what the machine runs
         if (!(await this.builds.contains(image))) {
             const root = { kind: "image", digest: image } as const;
-            const provided = await this.machine.provided();
+            const provided = await this.machine.provides();
             if (
                 (await this.machine.builds.storeOf(root, this.machine.targets, provided)) ===
                 undefined
@@ -961,8 +959,9 @@ export class Space {
         }
 
         // list a published build's manifest once, the linked release's in place of another
-        const { builds, linked } = this.machine;
-        const release = linked.get(packageId);
+        const { builds } = this.machine;
+        const { builtins } = this.machine.distribution;
+        const release = builtins.get(packageId);
         const resolved =
             release === undefined ? manifest : (await builds.image(release.image)).root;
         if ((await builds.find(resolved)) === undefined) {
@@ -983,7 +982,7 @@ export class Space {
         }
         const mapping = (async () => {
             const read = await this.builds.image(image);
-            const linked = await this.machine.linkedImages();
+            const linked = await this.machine.builtinImages();
 
             return await BuildImage.imports(read, runtime, base, linked, (digest) =>
                 this.builds.get(digest),
@@ -1330,7 +1329,8 @@ export class Space {
             installed.map(async ({ installation: row, image }, index) => {
                 // take the earlier load, else load a trusted one, reporting a server that fails to load
                 const kept = earlier.get(present(keys[index], "the installation's key"));
-                const isLinked = this.machine.linked.get(row.packageId)?.image === image;
+                const isLinked =
+                    this.machine.distribution.builtins.get(row.packageId)?.image === image;
                 if (kept !== undefined) {
                     return kept.load;
                 } else if (row.isolation !== "host" && !isLinked) {
@@ -1488,7 +1488,7 @@ export class Space {
             Installation.follow(
                 store,
                 this.id,
-                (packageId) => this.machine.release(packageId)?.image,
+                (packageId) => this.machine.distribution.release(packageId)?.image,
             ),
         );
 
@@ -1573,8 +1573,7 @@ export class Space {
                         ),
                         `the installation of revision ${revision.id}`,
                     );
-                    const recorded = Build.image(built);
-                    const image = new InstallationTarget(installed, this).image(recorded);
+                    const image = new InstallationTarget(installed, this).image(Build.image(built));
                     const reader =
                         image === undefined ? undefined : await open(installed.packageId, image);
                     if (image === undefined || reader === undefined) {
@@ -1586,7 +1585,6 @@ export class Space {
                             revision.id,
                             {
                                 image,
-                                recorded,
                                 declarations: await reader.declarations(),
                             },
                         ] as const,
@@ -1617,7 +1615,7 @@ export class Space {
             if (opened === undefined) {
                 return [];
             }
-            const { image, recorded, declarations } = opened;
+            const { image, declarations } = opened;
 
             // serve a stack at once, which runs nothing and whose resources its document instantiates
             const isStack = entry.export !== null;
@@ -1634,7 +1632,7 @@ export class Space {
                 );
 
             return isStack || hasBindings
-                ? [{ installation: entry, revisionId, image, recorded, declarations }]
+                ? [{ installation: entry, revisionId, image, declarations }]
                 : [];
         });
     }
@@ -2870,12 +2868,12 @@ export class Space {
         );
     }
 
-    /** Retain the builds the space runs, records and waits for in the machine's builds. */
+    /** Retain the builds the space runs and waits for in the machine's builds. */
     async #root(
         installed: readonly InstallationBuild[],
         unavailable: readonly Digest[],
     ): Promise<void> {
-        const images = installed.flatMap((each) => [each.image, each.recorded]);
+        const images = installed.map((each) => each.image);
         await this.machine.retain(this.id, [...images, ...unavailable]);
     }
 

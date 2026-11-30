@@ -109,19 +109,14 @@ export class InstallationTarget {
         return selection.kind === "release" || InstallationVersion.build(selection) !== undefined;
     }
 
-    /** Whether it runs the distribution's build or a release the machine carries. */
-    get isDistributed(): boolean {
-        const { packageId, selection } = this.row;
-
-        return (
-            InstallationVersion.isDistribution(selection) ||
-            this.space.machine.carries(packageId, selection) !== undefined
-        );
+    /** Whether it runs the release its machine's distribution ships. */
+    get followsDistribution(): boolean {
+        return this.space.machine.distribution.follows(this.row.packageId, this.row.selection);
     }
 
     /** Whether its selection resolves to a row it does not run yet. */
     get isPending(): boolean {
-        return this.row.versionId === null && !this.isDistributed;
+        return this.row.versionId === null && !this.followsDistribution;
     }
 
     /** The span attributes of a reconcile step: the space and the installation. */
@@ -205,7 +200,7 @@ export class InstallationTarget {
         const released = current.source.kind === "release" ? current.source.version : undefined;
 
         // compare its release's or latest version at its registry
-        if (!this.isDistributed && this.row.selection.kind === "release") {
+        if (!this.followsDistribution && this.row.selection.kind === "release") {
             const version = await readVersion(this.space.machine, this.row);
 
             return version === released;
@@ -285,13 +280,18 @@ export class InstallationTarget {
         // leave an installation following a build of the space
         const installed = this.row;
         const { packageId } = installed;
-        if ((!this.isDistributed && this.row.selection.kind !== "release") || this.isPending) {
+        if (
+            (!this.followsDistribution && this.row.selection.kind !== "release") ||
+            this.isPending
+        ) {
             return undefined;
         }
 
         // leave a distribution's release already on the machine
-        const hosted = this.isDistributed ? this.space.machine.hosted(packageId) : undefined;
-        if (hosted !== undefined && (await this.space.isPulled(hosted.image))) {
+        const shipped = this.followsDistribution
+            ? this.space.machine.distribution.require(packageId)
+            : undefined;
+        if (shipped !== undefined && (await this.space.isPulled(shipped.image))) {
             return undefined;
         }
 
@@ -313,7 +313,7 @@ export class InstallationTarget {
         }
 
         // resolve the distribution's release, or its release or latest at its registry
-        const resolved = hosted ?? (await selectedRelease(reader, this, this.space));
+        const resolved = shipped ?? (await selectedRelease(reader, this, this.space));
         if (resolved === undefined) {
             return undefined;
         }
@@ -355,8 +355,8 @@ export class InstallationTarget {
     ): Promise<StackEvaluation> {
         // take the builds the machine links, then the image's
         const { machine } = this.space;
-        const images = await machine.linkedImages();
-        const linked = [...machine.linked.values()].map((provided) => {
+        const images = await machine.builtinImages();
+        const linked = [...machine.distribution.builtins.values()].map((provided) => {
             const { root } = present(
                 images.get(provided.package.name),
                 `the image of ${provided.package.name}`,
@@ -482,13 +482,13 @@ export class InstallationTarget {
     }
 
     /** Read the image it runs, none for a host release the machine lacks. */
-    image(recorded: Digest): Digest | undefined {
+    image(digest: Digest): Digest | undefined {
         const { packageId } = this.row;
         const { machine } = this.space;
 
-        return this.isDistributed
-            ? machine.release(packageId)?.image
-            : (machine.linked.get(packageId)?.image ?? recorded);
+        return this.followsDistribution
+            ? machine.distribution.release(packageId)?.image
+            : (machine.distribution.builtins.get(packageId)?.image ?? digest);
     }
 }
 
@@ -505,8 +505,8 @@ async function selectBuild(
     const { packageId } = installed;
 
     // take the release the machine provides for one following the distribution, reusing its current build
-    if (target.isDistributed) {
-        const { image } = options.space.machine.hosted(packageId);
+    if (target.followsDistribution) {
+        const { image } = options.space.machine.distribution.require(packageId);
         const source = current?.source;
         if (source?.kind === "release" && current !== undefined && Build.image(current) === image) {
             return { image, source, build: current.id };

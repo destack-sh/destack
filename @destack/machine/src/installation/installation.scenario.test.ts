@@ -111,7 +111,7 @@ async function openLinked(pins: typeof pinsPackage | typeof grantedPinsPackage) 
             implementPackage(boardPackage, { objects: [card] }),
             implementPackage(pins, { objects: [pin] }),
         ],
-        linked: [builds.board, builds.pins],
+        builtins: [builds.board, builds.pins],
     });
     await fixture.serve();
 
@@ -415,7 +415,7 @@ test("relate an in-process installation to its bound bucket until uninstalled", 
     );
     const fixture = await TestSpace.open({
         servers: [implementPackage(boxes, { objects: [] })],
-        linked: [reader],
+        builtins: [reader],
     });
     await fixture.serve();
     const installed = await fixture.install(reader);
