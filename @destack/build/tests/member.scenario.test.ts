@@ -20,10 +20,10 @@ const OUTPUTS = { bun: { kind: "module", runtime: "bun" } } as const;
 const FIXTURE_INTEGRITY = "sha512-fixture";
 
 /** The library member's package name, as the application requires it. */
-const LIBRARY = "@destack/build-member-library-fixture";
+const LIBRARY = "@example/build-member-library";
 
 /** The application member's package name. */
-const APPLICATION = "@destack/build-member-application-fixture";
+const APPLICATION = "@example/build-member-application";
 
 /** The release the pinned image stamps its members at, apart from the run's source version. */
 const PINNED_RELEASE = "2026.1.0";
@@ -46,11 +46,11 @@ async function layOut(environment: Environment<"files" | "process">) {
     await copyUnit("member-application", application, files);
 
     // link the library into the application, and make the workspace a checkout of both
-    await files.mkdir(join(application, "node_modules", "@destack"), { recursive: true });
+    await files.mkdir(join(application, "node_modules", "@example"), { recursive: true });
     await files.symlink(library, join(application, "node_modules", LIBRARY));
     await initializeWorkspace(
         workspace,
-        { library: LIBRARY, application: "@destack/build-member-application-fixture" },
+        { library: LIBRARY, application: APPLICATION },
         environment,
     );
 
@@ -123,7 +123,7 @@ test("pin the compiler's version to the workspace image it compiles", async () =
     // pair the version with its image: changed output takes a new COMPILER_VERSION and this digest
     expect({ version: COMPILER_VERSION, image }).toEqual({
         version: 19,
-        image: "431000237e9761d8caf23a5b1e23818248adfab6e8181d3cc2cc6b32fe837997",
+        image: "ec11567894a7b532ab44ce71c263c3179e5d97ec9e90b0bfcd5a9dec53554db3",
     });
 });
 
@@ -192,7 +192,7 @@ test("build each member once, rebuilding only an edited library", async () => {
         imports: first.built.manifest.outputs["bun"]?.exports["."]?.imports,
         requires: first.built.manifest.requires,
     }).toEqual({
-        members: [LIBRARY, "@destack/build-member-application-fixture"],
+        members: [LIBRARY, APPLICATION],
         written: 0,
         roots: [first.image.root, first.image.root],
         libraries: [first.library, first.library, edited.library],
@@ -277,11 +277,11 @@ test("build a package against an outside release, refusing it without a resolver
 
     // install it into an application whose workspace has no library member
     await copyUnit("member-application", application, files);
-    await files.mkdir(join(application, "node_modules", "@destack"), { recursive: true });
+    await files.mkdir(join(application, "node_modules", "@example"), { recursive: true });
     await files.symlink(library, join(application, "node_modules", LIBRARY));
     await initializeWorkspace(
         join(directory, "application"),
-        { application: "@destack/build-member-application-fixture" },
+        { application: APPLICATION },
         environment,
     );
 
@@ -351,11 +351,11 @@ test("require a builtin release, leaving it out of the image", async () => {
 
     // build an application against it
     await copyUnit("member-application", application, files);
-    await files.mkdir(join(application, "node_modules", "@destack"), { recursive: true });
+    await files.mkdir(join(application, "node_modules", "@example"), { recursive: true });
     await files.symlink(library, join(application, "node_modules", LIBRARY));
     await initializeWorkspace(
         join(directory, "application"),
-        { application: "@destack/build-member-application-fixture" },
+        { application: APPLICATION },
         environment,
     );
     const resolving = await (
@@ -455,7 +455,7 @@ test("trace each member's build: a compile on a miss, the cache on a hit", async
             "destack.compiler.count": 2,
             "destack.compiler.evaluate.duration.count": 2,
             "destack.compiler.start.duration.count": 2,
-            "destack.compiler.wait_time.count": 2,
+            "destack.compiler.wait_time.count": 4,
             "destack.workspace.build.duration.count": 4,
             "destack.workspace.open.duration.count": 2,
         },

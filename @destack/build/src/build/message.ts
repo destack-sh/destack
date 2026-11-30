@@ -127,13 +127,6 @@ export type IndexedDeclarations = schema.Infer<typeof IndexedDeclarations>;
 /** Work accepted by the isolated compiler. */
 export const BuildRequest = schema.discriminatedUnion("kind", [
     schema.object({
-        kind: schema.literal("build"),
-        /** The directory the build writes into. */
-        destination: schema.string(),
-        /** The build's options. */
-        options: RequestedBuild,
-    }),
-    schema.object({
         kind: schema.literal("compile"),
         /** The directory the build writes into. */
         destination: schema.string(),

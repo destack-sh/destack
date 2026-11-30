@@ -1260,33 +1260,37 @@ export class WorkspacePackage {
         const versions = isUnreleased ? { ...given, [member.name]: source } : given;
         const stamped = { ...options, versions };
 
-        // read the declarations evaluated before
+        // read the declarations evaluated before, else evaluate them
         const { cache } = this.#store;
         const evaluation = await this.#evaluationKey(member, options, sources, isUnreleased);
         const known = await cache.read(evaluation);
+        const declarations =
+            known === undefined
+                ? await this.#evaluate(member, stamped, sources, evaluation)
+                : EVALUATED.parse(JSON.parse(new TextDecoder().decode(known)));
 
-        // take the build for those declarations, compiling it when missing
-        if (known !== undefined) {
-            const declarations = EVALUATED.parse(JSON.parse(new TextDecoder().decode(known)));
-            const key = await this.#key(member, options, sources, isUnreleased, declarations);
+        // take the build for those declarations and the dependencies' interfaces, compiling it when missing
+        const key = await this.#key(member, options, sources, isUnreleased, declarations);
 
-            return await cache.build(key, async () => {
-                const compiled = await this.#compile(member, stamped, sources, declarations);
+        return await cache.build(key, () => this.#compile(member, stamped, sources, declarations));
+    }
 
-                return compiled.manifest;
-            });
-        }
-        // else evaluate and compile it in one request
-        else {
-            const compiled = await this.#compile(member, stamped, sources, undefined);
-            const json = JSON.stringify(compiled.declarations);
-            await cache.write(evaluation, new TextEncoder().encode(json));
-            const { declarations, manifest } = compiled;
-            const key = await this.#key(member, options, sources, isUnreleased, declarations);
-            await cache.set(key, { kind: "build", manifest });
+    /** Evaluate a member's declarations and keep them, refusing sources that changed. */
+    async #evaluate(
+        member: WorkspaceMember,
+        options: PackageBuildOptions,
+        sources: Digest,
+        evaluation: Digest,
+    ): Promise<readonly EvaluatedDeclaration[]> {
+        // evaluate them with the member's compiler
+        const { declarations } = await this.#use(member, (compiler) => compiler.evaluate(options));
+        await this.#requireSources(member, sources);
 
-            return { manifest, cache: "miss" };
-        }
+        // keep them for the next build of the same sources and dependency builds
+        const json = JSON.stringify(declarations);
+        await this.#store.cache.write(evaluation, new TextEncoder().encode(json));
+
+        return declarations;
     }
 
     /** Compile a member, refusing sources that changed. */
@@ -1294,19 +1298,21 @@ export class WorkspacePackage {
         member: WorkspaceMember,
         options: PackageBuildOptions,
         sources: Digest,
-        declarations: readonly EvaluatedDeclaration[] | undefined,
-    ): Promise<{
-        readonly manifest: Digest;
-        readonly declarations: readonly EvaluatedDeclaration[];
-    }> {
+        declarations: readonly EvaluatedDeclaration[],
+    ): Promise<Digest> {
         // compile it with the member's compiler
         const compiled = await this.#use(member, (compiler) =>
             compiler.build(options, declarations),
         );
         const { crypto } = this.#store.environment;
         const manifest = await BuildStore.digest(compiled.build.manifest, crypto);
+        await this.#requireSources(member, sources);
 
-        // refuse sources that changed during the build
+        return manifest;
+    }
+
+    /** Refuse a member whose sources changed since they were identified. */
+    async #requireSources(member: WorkspaceMember, sources: Digest): Promise<void> {
         const listed = await Checkout.list(member.directory, this.#store.environment, "directory");
         if ((await listed.identify(member.directory, UNREAD_FILES)) !== sources) {
             throw BuildError.of(
@@ -1314,8 +1320,6 @@ export class WorkspacePackage {
                 `cannot build '${member.name}': it changed while it built`,
             );
         }
-
-        return { manifest, declarations: compiled.declarations };
     }
 
     /** List the members a member requires, and theirs, each once. */

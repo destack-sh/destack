@@ -1013,19 +1013,8 @@ export class CompilerWorker {
                 return { kind: "result", result: { kind: "stop" }, traces: traces() };
             }
 
-            // evaluate the package's declarations, then build it on them
-            if (request.kind === "build") {
-                const { declarations } = await compiler.evaluate(request.options);
-                await compiler.build(request.options, declarations, request.destination, cache);
-
-                return {
-                    kind: "result",
-                    result: { kind: "build", declarations: [...declarations] },
-                    traces: traces(),
-                };
-            }
             // build the package on declarations evaluated before
-            else if (request.kind === "compile") {
+            if (request.kind === "compile") {
                 const { options, declarations, destination } = request;
                 await compiler.build(options, declarations, destination, cache);
 
