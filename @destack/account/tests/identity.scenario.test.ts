@@ -537,7 +537,7 @@ test("reuse a machine's token for several calls to one package, exchanging it on
     });
 });
 
-test("grant a machine tokens for its own partition and any space, whose access decides what it may do there, and refuse another machine's partition", async () => {
+test("grant a machine tokens for any machine's partition and any space, whose access decides what it may do there", async () => {
     // enroll an account's machine, take the region's shared cloud machine and place a space on the cloud
     await using accounts = await TestAccount.open();
     const owner = await accounts.signIn(OWNER_EMAIL);
@@ -547,28 +547,14 @@ test("grant a machine tokens for its own partition and any space, whose access d
     await place(accounts, owner, served, cloud.machineId);
 
     expect([
-        // grant tokens in the machine's own partition and in spaces it serves or does not
+        // grant tokens in the machine's own partition, in spaces it serves or does not, and in another machine's partition, whose access decides
         await grant(accounts, laptop, laptop.machineId),
         await grant(accounts, laptop, served),
         await grant(accounts, cloud, served),
         await grant(accounts, laptop, Account.home(ids.account)),
         await grant(accounts, laptop, await accounts.platformHome()),
-        // refuse another machine's partition
         await grant(accounts, laptop, cloud.machineId),
-    ]).toEqual([
-        "done",
-        "done",
-        "done",
-        "done",
-        "done",
-        [
-            400,
-            {
-                error: "invalid_grant",
-                error_description: `grant is invalid: '${laptop.machineId}' acts in 'its own partition and in spaces' alone`,
-            },
-        ],
-    ]);
+    ]).toEqual(["done", "done", "done", "done", "done", "done"]);
 });
 
 test("grant a space a token in another space stating the people it is home to, and refuse it a machine's partition", async () => {

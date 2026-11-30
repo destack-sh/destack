@@ -24,8 +24,11 @@ import type { Crypto, Environment } from "@destack/environment";
 /** The grant type of a key-signed assertion exchanged for an access token (RFC 7523 2.1). */
 export const JWT_BEARER = "urn:ietf:params:oauth:grant-type:jwt-bearer";
 
-/** The identifier schema of spaces, the partitions a machine works in beside its own. */
+/** The identifier schema of spaces, the partitions a machine works in beside machines'. */
 const SPACE_IDENTIFIER = schema.identifier("space");
+
+/** The identifiers of machines, whose partitions any machine may act in, their access deciding. */
+const MACHINE_IDENTIFIER = schema.identifier("machine");
 
 /** A jwt-bearer request: the assertion, the package and the partition the token acts in. */
 const BearerRequest = schema.looseObject({
@@ -106,24 +109,24 @@ export function bearerGrant(options: BearerOptions): GrantType {
                       .catch((error: unknown) => BearerGrant.refusal(error))
               ).authentication;
 
-        // read the partitions the subject acts in: a machine its own and any space, a space or an account's client any space, an installation its space
+        // read the partitions the subject acts in: a machine any machine's and any space, a space or an account's client any space, an installation its space
         const { subject } = asserted;
         const isMachine = principal.machine.is(subject);
         const isSpaceActor =
             isMachine || principal.space.is(subject) || principal.client.is(subject);
         const isSpace = SPACE_IDENTIFIER.safeParse(partition).success;
-        const isOwn = isMachine && partition === subject.id;
+        const isMachinePartition = MACHINE_IDENTIFIER.safeParse(partition).success;
         const isInstallationSpace = !isSpaceActor && subject.scope === partition;
 
-        // refuse any other partition, a space's access deciding what the subject may do in it
+        // refuse any other partition, the partition's access deciding what the subject may do in it
         if (
             partition !== undefined &&
-            !isOwn &&
+            !(isMachine && isMachinePartition) &&
             !(isSpaceActor && isSpace) &&
             !isInstallationSpace
         ) {
             const scopes = isMachine
-                ? "its own partition and in spaces"
+                ? "machines and spaces"
                 : isSpaceActor
                   ? "spaces"
                   : "its space";
