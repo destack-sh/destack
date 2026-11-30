@@ -2,8 +2,13 @@ import { defineKind } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import { type DependencyRelease, graph, type PackageBuild, type PackageId } from "@destack/package";
 import type { BuildReader } from "@destack/package/manifest";
-import { type Digest, type JsonObject, JsonValue, schema } from "@destack/schema";
-import { ObjectDescription, PackageDescription, SERVER_EXPORT } from "@destack/object";
+import { type Digest, type JsonObject, JsonValue, present, schema } from "@destack/schema";
+import {
+    InstallationVersion,
+    ObjectDescription,
+    PackageDescription,
+    SERVER_EXPORT,
+} from "@destack/object";
 import type {} from "@destack/package/import-meta";
 import { StackError } from "../error/index.ts";
 import { InstallationDefinition } from "./installation.ts";
@@ -33,12 +38,13 @@ export const StackDefinition = Object.assign(schema.jsonObject(), {
         return StackCollections.parse(definition);
     },
 
-    /** Read the stack a package declares at an export with what its space places in it. */
+    /** Read the stack a package declares at an export, as its space selects and places it. */
     async declared(
         reader: BuildReader,
         releases: readonly DependencyRelease[],
         name: string,
         placed: {
+            readonly selection: InstallationVersion;
             readonly settings: Readonly<Record<string, JsonValue>>;
             readonly routes: Readonly<Record<string, JsonObject>>;
         },
@@ -87,22 +93,31 @@ export const StackDefinition = Object.assign(schema.jsonObject(), {
             }
         }
 
-        // run each installation without a version at the release of its build in the stack's image
+        // version each unpinned installation as its stack
+        const isDistribution = InstallationVersion.isDistribution(placed.selection);
         const versioned = Object.fromEntries(
-            Object.entries(document.installations).map(([key, installed]) => {
-                const built = builds.get(installed.packageId);
-                const isImaged = installed.version === undefined && built !== undefined;
+            Object.entries(document.installations).map(
+                ([key, installed]): [string, typeof installed] => {
+                    // keep a pinned one
+                    if (installed.version !== undefined) {
+                        return [key, installed];
+                    }
+                    // follow the distribution with a stack that follows it
+                    else if (isDistribution) {
+                        return [key, { ...installed, version: placed.selection }];
+                    }
+                    // pin its release in the stack's image
+                    else {
+                        const built = present(
+                            builds.get(installed.packageId),
+                            `the build of '${key}'`,
+                        );
+                        const { version } = built.package;
 
-                return [
-                    key,
-                    isImaged
-                        ? {
-                              ...installed,
-                              version: { kind: "release", version: built.package.version },
-                          }
-                        : installed,
-                ];
-            }),
+                        return [key, { ...installed, version: { kind: "release", version } }];
+                    }
+                },
+            ),
         );
 
         return StackDefinition.parse({
