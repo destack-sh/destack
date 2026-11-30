@@ -39,4 +39,3 @@ export {
     STROKE_TIME,
 } from "./sequence.ts";
 export * from "./message.ts";
-export * from "./host.ts";

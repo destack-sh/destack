@@ -146,33 +146,6 @@ export const ExampleEvent = Object.assign(exampleEvent, {
 /** An event of an example page for its host. */
 export type ExampleEvent = schema.Infer<typeof exampleEvent>;
 
-/** An event of a framed view for its host: its title changed. */
-const viewEvent = schema.discriminatedUnion("destack", [
-    schema.object({
-        /** The view's title changed, which the host shows on the frame. */
-        destack: schema.literal("title"),
-        /** The title. */
-        title: schema.string(),
-    }),
-]);
-
-/** An event of a framed view for its host. */
-export const ViewEvent = Object.assign(viewEvent, {
-    /** Send an event to the page's host of an origin, none without a host. */
-    send(message: ViewEvent, origin: string): void {
-        if (window.parent !== window) {
-            window.parent.postMessage(viewEvent.parse(message), origin);
-        }
-    },
-
-    /** Read a view's event from an origin, absent for anyone else's, refusing a bad one. */
-    read(event: MessageEvent<unknown>, origin: string): ViewEvent | undefined {
-        return isDestack(event, origin) ? viewEvent.parse(event.data) : undefined;
-    },
-});
-/** An event of a framed view for its host. */
-export type ViewEvent = schema.Infer<typeof viewEvent>;
-
 /** Report whether an event carries a Destack page's message from an origin. */
 function isDestack(event: MessageEvent<unknown>, origin: string): boolean {
     const { data } = event;
