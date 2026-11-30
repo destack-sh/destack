@@ -1,3 +1,4 @@
+import { ObjectReference } from "@destack/sync";
 import {
     permission,
     principal,
@@ -8,7 +9,7 @@ import {
     universe,
 } from "@destack/access";
 import { account, space } from "@destack/account/object";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { Lease } from "@destack/resource";
 import { schema, present } from "@destack/schema";
@@ -27,7 +28,7 @@ const HOSTINGS = ["platform", "git", "machine"] as const;
 const AUTHENTICATIONS = ["anonymous", "credential"] as const;
 
 /** The fields of a repository's origin, as callers write them. */
-export const ORIGIN_FIELDS = ["hosting", "machineId", "remote", "authentication"] as const;
+export const ORIGIN_FIELDS = ["hosting", "machine", "remote", "authentication"] as const;
 
 /** The origin fields of a call or a repository, before they are read as an origin. */
 type OriginFields = { readonly [Name in (typeof ORIGIN_FIELDS)[number]]?: unknown };
@@ -35,7 +36,10 @@ type OriginFields = { readonly [Name in (typeof ORIGIN_FIELDS)[number]]?: unknow
 /** Where a repository's authoritative history lives, and how the platform authenticates to it. */
 const repositoryOrigin = schema.union([
     schema.object({ hosting: schema.literal("platform") }),
-    schema.object({ hosting: schema.literal("machine"), machineId: schema.identifier("machine") }),
+    schema.object({
+        hosting: schema.literal("machine"),
+        machine: ObjectReference.extend({ id: schema.identifier("machine") }),
+    }),
     schema.object({
         hosting: schema.literal("git"),
         remote: schema.url(),
@@ -74,7 +78,7 @@ export const RepositoryOrigin = Object.assign(repositoryOrigin, {
 
 /** The origin fields a repository's update may change: every one but its machine. */
 const MOVABLE_ORIGIN_FIELDS = ORIGIN_FIELDS.filter(
-    (name): name is Exclude<(typeof ORIGIN_FIELDS)[number], "machineId"> => name !== "machineId",
+    (name): name is Exclude<(typeof ORIGIN_FIELDS)[number], "machine"> => name !== "machine",
 );
 
 /** The columns of a repository's origin. */
@@ -82,7 +86,7 @@ const originColumns = schema.object({
     /** Where the repository is hosted. */
     hosting: schema.enum(HOSTINGS),
     /** The machine serving a machine repository. */
-    machineId: schema.identifier("machine").nullable(),
+    machine: ObjectReference.extend({ id: schema.identifier("machine") }).nullable(),
     /** The remote of a Git or platform repository. */
     remote: schema.string().nullable(),
     /** How a Git repository authenticates. */
@@ -97,7 +101,7 @@ export type OriginColumns = schema.Infer<typeof originColumns>;
 export const OriginColumns = Object.assign(originColumns, {
     /** The origin columns of no origin, which the columns of each origin overwrite. */
     blank: {
-        machineId: null,
+        machine: null,
         remote: null,
         authentication: null,
         provider: null,
@@ -112,7 +116,7 @@ export const OriginColumns = Object.assign(originColumns, {
     of(row: OriginColumns): OriginColumns {
         return {
             hosting: row.hosting,
-            machineId: row.machineId,
+            machine: row.machine,
             remote: row.remote,
             authentication: row.authentication,
             provider: row.provider,
@@ -172,7 +176,7 @@ export const repository = defineObject(
         },
         indexes: {
             name: {
-                on: ["accountId", "name"],
+                on: ["account", "name"],
                 across: () => universe,
                 renamed: "former",
             },
@@ -188,17 +192,17 @@ export const repository = defineObject(
                             hosting: "platform",
                             provider: { isNotNull: true },
                             remote: { isNotNull: true },
-                            machineId: { isNull: true },
+                            machine: { isNull: true },
                         },
                         {
                             hosting: "git",
                             provider: { isNull: true },
                             remote: { isNotNull: true },
-                            machineId: { isNull: true },
+                            machine: { isNull: true },
                         },
                         {
                             hosting: "machine",
-                            machineId: { isNotNull: true },
+                            machine: { isNotNull: true },
                             provider: { isNull: true },
                             remote: { isNull: true },
                         },
@@ -271,7 +275,7 @@ export const repository = defineObject(
     (method) => ({
         create: method.create("create", {
             isPredicted: false,
-            fields: ["accountId", "name", "visibility", ...ORIGIN_FIELDS],
+            fields: ["account", "name", "visibility", ...ORIGIN_FIELDS],
             input: schema.object({
                 /** The credential of a Git remote authenticating by credential, written once. */
                 credential: schema.sensitive(GitRemoteCredential).exactOptional(),
@@ -318,4 +322,4 @@ export const repository = defineObject(
 );
 
 /** A persisted repository record. */
-export type Repository = Select<typeof repository.table>;
+export type Repository = SelectRecord<typeof repository.table>;

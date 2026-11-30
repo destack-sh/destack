@@ -82,6 +82,7 @@ import { RemoteBuildStore, type BuildStore } from "@destack/build/store";
 import type { Environment } from "@destack/environment";
 import type { Fetch } from "@destack/object";
 import { createClient } from "@destack/object/client";
+import type { AccountReference } from "@destack/account/object";
 import registryPackage from "@destack/registry/package";
 import type { Digest, Identifier } from "@destack/schema";
 import { RequestId } from "@destack/sync";
@@ -92,11 +93,12 @@ export async function publish(
     image: Digest,
     commit: string,
     forge: { readonly url: string; readonly fetch: Fetch; readonly home: Identifier<"space"> },
-    account: { readonly id: Identifier<"account">; readonly handle: string },
+    account: AccountReference,
+    handle: string,
     environment: Environment,
 ) {
     // push the image's objects below the account's handle
-    const builds = `${forge.url}${registryPackage.mounts.builds.path}/${account.handle}/`;
+    const builds = `${forge.url}${registryPackage.mounts.builds.path}/${handle}/`;
     await new RemoteBuildStore(builds, forge.fetch).push(store, [image]);
 
     // publish the account's packages in it
@@ -104,7 +106,7 @@ export async function publish(
     const { releases } = await registry.package.publish({
         spaceId: forge.home,
         requestId: RequestId.create(environment),
-        accountId: account.id,
+        account,
         image,
         commit,
     });

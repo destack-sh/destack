@@ -1,6 +1,6 @@
 import { through } from "@destack/access";
 import { space } from "@destack/account/object";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { PACKAGE_ROLES, PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
@@ -55,7 +55,7 @@ export const release = defineObject(
                 kind: "check",
                 condition: { image: { length: 64, characters: "0-9a-f" } },
             },
-            version: { kind: "unique", on: ["parentId", "version"] },
+            version: { kind: "unique", on: ["parent", "version"] },
             build: { kind: "index", on: ["image"] },
         },
         access: {
@@ -105,4 +105,4 @@ export const release = defineObject(
 );
 
 /** A persisted release record. */
-export type Release = Select<typeof release.table>;
+export type Release = SelectRecord<typeof release.table>;

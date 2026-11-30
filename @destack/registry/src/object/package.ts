@@ -1,6 +1,6 @@
 import { resource, through, union, universe } from "@destack/access";
-import { account, space } from "@destack/account/object";
-import type { Select } from "@destack/db";
+import { account, space, AccountReference } from "@destack/account/object";
+import type { SelectRecord } from "@destack/db";
 import { defineObject, field, listed, PackageDescription, presentable } from "@destack/object";
 import { Digest, schema, Version } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
@@ -98,7 +98,7 @@ export const packageObject = defineObject(
         },
         indexes: {
             name: {
-                on: ["accountId", "name"],
+                on: ["account", "name"],
                 across: () => universe,
             },
             id: { on: ["id"], across: () => universe },
@@ -137,7 +137,7 @@ export const packageObject = defineObject(
     },
     (method) => ({
         create: method.create("publish", {
-            fields: ["accountId", "name", "visibility", "role"],
+            fields: ["account", "name", "visibility", "role"],
             onConflict: { key: "id" },
         }),
         /** Publish an account's packages in a pushed image, required ones first. */
@@ -148,7 +148,7 @@ export const packageObject = defineObject(
             prepared: schema.array(Publication).readonly(),
             input: schema.object({
                 /** The account publishing them. */
-                accountId: schema.identifier("account"),
+                account: AccountReference,
                 /** Who can read each, else as its package file asks, else unlisted at first. */
                 visibility: schema.enum(VISIBILITIES).exactOptional(),
                 /** The digest of the pushed image. */
@@ -196,4 +196,4 @@ export const packageObject = defineObject(
 );
 
 /** A persisted package record. */
-export type Package = Select<typeof packageObject.table>;
+export type Package = SelectRecord<typeof packageObject.table>;

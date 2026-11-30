@@ -27,7 +27,7 @@ export const reference = defineObject(
             deletedAt: field.time().optional(),
         },
         constraints: {
-            parentName: { kind: "unique", on: ["parentId", "name"] },
+            parentName: { kind: "unique", on: ["parent", "name"] },
             name: {
                 kind: "check",
                 condition: {
