@@ -9,7 +9,8 @@ import type { Provider } from "@destack/resource";
 import type { JsonObject, schema } from "@destack/schema";
 import { StackError } from "../error/index.ts";
 import type { Binding } from "./binding.ts";
-import type { Installation, ResourceRequirement } from "./installation.ts";
+import type { Installation } from "./installation.ts";
+import type { ResourceRequirement } from "./requirement.ts";
 
 /** A provider of a space's resources. */
 export type SpaceProvider = Provider<

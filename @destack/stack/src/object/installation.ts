@@ -45,7 +45,7 @@ import {
     Sandbox,
 } from "@destack/package";
 import { type BuildReader, ViewDescription } from "@destack/package/manifest";
-import { Plan, ResourceDescription } from "@destack/resource";
+import { Plan } from "@destack/resource";
 import { Digest, type Identifier, present, schema } from "@destack/schema";
 import {
     ObjectReference,
@@ -68,18 +68,6 @@ export const STACK_INSTALLATION = "stack";
 
 /** The milliseconds a caller waits for an installation not served yet: a deploy takes seconds. */
 const NOT_SERVED_RETRY_MILLISECONDS = 1000;
-
-/** A resource declaration of an installation's package. */
-export const ResourceRequirement = ResourceDescription.extend({
-    /** The package declaring the resource. */
-    package: PackageVersion,
-    /** The resource's kind, such as database. */
-    kind: DeclarationName,
-    /** The package defining the resource's kind. */
-    kindPackageId: PackageId,
-});
-/** A resource declaration of an installation's package. */
-export type ResourceRequirement = schema.Infer<typeof ResourceRequirement>;
 
 /** A view of an installation's revision, as a client opens it. */
 export const InstallationView = schema.object({

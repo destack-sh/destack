@@ -11,6 +11,7 @@ import { space } from "@destack/account/object";
 import { StackEvaluation } from "./stack.ts";
 import { StackError } from "../error/index.ts";
 import { Binding } from "./binding.ts";
+import { ResourceRequirement } from "./requirement.ts";
 import { argument, plural, t } from "@destack/locale";
 
 /** The revision namespace: the DNS namespace's UUIDv8 of installation-revision.destack.app. */
@@ -47,6 +48,8 @@ export const installationRevision = defineObject(
             definition: field.json(StackDefinition).optional(),
             /** The targets its package's declarations run with, by package and declaration name. */
             bindings: field.json(schema.array(Binding)),
+            /** The resources its build declares, which a later revision keeps while it runs. */
+            requirements: field.json(schema.array(ResourceRequirement)),
             /** The installation's generation the revision was made at. */
             generation: field.integer(),
             /** The SHA-256 digest of the build, the stack evaluation's inputs and the bindings. */
@@ -76,6 +79,7 @@ export const installationRevision = defineObject(
                 "declarations",
                 "definition",
                 "bindings",
+                "requirements",
                 "generation",
                 "digest",
             ],
