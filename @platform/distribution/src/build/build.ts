@@ -1,5 +1,5 @@
 import { TelemetryScope } from "@destack/telemetry";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { Account, account, type StackRelease } from "@destack/account/object";
 import type { Session } from "@destack/account/client";
 import type { PlatformDefinition } from "@destack/account/server";
@@ -11,6 +11,7 @@ import {
     CompilerPool,
     LocalBuildStore,
     Workspace,
+    type WorkspacePackage,
     type WorkspaceMemberOptions,
 } from "@destack/build";
 import { CLOUD_RUNTIMES } from "@destack/machine/cloudflare";
@@ -76,6 +77,14 @@ export type PublishOptions = Pick<
     "commit" | "visibility"
 >;
 
+/** What a package manifest says of its release: private, or exporting nothing, keeps it out. */
+const ReleasedManifest = schema.looseObject({
+    /** Whether the package stays out of every registry. */
+    private: schema.boolean().exactOptional(),
+    /** What the package exports, absent for a tool that installs nothing. */
+    exports: schema.unknown().exactOptional(),
+});
+
 /** How a platform build builds: its releases' version, and whether they build unreleased. */
 export interface PlatformBuildOptions {
     /** The version every release has, dev for unreleased builds. */
@@ -139,11 +148,7 @@ export class PlatformBuild implements AsyncDisposable {
 
         // read the workspace once at the release's version, and the packages of the stacks, the desktop and the template
         const workspace = await Workspace.open(root, compilers, { version });
-        const packages = [
-            await workspace.package(join(root, STACK)),
-            await workspace.package(join(root, DESKTOP)),
-            await workspace.package(join(root, TEMPLATE)),
-        ];
+        const packages = await PlatformBuild.#packages(workspace, root, host.files);
 
         // build an image of each member once, linking apps
         const releases = new Map<string, BuildReader>();
@@ -158,6 +163,53 @@ export class PlatformBuild implements AsyncDisposable {
         opened.move();
 
         return new PlatformBuild(store, releases, images, version);
+    }
+
+    /** Read the packages a workspace releases: its roots' closures and what apps build on. */
+    static async #packages(
+        workspace: Workspace,
+        root: string,
+        files: Environment<"files">["files"],
+    ): Promise<WorkspacePackage[]> {
+        // take the closures of the stacks, the desktop and the template
+        const roots = [STACK, DESKTOP, TEMPLATE];
+        const packages = await Promise.all(
+            roots.map((name) => workspace.package(join(root, name))),
+        );
+
+        // take every other Destack package of the scope apps build on, the template's, such as a library only apps use
+        const { handle: userland } = PackageName.split(TEMPLATE);
+        for (const [name, directory] of Object.entries(await workspace.members())) {
+            const isDestack = await files.exists(join(directory, "destack.json"));
+            const text = await files.readTextFile(join(directory, "package.json"));
+            const released = ReleasedManifest.parse(JSON.parse(text));
+            const isOpen = released.private !== true && released.exports !== undefined;
+            const isOwn =
+                PackageName.safeParse(name).success && PackageName.split(name).handle === userland;
+            const isMember = resolve(directory) !== resolve(root) && !roots.includes(name);
+            if (isDestack && isOpen && isOwn && isMember) {
+                packages.push(await workspace.package(directory));
+            }
+        }
+
+        return packages;
+    }
+
+    /** Read the name of every package a checkout releases, with no build. */
+    static async releases(
+        root: string,
+        host: Environment<"files" | "process" | "host">,
+    ): Promise<readonly string[]> {
+        // open the workspace over the release store, starting no compiler
+        await using opened = new AsyncDisposableStack();
+        const store = opened.use(await LocalBuildStore.open(join(root, RELEASES_DIRECTORY), host));
+        await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+        const workspace = await Workspace.open(root, compilers, {});
+
+        // name every member of the released packages' closures once
+        const packages = await PlatformBuild.#packages(workspace, root, host.files);
+
+        return [...new Set(packages.flatMap((each) => each.members.map((member) => member.name)))];
     }
 
     /** Publish each image into its account's forge, after the handles it requires. */
@@ -212,21 +264,33 @@ export class PlatformBuild implements AsyncDisposable {
         );
     }
 
-    /** Ask the platform's forge for the version the next release takes, as the stack's. */
+    /** Ask the forges for the version every released package may take next, the highest. */
     static async next(
         session: Session,
         universe: string,
         environment: Environment,
+        names: readonly string[],
     ): Promise<string> {
-        const { registry, home } = await PlatformBuild.#registry(
-            session,
-            universe,
-            PackageName.split(STACK).handle,
-            environment,
-        );
-        const { version } = await registry.package.next({ spaceId: home, name: STACK });
+        // ask each handle's forge for the next version of each of its packages
+        const handles = Map.groupBy(names, (name) => PackageName.split(name).handle);
+        const versions: string[] = [];
+        for (const [handle, named] of handles) {
+            const { registry, home } = await PlatformBuild.#registry(
+                session,
+                universe,
+                handle,
+                environment,
+            );
+            for (const name of named) {
+                versions.push((await registry.package.next({ spaceId: home, name })).version);
+            }
+        }
 
-        return version;
+        // take the highest, which every one of them may release at
+        return present(
+            versions.toSorted((left, right) => Version.compare(right, left))[0],
+            "a released package",
+        );
     }
 
     /** Open the forge of a handle's account at the machine serving its home, as the session. */
