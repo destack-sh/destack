@@ -989,23 +989,33 @@ export class Device<
         return signedIn;
     }
 
-    /** Enroll a machine that is not enrolled in the signed-in person's own account. */
+    /** Enroll the machine in the signed-in person's own account, then provision its own space. */
     async enroll(signedIn: Login["row"]): Promise<void> {
-        // leave an enrolled machine
+        // enroll a machine that is not enrolled, as the person
         const recorded = await this.loopback.computer();
-        if (recorded.enrollment?.status === "enrolled") {
-            return;
+        const session = await this.session(signedIn.id);
+        const personal = await session.personal();
+        if (recorded.enrollment?.status !== "enrolled") {
+            await this.machine().computer.enroll({
+                deviceId: recorded.scope,
+                requestId: RequestId.create(this.environment),
+                id: recorded.id,
+                login: signedIn.id,
+                accountId: personal.id,
+            });
         }
 
-        // enroll it in the person's own account as the person
-        const session = await this.session(signedIn.id);
-        await this.machine().computer.enroll({
-            deviceId: recorded.scope,
-            requestId: RequestId.create(this.environment),
-            id: recorded.id,
-            login: signedIn.id,
-            accountId: (await session.personal()).id,
-        });
+        // provision its space unless it has one or serves another account, resuming an earlier enrollment's
+        const enrolled = await this.loopback.computer();
+        const { accountId } = present(enrolled.enrollment, "the enrollment of the machine");
+        if (enrolled.space === null && accountId === personal.id) {
+            await this.machine().computer.provision({
+                deviceId: recorded.scope,
+                requestId: RequestId.create(this.environment),
+                id: recorded.id,
+                login: signedIn.id,
+            });
+        }
     }
 }
 

@@ -554,7 +554,7 @@ export class TestComputer implements AsyncDisposable {
                 startedAt: simulation.clock.now(),
             },
             ...(options.runtime === undefined ? {} : { runtime: options.runtime }),
-            bundled: (options.bundle ?? distribution).manifest,
+            manifest: (options.bundle ?? distribution).manifest,
             layer: (options.bundle ?? distribution).layer,
             ...(options.distribution === undefined ? {} : { distribution: options.distribution }),
             ...(enrollment === undefined ? {} : { enrollment }),
@@ -808,7 +808,7 @@ export class TestComputer implements AsyncDisposable {
         }, stepUp);
     }
 
-    /** Enroll the computer's machine in an account as a person signed in on its device. */
+    /** Enroll the computer's machine in an account as a person, with its own space. */
     async enroll(login: Login["row"], accountId: Identifier<"account">): Promise<void> {
         // enroll as the person
         const { id } = this.machine;
@@ -826,6 +826,14 @@ export class TestComputer implements AsyncDisposable {
             const [received] = await Scope.read(this.machine.database.snapshot(), [id]);
 
             return received !== undefined;
+        });
+
+        // provision its own space once it serves
+        await this.connect(machinePackage).computer.provision({
+            deviceId: this.device.id,
+            requestId: RequestId.create(this.environment),
+            id,
+            login: login.id,
         });
     }
 

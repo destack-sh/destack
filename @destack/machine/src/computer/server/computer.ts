@@ -46,6 +46,9 @@ const DIRECTORY_SYNC_MILLISECONDS = 60_000;
 /** When a caller asks again after the directory missed its sync: 1 s, about a follow's round. */
 const DIRECTORY_RETRY_MILLISECONDS = 1000;
 
+/** How long provisioning waits for the machine to serve: a minute, as the directory's sync. */
+const SERVE_MILLISECONDS = 60_000;
+
 /** The machine package's server on a computer: its record and the machine's own partition. */
 export class ComputerServer {
     /** Authorize the machine's own store: the placements and assignments in its replica. */
@@ -391,6 +394,10 @@ export class ComputerServer {
                         }
                     },
                 },
+                provision: {
+                    prepare: (context) => this.#provision(context),
+                    handle: (context) => context.update({ space: context.prepared }),
+                },
                 revoke: {
                     prepare: async (context) => {
                         // require a valid enrollment
@@ -445,6 +452,37 @@ export class ComputerServer {
             architecture: this.platform.architecture,
             model: this.platform.hostname,
         });
+    }
+
+    /** Create the computer's own space on it as the person, keeping one it has. */
+    async #provision(context: MethodContextOf<typeof computer, "provision", unknown>) {
+        // keep the space the computer has
+        const { target, input } = context;
+        if (target.space !== null) {
+            return target.space;
+        }
+
+        // refuse an unenrolled machine, and wait until the machine serves to place a space on it
+        const { enrollment } = target;
+        if (enrollment?.status !== "enrolled") {
+            throw MachineError.unenrolled("provisioning its space");
+        }
+        await this.machine.health.waitUp(context.environment.clock.timeout(SERVE_MILLISECONDS));
+
+        // create it in the machine's account, named as the machine
+        const session = await this.session(input.login);
+        const machine = await session.accounts().machine.get({
+            accountId: enrollment.accountId,
+            id: this.machine.id,
+        });
+        const created = await session.accounts().space.create({
+            accountId: enrollment.accountId,
+            requestId: RequestId.create(context.environment),
+            name: machine.name,
+            machine: this.machine.id,
+        });
+
+        return created.id;
     }
 
     /** Make a computer's name into a machine name of 63 characters at most. */
