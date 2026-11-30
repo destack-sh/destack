@@ -93,18 +93,15 @@ export function implementWorkflow<Input, Output, Waits extends ObjectType, Name 
                 // relate a placed step's runner, which reads and ends it
                 create: {
                     relate: (context) => {
-                        const columns = schema.looseObject({}).parse(context.input);
-                        const isPlaced = typeof columns["runnerId"] === "string";
+                        const { runner } = schema
+                            .looseObject({ runner: ObjectReference.nullable().exactOptional() })
+                            .parse(context.input);
 
                         return {
-                            relationships: isPlaced
-                                ? [
-                                      {
-                                          relation: "runner",
-                                          subject: ObjectReference.at("runner", columns),
-                                      },
-                                  ]
-                                : [],
+                            relationships:
+                                runner === undefined || runner === null
+                                    ? []
+                                    : [{ relation: "runner", subject: runner }],
                         };
                     },
                 },
@@ -116,7 +113,7 @@ export function implementWorkflow<Input, Output, Waits extends ObjectType, Name 
                         const { store } = context.execution;
                         const parent = present(
                             await context.read(run.table).findFirst({
-                                where: { id: context.target.parentId },
+                                where: { id: context.target.parent.id },
                             }),
                             `the run of step '${context.target.name}'`,
                         );

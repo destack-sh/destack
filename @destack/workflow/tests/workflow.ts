@@ -21,7 +21,7 @@ import type { ObjectConnection } from "@destack/object/client";
 import objectPackage from "@destack/object/package";
 import { implementPackage } from "@destack/object/server";
 import { Identifier, schema } from "@destack/schema";
-import { type Call, ObjectReference, RequestId, Scope, type Subject } from "@destack/sync";
+import { type Call, RequestId, Scope, Subject } from "@destack/sync";
 import { Table } from "@destack/db";
 import { onTestFinished } from "@destack/test";
 import { implementWorkflow, type Step } from "../src/server/index.ts";
@@ -205,10 +205,7 @@ export async function openServed<Input, Output>(
         ...[scope, runner, agentOf(spaceId)].map((delegate) => ({
             key: {
                 scope: Scope.universe.id,
-                delegatePackageId: delegate.packageId,
-                delegateType: delegate.type,
-                delegateScope: delegate.scope,
-                delegateId: delegate.id,
+                delegate,
             },
         })),
     );
@@ -245,16 +242,19 @@ export async function openServed<Input, Output>(
     const at = served.environment.clock.now();
     await served.database.transaction(async (transaction) =>
         transaction.insert(installation.table).values(
-            Table.complete(installation.table, {
-                id: context.installation,
-                scope: spaceId,
-                name: context.name,
-                packageId: note.package.id,
-                createdAt: at,
-                updatedAt: at,
-                ...ObjectReference.columns("createdBy", scope),
-                ...ObjectReference.columns("updatedBy", scope),
-            }),
+            Table.completeRow(
+                installation.table,
+                Table.values(installation.table, {
+                    id: context.installation,
+                    scope: spaceId,
+                    name: context.name,
+                    packageId: note.package.id,
+                    createdAt: at,
+                    updatedAt: at,
+                    createdBy: Subject.object(scope),
+                    updatedBy: Subject.object(scope),
+                }),
+            ),
         ),
     );
     const access = served.as(alice).client(objectPackage);

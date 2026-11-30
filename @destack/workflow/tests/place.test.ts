@@ -117,9 +117,9 @@ test("forward a placed step's call as the run's actor for its runner alone", asy
     );
 
     // create the note as the run's actor, answer it to the runner, and refuse the member
-    const notes = await fixture.served.database.select().from(note.table);
+    const notes = await fixture.served.database.snapshot().read(note.table).findMany();
     expect({
-        notes: notes.map((row) => [row.title, row.ownerId]),
+        notes: notes.map((row) => [row.title, row.owner.id]),
         answered: created,
         refused,
     }).toEqual({

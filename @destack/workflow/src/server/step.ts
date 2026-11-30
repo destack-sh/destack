@@ -1,5 +1,5 @@
 import { type AccessContext, AccessError } from "@destack/access";
-import { and, Condition, eq, type JsonCondition, Namespace, TABLE } from "@destack/db";
+import { Condition, eq, type JsonCondition, Namespace, TABLE } from "@destack/db";
 import type { Transaction } from "@destack/db/database";
 import {
     CallSite,
@@ -133,12 +133,11 @@ export class Step<Waits extends ObjectType = ObjectType> {
     /** Read the steps a run recorded. */
     static async load(store: ObjectStore, run: StepRun): Promise<StepRecord[]> {
         const table = run.workflow.step.table;
-        const rows = await store.database
-            .select()
-            .from(table)
-            .where(eq(table[TABLE].column("parentId"), run.row.id));
 
-        return rows;
+        return await store.database
+            .snapshot()
+            .read(table)
+            .findMany({ where: { parent: { id: run.row.id } } });
     }
 
     /** Make an object method call once as the run's actor, waiting for any approval it needs. */
@@ -213,7 +212,8 @@ export class Step<Waits extends ObjectType = ObjectType> {
     ): ObjectCall<typeof changeRequest, { readonly id: string }> | undefined {
         // open it in the run's scope, about the call, asking the person the run acts for
         const asked = { ...changeRequest.in(this.#run.row.scope), call };
-        const person = ObjectReference.columns("as", this.#caller.subject);
+        const subject = this.#caller.subject;
+        const person = { as: subject === undefined ? null : Subject.object(subject) };
 
         // ask the approvers an approval names, refusing a role's count, which names nobody to ask
         if (ObjectError.is(error, "APPROVAL_DENIED")) {
@@ -274,7 +274,7 @@ export class Step<Waits extends ObjectType = ObjectType> {
                 existing === undefined
                     ? this.#run.workflow.step.call("create", {
                           ...this.#run.workflow.step.in(this.#run.row.scope),
-                          parentId: this.#run.row.id,
+                          parent: { id: this.#run.row.id },
                           name,
                           position: this.#position(name),
                           ...values,
@@ -393,12 +393,12 @@ export class Step<Waits extends ObjectType = ObjectType> {
                 await this.#record(
                     this.#run.workflow.step.call("create", {
                         ...this.#run.workflow.step.in(this.#run.row.scope),
-                        parentId: this.#run.row.id,
+                        parent: { id: this.#run.row.id },
                         name,
                         position: this.#position(name),
                         function: work.function,
                         input: recorded(work.input),
-                        ...ObjectReference.columns("runner", runner),
+                        runner: Subject.object(runner),
                     }),
                 );
             }
@@ -593,7 +593,7 @@ export class Step<Waits extends ObjectType = ObjectType> {
         }
 
         // answer the child run the step recorded once it ends
-        const child = ObjectReference.at("child", recordedStep);
+        const child = present(recordedStep.child, `the child run of step '${name}'`);
         const table = workflow.run.table;
         const [invoked] = await this.#store.database
             .select()
@@ -657,22 +657,18 @@ export class Step<Waits extends ObjectType = ObjectType> {
         approvers: readonly ObjectReference[],
     ): Promise<{ readonly approver: Subject; readonly row: Approval | undefined }[]> {
         const table = approval.table;
-        const rows = await this.#store.database
-            .select()
-            .from(table)
-            .where(
-                and(
-                    eq(table.parentPackageId, subject.packageId),
-                    eq(table.parentType, subject.type),
-                    eq(table.parentId, subject.id),
-                ),
-            );
+        const records = await this.#store.database
+            .snapshot()
+            .read(table)
+            .findMany({
+                where: {
+                    parent: { packageId: subject.packageId, type: subject.type, id: subject.id },
+                },
+            });
 
         return approvers.map((approver) => ({
             approver,
-            row: rows.find((row) =>
-                Subject.same(ObjectReference.at("approver", row), Subject.parse(approver)),
-            ),
+            row: records.find((row) => Subject.same(row.approver, Subject.parse(approver))),
         }));
     }
 
@@ -688,7 +684,7 @@ export class Step<Waits extends ObjectType = ObjectType> {
                 approval.call("create", {
                     ...approval.in(subject.scope),
                     parent: { packageId: subject.packageId, type: subject.type, id: subject.id },
-                    ...ObjectReference.columns("approver", approver),
+                    approver: Subject.object(approver),
                 }),
             ];
         }
@@ -757,7 +753,7 @@ export class Step<Waits extends ObjectType = ObjectType> {
             existing === undefined
                 ? this.#run.workflow.step.call("create", {
                       ...this.#run.workflow.step.in(this.#run.row.scope),
-                      parentId: this.#run.row.id,
+                      parent: { id: this.#run.row.id },
                       name,
                       position: this.#position(name),
                       ...values,
@@ -787,14 +783,14 @@ export class Step<Waits extends ObjectType = ObjectType> {
         await this.#record(
             this.#run.workflow.step.call("create", {
                 ...this.#run.workflow.step.in(this.#run.row.scope),
-                parentId: this.#run.row.id,
+                parent: { id: this.#run.row.id },
                 name,
                 position: this.#position(name),
                 ...(at === undefined ? {} : { wakeAt: at }),
                 ...(child === undefined
                     ? {}
                     : {
-                          ...ObjectReference.columns("child", child.run),
+                          child: child.run,
                           onParentClose: child.onParentClose,
                       }),
             }),
@@ -814,17 +810,11 @@ export class Step<Waits extends ObjectType = ObjectType> {
     /** Read a step this advance started, absent before. */
     async #started(name: string): Promise<StepRecord | undefined> {
         const table = this.#run.workflow.step.table;
-        const [row] = await this.#store.database
-            .select()
-            .from(table)
-            .where(
-                and(
-                    eq(table[TABLE].column("parentId"), this.#run.row.id),
-                    eq(table[TABLE].column("name"), name),
-                ),
-            );
 
-        return row;
+        return await this.#store.database
+            .snapshot()
+            .read(table)
+            .findFirst({ where: { parent: { id: this.#run.row.id }, name } });
     }
 
     /** Read a step's place in its run: the order this advance took it in. */

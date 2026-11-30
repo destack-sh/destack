@@ -1,5 +1,6 @@
+import { Table } from "@destack/db";
 import { schema } from "@destack/schema";
-import { ObjectReference, RequestId, Scope } from "@destack/sync";
+import { RequestId, Scope } from "@destack/sync";
 import { AccessContext, Caller, principal } from "@destack/access";
 import objectPackage from "@destack/object/package";
 import { expect, single, test } from "@destack/test";
@@ -61,9 +62,12 @@ async function openReview(): Promise<{
 
     // decide as an approver on their approval of the note
     const decide = async (approver: "alice" | "bob", decision: "approve" | "reject") => {
-        const rows = await fixture.served.database.select().from(approval.table);
+        const rows = await fixture.served.database
+            .select()
+            .from(approval.table)
+            .then((found) => found.map((row) => Table.record(approval.table, row)));
         const subject = approver === "alice" ? alice : bob;
-        const mine = rows.find((row) => ObjectReference.at("approver", row).id === subject.id);
+        const mine = rows.find((row) => row.approver.id === subject.id);
         if (mine === undefined) {
             throw new TypeError(`'${approver}' was not asked`);
         }
@@ -99,9 +103,12 @@ test("reject a note once one approver rejects, and ask both again in a later rev
     await fixture.waitUntil(
         (rows) => rows.length === 2 && rows.some((row) => row["state"] === "waiting"),
     );
-    const states = (await fixture.served.database.select().from(approval.table)).map(
-        (row) => row.state,
-    );
+    const states = (
+        await fixture.served.database
+            .select()
+            .from(approval.table)
+            .then((found) => found.map((row) => Table.record(approval.table, row)))
+    ).map((row) => row.state);
     expect([first?.["output"], states]).toEqual(["rejected", ["requested", "requested"]]);
 });
 
@@ -164,15 +171,22 @@ test("wait at a call alice's grant gives once approved, ask her in a change requ
 
     // start the run, and approve as alice once the change request asks her
     await fixture.start(() => release.start({ id }, actor()));
-    const approvals = () => fixture.served.database.select().from(approval.table);
+    const approvals = () =>
+        fixture.served.database
+            .select()
+            .from(approval.table)
+            .then((found) => found.map((row) => Table.record(approval.table, row)));
     await fixture.when(async () => (await approvals()).length > 0);
     const asked = single(await approvals());
     await decideApproval(fixture, alice, asked, "approve");
     const [run] = await fixture.waitUntil((rows) => rows[0]?.["state"] === "completed");
 
     // expect alice asked, the change applied, and the run answering the published title
-    const [request] = await fixture.served.database.select().from(changeRequest.table);
-    expect([ObjectReference.at("approver", asked), request?.state, run?.["output"]]).toEqual([
+    const [request] = await fixture.served.database
+        .select()
+        .from(changeRequest.table)
+        .then((found) => found.map((row) => Table.record(changeRequest.table, row)));
+    expect([asked.approver, request?.state, run?.["output"]]).toEqual([
         alice,
         "applied",
         { title: "Final" },
@@ -203,20 +217,24 @@ test("wait at a call alice's grant lacks, ask her to make it as herself, and ans
 
     // start the run, and approve as alice once the change request asks her
     await fixture.start(() => release.start({ id }, actor()));
-    const approvals = () => fixture.served.database.select().from(approval.table);
+    const approvals = () =>
+        fixture.served.database
+            .select()
+            .from(approval.table)
+            .then((found) => found.map((row) => Table.record(approval.table, row)));
     await fixture.when(async () => (await approvals()).length > 0);
     const asked = single(await approvals());
     await decideApproval(fixture, alice, asked, "approve");
     const [run] = await fixture.waitUntil((rows) => rows[0]?.["state"] === "completed");
 
     // expect a change run as alice, naming the permission allowing it from now on adds
-    const request = single(await fixture.served.database.select().from(changeRequest.table));
-    expect([
-        ObjectReference.at("as", request),
-        request.grant,
-        request.state,
-        run?.["output"],
-    ]).toEqual([
+    const request = single(
+        await fixture.served.database
+            .select()
+            .from(changeRequest.table)
+            .then((found) => found.map((row) => Table.record(changeRequest.table, row))),
+    );
+    expect([request.as, request.grant, request.state, run?.["output"]]).toEqual([
         alice,
         { ...note.permission("publish"), scope: spaceId },
         "applied",
@@ -255,7 +273,11 @@ test("wait at a call alice must sign in again for, ask her to make it as herself
 
     // start the run, and approve as alice signed in with two factors once the change request asks her
     await fixture.start(() => tidy.start({ id }, actor()));
-    const approvals = () => fixture.served.database.select().from(approval.table);
+    const approvals = () =>
+        fixture.served.database
+            .select()
+            .from(approval.table)
+            .then((found) => found.map((row) => Table.record(approval.table, row)));
     await fixture.when(async () => (await approvals()).length > 0);
     const asked = single(await approvals());
     const at = fixture.served.store.clock.now();
@@ -274,13 +296,13 @@ test("wait at a call alice must sign in again for, ask her to make it as herself
     const [run] = await fixture.waitUntil((rows) => rows[0]?.["state"] === "completed");
 
     // expect a change run as alice asking her step-up, and the run answering the archived title
-    const request = single(await fixture.served.database.select().from(changeRequest.table));
-    expect([
-        ObjectReference.at("as", request),
-        request.stepUp,
-        asked.stepUp,
-        run?.["output"],
-    ]).toEqual([
+    const request = single(
+        await fixture.served.database
+            .select()
+            .from(changeRequest.table)
+            .then((found) => found.map((row) => Table.record(changeRequest.table, row))),
+    );
+    expect([request.as, request.stepUp, asked.stepUp, run?.["output"]]).toEqual([
         alice,
         { assurance: 2, maxAge: 15 * 60 * 1000 },
         { assurance: 2, maxAge: 15 * 60 * 1000 },

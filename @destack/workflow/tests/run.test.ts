@@ -1,6 +1,6 @@
 import { principal, relation } from "@destack/access";
 import { space } from "@destack/account/object";
-import { eq, TABLE } from "@destack/db";
+import { eq, Table, TABLE } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
@@ -464,7 +464,7 @@ test("wait until a run ends and answer it as it ended, and refuse a wait its sig
                 isSleeping,
         );
 
-        return new Run(answer, present(row, "the started run"));
+        return new Run(answer, Table.record(answer.run.table, present(row, "the started run")));
     };
 
     // wait for the quick run, and abort the wait for the sleeping one

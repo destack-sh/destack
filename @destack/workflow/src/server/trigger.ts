@@ -11,10 +11,10 @@ import {
     now,
     Predicate,
     type Row,
-    type Select,
-    type Table,
+    Table,
     Change,
     type LogPosition,
+    type SelectRecord,
 } from "@destack/db";
 import type { DatabaseConnection, Cursor } from "@destack/db/database";
 import {
@@ -61,7 +61,7 @@ const SLOT_MILLISECONDS = 7 * 24 * 60 * 60_000;
 const SNAPSHOT_PAGE_ROWS = 500;
 
 /** A trigger's row as its workflow's trigger type stores it. */
-type TriggerRecord = Select<TriggerType["table"]>;
+type TriggerRecord = SelectRecord<TriggerType["table"]>;
 
 /** A workflow's triggers as its server fires them: schedules, changes and webhooks. */
 export class TriggerServer<Input> {
@@ -350,13 +350,8 @@ export class TriggerServer<Input> {
     ): Promise<TriggerRecord | undefined> {
         // read the row by the space and the name
         const { trigger } = this.#workflow;
-        const column = (field: string) => trigger.table[TABLE].column(field);
-        const [row] = await database
-            .select()
-            .from(trigger.table)
-            .where(and(eq(column("scope"), scope), eq(column("name"), name)));
 
-        return row;
+        return await database.snapshot().read(trigger.table).findFirst({ where: { scope, name } });
     }
 
     /** Read a trigger's identity, which names its log checkpoint and derives its requests. */

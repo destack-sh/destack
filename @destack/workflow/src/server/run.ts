@@ -1,5 +1,5 @@
 import { AccessContext, AccessError, Attribution, Caller, Grant, principal } from "@destack/access";
-import { type Select, Lease, LEASE_MILLISECONDS } from "@destack/db";
+import { Lease, LEASE_MILLISECONDS, type SelectRecord } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import {
     Limits,
@@ -13,7 +13,7 @@ import {
 } from "@destack/object";
 import { RetryPolicy } from "@destack/environment";
 import { canonicalize, Duration, present, schema } from "@destack/schema";
-import { type Call, ObjectReference, ObjectTypeReference, Scope, Subject } from "@destack/sync";
+import { type Call, ObjectTypeReference, Scope, Subject } from "@destack/sync";
 import { Failure } from "@destack/error";
 import type { ObjectStore } from "@destack/object/server";
 import type { RunContext } from "../step/step.ts";
@@ -31,17 +31,17 @@ export class Run<Input = unknown, Output = unknown, Waits extends ObjectType = O
     /** The workflow the run belongs to. */
     readonly workflow: Workflow<Input, Output, Waits>;
     /** The run's row. */
-    readonly row: Select<RunType["table"]>;
+    readonly row: SelectRecord<RunType["table"]>;
 
     /** Read a run of a workflow from its row. */
-    constructor(workflow: Workflow<Input, Output, Waits>, row: Select<RunType["table"]>) {
+    constructor(workflow: Workflow<Input, Output, Waits>, row: SelectRecord<RunType["table"]>) {
         this.workflow = workflow;
         this.row = row;
     }
 
     /** The principal the run acts for. */
     get actor(): Subject {
-        return ObjectReference.at("actor", this.row);
+        return this.row.actor;
     }
 
     /** The run's row as the workflow's run calls target it. */
@@ -135,7 +135,7 @@ export class Run<Input = unknown, Output = unknown, Waits extends ObjectType = O
         const { step: name } = context.input;
         const [from] = await context
             .read(this.workflow.step)
-            .findMany({ where: { parentId: this.row.id, name } });
+            .findMany({ where: { parent: { id: this.row.id }, name } });
         if (from === undefined) {
             throw WorkflowError.of(
                 "STEP_NOT_FOUND",
@@ -146,7 +146,7 @@ export class Run<Input = unknown, Output = unknown, Waits extends ObjectType = O
         // forget the step and every later one, and make the run due again from its first attempt
         const later = await context
             .read(this.workflow.step)
-            .findMany({ where: { parentId: this.row.id, position: { gte: from.position } } });
+            .findMany({ where: { parent: { id: this.row.id }, position: { gte: from.position } } });
         const target = this.target;
         await context.mutate(context.self, [
             ...later.map((row) =>
@@ -211,7 +211,7 @@ export class Run<Input = unknown, Output = unknown, Waits extends ObjectType = O
         // read the run's steps
         const { step: stepType } = this.workflow;
         const steps = await context.read(this.workflow.step.table).findMany({
-            where: { parentId: this.row.id },
+            where: { parent: { id: this.row.id } },
         });
 
         // cancel each step still open on its runner, which stops the runner's work
@@ -234,7 +234,9 @@ export class Run<Input = unknown, Output = unknown, Waits extends ObjectType = O
 
         // read the children of the run's invoke steps that end with it
         const children = steps.flatMap((step) =>
-            step.onParentClose === "cancel" ? [ObjectReference.at("child", step)] : [],
+            step.onParentClose === "cancel"
+                ? [present(step.child, `the child run of step '${step.name}'`)]
+                : [],
         );
 
         // cancel each child while it is live

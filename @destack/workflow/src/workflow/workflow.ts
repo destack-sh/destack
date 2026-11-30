@@ -6,7 +6,7 @@ import { DeclarationName, ModuleMetadata } from "@destack/package";
 import type { Declaration } from "@destack/package/declare";
 import { RetryPolicy } from "@destack/environment";
 import { canonicalize, Duration, type JsonValue, schema } from "@destack/schema";
-import { Call, ObjectReference, Subject } from "@destack/sync";
+import { Call, Subject } from "@destack/sync";
 import { Failure } from "@destack/error";
 import { changeRequest } from "@destack/object";
 import type { RunContext } from "../step/step.ts";
@@ -220,7 +220,7 @@ export function defineWorkflow<
                 ...(options.key === undefined ? {} : { key: options.key }),
                 ...(options.mode === undefined ? {} : { mode: options.mode }),
                 ...(options.at === undefined ? {} : { wakeAt: options.at }),
-                ...ObjectReference.columns("actor", options.actor),
+                actor: Subject.object(options.actor),
                 ...(options.cause === undefined ? {} : { cause: options.cause }),
             }),
     });
@@ -365,17 +365,7 @@ function declareRun(
         },
         () => ({
             create: method.create("advance", {
-                fields: [
-                    "input",
-                    "key",
-                    "wakeAt",
-                    "deadline",
-                    "actorPackageId",
-                    "actorType",
-                    "actorScope",
-                    "actorId",
-                    "cause",
-                ],
+                fields: ["input", "key", "wakeAt", "deadline", "actor", "cause"],
                 input: schema.object({
                     /** What a start of a live run's key does. */
                     mode: schema.enum(["dedupe", "replace"]).exactOptional(),
@@ -445,7 +435,7 @@ function declareStep(
                 runner: field.subject(machine).optional(),
             },
             constraints: {
-                name: { kind: "unique", on: ["parentId", "name"] },
+                name: { kind: "unique", on: ["parent", "name"] },
                 placed: {
                     kind: "check",
                     condition: {
@@ -453,12 +443,12 @@ function declareStep(
                             {
                                 function: { isNull: true },
                                 input: { isNull: true },
-                                runnerId: { isNull: true },
+                                runner: { isNull: true },
                             },
                             {
                                 function: { isNotNull: true },
                                 input: { isNotNull: true },
-                                runnerId: { isNotNull: true },
+                                runner: { isNotNull: true },
                             },
                         ],
                     },
@@ -522,7 +512,7 @@ function declarePlaced(name: string, step: StepType) {
         queries: ({ runner }) => [
             step.query({
                 scopes: "every",
-                where: ObjectReference.columns("runner", Subject.read(runner)),
+                where: { runner: Subject.object(Subject.read(runner)) },
             }),
         ],
     });
