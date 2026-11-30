@@ -1,5 +1,6 @@
 {
     "name": "@destack/machine-start-fixture",
+    "private": true,
     "type": "module",
     "exports": {
         "./package": "./src/package.ts",
