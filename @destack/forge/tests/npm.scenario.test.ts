@@ -1,4 +1,5 @@
 import type { TestPerson } from "@destack/account/test";
+import { UniverseOrigin } from "@destack/account/address";
 import { Pipe } from "@destack/environment";
 import { Tarball, TarballEntry } from "@destack/package/archive";
 import { expect, test } from "@destack/test";
@@ -29,7 +30,10 @@ test("list a package to npm clients and serve its release's tarball, to its read
 
     // address the tarball at the universe's npm address, which forwards the caller's token on its origin
     const { machine } = forge.home;
-    const universe = `${(await machine.universe()).origin}/.npm`;
+    const universe = UniverseOrigin.npm(
+        (await machine.universe()).origin,
+        await machine.universeId(),
+    );
     const tarball = `${universe}${file}`;
     expect([listed.status, packument]).toEqual([
         200,

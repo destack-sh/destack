@@ -1,12 +1,13 @@
 import { Caller, principal } from "@destack/access";
 import { BuildStore } from "@destack/build/store";
 import type { BuildLayer } from "@destack/package/manifest";
-import type { Environment } from "@destack/environment";
+import { type Environment, Once } from "@destack/environment";
 import { inArray, type Select, TABLE } from "@destack/db";
 import { type BlobStore, type Snapshot, Transaction } from "@destack/db/database";
 import { Lease } from "@destack/resource";
 import { UniverseOrigin } from "@destack/account/address";
-import { Directory } from "@destack/account/client";
+import { Directory, Issuer } from "@destack/account/client";
+import { Bookmark } from "@destack/object/client";
 import { account, claimShape, spaceRecordShape } from "@destack/account/object";
 import {
     Claim,
@@ -109,6 +110,8 @@ export class Forge {
     readonly #repositories: RepositoryHosting;
     /** The host's builtins npm clients install, each packed on first ask, by name. */
     #builtins: Promise<ReadonlyMap<string, () => Promise<Builtin>>> | undefined;
+    /** The universe's npm address, below its identifier, read from its issuer's metadata once. */
+    readonly #address = new Once<string>();
 
     /** Serve the forge over its home's storage and stores. */
     constructor(options: ForgeOptions) {
@@ -359,8 +362,7 @@ export class Forge {
         const found = (await Forge.find(full, reader, home)).package;
 
         // list tarballs at the universe's npm address, which stays one across the forge's machines
-        const { universe } = this.#options;
-        const npm = `${universe}/.npm`;
+        const npm = await this.#npmAddress();
 
         // answer a builtin of the host's distribution where no package claims its name
         if (found === undefined) {
@@ -424,6 +426,21 @@ export class Forge {
         );
 
         return Response.json(listing);
+    }
+
+    /** Read the universe's npm address, below its identifier, once. */
+    #npmAddress(): Promise<string> {
+        return this.#address.get(async () => {
+            const { universe, fetch, environment } = this.#options;
+            const issuer = new Issuer(
+                UniverseOrigin.issuer(universe),
+                fetch,
+                environment,
+                new Bookmark(),
+            );
+
+            return UniverseOrigin.npm(universe, await issuer.universeId());
+        });
     }
 
     /** Map each builtin of the host's distribution to its packing, each packed on its first ask. */
