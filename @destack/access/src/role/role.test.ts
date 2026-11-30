@@ -1,6 +1,6 @@
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { Scope, type Subject } from "@destack/sync";
-import { and, asc, eq, ne } from "@destack/db";
+import { and, asc, eq, ne, Table } from "@destack/db";
 import { Transaction } from "@destack/db/database";
 import { PackageId } from "@destack/package";
 import { present, schema } from "@destack/schema";
@@ -495,7 +495,7 @@ test("bind only roles whose permissions the granting caller has at their approva
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'edit' is forbidden: it is not granted",
+        "permission 'cell.edit' is forbidden: user 'universe/alice' cannot edit node 'personal/a'",
     ]);
 
     // reject binding a role granting that permission on approvals too
@@ -521,7 +521,7 @@ test("bind only roles whose permissions the granting caller has at their approva
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'edit' is forbidden: it is not granted",
+        "permission 'cell.edit' is forbidden: user 'universe/alice' cannot edit node 'personal/a'",
     ]);
 
     // refuse binding a role to a subject set that resolving never expands
@@ -593,7 +593,7 @@ test("let owners have everything in their scope, make owners, and never remove t
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'share' is forbidden: it is not granted",
+        "permission 'space.share' is forbidden: user 'universe/alice' cannot share space 'universe/personal'",
     ]);
     const second = await Authorization.run(
         universe,
@@ -858,7 +858,7 @@ test("refuse an offer whose inviting principal lost the authority to grant it", 
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'share' is forbidden: it is not granted",
+        "permission 'node.share' is forbidden: user 'universe/bob' cannot share node 'personal/a'",
     ]);
 });
 
@@ -1138,7 +1138,10 @@ test("assign a role to one subject alone, revoking the previous subject and leav
         createdAt: 2000,
         expiresAt: null,
     };
-    expect([again, rows.map((row) => Relationship.decode(row))]).toEqual([[binding], [binding]]);
+    expect([
+        again,
+        rows.map((row) => Relationship.decode(Table.record(accessRelationship, row))),
+    ]).toEqual([[binding], [binding]]);
 });
 
 test("refuse declaring and assigning roles to a caller without the permissions", async () => {
@@ -1168,7 +1171,7 @@ test("refuse declaring and assigning roles to a caller without the permissions",
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'create' is forbidden: it is not granted",
+        "permission 'role.create' is forbidden: user 'universe/alice' cannot create space 'universe/personal'",
     ]);
     expect(
         await refusal(
@@ -1183,7 +1186,7 @@ test("refuse declaring and assigning roles to a caller without the permissions",
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'update' is forbidden: it is not granted",
+        "permission 'role.update' is forbidden: user 'universe/alice' cannot update space 'universe/personal'",
     ]);
     expect(
         await refusal(
@@ -1194,7 +1197,7 @@ test("refuse declaring and assigning roles to a caller without the permissions",
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'share' is forbidden: it is not granted",
+        "permission 'space.share' is forbidden: user 'universe/alice' cannot share space 'universe/personal'",
     ]);
 });
 
@@ -1293,8 +1296,16 @@ test("define a role giving a permission on approvals only at as many as the defi
     ]).toEqual([
         "two",
         "three",
-        ["FORBIDDEN", "PERMISSION_DENIED", "permission 'read' is forbidden: it is not granted"],
-        ["FORBIDDEN", "PERMISSION_DENIED", "permission 'read' is forbidden: it is not granted"],
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            "permission 'node.read' is forbidden: user 'universe/bob' cannot read space 'universe/personal'",
+        ],
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            "permission 'node.read' is forbidden: user 'universe/bob' cannot read space 'universe/personal'",
+        ],
         [
             "BAD_REQUEST",
             "PERMISSION_INVALID",

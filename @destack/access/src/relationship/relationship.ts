@@ -4,19 +4,13 @@ import {
     sql,
     type Comparable,
     type Condition,
-    type OpenCondition,
-    type Select,
     type SQL,
+    type SelectRecord,
+    type TableCondition,
 } from "@destack/db";
 import { accessRole, OWNER_ROLE } from "../role/table.ts";
 import type { Authorization } from "../authorizer/authorization.ts";
-import {
-    ObjectReference,
-    type ObjectTypeReference,
-    AccessName,
-    type ReferenceColumns,
-    Subject,
-} from "@destack/sync";
+import { ObjectReference, type ObjectTypeReference, AccessName, Subject } from "@destack/sync";
 import type { Transaction, Snapshot } from "@destack/db/database";
 import { AccessError } from "../error/index.ts";
 import { Manager } from "../manager/manager.ts";
@@ -24,7 +18,7 @@ import { accessRelationship, type RelationshipColumnMap, type RoleBinding } from
 
 /** A relationship as its row encodes it, before a manager and revision apply. */
 type EncodedRelationship = Omit<
-    Select<typeof accessRelationship>,
+    SelectRecord<typeof accessRelationship>,
     | "revision"
     | "managerInstallationId"
     | "managerPackageId"
@@ -87,9 +81,9 @@ export const Relationship = {
             createdAt: relationship.createdAt,
             updatedAt: relationship.createdAt,
             scope,
-            ...Relationship.objectColumns(relationship.object),
+            object: relationship.object,
             ...Relationship.viaColumns(relationship),
-            ...Relationship.subjectColumns(relationship.subject),
+            subject: relationship.subject,
             expiresAt: relationship.expiresAt,
             linkSecret: relationship.linkSecret ?? null,
             objectKey: ObjectReference.key(relationship.object),
@@ -122,10 +116,8 @@ export const Relationship = {
     },
 
     /** Report whether a row lives inside its object, which binds the object's own role there. */
-    isInside(
-        row: Pick<Select<typeof accessRelationship>, "scope" | "objectScope" | "objectId">,
-    ): boolean {
-        return row.scope === row.objectId && row.objectScope !== row.objectId;
+    isInside(row: Pick<SelectRecord<typeof accessRelationship>, "scope" | "object">): boolean {
+        return row.scope === row.object.id && row.object.scope !== row.object.id;
     },
 
     /** Match a row inside its object in SQL, as `isInside` decides it. */
@@ -133,50 +125,13 @@ export const Relationship = {
         return sql`(${row.scope} = ${row.objectId} AND ${row.objectScope} <> ${row.objectId})`;
     },
 
-    /** Read a row's subject from its subject columns. */
-    subjectOf(
-        row: Pick<
-            Select<typeof accessRelationship>,
-            "subjectPackageId" | "subjectType" | "subjectScope" | "subjectId" | "subjectRelation"
-        >,
-    ): Subject {
-        return {
-            packageId: row.subjectPackageId,
-            type: row.subjectType,
-            scope: row.subjectScope,
-            id: row.subjectId,
-            ...(row.subjectRelation === null ? {} : { relation: row.subjectRelation }),
-        };
-    },
-
-    /** Write a relationship's object as its columns, which also match the rows on the object. */
-    objectColumns(object: ObjectReference): ReferenceColumns<"object"> {
-        return ObjectReference.columns("object", object);
-    },
-
-    /** Write a relationship's subject as its columns. */
-    subjectColumns(
-        subject: Subject,
-    ): Pick<
-        Select<typeof accessRelationship>,
-        "subjectPackageId" | "subjectType" | "subjectScope" | "subjectId" | "subjectRelation"
-    > {
-        return {
-            subjectPackageId: subject.packageId,
-            subjectType: subject.type,
-            subjectScope: subject.scope,
-            subjectId: subject.id,
-            subjectRelation: subject.relation ?? null,
-        };
-    },
-
     /** Read a relationship from its row. */
-    decode(row: Select<typeof accessRelationship>): Relationship {
+    decode(row: SelectRecord<typeof accessRelationship>): Relationship {
         return {
             id: row.id,
-            object: ObjectReference.at("object", row),
+            object: row.object,
             ...Relationship.viaRelation(row),
-            subject: Relationship.subjectOf(row),
+            subject: row.subject,
             createdAt: row.createdAt,
             expiresAt: row.expiresAt,
             ...(row.linkSecret === null ? {} : { linkSecret: Digest.parse(row.linkSecret) }),
@@ -187,12 +142,14 @@ export const Relationship = {
     async readByObject(
         snapshot: Snapshot,
         objects: readonly ObjectReference[],
-    ): Promise<Select<typeof accessRelationship>[]> {
-        return snapshot.select(
+    ): Promise<SelectRecord<typeof accessRelationship>[]> {
+        const rows = await snapshot.select(
             accessRelationship,
             ["objectPackageId", "objectType", "objectScope", "objectId"],
             objects.map((object) => [object.packageId, object.type, object.scope, object.id]),
         );
+
+        return rows.map((row) => Table.record(accessRelationship, row));
     },
 
     /** Read an object's relationships that match a relation or role and a subject exactly. */
@@ -207,21 +164,16 @@ export const Relationship = {
             /** The one subject, subject set or wildcard with them, any by default. */
             readonly subject?: Subject;
         },
-    ): Promise<Select<typeof accessRelationship>[]> {
+    ): Promise<SelectRecord<typeof accessRelationship>[]> {
         // match the object, then each given field exactly
         const { relation, role, subject } = match;
 
         return reader.read(accessRelationship).findMany({
             where: {
-                ...Relationship.objectColumns(object),
+                object,
                 ...(relation === undefined ? {} : { relation }),
                 ...(role === undefined ? {} : { roleId: schema.identifier("role").parse(role) }),
-                ...(subject === undefined
-                    ? {}
-                    : {
-                          ...Relationship.subjectColumns(subject),
-                          subjectRelation: nullable(subject.relation ?? null),
-                      }),
+                ...(subject === undefined ? {} : { subject }),
             },
         });
     },
@@ -230,7 +182,7 @@ export const Relationship = {
     async readBySubject(
         snapshot: Snapshot,
         subjects: readonly Subject[],
-    ): Promise<Select<typeof accessRelationship>[]> {
+    ): Promise<SelectRecord<typeof accessRelationship>[]> {
         // list each possible relationship subject, with the wildcards that match plain subjects
         const wanted = new Map<string, readonly (string | null)[]>();
         for (const subject of subjects) {
@@ -262,44 +214,36 @@ export const Relationship = {
             [...tuples.values()],
         );
 
-        return rows.filter((row) =>
-            wanted.has(
-                JSON.stringify([
-                    row.subjectPackageId,
-                    row.subjectType,
-                    row.subjectScope,
-                    row.subjectId,
-                    row.subjectRelation,
-                ]),
-            ),
-        );
+        return rows
+            .filter((row) =>
+                wanted.has(
+                    JSON.stringify([
+                        row.subjectPackageId,
+                        row.subjectType,
+                        row.subjectScope,
+                        row.subjectId,
+                        row.subjectRelation,
+                    ]),
+                ),
+            )
+            .map((row) => Table.record(accessRelationship, row));
     },
 
-    /** Match the rows of exactly one subject, as a row condition. */
-    subjectCondition(subject: Subject): OpenCondition {
+    /** Match some subjects' relationships, a plain subject's also by its wildcards. */
+    heldBy(subjects: readonly Subject[]): TableCondition<typeof accessRelationship> {
         return {
-            subjectPackageId: subject.packageId,
-            subjectType: subject.type,
-            subjectScope: subject.scope,
-            subjectId: subject.id,
-            subjectRelation: subject.relation ?? { isNull: true },
-        };
-    },
-
-    /** Match some subjects' relationships, with plain subjects' wildcards, as a row condition. */
-    heldBy(subjects: readonly Subject[]): OpenCondition {
-        return {
-            OR: subjects.map((subject) => {
-                const isPlain = subject.relation === undefined;
-
-                return {
-                    subjectPackageId: subject.packageId,
-                    subjectType: subject.type,
-                    subjectScope: isPlain ? { in: [subject.scope, "*"] } : subject.scope,
-                    subjectId: isPlain ? { in: [subject.id, "*"] } : subject.id,
-                    subjectRelation: subject.relation ?? { isNull: true },
-                };
-            }),
+            subject: {
+                in: subjects.flatMap((subject) =>
+                    subject.relation === undefined
+                        ? [
+                              subject,
+                              { ...subject, scope: "*" },
+                              { ...subject, id: "*" },
+                              { ...subject, scope: "*", id: "*" },
+                          ]
+                        : [subject],
+                ),
+            },
         };
     },
 
@@ -314,23 +258,19 @@ export const Relationship = {
     },
 
     /** Match the rows with an encoded relationship's tuple, as the unique tuple compares them. */
-    equal(row: EncodedRelationship): Condition<Select<typeof accessRelationship>> {
+    equal(row: EncodedRelationship): TableCondition<typeof accessRelationship> {
         return {
-            ...Relationship.objectColumns(ObjectReference.at("object", row)),
+            object: row.object,
             relation: nullable(row.relation),
             roleId: nullable(row.roleId),
-            subjectPackageId: row.subjectPackageId,
-            subjectType: row.subjectType,
-            subjectScope: row.subjectScope,
-            subjectId: row.subjectId,
-            subjectRelation: nullable(row.subjectRelation),
+            subject: row.subject,
             linkSecret: nullable(row.linkSecret),
         };
     },
 
     /** Read whether a relationship row uses a relation or role, refusing neither or both. */
     viaRelation(
-        row: Pick<Select<typeof accessRelationship>, "relation" | "roleId"> & {
+        row: Pick<SelectRecord<typeof accessRelationship>, "relation" | "roleId"> & {
             readonly id: string;
         },
     ): { readonly relation: string } | { readonly role: string } {
@@ -357,14 +297,14 @@ export const Relationship = {
     /** Write what a relationship relates through as its row's relation and role columns. */
     viaColumns(
         relationship: { readonly relation: string } | { readonly role: string },
-    ): Pick<Select<typeof accessRelationship>, "relation" | "roleId"> {
+    ): Pick<SelectRecord<typeof accessRelationship>, "relation" | "roleId"> {
         return "relation" in relationship
             ? { relation: relationship.relation, roleId: null }
             : { relation: null, roleId: schema.identifier("role").parse(relationship.role) };
     },
 
     /** Decide whether a relationship binds a role. */
-    isBinding(row: Select<typeof accessRelationship>): row is RoleBinding {
+    isBinding(row: SelectRecord<typeof accessRelationship>): row is RoleBinding {
         return row.roleId !== null;
     },
 
@@ -441,7 +381,7 @@ export const Relationship = {
                 const key = schema.identifier("relationship").parse(id);
                 const row = await authorization.transaction.read(accessRelationship).findFirst({
                     where: {
-                        ...Relationship.objectColumns(object),
+                        object,
                         id: key,
                     },
                 });
@@ -581,7 +521,7 @@ function identity(relationship: RelationshipRequest | Relationship): string {
 /** Refuse a replacement whose final set leaves an object without a required relationship. */
 async function requireReplaced(
     authorization: Authorization,
-    stale: readonly { readonly row: Select<typeof accessRelationship> }[],
+    stale: readonly { readonly row: SelectRecord<typeof accessRelationship> }[],
     added: readonly RelationshipRequest[],
 ): Promise<void> {
     const removed = new Set(stale.map(({ row }) => row.id));
@@ -618,7 +558,7 @@ async function requireReplaced(
 /** Refuse removing an object's last owner binding or last relationship of a required relation. */
 async function requireRemaining(
     authorization: Authorization,
-    row: Select<typeof accessRelationship>,
+    row: SelectRecord<typeof accessRelationship>,
 ): Promise<void> {
     // skip the bindings of other roles and the relationships of optional relations
     const relationship = Relationship.decode(row);
@@ -648,8 +588,8 @@ async function readSelected(
     transaction: Transaction,
     selection: RelationshipSelection,
     manager: Manager | null,
-): Promise<Select<typeof accessRelationship>[]> {
-    let covered: Condition<Select<typeof accessRelationship>>;
+): Promise<SelectRecord<typeof accessRelationship>[]> {
+    let covered: Condition<SelectRecord<typeof accessRelationship>>;
     // select a subject's relationships through a relation
     if ("objects" in selection) {
         covered = heldThrough(selection);
@@ -676,20 +616,13 @@ function heldThrough(selection: {
     readonly objects: readonly ObjectTypeReference[];
     readonly relation: string;
     readonly subject: Subject;
-}): Condition<Select<typeof accessRelationship>> {
-    const columns = Relationship.subjectColumns(selection.subject);
-
+}): TableCondition<typeof accessRelationship> {
     return {
         OR: selection.objects.map((object) => ({
-            objectPackageId: object.packageId,
-            objectType: object.type,
+            object: { packageId: object.packageId, type: object.type },
         })),
         relation: selection.relation,
-        subjectPackageId: columns.subjectPackageId,
-        subjectType: columns.subjectType,
-        subjectScope: columns.subjectScope,
-        subjectId: columns.subjectId,
-        subjectRelation: nullable(columns.subjectRelation),
+        subject: selection.subject,
     };
 }
 

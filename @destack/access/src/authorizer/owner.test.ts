@@ -1,6 +1,6 @@
 import { TEST_START, testSimulation } from "@destack/test/world";
 import { Identifier } from "@destack/schema";
-import { defineDatabase, defineTable, asc, text } from "@destack/db";
+import { defineDatabase, defineTable, asc, text, Table } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { expect, onTestFinished, test } from "@destack/test";
 import { Scope, type ObjectReference, type Subject } from "@destack/sync";
@@ -137,14 +137,20 @@ async function openWithOwner(mappings: readonly TableMapping[] = [...homeMapping
         await database.transaction(
             async (transaction) =>
                 await transaction.insert(accessRelationship).values(
-                    Relationship.encode({
-                        id: Identifier.create("relationship", environment),
-                        object,
-                        role,
-                        subject,
-                        createdAt: 0,
-                        expiresAt: null,
-                    }),
+                    Table.completeRow(
+                        accessRelationship,
+                        Table.values(
+                            accessRelationship,
+                            Relationship.encode({
+                                id: Identifier.create("relationship", environment),
+                                object,
+                                role,
+                                subject,
+                                createdAt: 0,
+                                expiresAt: null,
+                            }),
+                        ),
+                    ),
                 ),
         );
     };

@@ -1,4 +1,4 @@
-import { Table, and, Condition, eq, type Select, type SQL } from "@destack/db";
+import { Table, and, Condition, eq, type SQL, type SelectRecord } from "@destack/db";
 import * as policies from "../declare/principal.ts";
 import { Authorization } from "../authorizer/authorization.ts";
 import { AccessName, ObjectReference, Subject } from "@destack/sync";
@@ -84,7 +84,7 @@ export const Invitation = {
     schema: invitationSchema,
 
     /** Match a page's unexpired pending invitations, after its starting identifier. */
-    pending(page: InvitationPage, now: number): Condition<Select<typeof accessInvitation>> {
+    pending(page: InvitationPage, now: number): Condition<SelectRecord<typeof accessInvitation>> {
         // require a bounded page
         if (!Number.isInteger(page.limit) || page.limit < 1 || page.limit > INVITATION_PAGE) {
             throw AccessError.of(
@@ -145,8 +145,8 @@ export const Invitation = {
     ): Promise<Invitation[]> {
         const rows = await snapshot.read(accessInvitation).findMany({
             where: {
-                ...Relationship.objectColumns(object),
-                ...Relationship.subjectCondition(addressee),
+                object,
+                subject: addressee,
             },
         });
 
@@ -165,7 +165,7 @@ export const Invitation = {
             where: {
                 AND: [
                     {
-                        OR: addressees.map((addressee) => Relationship.subjectCondition(addressee)),
+                        subject: { in: addressees },
                     },
                     Invitation.pending(page, now),
                 ],
@@ -197,7 +197,7 @@ export const Invitation = {
     encode(
         invitation: Invitation,
         scope = invitation.relationship.object.scope,
-    ): Select<typeof accessInvitation> {
+    ): SelectRecord<typeof accessInvitation> {
         const invited = invitation.relationship;
 
         return {
@@ -205,12 +205,12 @@ export const Invitation = {
             createdAt: invitation.createdAt,
             updatedAt: invitation.createdAt,
             scope,
-            ...Relationship.objectColumns(invited.object),
+            object: invited.object,
             ...Relationship.viaColumns(invited),
-            ...Relationship.subjectColumns(invited.subject),
+            subject: invited.subject,
             relationshipExpiresAt: invited.expiresAt,
             title: invitation.title,
-            ...ObjectReference.columns("inviter", invitation.inviter ?? undefined),
+            inviter: invitation.inviter ?? null,
             purpose: invitation.purpose ?? null,
             expiresAt: invitation.expiresAt,
             status: invitation.status,
@@ -218,17 +218,17 @@ export const Invitation = {
     },
 
     /** Read an invitation from its row. */
-    decode(row: Select<typeof accessInvitation>): Invitation {
+    decode(row: SelectRecord<typeof accessInvitation>): Invitation {
         return {
             id: row.id,
             relationship: {
-                object: ObjectReference.at("object", row),
+                object: row.object,
                 ...Relationship.viaRelation(row),
-                subject: Relationship.subjectOf(row),
+                subject: row.subject,
                 expiresAt: row.relationshipExpiresAt,
             },
             title: row.title,
-            inviter: row.inviterId === null ? null : ObjectReference.at("inviter", row),
+            inviter: row.inviter,
             ...(row.purpose === null ? {} : { purpose: row.purpose }),
             status: InvitationStatus.parse(row.status),
             createdAt: row.createdAt,
@@ -411,7 +411,7 @@ export const Invitation = {
             request.role === undefined ? undefined : schema.identifier("role").parse(request.role);
         const rows = await authorization.transaction.read(accessInvitation).findMany({
             where: {
-                ...Relationship.objectColumns(request.object),
+                object: request.object,
                 ...(request.relation === undefined ? {} : { relation: request.relation }),
                 ...(role === undefined ? {} : { roleId: role }),
                 ...Invitation.pending(page, context.now),

@@ -1,3 +1,4 @@
+import { ObjectReference, Subject } from "@destack/sync";
 import {
     check,
     identifier,
@@ -6,8 +7,8 @@ import {
     defineTable,
     text,
     uniqueIndex,
-    type Select,
     type SQLWrapper,
+    type SelectRecord,
 } from "@destack/db";
 import { accessRole } from "../role/table.ts";
 import { Manager } from "../manager/manager.ts";
@@ -63,6 +64,11 @@ export const accessRelationship = defineTable(
     },
     {
         log: { retention: "history" },
+        // read each reference as one value over its columns
+        composites: {
+            object: ObjectReference.composite("object"),
+            subject: Subject.composite("subject"),
+        },
         constraints: (relationship) => [
             index("relationship_expiry").on(relationship.expiresAt),
             index("relationship_object_key").on(relationship.objectKey),
@@ -121,7 +127,7 @@ export const accessRelationship = defineTable(
 );
 
 /** A relationship binding a role. */
-export type RoleBinding = Select<typeof accessRelationship> & { readonly roleId: string };
+export type RoleBinding = SelectRecord<typeof accessRelationship> & { readonly roleId: string };
 
 /** The relationship columns of the table or one of its aliases. */
 export type RelationshipColumnMap = Readonly<

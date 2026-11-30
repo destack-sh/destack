@@ -1,3 +1,4 @@
+import { Table } from "@destack/db";
 import { expect, onTestFinished, test } from "@destack/test";
 import { Subject } from "@destack/sync";
 import { Identifier, nth } from "@destack/schema";
@@ -18,14 +19,20 @@ test("list the users with a permission on an object, through nested groups, deci
         database.transaction(
             async (transaction) =>
                 await transaction.insert(accessRelationship).values(
-                    Relationship.encode({
-                        id: Identifier.create("relationship", fixture.environment),
-                        object,
-                        relation,
-                        subject,
-                        createdAt: 1,
-                        expiresAt: null,
-                    }),
+                    Table.completeRow(
+                        accessRelationship,
+                        Table.values(
+                            accessRelationship,
+                            Relationship.encode({
+                                id: Identifier.create("relationship", fixture.environment),
+                                object,
+                                relation,
+                                subject,
+                                createdAt: 1,
+                                expiresAt: null,
+                            }),
+                        ),
+                    ),
                 ),
         );
 

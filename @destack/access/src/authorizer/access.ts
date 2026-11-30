@@ -1,5 +1,5 @@
 import { ReplicaSet, type ScopeLink, Scope, ObjectReference, Subject } from "@destack/sync";
-import type { Row, Select } from "@destack/db";
+import type { Row, Select, SelectRecord } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import { found } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
@@ -326,10 +326,10 @@ export class Access {
     async #readBetween(
         snapshot: Snapshot,
         scopes: readonly string[],
-    ): Promise<Map<string, Select<typeof Scope.table>>> {
+    ): Promise<Map<string, SelectRecord<typeof Scope.table>>> {
         // read up from the scopes until this scope's chain
         const chain = new Set(this.#links.map((link) => link.object.id));
-        const rows = new Map<string, Select<typeof Scope.table>>();
+        const rows = new Map<string, SelectRecord<typeof Scope.table>>();
         for (let wanted = scopes.filter((id) => !chain.has(id)); wanted.length > 0;) {
             // read the wanted rows and their parents
             const read = await snapshot.select(
@@ -350,7 +350,7 @@ export class Access {
 
     /** Link a scope up to this one, absent for a scope this one does not enclose. */
     #linksUp(
-        rows: ReadonlyMap<string, Select<typeof Scope.table>>,
+        rows: ReadonlyMap<string, SelectRecord<typeof Scope.table>>,
         scope: string,
     ): ScopeLink[] | undefined {
         // walk the parents once each
@@ -484,10 +484,10 @@ export class Access {
                         throw new TypeError(`membership '${row.id}' has no relation`);
                     }
 
-                    const type = { packageId: row.objectPackageId, type: row.objectType };
+                    const type = { packageId: row.object.packageId, type: row.object.type };
 
                     return [row.relation, ...authorizer.implied(type, row.relation)].map(
-                        (relation) => ({ ...ObjectReference.at("object", row), relation }),
+                        (relation) => ({ ...row.object, relation }),
                     );
                 }),
                 ...fielded.flat(),
@@ -759,9 +759,9 @@ export class Access {
             (binding) =>
                 [...this.scopes, Scope.universe].some(
                     (scope) =>
-                        scope.id === binding.objectId &&
-                        scope.type === binding.objectType &&
-                        scope.packageId === binding.objectPackageId,
+                        scope.id === binding.object.id &&
+                        scope.type === binding.object.type &&
+                        scope.packageId === binding.object.packageId,
                 ) && this.binds({ id: binding.roleId, binding: binding.id, permission }),
         );
     }
@@ -892,7 +892,7 @@ export class Access {
             outside.length === 0
                 ? new Map<string, ScopeLink[]>()
                 : Scope.chains(snapshot, [
-                      ...new Set(bindings.map((binding) => binding.objectScope)),
+                      ...new Set(bindings.map((binding) => binding.object.scope)),
                   ]),
         ]);
 
@@ -902,9 +902,9 @@ export class Access {
             const allowed = bindings.filter(
                 (binding) =>
                     binding.roleId === role.id &&
-                    (role.scope === binding.objectId ||
-                        role.scope === binding.objectScope ||
-                        found(bound, binding.objectScope).some(
+                    (role.scope === binding.object.id ||
+                        role.scope === binding.object.scope ||
+                        found(bound, binding.object.scope).some(
                             (link) => link.object.id === role.scope,
                         )),
             );
@@ -926,10 +926,10 @@ export class Access {
         const includes = relationships.filter(
             (row) =>
                 row.relation === "includes" &&
-                row.subjectPackageId === ACCESS_PACKAGE_ID &&
-                row.subjectType === principal.role.name &&
-                row.subjectRelation === null &&
-                selected.has(row.objectId) &&
+                row.subject.packageId === ACCESS_PACKAGE_ID &&
+                row.subject.type === principal.role.name &&
+                row.subject.relation === undefined &&
+                selected.has(row.object.id) &&
                 new TupleCondition(row).failure(context) === undefined,
         );
 
@@ -944,8 +944,8 @@ export class Access {
             grants: RoleGrant.of(
                 roles,
                 includes.map((include) => ({
-                    role: include.objectId,
-                    included: include.subjectId,
+                    role: include.object.id,
+                    included: include.subject.id,
                 })),
             ),
             until: earliest(includes.map((include) => TupleCondition.until(include, context))),
@@ -954,7 +954,7 @@ export class Access {
 
     /** Decide whether a relationship makes its subject a member of a set of some or all types. */
     static #isMembership(
-        row: Select<typeof accessRelationship>,
+        row: SelectRecord<typeof accessRelationship>,
         sets: readonly SubjectType[] | undefined,
     ): boolean {
         return (
@@ -962,8 +962,8 @@ export class Access {
             (sets === undefined ||
                 sets.some(
                     (set) =>
-                        set.packageId === row.objectPackageId &&
-                        set.type === row.objectType &&
+                        set.packageId === row.object.packageId &&
+                        set.type === row.object.type &&
                         set.relation === row.relation,
                 ))
         );
@@ -1038,5 +1038,5 @@ type RoleRows = {
     /** The permissions the roles grant. */
     readonly permissions: readonly Select<typeof accessRolePermission>[];
     /** The relationships on the roles, such as their inclusions. */
-    readonly relationships: readonly Select<typeof accessRelationship>[];
+    readonly relationships: readonly SelectRecord<typeof accessRelationship>[];
 };

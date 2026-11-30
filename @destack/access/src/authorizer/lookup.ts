@@ -509,9 +509,9 @@ export class Lookup {
     async #readBound(): Promise<"all" | readonly BoundObject[]> {
         // take the bindings the caller's resolution read
         const resolved = this.#access.bindings.map((binding) => ({
-            packageId: binding.objectPackageId,
-            type: binding.objectType,
-            id: binding.objectId,
+            packageId: binding.object.packageId,
+            type: binding.object.type,
+            id: binding.object.id,
         }));
 
         // read this database's bindings to the authority, its wildcards, anyone and link secrets among them

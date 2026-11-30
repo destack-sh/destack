@@ -1,3 +1,4 @@
+import { ObjectReference } from "@destack/sync";
 import {
     check,
     defineTable,
@@ -55,6 +56,11 @@ export const accessGrant = defineTable(
     },
     {
         log: { retention: "history" },
+        // read each reference as one value over its columns
+        composites: {
+            delegator: ObjectReference.composite("delegator"),
+            delegate: ObjectReference.composite("delegate"),
+        },
         constraints: (grant) => [
             // one grant per delegator, delegate and delegation, found by its delegator first
             uniqueIndex("grant_parties").on(

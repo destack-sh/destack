@@ -1,4 +1,4 @@
-import { type Row, type RowImage, type Select, Table } from "@destack/db";
+import { type Row, type RowImage, type Select, Table, type SelectRecord } from "@destack/db";
 import type { DatabaseConnection, Transaction, Snapshot } from "@destack/db/database";
 import type { Environment } from "@destack/environment";
 import { ObjectReference, Scope, Subject } from "@destack/sync";
@@ -7,7 +7,6 @@ import { AccessError } from "../error/index.ts";
 import { PermissionReference } from "../declare/policy.ts";
 
 import { AccessContext } from "../context/context.ts";
-import { Relationship } from "../relationship/relationship.ts";
 import { accessRelationship } from "../relationship/table.ts";
 
 import { accessInvitation } from "../invitation/table.ts";
@@ -280,7 +279,7 @@ export class Authorization {
         await this.authorizer.requireLocal(this.transaction, object);
 
         // read the relationships and invitations on the object, and a scope's inside access only at its home
-        const on = Relationship.objectColumns(object);
+        const on = { object };
         const related = await this.transaction.read(accessRelationship).findMany({ where: on });
         const invited = await this.transaction.read(accessInvitation).findMany({ where: on });
         const isHome = isScope && (await this.authorizer.isHome(view, object.id));
@@ -542,7 +541,7 @@ export class Authorization {
     /** Require a local object and the grant permission of a relationship. */
     async authorizeRevoke(
         request: RelationshipFields,
-        record?: Select<typeof accessRelationship>,
+        record?: SelectRecord<typeof accessRelationship>,
     ): Promise<void> {
         // write only a relationship stored here, and refuse a managed one outside its declaration until detached
         await this.authorizer.requireRelationship(this.transaction, request);
@@ -587,7 +586,7 @@ export class Authorization {
     /** Write some columns of a homed scope's record. */
     async #mark(
         object: ObjectReference,
-        changes: Partial<Select<typeof Scope.table>>,
+        changes: Partial<SelectRecord<typeof Scope.table>>,
     ): Promise<void> {
         // require a scope homed here
         if (this.authorizer.policy(object).definition.scope !== true) {

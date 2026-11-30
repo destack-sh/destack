@@ -1,7 +1,7 @@
 import * as policies from "../declare/principal.ts";
 import type { Authorization } from "../authorizer/authorization.ts";
 import { ObjectReference, Subject } from "@destack/sync";
-import { type Select, Table } from "@destack/db";
+import { type Select, Table, type SelectRecord } from "@destack/db";
 import type { Transaction } from "@destack/db/database";
 import { Identifier, type UuidEnvironment, schema } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
@@ -242,12 +242,9 @@ export const Role = {
                 Role.binding(scope, role, subject, authorization),
                 transaction.read(accessRelationship).findMany({
                     where: {
-                        ...Relationship.objectColumns(scope),
+                        object: scope,
                         roleId: role,
-                        subjectPackageId: subject.packageId,
-                        subjectType: subject.type,
-                        subjectScope: subject.scope,
-                        subjectId: subject.id,
+                        subject,
                     },
                     limit: 1,
                 }),
@@ -270,7 +267,7 @@ export const Role = {
         role: Select<typeof accessRole>["id"],
         subject: Subject,
         authorization: Authorization,
-    ): Promise<Select<typeof accessRelationship>> {
+    ): Promise<SelectRecord<typeof accessRelationship>> {
         // place the binding, refusing a scope another database homes
         const { transaction, snapshot } = authorization;
         const placed = await Relationship.scope(snapshot, { object: scope, role });
@@ -424,9 +421,11 @@ export const Role = {
                         OR: [
                             { roleId: record.id },
                             {
-                                subjectPackageId: policies.role.definition.packageId,
-                                subjectType: policies.role.name,
-                                subjectId: record.id,
+                                subject: {
+                                    packageId: policies.role.definition.packageId,
+                                    type: policies.role.name,
+                                    id: record.id,
+                                },
                             },
                         ],
                     },

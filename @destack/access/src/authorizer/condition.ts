@@ -1,4 +1,4 @@
-import { jsonElements, sql, type SQL, type SQLWrapper, type Select } from "@destack/db";
+import { jsonElements, sql, type SQL, type SQLWrapper, type SelectRecord } from "@destack/db";
 import type { AccessContext } from "../context/context.ts";
 import { type RelationshipColumnMap, type accessRelationship } from "../relationship/table.ts";
 import type { TupleFailure } from "./decision.ts";
@@ -24,7 +24,12 @@ export class TupleCondition {
     readonly linkSecret: string | null;
 
     /** Read a relationship's lifetime and link secret from its row. */
-    constructor(row: Select<typeof accessRelationship>) {
+    constructor(
+        row: Pick<
+            SelectRecord<typeof accessRelationship>,
+            "createdAt" | "expiresAt" | "linkSecret"
+        >,
+    ) {
         this.createdAt = row.createdAt;
         this.expiresAt = row.expiresAt;
         this.linkSecret = row.linkSecret;

@@ -12,7 +12,7 @@ import {
 import type { Authority } from "./authority.ts";
 import {
     type SQL,
-    type Table,
+    Table,
     Condition,
     Placeholder,
     Predicate,
@@ -20,7 +20,7 @@ import {
     Key,
     type Relation,
     type Row,
-    type Select,
+    type SelectRecord,
 } from "@destack/db";
 import {
     type DatabaseConnection,
@@ -1210,7 +1210,7 @@ export class Authorizer {
             ? { scope: { ne: scope } }
             : { NOT: { OR: this.#scopeTypes().map((type) => Authorizer.#objectType(type)) } };
         const relationships = {
-            OR: [contentRelationships, { objectId: { in: chainObjects } }],
+            OR: [contentRelationships, { object: { id: { in: chainObjects } } }],
         };
 
         // leave out of the target's own scope the access rows of the objects it homes
@@ -1226,7 +1226,7 @@ export class Authorizer {
         // read the grants to the principals in the target and to delegates acting in it, from every scope
         if (isGranting) {
             where.set(accessGrant, {
-                OR: [{ delegateScope: target }, { delegateSpaceId: target }],
+                OR: [{ delegate: { scope: target } }, { delegateSpaceId: target }],
             });
         }
         const access = [...decisionTables, ...(isGranting ? [accessGrant] : [])];
@@ -1287,7 +1287,7 @@ export class Authorizer {
 
     /** Match the relationships on objects of one type. */
     static #objectType(type: ObjectTypeReference): Condition {
-        return { objectPackageId: type.packageId, objectType: type.type };
+        return { object: { packageId: type.packageId, type: type.type } };
     }
 
     /** Merge the typed reads of one table: any type's rows, in every type's scopes. */
@@ -1411,7 +1411,7 @@ export class Authorizer {
         const read = this.policy({ packageId: ACCESS_PACKAGE_ID, type: "relationship" }).permission(
             "read",
         );
-        const where = ObjectReference.columns("object", object);
+        const where = accessRelationship[TABLE].condition({ object });
         const rows = await snapshot.ordered(accessRelationship, {
             visible: await this.visibility(snapshot, read, access),
             where,
@@ -1422,7 +1422,7 @@ export class Authorizer {
             limit: page.limit,
         });
 
-        return rows.map((row) => Relationship.decode(row));
+        return rows.map((row) => Relationship.decode(Table.record(accessRelationship, row)));
     }
 
     /** Encode a new object's first relationships as the rows its creation writes. */
@@ -1431,7 +1431,7 @@ export class Authorizer {
         creation: Creation,
         now: number,
         environment: UuidEnvironment,
-    ): Select<typeof accessRelationship>[] {
+    ): SelectRecord<typeof accessRelationship>[] {
         return (creation.relationships ?? []).map((request) => {
             // validate each relation before encoding it
             this.validate({ object, ...request }, now);
@@ -2027,7 +2027,9 @@ export class Authorizer {
                     (row.objectId === scoped.id &&
                         row.objectPackageId === scoped.packageId &&
                         row.objectType === scoped.type)) &&
-                access.authority.isMember(Relationship.decode(row).subject) &&
+                access.authority.isMember(
+                    Relationship.decode(Table.record(accessRelationship, row)).subject,
+                ) &&
                 new TupleCondition(row).failure(access.context) === undefined,
         );
     }
@@ -2173,9 +2175,11 @@ export class Authorizer {
         );
         throw (
             refused ??
-            AccessError.of("PERMISSION_DENIED", PermissionReference.forbidden(permission), {
-                data: PermissionReference.denial(permission, target, access.context.subject),
-            })
+            AccessError.of(
+                "PERMISSION_DENIED",
+                PermissionReference.forbidden(permission, target, access.context.subject),
+                { data: PermissionReference.denial(permission, target, access.context.subject) },
+            )
         );
     }
 
@@ -3007,17 +3011,19 @@ export class Authorizer {
                 throw new TypeError(`relation '${name}' can only cascade from a column`);
             }
             const typed = column.subject;
+            const definition = mapping.table[TABLE];
+            const compared = [
+                definition.compare(column.column, subject.id),
+                ...(typed === undefined
+                    ? []
+                    : [
+                          definition.compare(typed.packageId, subject.packageId),
+                          definition.compare(typed.type, subject.type),
+                          definition.compare(typed.scope, subject.scope),
+                      ]),
+            ];
             const rows = await transaction.read(mapping.table).findMany({
-                where: {
-                    [column.column]: subject.id,
-                    ...(typed === undefined
-                        ? {}
-                        : {
-                              [typed.packageId]: subject.packageId,
-                              [typed.type]: subject.type,
-                              [typed.scope]: subject.scope,
-                          }),
-                },
+                where: { AND: compared },
             });
             await transaction.write(
                 ...rows.map((row) => ({ table: mapping.table, before: row, after: null })),

@@ -1,4 +1,4 @@
-import { Table, type Select } from "@destack/db";
+import { Table, type SelectRecord } from "@destack/db";
 import { Caller, type AccessContext, type GrantClaim } from "../context/context.ts";
 import { isPrincipal, principal } from "../declare/principal.ts";
 import type { Authorization } from "../authorizer/authorization.ts";
@@ -24,7 +24,7 @@ const grantInputSchema = schema.object({
 });
 
 /** A delegator's grant of permissions to a delegate acting for it. */
-export type Grant = Select<typeof accessGrant>;
+export type Grant = SelectRecord<typeof accessGrant>;
 
 /** For whom a grant lets its delegate act. */
 export type Delegation = (typeof DELEGATIONS)[number];
@@ -84,8 +84,8 @@ export const Grant = {
         // read the grant of the two parties
         const grant = await reader.read(accessGrant).findFirst({
             where: {
-                ...ObjectReference.columns("delegator", parties.delegator),
-                ...ObjectReference.columns("delegate", parties.delegate),
+                delegator: Subject.object(parties.delegator),
+                delegate: Subject.object(parties.delegate),
                 delegation,
             },
         });
@@ -150,8 +150,8 @@ export const Grant = {
 
         // refuse a grant of another delegator or to another delegate
         if (
-            !Subject.same(ObjectReference.at("delegator", grant), parties.delegator) ||
-            !Subject.same(ObjectReference.at("delegate", grant), parties.delegate)
+            !Subject.same(grant.delegator, parties.delegator) ||
+            !Subject.same(grant.delegate, parties.delegate)
         ) {
             throw AccessError.of(
                 "GRANT_DELEGATE_UNAUTHENTICATED",
@@ -215,8 +215,8 @@ export const Grant = {
             // replace the delegator's earlier grant of the delegation to the delegate, live or lapsed
             const [earlier] = await authorization.snapshot.read(accessGrant).findMany({
                 where: {
-                    ...ObjectReference.columns("delegator", delegator),
-                    ...ObjectReference.columns("delegate", delegate),
+                    delegator: Subject.object(delegator),
+                    delegate: Subject.object(delegate),
                     delegation,
                 },
             });
@@ -233,8 +233,8 @@ export const Grant = {
                 id: Identifier.create("grant", authorization.environment),
                 createdAt: context.now,
                 scope: scope.id,
-                ...ObjectReference.columns("delegator", delegator),
-                ...ObjectReference.columns("delegate", delegate),
+                delegator: Subject.object(delegator),
+                delegate: Subject.object(delegate),
                 delegateSpaceId: Grant.spaceId(delegate),
                 permissions: [...input.permissions],
                 expiresAt: input.expiresAt ?? null,
@@ -270,7 +270,7 @@ export const Grant = {
             } else if (
                 delegator === undefined ||
                 Caller.isDelegated(context) ||
-                !Subject.same(delegator, ObjectReference.at("delegator", grant))
+                !Subject.same(delegator, grant.delegator)
             ) {
                 throw AccessError.of(
                     "DELEGATOR_DENIED",

@@ -1,6 +1,6 @@
 import { and, eq, Table } from "@destack/db";
 import { Transaction, type DatabaseConnection } from "@destack/db/database";
-import { ObjectReference, Scope, type Subject } from "@destack/sync";
+import { ObjectReference, Scope, Subject } from "@destack/sync";
 import { Identifier, present } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
 import { Relationship } from "../relationship/relationship.ts";
@@ -98,14 +98,20 @@ export class TestAccess {
         await this.database.transaction(
             async (transaction) =>
                 await transaction.insert(accessRelationship).values(
-                    Relationship.encode({
-                        id,
-                        object: scope,
-                        role: Role.OWNER,
-                        subject: owner,
-                        createdAt: now,
-                        expiresAt: null,
-                    }),
+                    Table.completeRow(
+                        accessRelationship,
+                        Table.values(
+                            accessRelationship,
+                            Relationship.encode({
+                                id,
+                                object: scope,
+                                role: Role.OWNER,
+                                subject: owner,
+                                createdAt: now,
+                                expiresAt: null,
+                            }),
+                        ),
+                    ),
                 ),
         );
 
@@ -152,7 +158,12 @@ export class TestAccess {
             const scope = await Relationship.scope(transaction.snapshot(), relationship);
             await transaction
                 .insert(accessRelationship)
-                .values(Relationship.encode(relationship, scope));
+                .values(
+                    Table.completeRow(
+                        accessRelationship,
+                        Table.values(accessRelationship, Relationship.encode(relationship, scope)),
+                    ),
+                );
         });
     }
 
@@ -167,14 +178,20 @@ export class TestAccess {
         await this.database.transaction(
             async (transaction) =>
                 await transaction.insert(accessRelationship).values(
-                    Relationship.encode({
-                        id,
-                        object,
-                        relation,
-                        subject,
-                        createdAt: now,
-                        expiresAt: null,
-                    }),
+                    Table.completeRow(
+                        accessRelationship,
+                        Table.values(
+                            accessRelationship,
+                            Relationship.encode({
+                                id,
+                                object,
+                                relation,
+                                subject,
+                                createdAt: now,
+                                expiresAt: null,
+                            }),
+                        ),
+                    ),
                 ),
         );
 
@@ -202,16 +219,22 @@ export class TestAccess {
                     ),
                 );
             await transaction.insert(accessGrant).values(
-                Table.complete(accessGrant, {
-                    id,
-                    createdAt: now,
-                    scope: delegator.id,
-                    ...ObjectReference.columns("delegator", delegator),
-                    ...ObjectReference.columns("delegate", delegate),
-                    delegateSpaceId: Grant.spaceId(delegate),
-                    permissions: [...permissions],
-                    expiresAt: null,
-                }),
+                Table.completeRow(
+                    accessGrant,
+                    Table.values(
+                        accessGrant,
+                        Table.complete(accessGrant, {
+                            id,
+                            createdAt: now,
+                            scope: delegator.id,
+                            delegator: Subject.object(delegator),
+                            delegate: Subject.object(delegate),
+                            delegateSpaceId: Grant.spaceId(delegate),
+                            permissions: [...permissions],
+                            expiresAt: null,
+                        }),
+                    ),
+                ),
             );
         });
 

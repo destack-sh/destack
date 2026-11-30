@@ -3,7 +3,7 @@ import { TEST_START } from "@destack/test/world";
 import { SimulatedClock } from "@destack/environment/simulation";
 import { ChainParameters } from "./authorizer.ts";
 import { expect, onTestFinished, test } from "@destack/test";
-import { asc, eq } from "@destack/db";
+import { asc, eq, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import {
     ObjectTypeReference,
@@ -203,17 +203,17 @@ test("replicate a chain's relationships and grants", () => {
             {
                 OR: [
                     { scope: { ne: "universe" } },
-                    { objectId: { in: ["universe", "personal", "account-1"] } },
+                    { object: { id: { in: ["universe", "personal", "account-1"] } } },
                 ],
             },
-            { OR: [{ delegateScope: "personal" }, { delegateSpaceId: "personal" }] },
+            { OR: [{ delegate: { scope: "personal" } }, { delegateSpaceId: "personal" }] },
         ],
         [
             false,
             {
                 OR: [
                     { scope: { ne: "universe" } },
-                    { objectId: { in: ["universe", "account-1"] } },
+                    { object: { id: { in: ["universe", "account-1"] } } },
                 ],
             },
         ],
@@ -464,7 +464,12 @@ async function follow(database: DatabaseConnection, followed: Followed, feed: Fe
 
 /** Read a database's relationships in key order. */
 async function relationshipsOf(database: DatabaseConnection) {
-    return await database.select().from(accessRelationship).orderBy(asc(accessRelationship.id));
+    const rows = await database
+        .select()
+        .from(accessRelationship)
+        .orderBy(asc(accessRelationship.id));
+
+    return rows.map((row) => Table.record(accessRelationship, row));
 }
 
 /** Report whether a row lives outside the second account. */
@@ -594,23 +599,30 @@ test("replicate one chain among thousands", async () => {
                 async (transaction) =>
                     await transaction
                         .insert(accessRelationship)
-                        .values(rows.slice(start, start + 1000)),
+                        .values(
+                            rows
+                                .slice(start, start + 1000)
+                                .map((each) =>
+                                    Table.completeRow(
+                                        accessRelationship,
+                                        Table.values(accessRelationship, each),
+                                    ),
+                                ),
+                        ),
             );
         }
     });
 
     // replicate the relationships of the chain and of the objects whose sets it lists, over 4,000
     const stored = await relationshipsOf(world.home.database);
-    const chained = stored.filter((row) => CHAIN.includes(row.objectId));
+    const chained = stored.filter((row) => CHAIN.includes(row.object.id));
     const sets = new Set(
         chained.flatMap((row) =>
-            row.subjectRelation === null ? [] : [ObjectReference.key(Relationship.subjectOf(row))],
+            row.subject.relation === undefined ? [] : [ObjectReference.key(row.subject)],
         ),
     );
     const expected = stored.filter(
-        (row) =>
-            CHAIN.includes(row.objectId) ||
-            sets.has(ObjectReference.key(ObjectReference.at("object", row))),
+        (row) => CHAIN.includes(row.object.id) || sets.has(ObjectReference.key(row.object)),
     );
     const remaining = await relationshipsOf(world.app.database);
     expect([

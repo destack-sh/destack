@@ -1,3 +1,4 @@
+import { Table } from "@destack/db";
 import { expect, onTestFinished, test } from "@destack/test";
 import type { Subject } from "@destack/sync";
 import { Identifier, schema } from "@destack/schema";
@@ -76,7 +77,15 @@ test("relate a caller to a scope through a direct, wildcard or subject-set share
                   },
         );
         await database.transaction(
-            async (transaction) => await transaction.insert(accessRelationship).values(row),
+            async (transaction) =>
+                await transaction
+                    .insert(accessRelationship)
+                    .values(
+                        Table.completeRow(
+                            accessRelationship,
+                            Table.values(accessRelationship, row),
+                        ),
+                    ),
         );
 
         // decide the caller's relation, then take the share back
@@ -98,14 +107,20 @@ test("relate a caller to a scope through a direct, wildcard or subject-set share
     await database.transaction(
         async (transaction) =>
             await transaction.insert(accessRelationship).values(
-                Relationship.encode({
-                    id: Identifier.create("relationship", environment),
-                    object: team,
-                    relation: "member",
-                    subject: user("carol"),
-                    createdAt: 1,
-                    expiresAt: null,
-                }),
+                Table.completeRow(
+                    accessRelationship,
+                    Table.values(
+                        accessRelationship,
+                        Relationship.encode({
+                            id: Identifier.create("relationship", environment),
+                            object: team,
+                            relation: "member",
+                            subject: user("carol"),
+                            createdAt: 1,
+                            expiresAt: null,
+                        }),
+                    ),
+                ),
             ),
     );
 

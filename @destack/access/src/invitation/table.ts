@@ -1,3 +1,4 @@
+import { ObjectReference, Subject } from "@destack/sync";
 import { check, defineTable, identifier, index, integer, text } from "@destack/db";
 import { accessRole } from "../role/table.ts";
 import { schema } from "@destack/schema";
@@ -67,6 +68,12 @@ export const accessInvitation = defineTable(
     },
     {
         log: { retention: "history" },
+        // read each reference as one value over its columns
+        composites: {
+            object: ObjectReference.composite("object"),
+            inviter: ObjectReference.composite("inviter"),
+            subject: Subject.composite("subject"),
+        },
         constraints: (invitation) => [
             index("invitation_object").on(
                 invitation.objectPackageId,

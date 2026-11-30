@@ -1,3 +1,4 @@
+import { Table } from "@destack/db";
 import { testSimulation } from "@destack/test/world";
 import { expect, onTestFinished, test } from "@destack/test";
 import type { DatabaseConnection } from "@destack/db/database";
@@ -92,14 +93,20 @@ async function relate(
     await database.transaction(
         async (transaction) =>
             await transaction.insert(accessRelationship).values(
-                Relationship.encode({
-                    id,
-                    object,
-                    relation: relationName,
-                    subject,
-                    createdAt: 1,
-                    expiresAt: null,
-                }),
+                Table.completeRow(
+                    accessRelationship,
+                    Table.values(
+                        accessRelationship,
+                        Relationship.encode({
+                            id,
+                            object,
+                            relation: relationName,
+                            subject,
+                            createdAt: 1,
+                            expiresAt: null,
+                        }),
+                    ),
+                ),
             ),
     );
 }

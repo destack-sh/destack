@@ -1,6 +1,6 @@
 import { AccessContext } from "../context/context.ts";
 import { ObjectReference, type ObjectTypeReference, Scope, Subject } from "@destack/sync";
-import { type Match, Predicate, type Row, TABLE, type Select } from "@destack/db";
+import { type Match, Predicate, type Row, TABLE, type SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { found, schema } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
@@ -101,7 +101,7 @@ export class Reader {
     /** The chain of each scope read or known so far, nearest first, by scope. */
     readonly #chains: Map<string, Promise<readonly ObjectReference[]>>;
     /** The relationships of each object read so far, by object key. */
-    readonly #read: Map<string, Promise<Select<typeof accessRelationship>[]>>;
+    readonly #read: Map<string, Promise<SelectRecord<typeof accessRelationship>[]>>;
     /** The proper ancestors of each node read so far, by tree, scope and node. */
     readonly #ancestry: Map<string, Promise<string[]>>;
     /** The rows read so far, absent where none exists, by type, scope and identifier. */
@@ -111,7 +111,7 @@ export class Reader {
     constructor(authorizer: Authorizer, snapshot: Snapshot, scopes: readonly ObjectReference[]) {
         // start with empty state
         this.#chains = new Map<string, Promise<readonly ObjectReference[]>>();
-        this.#read = new Map<string, Promise<Select<typeof accessRelationship>[]>>();
+        this.#read = new Map<string, Promise<SelectRecord<typeof accessRelationship>[]>>();
         this.#ancestry = new Map<string, Promise<string[]>>();
         this.#loaded = new Map<string, Promise<Row | undefined>>();
 
@@ -132,7 +132,7 @@ export class Reader {
     creating(
         object: ObjectReference,
         row: Row,
-        relationships: readonly Select<typeof accessRelationship>[],
+        relationships: readonly SelectRecord<typeof accessRelationship>[],
     ): void {
         // know the new row and its first relationships, reading neither
         const mapping = this.#authorizer.requireMapping(object);
@@ -284,12 +284,12 @@ export class Reader {
         const objects = [
             ...new Map(related.map((object) => [ObjectReference.key(object), object])).values(),
         ].filter((object) => !this.#read.has(ObjectReference.key(object)));
-        const byObject = new Map<string, Select<typeof accessRelationship>[]>(
+        const byObject = new Map<string, SelectRecord<typeof accessRelationship>[]>(
             objects.map((object) => [ObjectReference.key(object), []]),
         );
         for (const chunk of Reader.#chunks(objects)) {
             for (const entry of await Relationship.readByObject(this.#snapshot, chunk)) {
-                found(byObject, ObjectReference.key(Reader.#relatedObject(entry))).push(entry);
+                found(byObject, ObjectReference.key(entry.object)).push(entry);
             }
         }
         for (const [key, entries] of byObject) {
@@ -636,11 +636,9 @@ export class Reader {
 
         return [
             ...relationships
-                .filter(
-                    (entry) => entry.relation === name && accepts(relation, Reader.#subject(entry)),
-                )
+                .filter((entry) => entry.relation === name && accepts(relation, entry.subject))
                 .map((entry) => ({
-                    subject: Reader.#subject(entry),
+                    subject: entry.subject,
                     condition: new TupleCondition(entry),
                     object,
                     path: [...trail.path, `relation ${name}`],
@@ -721,7 +719,8 @@ export class Reader {
         // select the relationships to plain objects
         const relation = this.#authorizer.relation(mapping.policy, expression.relation);
         const relationships = (await this.#rowRelationships(mapping, row)).filter(
-            (entry) => entry.relation === expression.relation && entry.subjectRelation === null,
+            (entry) =>
+                entry.relation === expression.relation && entry.subject.relation === undefined,
         );
 
         // collect the trees of each related object in turn
@@ -739,13 +738,14 @@ export class Reader {
     async #throughRelationship(
         expression: Extract<AccessExpression, { kind: "through" }>,
         relation: RelationDescription,
-        entry: Select<typeof accessRelationship>,
+        entry: SelectRecord<typeof accessRelationship>,
         scope: string,
         trail: Trail,
     ): Promise<Tree[]> {
         // find the accepted subject type of the relationship
         const subject = relation.subjects.find(
-            (type) => type.packageId === entry.subjectPackageId && type.type === entry.subjectType,
+            (type) =>
+                type.packageId === entry.subject.packageId && type.type === entry.subject.type,
         );
         if (subject === undefined) {
             return [];
@@ -759,7 +759,7 @@ export class Reader {
 
         // collect its trees, none for a type not stored here
         const trees: Tree[] = [];
-        const rows = await this.#rows(target, entry.subjectScope, [entry.subjectId]);
+        const rows = await this.#rows(target, entry.subject.scope, [entry.subject.id]);
         for (const related of await this.#reached(scope, target, rows)) {
             trees.push(
                 await this.#permission(
@@ -770,7 +770,7 @@ export class Reader {
                         arrows: [...trail.arrows, new TupleCondition(entry)],
                         path: [
                             ...trail.path,
-                            `through relation ${expression.relation} to ${target.policy.definition.name} ${entry.subjectId}`,
+                            `through relation ${expression.relation} to ${target.policy.definition.name} ${entry.subject.id}`,
                         ],
                     },
                 ),
@@ -874,7 +874,7 @@ export class Reader {
                         entry.relation !== null && relations.includes(entry.relation)
                             ? [
                                   {
-                                      subject: Reader.#subject(entry),
+                                      subject: entry.subject,
                                       condition: new TupleCondition(entry),
                                       object,
                                       path: [
@@ -904,16 +904,16 @@ export class Reader {
         const bindings = [
             ...(await this.#covering(mapping, row)),
             ...(await this.#scopeBindings(TableMapping.scope(mapping, row))),
-        ].filter((entry) => !Relationship.isInside(entry) || entry.objectId !== id);
+        ].filter((entry) => !Relationship.isInside(entry) || entry.object.id !== id);
 
         return bindings.map((entry) => ({
-            subject: Reader.#subject(entry),
+            subject: entry.subject,
             condition: new TupleCondition(entry),
             role: { id: entry.roleId, binding: entry.id, permission },
-            object: Reader.#relatedObject(entry),
+            object: entry.object,
             path: [
                 ...trail.path,
-                `role ${entry.roleId} bound on ${entry.objectType} ${entry.objectId}`,
+                `role ${entry.roleId} bound on ${entry.object.type} ${entry.object.id}`,
             ],
             arrows: trail.arrows,
         }));
@@ -1069,12 +1069,12 @@ export class Reader {
     #rowRelationships(
         mapping: TableMapping,
         row: Row,
-    ): Promise<Select<typeof accessRelationship>[]> {
+    ): Promise<SelectRecord<typeof accessRelationship>[]> {
         return this.#relationships(Reader.#object(mapping, row));
     }
 
     /** Read every relationship on one object once. */
-    #relationships(object: ObjectReference): Promise<Select<typeof accessRelationship>[]> {
+    #relationships(object: ObjectReference): Promise<SelectRecord<typeof accessRelationship>[]> {
         // reuse the relationships read before
         const key = ObjectReference.key(object);
         const known = this.#read.get(key);
@@ -1213,22 +1213,6 @@ export class Reader {
             type: definition.name,
             scope: TableMapping.scope(mapping, row),
             id: TableMapping.text(row, mapping.id),
-        };
-    }
-
-    /** Reference the object a relationship relates. */
-    static #relatedObject(entry: Select<typeof accessRelationship>): ObjectReference {
-        return ObjectReference.at("object", entry);
-    }
-
-    /** Read a relationship's subject. */
-    static #subject(entry: Select<typeof accessRelationship>): Subject {
-        return {
-            packageId: entry.subjectPackageId,
-            type: entry.subjectType,
-            scope: entry.subjectScope,
-            id: entry.subjectId,
-            ...(entry.subjectRelation === null ? {} : { relation: entry.subjectRelation }),
         };
     }
 

@@ -2,7 +2,7 @@ import { TestDatabase } from "@destack/db/test";
 import { Digest, nth, schema } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
 import { Scope, type Subject } from "@destack/sync";
-import { asc, eq } from "@destack/db";
+import { asc, eq, Table } from "@destack/db";
 import {
     anyone,
     principal,
@@ -284,7 +284,17 @@ test("decide in memory exactly as the permission queries do, for objects and the
         });
         await database.transaction(
             async (transaction) =>
-                await transaction.insert(accessRelationship).values(related).onConflictDoNothing(),
+                await transaction
+                    .insert(accessRelationship)
+                    .values(
+                        related.map((each) =>
+                            Table.completeRow(
+                                accessRelationship,
+                                Table.values(accessRelationship, each),
+                            ),
+                        ),
+                    )
+                    .onConflictDoNothing(),
         );
 
         // allow through grants what the queries allow, for each caller at once, permission and authorizer
@@ -449,15 +459,21 @@ test("explain which grants allow a caller and why the others fail", async () => 
     await database.transaction(
         async (transaction) =>
             await transaction.insert(accessRelationship).values(
-                Relationship.encode({
-                    id: "relationship-01996ab0-0000-7000-8000-000000000401",
-                    object: node.reference("personal", "c"),
-                    relation: "viewer",
-                    subject: anyone.reference("*", "*"),
-                    createdAt: 1,
-                    expiresAt: null,
-                    linkSecret,
-                }),
+                Table.completeRow(
+                    accessRelationship,
+                    Table.values(
+                        accessRelationship,
+                        Relationship.encode({
+                            id: "relationship-01996ab0-0000-7000-8000-000000000401",
+                            object: node.reference("personal", "c"),
+                            relation: "viewer",
+                            subject: anyone.reference("*", "*"),
+                            createdAt: 1,
+                            expiresAt: null,
+                            linkSecret,
+                        }),
+                    ),
+                ),
             ),
     );
 

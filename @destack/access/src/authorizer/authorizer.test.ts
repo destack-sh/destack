@@ -112,7 +112,7 @@ databaseTest("authorize notes, ranges and world entities", async ({ fixture }) =
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'share' is forbidden: it is not granted",
+        "permission 'node.share' is forbidden: user 'universe/bob' cannot share node 'personal/b'",
     ]);
 
     // select each example's editable rows for its caller
@@ -202,7 +202,7 @@ databaseTest("authorize notes, ranges and world entities", async ({ fixture }) =
         ],
         [
             "PERMISSION_DENIED",
-            "permission 'edit' is forbidden: it is not granted",
+            "permission 'entity.edit' is forbidden: user 'universe/bob' cannot edit entity 'personal/a'",
             { permission: "entity.edit", object: "entity personal/a", caller: "user universe/bob" },
         ],
     ]);
@@ -451,7 +451,7 @@ databaseTest(
         ).toEqual([
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'share' is forbidden: it is not granted",
+            "permission 'node.share' is forbidden: user 'universe/carol' cannot share node 'personal/c'",
         ]);
         expect(
             await refusal(
@@ -471,7 +471,7 @@ databaseTest(
         ).toEqual([
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'share' is forbidden: it is not granted",
+            "permission 'node.share' is forbidden: user 'universe/carol' cannot share node 'personal/c'",
         ]);
         await Authorization.run(
             authorizer,
@@ -525,7 +525,7 @@ databaseTest(
         ).toEqual([
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'share' is forbidden: it is not granted",
+            "permission 'node.share' is forbidden: user 'universe/dave' cannot share node 'personal/a'",
         ]);
         expect(
             await refusal(
@@ -635,7 +635,7 @@ databaseTest(
         ).toEqual([
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'share' is forbidden: it is not granted",
+            "permission 'node.share' is forbidden: user 'universe/carol' cannot share node 'work/d'",
         ]);
         await Authorization.run(
             authorizer,
@@ -728,7 +728,7 @@ databaseTest(
 
         // refuse granting another's authority and a grant without a delegate
         expect({
-            delegateScopes: [forAlice.delegateScope, forBob.delegateScope],
+            delegateScopes: [forAlice.delegate.scope, forBob.delegate.scope],
             refusals,
         }).toEqual({
             delegateScopes: ["personal", "personal"],
@@ -881,6 +881,11 @@ databaseTest(
                                 createdAt: bob.now,
                                 expiresAt: null,
                             }),
+                        ).map((each) =>
+                            Table.completeRow(
+                                accessRelationship,
+                                Table.values(accessRelationship, each),
+                            ),
                         ),
                     ),
             );
