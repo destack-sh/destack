@@ -14,6 +14,9 @@ import { TelemetryScope } from "@destack/telemetry";
 /** The warm compilers a machine runs at once: 2, each up to 3 GB warm (2026-11-30), 6 GB in all. */
 const MAX_WARM_COMPILERS = 2;
 
+/** The scheduled bundles run at once, such as npm conversions: 2, each holding hundreds of MB. */
+const MAX_SCHEDULED = 2;
+
 /** How long an unused compiler stays warm: fifteen minutes, since a cold start costs seconds. */
 const IDLE_MILLISECONDS = 15 * 60_000;
 
@@ -158,11 +161,12 @@ export class CompilerPool implements AsyncDisposable {
         }
     }
 
-    /** Report whether work may run: none runs, or the compiles and the work leave a core. */
+    /** Report whether work may run: none runs, or below its cap the compiles leave a core. */
     #isCoreFree(): boolean {
         return (
             this.#scheduled === 0 ||
-            this.#scheduled + this.#leased.size < navigator.hardwareConcurrency
+            (this.#scheduled < MAX_SCHEDULED &&
+                this.#scheduled + this.#leased.size < navigator.hardwareConcurrency)
         );
     }
 
