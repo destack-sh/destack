@@ -69,6 +69,7 @@ import type { AuditAction } from "../audit/action.ts";
 import { Action } from "../declare/action.ts";
 import { ActionCall, type ActionCallDescription } from "../declare/call.ts";
 import { ActionInput } from "../declare/input.ts";
+import { Template } from "../declare/template.ts";
 import {
     type ActionInputs,
     type ActionTemplate,
@@ -1827,7 +1828,53 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             return isOffered ? [action] : [];
         });
 
-        return [...own, ...derived, ...set];
+        // derive an action per titled method attachments take under each selected object
+        const attached = this.attachments.flatMap(({ object }) =>
+            Object.keys(object.methods).flatMap((name) => {
+                const action = this.#attaching(object, name);
+
+                return action === undefined || named.has(action.name) ? [] : [action];
+            }),
+        );
+
+        return [...own, ...derived, ...set, ...attached];
+    }
+
+    /** Build the action calling an attachment's titled method under each selected object. */
+    #attaching(this: ObjectType, attachment: ObjectType, name: string): Action | undefined {
+        // take a titled method clients call under a parent: a creation, or one its parent finds
+        const method = attachment.method(name);
+        const isUnder = method.kind === "create" || method.key?.includes("parent") === true;
+        const isClient = (method.visibility ?? "client") === "client";
+        if (method.title === undefined || !isClient || !isUnder) {
+            return undefined;
+        }
+
+        // take the selected objects as the parents, and every other input the method takes
+        const parents = new ActionInput({
+            name: this.plural,
+            label: undefined,
+            presence: "required",
+            value: { kind: "object", type: this, source: "selected", where: undefined },
+        });
+        const inputs = attachment.inputs(name).filter((input) => input.name !== "parent");
+        const template = Template.of(
+            Object.fromEntries(inputs.map((input) => [input.name, new Variable(input.name)])),
+        );
+        const call = new ActionCall(name, {
+            object: attachment,
+            method: name,
+            inputs: [parents, ...inputs],
+            template,
+            target: undefined,
+            parent: this.plural,
+        });
+
+        return new Action(
+            attachment.package,
+            { name: Action.nameOf(attachment, name), title: method.title },
+            call,
+        );
     }
 
     /** Build the action setting an input people set, refusing an input no update takes. */

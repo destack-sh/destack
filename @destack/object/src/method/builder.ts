@@ -88,6 +88,8 @@ export interface CreateOptions<
     readonly limits?: MethodLimits;
     /** What a creation answers when the row it writes matches an existing one on a unique key. */
     readonly onConflict?: MethodConflict<NoInfer<Created>>;
+    /** The action the creation offers on its parents as people read it, none for none. */
+    readonly title?: Message;
 }
 
 /** How a bulk creation creates: its written fields and creator. */
@@ -164,6 +166,8 @@ export interface RemoveOptions<
     readonly isPredicted?: boolean;
     /** The fields of a unique key the deletion finds its object by, in place of its identifier. */
     readonly key?: readonly Key[];
+    /** The action the deletion offers as people read it, none for none. */
+    readonly title?: Message;
 }
 
 /** Describe a bulk update of matching objects, or of listed objects at their revisions. */

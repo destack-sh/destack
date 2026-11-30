@@ -190,7 +190,7 @@ export interface Method<Configuration extends MethodConfiguration = MethodConfig
     readonly [METHOD]: true;
     /** The method's kind. */
     readonly kind: OptionOf<Configuration, "kind", MethodKind>;
-    /** A custom method's action as people read it, such as in an audit log. */
+    /** The method's action as people read it, such as in a menu or an audit log. */
     readonly title?: Message;
     /** The permission the caller needs on the target. */
     readonly permission: OptionOf<Configuration, "permission", string>;

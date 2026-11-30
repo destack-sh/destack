@@ -20,6 +20,9 @@ import { type ActionContext, Template } from "./template.ts";
 /** The input field of the object a call acts on. */
 const TARGET_FIELD = "id";
 
+/** The input field of the object a call on an attachment acts under. */
+const PARENT_FIELD = "parent";
+
 /** The name of the input with the objects a method's own action acts on. */
 const TARGET_INPUT = "target";
 
@@ -80,11 +83,16 @@ export class ActionCall {
     readonly template: Template;
     /** The name of the input with the objects it calls, absent for a call on its scope. */
     readonly target: string | undefined;
+    /** The name of the input with the objects it calls under, as their attachments' parent. */
+    readonly parent: string | undefined;
 
     /** Create a call, refusing inputs the template cannot read. */
     constructor(
         name: string,
-        definition: Pick<ActionCall, "object" | "method" | "inputs" | "template" | "target">,
+        definition: Pick<
+            ActionCall,
+            "object" | "method" | "inputs" | "template" | "target" | "parent"
+        >,
     ) {
         // take the method, its inputs and its template
         this.object = definition.object;
@@ -92,13 +100,17 @@ export class ActionCall {
         this.inputs = definition.inputs;
         this.template = definition.template;
         this.target = definition.target;
+        this.parent = definition.parent;
 
-        // refuse a reserved name, a variable of no input, and several objects for one value
+        // refuse a reserved name, a variable of no input, several objects for one value, and acting on and under objects
         const names = this.inputs.map((each) => each.name);
         const reserved = names.find((each) => Template.isReserved(each));
         const unknown = this.template.inputs.find((each) => !names.includes(each));
         const several = this.inputs.find(
-            (each) => each.objects?.source === "selected" && each.name !== this.target,
+            (each) =>
+                each.objects?.source === "selected" &&
+                each.name !== this.target &&
+                each.name !== this.parent,
         );
         if (reserved !== undefined) {
             throw PackageError.of(
@@ -115,6 +127,11 @@ export class ActionCall {
                 "DEFINITION_INVALID",
                 `action '${name}' is invalid: its input '${several.name}' takes several objects, but the call acts on others`,
             );
+        } else if (this.target !== undefined && this.parent !== undefined) {
+            throw PackageError.of(
+                "DEFINITION_INVALID",
+                `action '${name}' is invalid: its call must act on its objects or under them, not both`,
+            );
         }
     }
 
@@ -128,6 +145,7 @@ export class ActionCall {
             ),
             template: Template.of(prepared.input),
             target: prepared.target,
+            parent: undefined,
         });
     }
 
@@ -150,6 +168,7 @@ export class ActionCall {
             inputs: isTargeted ? [target, ...inputs] : inputs,
             template: Template.of(input),
             target: isTargeted ? TARGET_INPUT : undefined,
+            parent: undefined,
         });
     }
 
@@ -173,6 +192,7 @@ export class ActionCall {
             inputs: [target, input],
             template: Template.of({ [input.name]: new Variable(input.name) }),
             target: TARGET_INPUT,
+            parent: undefined,
         });
     }
 
@@ -298,25 +318,39 @@ export class ActionCall {
             await this.#load(input, values, rows, runner);
         }
 
-        // call the method once for a scope, else once for each target
-        const { target } = this;
-        if (target === undefined) {
+        // call the method once for each target, once under each parent, else once for its scope
+        const { target, parent } = this;
+        if (target !== undefined) {
+            return ActionCall.#references(values[target]).map((reference) => {
+                const given = { values: { ...values, [target]: reference }, rows, context };
+
+                return {
+                    scope: reference.scope,
+                    input: {
+                        ...this.#spread(this.template.bind(given)),
+                        [TARGET_FIELD]: reference.id,
+                    },
+                };
+            });
+        } else if (parent !== undefined) {
+            return ActionCall.#references(values[parent]).map((reference) => {
+                const given = { values: { ...values, [parent]: reference }, rows, context };
+                const { packageId, type, id } = reference;
+
+                return {
+                    scope: reference.scope,
+                    input: {
+                        ...initial,
+                        ...this.#spread(this.template.bind(given)),
+                        [PARENT_FIELD]: { packageId, type, id },
+                    },
+                };
+            });
+        } else {
             const input = this.#spread(this.template.bind({ values, rows, context }));
 
             return [{ scope: undefined, input: { ...initial, ...input } }];
         }
-
-        return ActionCall.#references(values[target]).map((reference) => {
-            const given = { values: { ...values, [target]: reference }, rows, context };
-
-            return {
-                scope: reference.scope,
-                input: {
-                    ...this.#spread(this.template.bind(given)),
-                    [TARGET_FIELD]: reference.id,
-                },
-            };
-        });
     }
 
     /** Describe the call by its type, method, inputs and template. */
@@ -327,6 +361,7 @@ export class ActionCall {
             method: this.method,
             input: this.template.value,
             ...(this.target === undefined ? {} : { target: this.target }),
+            ...(this.parent === undefined ? {} : { parent: this.parent }),
             inputs: this.inputs.map((each) => each.describe()),
         };
     }
@@ -338,7 +373,7 @@ export class ActionCall {
         description: ActionCallDescription,
         typeOf: (reference: ObjectTypeReference) => ObjectType,
     ): ActionCall {
-        const { method, input, target, inputs } = description;
+        const { method, input, target, parent, inputs } = description;
 
         return new ActionCall(name, {
             object,
@@ -346,6 +381,7 @@ export class ActionCall {
             inputs: inputs.map((each) => ActionInput.from(each, typeOf)),
             template: new Template(input),
             target,
+            parent,
         });
     }
 
@@ -425,6 +461,8 @@ export const ActionCallDescription = schema.object({
     input: schema.jsonObject(),
     /** The name of the input with the objects it calls, absent for a call on its scope. */
     target: schema.string().min(1).exactOptional(),
+    /** The name of the input with the objects it calls under, as their attachments' parent. */
+    parent: schema.string().min(1).exactOptional(),
     /** The inputs the call reads. */
     inputs: schema.array(ActionInputDescription),
 });
