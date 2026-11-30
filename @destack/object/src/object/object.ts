@@ -1407,14 +1407,17 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         moment: Moment,
         window?: TimeScale,
     ): Query {
-        // meet the view's condition with its times bound, and order by its group, then its own order
+        // meet the view's condition at the moment, and show only a tree's top objects unless it nests
         const bound = view.where === undefined ? undefined : Condition.at(view.where, moment);
-        const where =
-            bound === undefined
-                ? query.where
-                : query.where === undefined
-                  ? bound
-                  : { AND: [query.where, bound] };
+        const { tree } = this;
+        const top =
+            tree === undefined || view.hasNested === true
+                ? []
+                : [{ [tree.parent]: { isNull: true } }];
+        const conditions = [query.where, bound, ...top].filter((each) => each !== undefined);
+        const where = conditions.length <= 1 ? conditions[0] : { AND: conditions };
+
+        // order by its group, then its own order
         const grouped = view.groupBy === undefined ? {} : { [this.grouping(view).column]: "asc" };
         const orderBy = { ...grouped, ...view.orderBy, ...query.orderBy };
         const ordered = {
