@@ -371,6 +371,51 @@ test("leave an unchanged declared installation unwritten when its stack applies 
     ]);
 });
 
+test("keep the label keys another writer sets on a declared installation, removing one its stack stops setting", async () => {
+    const fixture = await TestSpace.open();
+    const { database } = fixture;
+
+    // apply a stack declaring notes with two labels
+    const store = await serve(fixture);
+    const stack = await readStack(database);
+    const apply = (labels: Readonly<Record<string, string>>) =>
+        submit(fixture, store, stack, {
+            version: FIXTURE_BRANCH,
+            directory: ".",
+            stack: {
+                export: "personal",
+                parameters: {},
+                definition: {
+                    ...evaluatePersonal(),
+                    installations: { notes: labeledNotes(labels) },
+                },
+            },
+        });
+    await apply({ tier: "web", owner: "team" });
+
+    // label the installation as another writer, then apply the stack changing one label and dropping the other
+    const labelsOf = async () => {
+        const [installed] = await database
+            .select({ labels: installation.table.labels })
+            .from(installation.table)
+            .where(eq(installation.table.name, "notes"));
+
+        return present(installed, "the notes installation").labels;
+    };
+    const applied = await labelsOf();
+    await database.transaction(
+        async (transaction) =>
+            await transaction
+                .update(installation.table)
+                .set({ labels: { ...applied, pinned: "yes" } })
+                .where(eq(installation.table.name, "notes")),
+    );
+    await apply({ tier: "app" });
+
+    // expect the stack's label changed, its dropped one removed, and the other writer's kept
+    expect(await labelsOf()).toEqual({ tier: "app", pinned: "yes" });
+});
+
 test("detach a declared installation's selection and apply it again once attached", async () => {
     const fixture = await TestSpace.open();
     const { database } = fixture;
@@ -1160,6 +1205,22 @@ test("refuse a declaration in the enclosing account from a space that is not the
         "role 'reviewer' is invalid: it is declared in the enclosing scope, which only its home's stack declares into",
     ]);
 });
+
+/** Declare the notes installation with some labels. */
+function labeledNotes(labels: Readonly<Record<string, string>>) {
+    return {
+        packageId: ids.package,
+        version: { kind: "release", version: "2026.9.0" },
+        status: "enabled",
+        name: "notes",
+        bindings: {},
+        compute: {},
+        capabilities: [],
+        directories: [],
+        isolation: "sandbox",
+        labels,
+    };
+}
 
 /** Read how far a stack is, with what it reports. */
 function progressOf(submitted: Installation) {
