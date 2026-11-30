@@ -46,8 +46,12 @@ export const BATCH_ROWS = 500;
 /** The path prefix a build's module graph files are attached at, each by its module's path. */
 const GRAPH_PREFIX = "graph/";
 
-/** The most bytes a write gathers into a pack or an upload sends: 64 MiB, bounding memory. */
+// TODO #Incomplete: upload a file past a request in parts, as OCI's chunked blob upload does
+/** The most bytes one upload sends: 64 MiB, under the 100 MB request body limit of Workers. */
 export const MAX_WRITE_BYTES = 64 * 1024 * 1024;
+
+/** The most bytes a write buffers into one pack: 8 MiB, one bucket part, in a 128 MiB isolate. */
+const PACK_BYTES = 8 * 1024 * 1024;
 
 /** Where a blob lies, with its byte count: in the store's layer, or in one of its packs. */
 export type BlobLocation =
@@ -644,7 +648,7 @@ export class BuildStore<
     /** Write objects files first, recording the manifests and images of each pack once stored. */
     write(entries: AsyncIterable<TarballEntry>): Promise<void> {
         return this.scope.span("destack.build.write", {}, () =>
-            this.#pack(BuildStore.#parsed(entries), "verify"),
+            this.#pack(this.#parsed(entries), "verify"),
         );
     }
 
@@ -690,7 +694,7 @@ export class BuildStore<
         };
         for await (const object of objects) {
             // write the pack before an object that would take it past the limit, then gather it
-            if (gathered.length > 0 && size + object.bytes.byteLength > MAX_WRITE_BYTES) {
+            if (gathered.length > 0 && size + object.bytes.byteLength > PACK_BYTES) {
                 await flush();
             }
             gathered.push(object);
@@ -699,24 +703,34 @@ export class BuildStore<
         await flush();
     }
 
-    /** Read tarball entries as objects, refusing one past the write limit. */
-    static async *#parsed(entries: AsyncIterable<TarballEntry>): AsyncIterable<StoredObject> {
+    /** Read uploaded objects, streaming each file past a pack into its own blob. */
+    async *#parsed(entries: AsyncIterable<TarballEntry>): AsyncIterable<StoredObject> {
         for await (const entry of entries) {
-            // refuse an object past the limit
+            // stream a file past a pack into its own verified blob
             const object = BuildObject.parse(entry.path);
-            if (entry.size > MAX_WRITE_BYTES) {
+            if (object.kind === "file" && entry.size > PACK_BYTES) {
+                const upload = {
+                    digest: object.digest,
+                    size: entry.size,
+                    open: async () => entry.body,
+                };
+                await this.blobs.put([upload], this.#leasedUntil);
+            }
+            // refuse another object past the upload limit
+            else if (entry.size > MAX_WRITE_BYTES) {
                 throw BuildError.of(
                     "OBJECT_INVALID",
                     `object '${object.digest}' is invalid: it exceeds ${MAX_WRITE_BYTES} bytes`,
                 );
             }
-
-            // read its bytes
-            yield {
-                kind: object.kind,
-                digest: object.digest,
-                bytes: await TarballEntry.bytes(entry),
-            };
+            // read it into the pack
+            else {
+                yield {
+                    kind: object.kind,
+                    digest: object.digest,
+                    bytes: await TarballEntry.bytes(entry),
+                };
+            }
         }
     }
 

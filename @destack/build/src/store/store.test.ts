@@ -892,7 +892,7 @@ test("push a stored image to a store, writing only the objects it lacks", async 
     });
 });
 
-test("refuse writes of a manifest lacking files, a file of other bytes, one past the limit, and where nobody uploads", async () => {
+test("refuse writes of a manifest lacking files, files of other bytes, a manifest past the limit, and where nobody uploads", async () => {
     // store a build, and serve an empty store
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -905,10 +905,21 @@ test("refuse writes of a manifest lacking files, a file of other bytes, one past
     const receiving = empty.store;
     const manifest = await source.file(await source.head(digest));
 
-    // send a file of other bytes, and one a byte past the limit, each in a tarball
+    // send files of other bytes, small and large, and an oversized manifest
     const chunk = new Uint8Array(1024 * 1024);
+    const claimed = await Digest.of(new Uint8Array([2]), environment.crypto);
+    const sent = await Digest.of(new Uint8Array(9 * chunk.byteLength), environment.crypto);
+    const streamed: TarballEntry = {
+        path: BuildObject.path({ kind: "file", digest: claimed }),
+        size: 9 * chunk.byteLength,
+        body: (async function* () {
+            for (let index = 0; index < 9; index++) {
+                yield chunk;
+            }
+        })(),
+    };
     const oversized: TarballEntry = {
-        path: BuildObject.path({ kind: "file", digest }),
+        path: BuildObject.path({ kind: "manifest", digest }),
         size: 64 * chunk.byteLength + 1,
         body: (async function* () {
             for (let index = 0; index < 64; index++) {
@@ -940,6 +951,7 @@ test("refuse writes of a manifest lacking files, a file of other bytes, one past
             TarballEntry.of(BuildObject.path({ kind: "file", digest }), new Uint8Array([1])),
             PUSHING,
         ),
+        await write(streamed, PUSHING),
         await write(oversized, PUSHING),
         await upload(receiving, "PUT", "write/extra", new Uint8Array([1]), PUSHING),
         await write(
@@ -967,6 +979,17 @@ test("refuse writes of a manifest lacking files, a file of other bytes, one past
                 message: `object is invalid: it does not match its digest '${digest}'`,
                 reason: "DIGEST_INVALID",
                 domain: "@destack/build",
+            },
+        ],
+        [
+            400,
+            {
+                defined: false,
+                code: "BAD_REQUEST",
+                status: 400,
+                message: `blob '${sent}' is invalid: its digest must be '${claimed}'`,
+                reason: "DIGEST_INVALID",
+                domain: "@destack/resource",
             },
         ],
         [
@@ -1006,6 +1029,27 @@ async function upload(
 
     return [response.status, text === "" ? null : JSON.parse(text)];
 }
+
+test("stream a file past a pack into its own blob, reading back its bytes", async () => {
+    // write a file of 9 MiB, a mebibyte past a pack
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const directory = await temporary(environment.files);
+    await using opened = await openStore(join(directory, "store"), environment);
+    const bytes = new Uint8Array(9 * 1024 * 1024).map((_, index) => index % 251);
+    const digest = await Digest.of(bytes, environment.crypto);
+    await opened.store.write(BuildObject.files([{ digest, bytes }]));
+
+    // expect it stored whole under its digest
+    const stored = await opened.store.blobs.bytes(digest);
+    expect({
+        size: stored.byteLength,
+        digest: await Digest.of(stored, environment.crypto),
+    }).toEqual({
+        size: bytes.byteLength,
+        digest,
+    });
+});
 
 test("retain the union of every root's builds, and collect a forgotten root's builds", async () => {
     // store two builds, each retained by a separate root, once their leases ended
