@@ -1,15 +1,26 @@
 import type { TestPerson } from "@destack/account/test";
 import { UniverseOrigin } from "@destack/account/address";
 import { Pipe } from "@destack/environment";
+import { NPM_PREFIX_HEADER } from "@destack/registry/npm";
 import { Tarball, TarballEntry } from "@destack/package/archive";
 import { expect, test } from "@destack/test";
 import forgePackage from "../src/package.ts";
 import { TestForge } from "../src/test/index.ts";
 import { fixtureBuild } from "./fixture/build.ts";
 
-/** Fetch from a forge as a person with their token, or anonymously. */
+/** Fetch npm from a forge through the universe, as a person or anonymously. */
 function as(forge: TestForge, person?: TestPerson) {
-    return (input: URL) => forge.endpoint(person).fetch(new Request(input));
+    return async (input: URL) => {
+        // forward as the universe does
+        const { machine } = forge.home;
+        const npm = UniverseOrigin.npm(
+            (await machine.universe()).origin,
+            await machine.universeId(),
+        );
+        const headers = { [NPM_PREFIX_HEADER]: new URL(npm).pathname };
+
+        return await forge.endpoint(person).fetch(new Request(input, { headers }));
+    };
 }
 
 test("list a package to npm clients and serve its release's tarball, to its readers alone", async () => {
@@ -21,6 +32,9 @@ test("list a package to npm clients and serve its release's tarball, to its read
 
     // list it to its owner, as Bun asks for a scoped package
     const listed = await as(forge, forge.owner)(listing);
+
+    // refuse a request the universe did not forward
+    const unforwarded = await forge.endpoint(forge.owner).fetch(new Request(listing));
     const packument: unknown = await listed.json();
     const file = "/@example/answer/-/answer-2026.9.0.tgz";
     const served = await as(forge, forge.owner)(new URL(`${npm}${file}`));
@@ -35,7 +49,8 @@ test("list a package to npm clients and serve its release's tarball, to its read
         await machine.universeId(),
     );
     const tarball = `${universe}${file}`;
-    expect([listed.status, packument]).toEqual([
+    expect([unforwarded.status, listed.status, packument]).toEqual([
+        400,
         200,
         {
             name: "@example/answer",

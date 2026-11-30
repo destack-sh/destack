@@ -1,13 +1,12 @@
 import { Caller, principal } from "@destack/access";
 import { BuildStore } from "@destack/build/store";
 import type { BuildLayer } from "@destack/package/manifest";
-import { type Environment, Once } from "@destack/environment";
+import type { Environment } from "@destack/environment";
 import { inArray, type Select, TABLE } from "@destack/db";
 import { type BlobStore, type Snapshot, Transaction } from "@destack/db/database";
 import { Lease } from "@destack/resource";
 import { UniverseOrigin } from "@destack/account/address";
-import { Directory, Issuer } from "@destack/account/client";
-import { Bookmark } from "@destack/object/client";
+import { Directory } from "@destack/account/client";
 import { account, claimShape, spaceRecordShape } from "@destack/account/object";
 import {
     Claim,
@@ -30,7 +29,7 @@ import {
     release,
     repository,
 } from "@destack/registry/object";
-import { NpmPackument, NpmTarball } from "@destack/registry/npm";
+import { NPM_PREFIX_HEADER, NpmPackument, NpmTarball } from "@destack/registry/npm";
 import forgePackage from "../package.ts";
 import { credentialVault, repositoryStorage } from "../stack/index.ts";
 import type { GitStorage } from "@destack/git";
@@ -87,6 +86,9 @@ export interface ClaimReader {
 /** The Git service that writes a repository, which leases it for writing (gitprotocol-http). */
 const RECEIVE_PACK = "git-receive-pack";
 
+/** The universe's npm address path, holding its identifier. */
+const NPM_PREFIX = /^\/\.npm\/([^/]+)$/u;
+
 /** The path npm clients ask below the mount: a package, or a release's tarball below `/-/`. */
 const NPM_PATH = /\/@([^/]+)\/([^/]+?)(\/-\/[^/]+?-(\d[^/]*)\.tgz)?$/u;
 
@@ -110,8 +112,6 @@ export class Forge {
     readonly #repositories: RepositoryHosting;
     /** The host's builtins npm clients install, each packed on first ask, by name. */
     #builtins: Promise<ReadonlyMap<string, () => Promise<Builtin>>> | undefined;
-    /** The universe's npm address, below its identifier, read from its issuer's metadata once. */
-    readonly #address = new Once<string>();
 
     /** Serve the forge over its home's storage and stores. */
     constructor(options: ForgeOptions) {
@@ -361,8 +361,18 @@ export class Forge {
         const home = schema.identifier("space").parse(objects.scope);
         const found = (await Forge.find(full, reader, home)).package;
 
-        // list tarballs at the universe's npm address, which stays one across the forge's machines
-        const npm = await this.#npmAddress();
+        // list tarballs below the forwarded npm address
+        const prefix = request.headers.get(NPM_PREFIX_HEADER);
+        const id = schema
+            .identifier("universe")
+            .safeParse(prefix === null ? undefined : NPM_PREFIX.exec(prefix)?.[1]);
+        if (!id.success) {
+            throw ForgeError.of(
+                "NPM_PREFIX_INVALID",
+                "npm request is invalid: the universe forwards it with its npm address prefix",
+            );
+        }
+        const npm = UniverseOrigin.npm(this.#options.universe, id.data);
 
         // answer a builtin of the host's distribution where no package claims its name
         if (found === undefined) {
@@ -426,21 +436,6 @@ export class Forge {
         );
 
         return Response.json(listing);
-    }
-
-    /** Read the universe's npm address, below its identifier, once. */
-    #npmAddress(): Promise<string> {
-        return this.#address.get(async () => {
-            const { universe, fetch, environment } = this.#options;
-            const issuer = new Issuer(
-                UniverseOrigin.issuer(universe),
-                fetch,
-                environment,
-                new Bookmark(),
-            );
-
-            return UniverseOrigin.npm(universe, await issuer.universeId());
-        });
     }
 
     /** Map each builtin of the host's distribution to its packing, each packed on its first ask. */

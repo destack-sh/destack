@@ -22,6 +22,7 @@ export const ForgeError = defineErrorFamily({
         // invalid
         BUILD_INVALID: {},
         MACHINE_REPOSITORY_INVALID: {},
+        NPM_PREFIX_INVALID: {},
         PUSH_INVALID: {},
         REPOSITORY_INVALID: {},
         STORAGE_INVALID: {},
