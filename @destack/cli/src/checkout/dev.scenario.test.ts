@@ -220,23 +220,30 @@ test("serve a developed view live, sending a hot update at each saved change", a
     };
     const socket = host.open(open, WebSocketUpgrade.to(socketUrl, ["vite-hmr"]));
     const messages: unknown[] = [];
+    const connected = Promise.withResolvers<void>();
     const updated = Promise.withResolvers<void>();
     socket.addEventListener("message", (event) => {
-        // keep each message, resolving at the first update
+        // keep each message, resolving once connected and at the first update
         const message: unknown = JSON.parse(String(event.data));
         messages.push(message);
-        if (HotMessage.safeParse(message).data?.type === "update") {
+        const type = HotMessage.safeParse(message).data?.type;
+        if (type === "connected") {
+            connected.resolve();
+        } else if (type === "update") {
             updated.resolve();
         }
     });
     socket.addEventListener("close", (event) => {
         // fail at once on a socket closing before an update
-        updated.reject(
-            new TypeError(
-                `the hot update socket closed with ${event.code} after ${JSON.stringify(messages)}`,
-            ),
+        const closed = new TypeError(
+            `the hot update socket closed with ${event.code} after ${JSON.stringify(messages)}`,
         );
+        connected.reject(closed);
+        updated.reject(closed);
     });
+
+    // wait for the connection, as Vite sends updates to connected clients alone
+    await connected.promise;
 
     // save the view's file, then read the module the update names
     const { files } = terminal.computer.environment;
