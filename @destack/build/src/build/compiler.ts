@@ -532,12 +532,18 @@ export class Compiler implements AsyncDisposable {
         signal: AbortSignal | undefined,
         timeout: number | undefined,
     ): Promise<readonly EvaluatedDeclaration[]> {
-        // compile into the directory
+        // evaluate the declarations unless given
+        const evaluated =
+            declarations ?? (await this.#evaluate(options, signal, timeout)).declarations;
+
+        // compile into the directory on them
         await this.store.environment.files.mkdir(destination, { recursive: true });
-        const request: BuildRequest =
-            declarations === undefined
-                ? { kind: "build", destination, options }
-                : { kind: "compile", destination, options, declarations: [...declarations] };
+        const request: BuildRequest = {
+            kind: "compile",
+            destination,
+            options,
+            declarations: [...evaluated],
+        };
         const response = await this.#request(request, signal, timeout);
         if (response.kind !== "build") {
             throw Compiler.mismatched(request.kind, response.kind);
@@ -580,17 +586,28 @@ export class Compiler implements AsyncDisposable {
         readonly modules: readonly string[];
         readonly declarations: readonly EvaluatedDeclaration[];
     }> {
-        return this.#serially(async () => {
-            // ask after the requests before it
-            const request = await this.#requested(options);
-            const result = await this.#request({ kind: "evaluate", options: request });
-            if (result.kind !== "evaluate") {
-                throw Compiler.mismatched("evaluate", result.kind);
-            }
-            const { modules, declarations } = result;
+        return this.#serially(async () =>
+            this.#evaluate(await this.#requested(options), undefined, undefined),
+        );
+    }
 
-            return { modules, declarations };
-        });
+    /** Ask the compiler to evaluate a package's declarations, with the own modules they loaded. */
+    async #evaluate(
+        options: RequestedBuild,
+        signal: AbortSignal | undefined,
+        timeout: number | undefined,
+    ): Promise<{
+        readonly modules: readonly string[];
+        readonly declarations: readonly EvaluatedDeclaration[];
+    }> {
+        // evaluate, refusing an answer of another kind
+        const result = await this.#request({ kind: "evaluate", options }, signal, timeout);
+        if (result.kind !== "evaluate") {
+            throw Compiler.mismatched("evaluate", result.kind);
+        }
+        const { modules, declarations } = result;
+
+        return { modules, declarations };
     }
 
     /** Stop the server the compiler runs. */
