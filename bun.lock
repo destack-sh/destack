@@ -167,16 +167,16 @@
       ],
     },
     "@destack/build/tests/fixture/library/source": {
-      "name": "@destack/build-library-fixture",
+      "name": "@example/build-library",
     },
     "@destack/build/tests/fixture/member-application/source": {
-      "name": "@destack/build-member-application-fixture",
+      "name": "@example/build-member-application",
       "dependencies": {
-        "@destack/build-member-library-fixture": "workspace:*",
+        "@example/build-member-library": "workspace:*",
       },
     },
     "@destack/build/tests/fixture/member-library/source": {
-      "name": "@destack/build-member-library-fixture",
+      "name": "@example/build-member-library",
     },
     "@destack/check": {
       "name": "@destack/check",
@@ -1609,7 +1609,7 @@
       ],
     },
     "@destack/view/tests/fixture/notebook": {
-      "name": "@destack/view-notebook-fixture",
+      "name": "@example/view-notebook",
       "dependencies": {
         "@destack/account": "workspace:*",
         "@destack/icon": "workspace:*",
@@ -1625,7 +1625,7 @@
       },
     },
     "@destack/view/tests/fixture/notes": {
-      "name": "@destack/view-notes-fixture",
+      "name": "@example/view-notes",
       "dependencies": {
         "@destack/account": "workspace:*",
         "@destack/icon": "workspace:*",
@@ -1987,12 +1987,6 @@
 
     "@destack/build": ["@destack/build@workspace:@destack/build"],
 
-    "@destack/build-library-fixture": ["@destack/build-library-fixture@workspace:@destack/build/tests/fixture/library/source"],
-
-    "@destack/build-member-application-fixture": ["@destack/build-member-application-fixture@workspace:@destack/build/tests/fixture/member-application/source"],
-
-    "@destack/build-member-library-fixture": ["@destack/build-member-library-fixture@workspace:@destack/build/tests/fixture/member-library/source"],
-
     "@destack/check": ["@destack/check@workspace:@destack/check"],
 
     "@destack/cli": ["@destack/cli@workspace:@destack/cli"],
@@ -2083,10 +2077,6 @@
 
     "@destack/view": ["@destack/view@workspace:@destack/view"],
 
-    "@destack/view-notebook-fixture": ["@destack/view-notebook-fixture@workspace:@destack/view/tests/fixture/notebook"],
-
-    "@destack/view-notes-fixture": ["@destack/view-notes-fixture@workspace:@destack/view/tests/fixture/notes"],
-
     "@destack/workflow": ["@destack/workflow@workspace:@destack/workflow"],
 
     "@emnapi/core": ["@emnapi/core@2.0.0-beta.2", "", { "dependencies": { "@emnapi/wasi-threads": "2.2.0", "tslib": "^2.4.0" } }, "sha512-MzCVoWtcg4Pm2B3je5mMvYMvj3MmBKw+fU7vbsJc9/iT8ip6/eYIHo/Dsm/mr+wsHB6SEyJDuxB09Yy6r/8+4A=="],
@@ -2153,6 +2143,12 @@
 
     "@example/board": ["@example/board@workspace:@destack/machine/tests/fixture/board"],
 
+    "@example/build-library": ["@example/build-library@workspace:@destack/build/tests/fixture/library/source"],
+
+    "@example/build-member-application": ["@example/build-member-application@workspace:@destack/build/tests/fixture/member-application/source"],
+
+    "@example/build-member-library": ["@example/build-member-library@workspace:@destack/build/tests/fixture/member-library/source"],
+
     "@example/greeter": ["@example/greeter@workspace:@destack/cli/tests/fixture/greeter"],
 
     "@example/journal": ["@example/journal@workspace:@destack/machine/tests/fixture/journal"],
@@ -2164,6 +2160,10 @@
     "@example/regional": ["@example/regional@workspace:@destack/machine/tests/fixture/regional"],
 
     "@example/starter": ["@example/starter@workspace:@destack/cli/tests/fixture/starter"],
+
+    "@example/view-notebook": ["@example/view-notebook@workspace:@destack/view/tests/fixture/notebook"],
+
+    "@example/view-notes": ["@example/view-notes@workspace:@destack/view/tests/fixture/notes"],
 
     "@example/viewer": ["@example/viewer@workspace:@destack/cli/tests/fixture/viewer"],
 
