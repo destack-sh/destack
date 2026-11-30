@@ -217,7 +217,9 @@ export async function mount(
             for (const { name, description } of declared.actions) {
                 const types = [
                     description.call,
-                    ...(description.call?.inputs.map(({ type }) => type) ?? []),
+                    ...(description.call?.inputs.flatMap(({ types: each = [] }) =>
+                        each === "any" ? [] : each,
+                    ) ?? []),
                 ];
                 const isOpened = types.every(
                     (type) => type === undefined || typeOf(view, type) !== undefined,

@@ -484,13 +484,14 @@ export class ActionRegistry {
         scope: string | undefined,
         localization: Localization,
     ): Promise<Choice[]> {
-        // search the type's objects in the scope, else in the page's space
-        const { type, where = {} } = value;
-        const client = this.#clientOf(type, scope);
+        // search the types' objects in the scope, else in the page's space, any type it has for any
+        const { types, where = {} } = value;
+        const client = this.#clientOf(types === "any" ? undefined : types[0], scope);
         if (client === undefined) {
             return [];
         }
-        const live = client.search(text, { types: [type], where, limit: CHOICES });
+        const searched = types === "any" ? client.objects : types;
+        const live = client.search(text, { types: searched, where, limit: CHOICES });
         const { hits } = await live.read();
         await live.close();
         const { moment } = client.context();
@@ -501,7 +502,10 @@ export class ActionRegistry {
     /** Find the space an input's objects are in: the one its action is on, else the page's. */
     scopeOf(action: Action, { value }: ActionInput, element: Element | null): string | undefined {
         return value.kind === "object"
-            ? this.#clientOf(value.type, this.#scopeAt(action, element))?.scope
+            ? this.#clientOf(
+                  value.types === "any" ? undefined : value.types[0],
+                  this.#scopeAt(action, element),
+              )?.scope
             : undefined;
     }
 
@@ -547,9 +551,7 @@ export class ActionRegistry {
             }
             try {
                 for await (const rows of live.watch(closing.signal)) {
-                    const values = rows.map((row) =>
-                        call.chosen(input, scope, JsonValue.object(row)),
-                    );
+                    const values = rows.map((row) => call.chosen(input, JsonValue.object(row)));
                     read.set(scope, values);
                     const all = [...read.values()].flat();
                     const keys = new Set(all.map((value) => JSON.stringify(value)));
@@ -583,8 +585,11 @@ export class ActionRegistry {
             return handled;
         }
 
-        // title a lone object, and count several
-        const { type } = target.value;
+        // title a lone object, and count several of the one type a subject is of
+        const [type] = target.value.types === "any" ? [] : target.value.types;
+        if (type === undefined) {
+            return undefined;
+        }
         const shown = target.shown(this.places(element));
         const several = schema.array(ObjectReference).safeParse(shown).data;
         const lone = ObjectReference.safeParse(shown).data ?? several?.[0];
@@ -1008,12 +1013,16 @@ export class ActionRegistry {
         return this.#clientOf(call.object, this.#host?.scope);
     }
 
-    /** Find the client with a type: a scope's, else the page's space's, else another's. */
-    #clientOf(type: ObjectType, scope: string | undefined): ObjectNode | undefined {
+    /** Find the client with a type, or any: a scope's, else the page's space's, else another's. */
+    #clientOf(type: ObjectType | undefined, scope: string | undefined): ObjectNode | undefined {
         const { clients = new Map<string, ObjectNode>(), scope: own } = this.#host ?? {};
         const ordered = [clients.get(scope ?? ""), clients.get(own ?? ""), ...clients.values()];
 
-        return ordered.find((client) => client?.objects.some((each) => each.same(type)) === true);
+        return ordered.find(
+            (client) =>
+                client !== undefined &&
+                (type === undefined || client.objects.some((each) => each.same(type))),
+        );
     }
 
     /** Read the scope of the nearest object an action acts on at an element, absent for none. */
