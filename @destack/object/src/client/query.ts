@@ -140,25 +140,6 @@ export class ObjectQueryBuilder<Object extends ObjectType, Objects extends Objec
             );
         }
 
-        // group by an attachment under every object it points to, the rows read with their attachments
-        const attached = object.attachmentGrouping(view);
-        if (attached !== undefined) {
-            const pointed = new ObjectQueryBuilder(this.#subscriber, attached.target).findMany();
-
-            return new RelationalQuery(this.#object, rows.options, (subscribed) =>
-                RelationalQuery.joined(
-                    rows.subscribe(subscribed),
-                    pointed.subscribe(subscribed),
-                    (items, objects) =>
-                        object.groups(
-                            view,
-                            items,
-                            objects.map((each) => schema.string().parse(each["id"])),
-                        ),
-                ),
-            );
-        }
-
         // read the values the view's field lists, else its referenced type
         const listed = object.groupValues(view);
         const target = object.grouping(view).field.target?.();

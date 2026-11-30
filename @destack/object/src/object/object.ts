@@ -318,9 +318,6 @@ const TABLE_VIEW: ObjectView = {
     layout: { kind: "table" },
 };
 
-/** The attachments a row is read with, which grouping by them requires. */
-const ATTACHED_ROWS = schema.array(schema.looseObject({}));
-
 /** The columns storing a parent of any type, which its reference input writes as one. */
 const ANY_PARENT_COLUMNS: readonly string[] = ["parentPackageId", "parentType", "parentId"];
 
@@ -828,16 +825,6 @@ export interface ObjectKeyDefinition {
     readonly on: string;
     /** What a rename does to the old key: keep it resolving as former, or release it. */
     readonly renamed?: "former" | "released";
-}
-
-/** How a view groups objects by an attachment: each under every object it points to. */
-export interface AttachmentGrouping {
-    /** The relation from an object to its attachments, such as taggings. */
-    readonly relation: string;
-    /** The attachment's column with the object it points to, such as tagId. */
-    readonly column: string;
-    /** The type of the objects the groups are of, such as tag. */
-    readonly target: ObjectType;
 }
 
 /** A unique key of an object type: its columns, and the rows a partial one covers. */
@@ -1517,10 +1504,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const conditions = [query.where, bound, ...top].filter((each) => each !== undefined);
         const where = conditions.length <= 1 ? conditions[0] : { AND: conditions };
 
-        // order by its field's group, then its own order
-        const isFieldGrouped =
-            view.groupBy !== undefined && this.attachmentGrouping(view) === undefined;
-        const grouped = isFieldGrouped ? { [this.grouping(view).column]: "asc" } : {};
+        // order by its group, then its own order
+        const grouped = view.groupBy === undefined ? {} : { [this.grouping(view).column]: "asc" };
         const orderBy = { ...grouped, ...view.orderBy, ...query.orderBy };
         const ordered = {
             ...query,
@@ -1533,27 +1518,18 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** List the values a view groups by in order, none for a reference or a subject field. */
     groupValues(view: ObjectView): readonly (string | number)[] | undefined {
-        return this.attachmentGrouping(view) === undefined
-            ? this.grouping(view).field.choices?.map((choice) => choice.value)
-            : undefined;
+        return this.grouping(view).field.choices?.map((choice) => choice.value);
     }
 
-    /** Group rows by a view's field or attachment, in its values' order, else the rows'. */
+    /** Group rows by a view's field in its values' order, else in the rows' order. */
     groups<Item extends JsonObject>(
         view: ObjectView,
         rows: readonly Item[],
         values: readonly (string | number)[] | undefined,
     ): ObjectGroup<Item>[] {
-        // read each row's values: its field's one, or each object its attachments point to
-        const valuesOf = this.#groupedBy(view);
-
-        // bucket each row under each of its values in one pass, then take the values given, else the rows'
-        const bucketed = new Map<unknown, Item[]>();
-        for (const row of rows) {
-            for (const value of valuesOf(row)) {
-                bucketed.set(value, [...(bucketed.get(value) ?? []), row]);
-            }
-        }
+        // bucket the rows by their value in one pass, then take the values given, else the rows'
+        const by = this.grouping(view).column;
+        const bucketed = Map.groupBy(rows, (row) => row[by]);
         const found = [...bucketed.keys()].filter((value) => typeof value === "string");
         const ordered = values ?? found;
 
@@ -1562,49 +1538,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const shown =
             view.hasEmptyGroups === true ? groups : groups.filter((each) => each.rows.length > 0);
 
-        // put the rows with no listed value first
+        // put the rows without a listed value first
         const ordering = new Set<unknown>(ordered);
-        const rest = rows.filter((row) => !valuesOf(row).some((value) => ordering.has(value)));
+        const rest = rows.filter((row) => !ordering.has(row[by]));
 
         return rest.length === 0 ? shown : [{ value: null, rows: rest }, ...shown];
-    }
-
-    /** Read a row's group values: its field's, or the objects its attachments point to. */
-    #groupedBy(view: ObjectView): (row: JsonObject) => readonly unknown[] {
-        // read the field's column, else the attachments' column
-        const attached = this.attachmentGrouping(view);
-        if (attached === undefined) {
-            const { column } = this.grouping(view);
-
-            return (row) => [row[column]];
-        } else {
-            return (row) =>
-                ATTACHED_ROWS.parse(row[attached.relation]).map((each) => each[attached.column]);
-        }
-    }
-
-    /** Read the attachment a view groups by, and the objects it points to, none for a field. */
-    attachmentGrouping(view: ObjectView): AttachmentGrouping | undefined {
-        // find the attachment the view names by its plural
-        const attached = this.attachments.find(({ object }) => object.plural === view.groupBy);
-        if (attached === undefined) {
-            return undefined;
-        }
-
-        // take its one reference beside its parent, refusing an attachment without exactly one
-        const [reference, ...others] = attached.object.references();
-        if (reference === undefined || others.length > 0) {
-            throw ObjectError.of(
-                "DECLARATION_BROKEN",
-                `view '${view.name}' groups by '${attached.object.plural}', which must refer to exactly one other type`,
-            );
-        }
-
-        return {
-            relation: attached.object.plural,
-            column: reference.name,
-            target: reference.target,
-        };
     }
 
     /** List the fields people filter the objects by, named by the columns conditions compare. */
