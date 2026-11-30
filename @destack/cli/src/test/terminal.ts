@@ -208,15 +208,24 @@ export class TerminalFixture {
         const { database } = await this.computer.machine.space(home);
         const read = () =>
             database.snapshot().read(installation.table).findFirst({ where: { id } });
-        await this.computer.waitUntil(
-            database,
-            async () => {
-                const row = await read();
+        await this.computer
+            .waitUntil(
+                database,
+                async () => {
+                    const row = await read();
 
-                return row !== undefined && isMet(row);
-            },
-            INSTALLED_MILLISECONDS,
-        );
+                    return row !== undefined && isMet(row);
+                },
+                INSTALLED_MILLISECONDS,
+            )
+            .catch(async (cause: unknown) => {
+                // name the installation's conditions
+                const row = await read();
+                throw new TypeError(
+                    `installation '${id}' fell short of the check, its conditions ${JSON.stringify(row?.conditions ?? null)}`,
+                    { cause },
+                );
+            });
 
         return present(await read(), `the installation ${id}`);
     }
@@ -334,9 +343,13 @@ export class TerminalJob {
 
     /** Run the world until it printed some lines or ended, refusing a late one. */
     async waitLines(count: number): Promise<void> {
-        const lines = () => this.output().split("\n").length - 1;
+        await this.waitOutput((output) => output.split("\n").length - 1 >= count);
+    }
+
+    /** Run the world until its output passes a check or it ended, refusing a late one. */
+    async waitOutput(isDone: (output: string) => boolean): Promise<void> {
         const deadline = this.#simulation.clock.now() + PRINT_MILLISECONDS;
-        await this.#simulation.waitUntil(() => this.#isEnded || lines() >= count, deadline);
+        await this.#simulation.waitUntil(() => this.#isEnded || isDone(this.output()), deadline);
     }
 
     /** Interrupt it, as Ctrl-C sends SIGINT to the terminal's foreground job. */

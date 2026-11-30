@@ -380,12 +380,14 @@ export class InstallationStatus {
     }
 }
 
-/** Describe what an installation runs: a build, or a release by who moves it. */
+/** Describe what an installation runs: a build, a checkout, or a release by who moves it. */
 function describeVersion(installed: Pick<Installation, "selection">): string {
     const { selection } = installed;
-    // describe a build
+    // describe a build or a checkout
     if (selection.kind === "build") {
         return `build ${selection.build} · pinned`;
+    } else if (selection.kind === "checkout") {
+        return `checkout ${selection.checkout} · live as it changes`;
     }
     // describe a release by who moves it
     else if (selection.version === "distribution") {

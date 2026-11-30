@@ -38,7 +38,9 @@
         "target",
         "coverage",
         "out",
+        "tests/fixture/greeter",
         "tests/fixture/notebooks",
-        "tests/fixture/starter"
+        "tests/fixture/starter",
+        "tests/fixture/viewer"
     ]
 }

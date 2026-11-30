@@ -1,11 +1,11 @@
-import { Environment } from "@destack/environment";
+import { Environment, Once } from "@destack/environment";
 import { BunEnvironment } from "@destack/environment/bun";
 import { LineExporter, LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import { Release, type ReleaseProcess } from "@destack/update/release";
 import { TelemetryScope } from "@destack/telemetry";
 import type {} from "@destack/package/import-meta";
 import { CommandLine } from "./command/line.ts";
-import { NativeDevice } from "./command/native.ts";
+import type { Device, LoopbackCredential } from "@destack/machine/device";
 
 /** The modules of the processes this program runs besides its command line, by their package. */
 const PROCESSES: Readonly<
@@ -51,14 +51,28 @@ if (selected !== undefined) {
     const module = await PROCESSES[selected]();
     await module.main(environment.process.arguments.slice(1));
 }
-// run the command line on this computer's device and exit with its status
+// run the command line on this computer's device
 else {
-    await using device = new NativeDevice(environment);
+    const device = new Once<Device<LoopbackCredential>>();
+    const open = async () => {
+        // load the machine's modules only once a command needs the device
+        const [{ MACHINE_ENTRY }, { Device }, { MachineProcess }] = await Promise.all([
+            import("@destack/desktop/workload"),
+            import("@destack/machine/device"),
+            import("@destack/machine/process"),
+        ]);
+        await MachineProcess.current(environment).start(MACHINE_ENTRY);
+
+        return await Device.current(environment);
+    };
     environment.process.exitCode = await CommandLine.run(
         environment.process.arguments,
-        () => device.open(),
+        () => device.get(open),
         environment,
     );
+
+    // close the device if a command opened it
+    await (await device.current())?.[Symbol.asyncDispose]();
 }
 
 /** Instrument an environment to print its log records and spans as lines on standard error. */
