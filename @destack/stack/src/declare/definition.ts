@@ -39,12 +39,13 @@ export const StackDefinition = Object.assign(schema.jsonObject(), {
     },
 
     /** Read the stack a package declares at an export, as its space selects and places it. */
-    async declared(
+    async of(
         reader: BuildReader,
         releases: readonly DependencyRelease[],
         name: string,
         placed: {
             readonly selection: InstallationVersion;
+            readonly distribution: ReadonlySet<PackageId>;
             readonly settings: Readonly<Record<string, JsonValue>>;
             readonly routes: Readonly<Record<string, JsonObject>>;
         },
@@ -102,9 +103,12 @@ export const StackDefinition = Object.assign(schema.jsonObject(), {
                     if (installed.version !== undefined) {
                         return [key, installed];
                     }
-                    // follow the distribution with a stack that follows it
-                    else if (isDistribution) {
-                        return [key, { ...installed, version: placed.selection }];
+                    // follow the distribution where its build is the distribution's
+                    else if (isDistribution || placed.distribution.has(installed.packageId)) {
+                        return [
+                            key,
+                            { ...installed, version: { kind: "release", version: "distribution" } },
+                        ];
                     }
                     // pin its release in the stack's image
                     else {
