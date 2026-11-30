@@ -1,7 +1,9 @@
+import { isServer } from "@solidjs/web";
 import * as style from "@destack/style";
 import type { JSX } from "../solid/component.ts";
 import { OpenRequest, type ViewAddress } from "../declare/address.ts";
-import { createEffect } from "../solid/reactive.ts";
+import { createEffect, onCleanup } from "../solid/reactive.ts";
+import { ViewEvent } from "../page/message.ts";
 
 /** The styles of a framed view: it fills its box, without the frame's own border. */
 const styles = style.create({
@@ -21,6 +23,8 @@ export function Frame(properties: {
     readonly revision?: string | undefined;
     /** The frame's accessible name, such as the installation's title. */
     readonly title: string;
+    /** Take each event the framed view sends, such as its title. */
+    readonly onEvent?: (event: ViewEvent) => void;
     /** Styles beside the frame's own. */
     readonly xstyle?: style.Styles;
 }): JSX.Element {
@@ -36,6 +40,21 @@ export function Frame(properties: {
             }
         },
     );
+
+    // take the events of this frame's own window in the browser, at the origin it sent them from
+    if (!isServer) {
+        const receive = (event: MessageEvent<unknown>) => {
+            const received =
+                frame !== undefined && event.source === frame.contentWindow
+                    ? ViewEvent.read(event, event.origin)
+                    : undefined;
+            if (received !== undefined) {
+                properties.onEvent?.(received);
+            }
+        };
+        window.addEventListener("message", receive);
+        onCleanup(() => window.removeEventListener("message", receive));
+    }
 
     return (
         <iframe

@@ -1,4 +1,3 @@
-import { InstallationOrigin } from "@destack/account/address";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import {
     type Example,
@@ -13,7 +12,7 @@ import { ActionInput, type ActionInputDescription } from "@destack/object";
 import { Component } from "../declare/component.ts";
 import { Catalog } from "@destack/locale";
 import type { PackageId } from "@destack/package";
-import { CONTEXT_ELEMENT, HOST_PARAMETER, ViewContext } from "../declare/context.ts";
+import { CONTEXT_ELEMENT, ViewContext } from "../declare/context.ts";
 import type { JSX } from "@solidjs/web";
 import { computeAccessibleName, getRole, isDisabled, isInaccessible } from "dom-accessibility-api";
 import { createSignal, flush } from "solid-js";
@@ -23,6 +22,7 @@ import { Pointer } from "./pointer.ts";
 import { renderExample } from "./frame.ts";
 import { Matrix } from "./matrix.ts";
 import { type CheckResult, ExampleRequest, MatrixAxes, ExampleEvent } from "../page/message.ts";
+import { PageHost } from "../page/host.ts";
 
 /** The global a page exposes its stage as. */
 export const STAGE = "destackStage";
@@ -128,13 +128,8 @@ export class Stage {
         const catalogs = await fetchCatalogs(owner, environment);
 
         // show what the address gives, talking to its host: another installation of the space, else the page's own origin
-        // NOTE #Security: only an installation of the page's own space may host it and read its examples
         const url = new URL(environment.navigation.currentEntry.url);
-        const asked = URL.parse(url.searchParams.get(HOST_PARAMETER) ?? "");
-        const origin =
-            asked !== null && InstallationOrigin.isSameSpace(url, asked)
-                ? asked.origin
-                : url.origin;
+        const origin = PageHost.of(url)?.origin ?? url.origin;
 
         // keep a look-only page, such as a matrix's cell, out of the focus and the pointer
         const isInert = url.searchParams.has("inert");
