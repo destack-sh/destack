@@ -181,17 +181,17 @@ export class OtlpIntake {
             event: {
                 readonly id: string;
                 readonly trace: string | null | undefined;
-                readonly installationId: Identifier<"installation"> | null;
+                readonly installation: { readonly id: Identifier<"installation"> } | null;
                 readonly person: string | null;
             },
             time: number,
         ): Occurrence | undefined =>
-            caught === undefined || event.installationId === null
+            caught === undefined || event.installation === null
                 ? undefined
                 : {
                       identity: event.id,
                       exception: caught,
-                      installation: event.installationId,
+                      installation: event.installation.id,
                       build: build ?? null,
                       person: event.person,
                       time,

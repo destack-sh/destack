@@ -1,6 +1,6 @@
 import { installation, installationRevision } from "@destack/stack/object";
 import { space } from "@destack/account/object";
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
 import { activity, announcement, subscription } from "@destack/notification/object";
 import { defineNotification } from "@destack/notification/declare";
@@ -154,12 +154,11 @@ export const issue = defineObject(
         scope: space,
         fields: {
             /** The installation whose exceptions it groups. */
-            installation: field.reference(
-                (): ObjectOf<{ identity: "installation" }> => installation,
-                {
+            installation: field
+                .reference((): ObjectOf<{ identity: "installation" }> => installation, {
                     delete: "cascade",
-                },
-            ),
+                })
+                .local(),
             /** The digest of the error type and in-app symbols grouping its exceptions. */
             fingerprint: field.string(Digest),
             /** The error type: a call error code, an error's own code or its name. */
@@ -211,9 +210,9 @@ export const issue = defineObject(
             /** When the latest exception happened, in Unix milliseconds. */
             lastSeenAt: field.time(),
             /** The revision the first exception ran. */
-            firstRevision: field.reference(installationRevision).optional(),
+            firstRevision: field.reference(installationRevision).local().optional(),
             /** The revision the latest exception ran. */
-            lastRevision: field.reference(installationRevision).optional(),
+            lastRevision: field.reference(installationRevision).local().optional(),
             /** The exceptions grouped. */
             count: field.integer().default(0),
             /** The people affected. */
@@ -230,7 +229,7 @@ export const issue = defineObject(
             subscription.attach({ by: "read" }),
         ],
         constraints: {
-            fingerprint: { kind: "unique", on: ["scope", "installationId", "fingerprint"] },
+            fingerprint: { kind: "unique", on: ["scope", "installation", "fingerprint"] },
             lastSeen: { kind: "index", on: ["scope", "lastSeenAt"] },
             declaration: { kind: "index", on: ["scope", "declaration"] },
         },
@@ -251,7 +250,7 @@ export const issue = defineObject(
         open: method.create("detect", {
             visibility: "package",
             fields: [
-                "installationId",
+                "installation",
                 "fingerprint",
                 "errorType",
                 "title",
@@ -260,8 +259,8 @@ export const issue = defineObject(
                 "level",
                 "firstSeenAt",
                 "lastSeenAt",
-                "firstRevisionId",
-                "lastRevisionId",
+                "firstRevision",
+                "lastRevision",
                 "until",
             ],
         }),
@@ -317,15 +316,31 @@ export const issue = defineObject(
         }),
         /** Set whom the issue is assigned to. */
         update: method.update("write", {
-            fields: ["assigneePackageId", "assigneeType", "assigneeScope", "assigneeId"],
+            fields: ["assignee"],
         }),
     }),
 );
 /** An issue as its table stores it. */
-export type Issue = Select<typeof issue.table>;
+export type Issue = SelectRecord<typeof issue.table>;
 
 /** The issues of a space's installations. */
 export const Issue = {
+    /** Read an opening's issue fields in the space it opens in, each reference in that space. */
+    opened(scope: string, opening: IssueOpening) {
+        const { installationId, firstRevisionId, lastRevisionId, ...rest } = opening;
+
+        return {
+            ...rest,
+            installation: installation.reference(scope, installationId),
+            ...(firstRevisionId === undefined
+                ? {}
+                : { firstRevision: installationRevision.reference(scope, firstRevisionId) }),
+            ...(lastRevisionId === undefined
+                ? {}
+                : { lastRevision: installationRevision.reference(scope, lastRevisionId) }),
+        };
+    },
+
     /** Read the more severe of two levels. */
     severest(left: Issue["level"], right: Issue["level"]): Issue["level"] {
         return ISSUE_LEVELS.indexOf(left) <= ISSUE_LEVELS.indexOf(right) ? left : right;
@@ -366,7 +381,7 @@ export const Issue = {
         // refuse a revision of another installation or none
         if (until.kind === "revision") {
             const found = await call.read(installationRevision).findFirst({
-                where: { id: until.after, installationId: target.installationId },
+                where: { id: until.after, installation: { id: target.installation.id } },
             });
             if (found === undefined) {
                 throw ObservabilityError.of(

@@ -73,7 +73,7 @@ export const metric = defineObject(
         append: method.createMany("append", {
             visibility: "package",
             fields: [
-                "installationId",
+                "installation",
                 "build",
                 "name",
                 "instrument",

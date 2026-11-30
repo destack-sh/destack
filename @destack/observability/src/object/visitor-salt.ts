@@ -1,6 +1,6 @@
 import { none } from "@destack/access";
 import { space } from "@destack/account/object";
-import { type Select } from "@destack/db";
+import { type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { expiring } from "@destack/object";
@@ -41,4 +41,4 @@ export const visitorSalt = defineObject(
 );
 
 /** A day's visitor salt, as its table stores it. */
-export type VisitorSalt = Select<typeof visitorSalt.table>;
+export type VisitorSalt = SelectRecord<typeof visitorSalt.table>;

@@ -125,7 +125,7 @@ export const span = defineObject(
         append: method.createMany("append", {
             visibility: "package",
             fields: [
-                "installationId",
+                "installation",
                 "build",
                 "name",
                 "trace",

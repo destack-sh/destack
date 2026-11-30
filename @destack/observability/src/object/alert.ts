@@ -1,6 +1,6 @@
 import { none, permission, union } from "@destack/access";
 import { space } from "@destack/account/object";
-import { type Select } from "@destack/db";
+import { type SelectRecord } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
 import { defineNotification } from "@destack/notification/declare";
 import { type ObjectOf, defineObject, field } from "@destack/object";
@@ -84,13 +84,15 @@ export const alert = defineObject(
         scope: space,
         fields: {
             /** The rule that raised it. */
-            rule: field.reference((): ObjectOf<{ identity: "alert-rule" }> => alertRule, {
-                delete: "cascade",
-            }),
+            rule: field
+                .reference((): ObjectOf<{ identity: "alert-rule" }> => alertRule, {
+                    delete: "cascade",
+                })
+                .local(),
             /** The digest of the subject's labels, one series of alerts per rule and subject. */
             fingerprint: field.string(Digest),
             /** The issue an issue condition raised it for. */
-            issue: field.reference(issue, { delete: "cascade" }).optional(),
+            issue: field.reference(issue, { delete: "cascade" }).local().optional(),
             /** The value crossing the rule's condition: the issue's count or the events' fold. */
             value: field.number(),
             /** What is wrong, such as an issue's title. */
@@ -112,8 +114,8 @@ export const alert = defineObject(
             resolvedAt: field.time().optional(),
         },
         constraints: {
-            series: { kind: "index", on: ["scope", "ruleId", "fingerprint", "createdAt"] },
-            ruleIssue: { kind: "index", on: ["ruleId", "issueId", "createdAt"] },
+            series: { kind: "index", on: ["scope", "rule", "fingerprint", "createdAt"] },
+            ruleIssue: { kind: "index", on: ["rule", "issue", "createdAt"] },
         },
         access: {
             permissions: {
@@ -134,7 +136,7 @@ export const alert = defineObject(
         /** Raise an alert of a rule for a subject, pending until it fires. */
         open: method.create("detect", {
             visibility: "package",
-            fields: ["ruleId", "fingerprint", "issueId", "value", "title"],
+            fields: ["rule", "fingerprint", "issue", "value", "title"],
         }),
         /** Announce a firing alert and start its response once, after any silence on it ends. */
         announce: method.mutation({
@@ -146,7 +148,7 @@ export const alert = defineObject(
     }),
 );
 /** An alert as its table stores it. */
-export type Alert = Select<typeof alert.table>;
+export type Alert = SelectRecord<typeof alert.table>;
 
 /** The input of a fired alert's response: the alert. */
 const RespondInput = schema.object({

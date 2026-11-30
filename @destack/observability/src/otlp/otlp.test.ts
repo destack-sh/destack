@@ -12,6 +12,7 @@ import { type TestLog, TestEmitter } from "../test/emitter.ts";
 import { NOTES } from "../test/notes.ts";
 import { EMITTER_ATTRIBUTES, OtlpExport } from "@destack/telemetry/otlp";
 import { OtlpResource } from "./otlp.ts";
+import { installation } from "@destack/stack/object";
 
 /** The time the exports record at: 2027-01-15, in Unix milliseconds. */
 const START = Date.UTC(2027, 0, 15, 12);
@@ -136,7 +137,10 @@ test("decode spans and records under the forwarder's emitter, keeping personal a
     );
 
     // stamp each with the forwarder's installation, instance and build, keep dana's email apart and drop the unclaimed token
-    const stamp = { installationId: NOTES_INSTALLATION, build: NOTES_MANIFEST };
+    const stamp = {
+        installation: installation.reference(ids.space, NOTES_INSTALLATION),
+        build: NOTES_MANIFEST,
+    };
     const instrumentation = { name: NOTES.name, version: NOTES.version };
     expect({
         emitter: traced?.emitter,

@@ -40,7 +40,7 @@ export const visit = defineObject(
             /** The visit, its personal attributes masked unless the reader may unmask them. */
             data: field.json(VisitData).guard({ read: "unmask" }),
             /** The installation whose view was opened. */
-            installation: field.reference(installation).optional(),
+            installation: field.reference(installation).local().optional(),
             /** The digest of the view's build manifest. */
             build: field.string().optional(),
             /** The view's route pattern. */
@@ -68,7 +68,7 @@ export const visit = defineObject(
         append: method.createMany("append", {
             visibility: "package",
             fields: [
-                "installationId",
+                "installation",
                 "build",
                 "route",
                 "session",

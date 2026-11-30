@@ -282,7 +282,7 @@ test("group logged and span-annotated failures into one issue by declaration, sk
             level: opened.level,
             count: opened.count,
             people: opened.people,
-            firstRevision: opened.firstRevisionId,
+            firstRevision: opened.firstRevision?.id,
         },
         people: (await fixture.space.database.select().from(issuePerson.table))
             .map(({ person }) => person)
@@ -298,7 +298,7 @@ test("group logged and span-annotated failures into one issue by declaration, sk
             level: "error",
             count: 4,
             people: 2,
-            firstRevision: notes.appliedRevisionId,
+            firstRevision: notes.appliedRevision?.id,
         },
         people: ["dana", "erin"],
         before: { logs: [opened.id, opened.id, opened.id, null], spans: [opened.id] },

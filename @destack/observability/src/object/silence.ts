@@ -1,5 +1,5 @@
 import { space } from "@destack/account/object";
-import { type Select } from "@destack/db";
+import { type SelectRecord } from "@destack/db";
 import { type ObjectOf, defineObject, field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { type Alert } from "./alert.ts";
@@ -62,7 +62,7 @@ export const silence = defineObject(
     },
     (method) => ({
         create: method.create("write", {
-            fields: ["ruleId", "matchers", "startsAt", "endsAt", "comment"],
+            fields: ["rule", "matchers", "startsAt", "endsAt", "comment"],
         }),
         /** End a silence early or extend it, and change its comment. */
         update: method.update("write", { fields: ["endsAt", "comment"] }),
@@ -72,18 +72,18 @@ export const silence = defineObject(
 /** A window in which matching alerts fire without notifying or acting, as its row stores it. */
 export class Silence {
     /** The silence's row. */
-    readonly row: Select<typeof silence.table>;
+    readonly row: SelectRecord<typeof silence.table>;
 
     /** Read a silence from its row. */
-    constructor(row: Select<typeof silence.table>) {
+    constructor(row: SelectRecord<typeof silence.table>) {
         this.row = row;
     }
 
     /** Report whether the silence covers an alert at a time: window, rule and every matcher. */
-    covers(covered: Pick<Alert, "ruleId" | "labels">, now: number): boolean {
+    covers(covered: Pick<Alert, "rule" | "labels">, now: number): boolean {
         // cover alerts within the window, of the rule when it has one
         const isActive = this.row.startsAt <= now && now < this.row.endsAt;
-        const isRule = this.row.ruleId === null || this.row.ruleId === covered.ruleId;
+        const isRule = this.row.rule === null || this.row.rule.id === covered.rule.id;
 
         // require every matcher to hold on the alert's labels
         const isMatched = this.row.matchers.every((matcher) => {

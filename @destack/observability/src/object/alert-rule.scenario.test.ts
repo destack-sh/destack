@@ -1,10 +1,10 @@
 import { installation } from "@destack/stack/object";
-import { eq, asc } from "@destack/db";
+import { eq, asc, Table } from "@destack/db";
 import { announcement } from "@destack/notification/object";
 import { present } from "@destack/schema";
 import stackPackage from "@destack/stack/package";
 import { ids } from "@destack/machine/test";
-import { ObjectReference, RequestId } from "@destack/sync";
+import { RequestId } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import observabilityPackage from "../package.ts";
 import { NOTES, TestEmitter, type TestLog, TestObservability } from "../test/index.ts";
@@ -69,17 +69,18 @@ async function outcome(fixture: TestObservability) {
     const { database } = fixture.space;
     const alerts = await database.select().from(alert.table);
     const announced = await database.select().from(announcement.table);
-    const responses = await database
+    const rows = await database
         .select()
         .from(respond.run.table)
         .orderBy(asc(respond.run.table.createdAt), asc(respond.run.table.id));
+    const responses = rows.map((row) => Table.record(respond.run.table, row));
 
     return {
         statuses: alerts.map((row) => row.status),
         announced: announced.map((row) => row.name).toSorted(),
         responses: responses.map((row) => ({
             key: row["key"],
-            actor: ObjectReference.at("actor", row),
+            actor: row.actor,
         })),
         alerts,
     };
@@ -263,7 +264,7 @@ test("make the last manager to set a rule's condition or actions its author, and
             .from(alertRule.table)
             .where(eq(alertRule.table.id, created.id));
 
-        return ObjectReference.at("author", present(row, "the rule"));
+        return Table.record(alertRule.table, present(row, "the rule")).author;
     };
     const first = await author();
 

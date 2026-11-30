@@ -38,7 +38,7 @@ export const exception = defineObject(
             /** The issue it is grouped into, derived from its installation and fingerprint. */
             issue: field.string(),
             /** The installation that ran it. */
-            installation: field.reference(installation),
+            installation: field.reference(installation).local(),
             /** The person it happened to. */
             person: field.string().optional(),
             /** Its issue's opening and its revision's time. */
@@ -56,7 +56,7 @@ export const exception = defineObject(
         /** Append the exceptions an export carries. */
         append: method.createMany("append", {
             visibility: "package",
-            fields: ["issue", "installationId", "person", "data"],
+            fields: ["issue", "installation", "person", "data"],
         }),
     }),
 );

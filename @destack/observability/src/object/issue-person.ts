@@ -1,6 +1,6 @@
 import { through } from "@destack/access";
 import { space } from "@destack/account/object";
-import { type Select } from "@destack/db";
+import { type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { issue } from "./issue.ts";
 import { nested } from "@destack/object";
@@ -20,7 +20,7 @@ export const issuePerson = defineObject(
             lastSeenAt: field.time(),
         },
         constraints: {
-            person: { kind: "unique", on: ["parentId", "person"] },
+            person: { kind: "unique", on: ["parent", "person"] },
         },
         access: {
             permissions: {
@@ -38,4 +38,4 @@ export const issuePerson = defineObject(
     }),
 );
 /** A person an issue affected, as its table stores it. */
-export type IssuePerson = Select<typeof issuePerson.table>;
+export type IssuePerson = SelectRecord<typeof issuePerson.table>;

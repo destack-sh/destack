@@ -1,5 +1,7 @@
-import type { Select } from "@destack/db";
+import type { SelectRecord } from "@destack/db";
 import type { ObjectConfiguration, ObjectType } from "@destack/object";
+import { installation } from "@destack/stack/object";
+import type { ObjectReference } from "@destack/sync";
 import { Digest, type DigestCrypto, type Identifier, schema } from "@destack/schema";
 import { ObservabilityError } from "../error/error.ts";
 import {
@@ -37,8 +39,8 @@ import * as kinds from "../object/index.ts";
 const DELTA = 1;
 
 /** An event of a type as its scope appends it: its row without the scope, with its data. */
-export type Item<Type extends ObjectType> = Omit<Select<Type["table"]>, "scope" | "data"> & {
-    readonly data: NonNullable<Select<Type["table"]>["data"]>;
+export type Item<Type extends ObjectType> = Omit<SelectRecord<Type["table"]>, "scope" | "data"> & {
+    readonly data: NonNullable<SelectRecord<Type["table"]>["data"]>;
 };
 
 /** The events of one resource, by type. */
@@ -191,7 +193,7 @@ class OtlpDecoder {
         // read the forwarder's attributes as text
         const attributes = attributesOf(resource);
         const text = (key: string) => textOf(attributes[key]);
-        const installation = text(EMITTER_ATTRIBUTES.installation);
+        const installed = text(EMITTER_ATTRIBUTES.installation);
         const instance = text(EMITTER_ATTRIBUTES.instance);
         const build = text(EMITTER_ATTRIBUTES.build);
         const person = text(EMITTER_ATTRIBUTES.person);
@@ -201,9 +203,9 @@ class OtlpDecoder {
         // name the emitter
         this.emitter = {
             scope,
-            ...(installation === undefined
+            ...(installed === undefined
                 ? {}
-                : { installation: schema.identifier("installation").parse(installation) }),
+                : { installation: schema.identifier("installation").parse(installed) }),
             ...(instance === undefined
                 ? {}
                 : { instance: schema.identifier("instance").parse(instance) }),
@@ -636,12 +638,16 @@ class OtlpDecoder {
 
     /** Read the installation and build the forwarder named, as keys. */
     #stamp(): {
-        readonly installationId: Identifier<"installation"> | null;
+        readonly installation:
+            | (ObjectReference & { readonly id: Identifier<"installation"> })
+            | null;
         readonly build: string | null;
     } {
+        const { scope, installation: installed, build } = this.emitter;
+
         return {
-            installationId: this.emitter.installation ?? null,
-            build: this.emitter.build ?? null,
+            installation: installed === undefined ? null : installation.reference(scope, installed),
+            build: build ?? null,
         };
     }
 

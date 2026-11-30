@@ -32,7 +32,7 @@ export const action = defineObject(
             /** The action's personal properties, masked unless the reader may unmask them. */
             data: field.json(ActionData).guard({ read: "unmask" }),
             /** The installation that tracked it. */
-            installation: field.reference(installation).optional(),
+            installation: field.reference(installation).local().optional(),
             /** The digest of the tracking build's manifest. */
             build: field.string().optional(),
             /** The action's name. */
@@ -64,7 +64,7 @@ export const action = defineObject(
         append: method.createMany("append", {
             visibility: "package",
             fields: [
-                "installationId",
+                "installation",
                 "build",
                 "name",
                 "route",

@@ -5,15 +5,11 @@ import {
     Condition,
     eq,
     Filter,
-    gt,
     gte,
     type JsonCondition,
-    ne,
     notExists,
-    or,
-    type Select,
-    sql,
     isNull,
+    type SelectRecord,
 } from "@destack/db";
 import type { Cursor, DatabaseConnection } from "@destack/db/database";
 import { activity, announcement, subscription } from "@destack/notification/object";
@@ -37,7 +33,7 @@ import {
     schema,
 } from "@destack/schema";
 import { installation } from "@destack/stack/object";
-import { ObjectReference, ObjectTypeReference, RequestId } from "@destack/sync";
+import { ObjectTypeReference, RequestId } from "@destack/sync";
 import type { WaitOf } from "@destack/workflow";
 import type { Step } from "@destack/workflow/server";
 import { ObservabilityError } from "../error/error.ts";
@@ -234,7 +230,10 @@ type IssueCondition = Extract<AlertCondition, { kind: "issue" }>;
 type EventsCondition = Extract<AlertCondition, { kind: "events" }>;
 
 /** The fields a rule's check reads: its scope, condition, pending period and actions. */
-type RuleDefinition = Pick<Select<typeof alertRule.table>, "condition" | "pending" | "actions"> & {
+type RuleDefinition = Pick<
+    SelectRecord<typeof alertRule.table>,
+    "condition" | "pending" | "actions"
+> & {
     /** The space the rule watches. */
     readonly scope: string;
 };
@@ -242,21 +241,21 @@ type RuleDefinition = Pick<Select<typeof alertRule.table>, "condition" | "pendin
 /** A rule a space's alerts fire by, as its row stores it. */
 export class AlertRule {
     /** The rule's row. */
-    readonly row: Select<typeof alertRule.table>;
+    readonly row: SelectRecord<typeof alertRule.table>;
 
     /** Read a rule from its row. */
-    constructor(row: Select<typeof alertRule.table>) {
+    constructor(row: SelectRecord<typeof alertRule.table>) {
         this.row = row;
     }
 
     /** Read the rule that raised an alert. */
     static async read(
         context: Pick<MethodContext, "read">,
-        raised: Pick<Alert, "ruleId">,
+        raised: Pick<Alert, "rule">,
     ): Promise<AlertRule> {
-        const row = await context.read(alertRule).findFirst({ where: { id: raised.ruleId } });
+        const row = await context.read(alertRule).findFirst({ where: { id: raised.rule.id } });
 
-        return new AlertRule(present(row, `alert rule ${raised.ruleId}`));
+        return new AlertRule(present(row, `alert rule ${raised.rule.id}`));
     }
 
     /** Refuse a rule whose condition has fields, types or folds the space cannot evaluate. */
@@ -282,7 +281,7 @@ export class AlertRule {
 
     /** Refuse call actions without the respond capability, or by a writer not managing the rule. */
     static async requireCalls(
-        rule: Pick<Select<typeof alertRule.table>, "scope" | "id" | "actions">,
+        rule: Pick<SelectRecord<typeof alertRule.table>, "scope" | "id" | "actions">,
         writing: Pick<MethodContext, "require" | "enabled">,
     ): Promise<void> {
         // let only a rule's managers have it call installations, where the space enables responses
@@ -469,9 +468,9 @@ export class AlertRule {
     /** Read the silences of the rule's space active at a time. */
     async #activeSilences(database: DatabaseConnection, now: number): Promise<Silence[]> {
         const active = await database
-            .select()
-            .from(silence.table)
-            .where(and(eq(silence.table.scope, this.row.scope), gt(silence.table.endsAt, now)));
+            .snapshot()
+            .read(silence.table)
+            .findMany({ where: { scope: this.row.scope, endsAt: { gt: now } } });
 
         return active.map((row) => new Silence(row));
     }
@@ -480,15 +479,15 @@ export class AlertRule {
     async #announce(reconciliation: ObjectReconciliation<typeof alertRule>): Promise<void> {
         // read the rule's firing alerts held back so far
         const held = await reconciliation.store.database
-            .select()
-            .from(alert.table)
-            .where(
-                and(
-                    eq(alert.table.ruleId, this.row.id),
-                    eq(alert.table.status, "firing"),
-                    isNull(alert.table.announcedAt),
-                ),
-            );
+            .snapshot()
+            .read(alert.table)
+            .findMany({
+                where: {
+                    rule: { id: this.row.id },
+                    status: "firing",
+                    announcedAt: { isNull: true },
+                },
+            });
         if (held.length === 0) {
             return;
         }
@@ -552,7 +551,7 @@ export class AlertRule {
         }
 
         // run the calls as the rule's author, within their grant to observability
-        const actor = ObjectReference.at("author", this.row);
+        const actor = this.row.author;
         await context.mutate(context.self, [
             respond.start({ alert: row.id }, { key: row.id, actor }),
         ]);
@@ -571,11 +570,11 @@ export class AlertRule {
                           "get",
                           issue.target({
                               scope: this.row.scope,
-                              id: present(row.issueId, `the issue of alert ${row.id}`),
+                              id: present(row.issue, `the issue of alert ${row.id}`).id,
                           }),
                       ),
                   )
-              ).installationId;
+              ).installation.id;
 
         // make each call action's call on the installation
         const target = installation.target({ scope: this.row.scope, id: installationId });
@@ -606,10 +605,12 @@ export class AlertRule {
             fresh.map((crossing) =>
                 alert.call("open", {
                     ...alert.in(this.row.scope),
-                    ruleId: this.row.id,
+                    rule: alertRule.reference(this.row.scope, this.row.id),
                     labels: AlertLabel.of(crossing.labels),
                     fingerprint: crossing.fingerprint,
-                    ...(crossing.issue === undefined ? {} : { issueId: crossing.issue }),
+                    ...(crossing.issue === undefined
+                        ? {}
+                        : { issue: issue.reference(this.row.scope, crossing.issue) }),
                     value: crossing.value,
                     title: crossing.title.slice(0, ALERT_TITLE_LENGTH),
                 }),
@@ -809,16 +810,16 @@ export class AlertRule {
     async #alerts(database: DatabaseConnection, since: number): Promise<Alert[]> {
         // read the pending and firing alerts and those raised within the interval, newest first
         const rows = await database
-            .select()
-            .from(alert.table)
-            .where(
-                and(
-                    eq(alert.table.scope, this.row.scope),
-                    eq(alert.table.ruleId, this.row.id),
-                    or(ne(alert.table.status, "resolved"), gt(alert.table.createdAt, since)),
-                ),
-            )
-            .orderBy(sql`${alert.table.createdAt} desc`);
+            .snapshot()
+            .read(alert.table)
+            .findMany({
+                where: {
+                    scope: this.row.scope,
+                    rule: { id: this.row.id },
+                    OR: [{ status: { ne: "resolved" } }, { createdAt: { gt: since } }],
+                },
+                orderBy: { createdAt: "desc" },
+            });
 
         // take the latest of each subject
         const latest = new Map<string, Alert>();

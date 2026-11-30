@@ -35,7 +35,7 @@ export const session = defineObject(
             /** The session, its personal attributes masked unless the reader may unmask them. */
             data: field.json(SessionData).guard({ read: "unmask" }),
             /** The installation that ran it. */
-            installation: field.reference(installation).optional(),
+            installation: field.reference(installation).local().optional(),
             /** The digest of the build that ran it, which release health groups by. */
             build: field.string().optional(),
             /** How it ended: without failures, with handled ones, or crashed by an escaped one. */
@@ -58,7 +58,7 @@ export const session = defineObject(
         /** Append the sessions an export ends. */
         append: method.createMany("append", {
             visibility: "package",
-            fields: ["installationId", "build", "status", "visitor", "person", "data"],
+            fields: ["installation", "build", "status", "visitor", "person", "data"],
         }),
     }),
 );

@@ -4,7 +4,7 @@ import { EventTime } from "@destack/event";
 import { implementPackage } from "@destack/object/server";
 import { present, schema } from "@destack/schema";
 import { installationRevision } from "@destack/stack/object";
-import { ObjectReference, RequestId } from "@destack/sync";
+import { RequestId, Subject } from "@destack/sync";
 import {
     alert,
     alertRule,
@@ -37,7 +37,7 @@ const responses = implementWorkflow(respond, {
         );
         const rule = await step.query(
             "rule",
-            alertRule.call("get", alertRule.target({ scope: run.scope, id: fired.ruleId })),
+            alertRule.call("get", alertRule.target({ scope: run.scope, id: fired.rule.id })),
         );
         await new AlertRule(rule).act(step, fired);
     },
@@ -79,7 +79,7 @@ export default implementPackage(observabilityPackage, {
                                   issue.call("open", {
                                       ...issue.in(scope),
                                       id,
-                                      ...opening,
+                                      ...Issue.opened(scope, opening),
                                       until: { kind: "event" },
                                   }),
                               ])
@@ -188,7 +188,7 @@ export default implementPackage(observabilityPackage, {
                     const { input, target } = call;
                     const rows = await call.read(issuePerson).findMany({
                         where: {
-                            parentId: target.id,
+                            parent: { id: target.id },
                             person: { in: input.people.map(({ person }) => person) },
                         },
                     });
@@ -225,7 +225,7 @@ export default implementPackage(observabilityPackage, {
                     const created = added.map(({ person, lastSeenAt }) =>
                         issuePerson.call("create", {
                             ...issuePerson.in(target.scope),
-                            parentId: target.id,
+                            parent: { id: target.id },
                             person,
                             lastSeenAt,
                         }),
@@ -328,7 +328,9 @@ export default implementPackage(observabilityPackage, {
                     if (isAuthoring) {
                         await AlertRule.requireCalls(proposed, call);
                     }
-                    const author = ObjectReference.columns("author", call.caller.subject);
+                    const author = {
+                        author: Subject.object(present(call.caller.subject, "the rule's author")),
+                    };
                     const row = await next(
                         isAuthoring ? call.with({ input: { ...input, ...author } }) : call,
                     );

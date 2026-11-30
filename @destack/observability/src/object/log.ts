@@ -76,7 +76,7 @@ export const log = defineObject(
         append: method.createMany("append", {
             visibility: "package",
             fields: [
-                "installationId",
+                "installation",
                 "build",
                 "name",
                 "severity",
