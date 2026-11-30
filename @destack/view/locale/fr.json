@@ -4,278 +4,341 @@
     "messages": {
         "1068ek1xjdb5r": {
             "source": "Enter {$p0} or more",
+            "locations": ["src/form/form.ts"],
             "translation": "Saisissez {$p0} ou plus"
-        },
-        "1452notpu0dpv": {
-            "source": "Check this to go on",
-            "translation": "Cochez ceci pour continuer"
-        },
-        "1delqrekhmnuk": {
-            "source": "Enter a whole number",
-            "translation": "Saisissez un nombre entier"
-        },
-        "1efpc5j99w05i": {
-            "source": "The key combinations running actions, by action; null unbinds an action.",
-            "translation": "Les combinaisons de touches des actions, par action ; null retire celle d’une action."
-        },
-        "1hcl0upbwea6d": {
-            "source": "Enter less than {$p0}",
-            "translation": "Saisissez moins de {$p0}"
-        },
-        "1k4lymtoeig9y": {
-            "source": "Choose an option",
-            "translation": "Choisissez une option"
-        },
-        "1ko7glppwdse4": {
-            "source": "Whether the command palette offers each source: windows, spaces, recent objects, and each package's commands and views by package; false turns one off.",
-            "translation": "Si la palette de commandes propose chaque source : fenêtres, espaces, objets récents, et les commandes et vues de chaque paquet ; false en désactive une."
-        },
-        "1n02jj4vv989y": {
-            "source": "Enter an email address",
-            "translation": "Saisissez une adresse e-mail"
-        },
-        "1oilqzpyytrc": {
-            "source": "Use the system motion preference, or show or remove transitions.",
-            "translation": "Suivre la préférence de mouvement du système, ou montrer ou retirer les transitions."
-        },
-        "1qfwe9cjcku8n": {
-            "source": "Command palette shortcut",
-            "translation": "Raccourci de la palette de commandes"
-        },
-        "1ujowtoax46x3": {
-            "source": "The colors of every app.",
-            "translation": "Les couleurs de chaque application."
-        },
-        "1x4bmhlbgvb41": {
-            "source": "Enter a value",
-            "translation": "Saisissez une valeur"
-        },
-        "2gv50whm2f52v": {
-            "source": "Pack controls and content compactly or spaciously, or use the theme's density.",
-            "translation": "Resserrer ou espacer les commandes et le contenu, ou suivre la densité du thème."
-        },
-        "2mrupd410pjq9": {
-            "source": "Enter a number",
-            "translation": "Saisissez un nombre"
-        },
-        "2rvii1fvyr69g": {
-            "source": "Read text smaller or larger.",
-            "translation": "Lire le texte plus petit ou plus grand."
-        },
-        "2sgcayahg6fcf": {
-            "source": "Use the theme's accent, or another accent color.",
-            "translation": "Utiliser l’accent du thème ou une autre couleur."
-        },
-        "2uqi7r1jh0hl2": {
-            "source": "Choose one of the options",
-            "translation": "Choisissez l’une des options"
-        },
-        "2v0o8f1r3r4bb": {
-            "source": "Enter a multiple of {$p0}",
-            "translation": "Saisissez un multiple de {$p0}"
-        },
-        "2wmvxphpizhs6": {
-            "source": "Enter a date and time",
-            "translation": "Saisissez une date et une heure"
-        },
-        "2xwglr4suf2a8": {
-            "source": "The key combination opening the command palette from anywhere.",
-            "translation": "La combinaison de touches qui ouvre la palette de commandes de partout."
-        },
-        "31i2s5nf9hybb": {
-            "source": "The view or object a new window opens.",
-            "translation": "La vue ou l’objet qu’ouvre une nouvelle fenêtre."
-        },
-        "3236et0s92eps": {
-            "source": "Use the theme's font, or another font.",
-            "translation": "Utiliser la police du thème ou une autre."
-        },
-        "3kfk0m93p3hm0": {
-            "source": "Add at most {$p0}",
-            "translation": "Ajoutez-en {$p0} au plus"
-        },
-        "3pzp5i4dxmohz": {
-            "source": "Enter {$p0} or less",
-            "translation": "Saisissez {$p0} ou moins"
-        },
-        "3qlf259es3kpa": {
-            "source": "Use the system appearance or select a light or dark interface.",
-            "translation": "Suivre l’apparence du système, ou choisir une interface claire ou sombre."
-        },
-        "3uzymu9m6axi2": {
-            "source": "Enter a web address",
-            "translation": "Saisissez une adresse web"
-        },
-        "3voa2c5sr7fi3": {
-            "source": "Enter at most {$p0} characters",
-            "translation": "Saisissez {$p0} caractères au plus"
-        },
-        "3w0iwicdx46qt": {
-            "source": "Follow the device's contrast or set how far text, lines and graphics stand out.",
-            "translation": "Suivre le contraste de l’appareil, ou choisir à quel point le texte, les lignes et les graphiques ressortent."
-        },
-        "3wwp3ujvyjht": {
-            "source": "Enter at least {$p0} characters",
-            "translation": "Saisissez au moins {$p0} caractères"
-        },
-        "m8xlw1qe8051": {
-            "source": "Enter more than {$p0}",
-            "translation": "Saisissez plus de {$p0}"
-        },
-        "nyo19lzme7kn": {
-            "source": "Enter a valid value",
-            "translation": "Saisissez une valeur valide"
-        },
-        "rweb7q2g1y90": {
-            "source": "Enter a date",
-            "translation": "Saisissez une date"
-        },
-        "yzidyxnbu7ec": {
-            "source": "Add at least {$p0}",
-            "translation": "Ajoutez-en au moins {$p0}"
-        },
-        "zwa4x3phj2tx": {
-            "source": "Command palette sources",
-            "translation": "Sources de la palette de commandes"
-        },
-        "2ux2hhr5qibkn": {
-            "source": "Undo",
-            "context": "action",
-            "translation": "Annuler"
-        },
-        "281tq0zsf8l1z": {
-            "source": "Edit",
-            "context": "title",
-            "translation": "Modifier"
-        },
-        "p58p8ib8sawx": {
-            "source": "Redo",
-            "context": "action",
-            "translation": "Rétablir"
-        },
-        "3ue98s1oyp9y1": {
-            "source": "Command Palette",
-            "context": "action",
-            "translation": "Palette de commandes"
-        },
-        "1aw6uvkjvfxdg": {
-            "source": "Keybindings",
-            "context": "title",
-            "translation": "Raccourcis clavier"
-        },
-        "9vbmkd9p0d49": {
-            "source": "Appearance",
-            "context": "title",
-            "translation": "Apparence"
         },
         "13fkn5acl6tv1": {
             "source": "Text size",
             "context": "title",
+            "locations": ["src/setting/display.ts"],
             "translation": "Taille du texte"
-        },
-        "3tibp3arrhatx": {
-            "source": "Density",
-            "context": "title",
-            "translation": "Densité"
-        },
-        "1kj4z2u7ihmxx": {
-            "source": "Contrast",
-            "context": "title",
-            "translation": "Contraste"
-        },
-        "29x1cchno2hhl": {
-            "source": "Motion",
-            "context": "title",
-            "translation": "Mouvement"
-        },
-        "pk8ill967gpg": {
-            "source": "Theme",
-            "context": "title",
-            "translation": "Thème"
         },
         "13h0zaokfnqrm": {
             "source": "Accent color",
             "context": "title",
+            "locations": ["src/setting/display.ts"],
             "translation": "Couleur d’accent"
         },
-        "pln54mgmh85u": {
-            "source": "Font",
+        "1452notpu0dpv": {
+            "source": "Check this to go on",
+            "locations": ["src/form/form.ts"],
+            "translation": "Cochez ceci pour continuer"
+        },
+        "1aw6uvkjvfxdg": {
+            "source": "Keybindings",
             "context": "title",
-            "translation": "Police"
+            "locations": ["src/palette/setting.ts"],
+            "translation": "Raccourcis clavier"
         },
-        "3fypzb1ciqs1b": {
-            "source": "Start link",
+        "1beszwqnlf5bf": {
+            "source": "Your own grouping, order, fields and folded groups of each view you changed.",
+            "locations": ["src/setting/view.ts"],
+            "translation": "Votre propre regroupement, ordre, champs et groupes repliés de chaque vue que vous avez modifiée."
+        },
+        "1delqrekhmnuk": {
+            "source": "Enter a whole number",
+            "locations": ["src/form/form.ts"],
+            "translation": "Saisissez un nombre entier"
+        },
+        "1efpc5j99w05i": {
+            "source": "The key combinations running actions, by action; null unbinds an action.",
+            "locations": ["src/palette/setting.ts"],
+            "translation": "Les combinaisons de touches des actions, par action ; null retire celle d’une action."
+        },
+        "1hcl0upbwea6d": {
+            "source": "Enter less than {$p0}",
+            "locations": ["src/form/form.ts"],
+            "translation": "Saisissez moins de {$p0}"
+        },
+        "1k4lymtoeig9y": {
+            "source": "Choose an option",
+            "locations": ["src/form/form.ts"],
+            "translation": "Choisissez une option"
+        },
+        "1kj4z2u7ihmxx": {
+            "source": "Contrast",
             "context": "title",
-            "translation": "Lien de départ"
+            "locations": ["src/setting/display.ts"],
+            "translation": "Contraste"
         },
-        "qhdm0ccvskev": {
-            "source": "Command palette",
-            "context": "title",
-            "translation": "Palette de commandes"
+        "1ko7glppwdse4": {
+            "source": "Whether the command palette offers each source: windows, spaces, recent objects, and each package's commands and views by package; false turns one off.",
+            "locations": ["src/palette/setting.ts"],
+            "translation": "Si la palette de commandes propose chaque source : fenêtres, espaces, objets récents, et les commandes et vues de chaque paquet ; false en désactive une."
         },
-        "1vvavu98cpjs9": {
-            "source": "Not available right now",
-            "context": "title",
-            "translation": "Indisponible pour le moment"
+        "1n02jj4vv989y": {
+            "source": "Enter an email address",
+            "locations": ["src/form/form.ts"],
+            "translation": "Saisissez une adresse e-mail"
         },
-        "3d0jkpz0pd18h": {
-            "source": "It should be back in a moment.",
-            "translation": "Cela devrait revenir dans un instant."
+        "1oilqzpyytrc": {
+            "source": "Use the system motion preference, or show or remove transitions.",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Suivre la préférence de mouvement du système, ou montrer ou retirer les transitions."
         },
-        "3hc4umwzadxcy": {
-            "source": "Nothing here",
-            "context": "title",
-            "translation": "Rien ici"
+        "1qfwe9cjcku8n": {
+            "source": "Command palette shortcut",
+            "locations": ["src/palette/setting.ts"],
+            "translation": "Raccourci de la palette de commandes"
         },
-        "2um0p28ysag5d": {
-            "source": "There is no page at this address, or it moved.",
-            "translation": "Il n'y a aucune page à cette adresse, ou elle a été déplacée."
+        "1sc1ly2ehc2s6": {
+            "source": "Try again in a moment.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Réessayez dans un instant."
+        },
+        "1sva77bvg696s": {
+            "source": "Ask whoever runs this space to share it with you.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Demandez à la personne qui gère cet espace de le partager avec vous."
+        },
+        "1ujowtoax46x3": {
+            "source": "The colors of every app.",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Les couleurs de chaque application."
         },
         "1uptvt0hs8r2g": {
             "source": "You don't have access",
             "context": "title",
+            "locations": ["src/declare/state.ts"],
             "translation": "Vous n'avez pas accès"
         },
-        "1sva77bvg696s": {
-            "source": "Ask whoever runs this space to share it with you.",
-            "translation": "Demandez à la personne qui gère cet espace de le partager avec vous."
-        },
-        "vdxk9vkaikm7": {
-            "source": "Sign in to continue",
+        "1vvavu98cpjs9": {
+            "source": "Not available right now",
             "context": "title",
-            "translation": "Connectez-vous pour continuer"
+            "locations": ["src/declare/state.ts"],
+            "translation": "Indisponible pour le moment"
         },
-        "2m0hz2q20s96w": {
-            "source": "Your session ended, so sign in again.",
-            "translation": "Votre session a pris fin, reconnectez-vous donc."
-        },
-        "3u593kvupkrx4": {
-            "source": "Something went wrong",
-            "context": "title",
-            "translation": "Un problème est survenu"
-        },
-        "1sc1ly2ehc2s6": {
-            "source": "Try again in a moment.",
-            "translation": "Réessayez dans un instant."
-        },
-        "3oy4kj0m95r5u": {
-            "source": "Try again",
-            "context": "action",
-            "translation": "Réessayer"
+        "1x4bmhlbgvb41": {
+            "source": "Enter a value",
+            "locations": ["src/form/form.ts"],
+            "translation": "Saisissez une valeur"
         },
         "256e6tx0bbzob": {
             "source": "Sign in",
             "context": "action",
+            "locations": ["src/page/fallback.tsx"],
             "translation": "Se connecter"
+        },
+        "281tq0zsf8l1z": {
+            "source": "Edit",
+            "context": "title",
+            "locations": ["src/page/action.ts"],
+            "translation": "Modifier"
+        },
+        "29x1cchno2hhl": {
+            "source": "Motion",
+            "context": "title",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Mouvement"
+        },
+        "2gv50whm2f52v": {
+            "source": "Pack controls and content compactly or spaciously, or use the theme's density.",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Resserrer ou espacer les commandes et le contenu, ou suivre la densité du thème."
+        },
+        "2m0hz2q20s96w": {
+            "source": "Your session ended, so sign in again.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Votre session a pris fin, reconnectez-vous donc."
+        },
+        "2mrupd410pjq9": {
+            "source": "Enter a number",
+            "locations": ["src/form/form.ts"],
+            "translation": "Saisissez un nombre"
+        },
+        "2rvii1fvyr69g": {
+            "source": "Read text smaller or larger.",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Lire le texte plus petit ou plus grand."
+        },
+        "2sgcayahg6fcf": {
+            "source": "Use the theme's accent, or another accent color.",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Utiliser l’accent du thème ou une autre couleur."
+        },
+        "2um0p28ysag5d": {
+            "source": "There is no page at this address, or it moved.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Il n'y a aucune page à cette adresse, ou elle a été déplacée."
+        },
+        "2uqi7r1jh0hl2": {
+            "source": "Choose one of the options",
+            "locations": ["src/form/form.ts"],
+            "translation": "Choisissez l’une des options"
+        },
+        "2ux2hhr5qibkn": {
+            "source": "Undo",
+            "context": "action",
+            "locations": ["src/page/action.ts"],
+            "translation": "Annuler"
+        },
+        "2v0o8f1r3r4bb": {
+            "source": "Enter a multiple of {$p0}",
+            "locations": ["src/form/form.ts"],
+            "translation": "Saisissez un multiple de {$p0}"
+        },
+        "2wmvxphpizhs6": {
+            "source": "Enter a date and time",
+            "locations": ["src/form/form.ts"],
+            "translation": "Saisissez une date et une heure"
+        },
+        "2xwglr4suf2a8": {
+            "source": "The key combination opening the command palette from anywhere.",
+            "locations": ["src/palette/setting.ts"],
+            "translation": "La combinaison de touches qui ouvre la palette de commandes de partout."
+        },
+        "31i2s5nf9hybb": {
+            "source": "The view or object a new window opens.",
+            "locations": ["src/setting/window.ts"],
+            "translation": "La vue ou l’objet qu’ouvre une nouvelle fenêtre."
+        },
+        "3236et0s92eps": {
+            "source": "Use the theme's font, or another font.",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Utiliser la police du thème ou une autre."
         },
         "337z6rhyerth3": {
             "source": "Views",
             "context": "title",
+            "locations": ["src/setting/view.ts"],
             "translation": "Vues"
         },
-        "1beszwqnlf5bf": {
-            "source": "Your own grouping, order, fields and folded groups of each view you changed.",
-            "translation": "Votre propre regroupement, ordre, champs et groupes repliés de chaque vue que vous avez modifiée."
+        "3d0jkpz0pd18h": {
+            "source": "It should be back in a moment.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Cela devrait revenir dans un instant."
+        },
+        "3fypzb1ciqs1b": {
+            "source": "Start link",
+            "context": "title",
+            "locations": ["src/setting/window.ts"],
+            "translation": "Lien de départ"
+        },
+        "3hc4umwzadxcy": {
+            "source": "Nothing here",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Rien ici"
+        },
+        "3kfk0m93p3hm0": {
+            "source": "Add at most {$p0}",
+            "locations": ["src/form/form.ts"],
+            "translation": "Ajoutez-en {$p0} au plus"
+        },
+        "3oy4kj0m95r5u": {
+            "source": "Try again",
+            "context": "action",
+            "locations": ["src/page/fallback.tsx"],
+            "translation": "Réessayer"
+        },
+        "3pzp5i4dxmohz": {
+            "source": "Enter {$p0} or less",
+            "locations": ["src/form/form.ts"],
+            "translation": "Saisissez {$p0} ou moins"
+        },
+        "3qlf259es3kpa": {
+            "source": "Use the system appearance or select a light or dark interface.",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Suivre l’apparence du système, ou choisir une interface claire ou sombre."
+        },
+        "3tibp3arrhatx": {
+            "source": "Density",
+            "context": "title",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Densité"
+        },
+        "3u593kvupkrx4": {
+            "source": "Something went wrong",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Un problème est survenu"
+        },
+        "3ue98s1oyp9y1": {
+            "source": "Command Palette",
+            "context": "action",
+            "locations": ["src/page/action.ts"],
+            "translation": "Palette de commandes"
+        },
+        "3uzymu9m6axi2": {
+            "source": "Enter a web address",
+            "locations": ["src/form/form.ts"],
+            "translation": "Saisissez une adresse web"
+        },
+        "3voa2c5sr7fi3": {
+            "source": "Enter at most {$p0} characters",
+            "locations": ["src/form/form.ts"],
+            "translation": "Saisissez {$p0} caractères au plus"
+        },
+        "3w0iwicdx46qt": {
+            "source": "Follow the device's contrast or set how far text, lines and graphics stand out.",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Suivre le contraste de l’appareil, ou choisir à quel point le texte, les lignes et les graphiques ressortent."
+        },
+        "3wwp3ujvyjht": {
+            "source": "Enter at least {$p0} characters",
+            "locations": ["src/form/form.ts"],
+            "translation": "Saisissez au moins {$p0} caractères"
+        },
+        "9vbmkd9p0d49": {
+            "source": "Appearance",
+            "context": "title",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Apparence"
+        },
+        "m8xlw1qe8051": {
+            "source": "Enter more than {$p0}",
+            "locations": ["src/form/form.ts"],
+            "translation": "Saisissez plus de {$p0}"
+        },
+        "nyo19lzme7kn": {
+            "source": "Enter a valid value",
+            "locations": ["src/form/form.ts"],
+            "translation": "Saisissez une valeur valide"
+        },
+        "p58p8ib8sawx": {
+            "source": "Redo",
+            "context": "action",
+            "locations": ["src/page/action.ts"],
+            "translation": "Rétablir"
+        },
+        "pk8ill967gpg": {
+            "source": "Theme",
+            "context": "title",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Thème"
+        },
+        "pln54mgmh85u": {
+            "source": "Font",
+            "context": "title",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Police"
+        },
+        "qhdm0ccvskev": {
+            "source": "Command palette",
+            "context": "title",
+            "locations": ["src/palette/overlay.ts"],
+            "translation": "Palette de commandes"
+        },
+        "rweb7q2g1y90": {
+            "source": "Enter a date",
+            "locations": ["src/form/form.ts"],
+            "translation": "Saisissez une date"
+        },
+        "vdxk9vkaikm7": {
+            "source": "Sign in to continue",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Connectez-vous pour continuer"
+        },
+        "yzidyxnbu7ec": {
+            "source": "Add at least {$p0}",
+            "locations": ["src/form/form.ts"],
+            "translation": "Ajoutez-en au moins {$p0}"
+        },
+        "zwa4x3phj2tx": {
+            "source": "Command palette sources",
+            "locations": ["src/palette/setting.ts"],
+            "translation": "Sources de la palette de commandes"
         }
     }
 }

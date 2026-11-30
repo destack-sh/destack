@@ -4,278 +4,341 @@
     "messages": {
         "1068ek1xjdb5r": {
             "source": "Enter {$p0} or more",
+            "locations": ["src/form/form.ts"],
             "translation": "Voer {$p0} of meer in"
-        },
-        "1452notpu0dpv": {
-            "source": "Check this to go on",
-            "translation": "Vink dit aan om verder te gaan"
-        },
-        "1delqrekhmnuk": {
-            "source": "Enter a whole number",
-            "translation": "Voer een geheel getal in"
-        },
-        "1efpc5j99w05i": {
-            "source": "The key combinations running actions, by action; null unbinds an action.",
-            "translation": "De toetscombinaties van acties, per actie; null haalt die van een actie weg."
-        },
-        "1hcl0upbwea6d": {
-            "source": "Enter less than {$p0}",
-            "translation": "Voer minder dan {$p0} in"
-        },
-        "1k4lymtoeig9y": {
-            "source": "Choose an option",
-            "translation": "Kies een optie"
-        },
-        "1ko7glppwdse4": {
-            "source": "Whether the command palette offers each source: windows, spaces, recent objects, and each package's commands and views by package; false turns one off.",
-            "translation": "Of het opdrachtenpalet elke bron aanbiedt: vensters, ruimtes, recente objecten, en de opdrachten en weergaven van elk pakket; false zet er een uit."
-        },
-        "1n02jj4vv989y": {
-            "source": "Enter an email address",
-            "translation": "Voer een e-mailadres in"
-        },
-        "1oilqzpyytrc": {
-            "source": "Use the system motion preference, or show or remove transitions.",
-            "translation": "De bewegingsvoorkeur van het systeem volgen, of overgangen tonen of weglaten."
-        },
-        "1qfwe9cjcku8n": {
-            "source": "Command palette shortcut",
-            "translation": "Sneltoets van het opdrachtenpalet"
-        },
-        "1ujowtoax46x3": {
-            "source": "The colors of every app.",
-            "translation": "De kleuren van elke app."
-        },
-        "1x4bmhlbgvb41": {
-            "source": "Enter a value",
-            "translation": "Voer een waarde in"
-        },
-        "2gv50whm2f52v": {
-            "source": "Pack controls and content compactly or spaciously, or use the theme's density.",
-            "translation": "Bediening en inhoud compact of ruim zetten, of de dichtheid van het thema gebruiken."
-        },
-        "2mrupd410pjq9": {
-            "source": "Enter a number",
-            "translation": "Voer een getal in"
-        },
-        "2rvii1fvyr69g": {
-            "source": "Read text smaller or larger.",
-            "translation": "Tekst kleiner of groter lezen."
-        },
-        "2sgcayahg6fcf": {
-            "source": "Use the theme's accent, or another accent color.",
-            "translation": "Het accent van het thema gebruiken, of een andere kleur."
-        },
-        "2uqi7r1jh0hl2": {
-            "source": "Choose one of the options",
-            "translation": "Kies een van de opties"
-        },
-        "2v0o8f1r3r4bb": {
-            "source": "Enter a multiple of {$p0}",
-            "translation": "Voer een veelvoud van {$p0} in"
-        },
-        "2wmvxphpizhs6": {
-            "source": "Enter a date and time",
-            "translation": "Voer een datum en tijd in"
-        },
-        "2xwglr4suf2a8": {
-            "source": "The key combination opening the command palette from anywhere.",
-            "translation": "De toetscombinatie die het opdrachtenpalet overal opent."
-        },
-        "31i2s5nf9hybb": {
-            "source": "The view or object a new window opens.",
-            "translation": "De weergave of het object dat een nieuw venster opent."
-        },
-        "3236et0s92eps": {
-            "source": "Use the theme's font, or another font.",
-            "translation": "Het lettertype van het thema gebruiken, of een ander."
-        },
-        "3kfk0m93p3hm0": {
-            "source": "Add at most {$p0}",
-            "translation": "Voeg er hoogstens {$p0} toe"
-        },
-        "3pzp5i4dxmohz": {
-            "source": "Enter {$p0} or less",
-            "translation": "Voer {$p0} of minder in"
-        },
-        "3qlf259es3kpa": {
-            "source": "Use the system appearance or select a light or dark interface.",
-            "translation": "De weergave van het systeem volgen, of licht of donker kiezen."
-        },
-        "3uzymu9m6axi2": {
-            "source": "Enter a web address",
-            "translation": "Voer een webadres in"
-        },
-        "3voa2c5sr7fi3": {
-            "source": "Enter at most {$p0} characters",
-            "translation": "Voer hoogstens {$p0} tekens in"
-        },
-        "3w0iwicdx46qt": {
-            "source": "Follow the device's contrast or set how far text, lines and graphics stand out.",
-            "translation": "Het contrast van het apparaat volgen, of kiezen hoe sterk tekst, lijnen en grafiek opvallen."
-        },
-        "3wwp3ujvyjht": {
-            "source": "Enter at least {$p0} characters",
-            "translation": "Voer minstens {$p0} tekens in"
-        },
-        "m8xlw1qe8051": {
-            "source": "Enter more than {$p0}",
-            "translation": "Voer meer dan {$p0} in"
-        },
-        "nyo19lzme7kn": {
-            "source": "Enter a valid value",
-            "translation": "Voer een geldige waarde in"
-        },
-        "rweb7q2g1y90": {
-            "source": "Enter a date",
-            "translation": "Voer een datum in"
-        },
-        "yzidyxnbu7ec": {
-            "source": "Add at least {$p0}",
-            "translation": "Voeg er minstens {$p0} toe"
-        },
-        "zwa4x3phj2tx": {
-            "source": "Command palette sources",
-            "translation": "Bronnen van het opdrachtenpalet"
-        },
-        "2ux2hhr5qibkn": {
-            "source": "Undo",
-            "context": "action",
-            "translation": "Ongedaan maken"
-        },
-        "281tq0zsf8l1z": {
-            "source": "Edit",
-            "context": "title",
-            "translation": "Bewerken"
-        },
-        "p58p8ib8sawx": {
-            "source": "Redo",
-            "context": "action",
-            "translation": "Opnieuw"
-        },
-        "3ue98s1oyp9y1": {
-            "source": "Command Palette",
-            "context": "action",
-            "translation": "Opdrachtenpalet"
-        },
-        "1aw6uvkjvfxdg": {
-            "source": "Keybindings",
-            "context": "title",
-            "translation": "Sneltoetsen"
-        },
-        "9vbmkd9p0d49": {
-            "source": "Appearance",
-            "context": "title",
-            "translation": "Weergave"
         },
         "13fkn5acl6tv1": {
             "source": "Text size",
             "context": "title",
+            "locations": ["src/setting/display.ts"],
             "translation": "Tekstgrootte"
-        },
-        "3tibp3arrhatx": {
-            "source": "Density",
-            "context": "title",
-            "translation": "Dichtheid"
-        },
-        "1kj4z2u7ihmxx": {
-            "source": "Contrast",
-            "context": "title",
-            "translation": "Contrast"
-        },
-        "29x1cchno2hhl": {
-            "source": "Motion",
-            "context": "title",
-            "translation": "Beweging"
-        },
-        "pk8ill967gpg": {
-            "source": "Theme",
-            "context": "title",
-            "translation": "Thema"
         },
         "13h0zaokfnqrm": {
             "source": "Accent color",
             "context": "title",
+            "locations": ["src/setting/display.ts"],
             "translation": "Accentkleur"
         },
-        "pln54mgmh85u": {
-            "source": "Font",
+        "1452notpu0dpv": {
+            "source": "Check this to go on",
+            "locations": ["src/form/form.ts"],
+            "translation": "Vink dit aan om verder te gaan"
+        },
+        "1aw6uvkjvfxdg": {
+            "source": "Keybindings",
             "context": "title",
-            "translation": "Lettertype"
+            "locations": ["src/palette/setting.ts"],
+            "translation": "Sneltoetsen"
         },
-        "3fypzb1ciqs1b": {
-            "source": "Start link",
+        "1beszwqnlf5bf": {
+            "source": "Your own grouping, order, fields and folded groups of each view you changed.",
+            "locations": ["src/setting/view.ts"],
+            "translation": "Je eigen groepering, volgorde, velden en ingeklapte groepen van elke weergave die je hebt gewijzigd."
+        },
+        "1delqrekhmnuk": {
+            "source": "Enter a whole number",
+            "locations": ["src/form/form.ts"],
+            "translation": "Voer een geheel getal in"
+        },
+        "1efpc5j99w05i": {
+            "source": "The key combinations running actions, by action; null unbinds an action.",
+            "locations": ["src/palette/setting.ts"],
+            "translation": "De toetscombinaties van acties, per actie; null haalt die van een actie weg."
+        },
+        "1hcl0upbwea6d": {
+            "source": "Enter less than {$p0}",
+            "locations": ["src/form/form.ts"],
+            "translation": "Voer minder dan {$p0} in"
+        },
+        "1k4lymtoeig9y": {
+            "source": "Choose an option",
+            "locations": ["src/form/form.ts"],
+            "translation": "Kies een optie"
+        },
+        "1kj4z2u7ihmxx": {
+            "source": "Contrast",
             "context": "title",
-            "translation": "Startlink"
+            "locations": ["src/setting/display.ts"],
+            "translation": "Contrast"
         },
-        "qhdm0ccvskev": {
-            "source": "Command palette",
-            "context": "title",
-            "translation": "Opdrachtenpalet"
+        "1ko7glppwdse4": {
+            "source": "Whether the command palette offers each source: windows, spaces, recent objects, and each package's commands and views by package; false turns one off.",
+            "locations": ["src/palette/setting.ts"],
+            "translation": "Of het opdrachtenpalet elke bron aanbiedt: vensters, ruimtes, recente objecten, en de opdrachten en weergaven van elk pakket; false zet er een uit."
         },
-        "1vvavu98cpjs9": {
-            "source": "Not available right now",
-            "context": "title",
-            "translation": "Nu niet beschikbaar"
+        "1n02jj4vv989y": {
+            "source": "Enter an email address",
+            "locations": ["src/form/form.ts"],
+            "translation": "Voer een e-mailadres in"
         },
-        "3d0jkpz0pd18h": {
-            "source": "It should be back in a moment.",
-            "translation": "Het zou zo terug moeten zijn."
+        "1oilqzpyytrc": {
+            "source": "Use the system motion preference, or show or remove transitions.",
+            "locations": ["src/setting/display.ts"],
+            "translation": "De bewegingsvoorkeur van het systeem volgen, of overgangen tonen of weglaten."
         },
-        "3hc4umwzadxcy": {
-            "source": "Nothing here",
-            "context": "title",
-            "translation": "Hier is niets"
+        "1qfwe9cjcku8n": {
+            "source": "Command palette shortcut",
+            "locations": ["src/palette/setting.ts"],
+            "translation": "Sneltoets van het opdrachtenpalet"
         },
-        "2um0p28ysag5d": {
-            "source": "There is no page at this address, or it moved.",
-            "translation": "Er is geen pagina op dit adres, of hij is verplaatst."
+        "1sc1ly2ehc2s6": {
+            "source": "Try again in a moment.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Probeer het zo meteen opnieuw."
+        },
+        "1sva77bvg696s": {
+            "source": "Ask whoever runs this space to share it with you.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Vraag degene die deze ruimte beheert om hem met je te delen."
+        },
+        "1ujowtoax46x3": {
+            "source": "The colors of every app.",
+            "locations": ["src/setting/display.ts"],
+            "translation": "De kleuren van elke app."
         },
         "1uptvt0hs8r2g": {
             "source": "You don't have access",
             "context": "title",
+            "locations": ["src/declare/state.ts"],
             "translation": "Je hebt geen toegang"
         },
-        "1sva77bvg696s": {
-            "source": "Ask whoever runs this space to share it with you.",
-            "translation": "Vraag degene die deze ruimte beheert om hem met je te delen."
-        },
-        "vdxk9vkaikm7": {
-            "source": "Sign in to continue",
+        "1vvavu98cpjs9": {
+            "source": "Not available right now",
             "context": "title",
-            "translation": "Log in om verder te gaan"
+            "locations": ["src/declare/state.ts"],
+            "translation": "Nu niet beschikbaar"
         },
-        "2m0hz2q20s96w": {
-            "source": "Your session ended, so sign in again.",
-            "translation": "Je sessie is verlopen, dus log opnieuw in."
-        },
-        "3u593kvupkrx4": {
-            "source": "Something went wrong",
-            "context": "title",
-            "translation": "Er ging iets mis"
-        },
-        "1sc1ly2ehc2s6": {
-            "source": "Try again in a moment.",
-            "translation": "Probeer het zo meteen opnieuw."
-        },
-        "3oy4kj0m95r5u": {
-            "source": "Try again",
-            "context": "action",
-            "translation": "Opnieuw proberen"
+        "1x4bmhlbgvb41": {
+            "source": "Enter a value",
+            "locations": ["src/form/form.ts"],
+            "translation": "Voer een waarde in"
         },
         "256e6tx0bbzob": {
             "source": "Sign in",
             "context": "action",
+            "locations": ["src/page/fallback.tsx"],
             "translation": "Inloggen"
+        },
+        "281tq0zsf8l1z": {
+            "source": "Edit",
+            "context": "title",
+            "locations": ["src/page/action.ts"],
+            "translation": "Bewerken"
+        },
+        "29x1cchno2hhl": {
+            "source": "Motion",
+            "context": "title",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Beweging"
+        },
+        "2gv50whm2f52v": {
+            "source": "Pack controls and content compactly or spaciously, or use the theme's density.",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Bediening en inhoud compact of ruim zetten, of de dichtheid van het thema gebruiken."
+        },
+        "2m0hz2q20s96w": {
+            "source": "Your session ended, so sign in again.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Je sessie is verlopen, dus log opnieuw in."
+        },
+        "2mrupd410pjq9": {
+            "source": "Enter a number",
+            "locations": ["src/form/form.ts"],
+            "translation": "Voer een getal in"
+        },
+        "2rvii1fvyr69g": {
+            "source": "Read text smaller or larger.",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Tekst kleiner of groter lezen."
+        },
+        "2sgcayahg6fcf": {
+            "source": "Use the theme's accent, or another accent color.",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Het accent van het thema gebruiken, of een andere kleur."
+        },
+        "2um0p28ysag5d": {
+            "source": "There is no page at this address, or it moved.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Er is geen pagina op dit adres, of hij is verplaatst."
+        },
+        "2uqi7r1jh0hl2": {
+            "source": "Choose one of the options",
+            "locations": ["src/form/form.ts"],
+            "translation": "Kies een van de opties"
+        },
+        "2ux2hhr5qibkn": {
+            "source": "Undo",
+            "context": "action",
+            "locations": ["src/page/action.ts"],
+            "translation": "Ongedaan maken"
+        },
+        "2v0o8f1r3r4bb": {
+            "source": "Enter a multiple of {$p0}",
+            "locations": ["src/form/form.ts"],
+            "translation": "Voer een veelvoud van {$p0} in"
+        },
+        "2wmvxphpizhs6": {
+            "source": "Enter a date and time",
+            "locations": ["src/form/form.ts"],
+            "translation": "Voer een datum en tijd in"
+        },
+        "2xwglr4suf2a8": {
+            "source": "The key combination opening the command palette from anywhere.",
+            "locations": ["src/palette/setting.ts"],
+            "translation": "De toetscombinatie die het opdrachtenpalet overal opent."
+        },
+        "31i2s5nf9hybb": {
+            "source": "The view or object a new window opens.",
+            "locations": ["src/setting/window.ts"],
+            "translation": "De weergave of het object dat een nieuw venster opent."
+        },
+        "3236et0s92eps": {
+            "source": "Use the theme's font, or another font.",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Het lettertype van het thema gebruiken, of een ander."
         },
         "337z6rhyerth3": {
             "source": "Views",
             "context": "title",
+            "locations": ["src/setting/view.ts"],
             "translation": "Weergaven"
         },
-        "1beszwqnlf5bf": {
-            "source": "Your own grouping, order, fields and folded groups of each view you changed.",
-            "translation": "Je eigen groepering, volgorde, velden en ingeklapte groepen van elke weergave die je hebt gewijzigd."
+        "3d0jkpz0pd18h": {
+            "source": "It should be back in a moment.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Het zou zo terug moeten zijn."
+        },
+        "3fypzb1ciqs1b": {
+            "source": "Start link",
+            "context": "title",
+            "locations": ["src/setting/window.ts"],
+            "translation": "Startlink"
+        },
+        "3hc4umwzadxcy": {
+            "source": "Nothing here",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Hier is niets"
+        },
+        "3kfk0m93p3hm0": {
+            "source": "Add at most {$p0}",
+            "locations": ["src/form/form.ts"],
+            "translation": "Voeg er hoogstens {$p0} toe"
+        },
+        "3oy4kj0m95r5u": {
+            "source": "Try again",
+            "context": "action",
+            "locations": ["src/page/fallback.tsx"],
+            "translation": "Opnieuw proberen"
+        },
+        "3pzp5i4dxmohz": {
+            "source": "Enter {$p0} or less",
+            "locations": ["src/form/form.ts"],
+            "translation": "Voer {$p0} of minder in"
+        },
+        "3qlf259es3kpa": {
+            "source": "Use the system appearance or select a light or dark interface.",
+            "locations": ["src/setting/display.ts"],
+            "translation": "De weergave van het systeem volgen, of licht of donker kiezen."
+        },
+        "3tibp3arrhatx": {
+            "source": "Density",
+            "context": "title",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Dichtheid"
+        },
+        "3u593kvupkrx4": {
+            "source": "Something went wrong",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Er ging iets mis"
+        },
+        "3ue98s1oyp9y1": {
+            "source": "Command Palette",
+            "context": "action",
+            "locations": ["src/page/action.ts"],
+            "translation": "Opdrachtenpalet"
+        },
+        "3uzymu9m6axi2": {
+            "source": "Enter a web address",
+            "locations": ["src/form/form.ts"],
+            "translation": "Voer een webadres in"
+        },
+        "3voa2c5sr7fi3": {
+            "source": "Enter at most {$p0} characters",
+            "locations": ["src/form/form.ts"],
+            "translation": "Voer hoogstens {$p0} tekens in"
+        },
+        "3w0iwicdx46qt": {
+            "source": "Follow the device's contrast or set how far text, lines and graphics stand out.",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Het contrast van het apparaat volgen, of kiezen hoe sterk tekst, lijnen en grafiek opvallen."
+        },
+        "3wwp3ujvyjht": {
+            "source": "Enter at least {$p0} characters",
+            "locations": ["src/form/form.ts"],
+            "translation": "Voer minstens {$p0} tekens in"
+        },
+        "9vbmkd9p0d49": {
+            "source": "Appearance",
+            "context": "title",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Weergave"
+        },
+        "m8xlw1qe8051": {
+            "source": "Enter more than {$p0}",
+            "locations": ["src/form/form.ts"],
+            "translation": "Voer meer dan {$p0} in"
+        },
+        "nyo19lzme7kn": {
+            "source": "Enter a valid value",
+            "locations": ["src/form/form.ts"],
+            "translation": "Voer een geldige waarde in"
+        },
+        "p58p8ib8sawx": {
+            "source": "Redo",
+            "context": "action",
+            "locations": ["src/page/action.ts"],
+            "translation": "Opnieuw"
+        },
+        "pk8ill967gpg": {
+            "source": "Theme",
+            "context": "title",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Thema"
+        },
+        "pln54mgmh85u": {
+            "source": "Font",
+            "context": "title",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Lettertype"
+        },
+        "qhdm0ccvskev": {
+            "source": "Command palette",
+            "context": "title",
+            "locations": ["src/palette/overlay.ts"],
+            "translation": "Opdrachtenpalet"
+        },
+        "rweb7q2g1y90": {
+            "source": "Enter a date",
+            "locations": ["src/form/form.ts"],
+            "translation": "Voer een datum in"
+        },
+        "vdxk9vkaikm7": {
+            "source": "Sign in to continue",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Log in om verder te gaan"
+        },
+        "yzidyxnbu7ec": {
+            "source": "Add at least {$p0}",
+            "locations": ["src/form/form.ts"],
+            "translation": "Voeg er minstens {$p0} toe"
+        },
+        "zwa4x3phj2tx": {
+            "source": "Command palette sources",
+            "locations": ["src/palette/setting.ts"],
+            "translation": "Bronnen van het opdrachtenpalet"
         }
     }
 }
