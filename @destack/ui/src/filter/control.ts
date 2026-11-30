@@ -1,7 +1,12 @@
 import { Condition, type JsonCondition, Predicate } from "@destack/db";
-import type { IconBodies } from "@destack/icon";
 import { type Localization, t } from "@destack/locale";
-import { type ActionValue, Choice, type FieldChoice, type NumberInput } from "@destack/object";
+import {
+    type ActionValue,
+    Choice,
+    type Comparison,
+    type ObjectFilter,
+    TIME_SPANS,
+} from "@destack/object";
 import type { JsonValue } from "@destack/schema";
 import {
     type Accessor,
@@ -12,39 +17,15 @@ import {
     untrack,
     useContext,
 } from "@destack/view";
-import type { ValueKind } from "../value-field/index.ts";
-import { FILTER_OPERATORS, FILTER_SPANS, type FilterOperatorDefinition } from "./operator.ts";
 
 /** The names of a condition that combine others. */
 const COMBINING: ReadonlySet<string> = new Set(["AND", "OR", "NOT"]);
 
-/** What a field has: its kind, with a number's format or the values of a choice. */
-export type FilterType =
-    | { readonly kind: Exclude<ValueKind, "number" | "choice" | "json"> }
-    | (NumberInput & { readonly kind: "number" })
-    | Extract<ActionValue, { readonly kind: "json" }>
-    | { readonly kind: "choice"; readonly choices?: readonly FieldChoice[] };
-
-/** A field a person filters by. */
-export interface FilterFieldDefinition {
-    /** What it is called. */
-    readonly label: string;
-    /** What it has. */
-    readonly type: FilterType;
-    /** Its icon, its kind's by default. */
-    readonly icon?: IconBodies | undefined;
-    /** The choices a person picks from, those of its kind by default. */
-    readonly choices?: readonly Choice[] | undefined;
-    /** Find the choices of what a person types, which are then not narrowed here. */
-    readonly onSearch?: ((text: string) => void) | undefined;
-    /** Count what has a value, shown beside it. */
-    readonly count?: ((value: JsonValue) => number | undefined) | undefined;
-    /** How it compares, as its kind does by default. */
-    readonly operators?: readonly FilterOperatorDefinition[] | undefined;
-}
-
-/** The fields a person filters by, by the names conditions have. */
-export type FilterFields = Readonly<Record<string, FilterFieldDefinition>>;
+/** Find the objects a person picks for an object filter's value, by what they type. */
+export type FilterSearch = (
+    value: Extract<ActionValue, { readonly kind: "object" }>,
+    text: string,
+) => Promise<readonly Choice[]>;
 
 /** A condition on one field, as far as a person gave it. */
 export interface FilterRule {
@@ -54,8 +35,8 @@ export interface FilterRule {
     readonly kind: "rule";
     /** The field. */
     readonly field: string;
-    /** How it compares. */
-    readonly operator: string;
+    /** The name of how it compares. */
+    readonly comparison: string;
     /** What it compares with. */
     readonly values: readonly JsonValue[];
 }
@@ -87,8 +68,12 @@ export type FilterEntry = FilterRule | FilterSet | FilterOther;
 
 /** The condition a filter edits. */
 export interface FilterOptions {
-    /** The fields a person filters by. */
-    readonly fields: FilterFields;
+    /** The fields a person filters by, as their type lists them. */
+    readonly filters: readonly ObjectFilter[];
+    /** The values a person picks from for some filters, by name, such as the people of a space. */
+    readonly choices?: Readonly<Record<string, readonly Choice[]>> | undefined;
+    /** Count what has a value of a filter, shown beside it. */
+    readonly count?: ((name: string, value: JsonValue) => number | undefined) | undefined;
     /** The condition, which makes the filter controlled, as a query takes it. */
     readonly value?: JsonCondition | undefined;
     /** The condition an uncontrolled filter starts from. */
@@ -111,13 +96,28 @@ export class FilterControl {
     readonly #draft: Accessor<{ readonly root: FilterSet; readonly written: string } | undefined>;
     /** Replace the conditions as edited. */
     readonly #setDraft: (draft: { readonly root: FilterSet; readonly written: string }) => void;
+    /** Find the objects a person picks for an object filter, none without a page. */
+    readonly #search: FilterSearch | undefined;
+    /** The objects found for each object filter, by name. */
+    readonly #found: Accessor<Readonly<Record<string, readonly Choice[]>>>;
+    /** Replace the objects found for an object filter. */
+    readonly #setFound: (name: string, choices: readonly Choice[]) => void;
+    /** The latest search of each object filter, whose answer alone is kept. */
+    readonly #searches = new Map<string, number>();
     /** The last entry's id. */
     #last = 0;
 
-    /** Edit a condition. */
-    constructor(options: FilterOptions) {
+    /** Edit a condition, finding the objects of object filters through a search. */
+    constructor(options: FilterOptions, search?: FilterSearch) {
         // follow the controlled condition or the filter's own
         this.#options = options;
+        this.#search = search;
+        const [found, setFound] = createSignal<Readonly<Record<string, readonly Choice[]>>>(
+            {},
+            { ownedWrite: true },
+        );
+        this.#found = found;
+        this.#setFound = (name, choices) => setFound((all) => ({ ...all, [name]: choices }));
         const [value, setValue] = createControllableSignal<JsonCondition>({
             isControlled: () => "value" in options,
             value: () => options.value ?? {},
@@ -144,62 +144,94 @@ export class FilterControl {
     }
 
     /** Read the fields a person filters by. */
-    fields(): FilterFields {
-        return this.#options.fields;
+    filters(): readonly ObjectFilter[] {
+        return this.#options.filters;
     }
 
-    /** Read a field, undefined for one a person does not filter by. */
-    field(name: string): FilterFieldDefinition | undefined {
-        return this.#options.fields[name];
+    /** Read a filter by its name, undefined for one a person does not filter by. */
+    filter(name: string): ObjectFilter | undefined {
+        return this.#options.filters.find((each) => each.input.name === name);
     }
 
-    /** List how a field compares. */
-    operators(name: string): readonly FilterOperatorDefinition[] {
-        const field = this.field(name);
-
-        return field?.operators ?? FILTER_OPERATORS[field?.type.kind ?? ""] ?? [];
+    /** List how a filter compares. */
+    comparisons(name: string): readonly Comparison[] {
+        return this.filter(name)?.comparisons ?? [];
     }
 
-    /** List what a field's values are chosen from, spans for times, none for those typed. */
+    /** List what a filter's values are chosen from: those given, its choices, or objects found. */
     choices(name: string, locale: Localization): readonly Choice[] {
-        const field = this.field(name);
-        if (field?.choices !== undefined) {
-            return field.choices;
+        // take the values given for it, else what it holds offers
+        const given = this.#options.choices?.[name];
+        const value = this.filter(name)?.input.value;
+        if (given !== undefined) {
+            return given;
+        } else if (value?.kind === "choice") {
+            return value.choices.map((choice) => Choice.of(choice, locale));
+        } else if (value?.kind === "boolean") {
+            return [
+                { value: true, title: locale.render(t.context("option")`yes`) },
+                { value: false, title: locale.render(t.context("option")`no`) },
+            ];
         }
 
-        return field?.type.kind === "choice"
-            ? (field.type.choices ?? []).map((choice) => Choice.of(choice, locale))
-            : field?.type.kind === "boolean"
-              ? [
-                    { value: true, title: locale.render(t.context("option")`yes`) },
-                    { value: false, title: locale.render(t.context("option")`no`) },
-                ]
-              : [];
+        return this.#found()[name] ?? [];
+    }
+
+    /** Report whether a filter's values are found by what a person types, not narrowed here. */
+    isSearched(name: string): boolean {
+        return (
+            this.#search !== undefined &&
+            this.#options.choices?.[name] === undefined &&
+            this.filter(name)?.input.value.kind === "object"
+        );
+    }
+
+    /** Find the objects of an object filter by what a person types. */
+    search(name: string, text: string): void {
+        // search only a filter whose objects are found
+        const value = this.filter(name)?.input.value;
+        if (!this.isSearched(name) || value?.kind !== "object") {
+            return;
+        }
+
+        // keep the answer of the latest search alone, as an earlier one may answer later
+        const search = (this.#searches.get(name) ?? 0) + 1;
+        this.#searches.set(name, search);
+        void this.#search?.(value, text).then((choices) => {
+            if (this.#searches.get(name) === search) {
+                this.#setFound(name, choices);
+            }
+        });
+    }
+
+    /** Count what has a value of a filter, undefined where nothing counts it. */
+    count(name: string, value: JsonValue): number | undefined {
+        return this.#options.count?.(name, value);
     }
 
     /** List the values offered beside a field as a person types: spans of time, or its choices. */
     suggestions(name: string, locale: Localization): readonly Choice[] {
-        const isSpan = this.operators(name)[0]?.arity === "span";
+        const isSpan = this.comparisons(name)[0]?.arity === "span";
 
         return isSpan
-            ? FILTER_SPANS.map((span) => ({ value: span.name, title: locale.render(span.title) }))
+            ? TIME_SPANS.map((span) => ({ value: span.name, title: locale.render(span.title) }))
             : this.choices(name, locale);
     }
 
     /** Find how a rule compares. */
-    operator(rule: FilterRule): FilterOperatorDefinition | undefined {
-        return this.operators(rule.field).find(({ name }) => name === rule.operator);
+    comparison(rule: FilterRule): Comparison | undefined {
+        return this.comparisons(rule.field).find(({ name }) => name === rule.comparison);
     }
 
     /** Add a condition on a field, returning its id. */
     add(field: string, values: readonly JsonValue[] = [], set: number = this.root().id): number {
         // compare as its kind does first
-        const [operator] = this.operators(field);
-        if (operator === undefined) {
+        const [comparison] = this.comparisons(field);
+        if (comparison === undefined) {
             throw new TypeError(`filter field '${field}' is invalid: it has no operators`);
         }
         const id = this.#next();
-        const rule = { id, kind: "rule", field, operator: operator.name, values } as const;
+        const rule = { id, kind: "rule", field, comparison: comparison.name, values } as const;
         this.#edit(append(this.root(), set, rule));
 
         return id;
@@ -214,14 +246,14 @@ export class FilterControl {
     }
 
     /** Change a condition's comparison, its values kept where they fit. */
-    compare(rule: FilterRule, operator: FilterOperatorDefinition): void {
-        const before = this.operator(rule);
+    compare(rule: FilterRule, comparison: Comparison): void {
+        const before = this.comparison(rule);
         const values =
-            before?.arity === operator.arity ||
-            (operator.arity === "many" && before?.arity === "one")
+            before?.arity === comparison.arity ||
+            (comparison.arity === "many" && before?.arity === "one")
                 ? rule.values
                 : [];
-        this.#edit(replace(this.root(), { ...rule, operator: operator.name, values }));
+        this.#edit(replace(this.root(), { ...rule, comparison: comparison.name, values }));
     }
 
     /** Set what a condition compares with. */
@@ -259,7 +291,7 @@ export class FilterControl {
     #write(entry: FilterEntry): JsonCondition | undefined {
         // write a field's comparison, and what is kept as it is
         if (entry.kind === "rule") {
-            const comparison = this.operator(entry)?.write(entry.values);
+            const comparison = this.comparison(entry)?.write(entry.values);
 
             return comparison === undefined ? undefined : { [entry.field]: comparison };
         } else if (entry.kind === "other") {
@@ -334,10 +366,16 @@ export class FilterControl {
         if (isConditions(entry)) {
             return undefined;
         }
-        for (const operator of this.operators(field)) {
-            const values = operator.read(entry);
+        for (const comparison of this.comparisons(field)) {
+            const values = comparison.read(entry);
             if (values !== undefined) {
-                return { id: this.#next(), kind: "rule", field, operator: operator.name, values };
+                return {
+                    id: this.#next(),
+                    kind: "rule",
+                    field,
+                    comparison: comparison.name,
+                    values,
+                };
             }
         }
 

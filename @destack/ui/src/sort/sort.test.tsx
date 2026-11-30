@@ -2,20 +2,22 @@ import type { OrderBy } from "@destack/db";
 import { expect, test } from "@destack/test";
 import { createSignal, flush } from "@destack/view";
 import { render, stubPopovers } from "@destack/view/test";
-import { Sort, SortAdd, SortControl, type SortFields, SortList } from "./index.ts";
+import { type Message, t } from "@destack/locale";
+import { ActionInput, type ActionValue } from "@destack/object";
+import { Sort, SortAdd, SortControl, SortList } from "./index.ts";
 
 /** The fields of a task. */
-const FIELDS: SortFields = {
-    title: { label: "Title", type: { kind: "text" } },
-    due: { label: "Due", type: { kind: "time" } },
-    state: { label: "State" },
-};
+const SORTS = [
+    sortOf("title", t.context("label")`Title`, { kind: "text" }),
+    sortOf("due", t.context("label")`Due`, { kind: "time" }),
+    sortOf("state", t.context("label")`State`, { kind: "choice", choices: [] }),
+];
 
 test("add, turn around, move and remove fields in priority order", () => {
     const given: [string, unknown][][] = [];
     const [order, setOrder] = createSignal<OrderBy>({ title: "asc" });
     const control = new SortControl({
-        fields: FIELDS,
+        sorts: SORTS,
         get value() {
             return order();
         },
@@ -69,7 +71,7 @@ test("show each direction in the words of its kind, and change it by its parts",
     const given: OrderBy[] = [];
     const { container } = render(() => (
         <Sort
-            fields={FIELDS}
+            sorts={SORTS}
             defaultValue={{ title: "asc", due: "desc", state: "asc" }}
             onValueChange={(next) => void given.push(next)}
         >
@@ -114,3 +116,8 @@ test("show each direction in the words of its kind, and change it by its parts",
         "Sort",
     ]);
 });
+
+/** Sort tasks by a field holding a value of some kind. */
+function sortOf(name: string, label: Message, value: ActionValue): ActionInput {
+    return new ActionInput({ name, label, presence: "optional", value });
+}

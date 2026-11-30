@@ -1,7 +1,6 @@
 import type { Direction, OrderBy } from "@destack/db";
-import type { IconBodies } from "@destack/icon";
 import { type Localization, type Message, t } from "@destack/locale";
-import type { ActionValue } from "@destack/object";
+import type { ActionInput } from "@destack/object";
 import {
     type Accessor,
     createContext,
@@ -10,19 +9,6 @@ import {
     untrack,
     useContext,
 } from "@destack/view";
-
-/** A field a person sorts by. */
-export interface SortFieldDefinition {
-    /** What it is called. */
-    readonly label: string;
-    /** What it has, which words its directions, such as from A to Z. */
-    readonly type?: ActionValue | undefined;
-    /** Its icon, its kind's by default. */
-    readonly icon?: IconBodies | undefined;
-}
-
-/** The fields a person sorts by, by the names orders have. */
-export type SortFields = Readonly<Record<string, SortFieldDefinition>>;
 
 /** A field rows sort by, and its direction. */
 export interface SortKey {
@@ -34,8 +20,8 @@ export interface SortKey {
 
 /** The order a sort edits. */
 export interface SortOptions {
-    /** The fields a person sorts by. */
-    readonly fields: SortFields;
+    /** The fields a person sorts by, as their type lists them. */
+    readonly sorts: readonly ActionInput[];
     /** The order, which makes the sort controlled, as a query takes it. */
     readonly value?: OrderBy | undefined;
     /** The order an uncontrolled sort starts from. */
@@ -85,13 +71,18 @@ export class SortControl {
     }
 
     /** Read the fields a person sorts by. */
-    fields(): SortFields {
-        return this.#options.fields;
+    fields(): readonly ActionInput[] {
+        return this.#options.sorts;
     }
 
-    /** Read a field, undefined for one a person does not sort by. */
-    field(name: string): SortFieldDefinition | undefined {
-        return this.#options.fields[name];
+    /** Read a field by its name, undefined for one a person does not sort by. */
+    field(name: string): ActionInput | undefined {
+        return this.#options.sorts.find((each) => each.name === name);
+    }
+
+    /** Say what a field is called, its name where no sort has it. */
+    title(name: string, locale: Localization): string {
+        return this.field(name)?.title(locale) ?? name;
     }
 
     /** Read the direction a field sorts in, undefined where it does not. */
@@ -101,12 +92,14 @@ export class SortControl {
 
     /** List the fields rows do not sort by. */
     others(): readonly string[] {
-        return Object.keys(this.fields()).filter((name) => this.direction(name) === undefined);
+        return this.fields()
+            .map(({ name }) => name)
+            .filter((name) => this.direction(name) === undefined);
     }
 
     /** Say what a direction of a field is called. */
     words(name: string, direction: Direction, locale: Localization): string {
-        const [ascending, descending] = WORDS[this.field(name)?.type?.kind ?? ""] ?? PLAIN;
+        const [ascending, descending] = WORDS[this.field(name)?.value.kind ?? ""] ?? PLAIN;
 
         return locale.render(direction === "asc" ? ascending : descending);
     }

@@ -5,7 +5,13 @@ import funnelIcon from "@destack/icon/phosphor/funnel-simple";
 import checkIcon from "@destack/icon/phosphor/check";
 import xIcon from "@destack/icon/phosphor/x";
 import { type Localization, plural, t } from "@destack/locale";
-import type { ActionValue, Choice } from "@destack/object";
+import {
+    type ActionValue,
+    type Choice,
+    type Comparison,
+    type ObjectFilter,
+    TIME_SPANS,
+} from "@destack/object";
 import type { JsonValue } from "@destack/schema";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -23,6 +29,7 @@ import {
     omit,
     Show,
     untrack,
+    useActions,
     useContext,
     useLocale,
 } from "@destack/view";
@@ -59,13 +66,11 @@ import {
     FilterContext,
     FilterControl,
     type FilterEntry,
-    type FilterFieldDefinition,
     type FilterOptions,
     type FilterRule,
     type FilterSet,
     useFilter,
 } from "./control.ts";
-import { FILTER_SPANS, type FilterOperatorDefinition } from "./operator.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -187,10 +192,22 @@ export type FilterProperties = FilterOptions &
 
 /** Render a condition a person edits: its parts, or those of a usual filter. */
 export function Filter(properties: FilterProperties): JSX.Element {
-    // share the conditions with the parts
-    const control = new FilterControl(properties);
+    // share the conditions with the parts, finding objects through the page
+    const actions = useActions();
     const locale = useLocale();
-    const rest = omit(properties, "fields", "value", "defaultValue", "onValueChange", "children");
+    const control = new FilterControl(properties, (value, typed) =>
+        actions.search(value, typed, undefined, locale),
+    );
+    const rest = omit(
+        properties,
+        "filters",
+        "choices",
+        "count",
+        "value",
+        "defaultValue",
+        "onValueChange",
+        "children",
+    );
     handleOnPage(clearFilter, {
         isEnabled: () => control.root().items.length > 0,
         run: () => control.clear(),
@@ -300,12 +317,13 @@ export type FilterElementProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "
 export function FilterItem(properties: FilterElementProperties): JSX.Element {
     // call the group as the field it is on
     const control = useFilter();
+    const locale = useLocale();
     const item = useFilterItem();
     const rest = omit(properties, "children", "xstyle");
     const label = (): string | undefined => {
         const entry = item();
 
-        return entry.kind === "rule" ? control.field(entry.field)?.label : undefined;
+        return entry.kind === "rule" ? control.filter(entry.field)?.input.title(locale) : undefined;
     };
 
     return (
@@ -334,10 +352,10 @@ export function FilterField(properties: FilterElementProperties): JSX.Element {
     const control = useFilter();
     const locale = useLocale();
     const item = useFilterItem();
-    const field = (): FilterFieldDefinition | undefined => {
+    const field = (): ObjectFilter | undefined => {
         const entry = item();
 
-        return entry.kind === "rule" ? control.field(entry.field) : undefined;
+        return entry.kind === "rule" ? control.filter(entry.field) : undefined;
     };
 
     return (
@@ -353,8 +371,8 @@ export function FilterField(properties: FilterElementProperties): JSX.Element {
                 >
                     {(each) => (
                         <>
-                            <ValueIcon type={each().type} icon={each().icon} />
-                            {each().label}
+                            <ValueIcon type={each().input.value} icon={each().input.icon} />
+                            {each().input.title(locale)}
                         </>
                     )}
                 </Show>
@@ -370,10 +388,9 @@ export function FilterOperator(properties: ButtonProperties): JSX.Element {
     const locale = useLocale();
     const item = useFilterItem();
     const rule = (): FilterRule | undefined => ruleOf(item());
-    const title = (operator: FilterOperatorDefinition, count: number): string =>
-        operator.title(locale, count);
-    const operators = (): readonly FilterOperatorDefinition[] =>
-        control.operators(rule()?.field ?? "");
+    const title = (comparison: Comparison, count: number): string =>
+        comparison.title(locale, count);
+    const comparisons = (): readonly Comparison[] => control.comparisons(rule()?.field ?? "");
 
     return (
         <Show when={rule()}>
@@ -392,24 +409,24 @@ export function FilterOperator(properties: ButtonProperties): JSX.Element {
                         data-slot="filter-operator"
                     >
                         {title(
-                            control.operator(each()) ?? present(operators()),
+                            control.comparison(each()) ?? present(comparisons()),
                             each().values.length,
                         )}
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start">
                         <DropdownMenuRadioGroup
-                            value={each().operator}
+                            value={each().comparison}
                             onValueChange={(name) => {
-                                const chosen = operators().find((other) => other.name === name);
+                                const chosen = comparisons().find((other) => other.name === name);
                                 if (chosen !== undefined) {
                                     control.compare(each(), chosen);
                                 }
                             }}
                         >
-                            <For each={operators()}>
-                                {(operator) => (
-                                    <DropdownMenuRadioItem value={operator.name}>
-                                        {title(operator, each().values.length)}
+                            <For each={comparisons()}>
+                                {(comparison) => (
+                                    <DropdownMenuRadioItem value={comparison.name}>
+                                        {title(comparison, each().values.length)}
                                     </DropdownMenuRadioItem>
                                 )}
                             </For>
@@ -439,7 +456,9 @@ export function FilterValue(properties: FilterValueProperties): JSX.Element {
     const rule = (): FilterRule | undefined => {
         const found = ruleOf(item());
 
-        return found !== undefined && control.operator(found)?.arity !== "none" ? found : undefined;
+        return found !== undefined && control.comparison(found)?.arity !== "none"
+            ? found
+            : undefined;
     };
     const name = createMemo(() => rule()?.field ?? "");
     const choices = createMemo(() => control.choices(name(), locale));
@@ -487,17 +506,20 @@ export function FilterEditor(properties: {
     const control = useFilter();
     const popover = usePopover();
     const locale = useLocale();
-    const field = (): FilterFieldDefinition | undefined => control.field(properties.rule.field);
-    const arity = (): FilterOperatorDefinition["arity"] | undefined =>
-        control.operator(properties.rule)?.arity;
+    const field = (): ObjectFilter | undefined => control.filter(properties.rule.field);
+    const arity = (): Comparison["arity"] | undefined => control.comparison(properties.rule)?.arity;
     const name = createMemo(() => properties.rule.field);
+    const title = (): string | undefined => field()?.input.title(locale);
     const spans = createMemo(() =>
-        FILTER_SPANS.map((span) => ({ value: span.name, title: locale.render(span.title) })),
+        TIME_SPANS.map((span) => ({ value: span.name, title: locale.render(span.title) })),
     );
+
+    // find the objects of an object filter as it opens, before the person types
+    untrack(() => control.search(name(), ""));
     const listing = createMemo(() => control.choices(name(), locale));
     const entered = (): ActionValue | undefined => {
         // type what is not chosen from a list
-        const type = field()?.type;
+        const type = field()?.input.value;
 
         return type === undefined || type.kind === "choice" || type.kind === "object"
             ? undefined
@@ -515,7 +537,7 @@ export function FilterEditor(properties: {
               ? locale.render(t`${label}, from`)
               : locale.render(t`${label}, to`);
     const tally = (value: JsonValue): string => {
-        const count = field()?.count?.(value);
+        const count = control.count(name(), value);
 
         return count === undefined ? "" : locale.number(count);
     };
@@ -562,7 +584,7 @@ export function FilterEditor(properties: {
                             <Show when={entered()}>
                                 {(type) => (
                                     <ValueField
-                                        aria-label={labelOf(place, field()?.label ?? "")}
+                                        aria-label={labelOf(place, title() ?? "")}
                                         type={type()}
                                         value={properties.rule.values[place] ?? undefined}
                                         onValueChange={(value) => setAt(place, value)}
@@ -574,10 +596,10 @@ export function FilterEditor(properties: {
                 </div>
             }
         >
-            <Command aria-label={field()?.label} shouldFilter={field()?.onSearch === undefined}>
+            <Command aria-label={title()} shouldFilter={!control.isSearched(name())}>
                 <CommandInput
-                    placeholder={field()?.label}
-                    onValueChange={(typed) => field()?.onSearch?.(typed)}
+                    placeholder={title()}
+                    onValueChange={(typed) => control.search(name(), typed)}
                 />
                 <CommandList>
                     <CommandEmpty>{locale.render(t.context("title")`No results.`)}</CommandEmpty>
@@ -668,7 +690,7 @@ export function FilterAdd(properties: FilterAddProperties): JSX.Element {
     const [isOpen, setOpen] = createSignal(false, { ownedWrite: true });
     const [typed, setTyped] = createSignal("", { ownedWrite: true });
     const rest = omit(properties, "groups", "children");
-    const fields = createMemo(() => Object.entries(control.fields()));
+    const filters = createMemo(() => control.filters());
     const label = (): string => locale.render(t.context("action")`Filter`);
     let trigger: HTMLElement | undefined;
     if (set === null) {
@@ -718,35 +740,35 @@ export function FilterAdd(properties: FilterAddProperties): JSX.Element {
                             {locale.render(t.context("title")`No results.`)}
                         </CommandEmpty>
                         <CommandGroup>
-                            <For each={fields()}>
-                                {([name, field]) => (
+                            <For each={filters()}>
+                                {({ input }) => (
                                     <CommandItem
-                                        value={name}
-                                        keywords={[field.label]}
+                                        value={input.name}
+                                        keywords={[input.title(locale)]}
                                         onSelect={() =>
-                                            add((id) => control.add(name, [], id), true)
+                                            add((id) => control.add(input.name, [], id), true)
                                         }
                                     >
-                                        <ValueIcon type={field.type} icon={field.icon} />
-                                        {field.label}
+                                        <ValueIcon type={input.value} icon={input.icon} />
+                                        {input.title(locale)}
                                     </CommandItem>
                                 )}
                             </For>
                         </CommandGroup>
                         <Show when={typed().trim() !== ""}>
                             <CommandGroup>
-                                <For each={fields()}>
-                                    {([name, field]) => (
-                                        <For each={control.suggestions(name, locale)}>
+                                <For each={filters()}>
+                                    {({ input }) => (
+                                        <For each={control.suggestions(input.name, locale)}>
                                             {(choice) => (
                                                 <CommandItem
-                                                    value={`${name} ${JSON.stringify(choice.value)}`}
+                                                    value={`${input.name} ${JSON.stringify(choice.value)}`}
                                                     keywords={[choice.title]}
                                                     onSelect={() =>
                                                         add(
                                                             (id) =>
                                                                 control.add(
-                                                                    name,
+                                                                    input.name,
                                                                     [choice.value],
                                                                     id,
                                                                 ),
@@ -755,11 +777,11 @@ export function FilterAdd(properties: FilterAddProperties): JSX.Element {
                                                     }
                                                 >
                                                     <ValueIcon
-                                                        type={field.type}
-                                                        icon={field.icon}
+                                                        type={input.value}
+                                                        icon={input.icon}
                                                     />
                                                     <span {...style.attrs(styles.of)}>
-                                                        {field.label}
+                                                        {input.title(locale)}
                                                     </span>
                                                     <ChoiceIcon choice={choice} />
                                                     {choice.title}
@@ -1004,11 +1026,11 @@ function ruleOf(entry: FilterEntry): FilterRule | undefined {
     return entry.kind === "rule" ? entry : undefined;
 }
 
-/** Read the first of some operators, refusing a field without any. */
-function present(operators: readonly FilterOperatorDefinition[]): FilterOperatorDefinition {
-    const [first] = operators;
+/** Read the first of some comparisons, refusing a filter without any. */
+function present(comparisons: readonly Comparison[]): Comparison {
+    const [first] = comparisons;
     if (first === undefined) {
-        throw new TypeError("a filter's field has no operators");
+        throw new TypeError("a filter has no comparisons");
     }
 
     return first;
@@ -1029,11 +1051,11 @@ function wordsOf(
     locale: Localization,
 ): string {
     // write each value as its field's kind is read, and count many
-    const field = control.field(rule.field);
-    const arity = control.operator(rule)?.arity;
+    const held = control.filter(rule.field)?.input.value;
+    const arity = control.comparison(rule)?.arity;
     const words = rule.values
         .filter((value) => value !== null)
-        .map((value) => wordOf(value, choices, field, arity, locale));
+        .map((each) => wordOf(each, choices, held, arity, locale));
     if (words.length === 0) {
         return locale.render(t.context("label")`Choose…`);
     } else if (arity === "range") {
@@ -1049,21 +1071,21 @@ function wordsOf(
 function wordOf(
     value: JsonValue,
     choices: readonly Choice[],
-    field: FilterFieldDefinition | undefined,
-    arity: FilterOperatorDefinition["arity"] | undefined,
+    held: ActionValue | undefined,
+    arity: Comparison["arity"] | undefined,
     locale: Localization,
 ): string {
     // write a span and a choice by their titles
-    const span = FILTER_SPANS.find(({ name }) => arity === "span" && name === value);
+    const span = TIME_SPANS.find(({ name }) => arity === "span" && name === value);
     const choice = choices.find((each) => each.value === value);
     if (span !== undefined) {
         return locale.render(span.title);
     } else if (choice !== undefined) {
         return choice.title;
-    } else if (typeof value === "number" && field?.type.kind === "time") {
+    } else if (typeof value === "number" && held?.kind === "time") {
         return locale.date(value, { dateStyle: "medium", timeStyle: "short" });
     } else if (typeof value === "number") {
-        return locale.number(value, field?.type.kind === "number" ? field.type.format : undefined);
+        return locale.number(value, held?.kind === "number" ? held.format : undefined);
     }
 
     return typeof value === "string" ? value : JSON.stringify(value);

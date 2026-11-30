@@ -1,11 +1,12 @@
-import { t } from "@destack/locale";
+import { type Message, t } from "@destack/locale";
+import { ActionInput, type ActionValue, ObjectFilter } from "@destack/object";
 import { Condition, type JsonCondition, now } from "@destack/db";
 import { defineExample } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { createSignal, For, useEnvironment } from "@destack/view";
 import { Item, ItemContent, ItemTitle } from "../item/index.ts";
-import { type FilterFields, matchesFilter } from "./control.ts";
+import { matchesFilter } from "./control.ts";
 import {
     Filter,
     FilterClear,
@@ -34,23 +35,26 @@ const DAY = 86_400_000;
 
 /** The states of a task. */
 const STATES = [
-    { value: "open", title: "Open", color: "gray" },
-    { value: "doing", title: "Doing", color: "blue" },
-    { value: "done", title: "Done", color: "green" },
+    { value: "open", title: t.context("option")`Open`, color: "gray" },
+    { value: "doing", title: t.context("option")`Doing`, color: "blue" },
+    { value: "done", title: t.context("option")`Done`, color: "green" },
 ] as const;
 
 /** The people of a task. */
 const PEOPLE = ["Ada", "Grace", "Barbara"].map((name) => ({ value: name, title: name }));
 
 /** The fields of a task a person filters by. */
-const FIELDS: FilterFields = {
-    title: { label: "Title", type: { kind: "text" } },
-    state: { label: "State", type: { kind: "choice" }, choices: STATES },
-    assignee: { label: "Assignee", type: { kind: "person" }, choices: PEOPLE },
-    estimate: { label: "Estimate", type: { kind: "number", minimum: 0 } },
-    due: { label: "Due", type: { kind: "time" } },
-    isPinned: { label: "Pinned", type: { kind: "boolean" } },
-};
+const FILTERS = [
+    filterOf("title", t.context("label")`Title`, { kind: "text" }),
+    filterOf("state", t.context("label")`State`, { kind: "choice", choices: STATES }),
+    filterOf("assignee", t.context("label")`Assignee`, { kind: "person" }),
+    filterOf("estimate", t.context("label")`Estimate`, { kind: "number", minimum: 0 }),
+    filterOf("due", t.context("label")`Due`, { kind: "time" }),
+    filterOf("isPinned", t.context("label")`Pinned`, { kind: "boolean" }),
+];
+
+/** The values a person picks for the filters that list none of their own. */
+const CHOICES = { assignee: PEOPLE };
 
 /** Tasks of Ada's that are open, or short and due this week. */
 const NESTED: JsonCondition = Condition.json({
@@ -107,7 +111,12 @@ export const filterTasks = defineExample({
 
         return (
             <div {...style.attrs(styles.page)}>
-                <Filter fields={FIELDS} value={where()} onValueChange={setWhere} />
+                <Filter
+                    filters={FILTERS}
+                    choices={CHOICES}
+                    value={where()}
+                    onValueChange={setWhere}
+                />
                 <div>
                     <For each={shown()}>
                         {(task) => (
@@ -133,7 +142,8 @@ export const filterSets = defineExample({
     layout: "padded",
     render: (properties) => (
         <Filter
-            fields={FIELDS}
+            filters={FILTERS}
+            choices={CHOICES}
             defaultValue={{
                 AND: [
                     { title: { ilike: "%book%" } },
@@ -160,10 +170,10 @@ export const filterBuilder = defineExample({
     layout: "padded",
     render: () => (
         <div {...style.attrs(styles.page)}>
-            <Filter fields={FIELDS} defaultValue={NESTED}>
+            <Filter filters={FILTERS} choices={CHOICES} defaultValue={NESTED}>
                 <FilterGroup />
             </Filter>
-            <Filter fields={FIELDS} defaultValue={NESTED}>
+            <Filter filters={FILTERS} choices={CHOICES} defaultValue={NESTED}>
                 <FilterMenu />
             </Filter>
         </div>
@@ -177,7 +187,11 @@ export const filterParts = defineExample({
     description: t`Conditions laid out by an app, without their comparison.`,
     layout: "padded",
     render: () => (
-        <Filter fields={FIELDS} defaultValue={{ state: "open", assignee: "Ada" }}>
+        <Filter
+            filters={FILTERS}
+            choices={CHOICES}
+            defaultValue={{ state: "open", assignee: "Ada" }}
+        >
             <FilterAdd variant="outline">Narrow</FilterAdd>
             <FilterList>
                 {() => (
@@ -191,3 +205,8 @@ export const filterParts = defineExample({
         </Filter>
     ),
 });
+
+/** Filter a task's field by what it holds. */
+function filterOf(name: string, label: Message, value: ActionValue): ObjectFilter {
+    return new ObjectFilter(new ActionInput({ name, label, presence: "optional", value }));
+}

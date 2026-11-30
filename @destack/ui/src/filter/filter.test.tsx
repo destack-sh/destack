@@ -1,5 +1,6 @@
 import type { JsonCondition } from "@destack/db";
-import { Locale, Localization } from "@destack/locale";
+import { Locale, Localization, type Message, t } from "@destack/locale";
+import { ActionInput, type ActionValue, ObjectFilter } from "@destack/object";
 import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { createSignal, flush } from "@destack/view";
@@ -7,7 +8,6 @@ import { render, stubPopovers } from "@destack/view/test";
 import {
     Filter,
     FilterControl,
-    type FilterFields,
     type FilterSet,
     matchesFilter,
     FilterGroup,
@@ -16,24 +16,24 @@ import {
 
 /** The states of a task. */
 const STATES = [
-    { value: "open", title: "Open" },
-    { value: "done", title: "Done" },
+    { value: "open", title: t.context("option")`Open` },
+    { value: "done", title: t.context("option")`Done` },
 ];
 
 /** The fields of a task. */
-const FIELDS: FilterFields = {
-    title: { label: "Title", type: { kind: "text" } },
-    state: { label: "State", type: { kind: "choice" }, choices: STATES },
-    estimate: { label: "Estimate", type: { kind: "number" } },
-    due: { label: "Due", type: { kind: "time" } },
-    isPinned: { label: "Pinned", type: { kind: "boolean" } },
-};
+const FILTERS = [
+    filterOf("title", t.context("label")`Title`, { kind: "text" }),
+    filterOf("state", t.context("label")`State`, { kind: "choice", choices: STATES }),
+    filterOf("estimate", t.context("label")`Estimate`, { kind: "number" }),
+    filterOf("due", t.context("label")`Due`, { kind: "time" }),
+    filterOf("isPinned", t.context("label")`Pinned`, { kind: "boolean" }),
+];
 
 /** List a set's rules: each field, its operator and its values, sets as lists. */
 function rulesOf(set: FilterSet): unknown[] {
     return set.items.map((item) =>
         item.kind === "rule"
-            ? [item.field, item.operator, ...item.values]
+            ? [item.field, item.comparison, ...item.values]
             : item.kind === "set"
               ? { [item.match]: rulesOf(item) }
               : item.where,
@@ -45,7 +45,7 @@ const ENGLISH = Localization.of(Locale.parse("en"), []);
 
 /** Read a condition's rules: each field, its operator and its values, sets as lists. */
 function read(where: JsonCondition): unknown {
-    const root = new FilterControl({ fields: FIELDS, value: where }).root();
+    const root = new FilterControl({ filters: FILTERS, value: where }).root();
 
     return root.match === "OR" ? { OR: rulesOf(root) } : rulesOf(root);
 }
@@ -93,7 +93,7 @@ test("write what a person adds, changes and removes, unfinished conditions left 
     const given: JsonCondition[] = [];
     const [where, setWhere] = createSignal<JsonCondition>({ author: { name: "Ada" } });
     const control = new FilterControl({
-        fields: FIELDS,
+        filters: FILTERS,
         get value() {
             return where();
         },
@@ -115,9 +115,9 @@ test("write what a person adds, changes and removes, unfinished conditions left 
     const unfinished = [given.length, rule().values, rule().id === added];
     control.set(rule(), ["open"]);
     control.set(rule(), ["open", "done"]);
-    const operators = control.operators("state");
-    control.compare(rule(), present(operators[1], "is not"));
-    control.compare(rule(), present(operators[2], "is empty"));
+    const comparisons = control.comparisons("state");
+    control.compare(rule(), present(comparisons[1], "is not"));
+    control.compare(rule(), present(comparisons[2], "is empty"));
     control.remove(rule().id);
     flush();
     control.clear();
@@ -148,22 +148,22 @@ test("read back every comparison it writes", () => {
         due: ["this-week"],
         isPinned: [true],
     };
-    const lost = Object.keys(FIELDS).flatMap((field) => {
-        const control = new FilterControl({ fields: FIELDS });
+    const lost = FILTERS.map(({ input }) => input.name).flatMap((field) => {
+        const control = new FilterControl({ filters: FILTERS });
 
-        return control.operators(field).flatMap((operator) => {
-            const given = field === "due" && operator.arity === "one" ? [5] : values[field];
-            const count = { none: 0, one: 1, span: 1, range: 2, many: 2 }[operator.arity];
+        return control.comparisons(field).flatMap((comparison) => {
+            const given = field === "due" && comparison.arity === "one" ? [5] : values[field];
+            const count = { none: 0, one: 1, span: 1, range: 2, many: 2 }[comparison.arity];
             const wanted =
-                field === "due" && operator.arity === "range"
+                field === "due" && comparison.arity === "range"
                     ? [1, 2]
                     : (given ?? []).slice(0, count);
-            const written = operator.write(wanted);
-            const back = written === undefined ? undefined : operator.read(written);
+            const written = comparison.write(wanted);
+            const back = written === undefined ? undefined : comparison.read(written);
 
             return JSON.stringify(back) === JSON.stringify(wanted)
                 ? []
-                : [`${field} ${operator.name}`];
+                : [`${field} ${comparison.name}`];
         });
     });
 
@@ -172,8 +172,8 @@ test("read back every comparison it writes", () => {
 
 test("match rows as the engine does, spans of time from a moment", () => {
     const moment = { now: Date.UTC(2026, 10, 25, 12), timeZone: "UTC" };
-    const control = new FilterControl({ fields: FIELDS });
-    const within = present(control.operators("due")[0], "within");
+    const control = new FilterControl({ filters: FILTERS });
+    const within = present(control.comparisons("due")[0], "within");
     const due = (span: string): JsonCondition => ({ due: present(within.write([span]), span) });
     const row = { title: "Book", state: "open", due: Date.UTC(2026, 10, 26, 8) };
 
@@ -193,7 +193,7 @@ test("show conditions in words, and change them by their parts", () => {
     const given: JsonCondition[] = [];
     const { container } = render(() => (
         <Filter
-            fields={FIELDS}
+            filters={FILTERS}
             defaultValue={{ state: { in: ["open", "done"] }, estimate: { gte: 2 } }}
             onValueChange={(where) => void given.push(where)}
         />
@@ -227,7 +227,7 @@ test("group conditions, and change how they combine", () => {
     const given: JsonCondition[] = [];
     const { container } = render(() => (
         <Filter
-            fields={FIELDS}
+            filters={FILTERS}
             defaultValue={{
                 AND: [{ estimate: 2 }, { OR: [{ state: "open" }, { isPinned: true }] }],
             }}
@@ -253,7 +253,7 @@ test("group conditions, and change how they combine", () => {
 });
 
 test("offer spans and choices as values to add at once", () => {
-    const control = new FilterControl({ fields: FIELDS });
+    const control = new FilterControl({ filters: FILTERS });
     const id = control.add("state", ["done"]);
     flush();
     const set = control.addSet();
@@ -275,3 +275,8 @@ test("offer spans and choices as values to add at once", () => {
         true,
     ]);
 });
+
+/** Filter a task's field by what it holds. */
+function filterOf(name: string, label: Message, value: ActionValue): ObjectFilter {
+    return new ObjectFilter(new ActionInput({ name, label, presence: "optional", value }));
+}

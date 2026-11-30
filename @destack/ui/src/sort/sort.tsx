@@ -128,7 +128,7 @@ export function Sort(properties: SortProperties): JSX.Element {
     // share the keys with the parts
     const control = new SortControl(properties);
     const locale = useLocale();
-    const rest = omit(properties, "fields", "value", "defaultValue", "onValueChange", "children");
+    const rest = omit(properties, "sorts", "value", "defaultValue", "onValueChange", "children");
 
     return (
         <SortContext value={control}>
@@ -202,15 +202,16 @@ export type SortListProperties = ComponentProperties<typeof SortList>;
 export function SortItem(properties: SortElementProperties): JSX.Element {
     // let a drag move it among others
     const control = useSort();
+    const locale = useLocale();
     const name = useSortItem();
     const rest = omit(properties, "children");
 
     return (
-        <SortableItem id={name} label={control.field(name)?.label ?? name}>
+        <SortableItem id={name} label={control.title(name, locale)}>
             <ButtonGroup
                 divided
                 data-slot="sort-item"
-                aria-label={control.field(name)?.label}
+                aria-label={control.title(name, locale)}
                 {...rest}
             >
                 {contentOr(properties, () => (
@@ -292,14 +293,14 @@ function FieldLabel(properties: {
     readonly name: string;
 }): JSX.Element {
     const control = useSort();
-    const field = () => control.field(properties.name);
+    const locale = useLocale();
 
     return (
         <>
-            <Show when={field()?.icon ?? field()?.type}>
-                <ValueIcon type={field()?.type ?? { kind: "text" }} icon={field()?.icon} />
+            <Show when={control.field(properties.name)}>
+                {(each) => <ValueIcon type={each().value} icon={each().icon} />}
             </Show>
-            {field()?.label ?? properties.name}
+            {control.title(properties.name, locale)}
         </>
     );
 }
@@ -438,7 +439,7 @@ function FieldCommand(properties: {
                         {(name) => (
                             <CommandItem
                                 value={name}
-                                keywords={[control.field(name)?.label ?? name]}
+                                keywords={[control.title(name, locale)]}
                                 onSelect={() => properties.onSelect(name)}
                             >
                                 <FieldLabel name={name} />
@@ -514,7 +515,7 @@ export function SortMenu(properties: ButtonProperties): JSX.Element {
                                         key().direction === "asc" ? ascendingIcon : descendingIcon
                                     }
                                 />
-                                {control.field(key().field)?.label ?? key().field}
+                                {control.title(key().field, locale)}
                             </>
                         )}
                     </Show>

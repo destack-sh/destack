@@ -32,11 +32,11 @@ import {
 import { createMemo, createSignal, handleOnPage, type JSX, useEnvironment } from "@destack/view";
 import type { JsonCondition } from "@destack/db";
 import { present } from "@destack/schema";
-import { t } from "@destack/locale";
-import { defineAction } from "@destack/object";
+import { type Message, t } from "@destack/locale";
+import { ActionInput, type ActionValue, defineAction, ObjectFilter } from "@destack/object";
 import { ActionButton, ActionMenu, items, removeItems } from "../action/index.ts";
 import type {} from "./actions.ts";
-import { Filter, type FilterFields, matchesFilter } from "../filter/index.ts";
+import { Filter, matchesFilter } from "../filter/index.ts";
 import { SearchField } from "../search-field/index.ts";
 import { SortableMove } from "../sortable/index.ts";
 import { Cluster } from "../cluster/index.ts";
@@ -392,6 +392,14 @@ const LAUNCH_PRIORITIES = [
     { value: "low", label: "Low" },
 ] as const;
 
+/** The fields of a launch task a person filters by, the choices listed beside them. */
+const FILTERS = [
+    filterOf("status", t.context("label")`Status`, { kind: "choice", choices: [] }),
+    filterOf("priority", t.context("label")`Priority`, { kind: "choice", choices: [] }),
+    filterOf("estimate", t.context("label")`Estimate`, { kind: "number", minimum: 0 }),
+    filterOf("isBlocked", t.context("label")`Blocked`, { kind: "boolean" }),
+];
+
 /** The launch's tasks. */
 const LAUNCH_TASKS: LaunchTask[] = [
     {
@@ -465,22 +473,12 @@ function LaunchTasksTable(): JSX.Element {
     const shown = createMemo(() =>
         tasks().filter((task) => matchesFilter(where(), { ...task }, moment)),
     );
-    const fields: FilterFields = {
-        status: {
-            label: "Status",
-            type: { kind: "choice" },
-            choices: LAUNCH_STATUSES.map(({ value, label }) => ({ value, title: label })),
-            count: (value) => tasks().filter(({ status }) => status === value).length,
-        },
-        priority: {
-            label: "Priority",
-            type: { kind: "choice" },
-            choices: LAUNCH_PRIORITIES.map(({ value, label }) => ({ value, title: label })),
-            count: (value) => tasks().filter(({ priority }) => priority === value).length,
-        },
-        estimate: { label: "Estimate", type: { kind: "number", minimum: 0 } },
-        isBlocked: { label: "Blocked", type: { kind: "boolean" } },
+    const choices = {
+        status: LAUNCH_STATUSES.map(({ value, label }) => ({ value, title: label })),
+        priority: LAUNCH_PRIORITIES.map(({ value, label }) => ({ value, title: label })),
     };
+    const count = (name: string, value: unknown) =>
+        tasks().filter((task) => new Map(Object.entries(task)).get(name) === value).length;
     const change = (changes: readonly DataTableCellChange[]) =>
         setTasks((current) =>
             current.map((task) => {
@@ -551,7 +549,13 @@ function LaunchTasksTable(): JSX.Element {
 
     return (
         <Stack xstyle={styles.margin}>
-            <Filter fields={fields} value={where()} onValueChange={setWhere} />
+            <Filter
+                filters={FILTERS}
+                choices={choices}
+                count={count}
+                value={where()}
+                onValueChange={setWhere}
+            />
             <DataTableBulkBar table={table}>
                 <ActionButton action={archive} variant="outline" size="sm" />
             </DataTableBulkBar>
@@ -585,3 +589,8 @@ export const dataTableTasks = defineExample({
     layout: "padded",
     render: () => <LaunchTasksTable />,
 });
+
+/** Filter a launch task's field by what it holds. */
+function filterOf(name: string, label: Message, value: ActionValue): ObjectFilter {
+    return new ObjectFilter(new ActionInput({ name, label, presence: "optional", value }));
+}

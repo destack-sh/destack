@@ -20,18 +20,10 @@ export interface ActionInputFieldProperties {
 
 /** Render the field of an action's input, by its label, its value's type and its default. */
 export function ActionInputField(properties: ActionInputFieldProperties): JSX.Element {
-    // label it by its own label, else by its type's title or its name
+    // label it as people call it
     const locale = useLocale();
     const input = (): ActionInput => properties.input;
-    const label = (): string => {
-        const { label: given, value } = input();
-
-        return given !== undefined
-            ? locale.render(given)
-            : value.kind === "object"
-              ? locale.render(value.type.declared.title, { count: 1 })
-              : input().name;
-    };
+    const label = (): string => input().title(locale);
     const description = (): string | undefined => {
         const said = input().description;
 

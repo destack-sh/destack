@@ -57,8 +57,8 @@ const NAMED_ICONS: Readonly<Partial<Record<string, IconName>>> = {
 
 /** The properties of a value's icon, with its icon's own. */
 export type ValueIconProperties = Omit<IconProperties, "name" | "icon"> & {
-    /** The icon in place of its kind's. */
-    readonly icon?: IconBodies | undefined;
+    /** The icon in place of its kind's, drawn as it is or loaded by its name. */
+    readonly icon?: IconBodies | IconName | undefined;
     /** What the value is: its kind, and the schema JSON of it meets. */
     readonly type:
         | { readonly kind: Exclude<ValueKind, "json"> }
@@ -67,18 +67,23 @@ export type ValueIconProperties = Omit<IconProperties, "name" | "icon"> & {
 
 /** Render the icon of a kind of value, another where it is given. */
 export function ValueIcon(properties: ValueIconProperties): JSX.Element {
-    // take a named schema's icon, such as a color's, else the kind's
+    // take the icon named, else a named schema's, such as a color's, else the kind's
     const name = (): IconName => {
-        const type = properties.type;
+        const { icon, type } = properties;
         const schema = type.kind === "json" ? LocalReference.root(type.schema) : null;
 
-        return (schema === null ? undefined : NAMED_ICONS[schema]) ?? ICONS[type.kind];
+        return typeof icon === "string"
+            ? icon
+            : ((schema === null ? undefined : NAMED_ICONS[schema]) ?? ICONS[type.kind]);
     };
     const rest = omit(properties, "type", "icon");
 
     // draw an icon given as it is, and the type's by name, its module loaded on first use
     return (
-        <Show when={properties.icon} fallback={<LazyIcon {...rest} name={name()} />}>
+        <Show
+            when={typeof properties.icon === "object" ? properties.icon : undefined}
+            fallback={<LazyIcon {...rest} name={name()} />}
+        >
             {(icon) => <Icon {...rest} icon={icon()} />}
         </Show>
     );
