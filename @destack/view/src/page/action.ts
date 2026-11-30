@@ -10,6 +10,7 @@ import {
     ActionKeybinding,
     type ActionInputs,
     type ActionResolution,
+    type ActionValue,
     type ActionValues,
     Choice,
     defineAction,
@@ -472,13 +473,24 @@ export class ActionRegistry {
             return [];
         }
 
-        // list the objects of the type that meet its condition, beside the one the action is on
+        // list the objects in the scope of the one the action is on
+        return this.search(value, "", this.#scopeAt(action, element), localization);
+    }
+
+    /** Find the objects a person picks for a value: its type's, meeting its condition and text. */
+    async search(
+        value: Extract<ActionValue, { readonly kind: "object" }>,
+        text: string,
+        scope: string | undefined,
+        localization: Localization,
+    ): Promise<Choice[]> {
+        // search the type's objects in the scope, else in the page's space
         const { type, where = {} } = value;
-        const client = this.#clientOf(type, this.#scopeAt(action, element));
+        const client = this.#clientOf(type, scope);
         if (client === undefined) {
             return [];
         }
-        const live = client.search("", { types: [type], where, limit: CHOICES });
+        const live = client.search(text, { types: [type], where, limit: CHOICES });
         const { hits } = await live.read();
         await live.close();
         const { moment } = client.context();
