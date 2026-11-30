@@ -112,7 +112,7 @@ test.concurrent("pin the compiler's version to the output it compiles", async ({
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     await using input = await Fixture.open("library", environment);
-    const versions = { "@destack/build-library-fixture": PINNED_RELEASE };
+    const versions = { "@example/build-library": PINNED_RELEASE };
     const build = await input.build({ ...library.request, versions });
     const manifest = { ...build.manifest, destack: "<toolchain>" };
     const output = await Digest.json(manifest, environment.crypto);
@@ -120,6 +120,6 @@ test.concurrent("pin the compiler's version to the output it compiles", async ({
     // pair the version with its output: changed output takes a new COMPILER_VERSION and this digest
     expect({ version: COMPILER_VERSION, output }).toEqual({
         version: 19,
-        output: "7bdab072834d76416e4ef6c8f9a52b22f9cb188f4b4d93964472eb44b2e7ad92",
+        output: "dc5ee68dc5a427d7a8602a2b48aa13c4446681fcd3eabe3bcdf32df4e4f8fa6b",
     });
 });

@@ -136,7 +136,7 @@ test("rebuild edited source on warm bundles in development, each edit built righ
     const directory = await files.makeTemporaryDirectory("build-develop-");
     const source = join(directory, "source");
     await files.copy(fileURLToPath(new URL("./fixture/library/source/", import.meta.url)), source);
-    const name = "@destack/build-library-fixture";
+    const name = "@example/build-library";
     const developing = {
         ...request,
         directory: source,
@@ -188,7 +188,7 @@ test("write a server's imported assets across warm rebuilds, dropping one its im
     const directory = await files.makeTemporaryDirectory("build-develop-server-assets-");
     const source = join(directory, "source");
     await files.copy(fileURLToPath(new URL("./fixture/library/source/", import.meta.url)), source);
-    const name = "@destack/build-library-fixture";
+    const name = "@example/build-library";
     const developing = {
         directory: source,
         dependencies: {},
@@ -251,7 +251,7 @@ test("write each warm rebuild's current stylesheets, fonts and workers in develo
     const directory = await files.makeTemporaryDirectory("build-develop-assets-");
     const source = join(directory, "source");
     await files.copy(fileURLToPath(new URL("./fixture/library/source/", import.meta.url)), source);
-    const name = "@destack/build-library-fixture";
+    const name = "@example/build-library";
     const developing = {
         directory: source,
         dependencies: {},
@@ -422,7 +422,7 @@ test("terminate compilation on cancellation and deadline, and build again with t
         "could not finish the build within 1 ms",
     ]);
     const { build: rebuilt } = await builder.build(library);
-    expect(rebuilt.manifest.package.name).toBe("@destack/build-library-fixture");
+    expect(rebuilt.manifest.package.name).toBe("@example/build-library");
 });
 
 test("close a compiler only once it exits, reporting the status of its delayed exit", async () => {
