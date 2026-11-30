@@ -43,7 +43,7 @@ export function implementSecret(): typeof secret {
                 const { algorithm } = call.input;
                 const value = await SecretGeneration.generate(algorithm, call.environment.crypto);
                 const [created] = await call.mutate(call.caller, [
-                    secretVersion.call("create", { parentId: target.id, value }),
+                    secretVersion.call("create", { parent: { id: target.id }, value }),
                 ]);
 
                 return call.update({ currentVersion: Numbered.number(created), algorithm });
@@ -83,7 +83,7 @@ export function implementSecret(): typeof secret {
                     ...(current === undefined
                         ? []
                         : [secretVersion.call("expire", { id: current.id, expiresAt })]),
-                    secretVersion.call("create", { parentId: target.id, value: next }),
+                    secretVersion.call("create", { parent: { id: target.id }, value: next }),
                 ]);
 
                 return call.update({ currentVersion: Numbered.number(nth(written, -1)) });
@@ -120,7 +120,7 @@ export function implementSecret(): typeof secret {
                 // erase every intact value in one request, reading only which versions they are
                 const intact = await call.read(secretVersion).findMany({
                     where: {
-                        parentId: target.id,
+                        parent: { id: target.id },
                         state: { in: ["enabled", "disabled"] },
                     },
                 });
@@ -145,7 +145,7 @@ export function implementSecretVersion(): typeof secretVersion {
         methods: {
             create: async (call, next) => {
                 // refuse an expiry in the past
-                const { value, expiresAt, parentId } = call.input;
+                const { value, expiresAt, parent } = call.input;
                 if (expiresAt !== undefined && expiresAt <= call.now) {
                     throw VaultError.of(
                         "EXPIRY_IN_PAST_INVALID",
@@ -155,8 +155,10 @@ export function implementSecretVersion(): typeof secretVersion {
 
                 // create the version with its value bound to it, within the size limit
                 SecretVersion.requireSize(value);
-                const id = call.id ?? (await call.generateId(secretVersion));
-                const bound = { secret: parentId, version: id, value };
+                const id = secretVersion.identifier(
+                    call.id ?? (await call.generateId(secretVersion)),
+                );
+                const bound = { secret: parent.id, version: id, value };
 
                 return next(call.with({ id, input: { ...call.input, content: bound } }));
             },
@@ -277,7 +279,7 @@ export const secretBindingKind: ObjectBindingKind<typeof secret, Secret> = {
         // require the captured version, and use the earlier ones retiring with an expiry beside it
         const number = captured.version;
         const versions = await snapshot.read(secretVersion.table).findMany({
-            where: { parentId: secretId, number: { lte: number } },
+            where: { parent: { id: secretId }, number: { lte: number } },
         });
         const version = versions.find((entry) => entry.number === number);
         if (version === undefined) {

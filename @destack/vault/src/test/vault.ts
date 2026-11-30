@@ -244,13 +244,13 @@ export class TestVault {
         const scope = ids.space;
         const created = await client.secret.create({
             scope,
-            parentId: await this.vault(),
+            parent: { id: await this.vault() },
             name: "first",
             requestId: RequestId.create(this.environment),
         });
         const request = {
             scope,
-            parentId: created.id,
+            parent: { id: created.id },
             requestId: RequestId.create(this.environment),
             value: CREDENTIAL,
         };

@@ -1,5 +1,5 @@
 import { Numbered, type MethodContext } from "@destack/object";
-import type { RowImage, Select } from "@destack/db";
+import type { SelectRecord, RecordImage } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { Binding } from "@destack/stack/object";
 import { VaultError } from "../error/error.ts";
@@ -7,13 +7,13 @@ import { secret, secretVersion } from "../object/secret.ts";
 import { MAX_VALUE_BYTES, type SecretReading, type SecretValue } from "@destack/resource";
 
 /** A persisted secret version. */
-export type SecretVersion = Select<typeof secretVersion.table>;
+export type SecretVersion = SelectRecord<typeof secretVersion.table>;
 
 /** Find, check and read secret versions. */
 export const SecretVersion = {
     /** Read a secret's selected version, its current one by default, as a caller may. */
     async read(
-        target: RowImage<typeof secret.table>,
+        target: RecordImage<typeof secret.table>,
         version: number | undefined,
         context: MethodContext,
     ): Promise<SecretReading> {
@@ -59,7 +59,7 @@ export const SecretVersion = {
 
     /** Read a secret's selected version and the earlier ones still retiring, newest first. */
     async versions(
-        target: RowImage<typeof secret.table>,
+        target: RecordImage<typeof secret.table>,
         version: number | undefined,
         context: MethodContext,
     ): Promise<[SecretReading, ...SecretReading[]]> {
@@ -68,7 +68,7 @@ export const SecretVersion = {
 
         // read the earlier versions still retiring, which a caller reading the secret or each version reads
         const earlier = await context.reveal(secretVersion).findMany({
-            where: { parentId: target.id, number: { lt: selected.version } },
+            where: { parent: { id: target.id }, number: { lt: selected.version } },
         });
         const retiring = earlier.filter((row) => SecretVersion.isRetiring(row, context.now));
         const isWhole = (
@@ -118,7 +118,7 @@ export const SecretVersion = {
         await Binding.requireReleased(reader, {
             type: secret.name,
             scope: version.scope,
-            id: version.parentId,
+            id: version.parent.id,
             version: Numbered.number(version),
         });
     },
@@ -129,12 +129,12 @@ export const SecretVersion = {
     /** Find one numbered version of a secret, absent when it has none. */
     async find(
         context: Pick<MethodContext, "reveal">,
-        secretId: Select<typeof secret.table>["id"],
+        secretId: SelectRecord<typeof secret.table>["id"],
         version: number,
     ): Promise<SecretVersion | undefined> {
         const [row] = await context.reveal(secretVersion).findMany({
             where: {
-                parentId: secretId,
+                parent: { id: secretId },
                 number: version,
             },
         });
@@ -155,7 +155,7 @@ export const SecretVersion = {
         // refuse a value copied from another version or secret
         if (
             content !== null &&
-            (content.version !== version.id || content.secret !== version.parentId)
+            (content.version !== version.id || content.secret !== version.parent.id)
         ) {
             throw VaultError.of(
                 "VERSION_BROKEN",

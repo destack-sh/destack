@@ -1,10 +1,10 @@
-import { eq } from "@destack/db";
+import { eq, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { call, CallEvent, Numbered } from "@destack/object";
 import { Duration, type Identifier, schema } from "@destack/schema";
 import { Binding, installation } from "@destack/stack/object";
 import { ids, TestSpace } from "@destack/machine/test";
-import { ObjectReference, RequestId, Scope } from "@destack/sync";
+import { RequestId, Scope, Subject } from "@destack/sync";
 import { principal } from "@destack/access";
 import { expect, refusal, single, test } from "@destack/test";
 import { defineSecret, defineVault } from "../declare/index.ts";
@@ -50,7 +50,7 @@ test("roundtrip bounded text and binary values without committing rejected write
     const client = caller.client(vaultPackage);
     const created = await client.secret.create({
         scope: ids.space,
-        parentId: await fixture.vault(),
+        parent: { id: await fixture.vault() },
         name: "binary",
         requestId: RequestId.create(fixture.environment),
     });
@@ -58,7 +58,7 @@ test("roundtrip bounded text and binary values without committing rejected write
     const write = (value: { readonly encoding: "text" | "base64"; readonly value: string }) =>
         client.version.create({
             scope: ids.space,
-            parentId: created.id,
+            parent: { id: created.id },
             requestId: RequestId.create(fixture.environment),
             value,
         });
@@ -106,7 +106,7 @@ test("point the current alias at a version across destroy and restore", async ()
     // add a second version, then point the current alias at it
     const added = await client.version.create({
         scope: ids.space,
-        parentId: key.id,
+        parent: { id: key.id },
         requestId: RequestId.create(fixture.environment),
         value: { encoding: "base64", value: "AAECAw==" },
     });
@@ -347,7 +347,7 @@ test("refuse restoring a secret whose name another took", async () => {
     const create = () =>
         client.secret.create({
             scope: ids.space,
-            parentId: vaultId,
+            parent: { id: vaultId },
             name: "token",
             requestId: RequestId.create(fixture.environment),
         });
@@ -395,7 +395,7 @@ test("purge a deleted secret at once or after its recovery window", async () => 
     // purge another deleted secret within its window
     const other = await client.secret.create({
         scope: ids.space,
-        parentId: await fixture.vault(),
+        parent: { id: await fixture.vault() },
         name: "other",
         requestId: RequestId.create(fixture.environment),
     });
@@ -442,7 +442,7 @@ test("purge a deleted secret at once or after its recovery window", async () => 
                 purgedAt: windowEnd,
                 revision: deleted.revision + 1,
                 updatedAt: windowEnd,
-                ...ObjectReference.columns("updatedBy", serving),
+                updatedBy: Subject.object(serving),
             },
             version: {
                 ...version,
@@ -450,7 +450,7 @@ test("purge a deleted secret at once or after its recovery window", async () => 
                 content: null,
                 revision: version.revision + 1,
                 updatedAt: windowEnd,
-                ...ObjectReference.columns("updatedBy", serving),
+                updatedBy: Subject.object(serving),
             },
         },
     });
@@ -488,7 +488,7 @@ test("refuse reading a version whose stored value was copied from another versio
     const { key, version: written } = await fixture.createSecret(caller);
     const second = await client.version.create({
         scope: ids.space,
-        parentId: key.id,
+        parent: { id: key.id },
         requestId: RequestId.create(fixture.environment),
         value: { encoding: "text", value: "rotated" },
     });
@@ -510,11 +510,14 @@ test("refuse reading a version whose stored value was copied from another versio
     );
 
     // refuse the copied value as a hidden server fault, and keep reading the first version's own
-    const copied = single(
-        await database
-            .select()
-            .from(secretVersion.table)
-            .where(eq(secretVersion.table.id, second.id)),
+    const copied = Table.record(
+        secretVersion.table,
+        single(
+            await database
+                .select()
+                .from(secretVersion.table)
+                .where(eq(secretVersion.table.id, second.id)),
+        ),
     );
     expect([
         await refusal(
@@ -622,7 +625,10 @@ test("generate a declared key in the vault its installation binds", async () => 
 
     // read the generated key, its binding and what a capture of each version uses
     const row = single(await database.select().from(secret.table));
-    const version = single(await database.select().from(secretVersion.table));
+    const version = Table.record(
+        secretVersion.table,
+        single(await database.select().from(secretVersion.table)),
+    );
     const value = SecretVersion.requireReadable(version, fixture.clock.now());
     const jwk = schema
         .looseObject({ kty: schema.string(), crv: schema.string(), alg: schema.string() })
@@ -689,11 +695,14 @@ test("read a bound secret in process as its installation, and refuse another ins
 
     // read its own key's stored value, and find no secret of the other's, which it may not see
     const read = await own.read();
-    const stored = single(
-        await database
-            .select()
-            .from(secretVersion.table)
-            .where(eq(secretVersion.table.parentId, secret.identifier(ownBinding.target))),
+    const stored = Table.record(
+        secretVersion.table,
+        single(
+            await database
+                .select()
+                .from(secretVersion.table)
+                .where(eq(secretVersion.table.parentId, secret.identifier(ownBinding.target))),
+        ),
     );
     expect({ read, refused: await refusal(stray.read()) }).toEqual({
         read: { version: 1, value: SecretVersion.requireReadable(stored, fixture.clock.now()) },
@@ -725,7 +734,7 @@ test("bind a declared secret at a fixed version until the stack drops it", async
     for (const value of ["first", "second"]) {
         await client.version.create({
             scope: ids.space,
-            parentId: declared.id,
+            parent: { id: declared.id },
             requestId: RequestId.create(fixture.environment),
             value: { encoding: "text", value },
         });
@@ -768,7 +777,7 @@ test("bind a declared secret at a fixed version until the stack drops it", async
         trashed: {
             ...before,
             deletedAt: droppedAt,
-            ...ObjectReference.columns("deletedBy", SPACE),
+            deletedBy: Subject.object(SPACE),
             revision: before.revision + 1,
             updatedAt: droppedAt,
         },
@@ -788,7 +797,7 @@ test("keep a declared secret's current version across a stack apply", async () =
     const client = caller.client(vaultPackage);
     const version = await client.version.create({
         scope: ids.space,
-        parentId: declared.id,
+        parent: { id: declared.id },
         requestId: RequestId.create(fixture.environment),
         value: { encoding: "text", value: "first" },
     });

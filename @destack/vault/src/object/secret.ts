@@ -73,21 +73,21 @@ export const secret = defineObject(
         constraints: {
             vaultName: {
                 kind: "index",
-                on: ["parentId", "name"],
+                on: ["parent", "name"],
                 unique: true,
                 where: { deletedAt: { isNull: true } },
             },
             scopeId: { kind: "unique", on: ["scope", "id"] },
             vault: {
                 kind: "foreignKey",
-                on: ["scope", "parentId"],
+                on: ["scope", "parent"],
                 references: { object: () => vault, on: ["scope", "id"] },
                 onDelete: "no action",
             },
             secretVersion: {
                 kind: "foreignKey",
                 on: ["id", "currentVersion"],
-                references: { object: (): ObjectType => secretVersion, on: ["parentId", "number"] },
+                references: { object: (): ObjectType => secretVersion, on: ["parent", "number"] },
                 onDelete: "no action",
             },
             name: { kind: "check", condition: { name: { length: { gt: 0 } } } },
@@ -218,7 +218,7 @@ export const secretVersion = defineObject(
         },
         traits: [
             nested({ in: secret, delete: "cascade", add: "update" }),
-            numbered({ within: "parentId" }),
+            numbered({ within: "parent" }),
             audited({ reads: true }),
             // bind the packages reading a version on their behalf as its consumers
             bindable({ by: "bind" }),

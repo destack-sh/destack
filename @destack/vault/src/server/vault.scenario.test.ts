@@ -77,13 +77,13 @@ test("read a vault's secret by name, never a secret of the same name in another 
     const other = await fixture.vault("other");
     const created = await client.secret.create({
         scope: ids.space,
-        parentId: other,
+        parent: { id: other },
         name: "first",
         requestId: RequestId.create(fixture.environment),
     });
     await client.version.create({
         scope: ids.space,
-        parentId: created.id,
+        parent: { id: created.id },
         requestId: RequestId.create(fixture.environment),
         value: { encoding: "text", value: "other credential" },
     });
@@ -290,13 +290,13 @@ test("destroy a vault's secrets with their records on its removal from the stack
     const client = fixture.owner.client(vaultPackage);
     const created = await client.secret.create({
         scope: ids.space,
-        parentId: provisioned.id,
+        parent: { id: provisioned.id },
         name: "token",
         requestId: RequestId.create(fixture.environment),
     });
     await client.version.create({
         scope: ids.space,
-        parentId: created.id,
+        parent: { id: created.id },
         requestId: RequestId.create(fixture.environment),
         value: CREDENTIAL,
     });
@@ -320,7 +320,7 @@ test("refuse removing a vault while an installation binds one of its secrets", a
     const provisioned = single(await fixture.space.database.select().from(vault.table));
     const token = await fixture.owner.client(vaultPackage).secret.create({
         scope: ids.space,
-        parentId: provisioned.id,
+        parent: { id: provisioned.id },
         name: "token",
         requestId: RequestId.create(fixture.environment),
     });

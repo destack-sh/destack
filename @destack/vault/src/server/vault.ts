@@ -15,7 +15,7 @@ export function implementVault(): typeof vault {
                 const { name, version } = call.input;
                 const [named] = await call.read(secret).findMany({
                     where: {
-                        parentId: call.target.id,
+                        parent: { id: call.target.id },
                         name,
                         deletedAt: { isNull: true },
                     },
@@ -49,7 +49,7 @@ export function implementVault(): typeof vault {
                 const named = secret.target({ scope: target.scope, id });
 
                 // refuse a secret of another vault as missing, which reveals nothing of it
-                if (found !== undefined && found.parentId !== target.id) {
+                if (found !== undefined && found.parent.id !== target.id) {
                     throw VaultError.of("SECRET_NOT_FOUND", `secret '${id}' not found`);
                 }
                 // refuse a secret of this vault under another name
@@ -69,7 +69,7 @@ export function implementVault(): typeof vault {
                 const creation =
                     found === undefined
                         ? [
-                              secret.call("create", { ...named, parentId: target.id, name }),
+                              secret.call("create", { ...named, parent: { id: target.id }, name }),
                               secret.call("bindConsumer", { ...named, consumer }),
                           ]
                         : [];
@@ -79,7 +79,7 @@ export function implementVault(): typeof vault {
                     found === undefined
                         ? []
                         : await call.read(secretVersion).findMany({
-                              where: { parentId: id, state: { in: ["enabled", "disabled"] } },
+                              where: { parent: { id }, state: { in: ["enabled", "disabled"] } },
                           });
                 const retiring = before.flatMap((earlier) => [
                     secretVersion.call("releaseConsumer", {
@@ -98,7 +98,11 @@ export function implementVault(): typeof vault {
                     await call.mutate(call.caller, creation);
                 }
                 const [created] = await call.mutate(call.caller, [
-                    secretVersion.call("create", { ...version, parentId: id, value: input.value }),
+                    secretVersion.call("create", {
+                        ...version,
+                        parent: { id: id },
+                        value: input.value,
+                    }),
                 ]);
 
                 // point the current alias at it, then retire the earlier versions
@@ -119,7 +123,7 @@ export function implementVault(): typeof vault {
                 );
                 const [found] = await call.read(secret).findMany({
                     where: {
-                        parentId: target.id,
+                        parent: { id: target.id },
                         id: input.secret,
                         purgedAt: { isNull: true },
                     },
@@ -131,7 +135,7 @@ export function implementVault(): typeof vault {
                 // release it and its versions from the consumer, then trash and purge it
                 const versions = await call
                     .read(secretVersion)
-                    .findMany({ where: { parentId: found.id } });
+                    .findMany({ where: { parent: { id: found.id } } });
                 const named = secret.target(found);
                 await call.mutate(call.caller, [
                     secret.call("releaseConsumer", { ...named, consumer }),
@@ -157,7 +161,7 @@ export function implementVault(): typeof vault {
                 // purge each secret and discard its record once the vault's retention ends
                 const secrets = await call
                     .read(secret)
-                    .findMany({ where: { parentId: call.target.id } });
+                    .findMany({ where: { parent: { id: call.target.id } } });
                 const calls = secrets.flatMap((row) => [
                     ...(row.purgedAt === null ? [secret.call("purge", secret.target(row))] : []),
                     secret.call("discard", secret.target(row)),
