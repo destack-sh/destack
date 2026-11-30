@@ -198,6 +198,7 @@ test("serve an installation only once it is bound", async () => {
                 declarations,
                 generation: 1,
                 bindings: [],
+                requirements: [],
                 digest: Digest.parse("e".repeat(64)),
             }),
     );

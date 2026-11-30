@@ -231,6 +231,7 @@ test("find and list only the enabled installations not being deleted, as a machi
                     declarations: Digest.parse("e".repeat(64)),
                     generation: 1,
                     bindings: [],
+                    requirements: [],
                     digest: Digest.parse("e".repeat(64)),
                     createdAt: now,
                     updatedAt: now,

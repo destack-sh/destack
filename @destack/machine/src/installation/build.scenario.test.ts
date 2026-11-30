@@ -86,6 +86,7 @@ test("retain each source's latest builds and every build a revision applies", as
                 declarations: Digest.parse("f".repeat(64)),
                 generation: 1,
                 bindings: [],
+                requirements: [],
                 digest: Digest.parse("f".repeat(64)),
                 createdAt: now,
                 updatedAt: now,

@@ -194,6 +194,7 @@ export async function deployNotes(
             states: {},
             ...release.recorded,
             bindings: [],
+            requirements: [],
             digest: Digest.parse("e".repeat(64)),
             generation: 1,
         });

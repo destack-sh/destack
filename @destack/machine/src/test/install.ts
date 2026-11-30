@@ -294,6 +294,7 @@ async function installNotes(
                 ...released.recorded,
                 generation: 1,
                 bindings: [],
+                requirements: [],
                 digest: Digest.parse("e".repeat(64)),
             }),
     );

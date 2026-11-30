@@ -168,6 +168,8 @@ export interface TestComputerOptions {
     readonly runtime?: ComputerOptions["runtime"];
     /** The installed distribution the machine stages and activates, none by default. */
     readonly distribution?: ComputerOptions["distribution"];
+    /** The distribution the computer runs, the world's by default. */
+    readonly bundle?: TestDistribution;
     /** The device's local objects beside the machine's own. */
     readonly localObjects?: Readonly<Record<string, ObjectType>>;
     /** The state directory to start over, a fresh one by default. */
@@ -551,8 +553,8 @@ export class TestComputer implements AsyncDisposable {
                 startedAt: simulation.clock.now(),
             },
             ...(options.runtime === undefined ? {} : { runtime: options.runtime }),
-            bundled: distribution.manifest,
-            layer: distribution.layer,
+            bundled: (options.bundle ?? distribution).manifest,
+            layer: (options.bundle ?? distribution).layer,
             ...(options.distribution === undefined ? {} : { distribution: options.distribution }),
             ...(enrollment === undefined ? {} : { enrollment }),
             shutdown: () => {},
@@ -1021,7 +1023,10 @@ export class TestComputer implements AsyncDisposable {
     }
 
     /** Stop the computer and start it again over its directory and keychains, as a restart does. */
-    async restart(defer: Defer = onTestFinished): Promise<TestComputer> {
+    async restart(
+        options: Pick<TestComputerOptions, "bundle"> = {},
+        defer: Defer = onTestFinished,
+    ): Promise<TestComputer> {
         // stop it, keeping what its keychains hold
         await this.close();
         const keychains = Object.fromEntries(
@@ -1032,7 +1037,13 @@ export class TestComputer implements AsyncDisposable {
         );
 
         return TestComputer.open(
-            { ...this.#options, world: this.world, directory: this.directory, keychains },
+            {
+                ...this.#options,
+                ...options,
+                world: this.world,
+                directory: this.directory,
+                keychains,
+            },
             defer,
         );
     }

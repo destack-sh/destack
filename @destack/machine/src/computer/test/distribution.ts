@@ -140,8 +140,8 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         // select the stacks spaces are born with
         const stack = await read(STACK_FIXTURE);
         const stacks = {
-            home: TestDistribution.released(stack, "HOME_STACK"),
-            space: TestDistribution.released(stack, "SPACE_STACK"),
+            home: TestDistribution.following(stack, "HOME_STACK"),
+            space: TestDistribution.following(stack, "SPACE_STACK"),
         };
         const regionHome = stacks.home;
 
@@ -178,6 +178,52 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             target,
             layer,
             store,
+        );
+    }
+
+    /** Make this distribution with a newer release of one package, without its current image. */
+    async with(packageId: PackageId, version: string): Promise<TestDistribution> {
+        // make the package's release at the version, keeping every other one
+        const { platform } = this;
+        const releases = await Promise.all(
+            this.manifest.releases.map(async (release) => {
+                // keep another package's release as it is
+                const image = present(
+                    release.images[platform],
+                    `the image of ${release.package.name}`,
+                );
+                if (!("id" in release.package) || release.package.id !== packageId) {
+                    return { release, image };
+                }
+
+                // make this one's image again at the version
+                const versioned = await TestDistribution.release(this.#store, image, version);
+
+                return {
+                    release: {
+                        ...release,
+                        package: { ...release.package, version },
+                        images: { [platform]: versioned },
+                    },
+                    image: versioned,
+                };
+            }),
+        );
+
+        // read the roots of its images and write their layer
+        const images = releases.map((each) => each.image);
+        const builds = await Promise.all(images.map((image) => this.#store.root(image)));
+        const layer = await TestDistribution.layer(images, this.#store);
+        const manifest = { ...this.manifest, releases: releases.map((each) => each.release) };
+
+        return new TestDistribution(
+            this.stacks,
+            this.home,
+            builds,
+            manifest,
+            platform,
+            layer,
+            this.#store,
         );
     }
 
@@ -465,13 +511,13 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         return { image: found(members, opened.root.name), members };
     }
 
-    /** Select a stack's export at a build's release by its version. */
-    static released(reader: BuildReader, exported: string): StackRelease {
-        const { id, version } = BuildManifest.package(reader.manifest);
+    /** Follow a stack's export as the distribution ships it. */
+    static following(reader: BuildReader, exported: string): StackRelease {
+        const { id } = BuildManifest.package(reader.manifest);
 
         return {
             packageId: id,
-            version: { kind: "release", version },
+            version: { kind: "release", version: "distribution" },
             export: exported,
             settings: {},
             routes: {},

@@ -739,6 +739,7 @@ test("open the build each package's installation in a space version, and none fo
                     ...built.recorded,
                     generation: 1,
                     bindings: [],
+                    requirements: [],
                     digest: Digest.parse(suffix.repeat(32)),
                     createdAt: now,
                     updatedAt: now,

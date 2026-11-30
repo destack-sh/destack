@@ -2414,9 +2414,9 @@ export class TestSpace implements AsyncDisposable, TestScope {
     ): Promise<Identifier<"installation">> {
         // follow the host's release in process or of a system package the machine links, else publish the build at the region's forge
         const released = BuildManifest.package(build.manifest);
-        const followsDistribution =
+        const isDistribution =
             options.isolation === "host" || this.machine.distribution.builtins.has(released.id);
-        if (!followsDistribution) {
+        if (!isDistribution) {
             await this.publish(build);
         }
 
@@ -2424,7 +2424,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const name = released.name.slice(released.name.lastIndexOf("/") + 1);
         const declared = {
             packageId: released.id,
-            version: followsDistribution
+            version: isDistribution
                 ? { kind: "release" as const, version: "distribution" as const }
                 : { kind: "release" as const, version: released.version },
             status: "enabled" as const,
