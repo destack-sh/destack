@@ -147,7 +147,7 @@ export type HomeServer = "fixture" | "machine";
 /** The stand-in stack the platform's home runs. */
 export const PLATFORM_STACK: StackRelease = {
     packageId: PackageId.parse("package-01996ab0-0000-7000-8000-0000000000b1"),
-    version: { kind: "release", version: "2026.9.0" },
+    version: { kind: "release", version: "distribution" },
     export: "PLATFORM",
     settings: {},
     routes: {},
@@ -157,14 +157,14 @@ export const PLATFORM_STACK: StackRelease = {
 export const STACKS: PlatformDefinition["stacks"] = {
     home: {
         packageId: PackageId.parse("package-01996ab0-0000-7000-8000-0000000000b2"),
-        version: { kind: "release", version: "2026.9.0" },
+        version: { kind: "release", version: "distribution" },
         export: "HOME",
         settings: {},
         routes: {},
     },
     space: {
         packageId: PackageId.parse("package-01996ab0-0000-7000-8000-0000000000b3"),
-        version: { kind: "release", version: "2026.9.0" },
+        version: { kind: "release", version: "distribution" },
         export: "SPACE",
         settings: {},
         routes: {},
