@@ -266,15 +266,22 @@ function ActionChoices(properties: {
     const input = untrack(() => properties.input);
     const listed = untrack(() => properties.asking.choices.get(input.name) ?? []);
     const { value } = input;
-    const isSearched = value.kind === "object" && value.type.search !== undefined;
+    const searched =
+        value.kind !== "object"
+            ? []
+            : (value.types === "any"
+                  ? actions.clients().flatMap((node) => node.objects)
+                  : value.types
+              ).filter((type) => type.search !== undefined);
+    const isSearched = searched.length > 0;
 
     // search the objects an input takes as a person types, and list any other once
     const found = useSearch(
         () => (isSearched && !command.search.search().isEmpty ? command.search.value() : undefined),
         {
-            types: isSearched ? [value.type] : [],
+            types: searched,
             limit: FOUND,
-            ...(isSearched && value.where !== undefined ? { where: value.where } : {}),
+            ...(value.kind === "object" && value.where !== undefined ? { where: value.where } : {}),
             scope: actions.scopeOf(question.action, input, question.element),
         },
     );
