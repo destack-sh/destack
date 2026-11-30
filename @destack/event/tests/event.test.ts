@@ -1,12 +1,19 @@
 import { TEST_START } from "@destack/test/world";
 import { TestDatabase } from "@destack/db/test";
-import { Filter, sql } from "@destack/db";
+import { Composite, defineTable, Filter, sql, text } from "@destack/db";
 import type { JsonCondition } from "@destack/db";
 import { PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { eventSegment, segmentDeletion } from "../src/archive/catalog.ts";
-import { type EventKind, Histogram, OUT_OF_ORDER_MILLISECONDS, type Series } from "../src/index.ts";
+import {
+    EventKind,
+    eventColumns,
+    type EventFilter,
+    Histogram,
+    OUT_OF_ORDER_MILLISECONDS,
+    type Series,
+} from "../src/index.ts";
 import { TestEventStore, testKind } from "../src/test/index.ts";
 import { eventTables } from "../src/stack/db.ts";
 
@@ -365,11 +372,11 @@ test("search a scope's hot and flushed events by word prefixes, its segments pru
     const { store } = fixture;
 
     // flush two messages and leave one hot
-    const said = (id: string, minute: number, text: string) => ({
+    const said = (id: string, minute: number, words: string) => ({
         scope: "space-1",
         id,
         time: at(minute),
-        keys: { text },
+        keys: { text: words },
         data: {},
     });
     await store.append(message, [said("a", 1, "Request timed out"), said("b", 2, "Cache warmed")]);
@@ -850,6 +857,58 @@ test("leave a locked kind's events past their retention unarchived when they set
         (await bucket.list({ prefix: "" })).files.length,
         (await store.query(call, { scopes: ["space-1"] })).events,
     ]).toEqual([0, 0, 0, []]);
+});
+
+test("select a kind's events by a reference key as one value, refusing its columns", async () => {
+    // store visits of meters, each meter one reference over its type and identifier columns
+    const visit = new EventKind({
+        package: meters,
+        name: "visit",
+        keys: schema.object({ meterType: schema.string(), meterId: schema.string() }),
+        data: schema.object({}),
+        delivery: "exactly-once",
+        policy: { flush: { maxAge: 60 * MINUTE, maxRows: 100 }, retention: DAY },
+        table: defineTable(
+            "event_visit",
+            {
+                meterType: text("meter_type"),
+                meterId: text("meter_id"),
+                ...eventColumns(),
+            },
+            {
+                log: { appendOnly: true },
+                composites: {
+                    meter: new Composite({
+                        schema: schema.object({ type: schema.string(), id: schema.string() }),
+                        parts: { type: "meterType", id: "meterId" },
+                        key: "id",
+                    }),
+                },
+            },
+            { package: meters },
+        ),
+    });
+    const { store } = await open([visit]);
+    const visited = (id: string, meter: string) => ({
+        scope: "space-1",
+        id,
+        time: (TEST_START + MINUTE) * 1000,
+        keys: { meterType: "gauge", meterId: meter },
+        data: {},
+    });
+    await store.append(visit, [visited("a", "m-1"), visited("b", "m-2"), visited("c", "m-1")]);
+
+    // list and fold by the meter, and refuse a condition on its identifier column
+    const selected: EventFilter = { scopes: ["space-1"], where: { meter: { id: "m-1" } } };
+    const listed = await store.query(visit, selected);
+    const [counted] = await store.series(visit, selected, { fold: "count" });
+    expect([
+        listed.events.map((event) => event.id),
+        counted?.steps.map((step) => step.value),
+    ]).toEqual([["a", "c"], [2]]);
+    await expect(
+        store.query(visit, { scopes: ["space-1"], where: { meterId: "m-1" } }),
+    ).rejects.toThrow("'meterId' is invalid: it is a column of 'meter', use 'meter' instead");
 });
 
 test("refuse a condition with a key the kind lacks", async () => {

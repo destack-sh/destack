@@ -775,12 +775,13 @@ export class EventStore {
     /** Select a filter's scope, time range and condition over a kind's hot events. */
     #selection(kind: EventKind, filter: EventFilter): SQL {
         const table = kind.table;
+        const where = EventFilter.where(kind, filter);
 
         return and(
             listed(table.scope, sql.param(JSON.stringify(filter.scopes))),
-            filter.where === undefined
+            where === undefined
                 ? undefined
-                : Condition.render(filter.where, table, EventFilter.namespace(kind, filter)),
+                : Condition.render(where, table, EventFilter.namespace(kind, filter)),
         );
     }
 

@@ -85,7 +85,7 @@ export const FilterText = Object.assign(schema.string().min(1).max(1000), {
 export interface EventFilter {
     /** The scopes, at least one: a scope, and its replicas of the scopes within it. */
     readonly scopes: readonly [string, ...string[]];
-    /** The condition over `id`, `time` and the keys, map entries as `<key>.<entry>`. */
+    /** The condition over `id`, `time` and keys: a reference whole, a map entry `<key>.<entry>`. */
     readonly where?: JsonCondition;
 }
 
@@ -99,6 +99,13 @@ export interface EventRange {
 
 /** The selection of events by a filter: its condition's fields, its equalities and its match. */
 export const EventFilter = {
+    /** Read a filter's condition over the kind's columns, each reference on its columns. */
+    where(kind: EventKind, filter: EventFilter): JsonCondition | undefined {
+        return filter.where === undefined
+            ? undefined
+            : Condition.schema.parse(kind.table[TABLE].condition(filter.where));
+    },
+
     /** List the fields a filter's condition may compare. */
     fields(kind: EventKind, filter: EventFilter): ReadonlySet<string> {
         const maps = new Set(kind.mapKeys);
@@ -126,11 +133,12 @@ export const EventFilter = {
         },
     ): Namespace {
         // read the entries compared with numbers or measured, and every referenced entry
+        const where = EventFilter.where(kind, filter);
         const numeric = new Set([
             ...series.numeric,
-            ...(filter.where === undefined
+            ...(where === undefined
                 ? []
-                : numericFields(Condition.resolve(filter.where, EventFilter.fields(kind, filter)))),
+                : numericFields(Condition.resolve(where, EventFilter.fields(kind, filter)))),
         ]);
         const maps = kind.mapKeys;
         const entries = [
@@ -181,16 +189,17 @@ export const EventFilter = {
 
     /** Refuse a filter with a condition on a field the kind's events lack. */
     check(kind: EventKind, filter: EventFilter): void {
-        if (filter.where === undefined) {
+        const where = EventFilter.where(kind, filter);
+        if (where === undefined) {
             return;
         }
-        Condition.resolve(filter.where, EventFilter.fields(kind, filter));
+        Condition.resolve(where, EventFilter.fields(kind, filter));
     },
 
     /** Read the keys a condition fixes to one value, which prune segments. */
     equalities(kind: EventKind, filter: EventFilter): Readonly<Record<string, string | number>> {
         return Object.fromEntries(
-            Condition.conjuncts(filter.where).flatMap((condition) =>
+            Condition.conjuncts(EventFilter.where(kind, filter)).flatMap((condition) =>
                 Object.entries(condition).filter(
                     (entry): entry is [string, string | number] =>
                         kind.keys.includes(entry[0]) &&
@@ -206,7 +215,7 @@ export const EventFilter = {
         filter: EventFilter,
     ): (event: Pick<Event, "scope" | "id" | "time" | "keys">) => boolean {
         // compile the condition over the event's fields and keys
-        const where = filter.where;
+        const where = EventFilter.where(kind, filter);
         if (where === undefined) {
             return () => true;
         }
