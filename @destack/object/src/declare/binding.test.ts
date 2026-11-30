@@ -36,6 +36,7 @@ const note = <Router extends ProcedureRouter>(owner: PackageVersion, procedures:
         procedures,
         shared: {},
         requireValid: () => {},
+        permissionSet: {},
     };
 
     return declaration satisfies ObjectDeclaration;

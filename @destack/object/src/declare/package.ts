@@ -15,7 +15,7 @@ import { IconName } from "@destack/icon/name";
 import { MountPath, Capability } from "./description.ts";
 import type { Action } from "./action.ts";
 import type { ProcedureRouter } from "../procedure/index.ts";
-import { GrantDeclaration, type Policy } from "@destack/access";
+import { GrantDeclaration, type PermissionSet, type Policy } from "@destack/access";
 import type { ObjectTypeReference } from "@destack/sync";
 import type { Shape } from "../replica/shape.ts";
 import { ResourceDeclaration } from "@destack/resource";
@@ -43,6 +43,8 @@ export interface ObjectDeclaration {
     readonly procedures: ProcedureRouter;
     /** Require its members and traits valid, as describing or serving it does. */
     readonly requireValid: () => void;
+    /** Every permission roles may grant on its objects, in the scope a grant on them applies. */
+    readonly permissionSet: PermissionSet;
 }
 
 /** How people recognise a package: its title, description, icon and color. */
@@ -261,6 +263,10 @@ function handleOf<const Options extends PackageOptions, Identity extends object>
             Keyed<Exclude<Listed<Options["resources"]>, ResourceOf<Listed<Options["resources"]>>>>
         >(secrets, (each) => each),
         permissions: GrantDeclaration.merge([
+            // grant each person's use of the package's views every permission on its own types
+            ...(Object.keys(views).length === 0
+                ? []
+                : Object.values(objects).map((object) => ({ user: object.permissionSet }))),
             GrantDeclaration.parse(options.access?.permissions ?? {}),
             ...(options.views ?? []).flatMap((view) =>
                 "permissions" in view ? [GrantDeclaration.parse(view.permissions)] : [],

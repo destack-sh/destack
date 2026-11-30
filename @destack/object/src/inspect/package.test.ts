@@ -44,6 +44,7 @@ const query = (procedures: ProcedureRouter): ObjectDeclaration => ({
     hooks: {},
     procedures,
     requireValid: () => {},
+    permissionSet: {},
 });
 
 /** Define a release of the package with some mounts. */
@@ -231,6 +232,7 @@ test("refuse a mount at an object's routes, which would take its calls", async (
         hooks: {},
         procedures: { create: create.route({ method: "POST", path: "/notes" }) },
         requireValid: () => {},
+        permissionSet: {},
     };
     const notes = defineMount({ name: "notes", path: "/notes" });
     const handle = definePackage({ ...testIdentity, objects: [routed], mounts: [notes] });

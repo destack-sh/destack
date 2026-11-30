@@ -1,5 +1,5 @@
 import { testIdentity } from "../test/index.ts";
-import { principal } from "@destack/access";
+import { Permission, principal } from "@destack/access";
 import { PackageVersion, PackageId } from "@destack/package";
 import { expect, test, refusal } from "@destack/test";
 import { Procedure } from "../procedure/index.ts";
@@ -24,6 +24,7 @@ const note: ObjectDeclaration = {
     hooks: {},
     procedures: { create },
     requireValid: () => {},
+    permissionSet: {},
 };
 
 test("declare a package handle with its identity, the router its objects derive, and its mounts", async () => {
@@ -169,4 +170,19 @@ test("bundle what a capability needs: its sandbox abilities, permissions and fea
             issue.path.join("."),
         ]),
     ]).toEqual([{ "gmail-import": importing }, [["unrecognized_keys", "sandbox.camera"]]]);
+});
+
+test("grant each person's use of a package's views every permission on its own types", () => {
+    // declare notes read in their space, with a view and without, a mount standing in for the view
+    const read = Permission.parse({
+        packageId: note.typeReference.packageId,
+        type: "note",
+        name: "read",
+    });
+    const readable = { ...note, permissionSet: { space: [read] } };
+    const view = defineMount({ name: "notes", path: "/notes" });
+    const viewed = definePackage({ ...testIdentity, objects: [readable], views: [view] });
+    const unviewed = definePackage({ ...testIdentity, objects: [readable] });
+
+    expect([viewed.permissions, unviewed.permissions]).toEqual([{ user: { space: [read] } }, {}]);
 });

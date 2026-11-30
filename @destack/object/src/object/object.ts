@@ -200,7 +200,7 @@ import type { ObjectStore } from "../server/store.ts";
 
 import type { DeclarationHandler } from "../server/stack.ts";
 import { Casing } from "./name.ts";
-import type { PermissionScope } from "@destack/access";
+import type { PermissionScope, PermissionSet } from "@destack/access";
 import { ObjectPolicy } from "./access.ts";
 import { type ConstraintColumn, ObjectTable, type TraitOf, type TraitTable } from "./table.ts";
 import { FormerKey } from "./former.ts";
@@ -2802,6 +2802,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const reserved = this.policy.definition.reserved ?? [];
 
         return this.permissions.filter((name) => !reserved.includes(name));
+    }
+
+    /** Every permission roles may grant on the objects, in the scope a grant on them applies. */
+    get permissionSet(): PermissionSet {
+        return { [this.within]: this.grantable.map((name) => this.policy.permission(name)) };
     }
 
     /** The permission reading one object needs, the listing's without a get method, or none. */
