@@ -912,6 +912,27 @@ test("offer setting each field an update writes, by its label, on the selected o
     });
 });
 
+test("offer a setter per input people set, a subject's columns as one, refusing another", () => {
+    // read the setters an issue offers, then each one by the input its update takes
+    const offered = issue
+        .actions([{ id: "issue-1" }], [], PERSON.moment)
+        .filter(({ name }) => name.startsWith("issue.set"))
+        .map(({ name }) => name);
+    const named = ["status", "projectId", "assignee"].map((input) => issue.setter(input).name);
+
+    expect([offered, named]).toEqual([
+        [
+            "issue.setTitle",
+            "issue.setStatus",
+            "issue.setAssignee",
+            "issue.setProject",
+            "issue.setDueAt",
+        ],
+        ["issue.setStatus", "issue.setProject", "issue.setAssignee"],
+    ]);
+    expect(() => draft.setter("title")).toThrow("object 'draft' has no setter for 'title'");
+});
+
 test("read a field named as a variable's own name, and start a creation as its place does", async () => {
     // add a team named after the current one
     const copy = defineAction(

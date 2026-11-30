@@ -1747,59 +1747,74 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 : [this.#action(name, title)];
         });
 
-        // derive an action setting each field an update writes, left out by the declared ones
+        // derive an action setting each input people set, left out by the declared ones
         const named = new Set(declared.map((action) => action.name));
-        const set = this.updated.flatMap((field) => {
+        const set = [...this.#settable()].flatMap(([input, method]) => {
             // take a setter no declared action replaces, running on every selected object
-            const action = this.setter(field);
-            if (action === undefined || named.has(action.name)) {
-                return [];
-            }
-            const { method } = present(action.call, `the call of '${action.name}'`);
+            const action = this.#setter(input, method);
+            const isOffered =
+                !named.has(action.name) && rows.every((row) => this.#runsOn(method, row));
 
-            return rows.every((row) => this.#runsOn(method, row)) ? [action] : [];
+            return isOffered ? [action] : [];
         });
 
         return [...own, ...derived, ...set];
     }
 
-    /** Find the update method clients call that writes a field people set, none for another. */
-    #updating(this: ObjectType, field: string): string | undefined {
-        // skip the fields of other types, then take the first update writing the field
-        const type = this.fields[field]?.type;
-        if (type === undefined || !SET_TYPES.has(type)) {
-            return undefined;
+    /** Build the action setting an input people set, refusing an input no update takes. */
+    setter(this: ObjectType, input: string): Action {
+        // find the update taking the input
+        const method = this.#settable().get(input);
+        if (method === undefined) {
+            throw new TypeError(`object '${this.name}' has no setter for '${input}'`);
         }
 
-        return Object.keys(this.methods).find((name) => {
-            const method = this.method(name);
-
-            return (
-                method.kind === "update" &&
-                this.#isClientMethod(name) &&
-                (method.fields === undefined || method.fields.includes(field))
-            );
-        });
+        return this.#setter(input, method);
     }
 
-    /** Build the action setting a field by its label, none for a field no update writes. */
-    setter(this: ObjectType, field: string): Action | undefined {
-        // find the update writing the field
-        const method = this.#updating(field);
-        if (method === undefined) {
-            return undefined;
+    /** List each input people set one value of, with the first update clients call taking it. */
+    #settable(this: ObjectType): ReadonlyMap<string, string> {
+        // take the updates clients call, in declared order
+        const updates = Object.keys(this.methods).filter(
+            (name) => this.method(name).kind === "update" && this.#isClientMethod(name),
+        );
+
+        // keep each input whose field people set, at the first update taking it
+        const settable = new Map<string, string>();
+        for (const method of updates) {
+            for (const { name } of this.inputs(method)) {
+                const type = this.#fieldOf(name)?.type;
+                if (type !== undefined && SET_TYPES.has(type) && !settable.has(name)) {
+                    settable.set(name, method);
+                }
+            }
         }
 
+        return settable;
+    }
+
+    /** Read the field an input writes: its column, or the subject named by its relation. */
+    #fieldOf(this: ObjectType, input: string): Field | undefined {
+        return (
+            this.fields[input] ??
+            Object.values(this.fields).find(
+                (field) => field.type === "subject" && field.relation === input,
+            )
+        );
+    }
+
+    /** Build the action setting an input through the update taking it. */
+    #setter(this: ObjectType, input: string, method: string): Action {
         // name it by the field, and title it by the field's label in the reader's language
-        const named = this.fields[field]?.relation ?? field;
-        const name = Action.nameOf(this, `set${Casing.pascal(named)}`);
-        const label = this.fields[field]?.label ?? field;
+        const field = this.#fieldOf(input);
+        const name = Action.nameOf(this, `set${Casing.pascal(field?.relation ?? input)}`);
+        const label = field?.label ?? input;
         const title = t.context("action")`Change ${argument("field")}`;
 
         return new Action(
             this.package,
             { name, title: { ...title, values: { field: label } } },
-            ActionCall.field(this, method, field),
+            ActionCall.field(this, method, input),
         );
     }
 
