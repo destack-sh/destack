@@ -1051,10 +1051,13 @@ test("sign a page load with a foreign session in again, and open a view or a spa
         invalid: invalid.status,
     }).toEqual({
         loaded: [302, "/oauth/oauth2/authorize"],
-        // at the origin of the machine's public endpoint, where the directory locates the space
-        redirected: [303, `https://${notesLabel(opened.address)}.destack.space/home`],
+        // at the space's origin, with the asking origin as host
+        redirected: [
+            303,
+            `https://${notesLabel(opened.address)}.destack.space/home?host=${encodeURIComponent(origin)}`,
+        ],
         // at the root of the space's main installation, which serves its main view
-        front: [303, `https://${home}.destack.space/`],
+        front: [303, `https://${home}.destack.space/?host=${encodeURIComponent(origin)}`],
         invalid: 400,
     });
 });

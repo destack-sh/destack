@@ -274,9 +274,12 @@ export class InstallationOriginServer {
             located.url,
         );
 
-        // open the view, else the space's main installation at its root, which serves its main view
-        const location =
-            request.kind === "view" ? ViewAddress.url(request.address, origin) : `${origin}/`;
+        // open the view, else the main installation, with the asking origin as host
+        const opened = new URL(
+            request.kind === "view" ? ViewAddress.url(request.address, origin) : `${origin}/`,
+        );
+        opened.searchParams.set(HOST_PARAMETER, url.origin);
+        const location = opened.href;
 
         return new Response(null, {
             status: 303,
