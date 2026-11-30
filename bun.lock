@@ -253,6 +253,18 @@
         "@types/bun": "1.4.4",
       },
     },
+    "@destack/cli/tests/fixture/greeter": {
+      "name": "@example/greeter",
+      "dependencies": {
+        "@destack/access": "workspace:*",
+        "@destack/account": "workspace:*",
+        "@destack/locale": "workspace:*",
+        "@destack/object": "workspace:*",
+        "@destack/schema": "workspace:*",
+        "@destack/stack": "workspace:*",
+        "@destack/view": "workspace:*",
+      },
+    },
     "@destack/cli/tests/fixture/notebooks": {
       "name": "@example/notebooks",
       "dependencies": {
@@ -268,6 +280,14 @@
       "dependencies": {
         "@destack/locale": "workspace:*",
         "@destack/object": "workspace:*",
+      },
+    },
+    "@destack/cli/tests/fixture/viewer": {
+      "name": "@example/viewer",
+      "dependencies": {
+        "@destack/locale": "workspace:*",
+        "@destack/object": "workspace:*",
+        "@destack/view": "workspace:*",
       },
     },
     "@destack/code": {
@@ -2133,6 +2153,8 @@
 
     "@example/board": ["@example/board@workspace:@destack/machine/tests/fixture/board"],
 
+    "@example/greeter": ["@example/greeter@workspace:@destack/cli/tests/fixture/greeter"],
+
     "@example/journal": ["@example/journal@workspace:@destack/machine/tests/fixture/journal"],
 
     "@example/mention": ["@example/mention@workspace:@destack/machine/tests/fixture/mention"],
@@ -2142,6 +2164,8 @@
     "@example/regional": ["@example/regional@workspace:@destack/machine/tests/fixture/regional"],
 
     "@example/starter": ["@example/starter@workspace:@destack/cli/tests/fixture/starter"],
+
+    "@example/viewer": ["@example/viewer@workspace:@destack/cli/tests/fixture/viewer"],
 
     "@fontsource-variable/atkinson-hyperlegible-next": ["@fontsource-variable/atkinson-hyperlegible-next@5.3.0", "", {}, "sha512-UnLzNUy1RWoLDfydAatP4NaRm99X/WbQEph7q/PymJnCFIOOwKOx3pBmp5ys8trO0dM+CKGuJgeZP9fAR4mQpA=="],
 
