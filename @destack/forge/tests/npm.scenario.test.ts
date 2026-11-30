@@ -1,19 +1,10 @@
 import type { TestPerson } from "@destack/account/test";
 import { Pipe } from "@destack/environment";
 import { Tarball, TarballEntry } from "@destack/package/archive";
-import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import forgePackage from "../src/package.ts";
 import { TestForge } from "../src/test/index.ts";
 import { fixtureBuild } from "./fixture/build.ts";
-
-/** The tarball address of each release in an npm listing. */
-const Listing = schema.looseObject({
-    versions: schema.record(
-        schema.string(),
-        schema.looseObject({ dist: schema.looseObject({ tarball: schema.string() }) }),
-    ),
-});
 
 /** Fetch from a forge as a person with their token, or anonymously. */
 function as(forge: TestForge, person?: TestPerson) {
@@ -36,13 +27,12 @@ test("list a package to npm clients and serve its release's tarball, to its read
     const { crypto, compression } = forge.environment;
     const integrity = `sha512-${new Uint8Array(await crypto.digest("SHA-512", archive)).toBase64()}`;
 
-    // address the tarball below the forge's own endpoint, where the caller's token applies
-    const address = Listing.parse(packument).versions["2026.9.0"]?.dist.tarball ?? "";
-    const mount = address.slice(0, address.length - file.length);
-    const tarball = `${mount}${file}`;
-    expect([listed.status, mount.endsWith(forgePackage.mounts.npm.path), packument]).toEqual([
+    // address the tarball at the universe's npm address, which forwards the caller's token on its origin
+    const { machine } = forge.home;
+    const universe = `${(await machine.universe()).origin}/.npm`;
+    const tarball = `${universe}${file}`;
+    expect([listed.status, packument]).toEqual([
         200,
-        true,
         {
             name: "@example/answer",
             "dist-tags": { latest: "2026.9.0" },
