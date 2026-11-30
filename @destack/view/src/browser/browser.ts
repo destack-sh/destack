@@ -42,6 +42,7 @@ import { PageAuthorization } from "./authorization.ts";
 import { PaletteOverlay } from "../palette/overlay.ts";
 import { ActionRegistry, palette, redo, undo } from "../page/action.ts";
 import { ViewError } from "../error/error.ts";
+import { PageHost } from "../page/host.ts";
 
 /** Mount a view with its package's theme and actions once its scopes' objects are open. */
 export async function mount(
@@ -208,6 +209,9 @@ export async function mount(
                     document,
                 ),
             );
+
+            // tell the installation framing the page each title it shows
+            PageHost.of(new URL(navigation.currentEntry.url))?.follow(document, stopping.signal);
 
             // act on the object the view opened for, and offer the package's actions on the types it opens
             const { target } = context;
