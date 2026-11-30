@@ -2,918 +2,1111 @@
     "package": "package-01a0c80b-614e-739a-b980-28f97bab46f1",
     "locale": "fr",
     "messages": {
-        "p3yp08zrcycw": {
-            "source": "Blue",
-            "context": "option",
-            "translation": "Bleu"
-        },
-        "2p4cygffd1s6w": {
-            "source": "Brown",
-            "context": "option",
-            "translation": "Marron"
-        },
-        "39dz0dh81e7wr": {
-            "source": "Cyan",
-            "context": "option",
-            "translation": "Cyan"
-        },
-        "5a99v9trd4gj": {
-            "source": "Gray",
-            "context": "option",
-            "translation": "Gris"
-        },
-        "3a6lwsshpk9on": {
-            "source": "Green",
-            "context": "option",
-            "translation": "Vert"
-        },
-        "3rmvvpb9ro0mu": {
-            "source": "Orange",
-            "context": "option",
-            "translation": "Orange"
-        },
-        "1fblbb1sawels": {
-            "source": "Pink",
-            "context": "option",
-            "translation": "Rose"
-        },
-        "2friqu6yy71gu": {
-            "source": "Purple",
-            "context": "option",
-            "translation": "Violet"
-        },
-        "14jty1vehivsr": {
-            "source": "Red",
-            "context": "option",
-            "translation": "Rouge"
-        },
-        "2ugjzyqio9xi4": {
-            "source": "Yellow",
-            "context": "option",
-            "translation": "Jaune"
-        },
-        "14rovmpcp3qq7": {
-            "source": "RGB",
-            "context": "option",
-            "translation": "RVB"
-        },
-        "164yanamjka3h": {
-            "source": "By its hue, saturation and brightness, as design tools pick it.",
-            "translation": "Par sa teinte, sa saturation et sa valeur, comme les outils de design la choisissent."
-        },
-        "1y1br123k66bn": {
-            "source": "HSL",
-            "context": "option",
-            "translation": "TSL"
-        },
-        "1y1bwhhmbuyj1": {
-            "source": "HSB",
-            "context": "option",
-            "translation": "TSV"
-        },
-        "2c28n5ml2qapv": {
-            "source": "By its red, green and blue light, as screens mix it.",
-            "translation": "Par sa lumière rouge, verte et bleue, comme les écrans la mélangent."
-        },
-        "3pvxfbwuhowwt": {
-            "source": "OKLCH",
-            "context": "option",
-            "translation": "OKLCH"
-        },
-        "5jrmelh09fnb": {
-            "source": "By its lightness, chroma and hue, as people see it.",
-            "translation": "Par sa luminosité, sa chroma et sa teinte, comme les gens la voient."
-        },
-        "grxnb7v3cs5s": {
-            "source": "By its hue, saturation and lightness, as CSS writes it.",
-            "translation": "Par sa teinte, sa saturation et sa luminosité, comme CSS l'écrit."
-        },
-        "3po2g6ygmrtx9": {
-            "source": "OKLab",
-            "context": "option",
-            "translation": "OKLab"
-        },
-        "tonoxiy8ldfk": {
-            "source": "Evenly as people see it, without passing through other hues.",
-            "translation": "De façon régulière, comme on le perçoit, sans passer par d'autres teintes."
-        },
-        "2umid9ws71bqx": {
-            "source": "Round the hue wheel as people see it, keeping colors vivid.",
-            "translation": "Autour de la roue chromatique, comme on le perçoit, en gardant des couleurs vives."
-        },
-        "1ht8r6kcea2pw": {
-            "source": "sRGB",
-            "context": "option",
-            "translation": "sRGB"
-        },
-        "a4xuqjdq4oln": {
-            "source": "By its red, green and blue light, as older tools blend.",
-            "translation": "Par sa lumière rouge, verte et bleue, comme mélangent les outils plus anciens."
-        },
-        "i7jra9jmt241": {
-            "source": "Shorter",
-            "context": "option",
-            "translation": "Plus court"
-        },
-        "1t10ewefd4hcu": {
-            "source": "The shorter way round the wheel.",
-            "translation": "Le chemin le plus court autour de la roue."
-        },
-        "16ahzp4p0xajx": {
-            "source": "Longer",
-            "context": "option",
-            "translation": "Plus long"
-        },
-        "38uw04ovaf0ax": {
-            "source": "The longer way round the wheel, through more hues.",
-            "translation": "Le chemin le plus long autour de la roue, par plus de teintes."
-        },
-        "1odsh6r13c8fz": {
-            "source": "Normal",
-            "context": "option",
-            "translation": "Normal"
-        },
-        "16jqq5epirw84": {
-            "source": "Multiply",
-            "context": "option",
-            "translation": "Produit"
-        },
-        "ctqxkhtw7d88": {
-            "source": "Screen",
-            "context": "option",
-            "translation": "Superposition"
-        },
-        "uah5kualm2h0": {
-            "source": "Overlay",
-            "context": "option",
-            "translation": "Incrustation"
-        },
-        "2h2wknhaxuob7": {
-            "source": "Darken",
-            "context": "option",
-            "translation": "Obscurcir"
-        },
-        "33k0ynncicomb": {
-            "source": "Lighten",
-            "context": "option",
-            "translation": "Éclaircir"
-        },
-        "1rdsj9iof9yg4": {
-            "source": "Color dodge",
-            "context": "option",
-            "translation": "Densité couleur −"
-        },
-        "2uy8abxbnh4vg": {
-            "source": "Color burn",
-            "context": "option",
-            "translation": "Densité couleur +"
-        },
-        "133fnudb9y6l": {
-            "source": "Hard light",
-            "context": "option",
-            "translation": "Lumière crue"
-        },
-        "dz0ta8q08amg": {
-            "source": "Soft light",
-            "context": "option",
-            "translation": "Lumière tamisée"
-        },
-        "2afsfeuva8drr": {
-            "source": "Difference",
-            "context": "option",
-            "translation": "Différence"
-        },
-        "2ju2h9ljqzsr4": {
-            "source": "Exclusion",
-            "context": "option",
-            "translation": "Exclusion"
-        },
-        "1y832j7fhchmy": {
-            "source": "Hue",
-            "context": "option",
-            "translation": "Teinte"
-        },
-        "q701ponfctyk": {
-            "source": "Saturation",
-            "context": "option",
-            "translation": "Saturation"
-        },
-        "ieov3f03n26b": {
-            "source": "Color",
-            "context": "option",
-            "translation": "Couleur"
-        },
-        "26os5x7wnbk1x": {
-            "source": "Luminosity",
-            "context": "option",
-            "translation": "Luminosité"
-        },
-        "1cbv82en8j5al": {
-            "source": "Linear",
-            "context": "option",
-            "translation": "Linéaire"
-        },
-        "8ztrh8y705ca": {
-            "source": "Along a straight line at an angle.",
-            "translation": "Le long d’une ligne droite selon un angle."
-        },
-        "2kxy0ion70un3": {
-            "source": "Radial",
-            "context": "option",
-            "translation": "Radial"
-        },
-        "3a7u2stcbztnz": {
-            "source": "Outward from a center to the farthest corner.",
-            "translation": "D’un centre vers l’extérieur jusqu’au coin le plus éloigné."
-        },
-        "8i24sap07iww": {
-            "source": "Conic",
-            "context": "option",
-            "translation": "Conique"
-        },
-        "3hqwxy6z1zgm1": {
-            "source": "Round a center, from an angle.",
-            "translation": "Autour d’un centre, à partir d’un angle."
-        },
-        "1wryqygiq9ovn": {
-            "source": "Solid",
-            "context": "option",
-            "translation": "Uni"
-        },
-        "1p3uqj0loxcx0": {
-            "source": "Gradient",
-            "context": "option",
-            "translation": "Dégradé"
-        },
-        "gjd4g6naet6u": {
-            "source": "Colors blended across the box.",
-            "translation": "Des couleurs fondues sur toute la boîte."
-        },
-        "13yclj9bt0rcp": {
-            "source": "Image",
-            "context": "option",
-            "translation": "Image"
-        },
-        "7f96124co6eb": {
-            "source": "A picture from an address.",
-            "translation": "Une image depuis une adresse."
-        },
-        "1bx6p53ckcdgn": {
-            "source": "Cover",
-            "context": "option",
-            "translation": "Couvrir"
-        },
-        "3kqdh0i98oxan": {
-            "source": "Fill the box, cropping the image where it overflows.",
-            "translation": "Remplir la boîte en recadrant l’image là où elle déborde."
-        },
-        "3fnd35ftutz6s": {
-            "source": "Contain",
-            "context": "option",
-            "translation": "Contenir"
-        },
-        "13q8prdushnaz": {
-            "source": "Show the whole image inside the box.",
-            "translation": "Montrer l’image entière dans la boîte."
-        },
-        "1r100d8hrrb6h": {
-            "source": "Stretch",
-            "context": "option",
-            "translation": "Étirer"
-        },
-        "1fiqdabe7e555": {
-            "source": "Stretch the image to the box's width and height.",
-            "translation": "Étirer l’image à la largeur et à la hauteur de la boîte."
-        },
-        "mg17sd8jyk94": {
-            "source": "Tile",
-            "context": "option",
-            "translation": "Mosaïque"
-        },
-        "1iy0qftm0yxoo": {
-            "source": "Repeat the image at its own size.",
-            "translation": "Répéter l’image à sa propre taille."
-        },
         "103u9wbwp9u2p": {
             "source": "One color across the box.",
+            "locations": ["src/paint/paint.ts"],
             "translation": "Une couleur sur toute la boîte."
-        },
-        "14h7jvcx39i1k": {
-            "source": "Row",
-            "context": "option",
-            "translation": "Ligne"
-        },
-        "12q6ioub7x83a": {
-            "source": "Side by side, in the text's direction.",
-            "translation": "Côte à côte, dans le sens du texte."
-        },
-        "2tgw2erwg2bce": {
-            "source": "Column",
-            "context": "option",
-            "translation": "Colonne"
-        },
-        "3qnasrplm7wm1": {
-            "source": "One below the other.",
-            "translation": "L’un sous l’autre."
-        },
-        "1f9479ojgc88g": {
-            "source": "Start",
-            "context": "option",
-            "translation": "Début"
-        },
-        "1mz0be0sw91cl": {
-            "source": "Center",
-            "context": "option",
-            "translation": "Centre"
-        },
-        "2m131cvd4sryp": {
-            "source": "End",
-            "context": "option",
-            "translation": "Fin"
-        },
-        "1zdu1f8jgnaae": {
-            "source": "Space between",
-            "context": "option",
-            "translation": "Espace entre"
-        },
-        "2odpjd37zixk8": {
-            "source": "Inside",
-            "context": "option",
-            "translation": "Intérieur"
-        },
-        "2atd2w750a7al": {
-            "source": "Within the box, as a border.",
-            "translation": "Dans la boîte, comme une bordure."
-        },
-        "g56m46i0znjf": {
-            "source": "Outside",
-            "context": "option",
-            "translation": "Extérieur"
-        },
-        "ij5mqfptv88i": {
-            "source": "Around the box, as an outline that takes no room.",
-            "translation": "Autour de la boîte, comme un contour qui ne prend pas de place."
-        },
-        "11znuk1qty2ip": {
-            "source": "Dashed",
-            "context": "option",
-            "translation": "Tirets"
-        },
-        "ohubqvnsnvq4": {
-            "source": "Dotted",
-            "context": "option",
-            "translation": "Pointillés"
-        },
-        "kwfhu33uibom": {
-            "source": "Ease",
-            "context": "option",
-            "translation": "Douce"
-        },
-        "186st60xfrqyl": {
-            "source": "Ease in",
-            "context": "option",
-            "translation": "Entrée douce"
-        },
-        "2fc1a7ub2dwyu": {
-            "source": "Ease out",
-            "context": "option",
-            "translation": "Sortie douce"
-        },
-        "kl3pmtn6ik6s": {
-            "source": "Ease in and out",
-            "context": "option",
-            "translation": "Entrée et sortie douces"
-        },
-        "gr0687p3we27": {
-            "source": "Thin",
-            "context": "option",
-            "translation": "Fin"
-        },
-        "1yrle8uw2aej6": {
-            "source": "Extra light",
-            "context": "option",
-            "translation": "Extra-léger"
-        },
-        "31pp9mmchggm8": {
-            "source": "Light",
-            "context": "option",
-            "translation": "Léger"
-        },
-        "18sz0n3ogbc40": {
-            "source": "Regular",
-            "context": "option",
-            "translation": "Normal"
-        },
-        "2hyzzixdbd54j": {
-            "source": "Medium",
-            "context": "option",
-            "translation": "Moyen"
-        },
-        "qdkt6dffbg1x": {
-            "source": "Semibold",
-            "context": "option",
-            "translation": "Demi-gras"
-        },
-        "j7370ma8gdvr": {
-            "source": "Bold",
-            "context": "option",
-            "translation": "Gras"
-        },
-        "1cmvzu3lab3q1": {
-            "source": "Extra bold",
-            "context": "option",
-            "translation": "Extra-gras"
-        },
-        "2n7pkysnirny7": {
-            "source": "Black",
-            "context": "option",
-            "translation": "Noir"
-        },
-        "395iwib7sq7eh": {
-            "source": "Extra black",
-            "context": "option",
-            "translation": "Extra-noir"
         },
         "118e4qq27maq9": {
             "source": "Double",
             "context": "option",
+            "locations": ["src/stroke/stroke.ts"],
             "translation": "Double"
         },
-        "3di9a8c7nvpoy": {
-            "source": "Groove",
+        "11znuk1qty2ip": {
+            "source": "Dashed",
             "context": "option",
-            "translation": "Rainure"
+            "locations": ["src/stroke/stroke.ts"],
+            "translation": "Tirets"
         },
-        "h3j67fkmqrhb": {
-            "source": "Ridge",
+        "129qwp0wt1l5q": {
+            "source": "Hover",
             "context": "option",
-            "translation": "Arête"
+            "locations": ["src/motion/motion.ts"],
+            "translation": "Survol"
         },
-        "18lf19m3o3ddd": {
-            "source": "Inset",
-            "context": "option",
-            "translation": "Enfoncé"
+        "12q6ioub7x83a": {
+            "source": "Side by side, in the text's direction.",
+            "locations": ["src/layout/layout.ts"],
+            "translation": "Côte à côte, dans le sens du texte."
         },
-        "jvxuh5s4hf4g": {
-            "source": "Outset",
+        "133fnudb9y6l": {
+            "source": "Hard light",
             "context": "option",
-            "translation": "Relief"
+            "locations": ["src/fill/fill.ts"],
+            "translation": "Lumière crue"
+        },
+        "13q8prdushnaz": {
+            "source": "Show the whole image inside the box.",
+            "locations": ["src/paint/paint.ts"],
+            "translation": "Montrer l’image entière dans la boîte."
+        },
+        "13yclj9bt0rcp": {
+            "source": "Image",
+            "context": "option",
+            "locations": ["src/paint/paint.ts"],
+            "translation": "Image"
+        },
+        "14h7jvcx39i1k": {
+            "source": "Row",
+            "context": "option",
+            "locations": ["src/layout/layout.ts"],
+            "translation": "Ligne"
+        },
+        "14jty1vehivsr": {
+            "source": "Red",
+            "context": "option",
+            "locations": ["src/hue/hue.ts"],
+            "translation": "Rouge"
+        },
+        "14rovmpcp3qq7": {
+            "source": "RGB",
+            "context": "option",
+            "locations": ["src/color/color.ts"],
+            "translation": "RVB"
+        },
+        "164yanamjka3h": {
+            "source": "By its hue, saturation and brightness, as design tools pick it.",
+            "locations": ["src/color/color.ts"],
+            "translation": "Par sa teinte, sa saturation et sa valeur, comme les outils de design la choisissent."
         },
         "168mvbb3hds3c": {
             "source": "Underline",
             "context": "option",
+            "locations": ["src/text/text.ts"],
             "translation": "Souligné"
+        },
+        "16ahzp4p0xajx": {
+            "source": "Longer",
+            "context": "option",
+            "locations": ["src/gradient/gradient.ts"],
+            "translation": "Plus long"
+        },
+        "16jqq5epirw84": {
+            "source": "Multiply",
+            "context": "option",
+            "locations": ["src/fill/fill.ts"],
+            "translation": "Produit"
+        },
+        "186st60xfrqyl": {
+            "source": "Ease in",
+            "context": "option",
+            "locations": ["src/bezier/bezier.ts"],
+            "translation": "Entrée douce"
+        },
+        "18lf19m3o3ddd": {
+            "source": "Inset",
+            "context": "option",
+            "locations": ["src/stroke/stroke.ts"],
+            "translation": "Enfoncé"
         },
         "18ng29pbftmt2": {
             "source": "Sepia",
             "context": "option",
+            "locations": ["src/filter/filter.ts"],
             "translation": "Sépia"
         },
-        "1fyvss0ixsvz0": {
-            "source": "Keeps to one line.",
-            "translation": "Reste sur une ligne."
-        },
-        "1iqcmw4qclut5": {
-            "source": "Cuts it at the edges.",
-            "translation": "Le coupe aux bords."
-        },
-        "1pmij1eeu4h8i": {
-            "source": "Moved from where its container lays it out.",
-            "translation": "Décalé de là où son conteneur le place."
-        },
-        "1qpon0l4esvig": {
-            "source": "As typed",
+        "18sz0n3ogbc40": {
+            "source": "Regular",
             "context": "option",
-            "translation": "Tel que saisi"
-        },
-        "1xsfalyb5v5z4": {
-            "source": "Invert",
-            "context": "option",
-            "translation": "Inverser"
-        },
-        "214ong4rdzi9n": {
-            "source": "Pinned to the screen's edges.",
-            "translation": "Épinglé aux bords de l'écran."
-        },
-        "23oasrvk6lbmw": {
-            "source": "Evens out the lines' lengths, as for headings.",
-            "translation": "Égalise la longueur des lignes, comme pour les titres."
-        },
-        "25s2rjsej5cyr": {
-            "source": "Where its container lays it out.",
-            "translation": "Là où son conteneur le place."
-        },
-        "26x9qt195jx7v": {
-            "source": "Auto",
-            "context": "option",
-            "translation": "Auto"
-        },
-        "29lazl6bblm31": {
-            "source": "Cuts it at the edges, still scrolled by code.",
-            "translation": "Le coupe aux bords, encore défilable par le code."
-        },
-        "2fmjrqeaceizs": {
-            "source": "Wrap",
-            "context": "option",
-            "translation": "Retour à la ligne"
-        },
-        "2gf54byxps624": {
-            "source": "Uppercase",
-            "context": "option",
-            "translation": "Majuscules"
-        },
-        "2ghmhpws0sl1z": {
-            "source": "Strikethrough",
-            "context": "option",
-            "translation": "Barré"
-        },
-        "2gwd64kyxhvl8": {
-            "source": "Pinned to its container's edges, out of its layout.",
-            "translation": "Épinglé aux bords de son conteneur, hors de sa mise en page."
-        },
-        "2hd9pxlcxoomr": {
-            "source": "Brightness",
-            "context": "option",
-            "translation": "Luminosité"
-        },
-        "2il1fj952cxtw": {
-            "source": "Hue rotation",
-            "context": "option",
-            "translation": "Rotation de teinte"
-        },
-        "2lh63itfx43d5": {
-            "source": "Opacity",
-            "context": "option",
-            "translation": "Opacité"
-        },
-        "2mcdx84cvhjxa": {
-            "source": "Contrast",
-            "context": "option",
-            "translation": "Contraste"
-        },
-        "2myz8no5mdeyr": {
-            "source": "Scrolls it, with scrollbars once it runs past.",
-            "translation": "Le fait défiler, avec des barres dès qu'il déborde."
-        },
-        "2ns389wymn8kr": {
-            "source": "Grayscale",
-            "context": "option",
-            "translation": "Niveaux de gris"
-        },
-        "2pu1ypeqs6c3n": {
-            "source": "Fit",
-            "context": "option",
-            "translation": "Ajusté"
-        },
-        "2vhw1qbub1zg9": {
-            "source": "Upright",
-            "context": "option",
-            "translation": "Droit"
-        },
-        "2wnoxz4rderjy": {
-            "source": "None",
-            "context": "option",
-            "translation": "Aucune"
-        },
-        "2x4177vneyxuc": {
-            "source": "Justify",
-            "context": "option",
-            "translation": "Justifié"
-        },
-        "2xqvcazhfag3f": {
-            "source": "Oblique",
-            "context": "option",
-            "translation": "Oblique"
-        },
-        "2zfa7so20xogv": {
-            "source": "Scrolls it, with scrollbars.",
-            "translation": "Le fait défiler, avec des barres de défilement."
-        },
-        "33tscurjnc9op": {
-            "source": "In flow",
-            "context": "option",
-            "translation": "Dans le flux"
-        },
-        "35b3bpbzh1wex": {
-            "source": "Absolute",
-            "context": "option",
-            "translation": "Absolue"
-        },
-        "3fnnzf5q0w2yd": {
-            "source": "Scroll",
-            "context": "option",
-            "translation": "Défiler"
-        },
-        "3gfd4111fy6mo": {
-            "source": "Hidden",
-            "context": "option",
-            "translation": "Masqué"
-        },
-        "3mm83upe40nku": {
-            "source": "Visible",
-            "context": "option",
-            "translation": "Visible"
-        },
-        "3r1jsh9ppmegx": {
-            "source": "A length of its own.",
-            "translation": "Une longueur propre."
-        },
-        "3radihd6jccdo": {
-            "source": "Relative",
-            "context": "option",
-            "translation": "Relative"
-        },
-        "3vj19us3jayho": {
-            "source": "Italic",
-            "context": "option",
-            "translation": "Italique"
-        },
-        "3yjawx9hpn5g": {
-            "source": "Overline",
-            "context": "option",
-            "translation": "Surligné"
-        },
-        "5yfvpf65y1op": {
-            "source": "No wrap",
-            "context": "option",
-            "translation": "Sans retour à la ligne"
-        },
-        "6grt0aplujob": {
-            "source": "Around its content, as CSS's fit-content.",
-            "translation": "Autour de son contenu, comme fit-content en CSS."
-        },
-        "8xp2fupo3412": {
-            "source": "Fixed",
-            "context": "option",
-            "translation": "Fixe"
-        },
-        "cfuln2auem68": {
-            "source": "Balance",
-            "context": "option",
-            "translation": "Équilibrer"
-        },
-        "gky0wwju8tb1": {
-            "source": "Lowercase",
-            "context": "option",
-            "translation": "Minuscules"
-        },
-        "hld1uiclkcro": {
-            "source": "Pretty",
-            "context": "option",
-            "translation": "Soigné"
-        },
-        "iv6k4bbhjuxb": {
-            "source": "Across its container, as CSS's stretch.",
-            "translation": "Sur tout son conteneur, comme stretch en CSS."
-        },
-        "ki7z3di471p3": {
-            "source": "In flow, then held at an edge as the page scrolls.",
-            "translation": "Dans le flux, puis retenu à un bord au défilement."
-        },
-        "kjzxij1bdrsv": {
-            "source": "Sticky",
-            "context": "option",
-            "translation": "Collante"
-        },
-        "m6o02o4thwe1": {
-            "source": "Keeps a last line from standing alone, as for paragraphs.",
-            "translation": "Évite une dernière ligne isolée, comme pour les paragraphes."
-        },
-        "npvrje8cw6fq": {
-            "source": "Capitalize",
-            "context": "option",
-            "translation": "Capitaliser"
-        },
-        "o9285gh84wf9": {
-            "source": "Shows it past the edges.",
-            "translation": "Le montre au-delà des bords."
-        },
-        "p3ylhz0jug85": {
-            "source": "Blur",
-            "context": "option",
-            "translation": "Flou"
-        },
-        "s9er035fqqmy": {
-            "source": "Clip",
-            "context": "option",
-            "translation": "Rogner"
-        },
-        "wpjvarxa11dg": {
-            "source": "Breaks where a line is full.",
-            "translation": "Passe à la ligne quand une ligne est pleine."
-        },
-        "xk3ugar08tk5": {
-            "source": "Fill",
-            "context": "option",
-            "translation": "Remplir"
-        },
-        "1wl63c12wcxlc": {
-            "source": "In full",
-            "context": "option",
-            "translation": "En entier"
-        },
-        "2t9kvkm23qqih": {
-            "source": "Cut after lines",
-            "context": "option",
-            "translation": "Couper après des lignes"
-        },
-        "5yh5bowji5s": {
-            "source": "Length",
-            "context": "option",
-            "translation": "Longueur"
-        },
-        "1keao8q2dypf1": {
-            "source": "Left",
-            "context": "option",
-            "translation": "Gauche"
-        },
-        "1qzpthyxk26w2": {
-            "source": "Left and right",
-            "context": "option",
-            "translation": "Gauche et droite"
-        },
-        "36r2rw386rxsn": {
-            "source": "Bottom",
-            "context": "option",
-            "translation": "Bas"
-        },
-        "92hvdytnyct2": {
-            "source": "Scale",
-            "context": "option",
-            "translation": "Mettre à l'échelle"
-        },
-        "czgx29x8htnj": {
-            "source": "Top",
-            "context": "option",
-            "translation": "Haut"
-        },
-        "n86zgfxn6nc6": {
-            "source": "Right",
-            "context": "option",
-            "translation": "Droite"
-        },
-        "ufogkzofy87d": {
-            "source": "Top and bottom",
-            "context": "option",
-            "translation": "Haut et bas"
+            "locations": ["src/font/font.ts"],
+            "translation": "Normal"
         },
         "19jbczbwwtq6y": {
             "source": "ProPhoto RGB",
             "context": "option",
+            "locations": ["src/color/color.ts"],
             "translation": "ProPhoto RGB"
+        },
+        "1bx6p53ckcdgn": {
+            "source": "Cover",
+            "context": "option",
+            "locations": ["src/paint/paint.ts"],
+            "translation": "Couvrir"
+        },
+        "1cbv82en8j5al": {
+            "source": "Linear",
+            "context": "option",
+            "locations": ["src/bezier/bezier.ts", "src/gradient/gradient.ts"],
+            "translation": "Linéaire"
+        },
+        "1cmvzu3lab3q1": {
+            "source": "Extra bold",
+            "context": "option",
+            "locations": ["src/font/font.ts"],
+            "translation": "Extra-gras"
         },
         "1e94dj5s1zrcj": {
             "source": "LCH",
             "context": "option",
+            "locations": ["src/color/color.ts"],
             "translation": "LCH"
         },
         "1egzco45wwuc3": {
             "source": "Lab",
             "context": "option",
+            "locations": ["src/color/color.ts"],
             "translation": "Lab"
+        },
+        "1f9479ojgc88g": {
+            "source": "Start",
+            "context": "option",
+            "locations": ["src/layout/layout.ts", "src/text/text.ts"],
+            "translation": "Début"
+        },
+        "1fblbb1sawels": {
+            "source": "Pink",
+            "context": "option",
+            "locations": ["src/hue/hue.ts"],
+            "translation": "Rose"
+        },
+        "1fiqdabe7e555": {
+            "source": "Stretch the image to the box's width and height.",
+            "locations": ["src/paint/paint.ts"],
+            "translation": "Étirer l’image à la largeur et à la hauteur de la boîte."
+        },
+        "1fjiclwy2puwn": {
+            "source": "Filters",
+            "context": "option",
+            "locations": ["src/motion/motion.ts"],
+            "translation": "Filtres"
+        },
+        "1fyvss0ixsvz0": {
+            "source": "Keeps to one line.",
+            "locations": ["src/text/text.ts"],
+            "translation": "Reste sur une ligne."
+        },
+        "1ht8r6kcea2pw": {
+            "source": "sRGB",
+            "context": "option",
+            "locations": ["src/gradient/gradient.ts"],
+            "translation": "sRGB"
         },
         "1inyh1v83070t": {
             "source": "By the red, green and blue of a wide gamut screen.",
+            "locations": ["src/color/color.ts"],
             "translation": "Par le rouge, le vert et le bleu d'un écran à gamut étendu."
+        },
+        "1iqcmw4qclut5": {
+            "source": "Cuts it at the edges.",
+            "locations": ["src/overflow/overflow.ts"],
+            "translation": "Le coupe aux bords."
+        },
+        "1iy0qftm0yxoo": {
+            "source": "Repeat the image at its own size.",
+            "locations": ["src/paint/paint.ts"],
+            "translation": "Répéter l’image à sa propre taille."
+        },
+        "1keao8q2dypf1": {
+            "source": "Left",
+            "context": "option",
+            "locations": ["src/position/position.ts"],
+            "translation": "Gauche"
+        },
+        "1mz0be0sw91cl": {
+            "source": "Center",
+            "context": "option",
+            "locations": ["src/layout/layout.ts", "src/position/position.ts", "src/text/text.ts"],
+            "translation": "Centre"
         },
         "1o9rls9kmpqqu": {
             "source": "XYZ D65",
             "context": "option",
+            "locations": ["src/color/color.ts"],
             "translation": "XYZ D65"
         },
         "1oa1fa74vug1a": {
             "source": "XYZ D50",
             "context": "option",
+            "locations": ["src/color/color.ts"],
             "translation": "XYZ D50"
+        },
+        "1odsh6r13c8fz": {
+            "source": "Normal",
+            "context": "option",
+            "locations": ["src/fill/fill.ts"],
+            "translation": "Normal"
+        },
+        "1p3uqj0loxcx0": {
+            "source": "Gradient",
+            "context": "option",
+            "locations": ["src/paint/paint.ts"],
+            "translation": "Dégradé"
+        },
+        "1pmij1eeu4h8i": {
+            "source": "Moved from where its container lays it out.",
+            "locations": ["src/position/position.ts"],
+            "translation": "Décalé de là où son conteneur le place."
+        },
+        "1qpon0l4esvig": {
+            "source": "As typed",
+            "context": "option",
+            "locations": ["src/text/text.ts"],
+            "translation": "Tel que saisi"
+        },
+        "1qzpthyxk26w2": {
+            "source": "Left and right",
+            "context": "option",
+            "locations": ["src/position/position.ts"],
+            "translation": "Gauche et droite"
+        },
+        "1r100d8hrrb6h": {
+            "source": "Stretch",
+            "context": "option",
+            "locations": ["src/layout/layout.ts", "src/paint/paint.ts"],
+            "translation": "Étirer"
+        },
+        "1rdsj9iof9yg4": {
+            "source": "Color dodge",
+            "context": "option",
+            "locations": ["src/fill/fill.ts"],
+            "translation": "Densité couleur −"
+        },
+        "1t10ewefd4hcu": {
+            "source": "The shorter way round the wheel.",
+            "locations": ["src/gradient/gradient.ts"],
+            "translation": "Le chemin le plus court autour de la roue."
+        },
+        "1uhbuooqqtsl8": {
+            "source": "Open",
+            "context": "option",
+            "locations": ["src/motion/motion.ts"],
+            "translation": "Ouvert"
+        },
+        "1vyqdb37z5egv": {
+            "source": "Height",
+            "context": "option",
+            "locations": ["src/motion/motion.ts"],
+            "translation": "Hauteur"
         },
         "1wj13trc5oks": {
             "source": "By its red, green and blue light, before a screen's curve.",
+            "locations": ["src/color/color.ts"],
             "translation": "Par sa lumière rouge, verte et bleue, avant la courbe de l'écran."
+        },
+        "1wl63c12wcxlc": {
+            "source": "In full",
+            "context": "option",
+            "locations": ["src/text/text.ts"],
+            "translation": "En entier"
+        },
+        "1wryqygiq9ovn": {
+            "source": "Solid",
+            "context": "option",
+            "locations": ["src/paint/paint.ts", "src/stroke/stroke.ts"],
+            "translation": "Uni"
+        },
+        "1x57l37yv0l7s": {
+            "source": "Transform",
+            "context": "option",
+            "locations": ["src/motion/motion.ts"],
+            "translation": "Transformation"
+        },
+        "1xsfalyb5v5z4": {
+            "source": "Invert",
+            "context": "option",
+            "locations": ["src/filter/filter.ts"],
+            "translation": "Inverser"
         },
         "1y08uadjk19nt": {
             "source": "HWB",
             "context": "option",
+            "locations": ["src/color/color.ts"],
             "translation": "HWB"
+        },
+        "1y1br123k66bn": {
+            "source": "HSL",
+            "context": "option",
+            "locations": ["src/color/color.ts"],
+            "translation": "TSL"
+        },
+        "1y1bwhhmbuyj1": {
+            "source": "HSB",
+            "context": "option",
+            "locations": ["src/color/color.ts"],
+            "translation": "TSV"
         },
         "1y57k6x5simty": {
             "source": "By the light the eye's cones take in, under daylight's white.",
+            "locations": ["src/color/color.ts"],
             "translation": "Par la lumière que captent les cônes de l'œil, sous le blanc de la lumière du jour."
+        },
+        "1y832j7fhchmy": {
+            "source": "Hue",
+            "context": "option",
+            "locations": ["src/fill/fill.ts"],
+            "translation": "Teinte"
+        },
+        "1yrle8uw2aej6": {
+            "source": "Extra light",
+            "context": "option",
+            "locations": ["src/font/font.ts"],
+            "translation": "Extra-léger"
+        },
+        "1zdu1f8jgnaae": {
+            "source": "Space between",
+            "context": "option",
+            "locations": ["src/layout/layout.ts"],
+            "translation": "Espace entre"
+        },
+        "214ong4rdzi9n": {
+            "source": "Pinned to the screen's edges.",
+            "locations": ["src/position/position.ts"],
+            "translation": "Épinglé aux bords de l'écran."
         },
         "21kifgxk9bkac": {
             "source": "Adobe RGB",
             "context": "option",
+            "locations": ["src/color/color.ts"],
             "translation": "Adobe RGB"
+        },
+        "23oasrvk6lbmw": {
+            "source": "Evens out the lines' lengths, as for headings.",
+            "locations": ["src/text/text.ts"],
+            "translation": "Égalise la longueur des lignes, comme pour les titres."
+        },
+        "25s2rjsej5cyr": {
+            "source": "Where its container lays it out.",
+            "locations": ["src/position/position.ts"],
+            "translation": "Là où son conteneur le place."
+        },
+        "26d137ny3mu6g": {
+            "source": "Width",
+            "context": "option",
+            "locations": ["src/motion/motion.ts"],
+            "translation": "Largeur"
+        },
+        "26os5x7wnbk1x": {
+            "source": "Luminosity",
+            "context": "option",
+            "locations": ["src/fill/fill.ts"],
+            "translation": "Luminosité"
+        },
+        "26x9qt195jx7v": {
+            "source": "Auto",
+            "context": "option",
+            "locations": ["src/overflow/overflow.ts", "src/size/size.ts"],
+            "translation": "Auto"
         },
         "272l6q0xdlp5e": {
             "source": "By its lightness and two opposed colors, as CIE measures them.",
+            "locations": ["src/color/color.ts"],
             "translation": "Par sa luminosité et deux couleurs opposées, comme la CIE les mesure."
+        },
+        "27zsd5q21ck8h": {
+            "source": "Shadows",
+            "context": "option",
+            "locations": ["src/motion/motion.ts"],
+            "translation": "Ombres"
+        },
+        "28qsusvo5gd0k": {
+            "source": "Text color",
+            "context": "option",
+            "locations": ["src/motion/motion.ts"],
+            "translation": "Couleur du texte"
+        },
+        "29lazl6bblm31": {
+            "source": "Cuts it at the edges, still scrolled by code.",
+            "locations": ["src/overflow/overflow.ts"],
+            "translation": "Le coupe aux bords, encore défilable par le code."
+        },
+        "2afsfeuva8drr": {
+            "source": "Difference",
+            "context": "option",
+            "locations": ["src/fill/fill.ts"],
+            "translation": "Différence"
+        },
+        "2astawmvv04c6": {
+            "source": "Corners",
+            "context": "option",
+            "locations": ["src/motion/motion.ts"],
+            "translation": "Coins"
+        },
+        "2atd2w750a7al": {
+            "source": "Within the box, as a border.",
+            "locations": ["src/stroke/stroke.ts"],
+            "translation": "Dans la boîte, comme une bordure."
+        },
+        "2c28n5ml2qapv": {
+            "source": "By its red, green and blue light, as screens mix it.",
+            "locations": ["src/color/color.ts"],
+            "translation": "Par sa lumière rouge, verte et bleue, comme les écrans la mélangent."
+        },
+        "2fc1a7ub2dwyu": {
+            "source": "Ease out",
+            "context": "option",
+            "locations": ["src/bezier/bezier.ts"],
+            "translation": "Sortie douce"
+        },
+        "2fmjrqeaceizs": {
+            "source": "Wrap",
+            "context": "option",
+            "locations": ["src/text/text.ts"],
+            "translation": "Retour à la ligne"
+        },
+        "2friqu6yy71gu": {
+            "source": "Purple",
+            "context": "option",
+            "locations": ["src/hue/hue.ts"],
+            "translation": "Violet"
+        },
+        "2gf54byxps624": {
+            "source": "Uppercase",
+            "context": "option",
+            "locations": ["src/text/text.ts"],
+            "translation": "Majuscules"
+        },
+        "2ghmhpws0sl1z": {
+            "source": "Strikethrough",
+            "context": "option",
+            "locations": ["src/text/text.ts"],
+            "translation": "Barré"
+        },
+        "2gwd64kyxhvl8": {
+            "source": "Pinned to its container's edges, out of its layout.",
+            "locations": ["src/position/position.ts"],
+            "translation": "Épinglé aux bords de son conteneur, hors de sa mise en page."
+        },
+        "2h2wknhaxuob7": {
+            "source": "Darken",
+            "context": "option",
+            "locations": ["src/fill/fill.ts"],
+            "translation": "Obscurcir"
+        },
+        "2hd9pxlcxoomr": {
+            "source": "Brightness",
+            "context": "option",
+            "locations": ["src/filter/filter.ts"],
+            "translation": "Luminosité"
+        },
+        "2hyzzixdbd54j": {
+            "source": "Medium",
+            "context": "option",
+            "locations": ["src/font/font.ts"],
+            "translation": "Moyen"
         },
         "2iexjwv08rgii": {
             "source": "By its lightness and two opposed colors, as people see them.",
+            "locations": ["src/color/color.ts"],
             "translation": "Par sa luminosité et deux couleurs opposées, comme on les voit."
+        },
+        "2il1fj952cxtw": {
+            "source": "Hue rotation",
+            "context": "option",
+            "locations": ["src/filter/filter.ts"],
+            "translation": "Rotation de teinte"
+        },
+        "2ju2h9ljqzsr4": {
+            "source": "Exclusion",
+            "context": "option",
+            "locations": ["src/fill/fill.ts"],
+            "translation": "Exclusion"
+        },
+        "2kxy0ion70un3": {
+            "source": "Radial",
+            "context": "option",
+            "locations": ["src/gradient/gradient.ts"],
+            "translation": "Radial"
+        },
+        "2lh63itfx43d5": {
+            "source": "Opacity",
+            "context": "option",
+            "locations": ["src/filter/filter.ts", "src/motion/motion.ts"],
+            "translation": "Opacité"
+        },
+        "2m131cvd4sryp": {
+            "source": "End",
+            "context": "option",
+            "locations": ["src/layout/layout.ts", "src/text/text.ts"],
+            "translation": "Fin"
+        },
+        "2mcdx84cvhjxa": {
+            "source": "Contrast",
+            "context": "option",
+            "locations": ["src/filter/filter.ts"],
+            "translation": "Contraste"
+        },
+        "2mn6u9krauygz": {
+            "source": "Press",
+            "context": "option",
+            "locations": ["src/motion/motion.ts"],
+            "translation": "Appui"
+        },
+        "2myz8no5mdeyr": {
+            "source": "Scrolls it, with scrollbars once it runs past.",
+            "locations": ["src/overflow/overflow.ts"],
+            "translation": "Le fait défiler, avec des barres dès qu'il déborde."
+        },
+        "2n7pkysnirny7": {
+            "source": "Black",
+            "context": "option",
+            "locations": ["src/font/font.ts"],
+            "translation": "Noir"
+        },
+        "2ns389wymn8kr": {
+            "source": "Grayscale",
+            "context": "option",
+            "locations": ["src/filter/filter.ts"],
+            "translation": "Niveaux de gris"
+        },
+        "2odpjd37zixk8": {
+            "source": "Inside",
+            "context": "option",
+            "locations": ["src/stroke/stroke.ts"],
+            "translation": "Intérieur"
+        },
+        "2p4cygffd1s6w": {
+            "source": "Brown",
+            "context": "option",
+            "locations": ["src/hue/hue.ts"],
+            "translation": "Marron"
         },
         "2pjw1ul6nbe22": {
             "source": "By its lightness, chroma and hue, as CIE measures them.",
+            "locations": ["src/color/color.ts"],
             "translation": "Par sa luminosité, sa chroma et sa teinte, comme la CIE les mesure."
+        },
+        "2pu1ypeqs6c3n": {
+            "source": "Fit",
+            "context": "option",
+            "locations": ["src/size/size.ts"],
+            "translation": "Ajusté"
         },
         "2rnsbx8an4gva": {
             "source": "By the light the eye's cones take in, under printed paper's white.",
+            "locations": ["src/color/color.ts"],
             "translation": "Par la lumière que captent les cônes de l'œil, sous le blanc du papier imprimé."
+        },
+        "2t9kvkm23qqih": {
+            "source": "Cut after lines",
+            "context": "option",
+            "locations": ["src/text/text.ts"],
+            "translation": "Couper après des lignes"
+        },
+        "2tgw2erwg2bce": {
+            "source": "Column",
+            "context": "option",
+            "locations": ["src/layout/layout.ts"],
+            "translation": "Colonne"
+        },
+        "2u1bt3ocmhosk": {
+            "source": "Focus",
+            "context": "option",
+            "locations": ["src/motion/motion.ts"],
+            "translation": "Focus"
+        },
+        "2ugjzyqio9xi4": {
+            "source": "Yellow",
+            "context": "option",
+            "locations": ["src/hue/hue.ts"],
+            "translation": "Jaune"
+        },
+        "2umid9ws71bqx": {
+            "source": "Round the hue wheel as people see it, keeping colors vivid.",
+            "locations": ["src/gradient/gradient.ts"],
+            "translation": "Autour de la roue chromatique, comme on le perçoit, en gardant des couleurs vives."
+        },
+        "2uy8abxbnh4vg": {
+            "source": "Color burn",
+            "context": "option",
+            "locations": ["src/fill/fill.ts"],
+            "translation": "Densité couleur +"
+        },
+        "2vhw1qbub1zg9": {
+            "source": "Upright",
+            "context": "option",
+            "locations": ["src/font/font.ts"],
+            "translation": "Droit"
+        },
+        "2wnoxz4rderjy": {
+            "source": "None",
+            "context": "option",
+            "locations": ["src/size/size.ts", "src/text/text.ts"],
+            "translation": "Aucune"
+        },
+        "2x4177vneyxuc": {
+            "source": "Justify",
+            "context": "option",
+            "locations": ["src/text/text.ts"],
+            "translation": "Justifié"
+        },
+        "2xqvcazhfag3f": {
+            "source": "Oblique",
+            "context": "option",
+            "locations": ["src/font/font.ts"],
+            "translation": "Oblique"
+        },
+        "2zfa7so20xogv": {
+            "source": "Scrolls it, with scrollbars.",
+            "locations": ["src/overflow/overflow.ts"],
+            "translation": "Le fait défiler, avec des barres de défilement."
         },
         "2ztd24v66my73": {
             "source": "Linear sRGB",
             "context": "option",
+            "locations": ["src/color/color.ts"],
             "translation": "sRGB linéaire"
         },
         "30jepq3oeabb7": {
             "source": "Display P3",
             "context": "option",
+            "locations": ["src/color/color.ts"],
             "translation": "Display P3"
+        },
+        "31pp9mmchggm8": {
+            "source": "Light",
+            "context": "option",
+            "locations": ["src/font/font.ts"],
+            "translation": "Léger"
+        },
+        "33k0ynncicomb": {
+            "source": "Lighten",
+            "context": "option",
+            "locations": ["src/fill/fill.ts"],
+            "translation": "Éclaircir"
+        },
+        "33tscurjnc9op": {
+            "source": "In flow",
+            "context": "option",
+            "locations": ["src/position/position.ts"],
+            "translation": "Dans le flux"
+        },
+        "35b3bpbzh1wex": {
+            "source": "Absolute",
+            "context": "option",
+            "locations": ["src/position/position.ts"],
+            "translation": "Absolue"
+        },
+        "36r2rw386rxsn": {
+            "source": "Bottom",
+            "context": "option",
+            "locations": ["src/position/position.ts"],
+            "translation": "Bas"
+        },
+        "38uw04ovaf0ax": {
+            "source": "The longer way round the wheel, through more hues.",
+            "locations": ["src/gradient/gradient.ts"],
+            "translation": "Le chemin le plus long autour de la roue, par plus de teintes."
+        },
+        "395iwib7sq7eh": {
+            "source": "Extra black",
+            "context": "option",
+            "locations": ["src/font/font.ts"],
+            "translation": "Extra-noir"
+        },
+        "39dz0dh81e7wr": {
+            "source": "Cyan",
+            "context": "option",
+            "locations": ["src/hue/hue.ts"],
+            "translation": "Cyan"
+        },
+        "3a6lwsshpk9on": {
+            "source": "Green",
+            "context": "option",
+            "locations": ["src/hue/hue.ts"],
+            "translation": "Vert"
+        },
+        "3a7u2stcbztnz": {
+            "source": "Outward from a center to the farthest corner.",
+            "locations": ["src/gradient/gradient.ts"],
+            "translation": "D’un centre vers l’extérieur jusqu’au coin le plus éloigné."
+        },
+        "3di9a8c7nvpoy": {
+            "source": "Groove",
+            "context": "option",
+            "locations": ["src/stroke/stroke.ts"],
+            "translation": "Rainure"
+        },
+        "3fnd35ftutz6s": {
+            "source": "Contain",
+            "context": "option",
+            "locations": ["src/paint/paint.ts"],
+            "translation": "Contenir"
+        },
+        "3fnnzf5q0w2yd": {
+            "source": "Scroll",
+            "context": "option",
+            "locations": ["src/overflow/overflow.ts"],
+            "translation": "Défiler"
+        },
+        "3gfd4111fy6mo": {
+            "source": "Hidden",
+            "context": "option",
+            "locations": ["src/overflow/overflow.ts"],
+            "translation": "Masqué"
         },
         "3gp9fae39jl1k": {
             "source": "By the red, green and blue of a photo gamut wider than the eye's.",
+            "locations": ["src/color/color.ts"],
             "translation": "Par le rouge, le vert et le bleu d'un gamut photo plus large que celui de l'œil."
+        },
+        "3hqwxy6z1zgm1": {
+            "source": "Round a center, from an angle.",
+            "locations": ["src/gradient/gradient.ts"],
+            "translation": "Autour d’un centre, à partir d’un angle."
+        },
+        "3kqdh0i98oxan": {
+            "source": "Fill the box, cropping the image where it overflows.",
+            "locations": ["src/paint/paint.ts"],
+            "translation": "Remplir la boîte en recadrant l’image là où elle déborde."
         },
         "3m0dyb2ptbcqs": {
             "source": "Rec. 2020",
             "context": "option",
+            "locations": ["src/color/color.ts"],
             "translation": "Rec. 2020"
         },
-        "86kwq1ft4xh3": {
-            "source": "By its hue, and how much white and black it mixes in.",
-            "translation": "Par sa teinte, et la part de blanc et de noir qu'il mélange."
-        },
-        "s5qb24u72dyu": {
-            "source": "By the red, green and blue of the 1998 print gamut.",
-            "translation": "Par le rouge, le vert et le bleu du gamut d'impression de 1998."
-        },
-        "tjypjlfzwbk9": {
-            "source": "By the red, green and blue of ultra high definition video.",
-            "translation": "Par le rouge, le vert et le bleu de la vidéo ultra haute définition."
-        },
-        "5708ltf2iq4f": {
-            "source": "As the layout around it decides, as CSS's auto.",
-            "translation": "Selon la mise en page qui l'entoure, comme auto en CSS."
-        },
-        "1x57l37yv0l7s": {
-            "source": "Transform",
+        "3mm83upe40nku": {
+            "source": "Visible",
             "context": "option",
-            "translation": "Transformation"
-        },
-        "1fjiclwy2puwn": {
-            "source": "Filters",
-            "context": "option",
-            "translation": "Filtres"
-        },
-        "27zsd5q21ck8h": {
-            "source": "Shadows",
-            "context": "option",
-            "translation": "Ombres"
-        },
-        "2astawmvv04c6": {
-            "source": "Corners",
-            "context": "option",
-            "translation": "Coins"
-        },
-        "129qwp0wt1l5q": {
-            "source": "Hover",
-            "context": "option",
-            "translation": "Survol"
-        },
-        "2mn6u9krauygz": {
-            "source": "Press",
-            "context": "option",
-            "translation": "Appui"
-        },
-        "2u1bt3ocmhosk": {
-            "source": "Focus",
-            "context": "option",
-            "translation": "Focus"
-        },
-        "1uhbuooqqtsl8": {
-            "source": "Open",
-            "context": "option",
-            "translation": "Ouvert"
+            "locations": ["src/overflow/overflow.ts"],
+            "translation": "Visible"
         },
         "3o73rttxtwj3c": {
             "source": "Background",
             "context": "option",
+            "locations": ["src/motion/motion.ts"],
             "translation": "Arrière-plan"
         },
-        "1vyqdb37z5egv": {
-            "source": "Height",
+        "3po2g6ygmrtx9": {
+            "source": "OKLab",
             "context": "option",
-            "translation": "Hauteur"
+            "locations": ["src/color/color.ts", "src/gradient/gradient.ts"],
+            "translation": "OKLab"
         },
-        "28qsusvo5gd0k": {
-            "source": "Text color",
+        "3pvxfbwuhowwt": {
+            "source": "OKLCH",
             "context": "option",
-            "translation": "Couleur du texte"
+            "locations": ["src/color/color.ts", "src/gradient/gradient.ts"],
+            "translation": "OKLCH"
         },
-        "26d137ny3mu6g": {
-            "source": "Width",
+        "3qnasrplm7wm1": {
+            "source": "One below the other.",
+            "locations": ["src/layout/layout.ts"],
+            "translation": "L’un sous l’autre."
+        },
+        "3r1jsh9ppmegx": {
+            "source": "A length of its own.",
+            "locations": ["src/size/size.ts"],
+            "translation": "Une longueur propre."
+        },
+        "3radihd6jccdo": {
+            "source": "Relative",
             "context": "option",
-            "translation": "Largeur"
+            "locations": ["src/position/position.ts"],
+            "translation": "Relative"
+        },
+        "3rmvvpb9ro0mu": {
+            "source": "Orange",
+            "context": "option",
+            "locations": ["src/hue/hue.ts"],
+            "translation": "Orange"
+        },
+        "3vj19us3jayho": {
+            "source": "Italic",
+            "context": "option",
+            "locations": ["src/font/font.ts"],
+            "translation": "Italique"
+        },
+        "3yjawx9hpn5g": {
+            "source": "Overline",
+            "context": "option",
+            "locations": ["src/text/text.ts"],
+            "translation": "Surligné"
+        },
+        "5708ltf2iq4f": {
+            "source": "As the layout around it decides, as CSS's auto.",
+            "locations": ["src/size/size.ts"],
+            "translation": "Selon la mise en page qui l'entoure, comme auto en CSS."
+        },
+        "5a99v9trd4gj": {
+            "source": "Gray",
+            "context": "option",
+            "locations": ["src/hue/hue.ts"],
+            "translation": "Gris"
+        },
+        "5jrmelh09fnb": {
+            "source": "By its lightness, chroma and hue, as people see it.",
+            "locations": ["src/color/color.ts"],
+            "translation": "Par sa luminosité, sa chroma et sa teinte, comme les gens la voient."
+        },
+        "5yfvpf65y1op": {
+            "source": "No wrap",
+            "context": "option",
+            "locations": ["src/text/text.ts"],
+            "translation": "Sans retour à la ligne"
+        },
+        "5yh5bowji5s": {
+            "source": "Length",
+            "context": "option",
+            "locations": ["src/size/size.ts"],
+            "translation": "Longueur"
+        },
+        "6grt0aplujob": {
+            "source": "Around its content, as CSS's fit-content.",
+            "locations": ["src/size/size.ts"],
+            "translation": "Autour de son contenu, comme fit-content en CSS."
+        },
+        "7f96124co6eb": {
+            "source": "A picture from an address.",
+            "locations": ["src/paint/paint.ts"],
+            "translation": "Une image depuis une adresse."
+        },
+        "86kwq1ft4xh3": {
+            "source": "By its hue, and how much white and black it mixes in.",
+            "locations": ["src/color/color.ts"],
+            "translation": "Par sa teinte, et la part de blanc et de noir qu'il mélange."
+        },
+        "8i24sap07iww": {
+            "source": "Conic",
+            "context": "option",
+            "locations": ["src/gradient/gradient.ts"],
+            "translation": "Conique"
+        },
+        "8xp2fupo3412": {
+            "source": "Fixed",
+            "context": "option",
+            "locations": ["src/position/position.ts", "src/size/size.ts"],
+            "translation": "Fixe"
+        },
+        "8ztrh8y705ca": {
+            "source": "Along a straight line at an angle.",
+            "locations": ["src/gradient/gradient.ts"],
+            "translation": "Le long d’une ligne droite selon un angle."
+        },
+        "92hvdytnyct2": {
+            "source": "Scale",
+            "context": "option",
+            "locations": ["src/position/position.ts"],
+            "translation": "Mettre à l'échelle"
+        },
+        "a4xuqjdq4oln": {
+            "source": "By its red, green and blue light, as older tools blend.",
+            "locations": ["src/gradient/gradient.ts"],
+            "translation": "Par sa lumière rouge, verte et bleue, comme mélangent les outils plus anciens."
+        },
+        "cfuln2auem68": {
+            "source": "Balance",
+            "context": "option",
+            "locations": ["src/text/text.ts"],
+            "translation": "Équilibrer"
+        },
+        "ctqxkhtw7d88": {
+            "source": "Screen",
+            "context": "option",
+            "locations": ["src/fill/fill.ts"],
+            "translation": "Superposition"
+        },
+        "czgx29x8htnj": {
+            "source": "Top",
+            "context": "option",
+            "locations": ["src/position/position.ts"],
+            "translation": "Haut"
+        },
+        "dz0ta8q08amg": {
+            "source": "Soft light",
+            "context": "option",
+            "locations": ["src/fill/fill.ts"],
+            "translation": "Lumière tamisée"
+        },
+        "g56m46i0znjf": {
+            "source": "Outside",
+            "context": "option",
+            "locations": ["src/stroke/stroke.ts"],
+            "translation": "Extérieur"
+        },
+        "gjd4g6naet6u": {
+            "source": "Colors blended across the box.",
+            "locations": ["src/paint/paint.ts"],
+            "translation": "Des couleurs fondues sur toute la boîte."
+        },
+        "gky0wwju8tb1": {
+            "source": "Lowercase",
+            "context": "option",
+            "locations": ["src/text/text.ts"],
+            "translation": "Minuscules"
+        },
+        "gr0687p3we27": {
+            "source": "Thin",
+            "context": "option",
+            "locations": ["src/font/font.ts"],
+            "translation": "Fin"
+        },
+        "grxnb7v3cs5s": {
+            "source": "By its hue, saturation and lightness, as CSS writes it.",
+            "locations": ["src/color/color.ts"],
+            "translation": "Par sa teinte, sa saturation et sa luminosité, comme CSS l'écrit."
+        },
+        "h3j67fkmqrhb": {
+            "source": "Ridge",
+            "context": "option",
+            "locations": ["src/stroke/stroke.ts"],
+            "translation": "Arête"
+        },
+        "hld1uiclkcro": {
+            "source": "Pretty",
+            "context": "option",
+            "locations": ["src/text/text.ts"],
+            "translation": "Soigné"
+        },
+        "i7jra9jmt241": {
+            "source": "Shorter",
+            "context": "option",
+            "locations": ["src/gradient/gradient.ts"],
+            "translation": "Plus court"
+        },
+        "ieov3f03n26b": {
+            "source": "Color",
+            "context": "option",
+            "locations": ["src/fill/fill.ts"],
+            "translation": "Couleur"
+        },
+        "ij5mqfptv88i": {
+            "source": "Around the box, as an outline that takes no room.",
+            "locations": ["src/stroke/stroke.ts"],
+            "translation": "Autour de la boîte, comme un contour qui ne prend pas de place."
+        },
+        "iv6k4bbhjuxb": {
+            "source": "Across its container, as CSS's stretch.",
+            "locations": ["src/size/size.ts"],
+            "translation": "Sur tout son conteneur, comme stretch en CSS."
+        },
+        "j7370ma8gdvr": {
+            "source": "Bold",
+            "context": "option",
+            "locations": ["src/font/font.ts"],
+            "translation": "Gras"
+        },
+        "jvxuh5s4hf4g": {
+            "source": "Outset",
+            "context": "option",
+            "locations": ["src/stroke/stroke.ts"],
+            "translation": "Relief"
+        },
+        "ki7z3di471p3": {
+            "source": "In flow, then held at an edge as the page scrolls.",
+            "locations": ["src/position/position.ts"],
+            "translation": "Dans le flux, puis retenu à un bord au défilement."
+        },
+        "kjzxij1bdrsv": {
+            "source": "Sticky",
+            "context": "option",
+            "locations": ["src/position/position.ts"],
+            "translation": "Collante"
+        },
+        "kl3pmtn6ik6s": {
+            "source": "Ease in and out",
+            "context": "option",
+            "locations": ["src/bezier/bezier.ts"],
+            "translation": "Entrée et sortie douces"
+        },
+        "kwfhu33uibom": {
+            "source": "Ease",
+            "context": "option",
+            "locations": ["src/bezier/bezier.ts"],
+            "translation": "Douce"
+        },
+        "m6o02o4thwe1": {
+            "source": "Keeps a last line from standing alone, as for paragraphs.",
+            "locations": ["src/text/text.ts"],
+            "translation": "Évite une dernière ligne isolée, comme pour les paragraphes."
+        },
+        "mg17sd8jyk94": {
+            "source": "Tile",
+            "context": "option",
+            "locations": ["src/paint/paint.ts"],
+            "translation": "Mosaïque"
+        },
+        "n86zgfxn6nc6": {
+            "source": "Right",
+            "context": "option",
+            "locations": ["src/position/position.ts"],
+            "translation": "Droite"
+        },
+        "npvrje8cw6fq": {
+            "source": "Capitalize",
+            "context": "option",
+            "locations": ["src/text/text.ts"],
+            "translation": "Capitaliser"
+        },
+        "o9285gh84wf9": {
+            "source": "Shows it past the edges.",
+            "locations": ["src/overflow/overflow.ts"],
+            "translation": "Le montre au-delà des bords."
+        },
+        "ohubqvnsnvq4": {
+            "source": "Dotted",
+            "context": "option",
+            "locations": ["src/stroke/stroke.ts"],
+            "translation": "Pointillés"
+        },
+        "p3ylhz0jug85": {
+            "source": "Blur",
+            "context": "option",
+            "locations": ["src/filter/filter.ts"],
+            "translation": "Flou"
+        },
+        "p3yp08zrcycw": {
+            "source": "Blue",
+            "context": "option",
+            "locations": ["src/hue/hue.ts"],
+            "translation": "Bleu"
+        },
+        "q701ponfctyk": {
+            "source": "Saturation",
+            "context": "option",
+            "locations": ["src/fill/fill.ts", "src/filter/filter.ts"],
+            "translation": "Saturation"
+        },
+        "qdkt6dffbg1x": {
+            "source": "Semibold",
+            "context": "option",
+            "locations": ["src/font/font.ts"],
+            "translation": "Demi-gras"
+        },
+        "s5qb24u72dyu": {
+            "source": "By the red, green and blue of the 1998 print gamut.",
+            "locations": ["src/color/color.ts"],
+            "translation": "Par le rouge, le vert et le bleu du gamut d'impression de 1998."
+        },
+        "s9er035fqqmy": {
+            "source": "Clip",
+            "context": "option",
+            "locations": ["src/overflow/overflow.ts"],
+            "translation": "Rogner"
+        },
+        "tjypjlfzwbk9": {
+            "source": "By the red, green and blue of ultra high definition video.",
+            "locations": ["src/color/color.ts"],
+            "translation": "Par le rouge, le vert et le bleu de la vidéo ultra haute définition."
+        },
+        "tonoxiy8ldfk": {
+            "source": "Evenly as people see it, without passing through other hues.",
+            "locations": ["src/gradient/gradient.ts"],
+            "translation": "De façon régulière, comme on le perçoit, sans passer par d'autres teintes."
+        },
+        "uah5kualm2h0": {
+            "source": "Overlay",
+            "context": "option",
+            "locations": ["src/fill/fill.ts"],
+            "translation": "Incrustation"
+        },
+        "ufogkzofy87d": {
+            "source": "Top and bottom",
+            "context": "option",
+            "locations": ["src/position/position.ts"],
+            "translation": "Haut et bas"
+        },
+        "wpjvarxa11dg": {
+            "source": "Breaks where a line is full.",
+            "locations": ["src/text/text.ts"],
+            "translation": "Passe à la ligne quand une ligne est pleine."
+        },
+        "xk3ugar08tk5": {
+            "source": "Fill",
+            "context": "option",
+            "locations": ["src/size/size.ts"],
+            "translation": "Remplir"
         }
     }
 }
