@@ -106,6 +106,7 @@ const machineError = defineErrorFamily({
         // unreachable
         MODULE_UNREACHABLE: {},
         OBJECT_UNREACHABLE: {},
+        REGISTRY_UNREACHABLE: {},
         RUNTIME_ACTION_UNREACHABLE: {},
         SETTINGS_UNREACHABLE: {},
         SOCKET_UNREACHABLE: {},

@@ -6,7 +6,11 @@ import type { Digest, Identifier, JsonValue } from "@destack/schema";
 import type { BuildReader } from "@destack/package/manifest";
 import { Egress, InstallationMount, CallError, VERSION_HEADER } from "@destack/object";
 import type { Deriver } from "@destack/identity";
-import { type WorkloadRunnerOptions, WorkloadRunner } from "@destack/object/workload";
+import {
+    type WorkloadRunnerOptions,
+    WorkloadRunner,
+    type WorkloadStart,
+} from "@destack/object/workload";
 import { InstanceRegistry, InstanceSpec, type Runtime, WorkloadRequest } from "../runtime/index.ts";
 import { callInProcess } from "./runtime.ts";
 
@@ -33,6 +37,8 @@ export class LocalRuntime implements Runtime {
     readonly #egress: (scope: Identifier<"space">) => string;
     /** Read the identity of a space, which its installations' roots derive from. */
     readonly #identity: (scope: Identifier<"space">) => Promise<Pick<Deriver, "derive">>;
+    /** Read the universe the installations live in. */
+    readonly #universe: () => Promise<WorkloadStart["universe"]>;
     /** Select the runner options of an instance's workload. */
     readonly #runner: (spec: InstanceSpec) => WorkloadRunnerOptions;
     /** The scheduler a call's module import runs on. */
@@ -52,6 +58,8 @@ export class LocalRuntime implements Runtime {
         readonly egress: (scope: Identifier<"space">) => string;
         /** Read the identity of a space, which its installations' roots derive from. */
         readonly identity: (scope: Identifier<"space">) => Promise<Pick<Deriver, "derive">>;
+        /** Read the universe the installations live in. */
+        readonly universe: () => Promise<WorkloadStart["universe"]>;
         /** Select the runner options of an instance's workload. */
         readonly runner: (spec: InstanceSpec) => WorkloadRunnerOptions;
         /** The scheduler a call's module import runs on. */
@@ -62,6 +70,7 @@ export class LocalRuntime implements Runtime {
         // set the egress, the space identities and the workloads
         this.#egress = options.egress;
         this.#identity = options.identity;
+        this.#universe = options.universe;
         this.#runner = options.runner;
         this.#report = options.report;
         this.#scheduler = options.scheduler;
@@ -170,6 +179,7 @@ export class LocalRuntime implements Runtime {
         const start = await InstanceSpec.start(spec, {
             egress: this.#egress(spec.scope),
             url: InstallationMount.url(RUNNER_ORIGIN, spec.scope, spec.installationId),
+            universe: await this.#universe(),
             telemetry: { sampling: 1, delay: OtlpExporter.DEFAULT_DELAY },
             identity: await this.#identity(spec.scope),
             random: this.#runner(spec).environment.random,

@@ -774,6 +774,11 @@ export class Computer implements AsyncDisposable {
             egress,
             // serve an installation below this machine's origin, where its space runs
             url: async (scope, installation) => InstallationMount.url(origin, scope, installation),
+            // name the universe the machine is enrolled in
+            universe: async () => ({
+                origin: (await machine().universe()).origin,
+                log: await machine().universeLog(),
+            }),
             // sample each installation as its settings set, batching as the machine's own variables set
             workloadTelemetry: async (scope, installation) => ({
                 sampling: await SettingValue.resolve(

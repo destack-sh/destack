@@ -92,6 +92,7 @@ test("run an instance as a Bun process bound at the egress, serving forwarded ca
         egress: () => "http://127.0.0.1:7470/.destack/egress",
         workloadTelemetry: async () => ({ sampling: 1, delay: 5000 }),
         url: async () => "http://127.0.0.1:7470/installation",
+        universe: async () => ({ origin: "https://destack.test", log: "universe-log" }),
         output: () => {},
     });
     onTestFinished(() => runtime.close());
@@ -393,6 +394,7 @@ test("call an app's export in a sandbox, importing a builtin the runtime supplie
         egress: () => "http://127.0.0.1:7470/.destack/egress",
         workloadTelemetry: async () => ({ sampling: 1, delay: 5000 }),
         url: async () => "http://127.0.0.1:7470/installation",
+        universe: async () => ({ origin: "https://destack.test", log: "universe-log" }),
         output: () => {},
     });
     onTestFinished(() => runtime.close());
@@ -449,6 +451,7 @@ test("deny a sandboxed workload's calls to hosts its capabilities omit", async (
         egress: () => "http://127.0.0.1:7470/.destack/egress",
         workloadTelemetry: async () => ({ sampling: 1, delay: 5000 }),
         url: async () => "http://127.0.0.1:7470/installation",
+        universe: async () => ({ origin: "https://destack.test", log: "universe-log" }),
         output: () => {},
     });
     onTestFinished(() => runtime.close());
@@ -589,6 +592,7 @@ test("import and call a shared package's export as the machine's own instance, a
         egress: () => "http://127.0.0.1:7470/.destack/egress",
         workloadTelemetry: async () => ({ sampling: 1, delay: 5000 }),
         url: async () => "http://127.0.0.1:7470/installation",
+        universe: async () => ({ origin: "https://destack.test", log: "universe-log" }),
         output: () => {},
     });
     onTestFinished(() => runtime.close());
@@ -696,6 +700,7 @@ test("refuse a sandboxed call of a release running a native addon, and load it f
         egress: () => "http://127.0.0.1:7470/.destack/egress",
         workloadTelemetry: async () => ({ sampling: 1, delay: 5000 }),
         url: async () => "http://127.0.0.1:7470/installation",
+        universe: async () => ({ origin: "https://destack.test", log: "universe-log" }),
         output: () => {},
     });
     onTestFinished(() => runtime.close());

@@ -1,4 +1,4 @@
-import type { WorkloadTelemetry } from "@destack/object/workload";
+import type { WorkloadStart, WorkloadTelemetry } from "@destack/object/workload";
 import type { Random, Telemetry } from "@destack/environment";
 import { Authentication } from "@destack/access";
 import { Digest, type Identifier, JsonValue } from "@destack/schema";
@@ -78,6 +78,8 @@ export class WorkerdRuntime implements Runtime {
         scope: Identifier<"space">,
         installation: Identifier<"installation">,
     ) => Promise<string>;
+    /** Read the universe the installations live in. */
+    readonly #universe: () => Promise<WorkloadStart["universe"]>;
     /** Read the identity of an instance's space, which its installation's root derives from. */
     readonly #identity: (scope: string) => Promise<Pick<Deriver, "derive">>;
     /** The randomness the instances' secrets draw from. */
@@ -111,6 +113,8 @@ export class WorkerdRuntime implements Runtime {
             scope: Identifier<"space">,
             installation: Identifier<"installation">,
         ) => Promise<string>;
+        /** Read the universe the installations live in. */
+        readonly universe: () => Promise<WorkloadStart["universe"]>;
         /** Read the identity of an instance's space, which its installation's root derives from. */
         readonly identity: (scope: string) => Promise<Pick<Deriver, "derive">>;
         /** The randomness the instances' secrets draw from. */
@@ -128,6 +132,7 @@ export class WorkerdRuntime implements Runtime {
         this.#egress = options.egress;
         this.#workloadTelemetry = options.workloadTelemetry;
         this.#url = options.url;
+        this.#universe = options.universe;
         this.#identity = options.identity;
         this.#random = options.random;
         this.#served = options.served;
@@ -355,6 +360,7 @@ export class WorkerdRuntime implements Runtime {
         const start = await InstanceSpec.start(spec, {
             egress: this.#egress,
             url: await this.#url(spec.scope, spec.installationId),
+            universe: await this.#universe(),
             telemetry: await this.#workloadTelemetry(spec.scope, spec.installationId),
             identity: await this.#identity(spec.scope),
             random: this.#random,

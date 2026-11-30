@@ -101,6 +101,8 @@ export class BunRuntime implements Runtime {
         scope: Identifier<"space">,
         installation: Identifier<"installation">,
     ) => Promise<string>;
+    /** Read the universe the installations live in. */
+    readonly #universe: () => Promise<WorkloadStart["universe"]>;
     /** Record a line a runner writes to standard error. */
     readonly #output: (spec: InstanceSpec, line: string) => void;
     /** Read the identity of an instance's space, which its installation's root derives from. */
@@ -141,6 +143,8 @@ export class BunRuntime implements Runtime {
             scope: Identifier<"space">,
             installation: Identifier<"installation">,
         ) => Promise<string>;
+        /** Read the universe the installations live in. */
+        readonly universe: () => Promise<WorkloadStart["universe"]>;
         /** Record a line a runner writes to standard error. */
         readonly output: (spec: InstanceSpec, line: string) => void;
         /** Read the identity of an instance's space, which its installation's root derives from. */
@@ -158,6 +162,7 @@ export class BunRuntime implements Runtime {
         this.#egress = options.egress;
         this.#workloadTelemetry = options.workloadTelemetry;
         this.#url = options.url;
+        this.#universe = options.universe;
         this.#output = options.output;
         this.#identity = options.identity;
         this.#environment = options.environment;
@@ -764,6 +769,7 @@ export class BunRuntime implements Runtime {
         return InstanceSpec.start(spec, {
             egress: this.#egress(spec.scope),
             url: await this.#url(spec.scope, spec.installationId),
+            universe: await this.#universe(),
             telemetry: await this.#workloadTelemetry(spec.scope, spec.installationId),
             identity: await this.#identity(spec.scope),
             random: this.#environment.random,
