@@ -175,7 +175,7 @@ export interface ComputerOptions {
     readonly shutdown: () => void;
 }
 
-/** The Destack process on a computer: its machine, native device, view origins and gateway. */
+/** The Destack process on a computer: its machine, device, view origins and gateway. */
 export class Computer implements AsyncDisposable {
     /** The seconds a request may idle at a machine: its longest hold plus one. */
     static readonly idleTimeout = DEPLOYING_WAIT_MILLISECONDS / 1000 + 1;
@@ -284,7 +284,7 @@ export class Computer implements AsyncDisposable {
                 const origin = `http://127.0.0.1:${options.port}`;
                 const endpoint = options.endpoint ?? origin;
 
-                // open the machine's database, the native device's objects, the sessions and the keys
+                // open the machine's database, the device's objects, the sessions and the keys
                 const state = await Computer.#openState(stack, options);
                 const { machineId, database } = state;
                 const keyring = await LocalKeyring.open(
@@ -591,7 +591,7 @@ export class Computer implements AsyncDisposable {
         );
     }
 
-    /** Open the machine's database, its native device's database and the people's sessions. */
+    /** Open the machine's database, its device's database and the people's sessions. */
     static async #openState(stack: AsyncDisposableStack, options: ComputerOptions) {
         // open and migrate the machine's database
         const database: SqliteDatabase = await connectBunSqlite(

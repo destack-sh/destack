@@ -107,8 +107,8 @@ export class InstallationStatus {
         const session = await context.session();
         const stack = await context.package(stackPackage, await context.locate());
         await using opened = new AsyncDisposableStack();
-        const native = await context.native();
-        const { query } = await native.open(
+        const device = await context.device();
+        const { query } = await device.open(
             session,
             { space },
             { installation, database, bucket, vault, approval },
@@ -189,8 +189,8 @@ export class InstallationStatus {
         const space = await context.requireSpace();
         const session = await context.session();
         await using opened = new AsyncDisposableStack();
-        const native = await context.native();
-        const { query } = await native.open(session, { space }, { installation }, opened);
+        const device = await context.device();
+        const { query } = await device.open(session, { space }, { installation }, opened);
         const watching = new AbortController();
         opened.defer(() => watching.abort());
 
@@ -246,7 +246,7 @@ export class InstallationStatus {
                         `cannot install '${name}': it waits on plan '${waiting.digest}', so approve it with --yes or run '${InstallationStatus.approval(status.installation, waiting.digest)}'`,
                     );
                 }
-                const { environment } = await context.native();
+                const { environment } = await context.device();
                 const objects = await context.package(objectPackage, await context.locate());
                 await objects.approval.approve({
                     scope: await context.requireSpace(),

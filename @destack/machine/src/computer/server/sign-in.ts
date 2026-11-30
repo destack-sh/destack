@@ -14,7 +14,7 @@ const RUNNING_SIGN_INS = 8;
 
 /** Run the sign-ins this computer's programs start, writing where each stands. */
 export class SignInRunner {
-    /** The native device signing people in. */
+    /** The device signing people in. */
     readonly #device: Device<NativeClient>;
     /** The device's store holding the sign-ins. */
     readonly #store: Pick<ObjectStore, "database" | "mutate" | "as" | "clock" | "environment">;

@@ -1,14 +1,14 @@
 import type { Environment } from "@destack/environment";
-import type { Device, MachineCredential } from "@destack/machine/device";
+import type { Device, LoopbackCredential } from "@destack/machine/device";
 
-/** This computer's native device, opened on first use and closed with the command line. */
+/** This computer's device, opened on first use and closed with the command line. */
 export class NativeDevice implements AsyncDisposable {
     /** The environment the device opens in. */
     readonly #environment: Environment<"files" | "process" | "host" | "server">;
     /** The opening in progress or done, absent before the first use. */
-    #opening: Promise<Device<MachineCredential>> | undefined;
+    #opening: Promise<Device<LoopbackCredential>> | undefined;
     /** The device once opened, absent before or after a failed open. */
-    #device: Device<MachineCredential> | undefined;
+    #device: Device<LoopbackCredential> | undefined;
 
     /** Prepare to open this computer's device in an environment. */
     constructor(environment: Environment<"files" | "process" | "host" | "server">) {
@@ -16,14 +16,14 @@ export class NativeDevice implements AsyncDisposable {
     }
 
     /** Open the device once, keeping it to close. */
-    open(): Promise<Device<MachineCredential>> {
+    open(): Promise<Device<LoopbackCredential>> {
         this.#opening ??= this.#open();
 
         return this.#opening;
     }
 
     /** Load the device's module and open the device, keeping it to close. */
-    async #open(): Promise<Device<MachineCredential>> {
+    async #open(): Promise<Device<LoopbackCredential>> {
         const { Device } = await import("@destack/machine/device");
         this.#device = await Device.current(this.#environment);
 

@@ -3,7 +3,7 @@ import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { TerminalFixture } from "../test/terminal.ts";
 
-/** Run a command line through this computer's native device, returning what it prints. */
+/** Run a command line through this computer's device, returning what it prints. */
 async function output(terminal: TerminalFixture, words: readonly string[]): Promise<string> {
     const shown = await terminal.printed([...words, "--json"]);
     expect(shown.error).toBe("");

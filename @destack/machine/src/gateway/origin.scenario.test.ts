@@ -489,11 +489,11 @@ async function installTasks(served: Served) {
 /** Open a view as the signed-in owner, as a browser opens its launch. */
 async function openPage(served: Served, address: Address) {
     // launch it under the owner's grant, and trade its token for the session cookie
-    const { device: native, computer } = served.computer;
+    const { device: device, computer } = served.computer;
     const listener = computer;
-    const session = await native.session(served.login);
-    const signedIn = await native.signedIn(served.login);
-    const launched = await launch(native, session, address);
+    const session = await device.session(served.login);
+    const signedIn = await device.signedIn(served.login);
+    const launched = await launch(device, session, address);
     const grant = present(
         await session.granted(principal.installation.reference(launched.space, launched.target)),
         "the owner's grant to the view's installation",
@@ -527,7 +527,7 @@ async function openPage(served: Served, address: Address) {
             websocket: (url, protocols) =>
                 host.open(options.send ?? fetch, WebSocketUpgrade.to(url, protocols)),
             ...(options.bookmark === undefined ? {} : { bookmark: options.bookmark }),
-            environment: native.environment,
+            environment: device.environment,
         });
 
     return { session, signedIn, grant, launched, traded, cookie, origin, fetch, connect };
@@ -648,12 +648,12 @@ test("sign a session launched under an earlier revision in again on a page load"
     // install notes in the owner's home and launch its view onto a session cookie
     const opened = await openHome();
     const { computer, spaceId } = opened;
-    const { device: native, world } = computer;
+    const { device: device, world } = computer;
     const listener = computer.computer;
     await install(opened, await notesBuild(computer.environment.crypto), "notes");
-    const login = await native.session(opened.login);
+    const login = await device.session(opened.login);
     const address = { space: opened.address, installation: "notes", view: "home", path: "/" };
-    const launched = await launch(native, login, address);
+    const launched = await launch(device, login, address);
     const traded = await listener.fetch(new Request(launched.url));
     const cookie = nth(header(traded, "set-cookie").split(";"), 0);
     const page = new URL(header(traded, "location"), launched.url).href;
@@ -685,17 +685,17 @@ test("launch a view onto a session cookie serving its document", async () => {
     // install notes in the owner's home
     const opened = await openHome();
     const { computer, spaceId } = opened;
-    const { device: native, world } = computer;
+    const { device: device, world } = computer;
     const listener = computer.computer;
     const { owner } = world;
     const build = await notesBuild(computer.environment.crypto);
     const installation = await install(opened, build, "notes");
     const image = await world.distribution.image(build);
-    const login = await native.session(opened.login);
+    const login = await device.session(opened.login);
     const address = { space: opened.address, installation: "notes", view: "home", path: "/" };
 
     // launch it, granting what the view asks at once, and trade the launch's token for the session cookie
-    const launched = await launch(native, login, address);
+    const launched = await launch(device, login, address);
     const granted = await login.granted(principal.installation.reference(spaceId, installation.id));
     const traded = await listener.fetch(new Request(launched.url));
     const cookie = nth(header(traded, "set-cookie").split(";"), 0);
@@ -707,8 +707,8 @@ test("launch a view onto a session cookie serving its document", async () => {
     // allow the optional camera and read the document again
     const service = createClient(
         stackPackage,
-        login.endpoint(stackPackage.id, await native.locate(spaceId)),
-        native.environment,
+        login.endpoint(stackPackage.id, await device.locate(spaceId)),
+        device.environment,
     );
     await service.installation.update({
         scope: spaceId,
@@ -719,7 +719,7 @@ test("launch a view onto a session cookie serving its document", async () => {
     const allowed = await listener.fetch(new Request(page, { headers: { cookie } }));
 
     // open the origin's root, which serves the main view, and load a page of no view
-    const port = new URL(await native.origin()).port;
+    const port = new URL(await device.origin()).port;
     const root = await listener.fetch(
         new Request(`http://${notesLabel(opened.address)}.space.localhost:${port}/`),
     );
@@ -737,7 +737,7 @@ test("launch a view onto a session cookie serving its document", async () => {
         id: "note-01996ab0-0000-7000-8000-0000000000aa",
     });
     const openIn = async (view?: string) => {
-        const object = await launch(native, login, {
+        const object = await launch(device, login, {
             space: opened.address,
             object: note,
             ...(view === undefined ? {} : { view }),
@@ -757,7 +757,7 @@ test("launch a view onto a session cookie serving its document", async () => {
 
     // refuse a type no view presents
     const unpresented = await refusal(
-        launch(native, login, { space: opened.address, object: { ...note, type: "folder" } }),
+        launch(device, login, { space: opened.address, object: { ...note, type: "folder" } }),
     );
     const person = principal.user.reference(Scope.universe.id, owner.id);
     const permissions = [owner.id, spaceId].map((scope) => ({
@@ -1233,12 +1233,12 @@ test("refuse opening a view whose package asks for a permission where its type i
     await install(home, build, "tasks");
 
     // launch its board as the owner
-    const { device: native } = home.computer;
-    const session = await native.session(home.login);
+    const { device: device } = home.computer;
+    const session = await device.session(home.login);
     const address = { space: home.address, installation: "tasks", view: "board", path: "/" };
 
     // refuse the launch, naming the permission and its placement
-    expect(await refusal(launch(native, session, address))).toEqual([
+    expect(await refusal(launch(device, session, address))).toEqual([
         "BAD_REQUEST",
         "DEFINITION_INVALID",
         "permission 'task.read' is invalid: its type is never read through its placement 'account'",
@@ -1726,10 +1726,10 @@ test("launch and call a space another machine serves", async () => {
     await installTasks(work);
 
     // launch the work space's board from this computer and open it at the work machine
-    const { device: native } = home.computer;
-    const login = await native.session(home.login);
+    const { device: device } = home.computer;
+    const login = await device.session(home.login);
     const address = { space: work.address, installation: "tasks", view: "board", path: "/" };
-    const launched = await launch(native, login, address);
+    const launched = await launch(device, login, address);
     const traded = await home.computer.browse(new Request(launched.url));
     const cookie = nth(header(traded, "set-cookie").split(";"), 0);
     const document = await home.computer.browse(
@@ -1741,7 +1741,7 @@ test("launch and call a space another machine serves", async () => {
 
     // create and list tasks in the work space through the route the CLI's platform calls take
     const remote = login.connection({ id: tasks.id }, work.spaceId, async () =>
-        native.place({ space: work.spaceId, installation: "tasks" }),
+        device.place({ space: work.spaceId, installation: "tasks" }),
     );
     await remote.run(task, "create", { title: "Write the report" });
     const listed = await remote.list(task);
@@ -2196,9 +2196,9 @@ async function createRoute(
     route: { readonly hostname: string; readonly installationId: Identifier<"installation"> },
 ): Promise<void> {
     // create the route as the owner, at the machine serving the space
-    const { device: native, environment } = served.computer;
-    const login = await native.session(served.login);
-    const place = await native.locate(served.spaceId);
+    const { device: device, environment } = served.computer;
+    const login = await device.session(served.login);
+    const place = await device.locate(served.spaceId);
     const stacks = createClient(stackPackage, login.endpoint(stackPackage.id, place), environment);
     await stacks.route.create({
         spaceId: served.spaceId,

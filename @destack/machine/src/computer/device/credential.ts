@@ -11,7 +11,7 @@ import { MachineError } from "../../error/index.ts";
 export const PEOPLE_PATH = "/people";
 
 /** The credential of the people signed in on this computer, kept by its machine. */
-export class MachineCredential implements LoginCredential {
+export class LoopbackCredential implements LoginCredential {
     /** The owner's loopback connection to the machine. */
     readonly #loopback: Loopback;
     /** The access tokens of each login, by login. */
@@ -64,7 +64,7 @@ export class MachineCredential implements LoginCredential {
     /** Read what the machine answers below a login's path. */
     async #read(login: string, path: string, method: "GET" | "POST"): Promise<unknown> {
         // call the machine as its owner
-        const url = MachineCredential.url(login, path);
+        const url = LoopbackCredential.url(login, path);
         const response = await this.#loopback.fetch(new Request(url, { method }));
         const body: unknown = await response.json();
         if (!response.ok) {

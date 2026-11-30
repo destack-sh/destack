@@ -218,7 +218,7 @@ export const uninstallCommand: CommandBody = {
         }
 
         // delete it, follow it until its controller removed it, then drop its package's tables when purged
-        const { environment } = await context.native();
+        const { environment } = await context.device();
         await stack.installation.delete({
             scope: space,
             id: installed.id,
@@ -446,7 +446,7 @@ export class InstallationTarget {
         context: CommandContext,
     ): Promise<{ readonly id: Identifier<"installation">; readonly name: string }> {
         // read the package's installation, of which a space has one, and the one of that name
-        const { environment } = await context.native();
+        const { environment } = await context.device();
         const space = await context.requireSpace();
         const stacks = await context.package(stackPackage, await context.locate());
         const find = async (where: { readonly packageId: PackageId } | { readonly name: string }) =>

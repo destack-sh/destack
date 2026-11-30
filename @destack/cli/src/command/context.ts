@@ -14,7 +14,7 @@ import type registryPackage from "@destack/registry/package";
 import { PackageName } from "@destack/package";
 import type { Setting } from "@destack/setting";
 import { Account, type PlacementEndpoint } from "@destack/account/object";
-import type { Device, MachineCredential } from "@destack/machine/device";
+import type { Device, LoopbackCredential } from "@destack/machine/device";
 import type { Session, SessionConsent, UserIdentity } from "@destack/account/client";
 import { Contact, principal, type StepUp } from "@destack/access";
 import { type Identifier, schema, Version } from "@destack/schema";
@@ -42,10 +42,10 @@ export class CommandContext implements AsyncDisposable {
     readonly environment: CommandEnvironment;
     /** The terminal the command line writes its output and diagnostics to. */
     readonly terminal: Terminal;
-    /** Open this computer's native device, which its machine created at its first start. */
-    readonly #open: () => Promise<Device<MachineCredential>>;
-    /** This computer's native device, opened on first use. */
-    #native: Promise<Device<MachineCredential>> | undefined;
+    /** Open this computer's device, which its machine created at its first start. */
+    readonly #open: () => Promise<Device<LoopbackCredential>>;
+    /** This computer's device, opened on first use. */
+    #device: Promise<Device<LoopbackCredential>> | undefined;
     /** The login the terminal acts as, read once. */
     #login: Promise<Login["row"] | undefined> | undefined;
     /** The session of the person signed in, opened once. */
@@ -59,9 +59,9 @@ export class CommandContext implements AsyncDisposable {
     /** What closes once the command line ran, such as its connections. */
     readonly #closing = new AsyncDisposableStack();
 
-    /** Act in an environment through the native device an opener opens, in the space of --space. */
+    /** Act in an environment through the device an opener opens, in the space of --space. */
     constructor(
-        open: () => Promise<Device<MachineCredential>>,
+        open: () => Promise<Device<LoopbackCredential>>,
         space: string | undefined,
         environment: CommandEnvironment,
     ) {
@@ -87,11 +87,11 @@ export class CommandContext implements AsyncDisposable {
         return this.environment.scheduler.run(load);
     }
 
-    /** Open this computer's native device once. */
-    native(): Promise<Device<MachineCredential>> {
-        this.#native ??= this.#open();
+    /** Open this computer's device once. */
+    device(): Promise<Device<LoopbackCredential>> {
+        this.#device ??= this.#open();
 
-        return this.#native;
+        return this.#device;
     }
 
     /** Read the person signed in on this machine, as `@me` reads, absent before anyone signs in. */
@@ -101,7 +101,7 @@ export class CommandContext implements AsyncDisposable {
 
     /** Read the login the terminal acts as, once, absent before anyone signs in. */
     login(): Promise<Login["row"] | undefined> {
-        this.#login ??= this.native().then((native) => native.login());
+        this.#login ??= this.device().then((device) => device.login());
 
         return this.#login;
     }
@@ -117,14 +117,14 @@ export class CommandContext implements AsyncDisposable {
 
     /** Call as the person the terminal acts as, refusing a computer nobody signed in on. */
     session(): Promise<Session<UserIdentity>> {
-        this.#session ??= (async () => (await this.native()).session(await this.#loginId()))();
+        this.#session ??= (async () => (await this.device()).session(await this.#loginId()))();
 
         return this.#session;
     }
 
     /** Read the login the terminal acts through, refusing a computer nobody signed in on. */
     async signedIn(): Promise<Login> {
-        return (await this.native()).signedIn(await this.#loginId());
+        return (await this.device()).signedIn(await this.#loginId());
     }
 
     /** Read the login the terminal acts as by its identifier, refusing none signed in. */
@@ -151,7 +151,7 @@ export class CommandContext implements AsyncDisposable {
 
             // take this computer's space setting, absent without one
             const { currentSpace } = await this.module(() => import("@destack/account/native"));
-            const set = await (await this.native()).setting(currentSpace);
+            const set = await (await this.device()).setting(currentSpace);
 
             return set ?? undefined;
         })();
@@ -161,7 +161,7 @@ export class CommandContext implements AsyncDisposable {
 
     /** Look up addresses as the signed-in person, through this computer's directory. */
     async lookup(): Promise<Lookup> {
-        return (await this.native()).lookup(await this.session());
+        return (await this.device()).lookup(await this.session());
     }
 
     /** Resolve a space the person types: an address such as `@florian/work`, else their name. */
@@ -182,9 +182,9 @@ export class CommandContext implements AsyncDisposable {
 
         // find a name of the person's own spaces, or one of their aliases
         const { spaceAliases } = await this.module(() => import("@destack/account/declare"));
-        const aliases = await (await this.native()).setting(spaceAliases);
+        const aliases = await (await this.device()).setting(spaceAliases);
 
-        return (await this.native()).find(await this.session(), name, aliases);
+        return (await this.device()).find(await this.session(), name, aliases);
     }
 
     /** Resolve the account claiming a handle. */
@@ -210,16 +210,16 @@ export class CommandContext implements AsyncDisposable {
 
     /** Find where the space the command line acts in lives, as the person signed in, once. */
     locate(): Promise<PlacementEndpoint> {
-        this.#location ??= (async () => (await this.native()).locate(await this.requireSpace()))();
+        this.#location ??= (async () => (await this.device()).locate(await this.requireSpace()))();
 
         return this.#location;
     }
 
     /** Read the address of a space: its name and its account's handle. */
     async address(space: Identifier<"space">): Promise<SpaceAddress> {
-        const native = await this.native();
+        const device = await this.device();
 
-        return (await this.session()).address(await native.locate(space));
+        return (await this.session()).address(await device.locate(space));
     }
 
     /** Read the account the person acts in: the space's, else their own. */
@@ -275,7 +275,7 @@ export class CommandContext implements AsyncDisposable {
         readonly accountId: Identifier<"account">;
     }> {
         // find the account of the name's handle and its home, whose forge serves its packages
-        const native = await this.native();
+        const device = await this.device();
         const accountId = await this.claimant(PackageName.split(name).handle);
         const home = Account.home(accountId);
 
@@ -285,10 +285,10 @@ export class CommandContext implements AsyncDisposable {
             () => import("@destack/registry/package"),
         );
         const session = await this.session();
-        const endpoint = session.endpoint(registryPackage.id, await native.locate(home));
+        const endpoint = session.endpoint(registryPackage.id, await device.locate(home));
 
         return {
-            client: createClient(registryPackage, endpoint, native.environment),
+            client: createClient(registryPackage, endpoint, device.environment),
             home,
             accountId,
         };
@@ -300,7 +300,7 @@ export class CommandContext implements AsyncDisposable {
         stack: AsyncDisposableStack,
     ): Promise<ObjectClient<Objects>> {
         // open the objects, closed with the stack
-        const client = await this.native();
+        const client = await this.device();
         const opened = await client.objects(objects);
         stack.defer(() => opened.close());
 
@@ -315,7 +315,7 @@ export class CommandContext implements AsyncDisposable {
     ) {
         // send as the person, answering at the terminal what a call asks of them
         const { createClient } = await this.module(() => import("@destack/object/client"));
-        const client = await this.native();
+        const client = await this.device();
         const session = await this.session();
         const answered = this.consent(consent);
 
@@ -344,8 +344,8 @@ export class CommandContext implements AsyncDisposable {
         await terminal.printDiagnostic(
             terminal.event("Waiting", "running", "for you to confirm it is you"),
         );
-        const native = await this.native();
-        const elevated = await native.signIn({ kind: "browser", stepUp }, async (state) => {
+        const device = await this.device();
+        const elevated = await device.signIn({ kind: "browser", stepUp }, async (state) => {
             if (state.kind === "open") {
                 await terminal.printDiagnostic(terminal.event("Opening", "running", state.url));
                 await environment.opener.openUrl(state.url);
@@ -353,7 +353,7 @@ export class CommandContext implements AsyncDisposable {
         });
 
         // act through the stepped-up sign-in from here on
-        this.#session = native.session(elevated.id);
+        this.#session = device.session(elevated.id);
 
         return this.#session;
     }

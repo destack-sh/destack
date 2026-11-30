@@ -61,7 +61,7 @@ import machinePackage from "../../package.ts";
 import { MachineError } from "../../error/index.ts";
 import { Lookup } from "@destack/stack/client";
 import stackPackage from "@destack/stack/package";
-import { MachineCredential } from "./credential.ts";
+import { LoopbackCredential } from "./credential.ts";
 import {
     computer,
     signIn,
@@ -168,7 +168,7 @@ export class Device<
     /** Open this release channel's device in an environment, as a client of its machine. */
     static current(
         environment: Environment<"files" | "process" | "host" | "server">,
-    ): Promise<Device<MachineCredential>> {
+    ): Promise<Device<LoopbackCredential>> {
         const home = UniverseHome.current(environment);
 
         return Device.open({ home: home.directory, environment, universe: home.universe });
@@ -260,8 +260,8 @@ export class Device<
     }
 
     /** Open the device its machine created, asking the machine for its people's credentials. */
-    static open(options: DeviceOptions): Promise<Device<MachineCredential>> {
-        return Device.#open(options, (opened) => new MachineCredential(opened.loopback));
+    static open(options: DeviceOptions): Promise<Device<LoopbackCredential>> {
+        return Device.#open(options, (opened) => new LoopbackCredential(opened.loopback));
     }
 
     /** Open the device its machine created: its local objects, logins, settings and visits. */

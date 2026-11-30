@@ -53,10 +53,10 @@ if (selected !== undefined) {
 }
 // run the command line on this computer's device and exit with its status
 else {
-    await using native = new NativeDevice(environment);
+    await using device = new NativeDevice(environment);
     environment.process.exitCode = await CommandLine.run(
         environment.process.arguments,
-        () => native.open(),
+        () => device.open(),
         environment,
     );
 }

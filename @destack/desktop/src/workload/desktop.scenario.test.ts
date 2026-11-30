@@ -48,12 +48,12 @@ test("show a person another program signs in after the desktop started, once the
         relay: relay.url,
         localObjects: DESKTOP_OBJECTS,
     });
-    const native = laptop.device;
+    const device = laptop.device;
 
     // start the desktop, which opens the issuer's sign-in in a window while nobody is signed in
     const { shell, sent, next, emit, close } = openShell();
     const environment = { ...laptop.environment, process: testHost().process };
-    const desktop = await Desktop.open(native, shell, Link.of(new Profile("local")), environment);
+    const desktop = await Desktop.open(device, shell, Link.of(new Profile("local")), environment);
     const running = desktop.run(undefined);
     await world.simulation.wait(next(isAction("window.open")));
 
@@ -72,7 +72,7 @@ test("show a person another program signs in after the desktop started, once the
 
     // sign them out as the CLI does, and see the desktop offer signing in
     const offered = next(isOffered("Sign In…"));
-    await native.signOut(await native.signedIn(signedIn.id));
+    await device.signOut(await device.signedIn(signedIn.id));
     await world.simulation.wait(offered);
 
     // stop the desktop

@@ -2,7 +2,7 @@ import { testHost } from "@destack/test/host";
 import { Terminal } from "../terminal/index.ts";
 import { SpaceAddress } from "@destack/account/address";
 import type { Login } from "@destack/account/native";
-import { Device, type MachineCredential } from "@destack/machine/device";
+import { Device, type LoopbackCredential } from "@destack/machine/device";
 import {
     type TestHomeOptions,
     type TestInstall,
@@ -58,7 +58,7 @@ export class TerminalFixture {
     /** The computer serving the owner's home, the owner signed in on its device. */
     readonly computer: TestComputer;
     /** The computer's device as its command lines open it, a client of its machine. */
-    readonly native: Device<MachineCredential>;
+    readonly device: Device<LoopbackCredential>;
     /** The owner's login on the computer. */
     readonly login: Login["row"];
     /** The environment variables each command line runs with. */
@@ -67,13 +67,13 @@ export class TerminalFixture {
     /** Take the computer, its client device and the owner's login. */
     private constructor(
         computer: TestComputer,
-        native: Device<MachineCredential>,
+        device: Device<LoopbackCredential>,
         login: Login["row"],
         variables: Readonly<Record<string, string>>,
     ) {
         // set the computer, its client device, the owner's login and the variables
         this.computer = computer;
-        this.native = native;
+        this.device = device;
         this.login = login;
         this.#variables = variables;
     }
@@ -91,25 +91,25 @@ export class TerminalFixture {
             ...prepared,
         });
         const { world } = home;
-        const native = await Device.open({
+        const device = await Device.open({
             home: home.directory,
             environment: world.simulation.environment(TERMINAL_NODE),
             universe: world.universe.origin,
         });
-        onTestFinished(() => native[Symbol.asyncDispose]());
+        onTestFinished(() => device[Symbol.asyncDispose]());
 
         // read the owner's login as the command lines read it
-        const row = await native.local.query.login.findFirst({ where: { id: login } });
+        const row = await device.local.query.login.findFirst({ where: { id: login } });
         if (row === undefined) {
             throw new TypeError(`the home's device has no login '${login}'`);
         }
 
-        return new TerminalFixture(home, native, row, variables);
+        return new TerminalFixture(home, device, row, variables);
     }
 
     /** Close the computer's client device, then the computer. */
     async [Symbol.asyncDispose](): Promise<void> {
-        await this.native[Symbol.asyncDispose]();
+        await this.device[Symbol.asyncDispose]();
         await this.computer[Symbol.asyncDispose]();
     }
 
@@ -180,10 +180,10 @@ export class TerminalFixture {
     async object(type: ObjectType, name: string, id: string): Promise<JsonObject> {
         // follow the installation's objects as the owner, until the object replicates
         await using stack = new AsyncDisposableStack();
-        const session = await this.native.session(this.login.id);
+        const session = await this.device.session(this.login.id);
         const { home } = this.computer.world.owner;
         const objects = await this.wait(
-            this.native.open(session, { space: home, installation: name }, { type }, stack),
+            this.device.open(session, { space: home, installation: name }, { type }, stack),
         );
         const live = objects.query.type.findFirst({ where: { id } }).subscribe();
         stack.defer(() => live.close());
@@ -228,7 +228,7 @@ export class TerminalFixture {
         const node = simulation.environment(TERMINAL_NODE);
         const process = TerminalFixture.process(this.#variables, node.scheduler);
 
-        return new CommandContext(async () => this.native, space, { ...node, process });
+        return new CommandContext(async () => this.device, space, { ...node, process });
     }
 
     /** Wait for work the test started outside a command line, running the world meanwhile. */
@@ -289,7 +289,7 @@ export class TerminalFixture {
         const { simulation } = this.computer.world;
         const node = simulation.environment(TERMINAL_NODE);
         const process = TerminalFixture.process(this.#variables, node.scheduler, input);
-        const ended = CommandLine.run(words, async () => this.native, { ...node, process });
+        const ended = CommandLine.run(words, async () => this.device, { ...node, process });
 
         return new TerminalJob(process, simulation, ended);
     }

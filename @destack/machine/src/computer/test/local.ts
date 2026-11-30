@@ -4,7 +4,7 @@ import { PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
 import { argument, plural, t } from "@destack/locale";
 
-/** The package of the bookmarks this computer's native device stores. */
+/** The package of the bookmarks this computer's device stores. */
 export const desk = PackageVersion.parse({
     id: "package-01996ab0-0000-7000-8000-0000000000c5",
     name: "@example/desk",

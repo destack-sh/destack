@@ -26,16 +26,16 @@ function typed(code: string): string {
 test("sign a person in with a mailed code, and switch to their home when no space is set", async () => {
     // sign the owner in again, then once more after they switched to a space
     const terminal = await TerminalFixture.open();
-    const { native } = terminal;
+    const { device } = terminal;
     const first = await terminal.signIn(["login", "--email", OWNER_EMAIL], OWNER_EMAIL, [], typed);
-    await native.set(currentSpace, terminal.computer.world.owner.home);
+    await device.set(currentSpace, terminal.computer.world.owner.home);
     const second = await terminal.signIn(
         ["login", "--email", OWNER_EMAIL, "--json"],
         OWNER_EMAIL,
         [],
         typed,
     );
-    const stored = await native.local.query.login.findMany();
+    const stored = await device.local.query.login.findMany();
 
     // switch to the home once, keeping one login for the person
     expect({ first, second, stored: stored.map((row) => [row.id, row.subjectId]) }).toEqual({
@@ -56,10 +56,10 @@ test("sign a person in with a mailed code, and switch to their home when no spac
 test("act as a person signing in beside another, in their home instead of the other's space", async () => {
     // leave a second person signed in, acting in their home
     const terminal = await TerminalFixture.open();
-    const { native } = terminal;
+    const { device } = terminal;
     const other = await terminal.computer.signIn(OTHER_EMAIL);
-    await native.set(currentLogin, other.id);
-    await native.set(currentSpace, Account.home(Account.personal(other.subjectId)));
+    await device.set(currentLogin, other.id);
+    await device.set(currentSpace, Account.home(Account.personal(other.subjectId)));
 
     // sign the owner in, and act as them in their home
     const signedIn = await terminal.signIn(
@@ -70,8 +70,8 @@ test("act as a person signing in beside another, in their home instead of the ot
     );
     expect({
         output: signedIn.output,
-        login: await native.setting(currentLogin),
-        space: await native.setting(currentSpace),
+        login: await device.setting(currentLogin),
+        space: await device.setting(currentSpace),
     }).toEqual({
         output: `Signed in  as '${terminal.login.name}'\nSwitched  to space '${terminal.address("home")}'\n`,
         login: terminal.login.id,
@@ -104,7 +104,7 @@ test("sign a person out of this computer", async () => {
     const terminal = await TerminalFixture.open();
     expect([
         await terminal.printed(["logout", "--json"]),
-        await terminal.native.local.query.login.findMany(),
+        await terminal.device.local.query.login.findMany(),
     ]).toEqual([
         { code: 0, output: `${JSON.stringify({ id: terminal.login.id })}\n`, error: "" },
         [],
@@ -114,8 +114,8 @@ test("sign a person out of this computer", async () => {
 test("sign in again after signing out the person the login setting picked", async () => {
     // pick the owner as the person the terminal acts as, then sign them out
     const terminal = await TerminalFixture.open();
-    const { native } = terminal;
-    await native.set(currentLogin, terminal.login.id);
+    const { device } = terminal;
+    await device.set(currentLogin, terminal.login.id);
     const signedOut = await terminal.printed(["logout", "--json"]);
 
     // sign the owner in again
@@ -125,13 +125,13 @@ test("sign in again after signing out the person the login setting picked", asyn
         [],
         (code) => code,
     );
-    const [again] = await native.local.query.login.findMany();
+    const [again] = await device.local.query.login.findMany();
 
     // act as nobody once signed out, then as the owner's new login
     expect({
         signedOut: [signedOut.code, signedOut.error],
         signedIn: [signedIn.code, signedIn.error],
-        login: await native.setting(currentLogin),
+        login: await device.setting(currentLogin),
         isNewLogin: again !== undefined && again.id !== terminal.login.id,
     }).toEqual({
         signedOut: [0, ""],

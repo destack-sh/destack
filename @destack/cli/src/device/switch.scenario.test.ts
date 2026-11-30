@@ -60,7 +60,7 @@ test("switch to a space as this computer's space setting, which --space override
     expect({
         lines,
         listed: [listed.code, listed.error, installations],
-        setting: await terminal.native.setting(currentSpace),
+        setting: await terminal.device.setting(currentSpace),
         spaces: await line(["switch"]),
     }).toEqual({
         lines: [
@@ -107,8 +107,8 @@ test("switch to a space as this computer's space setting, which --space override
 test("refuse whoami and universe nouns while nobody is signed in", async () => {
     // sign the owner out
     const terminal = await TerminalFixture.open();
-    const { native } = terminal;
-    await native.signOut(await native.signedIn(terminal.login.id));
+    const { device } = terminal;
+    await device.signOut(await device.signedIn(terminal.login.id));
 
     // ask who is signed in, then list spaces, which only a signed-in person's catalog offers
     expect({

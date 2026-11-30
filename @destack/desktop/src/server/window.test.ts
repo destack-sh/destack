@@ -58,12 +58,12 @@ test("plan shown windows from window rows: show new rows, merge duplicate links,
     const first = await objects.query.window.findMany();
 
     // show notes, then ask for its focus and close the board
-    const native = new Map([
+    const device = new Map([
         [notes.id, shown(notes, "http://notes--personal--florian.localhost:7470/home", objects)],
     ]);
     await windows.focus({ id: notes.id }).confirmed;
     await windows.close({ id: board.id }).confirmed;
-    native.set(
+    device.set(
         board.id,
         shown(board, "http://tasks--personal--florian.localhost:7470/board", objects),
     );
@@ -72,7 +72,7 @@ test("plan shown windows from window rows: show new rows, merge duplicate links,
     // expect the duplicate merged into the earliest row and the closed board removed
     expect({
         first: Window.plan(new Map(), first),
-        second: Window.plan(native, second),
+        second: Window.plan(device, second),
     }).toEqual({
         first: [
             { kind: "show", row: first.find((row) => row.id === notes.id) },

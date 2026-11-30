@@ -6,7 +6,7 @@ const MOUNTED = /^\/(package-[^/]+)(\/.*)?$/u;
 /** The path a machine serves each space under. */
 const SPACE = /^\/spaces\/([^/]+)(\/.*)?$/u;
 
-/** The path where a machine takes calls to its computer's native device. */
+/** The path where a machine takes calls to its computer's device. */
 const DEVICE = /^\/devices\/([^/]+)(\/.*)?$/u;
 
 /** The path where a machine takes calls to each installation it serves. */
@@ -67,9 +67,9 @@ export const SpaceMount = {
     },
 };
 
-/** The paths where machines take calls to the local objects of their computer's native device. */
+/** The paths where machines take calls to the local objects of their computer's device. */
 export const DeviceMount = {
-    /** Build the path a native device's local objects are served at. */
+    /** Build the path a device's local objects are served at. */
     path(deviceId: string): `/devices/${string}` {
         return `/devices/${deviceId}`;
     },

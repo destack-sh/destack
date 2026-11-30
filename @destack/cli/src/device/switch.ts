@@ -33,7 +33,7 @@ export const switchCommand: CommandBody = {
         // resolve the space as the person names it, requiring one they can open
         const resolved = await context.resolve(present(named, "the space argument"));
         const space = await context.address(resolved);
-        const client = await context.native();
+        const client = await context.device();
 
         // set it as this computer's space
         await client.set(currentSpace, resolved);

@@ -23,5 +23,5 @@ export const currentLogin = defineSetting({
     scope: "device",
 });
 
-/** The settings of a computer's native device, which it stores as local objects. */
+/** The settings of a computer's device, which it stores as local objects. */
 export const NATIVE_SETTINGS: readonly Setting[] = [currentSpace, currentLogin];

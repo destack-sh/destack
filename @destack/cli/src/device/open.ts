@@ -39,8 +39,8 @@ export const openCommand: CommandBody = {
         // open its page on its origin in the browser, which signs the person in at the universe
         if (options["browser"] === true) {
             const session = await context.session();
-            const native = await context.native();
-            const { url } = await native.launch(session, address);
+            const device = await context.device();
+            const { url } = await device.launch(session, address);
             await context.terminal.printDiagnostic(
                 context.terminal.event("Opening", "running", url),
             );
@@ -52,7 +52,7 @@ export const openCommand: CommandBody = {
         // open it as a window of the running desktop, else launch the desktop with it
         else {
             const link = links.format(address);
-            const desktop = new Application((await context.native()).home, context.environment);
+            const desktop = new Application((await context.device()).home, context.environment);
             if (await desktop.isRunning()) {
                 await using stack = new AsyncDisposableStack();
                 const windows = await context.objects({ window }, stack);

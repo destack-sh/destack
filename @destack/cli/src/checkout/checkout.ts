@@ -78,7 +78,7 @@ export class LocalCheckout {
         context: CommandContext,
     ): Promise<LocalCheckout> {
         // find the checkout of the directory, registering its working tree when none has it
-        const client = await context.native();
+        const client = await context.device();
         const canonical = await context.environment.files.realPath(directory);
         const { machineId } = await client.loopback.computer();
         const register = (source: WorkingTreeSource) =>
@@ -144,7 +144,7 @@ export class LocalCheckout {
     /** Push the working tree as it is, or HEAD with no uncommitted change, to the reference. */
     async push(context: CommandContext, of: "tree" | "head"): Promise<{ readonly commit: Commit }> {
         // lease the repository to write as the person, and push with the lease
-        const client = await context.native();
+        const client = await context.device();
         const { client: registry, home } = await context.registry(this.name);
         const lease = await registry.repository.push({ spaceId: home, id: this.repository });
         const pushed = await client.machine().checkout.push({
@@ -163,11 +163,11 @@ export class LocalCheckout {
     async build(commit: Commit, context: CommandContext): Promise<Identifier<"build">> {
         // create the build in the space, which answers a live build of the same source
         const space = await context.requireSpace();
-        const native = await context.native();
-        const stack = await context.package(stackPackage, await native.locate(space));
+        const device = await context.device();
+        const stack = await context.package(stackPackage, await device.locate(space));
         const created = await stack.build.create({
             spaceId: space,
-            requestId: RequestId.create(native.environment),
+            requestId: RequestId.create(device.environment),
             source: { kind: "commit", repository: this.repository, commit, directory: this.path },
         });
 

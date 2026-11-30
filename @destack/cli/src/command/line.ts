@@ -1,7 +1,7 @@
 import type {} from "@destack/package/import-meta";
 import { COMPLETE, Completion } from "../device/completion.ts";
 import { Launcher } from "../device/launcher.ts";
-import type { Device, MachineCredential } from "@destack/machine/device";
+import type { Device, LoopbackCredential } from "@destack/machine/device";
 import { type CommandEnvironment, CommandContext } from "./context.ts";
 import { CommandTree, GLOBAL_OPTIONS, SEPARATOR } from "./command.ts";
 import { root } from "./root.ts";
@@ -82,10 +82,10 @@ export class CommandLine {
         return new CommandLine({ space, isJson, isVersion, words: remaining });
     }
 
-    /** Run a command line through this computer's native device and return a shell exit status. */
+    /** Run a command line through this computer's device and return a shell exit status. */
     static async run(
         words: readonly string[],
-        open: () => Promise<Device<MachineCredential>>,
+        open: () => Promise<Device<LoopbackCredential>>,
         environment: CommandEnvironment,
     ): Promise<number> {
         // only recognize flags before the positional argument separator

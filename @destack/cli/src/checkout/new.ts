@@ -43,7 +43,7 @@ export const newCommand: CommandBody = {
         });
 
         // create the package's repository in its account, at its universe's address
-        const device = await context.native();
+        const device = await context.device();
         const forge = await context.registry(name);
         const repository = await forge.client.repository.create({
             spaceId: forge.home,

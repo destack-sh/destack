@@ -181,11 +181,11 @@ export class CatalogEntry {
         }
         // read this computer's device
         else if (level === "device") {
-            return (await context.native()).id;
+            return (await context.device()).id;
         }
         // read this machine
         else if (level === "machine") {
-            const { machine } = await (await context.native()).loopback.read();
+            const { machine } = await (await context.device()).loopback.read();
 
             return machine;
         }
@@ -219,14 +219,14 @@ export class CatalogEntry {
         // connect to this computer's device, and its machine's partition by the partition header
         const { packageId } = implementation;
         const name = implementation.installation?.name;
-        const native = await context.native();
+        const device = await context.device();
         const path = PackageMount.path(packageId);
         if (store === "device") {
-            return native.loopback.connection(path, scope);
+            return device.loopback.connection(path, scope);
         } else if (store === "machine") {
-            const { machine } = await native.loopback.read();
+            const { machine } = await device.loopback.read();
 
-            return native.loopback.connection(path, scope, machine);
+            return device.loopback.connection(path, scope, machine);
         }
 
         // connect to the universe at the person's issuer, stepping up as a call asks
@@ -242,7 +242,7 @@ export class CatalogEntry {
         else if (store === "registry") {
             const home = Account.home(await context.account());
 
-            return session.connection(handle, home, async () => native.place({ space: home }), {
+            return session.connection(handle, home, async () => device.place({ space: home }), {
                 elevate,
             });
         }
@@ -251,7 +251,7 @@ export class CatalogEntry {
         const space = await context.requireSpace();
         const location = name === undefined ? { space } : { space, installation: name };
 
-        return session.connection(handle, space, async () => native.place(location), { elevate });
+        return session.connection(handle, space, async () => device.place(location), { elevate });
     }
 }
 

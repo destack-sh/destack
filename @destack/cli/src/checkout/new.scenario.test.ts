@@ -31,14 +31,14 @@ test("make a package from a published template in a new repository and its check
     const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], published);
 
     // make a package from the template in a new repository, checked out in a directory
-    const directory = join(terminal.native.home, "notes");
+    const directory = join(terminal.device.home, "notes");
     const options = ["--template", "@example/starter", "--json"];
     const printed = await terminal.printed(["new", "@example/notes", directory, ...options]);
     expect([printed.code, printed.error]).toEqual([0, ""]);
     const created = Created.parse(JSON.parse(printed.output));
 
     // read what it wrote, its fresh identifier aside
-    const files = terminal.native.environment.files;
+    const files = terminal.device.environment.files;
     const read = async (path: string) => files.readTextFile(join(created.directory, path));
     const manifest: unknown = JSON.parse(await read("package.json"));
     const { id, ...definition } = schema

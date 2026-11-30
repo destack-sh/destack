@@ -211,7 +211,7 @@ async function resolve(context: CommandContext, declared: Setting): Promise<Sett
     const { scope } = declared.definition;
     const user = await context.me();
     if (scope === "device") {
-        const id = (await context.native()).id;
+        const id = (await context.device()).id;
 
         return SettingResolution.parse(declared.resolve({ scope: id }, [], [id], device));
     }

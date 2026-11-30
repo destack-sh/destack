@@ -68,9 +68,9 @@ async function build(terminal: TerminalFixture, target: Installation) {
 /** Make the owner's notebooks package from the starter template, with a change when asked. */
 async function notebooks(terminal: TerminalFixture, state: "committed" | "uncommitted") {
     // make it under the owner's handle in a new directory
-    const { files } = terminal.native.environment;
+    const { files } = terminal.device.environment;
     const name = `@${terminal.computer.world.owner.handle}/notebooks-${state}`;
-    const directory = join(terminal.native.home, `notebooks-${state}`);
+    const directory = join(terminal.device.home, `notebooks-${state}`);
     const template = ["--template", "@example/starter"];
     const made = await terminal.printed(["new", name, directory, ...template]);
     expect([made.code, made.error]).toEqual([0, ""]);
@@ -132,7 +132,7 @@ test("follow a package's latest release, then pin the installation to the releas
 
     // run the one release, following latest and then pinned, on a build of the release
     const builds = [await build(terminal, converged), await build(terminal, settled)];
-    const { files } = terminal.native.environment;
+    const { files } = terminal.device.environment;
     const declared = schema
         .looseObject({ id: schema.string() })
         .parse(JSON.parse(await files.readTextFile(join(directory, "destack.json"))));

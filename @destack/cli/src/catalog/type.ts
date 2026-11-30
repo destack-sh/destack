@@ -1000,7 +1000,7 @@ async function* watch(
     context: CommandContext,
 ): AsyncGenerator<readonly JsonObject[]> {
     // replicate the type's rows in memory as the person signed in
-    const { environment } = await context.native();
+    const { environment } = await context.device();
     const objects = ObjectType.keyed([noun.type]);
     const database = await connectBunSqlite(":memory:", ObjectClient.tables(objects), {
         environment,

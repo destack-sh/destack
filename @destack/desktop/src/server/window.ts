@@ -22,7 +22,7 @@ const READY = "Ready";
 /** A shown window's ready condition. */
 const SHOWN: Decision = { status: "true", reason: "Shown", message: "" };
 
-/** One change a set of window rows asks of the shell and the native device. */
+/** One change a set of window rows asks of the shell and the device. */
 export type WindowStep =
     | {
           /** Launch a row's link and show it in a new window. */

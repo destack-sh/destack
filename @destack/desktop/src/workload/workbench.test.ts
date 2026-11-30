@@ -100,7 +100,7 @@ async function signedIn(
             report: (_, error) => {
                 throw error;
             },
-            native: {
+            device: {
                 launch: async (_session, address) => launched.url(address),
                 locate: refuse,
                 lookup: () => {

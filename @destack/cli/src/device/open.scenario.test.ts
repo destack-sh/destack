@@ -6,7 +6,7 @@ import { InstallationOrigin, SpaceAddress, SpaceOrigin } from "@destack/account/
 import { expect, onTestFinished, test } from "@destack/test";
 import { TerminalFixture } from "../test/terminal.ts";
 
-/** Run a command line through this computer's native device, returning what it prints. */
+/** Run a command line through this computer's device, returning what it prints. */
 async function output(terminal: TerminalFixture, words: readonly string[]): Promise<string> {
     const shown = await terminal.printed([...words, "--json"]);
     expect(shown.error).toBe("");
@@ -16,12 +16,12 @@ async function output(terminal: TerminalFixture, words: readonly string[]): Prom
 
 test("open a link as a window of the running desktop", async () => {
     const terminal = await TerminalFixture.open({ DESTACK_PROFILE: "local" });
-    const { native } = terminal;
+    const { device } = terminal;
     const link = "destack-local://example/home/inbox";
 
     // open the link while a desktop runs
     await using desktop = await new DesktopLock(
-        native.home,
+        device.home,
         terminal.computer.environment,
     ).acquire();
     const answered = schema
@@ -29,7 +29,7 @@ test("open a link as a window of the running desktop", async () => {
         .parse(JSON.parse(await output(terminal, ["open", link])));
 
     // store it as a window row, which the desktop shows
-    const windows = await native.objects({ window });
+    const windows = await device.objects({ window });
     onTestFinished(() => windows.close());
     const rows = await windows.query.window.findMany();
 
@@ -58,13 +58,13 @@ test("open an object by its identifier as a window of the running desktop", asyn
 
     // open the card while a desktop runs
     await using desktop = await new DesktopLock(
-        terminal.native.home,
+        terminal.device.home,
         terminal.computer.environment,
     ).acquire();
     const answered = await output(terminal, ["--space", "home", "open", id]);
 
     // read the windows the desktop shows, and the card's link: its space's address opening the object
-    const windows = await terminal.native.objects({ window });
+    const windows = await terminal.device.objects({ window });
     onTestFinished(() => windows.close());
     const rows = await windows.query.window.findMany();
     const { home } = terminal.computer.world.owner;

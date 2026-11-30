@@ -144,7 +144,7 @@ export class Banner {
     /** Answer the banner's action as the person on the activity it tells of. */
     async act(
         person: Pick<Workbench, "session" | "address">,
-        native: Pick<Device, "open">,
+        device: Pick<Device, "open">,
         name: string,
         text?: string,
     ): Promise<void> {
@@ -152,7 +152,7 @@ export class Banner {
         const shown = this.activity;
         const address = await person.address(shown.scope);
         await using stack = new AsyncDisposableStack();
-        const installations = await native.open(
+        const installations = await device.open(
             person.session,
             { space: address },
             { installation },
@@ -169,7 +169,7 @@ export class Banner {
         }
 
         // run the action there as the person
-        const activities = await native.open(
+        const activities = await device.open(
             person.session,
             {
                 space: address,

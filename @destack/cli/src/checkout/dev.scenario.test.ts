@@ -65,7 +65,7 @@ async function git(directory: string, ...command: readonly string[]): Promise<st
 async function notes() {
     // make it in the person's home directory under the owner's handle
     const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], PUBLISHED);
-    const directory = join(terminal.native.home, "notes");
+    const directory = join(terminal.device.home, "notes");
     const name = `@${terminal.computer.world.owner.handle}/notes`;
     const template = ["--template", "@example/starter"];
     const made = await terminal.printed(["new", name, directory, ...template]);
@@ -105,7 +105,7 @@ test("build a checkout's working tree at the commit its push answers, until the 
 test("build an organization's package in a member's own home, its repository at the organization's", async () => {
     // make the organization's widget, whose repository the organization's home keeps
     const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], PUBLISHED);
-    const directory = join(terminal.native.home, "widget");
+    const directory = join(terminal.device.home, "widget");
     const template = ["--template", "@example/starter"];
     const made = await terminal.printed(["new", "@example/widget", directory, ...template]);
     expect([made.code, made.error]).toEqual([0, ""]);
@@ -143,7 +143,7 @@ test("develop a checkout: build each pushed change, run its build, and stop on a
     const developing = await versions();
 
     // change a source file, and wait until the change is pushed
-    const { files } = terminal.native.environment;
+    const { files } = terminal.device.environment;
     await files.writeTextFile(join(directory, "src/note.ts"), "export const note = 1;\n");
     await pushed(2);
 
@@ -170,7 +170,7 @@ test("develop a checkout: build each pushed change, run its build, and stop on a
 test("build a pushed commit again when its last build failed", async () => {
     // commit a source file that fails to compile, so every push is HEAD itself
     const { terminal, directory } = await notes();
-    const { files } = terminal.native.environment;
+    const { files } = terminal.device.environment;
     await files.writeTextFile(join(directory, "src/note.ts"), "export const note = ;\n");
     await git(directory, "add", "--all");
     await git(directory, "commit", "--quiet", "--message=Break the note");

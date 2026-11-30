@@ -70,8 +70,8 @@ export const devCommand: CommandBody = {
         const checkout = await LocalCheckout.open(specifier.directory, isFork, context);
         const target = await checkout.target(context);
         const spaceId = await context.requireSpace();
-        const native = await context.native();
-        const place = await native.locate(spaceId);
+        const device = await context.device();
+        const place = await device.locate(spaceId);
         const stack = await context.package(stackPackage, place);
         const { items } = await stack.installation.list({
             scope: spaceId,
@@ -86,14 +86,14 @@ export const devCommand: CommandBody = {
             await stack.installation.detach({
                 scope: spaceId,
                 id: declared.id,
-                requestId: RequestId.create(native.environment),
+                requestId: RequestId.create(device.environment),
                 fields: ["selection"],
             });
             const detached = await stack.installation.get({ scope: spaceId, id: declared.id });
             await stack.installation.update({
                 scope: spaceId,
                 id: declared.id,
-                requestId: RequestId.create(native.environment),
+                requestId: RequestId.create(device.environment),
                 revision: detached.revision,
                 selection: target.selection,
             });
@@ -104,7 +104,7 @@ export const devCommand: CommandBody = {
 
         // print where the installation answers, as a development server prints its address
         const session = await context.session();
-        const url = await native
+        const url = await device
             .lookup(session)
             .origin(await context.address(spaceId), name, place);
         await terminal.print(
@@ -133,7 +133,7 @@ export const devCommand: CommandBody = {
             await stack.installation.update({
                 scope: spaceId,
                 id,
-                requestId: RequestId.create(native.environment),
+                requestId: RequestId.create(device.environment),
                 revision: current.revision,
                 selection: { kind: "build", build: built },
             });
@@ -162,7 +162,7 @@ export const devCommand: CommandBody = {
                 await stack.installation.attach({
                     scope: spaceId,
                     id: declared.id,
-                    requestId: RequestId.create(native.environment),
+                    requestId: RequestId.create(device.environment),
                     fields: ["selection"],
                 });
             }
@@ -213,7 +213,7 @@ async function publish(
     values: CommandCall["options"],
 ): Promise<void> {
     // build the package in the home of its name's account, whose forge holds its repository and releases
-    const native = await context.native();
+    const device = await context.device();
     const read = await readPackageJson(
         await context.environment.files.realPath(directory),
         context.environment.files,
@@ -224,11 +224,11 @@ async function publish(
 
     // publish the build and the account's builds it pins that the forge lacks, as the person
     const consent = values["yes"] === true ? "approve" : "ask";
-    const stack = await context.package(stackPackage, await native.locate(home), consent);
+    const stack = await context.package(stackPackage, await device.locate(home), consent);
     const published = await stack.build.publish({
         spaceId: built.space,
         id: built.id,
-        requestId: RequestId.create(native.environment),
+        requestId: RequestId.create(device.environment),
         account: accountId,
     });
 
@@ -266,15 +266,15 @@ async function build(
     readonly package: PackageJson["package"];
 }> {
     // draw request identifiers from the device's environment
-    const native = await context.native();
-    const { environment } = native;
+    const device = await context.device();
+    const { environment } = device;
 
     // push the checkout's working tree, or its HEAD for a release, which refuses uncommitted changes
     const checkout = await LocalCheckout.open(directory, false, context);
     const { commit } = await checkout.push(context, version === "release" ? "head" : "tree");
 
     // read the space and the outputs
-    const stack = await context.package(stackPackage, await native.locate(space));
+    const stack = await context.package(stackPackage, await device.locate(space));
     const named = CommandOption.string(values["outputs"], "outputs");
     const read = await readPackageJson(
         await context.environment.files.realPath(directory),
@@ -318,7 +318,7 @@ async function follow(
     json: boolean,
 ): Promise<stackObject.Build> {
     // copy the space's builds until an interrupt, which leaves the build running for whoever shares it
-    const client = await context.native();
+    const client = await context.device();
     const session = await context.session();
     await using opened = new AsyncDisposableStack();
     const builds = await client.open(session, { space }, { build: stackObject.build }, opened);

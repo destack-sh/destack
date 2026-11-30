@@ -14,5 +14,5 @@ export const autostart = defineSetting({
     scope: "device",
 });
 
-/** The settings of the desktop, beside the native device's settings. */
+/** The settings of the desktop, beside the device's settings. */
 export const DESKTOP_SETTINGS: readonly Setting[] = [start, shortcut, autostart];

@@ -63,7 +63,7 @@ export type WorkbenchDesktop = Pick<
     | "notify"
 > & {
     /** This computer's device: its issuer, views it launches and visits of objects it opens. */
-    readonly native: Pick<Device, "launch" | "locate" | "lookup" | "open"> & {
+    readonly device: Pick<Device, "launch" | "locate" | "lookup" | "open"> & {
         /** The issuer people sign in at, whose origin signs the windows' origins in. */
         readonly issuer: Pick<Device["issuer"], "url">;
     };
@@ -161,7 +161,7 @@ export class Workbench {
             objects,
             shell,
             report: (error) => desktop.report("window.failed", error),
-            universe: new URL(desktop.native.issuer.url).origin,
+            universe: new URL(desktop.device.issuer.url).origin,
         };
         this.#client = schema.identifier("client").parse(fields.login.row.clientId);
         this.#capabilities = fields.capabilities;
@@ -172,22 +172,22 @@ export class Workbench {
 
     /** Read the address of a space: its name and its account's handle. */
     async address(spaceId: Identifier<"space">): Promise<SpaceAddress> {
-        return this.session.address(await this.#desktop.native.locate(spaceId));
+        return this.session.address(await this.#desktop.device.locate(spaceId));
     }
 
     /** Find the view of a category in the person's home, at a path. */
     async view(category: ViewCategory, path = "/"): Promise<ViewAddress> {
         // locate the person's home, then find its view of the category
-        const native = this.#desktop.native;
+        const device = this.#desktop.device;
         const home = Account.home((await this.session.personal()).id);
-        const place = await native.locate(home);
+        const place = await device.locate(home);
 
-        return native.lookup(this.session).view(await this.session.address(place), category, path);
+        return device.lookup(this.session).view(await this.session.address(place), category, path);
     }
 
     /** Open what a signed-in person sees on this machine of their account, and follow it. */
     static async open(
-        desktop: WorkbenchDesktop & Pick<Desktop, "native" | "environment" | "local">,
+        desktop: WorkbenchDesktop & Pick<Desktop, "device" | "environment" | "local">,
         session: Session<UserIdentity>,
         login: Login,
         machineId: Identifier<"machine">,
@@ -205,7 +205,7 @@ export class Workbench {
                     session.send(
                         request,
                         OBSERVABILITY_PACKAGE.id,
-                        await desktop.native.locate(home.space),
+                        await desktop.device.locate(home.space),
                     ),
             },
             (error) => desktop.local.captureException(error, { isEscaped: true }),
@@ -219,19 +219,19 @@ export class Workbench {
         opened.defer(() => telemetry.shutdown());
 
         // replicate the person's inbox, the account's spaces and their settings
-        const inbox = await desktop.native.open(
+        const inbox = await desktop.device.open(
             session,
             home,
             { notification, activity, message },
             opened,
         );
-        const account = await desktop.native.open(
+        const account = await desktop.device.open(
             session,
             { scope: accountId },
             { machine, placement, space },
             opened,
         );
-        const settings = await desktop.native.open(
+        const settings = await desktop.device.open(
             session,
             { scope: session.credential.subject.id },
             { setting },
@@ -286,7 +286,7 @@ export class Workbench {
         else if (event.action === "banner.acted") {
             await this.banners
                 .get(event.id)
-                ?.act(this, this.#desktop.native, event.name, event.text);
+                ?.act(this, this.#desktop.device, event.name, event.text);
         }
         // leave a dismissed banner's notification unread
         else {
@@ -525,7 +525,7 @@ export class Workbench {
             this.#windows.set(row.id, { kind: "launching" });
             try {
                 const launching = {
-                    launch: (asked: Address) => this.#desktop.native.launch(this.session, asked),
+                    launch: (asked: Address) => this.#desktop.device.launch(this.session, asked),
                 };
                 const opened = await Window.open(row, address, title, launching, this.#context);
                 await this.#record(row.id, opened);

@@ -47,8 +47,8 @@ interface Focus {
 
 /** This computer's running desktop: its menus, updates, autostart and the person signed in. */
 export class Desktop implements AsyncDisposable {
-    /** The native device of this computer. */
-    readonly native: Device;
+    /** The device of this computer. */
+    readonly device: Device;
     /** The native shell. */
     readonly shell: Shell;
     /** The desktop's local objects: its windows and the objects people opened. */
@@ -78,9 +78,9 @@ export class Desktop implements AsyncDisposable {
     /** The browser sign-in running and what stops it, absent while none runs. */
     #signingIn: { readonly done: Promise<void>; readonly stopping: AbortController } | undefined;
 
-    /** Run over the native device, the shell, the windows, the clients and the links. */
+    /** Run over the device, the shell, the windows, the clients and the links. */
     private constructor(
-        native: Device,
+        device: Device,
         shell: Shell,
         objects: ObjectClient<typeof DESKTOP_OBJECTS>,
         distributions: ObjectClient<{ readonly distribution: typeof distribution }>,
@@ -92,8 +92,8 @@ export class Desktop implements AsyncDisposable {
         this.#stopping = new AbortController();
         this.#opened = new AsyncDisposableStack();
 
-        // set the native device, the shell, the windows and the links
-        this.native = native;
+        // set the device, the shell, the windows and the links
+        this.device = device;
         this.shell = shell;
         this.objects = objects;
         this.links = links;
@@ -106,7 +106,7 @@ export class Desktop implements AsyncDisposable {
         this.menu = new Menu(shell, this.localization);
         this.#distributions = distributions;
         this.computers = computers;
-        this.autostart = new Autostart(native, this.menu, shell, this.localization);
+        this.autostart = new Autostart(device, this.menu, shell, this.localization);
 
         // read every fact of the host from its environment
         this.environment = environment;
@@ -127,31 +127,31 @@ export class Desktop implements AsyncDisposable {
     ): Promise<void> {
         // start this computer's machine and run as this user's one desktop
         await MachineProcess.current(environment).start(MACHINE_ENTRY);
-        await using native = await Device.current(environment);
-        await using lock = await new DesktopLock(native.home, environment).acquire();
+        await using device = await Device.current(environment);
+        await using lock = await new DesktopLock(device.home, environment).acquire();
         const links = Link.of(Profile.current(environment));
-        await using desktop = await Desktop.open(native, shell, links, environment);
+        await using desktop = await Desktop.open(device, shell, links, environment);
 
         // open the link the desktop launched with
         await desktop.run(link);
     }
 
-    /** Open the desktop over this computer's native device and its machine. */
+    /** Open the desktop over this computer's device and its machine. */
     static async open(
-        native: Device,
+        device: Device,
         shell: Shell,
         links: Link,
         environment: DesktopHost,
     ): Promise<Desktop> {
-        // open the windows as the native device, and follow the machine's distribution and record
+        // open the windows as the device, and follow the machine's distribution and record
         await using opened = new AsyncDisposableStack();
-        const objects = await native.objects(DESKTOP_OBJECTS);
-        const distributions = await native.follow({ distribution }, opened);
-        const computers = await native.follow({ computer }, opened);
+        const objects = await device.objects(DESKTOP_OBJECTS);
+        const distributions = await device.follow({ distribution }, opened);
+        const computers = await device.follow({ computer }, opened);
 
         // close the clients with the desktop
         const desktop = new Desktop(
-            native,
+            device,
             shell,
             objects,
             distributions,
@@ -248,8 +248,8 @@ export class Desktop implements AsyncDisposable {
     /** Start a browser sign-in unless a person is signed in or one runs, which the follow shows. */
     async signIn(): Promise<void> {
         // leave a person signed in here or by another program, and a sign-in that runs
-        const { native, shell } = this;
-        if (this.#signingIn !== undefined || (await native.login()) !== undefined) {
+        const { device, shell } = this;
+        if (this.#signingIn !== undefined || (await device.login()) !== undefined) {
             return;
         }
 
@@ -257,7 +257,7 @@ export class Desktop implements AsyncDisposable {
         await this.menu.set("account", Desktop.accountEntries({ status: "signingIn" }, this));
         const stopping = new AbortController();
         const signal = AbortSignal.any([this.#stopping.signal, stopping.signal]);
-        const signedIn = native.signIn(
+        const signedIn = device.signIn(
             { kind: "browser" },
             async (state) => {
                 // open the issuer's sign-in in a window, which returns to this computer's loopback
@@ -305,7 +305,7 @@ export class Desktop implements AsyncDisposable {
         // send the person's telemetry while their session stands, then revoke this computer's client
         const workbench = this.#requireWorkbench();
         await workbench.telemetry.flush();
-        await this.native.signOut(workbench.login);
+        await this.device.signOut(workbench.login);
     }
 
     /** Sign the person out and another person in. */
@@ -453,7 +453,7 @@ export class Desktop implements AsyncDisposable {
     /** Show whoever any program signs in on this computer, at every change until aborted. */
     async #followLogin(link: string | undefined, signal: AbortSignal): Promise<void> {
         // follow the signed-in people, the setting choosing among them and the machine's enrollment
-        const { local } = this.native;
+        const { local } = this.device;
         const followed = RelationalQuery.latest(
             {
                 signedIn: local.query.login.findMany({}),
@@ -469,7 +469,7 @@ export class Desktop implements AsyncDisposable {
             try {
                 // open the launch link for the first person shown, or the start link without windows
                 const [record] = computers;
-                const isShown = await this.#replace(this.native.choose(signedIn, chosen), record);
+                const isShown = await this.#replace(this.device.choose(signedIn, chosen), record);
                 const windows = await this.objects.query.window.findMany();
                 if (isShown && (pending !== undefined || windows.length === 0)) {
                     await this.openLink(pending ?? null);
@@ -551,8 +551,8 @@ export class Desktop implements AsyncDisposable {
         // stop a browser sign-in made stale by another program's, then show the login's person
         else {
             this.#signingIn?.stopping.abort();
-            const session = await this.native.session(login.id);
-            const signedIn = await this.native.signedIn(login.id);
+            const session = await this.device.session(login.id);
+            const signedIn = await this.device.signedIn(login.id);
             this.#workbench = await Workbench.open(
                 this,
                 session,
@@ -572,7 +572,7 @@ export class Desktop implements AsyncDisposable {
     /** Read the person's start link: their setting, else Home's start view in their home. */
     async #startLink(workbench: Workbench): Promise<string> {
         // read the setting first
-        const link = await this.native.setting(start);
+        const link = await this.device.setting(start);
 
         return link ?? this.links.format(await workbench.view("home"));
     }

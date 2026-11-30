@@ -18,7 +18,7 @@ const SIGN_IN_MILLISECONDS = 60_000;
 /** The email of a second person signed in on the computer. */
 const OTHER_EMAIL = "grace@example.test";
 
-test("store this computer's space and login settings as the native device's local values", async () => {
+test("store this computer's space and login settings as the device's local values", async () => {
     // sign the owner in, then read the defaults and set the space twice and the login once
     const computer = await TestComputer.open();
     const { device } = computer;

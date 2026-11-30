@@ -39,9 +39,9 @@ const OWNER_TOKEN_BYTES = 32;
 export class Authenticator {
     /** The owner's credential, published in the endpoint file. */
     readonly token: string;
-    /** The native device's credential, which verifies a signed-in person's own client. */
+    /** The device's credential, which verifies a signed-in person's own client. */
     readonly #credential: Pick<NativeClient, "verify">;
-    /** The native device whose logins name the people signed in here. */
+    /** The device whose logins name the people signed in here. */
     readonly #device: { readonly id: string; readonly database: DatabaseConnection };
     /** This machine as a principal. */
     readonly subject: Subject;
@@ -140,11 +140,11 @@ export class Authenticator {
         const clientId = schema.identifier("client").parse(await this.#credential.verify(token));
         const person = await this.#person(clientId);
 
-        // act as the person inside the native device, bound to the partition the call targets
-        const native = principal.device.reference(Scope.universe.id, this.#device.id);
+        // act as the person inside the device, bound to the partition the call targets
+        const device = principal.device.reference(Scope.universe.id, this.#device.id);
 
         return {
-            caller: { ...Caller.of(person), groups: [{ ...native, relation: CONTAINED }] },
+            caller: { ...Caller.of(person), groups: [{ ...device, relation: CONTAINED }] },
             credential: {
                 kind: "session",
                 id: clientId,

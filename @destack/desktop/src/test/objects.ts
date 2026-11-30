@@ -9,13 +9,13 @@ import { onTestFinished } from "@destack/test";
 import { type DESKTOP_OBJECTS, window } from "../object/index.ts";
 import type { Environment } from "@destack/environment";
 
-/** Store a native device's local objects of a package in an in-memory database. */
+/** Store a device's local objects of a package in an in-memory database. */
 export async function localObjects<const Objects extends Readonly<Record<string, ObjectType>>>(
     objects: Objects,
     environment: Environment,
     id: Identifier<"device"> = Identifier.create("device", environment),
 ): Promise<ObjectClient<Objects>> {
-    // store the objects in memory as the native device, on the test's environment
+    // store the objects in memory as the device, on the test's environment
     const database = await connectBunSqlite(":memory:", [], { environment: environment });
     onTestFinished(() => database.close());
     const device = principal.device.reference(Scope.universe.id, id);
@@ -33,7 +33,7 @@ export async function localObjects<const Objects extends Readonly<Record<string,
     return opened;
 }
 
-/** Store a native device's windows in an in-memory database, on the test's environment. */
+/** Store a device's windows in an in-memory database, on the test's environment. */
 export function desktopObjects(
     environment: Environment,
 ): Promise<ObjectClient<typeof DESKTOP_OBJECTS>> {

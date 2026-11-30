@@ -133,7 +133,7 @@ export const loginCommand: CommandBody = {
     },
     async run({ options, isJson: json }, context) {
         // read who the terminal acts as, then sign in and enroll this machine
-        const client = await context.native();
+        const client = await context.device();
         const acting = await client.login();
         const login = await signPersonIn(client, options, context);
 
@@ -159,7 +159,7 @@ export const logoutCommand: CommandBody = {
     async run({ isJson: json }, context) {
         // revoke the session at its issuer and remove the login
         const login = await context.signedIn();
-        await (await context.native()).signOut(login);
+        await (await context.device()).signOut(login);
         await context.terminal.print(
             json
                 ? JSON.stringify({ id: login.row.id })

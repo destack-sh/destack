@@ -166,7 +166,7 @@ export interface TestComputerOptions {
     readonly runtime?: ComputerOptions["runtime"];
     /** The installed distribution the machine stages and activates, none by default. */
     readonly distribution?: ComputerOptions["distribution"];
-    /** The native device's local objects beside the machine's own. */
+    /** The device's local objects beside the machine's own. */
     readonly localObjects?: Readonly<Record<string, ObjectType>>;
     /** The state directory to start over, a fresh one by default. */
     readonly directory?: string;
@@ -254,7 +254,7 @@ export class TestComputer implements AsyncDisposable {
         return this.computer.machine;
     }
 
-    /** The computer's native device. */
+    /** The computer's device. */
     get device(): Computer["device"] {
         return this.computer.device;
     }

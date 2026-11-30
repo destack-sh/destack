@@ -124,7 +124,7 @@ test("restrict machine procedures to the owner", async () => {
 test("authenticate the owner's direct calls and a client's key proof", async () => {
     // ask as the owner directly, from another computer through a proxy naming the loopback host, and from a browser
     const computer = await TestComputer.open();
-    const { device: native, authenticator } = computer.computer;
+    const { device: device, authenticator } = computer.computer;
     const asked = (headers: Record<string, string>) =>
         refusal(
             authenticator.authenticate(
@@ -144,7 +144,7 @@ test("authenticate the owner's direct calls and a client's key proof", async () 
     const signedIn = await computer.signIn(OWNER_EMAIL);
     computer.keychain(SESSIONS).secrets.clear();
     const registration = schema.identifier("client").parse(signedIn.clientId);
-    const proof = await native.credential.prove(await native.signedIn(signedIn.id));
+    const proof = await device.credential.prove(await device.signedIn(signedIn.id));
 
     // take the client's proof from this machine as the person
     const authentication = await authenticator.authenticate(
@@ -164,7 +164,7 @@ test("authenticate the owner's direct calls and a client's key proof", async () 
         owner: ["done", refused, refused],
         // the person, contained in this computer's device
         client: {
-            caller: { ...Caller.of(owner), groups: [{ ...native.subject, relation: "contained" }] },
+            caller: { ...Caller.of(owner), groups: [{ ...device.subject, relation: "contained" }] },
             credential: {
                 kind: "session",
                 id: registration,
@@ -284,8 +284,8 @@ test("stop the machine only as its own device", async () => {
 
 test("send a desktop's telemetry to its person's home", async () => {
     const { home: computer, login } = await TestComputer.home();
-    const { device: native, machine } = computer;
-    const home = accountObject.Account.home((await (await native.session(login)).personal()).id);
+    const { device: device, machine } = computer;
+    const home = accountObject.Account.home((await (await device.session(login)).personal()).id);
 
     // export a desktop's failure log to the home's observability as its person
     const now = computer.clock.now();
@@ -302,7 +302,7 @@ test("send a desktop's telemetry to its person's home", async () => {
         ],
     };
     const exported = await (
-        await native.session(login)
+        await device.session(login)
     ).send(
         new Request("http://127.0.0.1/v1/logs", {
             method: "POST",
@@ -310,7 +310,7 @@ test("send a desktop's telemetry to its person's home", async () => {
             body: JSON.stringify(body),
         }),
         observabilityPackage.id,
-        await native.locate(home),
+        await device.locate(home),
     );
     expect([exported.status, await exported.text()]).toEqual([200, "{}"]);
 

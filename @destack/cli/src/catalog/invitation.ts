@@ -34,9 +34,9 @@ export const shareCommand: CommandBody = {
                 `role '${asked}' is invalid: it must be one of '${Shareable.roles.join("', '")}'`,
             );
         }
-        const native = await context.native();
+        const device = await context.device();
         const spaceId = await context.requireSpace();
-        const accountId = (await native.locate(spaceId)).placement.scope;
+        const accountId = (await device.locate(spaceId)).placement.scope;
 
         // address the person: the user of a handle's personal account, or an email's contact
         const named = present(person, "the person argument");
@@ -46,7 +46,7 @@ export const shareCommand: CommandBody = {
         const session = await context.session();
         const invitation = await session.objects().invitation.create({
             scope: accountId,
-            requestId: RequestId.create(native.environment),
+            requestId: RequestId.create(device.environment),
             object: space.reference(accountId, spaceId),
             relationship: { relation: role.data, subject },
         });
@@ -96,7 +96,7 @@ export const acceptCommand: CommandBody = {
     isJson: true,
     async run({ arguments: { invitation }, isJson: json }, context) {
         // find the invitation among those to the person
-        const native = await context.native();
+        const device = await context.device();
         const session = await context.session();
         const user = session.credential;
         const { items } = await session.accounts().user.invited({ id: user.userId });
@@ -111,7 +111,7 @@ export const acceptCommand: CommandBody = {
         // accept it in the scope it lives in
         await session.objects().invitation.accept({
             scope: found.relationship.object.scope,
-            requestId: RequestId.create(native.environment),
+            requestId: RequestId.create(device.environment),
             id: found.id,
         });
         const { object } = found.relationship;

@@ -15,8 +15,8 @@ export type AutostartDevice = Pick<Device, "set" | "id"> & {
 
 /** Open the desktop at login as this computer's `autostart` setting says, offering its toggle. */
 export class Autostart {
-    /** The native device storing the setting. */
-    readonly #native: AutostartDevice;
+    /** The device storing the setting. */
+    readonly #device: AutostartDevice;
     /** The menus showing the toggle. */
     readonly #menu: Menu;
     /** The native shell registering the desktop at login. */
@@ -25,9 +25,9 @@ export class Autostart {
     readonly #localization: Localization;
 
     /** Apply the setting through the shell and show it in the menus, in a language. */
-    constructor(native: AutostartDevice, menu: Menu, shell: Shell, localization: Localization) {
+    constructor(device: AutostartDevice, menu: Menu, shell: Shell, localization: Localization) {
         // set the device, the menus, the shell and the language
-        this.#native = native;
+        this.#device = device;
         this.#menu = menu;
         this.#shell = shell;
         this.#localization = localization;
@@ -36,7 +36,7 @@ export class Autostart {
     /** Show the toggle as this computer's setting values say, at every change, until aborted. */
     async follow(signal: AbortSignal): Promise<void> {
         // watch this computer's values of the setting
-        const query = this.#native.local.query.deviceSetting.findMany({
+        const query = this.#device.local.query.deviceSetting.findMany({
             where: autostart.reference,
         });
         for await (const values of query.watch(signal)) {
@@ -47,7 +47,7 @@ export class Autostart {
     /** Register the desktop at login as the values say, and show the toggle checked as it. */
     async show(values: readonly Select<typeof deviceSetting.table>[]): Promise<void> {
         // resolve this computer's value along a chain of the device alone
-        const device = this.#native.id;
+        const device = this.#device.id;
         const selection = { scope: device };
         const chain = [device];
         const isEnabled = autostart.resolve(selection, [], chain, values).value;
@@ -60,7 +60,7 @@ export class Autostart {
                 id: "toggle",
                 title: this.#localization.render(t`Open at Login`),
                 isChecked: isEnabled,
-                run: () => this.#native.set(autostart, !isEnabled),
+                run: () => this.#device.set(autostart, !isEnabled),
             },
         ]);
     }
