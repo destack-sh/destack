@@ -4,7 +4,7 @@ import { present, schema } from "@destack/schema";
 
 import { Step } from "../method/step.ts";
 import { Casing } from "../object/name.ts";
-import { type StateField, StateMachine } from "../field/field.ts";
+import { type Field, StateMachine } from "../field/field.ts";
 import type { MethodContext } from "../method/context.ts";
 import type { MethodConfiguration } from "../method/method.ts";
 import { defineMethod, Method, type MethodVisibility } from "../method/method.ts";
@@ -25,25 +25,29 @@ export type StateFields = readonly (readonly [string, StateMachine])[];
 
 /** The transition names of an object's state fields. */
 type TransitionName<Fields> = {
-    [Property in keyof Fields]: Fields[Property] extends StateField<infer Machine>
-        ? keyof Machine["transitions"] & string
+    [Property in keyof Fields]: Fields[Property] extends Field<infer Configuration>
+        ? [Configuration["machine"]] extends [never]
+            ? never
+            : keyof Configuration["machine"]["transitions"] & string
         : never;
 }[keyof Fields];
 
 /** The transition of an object's state fields under a name. */
 type TransitionOf<Fields, Name> = {
-    [Property in keyof Fields]: Fields[Property] extends StateField<infer Machine>
-        ? Name extends keyof Machine["transitions"]
-            ? Machine["transitions"][Name]
-            : never
+    [Property in keyof Fields]: Fields[Property] extends Field<infer Configuration>
+        ? [Configuration["machine"]] extends [never]
+            ? never
+            : Name extends keyof Configuration["machine"]["transitions"]
+              ? Configuration["machine"]["transitions"][Name]
+              : never
         : never;
 }[keyof Fields];
 
 /** The fields a transition writes beside its state. */
 type TransitionFields<Transition> = Transition extends {
-    readonly fields: readonly (infer Field extends string)[];
+    readonly fields: readonly (infer Name extends string)[];
 }
-    ? Field
+    ? Name
     : never;
 
 /** Who may call a transition, clients too when it declares none. */
