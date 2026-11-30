@@ -6,24 +6,8 @@ import {
     InstallationName,
     InstallationVersion,
     type Package,
-    Latest,
-    Release,
 } from "@destack/object";
 import { StackError } from "../error/index.ts";
-
-/** The build a submission selects. */
-export const BuildReference = schema.discriminatedUnion("kind", [
-    Release,
-    Latest,
-    schema.object({
-        /** A succeeded build of the space. */
-        kind: schema.literal("build"),
-        /** The build. */
-        build: schema.identifier("build"),
-    }),
-]);
-/** The build a submission selects. */
-export type BuildReference = schema.Infer<typeof BuildReference>;
 
 /** An application installation as a stack declares it: its create input. */
 export const InstallationDefinition = schema
@@ -50,7 +34,9 @@ export const InstallationDefinition = schema
         labels: schema.record(schema.string().min(1), schema.string()),
     })
     .refine(
-        (installed) => installed.isolation !== "host" || installed.version?.kind === "host",
+        (installed) =>
+            installed.isolation !== "host" ||
+            (installed.version?.kind === "release" && installed.version.version === "host"),
         "a host installation runs the host's release",
     );
 /** A package installation declared in a configuration. */
@@ -140,7 +126,8 @@ export function install<
 
     // run the named version, else the host's for a host installation, else the stack's image's build
     const version =
-        options.version ?? (options.isolation === "host" ? { kind: "host" } : undefined);
+        options.version ??
+        (options.isolation === "host" ? { kind: "release", version: "host" } : undefined);
 
     return InstallationDefinition.parse({
         packageId: handle.id,
