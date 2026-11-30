@@ -64,7 +64,7 @@ test("read a view's groups from its enum in declared order, and refuse a field g
     );
 });
 
-test("extend a list query with a view's group order, a calendar's window and a timeline's window and order", () => {
+test("extend a list query with a view's group order and top objects, a calendar's window and a timeline's", () => {
     const query = { where: { title: { contains: "ship" } } };
     const window = { start: 100, end: 200 };
     const board = {
@@ -74,10 +74,12 @@ test("extend a list query with a view's group order, a calendar's window and a t
         groupBy: "state",
     };
     const list = { name: "list", title: t`List`, layout: { kind: "list" as const } };
+    const top = { parentId: { isNull: true } };
 
     expect({
         board: task.viewed(board, query, { now: 0, timeZone: "UTC" }),
         list: task.viewed(list, query, { now: 0, timeZone: "UTC" }),
+        nested: task.viewed({ ...list, hasNested: true }, query, { now: 0, timeZone: "UTC" }),
         calendar: Layout.query({ kind: "calendar", by: "dueAt" }, query, window),
         timeline: Layout.query(
             {
@@ -91,8 +93,9 @@ test("extend a list query with a view's group order, a calendar's window and a t
         ),
         table: Layout.query({ kind: "table" }, query),
     }).toEqual({
-        board: { ...query, orderBy: { state: "asc" } },
-        list: query,
+        board: { where: { AND: [query.where, top] }, orderBy: { state: "asc" } },
+        list: { where: { AND: [query.where, top] } },
+        nested: query,
         calendar: { where: { AND: [query.where, { dueAt: { gte: 100, lt: 200 } }] } },
         timeline: {
             where: { AND: [query.where, { startsAt: { lt: 200 } }] },
