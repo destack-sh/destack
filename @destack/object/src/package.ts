@@ -11,6 +11,7 @@ import { formerKey } from "./object/former.ts";
 import { activity } from "./history/activity.ts";
 import { objectView } from "./presentation/stored.ts";
 import { textChunk, textNode } from "./text/object.ts";
+import { tag, tagging } from "./tag/tag.ts";
 
 /** The handle a space and a machine serve their call log and access objects through. */
 export default definePackage({
@@ -32,6 +33,8 @@ export default definePackage({
         changeRequest,
         activity,
         objectView,
+        tag,
+        tagging,
         textChunk,
         textNode,
     ],

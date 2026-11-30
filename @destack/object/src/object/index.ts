@@ -28,6 +28,7 @@ export {
     type ObjectTypeOf,
     type ObjectIndex,
     type UniqueKey,
+    type AttachmentGrouping,
     type ObjectScope,
     type ObjectStorage,
 } from "./object.ts";

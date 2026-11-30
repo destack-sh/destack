@@ -38,6 +38,7 @@ import * as policyAccessExports from "../access/index.ts";
 import * as historyExports from "../history/index.ts";
 import * as sequenceExports from "../sequence/index.ts";
 import * as textExports from "../text/index.ts";
+import * as tagExports from "../tag/index.ts";
 import * as stackExports from "../stack/index.ts";
 import * as installationExports from "../installation/index.ts";
 import * as branchExports from "../branch/index.ts";
@@ -132,6 +133,7 @@ export class ExportIndex {
                 ...historyExports,
                 ...sequenceExports,
                 ...textExports,
+                ...tagExports,
                 ...stackExports,
                 ...branchExports,
                 ...approvalExports,

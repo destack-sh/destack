@@ -354,6 +354,29 @@
         "1h8xb1z0ljjqc": {
             "source": ".input {$count :number}\n.match $count\none {{View}}\n* {{Views}}",
             "translation": ".input {$count :number} .match $count one {{Weergave}} * {{Weergaven}}"
+        },
+        "2bi6e1592g4fm": {
+            "source": ".input {$count :number}\n.match $count\none {{Tag}}\n* {{Tags}}",
+            "translation": ".input {$count :number} .match $count one {{Tag}} * {{Tags}}"
+        },
+        "2v8cwpvu92s82": {
+            "source": ".input {$count :number}\n.match $count\none {{Tagging}}\n* {{Taggings}}",
+            "translation": ".input {$count :number} .match $count one {{Tagging}} * {{Taggings}}"
+        },
+        "plqdzfocykzo": {
+            "source": "Name",
+            "context": "label",
+            "translation": "Naam"
+        },
+        "1e86hkjxm8mr0": {
+            "source": "Add tag",
+            "context": "action",
+            "translation": "Tag toevoegen"
+        },
+        "2xnst6zffxit": {
+            "source": "Remove tag",
+            "context": "action",
+            "translation": "Tag verwijderen"
         }
     }
 }

@@ -12,6 +12,7 @@ export * from "./installation/index.ts";
 export * from "./history/index.ts";
 export * from "./sequence/index.ts";
 export * from "./text/index.ts";
+export * from "./tag/index.ts";
 export * from "./stack/index.ts";
 export * from "./branch/index.ts";
 export * from "./approval/index.ts";
