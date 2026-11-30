@@ -1,5 +1,8 @@
 import { schema, Version, type JsonObject } from "@destack/schema";
 
+/** The header carrying the universe's npm address path, as X-Forwarded-Prefix. */
+export const NPM_PREFIX_HEADER = "x-forwarded-prefix";
+
 /** The fields of a package file npm's abbreviated metadata lists, which clients resolve by. */
 const INSTALL_FIELDS = [
     "dependencies",
