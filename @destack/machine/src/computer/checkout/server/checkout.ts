@@ -429,13 +429,8 @@ export class CheckoutServer {
                     canonicalize(held.declarations.map((each) => each.description));
             if (held !== undefined && !isInstalling && !isDeclaring) {
                 // rebuild for a workerd deployment
-                const { items } = await stack.deployment.list({
-                    spaceId: installed.space,
-                    where: { installationId: installed.installation, runtime: "workerd" },
-                    limit: 1,
-                });
-                if ((changed?.size ?? 0) > 0 && items.length > 0) {
-                    await this.#record(row, installed, stack, directory, signal);
+                if ((changed?.size ?? 0) > 0 && (await this.#isOnWorkerd(stack, installed))) {
+                    await this.#record(row, installed, stack, directory, true, signal);
                 }
 
                 return { server: held, dependencies, modules };
@@ -450,10 +445,25 @@ export class CheckoutServer {
             });
             const server = await this.builder.serve(directory);
             this.#servers.set(installed.installation, { server, space: installed.space });
-            await this.#record(row, installed, stack, directory, signal);
+            const isStandalone = await this.#isOnWorkerd(stack, installed);
+            await this.#record(row, installed, stack, directory, isStandalone, signal);
 
             return { server, dependencies, modules: new Set(server.modules) };
         });
+    }
+
+    /** Report whether an installation deploys to workerd. */
+    async #isOnWorkerd(
+        stack: ClientOf<typeof stackPackage>,
+        installed: CheckoutInstallation,
+    ): Promise<boolean> {
+        const { items } = await stack.deployment.list({
+            spaceId: installed.space,
+            where: { installationId: installed.installation, runtime: "workerd" },
+            limit: 1,
+        });
+
+        return items.length > 0;
     }
 
     /** Push a development build of the checkout and select it. */
@@ -462,11 +472,12 @@ export class CheckoutServer {
         installed: CheckoutInstallation,
         stack: ClientOf<typeof stackPackage>,
         directory: string,
+        isStandalone: boolean,
         signal: AbortSignal,
     ): Promise<void> {
         // push the image and record its build
         const { environment } = this.machine;
-        const image = await this.builder.image(directory, installed.space, signal);
+        const image = await this.builder.image(directory, installed.space, isStandalone, signal);
         const created = await stack.build.create({
             spaceId: installed.space,
             requestId: RequestId.create(environment),

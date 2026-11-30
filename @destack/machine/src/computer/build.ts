@@ -98,9 +98,10 @@ export class Builder {
     async image(
         directory: string,
         space: Identifier<"space">,
+        isStandalone: boolean,
         signal: AbortSignal,
     ): Promise<Digest> {
-        // compile every output as unreleased code, then make and link its image
+        // compile every output as unreleased code, then make its image
         const workspacePackage = await this.#package(directory);
         const compiled = await workspacePackage.build({
             outputs: outputsOf(workspacePackage.root.packageJson),
@@ -108,7 +109,11 @@ export class Builder {
             signal,
         });
         const built = await workspacePackage.image(await compiled.digest());
-        const image = await workspacePackage.link(built, await workspacePackage.hosted());
+
+        // link a standalone image
+        const image = isStandalone
+            ? await workspacePackage.link(built, await workspacePackage.hosted())
+            : built;
 
         // push the image and its graphs to the space
         const endpoint = await this.#machine.options(stackPackage, space);
