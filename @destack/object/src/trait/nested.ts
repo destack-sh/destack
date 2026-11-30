@@ -28,8 +28,8 @@ export type NestedDefinition = {
     readonly move?: string;
 };
 
-/** The columns referencing the parent. */
-export type ParentBuilderMap<Name extends string, Parent> = Parent extends {
+/** The parent field of a nested object: a local reference to any type, its owner type or itself. */
+export type ParentFieldMap<Name extends string, Parent> = Parent extends {
     readonly in: string;
     readonly optional?: boolean;
 }
@@ -63,8 +63,9 @@ type IsRequired<Parent extends { readonly optional?: boolean }> = Parent["option
 const nestedTrait: TraitBehavior<NestedDefinition> = {
     key: "nested",
     options: (definition) => definition.nested,
-    columns: (options, object): Record<string, ColumnBuilder> => {
-        // refer to a parent of any type by package, type and identifier
+    fields: (options, object) => {
+        // refer to a parent of any type
+        const isOptional = options.optional === true;
         if (options.in === "any") {
             return {
                 parent: isOptional ? field.object().local().optional() : field.object().local(),

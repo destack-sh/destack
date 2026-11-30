@@ -548,6 +548,7 @@ export const ObjectPolicy = {
             identity: type.identity,
             packageId,
             table: () => type.table,
+            type: () => type,
             storage: type.storage,
             isPrincipal: type.represents !== undefined,
             isUniverseOnly: type.isUniverseOnly,

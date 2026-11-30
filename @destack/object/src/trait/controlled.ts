@@ -44,6 +44,7 @@ const controlledTrait: TraitBehavior<ControlledDefinition> = {
     key: "controlled",
     storages: ["durable", "local"],
     options: (definition) => definition.controlled,
+    fields: () => Recoverable.fields,
     columns: (options) => ({
         ...Controlled.columns(),
         ...Recoverable.columns(),

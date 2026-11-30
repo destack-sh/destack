@@ -90,11 +90,18 @@ type PurgePrepared<Deletion extends RecoverableDefinition> = Deletion extends {
 /** The most deletions one purge mutation removes: about a millisecond of deletes. */
 const PURGE_ROWS = 100;
 
+/** The subject that deleted a record, absent until then. */
+const DELETION_FIELDS = {
+    /** The subject whose call deleted the record. */
+    deletedBy: field.object().optional(),
+};
+
 /** Objects deleted to a trash, restorable within a window and purged after it. */
 const recoverableTrait: TraitBehavior<RecoverableDefinition> = {
     key: "recoverable",
     storages: ["durable"],
     options: (definition) => definition.recoverable,
+    fields: () => DELETION_FIELDS,
     columns: (options) => ({
         ...Recoverable.columns(),
         ...(options.retain === "record"
@@ -185,6 +192,9 @@ type RestorationConfiguration = {
 export const Recoverable = {
     /** Declare the time a record was deleted. */
     columns: deletionColumns,
+
+    /** The subject that deleted a record, absent until then. */
+    fields: DELETION_FIELDS,
 
     /** Restore a deleted object, or purge it for good. */
     restoration(
@@ -386,6 +396,14 @@ function deletionColumns() {
         deletedAt: integer("deleted_at"),
     };
 }
+
+/** The fields of a record deleted to a trash. */
+export type DeletionFields = typeof DELETION_FIELDS;
+
+/** The fields recording a deletion, none for an object without a trash. */
+export type DeletionFieldMap<Deletion> = Deletion extends RecoverableDefinition
+    ? DeletionFields
+    : {};
 
 /** The columns of a record deleted to a trash. */
 export type DeletionColumns = ReturnType<typeof deletionColumns>;

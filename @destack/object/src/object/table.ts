@@ -15,12 +15,17 @@ import {
     Expression,
 } from "@destack/db";
 import type { ModuleMetadata, PackageId } from "@destack/package";
-import type { Field, FieldColumn, TextField } from "../field/field.ts";
-import type { RecordBuilderMap, WriterBuilderMap } from "../trait/record.ts";
+import type { Field, FieldColumn, FieldsByColumn, RecordOf, TextField } from "../field/field.ts";
+import type { RecordBuilderMap, RecordFieldMap, WriterBuilderMap } from "../trait/record.ts";
 import type { ManagerColumns } from "../trait/record.ts";
-import type { DeletionBuilderMap, DeletionColumns } from "../trait/recoverable.ts";
+import type {
+    DeletionBuilderMap,
+    DeletionColumns,
+    DeletionFieldMap,
+    DeletionFields,
+} from "../trait/recoverable.ts";
 import type { ArchiveBuilderMap, ArchiveColumns } from "../trait/archivable.ts";
-import type { ParentBuilderMap } from "../trait/nested.ts";
+import type { ParentFieldMap } from "../trait/nested.ts";
 import type { TraitObject } from "../trait/trait.ts";
 import type { SuspensionColumns } from "../trait/suspendable.ts";
 import { controlled, type ApprovalColumns, type ControlledColumns } from "../trait/controlled.ts";
@@ -108,6 +113,20 @@ export type TraitOf<Traits, Name extends string> = Traits extends {
     ? Option
     : undefined;
 
+/** Every field of an object: its declaration's and those its traits add. */
+export type ObjectFields<
+    Fields extends Readonly<Record<string, Field>>,
+    Traits = {},
+    Storage = "durable",
+    Identity extends string = string,
+> = Fields &
+    RecordFieldMap<Storage> &
+    ParentFieldMap<Identity, TraitOf<Traits, "nested">> &
+    DeletionFieldMap<TraitOf<Traits, "recoverable">> &
+    (TraitOf<Traits, "controlled"> extends true | { readonly approval: true }
+        ? DeletionFields
+        : {});
+
 /** Every column of an object's derived table. */
 export type ObjectBuilderMap<
     Name extends string,
@@ -123,7 +142,7 @@ export type ObjectBuilderMap<
     ArchiveBuilderMap<TraitOf<Traits, "archivable">> &
     ControlledBuilderMap<TraitOf<Traits, "controlled">> &
     SuspensionBuilderMap<TraitOf<Traits, "suspendable">> &
-    FieldBuilderMap<Fields>;
+    FieldBuilderMap<FieldsByColumn<ObjectFields<Fields, Traits, Storage, Identity>>>;
 
 /** The table of any object with some traits, for code generic over a trait's columns. */
 export type TraitTable<Traits> = ObjectTable<string, unknown, {}, Traits>;
@@ -146,7 +165,36 @@ export type ObjectTable<
     TableColumnMap<
         ObjectBuilderMap<Name, Scope, Fields, Traits, Identity, Storage>,
         SnakeCase<Name>
-    >;
+    > & {
+        /** The shapes the table's records take, in types alone, each reference as one value. */
+        readonly $record?: {
+            readonly select: RecordOf<
+                ObjectFields<Fields, Traits, Storage, Identity>,
+                Select<ObjectRows<Name, Scope, Fields, Traits, Identity, Storage>>
+            >;
+            readonly insert: RecordOf<
+                ObjectFields<Fields, Traits, Storage, Identity>,
+                Insert<ObjectRows<Name, Scope, Fields, Traits, Identity, Storage>>,
+                "insert"
+            >;
+        };
+    };
+
+/** An object type's table as its columns alone. */
+type ObjectRows<
+    Name extends string,
+    Scope,
+    Fields extends Readonly<Record<string, Field>>,
+    Traits,
+    Identity extends string,
+    Storage,
+> = Table<
+    SnakeCase<Name>,
+    TableColumnMap<
+        ObjectBuilderMap<Name, Scope, Fields, Traits, Identity, Storage>,
+        SnakeCase<Name>
+    >
+>;
 
 /** An object type's table: derived from its traits, scope and fields. */
 export const ObjectTable = {
@@ -164,6 +212,44 @@ export const ObjectTable = {
             definition.recoverable !== undefined ||
             traits.some((applied) => applied.trait === controlled)
         );
+    },
+
+    /** Read the fields an object has: its traits' and its declaration's, by name. */
+    fields(
+        definition: ObjectDefinition,
+        applied: readonly TraitInstance[],
+        object: TraitObject,
+    ): Readonly<Record<string, Field>> {
+        const added = applied.map(({ trait, options }) => trait.fields?.(options, object) ?? {});
+
+        return Object.fromEntries(
+            [...added, definition.fields ?? {}].flatMap((each) => Object.entries(each)),
+        );
+    },
+
+    /** Read the references a type's rows store over several columns, each as one value. */
+    composites(
+        fields: Readonly<Record<string, Field>>,
+        columns: readonly string[],
+        name: string,
+    ): Record<string, Composite> {
+        // take each reference field's composite under its name
+        const composites = Object.entries(fields).flatMap(([property, field]) => {
+            const composite = field.composite(property);
+
+            return composite === undefined ? [] : [[property, composite] as const];
+        });
+
+        // refuse a reference whose one value would hide a column of the same name
+        const names = new Set(columns);
+        const hidden = composites.find(([property]) => names.has(property));
+        if (hidden !== undefined) {
+            throw new TypeError(
+                `reference '${hidden[0]}' of '${name}' is invalid: a column has its name`,
+            );
+        }
+
+        return Object.fromEntries(composites);
     },
 
     /** Derive an object's table from its traits, scope and fields. */
@@ -248,6 +334,12 @@ export const ObjectTable = {
                 ...(definition.predefined === undefined
                     ? {}
                     : { predefined: definition.predefined }),
+                // read each reference as one value over its columns
+                composites: ObjectTable.composites(
+                    ObjectTable.fields(definition, applied, object),
+                    Object.keys(builders),
+                    name,
+                ),
                 // index the objects' names at the claim home across databases
                 globalIndexes: () =>
                     Object.entries(definition.indexes ?? {}).map(([indexName, declared]) => ({
@@ -309,7 +401,8 @@ export const ObjectTable = {
 
         // build the field columns, the traits' fields among them, with text in chunks
         const fields = Object.fromEntries(
-            Object.entries(definition.fields ?? {})
+            Object.entries(ObjectTable.fields(definition, applied, object))
+                .flatMap(([name, field]) => Object.entries(field.expand(name)))
                 .filter(([, field]) => field.type !== "text")
                 .map(([property, field]) => [
                     property,

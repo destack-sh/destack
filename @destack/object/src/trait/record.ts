@@ -16,6 +16,14 @@ import { type FieldColumn, field } from "../field/field.ts";
 import { ObjectType, type ObjectStorage } from "../object/object.ts";
 import type { TraitBehavior } from "./trait.ts";
 
+/** Who created a record and who last changed it, absent for the platform's writes. */
+const RECORD_FIELDS = {
+    /** The subject whose call created the record. */
+    createdBy: field.object().optional(),
+    /** The subject whose call last changed the record. */
+    updatedBy: field.object().optional(),
+};
+
 /** Declare the columns every record has. */
 function recordColumns<const Prefix extends string>(prefix: Prefix) {
     return {
@@ -60,6 +68,11 @@ export type RecordBuilderMap<
     ? ReturnType<typeof eventRecordColumns<Prefix>>
     : ReturnType<typeof recordColumns<Prefix>> & ManagedBuilderMap<Storage>;
 
+/** The fields every record has beside its columns, none for an event. */
+export type RecordFieldMap<Storage = "durable"> = Storage extends "events"
+    ? {}
+    : typeof RECORD_FIELDS;
+
 /** The columns of a durable record's manager. */
 type ManagedBuilderMap<Storage> = Storage extends "durable"
     ? ReturnType<typeof Manager.columns>
@@ -90,6 +103,7 @@ export const record: TraitBehavior<{
                 ? (definition.storage.indexes ?? [])
                 : [],
     }),
+    fields: (_options, object) => (object.storage === "events" ? {} : RECORD_FIELDS),
     columns: (_options, object) =>
         object.storage === "events"
             ? eventRecordColumns(object.identity)

@@ -91,6 +91,8 @@ export interface TraitBehavior<Options> {
     ) => Options | undefined;
     /** Add the columns an object with the trait has, beside its fields. */
     columns(options: Options, object: TraitObject): Record<string, ColumnBuilder>;
+    /** Add the fields an object with the trait has, beside its declaration's. */
+    fields?(options: Options, object: TraitObject): Readonly<Record<string, Field>>;
     /** Constrain the object's derived columns. */
     constraints(
         options: Options,
