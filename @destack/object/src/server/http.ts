@@ -594,12 +594,11 @@ export class Server implements AsyncDisposable {
             this.#finish(controller);
         };
 
-        // cancel the producer and release the request
+        // cancel the producer and release the request, passing its failure on to the body's reader
         const abort = () => {
             void reader
                 .cancel(signal.reason)
-                .catch((error) => {
-                    reportError(error, this.#options.environment.telemetry);
+                .catch((error: unknown) => {
                     responseError = error;
                 })
                 .finally(finish);
