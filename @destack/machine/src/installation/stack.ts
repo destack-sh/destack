@@ -468,29 +468,25 @@ async function followingInstallations(
     );
 }
 
-/** Read the object descriptions the build of each of some of a stack's installations declares. */
+/** Read the object descriptions each installation of a stack declares, once it has a build. */
 async function readDescriptions(
     snapshot: Pick<Snapshot, "read">,
     stack: Installation,
     following: readonly Installation[],
     options: Pick<StackApplicationOptions, "space">,
-): Promise<ObjectDescription[][]> {
-    return await Promise.all(
+): Promise<{ readonly name: string; readonly described: ObjectDescription[] }[]> {
+    const read = await Promise.all(
         following.map(async (entry) => {
-            const { packageId } = entry;
-            const reader = present(
-                await options.space.reader(
-                    snapshot,
-                    Installation.space(stack),
-                    packageId,
-                    entry.id,
-                ),
-                `the release ${entry.id} follows`,
-            );
+            const scope = Installation.space(stack);
+            const reader = await options.space.reader(snapshot, scope, entry.packageId, entry.id);
 
-            return await ObjectDescription.read(reader);
+            return reader === undefined
+                ? []
+                : [{ name: entry.name, described: await ObjectDescription.read(reader) }];
         }),
     );
+
+    return read.flat();
 }
 
 /** Read the types the builds of a stack's installations declare, and which follow a build. */
@@ -505,10 +501,10 @@ async function installedTypes(
     const following = await followingInstallations(snapshot, stack);
     const described = await readDescriptions(snapshot, stack, following, options);
     const pool = ObjectTypePool.of(new RelationGraph(objects).known(KNOWN_TYPES));
-    const types = pool.declare(described.flat());
+    const types = pool.declare(described.flatMap((each) => each.described));
 
     // report an installation the document declares that follows no build yet
-    const followed = new Set(following.map((entry) => entry.name));
+    const followed = new Set(described.map((each) => each.name));
     const names = Object.keys(
         schema.record(schema.string(), schema.unknown()).parse(document["installations"] ?? {}),
     );

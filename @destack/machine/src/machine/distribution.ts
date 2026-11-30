@@ -1,4 +1,3 @@
-import { InstallationVersion } from "@destack/object";
 import { PackageId, PackageRelease } from "@destack/package";
 import type { Digest } from "@destack/schema";
 import { StackError } from "@destack/stack/error";
@@ -53,16 +52,6 @@ export class Distribution {
         }
 
         return release;
-    }
-
-    /** Report whether a selection runs the host's release: the distribution's or its version. */
-    follows(packageId: PackageId, selection: InstallationVersion): boolean {
-        const release = this.release(packageId);
-
-        return (
-            InstallationVersion.isDistribution(selection) ||
-            (selection.kind === "release" && selection.version === release?.package.version)
-        );
     }
 
     /** Link a package's release in place of the earlier one, as a newer distribution does. */

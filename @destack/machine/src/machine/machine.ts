@@ -595,8 +595,8 @@ export class Machine {
         /** The host's image it runs, absent unless this machine carries the selected release. */
         readonly hostImage: Digest | null;
     }> {
-        // run the distribution's release, or the release version it ships, without a registry row
-        if (this.distribution.follows(packageId, selection)) {
+        // run the distribution's release without a registry row
+        if (InstallationVersion.isDistribution(selection)) {
             return {
                 version: undefined,
                 hostImage: this.distribution.release(packageId)?.image ?? null,

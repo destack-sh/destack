@@ -136,7 +136,7 @@ import {
     ObjectConnection,
 } from "@destack/object/client";
 import { type Credential, Session } from "@destack/account/client";
-import { type graph, PackageId, PackageRelease, Sandbox } from "@destack/package";
+import { graph, PackageId, PackageRelease, Sandbox } from "@destack/package";
 import { Digest, type Identifier, type JsonValue, present, schema } from "@destack/schema";
 import {
     ObjectReference,
@@ -776,7 +776,7 @@ export class Space {
         readonly installed: readonly Installation[];
         readonly requirements: readonly PackageRequirement[];
     }> {
-        // read the live installations, their targeted revisions and those revisions' builds
+        // read the live installations and their targeted revisions
         const rows = await call.read(installation.table).findMany({ where: { scope: this.id } });
         const installed = rows.filter((row) => row.deletedAt === null);
 
@@ -787,19 +787,18 @@ export class Space {
         const revisions = await call
             .read(installationRevision.table)
             .findMany({ where: { id: { in: targeted } } });
-        const builds = await call
-            .read(build.table)
-            .findMany({ where: { id: { in: revisions.map((each) => each.buildId) } } });
 
-        // list what each requires, by its package description, but the space's own packages
+        // list the packages each one requires, leaving out the space's own
         const own = new Set<PackageId>(Object.values(BOOTSTRAP_PACKAGES).map((each) => each.id));
         const requirements: PackageRequirement[] = [];
         for (const row of installed) {
             const revision = revisions.find((each) => each.id === row.targetRevisionId);
-            const built = builds.find((each) => each.id === revision?.buildId);
-            if (revision !== undefined && built !== undefined) {
-                const reader = await this.root(row.packageId, Build.image(built));
-                const description = await PackageDescription.of(reader);
+            if (revision !== undefined) {
+                const declarations = await this.blobs.readJson(
+                    revision.declarations,
+                    schema.array(graph.Declaration),
+                );
+                const description = PackageDescription.find(declarations);
                 const required = Installation.requires(row, revision, description);
                 requirements.push(...required.filter((each) => !own.has(each.package.id)));
             }
@@ -837,7 +836,7 @@ export class Space {
             return undefined;
         }
         // read the release the machine carries for one following the distribution
-        else if (target?.followsDistribution === true) {
+        else if (target?.isDistribution === true) {
             return this.root(packageId, this.machine.distribution.require(packageId).image);
         }
         // read the revision's build
@@ -848,12 +847,11 @@ export class Space {
         else if (linked !== undefined) {
             return this.root(packageId, linked.image);
         }
-        // resolve a planned installation's release
+        // resolve a planned installation's release, none while it is unpublished
         else if (target !== undefined && target.row.selection.kind === "release") {
             const selected = await (await target.resolve())?.release(snapshot);
-            if (selected !== undefined) {
-                return this.root(packageId, selected.image);
-            }
+
+            return selected === undefined ? undefined : this.root(packageId, selected.image);
         }
 
         // refuse an installation following nothing yet

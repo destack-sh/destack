@@ -435,6 +435,7 @@ export class ApplicationInstallation {
                 input,
                 input.evaluation,
                 bindings,
+                declared,
                 call.environment.crypto,
             ),
         ]);
@@ -448,27 +449,11 @@ export class ApplicationInstallation {
             call,
             this.#target,
             {
-                requirements: await this.#requirements(call, revision),
+                requirements: revision.requirements,
                 running: await this.#running(call),
             },
             revision.bindings,
         );
-    }
-
-    /** Read the resource requirements of a revision's build. */
-    async #requirements(
-        call: MethodContext,
-        revision: Pick<InstallationRevision, "buildId">,
-    ): Promise<ResourceRequirement[]> {
-        const built = await Build.require(
-            { read: (table) => call.read(table) },
-            Installation.space(this.#target),
-            revision.buildId,
-        );
-
-        const { packageId } = this.#target;
-
-        return this.#readRequirements(await this.#options.space.root(packageId, built.image), []);
     }
 
     /** Read the requirements of the revisions the installation's live deployments still run. */
@@ -482,12 +467,7 @@ export class ApplicationInstallation {
             where: { id: { in: [...new Set(live.map((entry) => entry.revisionId))] } },
         });
 
-        // read each one's requirements from its build
-        const requirements = await Promise.all(
-            running.map((revision) => this.#requirements(call, revision)),
-        );
-
-        return requirements.flat();
+        return running.flatMap((revision) => revision.requirements);
     }
 
     /** Deploy the revision of an enabled application, and drain a suspended one. */
@@ -510,7 +490,7 @@ export class ApplicationInstallation {
         // retire a deleted application's declarations, keeping it running until its own code finalized its records
         const isDeleted = target.deletedAt !== null;
         if (isDeleted && revision !== undefined) {
-            const requirements = await this.#requirements(call, revision);
+            const requirements = revision.requirements;
             await this.#options.binder.retire(
                 call,
                 target,

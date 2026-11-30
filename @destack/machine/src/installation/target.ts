@@ -9,6 +9,7 @@ import {
     InstallationRevision,
     installationRevision,
     type RevisionDescription,
+    type ResourceRequirement,
 } from "@destack/stack/object";
 import type { Machine } from "../machine/machine.ts";
 import type { Space } from "../space/space.ts";
@@ -110,13 +111,13 @@ export class InstallationTarget {
     }
 
     /** Whether it runs the release its machine's distribution ships. */
-    get followsDistribution(): boolean {
-        return this.space.machine.distribution.follows(this.row.packageId, this.row.selection);
+    get isDistribution(): boolean {
+        return InstallationVersion.isDistribution(this.row.selection);
     }
 
     /** Whether its selection resolves to a row it does not run yet. */
     get isPending(): boolean {
-        return this.row.versionId === null && !this.followsDistribution;
+        return this.row.versionId === null && !this.isDistribution;
     }
 
     /** The span attributes of a reconcile step: the space and the installation. */
@@ -200,7 +201,7 @@ export class InstallationTarget {
         const released = current.source.kind === "release" ? current.source.version : undefined;
 
         // compare its release's or latest version at its registry
-        if (!this.followsDistribution && this.row.selection.kind === "release") {
+        if (!this.isDistribution && this.row.selection.kind === "release") {
             const version = await readVersion(this.space.machine, this.row);
 
             return version === released;
@@ -237,9 +238,15 @@ export class InstallationTarget {
         const attributes = this.attributes;
         const selected =
             requested === undefined
-                ? await scope.span("destack.installation.select", attributes, () =>
-                      selectBuild(reader, this, current),
-                  )
+                ? await scope.span("destack.installation.select", attributes, async (span) => {
+                      // record the image it selects
+                      const found = await selectBuild(reader, this, current);
+                      span.setAttributes(
+                          found === undefined ? {} : { "destack.build.image": found.image },
+                      );
+
+                      return found;
+                  })
                 : await Build.require(reader, Installation.space(this.row), requested).then(
                       (found) => ({
                           build: found.id,
@@ -280,15 +287,12 @@ export class InstallationTarget {
         // leave an installation following a build of the space
         const installed = this.row;
         const { packageId } = installed;
-        if (
-            (!this.followsDistribution && this.row.selection.kind !== "release") ||
-            this.isPending
-        ) {
+        if ((!this.isDistribution && this.row.selection.kind !== "release") || this.isPending) {
             return undefined;
         }
 
         // leave a distribution's release already on the machine
-        const shipped = this.followsDistribution
+        const shipped = this.isDistribution
             ? this.space.machine.distribution.require(packageId)
             : undefined;
         if (shipped !== undefined && (await this.space.isPulled(shipped.image))) {
@@ -379,7 +383,7 @@ export class InstallationTarget {
             await this.space.builds.contents(image.root),
             releases,
             inputs.export,
-            inputs,
+            { ...inputs, selection: this.row.selection },
         );
 
         return { ...inputs, definition };
@@ -451,6 +455,7 @@ export class InstallationTarget {
         described: RevisionDescription,
         evaluation: StackEvaluation | undefined,
         bindings: readonly Binding[],
+        requirements: readonly ResourceRequirement[],
         crypto: DigestCrypto,
     ) {
         return installationRevision.call("create", {
@@ -464,6 +469,7 @@ export class InstallationTarget {
             declarations: described.declarations,
             ...(evaluation === undefined ? {} : { definition: evaluation.definition }),
             bindings: [...bindings],
+            requirements: [...requirements],
             generation: this.row.generation,
             digest: await InstallationRevision.digest(
                 evaluated.image,
@@ -486,7 +492,7 @@ export class InstallationTarget {
         const { packageId } = this.row;
         const { machine } = this.space;
 
-        return this.followsDistribution
+        return this.isDistribution
             ? machine.distribution.release(packageId)?.image
             : (machine.distribution.builtins.get(packageId)?.image ?? digest);
     }
@@ -505,7 +511,7 @@ async function selectBuild(
     const { packageId } = installed;
 
     // take the release the machine provides for one following the distribution, reusing its current build
-    if (target.followsDistribution) {
+    if (target.isDistribution) {
         const { image } = options.space.machine.distribution.require(packageId);
         const source = current?.source;
         if (source?.kind === "release" && current !== undefined && Build.image(current) === image) {
