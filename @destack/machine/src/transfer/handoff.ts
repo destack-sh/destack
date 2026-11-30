@@ -6,7 +6,6 @@ import { RequestId, Page, Scope } from "@destack/sync";
 import { type ObjectRemote, createClient } from "@destack/object/client";
 import { AccessContext, Caller, principal } from "@destack/access";
 import { Digest, type Identifier, present, schema } from "@destack/schema";
-import type { BuildStore } from "@destack/build/store";
 import type { IdentityKeystore } from "@destack/account/identity";
 import type { MethodContext } from "@destack/object";
 import type { MountFetch } from "@destack/object/server";
@@ -261,13 +260,11 @@ export interface HandoffOptions {
     readonly runtimes: readonly Runtime[];
     /** The space's blobs, which a moving space's target reads its snapshots' blobs from. */
     readonly blobs: BlobStore;
-    /** The space's builds, which a target indexes from the blobs it brought. */
-    readonly builds: BuildStore;
 }
 
 /** Serve a moving space's target its rows and the blobs its rows reference. */
 export function handoffMount(options: HandoffOptions): MountFetch {
-    const content = new HandoffContent(options.blobs, options.builds);
+    const content = new HandoffContent(options.blobs);
 
     return async (request, admitted, context) => {
         // read the space and the part, refusing a caller acting for no machine the space moves to
@@ -335,7 +332,6 @@ export function handoffMount(options: HandoffOptions): MountFetch {
             for (const digest of digests) {
                 await content.requireBlob(record, digest);
             }
-            await content.copyUp(digests);
             const entries = (async function* () {
                 for await (const blob of options.blobs.batch(digests)) {
                     yield { path: blob.digest, size: blob.size, body: blob.body };
@@ -357,26 +353,12 @@ export function handoffMount(options: HandoffOptions): MountFetch {
 class HandoffContent {
     /** The space's blobs, which its rows reference. */
     readonly #blobs: BlobStore;
-    /** The space's builds, whose layered objects a move copies up first. */
-    readonly #builds: BuildStore;
     /** The blobs read last, by space. */
     readonly #read = new Map<Identifier<"space">, HandoffRead>();
 
-    /** Read a source's handoff content from the space's blobs and builds. */
-    constructor(blobs: BlobStore, builds: BuildStore) {
+    /** Read a source's handoff content from the space's blobs. */
+    constructor(blobs: BlobStore) {
         this.#blobs = blobs;
-        this.#builds = builds;
-    }
-
-    /** Copy up the asked builds only this machine's layer holds, as a target lacking them asks. */
-    async copyUp(digests: readonly Digest[]): Promise<void> {
-        await this.#builds.copyUp(
-            digests.flatMap((digest) => {
-                const layered = this.#builds.layer.object(digest);
-
-                return layered === undefined ? [] : [layered];
-            }),
-        );
     }
 
     /** Refuse a blob no row of the space references, or one this machine lacks. */
@@ -392,18 +374,12 @@ class HandoffContent {
         }
     }
 
-    /** List the blobs the space's rows reference that this machine stores or its layer holds. */
+    /** List the blobs the space's rows reference that this machine stores. */
     async blobs(record: Transfer): Promise<ReadonlySet<string>> {
-        // read the referenced blobs this machine can serve: stored, or held by its layer
+        // read the referenced blobs this machine stores, leaving released builds to their forge
         const referenced = await this.#blobs.list();
         const missing = new Set<string>(await this.#blobs.missing(referenced));
-        const digests = new Set<string>(
-            referenced.filter(
-                (digest) =>
-                    !missing.has(digest) ||
-                    this.#builds.layer.object(Digest.parse(digest)) !== undefined,
-            ),
-        );
+        const digests = new Set<string>(referenced.filter((digest) => !missing.has(digest)));
 
         // remember them for the transfer
         this.#read.set(record.scope, { transfer: record.id, digests });

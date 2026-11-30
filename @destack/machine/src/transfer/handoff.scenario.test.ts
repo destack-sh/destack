@@ -10,7 +10,6 @@ import { testHost } from "@destack/test/host";
 import * as object from "@destack/stack/object";
 import stackPackage from "@destack/stack/package";
 import { TestBuildStore } from "@destack/build/test";
-import { BuildImage } from "@destack/package/manifest";
 import { fixtureBuild, ids, TestSpace } from "../test/index.ts";
 
 test("serve a moving space's target only the blobs the space's rows reference and its machine stores", async () => {
@@ -100,7 +99,7 @@ test("serve a moving space's target only the blobs the space's rows reference an
     ]);
 });
 
-test("copy up a bundled release a moving space's rows reference, for a target that ships none", async () => {
+test("list a moving space's stored blobs to its target, leaving out a bundled release its rows reference", async () => {
     // ship notes' release in the machine's layer
     const host = testHost();
     const directory = await host.files.makeTemporaryDirectory("destack-layer-");
@@ -137,16 +136,9 @@ test("copy up a bundled release a moving space's rows reference, for a target th
             }),
     );
 
-    // list the image to the target, served from the space's own blobs after the copy-up
+    // list the space's stored blobs to the target, without the release
     const handoff = fixture.handoff(fixture.as(target.id));
     const listed = await handoff.blobs(ids.space);
-    const chunks: Uint8Array[] = [];
-    for await (const blob of handoff.batch(ids.space, [image])) {
-        for await (const chunk of blob.body) {
-            chunks.push(chunk);
-        }
-    }
-    const served = BuildImage.parse(JSON.parse(new TextDecoder().decode(Buffer.concat(chunks))));
     const [main] = await fixture.database
         .select({ states: object.database.table.states })
         .from(object.database.table)
@@ -158,13 +150,6 @@ test("copy up a bundled release a moving space's rows reference, for a target th
         ...present(main, "the main database").states,
         ...revisions.map((revision) => revision.declarations),
     ];
-    expect({
-        listed: listed.toSorted(),
-        root: served.root,
-        missing: await (await fixture.space).blobs.missing([image]),
-    }).toEqual({
-        listed: [image, ...referenced].toSorted(),
-        root: bundled.layer.image(image)?.root,
-        missing: [],
-    });
+
+    expect(listed.toSorted()).toEqual(referenced.toSorted());
 });

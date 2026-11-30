@@ -86,7 +86,6 @@ function stackServer(
                 keystore: space.keystore,
                 runtimes: space.machine.runtimes,
                 blobs: space.blobs,
-                builds: space.builds,
             }),
             push: pushMount(space.builds),
             hook: hookMount,
