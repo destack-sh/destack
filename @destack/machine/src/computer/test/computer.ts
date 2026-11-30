@@ -39,6 +39,7 @@ import type { MachineEnrollment } from "../device/object/index.ts";
 import machinePackage from "../../package.ts";
 import { Computer, type ComputerOptions, MACHINE_KEYS } from "../computer.ts";
 import { LoopbackEndpoint, ENDPOINT_FILE, ENDPOINT_MODE } from "../process/index.ts";
+import { BuildStore } from "@destack/build/store";
 import { TestDistribution, type TestPublisher } from "./distribution.ts";
 import { Toolchain } from "@destack/check/toolchain";
 
@@ -862,14 +863,21 @@ export class TestComputer implements AsyncDisposable {
         name: string,
         options: { readonly isolation?: "sandbox" | "host" } = {},
     ): Promise<InstanceOf<typeof installation>> {
-        // install the build's release as the person, until the space applies it
+        // follow the distribution where this build is the distribution's, else pin its release
         const released = BuildManifest.package(build.manifest);
+        const root = await BuildStore.digest(build.manifest, this.environment.crypto);
+        const release = this.machine.distribution.release(released.id);
+        const isDistribution =
+            release !== undefined && (await this.machine.builds.image(release.image)).root === root;
+        const version = isDistribution ? "distribution" : released.version;
+
+        // install it as the person, until the space applies it
         const service = await this.#objects(login, spaceId);
         const created = await service.installation.create({
             scope: spaceId,
             requestId: RequestId.create(this.environment),
             packageId: released.id,
-            selection: { kind: "release", version: released.version },
+            selection: { kind: "release", version },
             name,
             ...options,
         });
