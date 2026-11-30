@@ -232,6 +232,40 @@ Each subpath loads only what its role runs, so a page importing `./client` never
 }
 ```
 
+### Files
+
+Every package has the same layout, whatever its size.
+`src/package.ts` declares the package, and each kind of declaration it exports has its own folder.
+A folder's `index.ts` only re-exports.
+Each view has its own folder, with its declaration in `view.ts` and its content in `root.tsx`.
+
+| Path                                          | What it holds                                              | Export      |
+| --------------------------------------------- | ---------------------------------------------------------- | ----------- |
+| `src/package.ts`                              | the package: its objects, views, actions and access        | `./package` |
+| `src/object/index.ts`, `src/object/<type>.ts` | the object types, one per file                             | `./object`  |
+| `src/view/index.ts`                           | the views, re-exported                                     | `./view`    |
+| `src/view/<view>/view.ts`                     | a view's declaration                                       |             |
+| `src/view/<view>/root.tsx`                    | a view's content, next to the components only it uses      |             |
+| `src/component/<name>.tsx`                    | the components several views share                         |             |
+| `src/<kind>/index.ts`, `src/<kind>/<name>.ts` | each further kind, such as `setting`, `server` or `client` | `./<kind>`  |
+
+```text
+src/
+    package.ts
+    object/
+        index.ts
+        task.ts
+        list.ts
+    view/
+        index.ts
+        tasks/
+            view.ts
+            root.tsx
+            row.tsx
+    component/
+        header.tsx
+```
+
 ### Examples and scenarios
 
 An example's or scenario's name is `<shown>.<member>`: the module transform writes the export its `of` shows, in camelCase, before the member its definition gives.
