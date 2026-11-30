@@ -3,8 +3,19 @@
     "locale": "de",
     "messages": {
         "2i8xss5u9cf0c": {
-            "source": ".input {$count :number}\n.match $count\none {{{$count} mention}}\n* {{{$count} mentions}}",
-            "translation": ".input {$count :number}\n.match $count\none {{{$count} Erwähnung}}\n* {{{$count} Erwähnungen}}"
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} mention}}",
+                "* {{{$count} mentions}}"
+            ],
+            "locations": ["src/board.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} Erwähnung}}",
+                "* {{{$count} Erwähnungen}}"
+            ]
         }
     }
 }
