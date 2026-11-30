@@ -33,25 +33,25 @@ export type ParentBuilderMap<Name extends string, Parent> = Parent extends {
     readonly in: string;
     readonly optional?: boolean;
 }
-    ? Parent["in"] extends "any"
-        ? {
-              parentPackageId: ColumnBuilder<FieldColumn<PackageId, IsRequired<Parent>, false>>;
-              parentType: ColumnBuilder<FieldColumn<string, IsRequired<Parent>, false>>;
-              parentId: ColumnBuilder<FieldColumn<string, IsRequired<Parent>, false>>;
-          }
-        : {
-              parentId: ColumnBuilder<
-                  FieldColumn<
-                      Parent["in"] extends "self"
-                          ? Identifier<Name>
-                          : Parent extends { readonly id: infer Id extends string }
-                            ? Id
-                            : Identifier<Parent["in"]>,
-                      IsRequired<Parent>,
-                      false
-                  >
-              >;
-          }
+    ? {
+          parent: Parent["in"] extends "any"
+              ? FieldOf<{
+                    value: string;
+                    reference: "object";
+                    required: IsRequired<Parent>;
+                    local: true;
+                }>
+              : FieldOf<{
+                    value: Parent["in"] extends "self"
+                        ? Identifier<Name>
+                        : Parent extends { readonly id: infer Id extends string }
+                          ? Id
+                          : Identifier<Parent["in"]>;
+                    reference: "identifier";
+                    required: IsRequired<Parent>;
+                    local: true;
+                }>;
+      }
     : {};
 
 /** Whether every object needs a parent. */
@@ -66,10 +66,8 @@ const nestedTrait: TraitBehavior<NestedDefinition> = {
     columns: (options, object): Record<string, ColumnBuilder> => {
         // refer to a parent of any type by package, type and identifier
         if (options.in === "any") {
-            const columns = {
-                parentPackageId: identifier("parent_package_id", "package"),
-                parentType: text("parent_type"),
-                parentId: text("parent_id"),
+            return {
+                parent: isOptional ? field.object().local().optional() : field.object().local(),
             };
         }
 
@@ -77,17 +75,11 @@ const nestedTrait: TraitBehavior<NestedDefinition> = {
         const target = options.in === "self" ? object.type : options.in;
         const action = { delete: options.delete === "restrict" ? "restrict" : "cascade" } as const;
 
-        // mark the children their parent's deletion moved to the trash, which its restore brings back
-        const trashed =
-            options.delete === "trash"
-                ? {
-                      isTrashedWithParent: boolean("is_trashed_with_parent")
-                          .notNull()
-                          .default(false),
-                  }
-                : {};
-
-        return { parentId: options.optional === true ? column : column.notNull(), ...trashed };
+        return {
+            parent: isOptional
+                ? field.reference(target, action).local().optional()
+                : field.reference(target, action).local(),
+        };
     },
     columns: (options): Record<string, ColumnBuilder> =>
         // mark the children their parent's deletion moved to the trash, which its restore brings back

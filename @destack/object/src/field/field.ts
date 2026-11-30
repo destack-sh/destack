@@ -261,6 +261,7 @@ export const FIELD_MODIFIERS = [
     "described",
     "formatted",
     "open",
+    "local",
     "caller",
     "guard",
     "guardWrite",
@@ -317,6 +318,8 @@ export interface FieldConfiguration {
     readonly relation: string;
     /** Whether a subject field is open to contributed subjects and sets. */
     readonly open: boolean;
+    /** Whether a reference points into its object's own scope, storing no scope of its own. */
+    readonly local: boolean;
     /** The state machine the value follows, never for a field that follows none. */
     readonly machine: StateMachine;
 }
@@ -364,6 +367,7 @@ type FieldConfigurationOf<
     readonly reference: Options extends { readonly reference: infer Kind } ? Kind : "none";
     readonly relation: never;
     readonly open: Options extends { readonly open: infer Flag } ? Flag : false;
+    readonly local: Options extends { readonly local: infer Flag } ? Flag : false;
     readonly machine: Options extends { readonly machine: infer Machine extends StateMachine }
         ? Machine
         : never;
@@ -395,6 +399,7 @@ type FlagConfiguration<Configuration extends FieldConfiguration, Flags extends F
     readonly caller: Flags["isCallerFilled"];
     readonly reference: Flags["reference"];
     readonly open: Configuration["open"];
+    readonly local: Configuration["local"];
     readonly machine: Configuration["machine"];
 };
 
@@ -445,6 +450,59 @@ export type FieldsByColumn<Fields> = {
         : never;
 };
 
+/** The name of each reference field. */
+type ReferenceName<Fields> = {
+    [Key in keyof Fields & string]: Fields[Key] extends Field<infer Configuration>
+        ? Configuration["reference"] extends "identifier" | "object"
+            ? Key
+            : never
+        : never;
+}[keyof Fields & string];
+
+/** Each reference field's identifier column, its field's name as the value. */
+type ReferenceIdColumn<Fields> = { readonly [Key in ReferenceName<Fields> as `${Key}Id`]: Key };
+
+/** The columns a reference field stores beside its identifier. */
+type ReferencePartColumn<Fields> =
+    | `${ReferenceColumnOf<Fields>["key"]}${ReferenceColumnOf<Fields>["suffix"]}`
+    | `${OpenFieldOf<Fields>}Relation`;
+
+/** The parts of a reference's value beside its identifier, as reads give and writes take them. */
+type ReferenceParts<Reference, Mode extends "select" | "insert"> =
+    Reference extends Field<infer Configuration>
+        ? Configuration["open"] extends true
+            ? Omit<Subject, "id">
+            : Mode extends "select"
+              ? Omit<ObjectReference, "id">
+              : (Configuration["reference"] extends "object"
+                    ? Pick<ObjectReference, "packageId" | "type">
+                    : Partial<Pick<ObjectReference, "packageId" | "type">>) &
+                    (Configuration["local"] extends true
+                        ? Partial<Pick<ObjectReference, "scope">>
+                        : Pick<ObjectReference, "scope">)
+        : never;
+
+/** A table's row as records read or write it: each reference field as one value under its name. */
+export type RecordOf<Fields, Columns, Mode extends "select" | "insert" = "select"> = {
+    [
+        Name in keyof Columns as Name extends keyof ReferenceIdColumn<Fields>
+            ? ReferenceIdColumn<Fields>[Name]
+            : Name extends ReferencePartColumn<Fields>
+              ? never
+              : Name
+    ]: Name extends keyof ReferenceIdColumn<Fields>
+        ? ReferenceRecord<
+              Columns[Name],
+              ReferenceParts<Fields[ReferenceIdColumn<Fields>[Name] & keyof Fields], Mode>
+          >
+        : Columns[Name];
+};
+
+/** A reference's value under its identifier column's type: null where the column is null. */
+type ReferenceRecord<Id, Parts> =
+    | (Parts & { readonly id: NonNullable<Id> })
+    | Extract<Id, null | undefined>;
+
 /** The subject fields open to contributed subject sets, by key. */
 type OpenFieldOf<Fields> = {
     [Key in keyof Fields & string]: Fields[Key] extends Field<infer Configuration>
@@ -464,6 +522,15 @@ type ReferenceColumnOf<Fields> = {
           }
         : never;
 }[keyof Fields & string];
+
+/** The columns a reference stores beside its identifier: none for a local scope or a fixed type. */
+type ReferenceSuffix<Configuration extends FieldConfiguration> =
+    | (Configuration["reference"] extends "object" ? "PackageId" | "Type" : never)
+    | (Configuration["reference"] extends "identifier" | "object"
+          ? Configuration["local"] extends true
+              ? never
+              : "Scope"
+          : never);
 
 /** Build the column of a field of a value. */
 type BuildColumn<Value extends ColumnValue> = (
@@ -496,6 +563,8 @@ interface FieldOptions<Configuration extends FieldConfiguration> {
     readonly choices?: ChoiceDefinitions;
     /** Whether a subject field accepts the subjects and sets other types contribute. */
     readonly isOpen?: boolean;
+    /** Whether a reference points into its object's own scope, storing no scope of its own. */
+    readonly isLocal?: boolean;
     /** How a sensitive value is encrypted at rest, randomly unless a lookup finds it by value. */
     readonly encryption?: Encryption;
     /** The permissions reading or writing the value requires. */
@@ -538,6 +607,8 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     readonly #choices: ChoiceDefinitions | undefined;
     /** Whether a subject field accepts contributed subjects and sets. */
     readonly isOpen: boolean;
+    /** Whether a reference points into its object's own scope, storing no scope of its own. */
+    readonly isLocal: boolean;
     /** How a sensitive value is encrypted at rest, randomly unless a lookup finds it by value. */
     readonly encryption: Encryption;
     /** The permissions reading or writing the value requires. */
@@ -562,6 +633,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         this.format = definition.format;
         this.#choices = definition.choices;
         this.isOpen = definition.isOpen ?? false;
+        this.isLocal = definition.isLocal ?? false;
         this.encryption = definition.encryption ?? "randomized";
         this.access = definition.access;
         this.#build = definition.build;
@@ -821,6 +893,19 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         });
     }
 
+    /** Point into the object's own scope, its scope read from the object's and stored nowhere. */
+    local(): Field<Override<Configuration, { readonly local: true }>> {
+        if (this.reference === "none" || this.isOpen) {
+            throw new TypeError("only references to objects are local to their object's scope");
+        }
+
+        return new Field<Override<Configuration, { readonly local: true }>>({
+            ...this.#options,
+            ...this.#flags,
+            isLocal: true,
+        });
+    }
+
     /** Write the value only at creation, leaving it out of updates. */
     immutable(): Field<Override<Configuration, { readonly written: "create" }>> {
         return this.#with({ ...this.#flags, written: "create" });
@@ -923,6 +1008,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
                 ? []
                 : [{ builder: "formatted", arguments: [this.format] }]),
             ...(this.isOpen && !plain.isOpen ? [{ builder: "open", arguments: [] }] : []),
+            ...(this.isLocal && !plain.isLocal ? [{ builder: "local", arguments: [] }] : []),
             ...(this.isCallerFilled && !plain.isCallerFilled
                 ? [{ builder: "caller", arguments: [] }]
                 : []),
@@ -1193,6 +1279,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             ...(this.format === undefined ? {} : { format: this.format }),
             ...(this.#choices === undefined ? {} : { choices: this.#choices }),
             isOpen: this.isOpen,
+            isLocal: this.isLocal,
             encryption: this.encryption,
             ...(this.access === undefined ? {} : { access: this.access }),
         };

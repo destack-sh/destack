@@ -16,6 +16,14 @@ import { TextRun, TextMark } from "../sequence/index.ts";
 /** The include with each owner's chunks. */
 export const CHUNKS = "textChunks";
 
+/** The owner of a text row, as one value over its columns in the row's scope. */
+const PARENT = new Composite<ObjectReference, "parentPackageId" | "parentType" | "parentId">({
+    schema: ObjectReference,
+    parts: { packageId: "parentPackageId", type: "parentType", id: "parentId" },
+    shared: { scope: "scope" },
+    key: "id",
+});
+
 /** The pieces of owners' texts, in position order per field. */
 export const textChunkTable = defineTable(
     "text_chunk",

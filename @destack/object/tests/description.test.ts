@@ -102,7 +102,7 @@ const sample = defineObject(
             body: field.text(),
             total: field.count(),
             largest: field.max(),
-            note: field.reference(note, { delete: "cascade" }).relate("note"),
+            note: field.reference(note, { delete: "cascade" }).local().relate("note"),
             later: field.reference(() => note).relate("later"),
             link: field.object(),
             elsewhere: field.object(note),
