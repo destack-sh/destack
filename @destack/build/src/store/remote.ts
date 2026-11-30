@@ -5,7 +5,14 @@ import type { Environment } from "@destack/environment";
 import { PackageFile } from "@destack/package/file";
 import { BuildImage, BuildListCache, BuildReader } from "@destack/package/manifest";
 import { BuildError } from "../error/index.ts";
-import { BuildAttachment, BuildObject, type BuildStore, MAX_WRITE_BYTES } from "./store.ts";
+import {
+    BuildAttachment,
+    BuildObject,
+    type BuildStore,
+    FileParts,
+    MAX_WRITE_BYTES,
+    PACK_BYTES,
+} from "./store.ts";
 
 /** A build store another host serves over HTTP: has, read and write below a scope. */
 export class RemoteBuildStore {
@@ -199,8 +206,15 @@ export class RemoteBuildStore {
                 (object.kind === "manifest" && found(attachments, object.digest).length > 0),
         );
 
-        // write them in order, in uploads of at most the write limit
-        for (const batch of RemoteBuildStore.batches(lacking, attachments)) {
+        // send each file past a pack in parts first, so every build's files arrive before it
+        for (const file of lacking.filter((object) => RemoteBuildStore.#isParted(object))) {
+            signal?.throwIfAborted();
+            await this.#sendParts(store, file, signal);
+        }
+
+        // write the others in order, in uploads of at most the write limit
+        const whole = lacking.filter((object) => !RemoteBuildStore.#isParted(object));
+        for (const batch of RemoteBuildStore.batches(whole, attachments)) {
             // send each build's attachments after the objects that record it
             signal?.throwIfAborted();
             const carried = batch.flatMap((object) =>
@@ -217,6 +231,48 @@ export class RemoteBuildStore {
             );
             await this.write(entries, signal);
         }
+    }
+
+    /** Report whether an object is a file sent in parts: one past a pack. */
+    static #isParted(object: BuildObject): boolean {
+        return object.kind === "file" && object.size > PACK_BYTES;
+    }
+
+    /** Send a file in parts of a pack, then the record joining them. */
+    async #sendParts(
+        store: Pick<BuildStore, "read" | "environment">,
+        file: BuildObject,
+        signal: AbortSignal | undefined,
+    ): Promise<void> {
+        // read the file's bytes once, cutting them into parts
+        const { crypto } = store.environment;
+        const parts: Digest[] = [];
+        let pending: TarballEntry[] = [];
+        let size = 0;
+        for await (const entry of store.read([file])) {
+            for await (const bytes of partsOf(entry.body, PACK_BYTES)) {
+                // send the parts gathered so far before one that would pass the write limit
+                const length = TarballEntry.length(bytes.byteLength);
+                if (size > 0 && size + length > MAX_WRITE_BYTES) {
+                    await this.write(entriesOf(pending), signal);
+                    pending = [];
+                    size = 0;
+                }
+
+                // gather the part under its digest
+                const digest = await Digest.of(bytes, crypto);
+                parts.push(digest);
+                pending.push(TarballEntry.of(BuildObject.path({ kind: "file", digest }), bytes));
+                size += length;
+            }
+        }
+
+        // send the last parts with the record joining them
+        const record = FileParts.bytes({ size: file.size, parts });
+        pending.push(
+            TarballEntry.of(BuildObject.path({ kind: "parts", digest: file.digest }), record),
+        );
+        await this.write(entriesOf(pending), signal);
     }
 
     /** Send a request, refusing a failed one with the server's call error, else its answer. */
@@ -264,4 +320,39 @@ async function* concatenated(
 ): AsyncIterable<TarballEntry> {
     yield* first;
     yield* second;
+}
+
+/** Cut a body into parts of one size and a last shorter one. */
+async function* partsOf(
+    body: AsyncIterable<Uint8Array>,
+    bytes: number,
+): AsyncIterable<Uint8Array<ArrayBuffer>> {
+    // fill a part, passing it on once full
+    let part = new Uint8Array(bytes);
+    let filled = 0;
+    for await (const chunk of body) {
+        let offset = 0;
+        while (offset < chunk.byteLength) {
+            // copy what fits, then pass on a full part
+            const taken = Math.min(bytes - filled, chunk.byteLength - offset);
+            part.set(chunk.subarray(offset, offset + taken), filled);
+            filled += taken;
+            offset += taken;
+            if (filled === bytes) {
+                yield part;
+                part = new Uint8Array(bytes);
+                filled = 0;
+            }
+        }
+    }
+
+    // pass on the last part
+    if (filled > 0) {
+        yield part.slice(0, filled);
+    }
+}
+
+/** Read entries as an upload's stream of them. */
+async function* entriesOf(entries: readonly TarballEntry[]): AsyncIterable<TarballEntry> {
+    yield* entries;
 }

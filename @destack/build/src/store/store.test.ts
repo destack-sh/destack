@@ -18,7 +18,13 @@ import {
 } from "@destack/package/manifest";
 import { CallError } from "@destack/object";
 import { Digest, found, present } from "@destack/schema";
-import { BuildObject, type PackageAccess, RemoteBuildStore, BuildStore } from "./index.ts";
+import {
+    BuildObject,
+    BuildStore,
+    FileParts,
+    type PackageAccess,
+    RemoteBuildStore,
+} from "./index.ts";
 import { buildManifest } from "./table.ts";
 
 /** The mount the tests serve stores below. */
@@ -892,7 +898,50 @@ test("push a stored image to a store, writing only the objects it lacks", async 
     });
 });
 
-test("refuse writes of a manifest lacking files, files of other bytes, a manifest past the limit, and where nobody uploads", async () => {
+test("push a file past a pack in parts, joined into its blob before its build", async () => {
+    // store a build with a file of 20 MiB, and serve another store that accepts uploads
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const directory = await temporary(environment.files);
+    await using live = await openStore(join(directory, "live"), environment);
+    await using received = await openStore(join(directory, "received"), environment);
+    const large = "x".repeat(20 * 1024 * 1024);
+    const build = await written({ ...SOURCES, "src/large.txt": large }, environment.crypto);
+    const digest = await live.store.put(build);
+    const uploads: string[] = [];
+    const accepting = async (request: Request) => {
+        uploads.push(`${request.method} ${new URL(request.url).pathname}`);
+
+        return received.store.fetch(request, MOUNT, PUSHING);
+    };
+
+    // push the build's image
+    const image = await live.store.putImage(BuildImage.of(digest));
+    await new RemoteBuildStore("https://packages.test/packages/", accepting).push(live.store, [
+        image,
+    ]);
+
+    // expect the large file in one upload of its parts, then the build, every file stored whole
+    const list = await build.references();
+    const stored = await Promise.all(
+        list.map(async (file) => {
+            const bytes = await received.store.blobs.bytes(file.digest);
+
+            return (await Digest.of(bytes, environment.crypto)) === file.digest;
+        }),
+    );
+    expect({
+        manifest: (await received.store.contents(digest)).manifest,
+        stored,
+        uploads,
+    }).toEqual({
+        manifest: build.manifest,
+        stored: list.map(() => true),
+        uploads: ["POST /packages/has", "POST /packages/write", "POST /packages/write"],
+    });
+});
+
+test("refuse writes of a manifest lacking files, files of other bytes, missing parts, a manifest past the limit, and where nobody uploads", async () => {
     // store a build, and serve an empty store
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -905,7 +954,7 @@ test("refuse writes of a manifest lacking files, files of other bytes, a manifes
     const receiving = empty.store;
     const manifest = await source.file(await source.head(digest));
 
-    // send files of other bytes, small and large, and an oversized manifest
+    // send files of other bytes, small and large, parts never sent, and an oversized manifest
     const chunk = new Uint8Array(1024 * 1024);
     const claimed = await Digest.of(new Uint8Array([2]), environment.crypto);
     const sent = await Digest.of(new Uint8Array(9 * chunk.byteLength), environment.crypto);
@@ -952,6 +1001,13 @@ test("refuse writes of a manifest lacking files, files of other bytes, a manifes
             PUSHING,
         ),
         await write(streamed, PUSHING),
+        await write(
+            TarballEntry.of(
+                BuildObject.path({ kind: "parts", digest: claimed }),
+                FileParts.bytes({ size: 1, parts: [claimed] }),
+            ),
+            PUSHING,
+        ),
         await write(oversized, PUSHING),
         await upload(receiving, "PUT", "write/extra", new Uint8Array([1]), PUSHING),
         await write(
@@ -990,6 +1046,17 @@ test("refuse writes of a manifest lacking files, files of other bytes, a manifes
                 message: `blob '${sent}' is invalid: its digest must be '${claimed}'`,
                 reason: "DIGEST_INVALID",
                 domain: "@destack/resource",
+            },
+        ],
+        [
+            400,
+            {
+                defined: false,
+                code: "BAD_REQUEST",
+                status: 400,
+                message: `file '${claimed}' is invalid: its part '${claimed}' was not uploaded`,
+                reason: "OBJECT_INVALID",
+                domain: "@destack/build",
             },
         ],
         [
