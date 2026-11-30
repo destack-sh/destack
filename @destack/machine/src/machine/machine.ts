@@ -47,7 +47,8 @@ import {
     ClaimLookup,
     claimTable,
     type Fetch,
-    type InstallationVersion,
+    InstallationVersion,
+    type Release,
     type Follow,
     type MethodInput,
     type Package,
@@ -583,30 +584,30 @@ export class Machine {
         return this.#linked.get(packageId) ?? this.bundled.get(packageId);
     }
 
-    /** Read the release this runs for a selection: the host's, or one at a version it carries. */
+    /** Read the release this runs for a selection: the distribution's or one it carries. */
     carries(packageId: PackageId, selection: InstallationVersion): PackageRelease | undefined {
         const carried = this.release(packageId);
         const isCarried =
-            selection.kind === "host" ||
+            InstallationVersion.isDistribution(selection) ||
             (selection.kind === "release" && selection.version === carried?.package.version);
 
         return isCarried ? carried : undefined;
     }
 
-    /** Read the release an installation following the host's runs, refusing one this lacks. */
+    /** Read the distribution's release of a package, refusing one this machine lacks. */
     hosted(packageId: PackageId): PackageRelease {
         const carried = this.release(packageId);
         if (carried === undefined) {
             throw StackError.of(
                 "TARGET_BLOCKED",
-                `cannot follow the host's release of '${packageId}': this machine provides none`,
+                `cannot follow the distribution's release of '${packageId}': this machine provides none`,
             );
         }
 
         return carried;
     }
 
-    /** Resolve what a selection of a package in a scope names: its row, or the host's image. */
+    /** Resolve what a selection names in a scope: its row or the distribution's image. */
     async select(
         packageId: PackageId,
         selection: InstallationVersion,
@@ -616,9 +617,9 @@ export class Machine {
         /** The host's image it runs, absent unless this machine carries the selected release. */
         readonly hostImage: Digest | null;
     }> {
-        // run the host's release, or a release this machine carries, without a registry row
+        // run the distribution's release, or a release this machine carries, without a registry row
         const carried = this.carries(packageId, selection);
-        if (carried !== undefined || selection.kind === "host") {
+        if (carried !== undefined || InstallationVersion.isDistribution(selection)) {
             return { version: undefined, hostImage: carried?.image ?? null };
         }
 
@@ -661,7 +662,7 @@ export class Machine {
     /** Find the release or latest a selection names at its registry's home, none if unpublished. */
     async #published(
         packageId: PackageId,
-        selection: Extract<InstallationVersion, { readonly kind: "release" | "latest" }>,
+        selection: Release,
     ): Promise<ObjectReference | undefined> {
         // find the publisher's home, none while nobody has published the package yet
         const publisher = await this.directory.owner(packageObject, packageId);
@@ -672,7 +673,7 @@ export class Machine {
 
         // find the version selected, none before its first release
         const version =
-            selection.kind === "release" ? selection.version : await this.latest(packageId);
+            selection.version === "latest" ? await this.latest(packageId) : selection.version;
         if (version === undefined) {
             return undefined;
         }

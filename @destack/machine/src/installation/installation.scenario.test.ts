@@ -200,7 +200,7 @@ test("find and list only the enabled installations not being deleted, as a machi
                 scope: ids.space,
                 packageId: Identifier.create("package", fixture.environment),
                 name,
-                selection: { kind: "host" },
+                selection: { kind: "release", version: "distribution" },
                 version: undefined,
                 installer: fixture.owner.subject,
             },
@@ -488,7 +488,7 @@ test("deploy an installation waiting for a granted type once the space serves it
             scope: ids.space,
             requestId: RequestId.create(fixture.machine.environment),
             packageId: BOARD.id,
-            selection: { kind: "host" },
+            selection: { kind: "release", version: "distribution" },
             name: "board",
         });
     await fixture.simulation.idle();

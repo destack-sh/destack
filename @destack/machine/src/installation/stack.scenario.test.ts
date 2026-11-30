@@ -15,7 +15,15 @@ import {
     defineStack,
 } from "@destack/stack/declare";
 import objectPackage from "@destack/object/package";
-import { BindingTarget, role, PACKAGE_KIND, Package, SERVER_EXPORT, Status } from "@destack/object";
+import {
+    BindingTarget,
+    type InstallationVersion,
+    role,
+    PACKAGE_KIND,
+    Package,
+    SERVER_EXPORT,
+    Status,
+} from "@destack/object";
 import { STACKS } from "@destack/account/test";
 import { space } from "@destack/account/object";
 import { expect, refusal, test } from "@destack/test";
@@ -262,7 +270,7 @@ test("apply a waiting stack again once its resources turn ready, without waking 
     // install notes through the stack, then declare a gauge waiting for the archive database
     const notes = {
         packageId: ids.package,
-        version: { kind: "host" },
+        version: { kind: "release", version: "distribution" },
         status: "enabled",
         name: "notes",
         bindings: {},
@@ -468,7 +476,7 @@ test("detach a declared installation's selection and apply it again once attache
     await call(
         installation.call("update", {
             ...installation.target(await read()),
-            selection: { kind: "latest" },
+            selection: { kind: "release", version: "latest" },
         }),
     );
     const detached = await read();
@@ -482,7 +490,7 @@ test("detach a declared installation's selection and apply it again once attache
         detached: [detached.detachedFields, detached.selection],
         returned: [returned.detachedFields, returned.selection],
     }).toEqual({
-        detached: [["selection"], { kind: "latest" }],
+        detached: [["selection"], { kind: "release", version: "latest" }],
         returned: [[], { kind: "release", version: "2026.9.0" }],
     });
 });
@@ -493,10 +501,10 @@ test("run a stack's host installation at the release the machine links, as it ve
     const fixture = await TestSpace.open({ linked: [linked] });
     const { database } = fixture;
 
-    // apply a stack declaring the package on the host, following the host's release
+    // apply a stack declaring the package on the host, following the distribution's release
     const notes = {
         packageId: ids.package,
-        version: { kind: "host" },
+        version: { kind: "release", version: "distribution" },
         status: "enabled",
         name: "notes",
         bindings: {},
@@ -548,7 +556,7 @@ test("run a host installation at a restarted machine's linked release, then revi
     const { database } = fixture;
     const notes = {
         packageId: ids.package,
-        version: { kind: "host" },
+        version: { kind: "release", version: "distribution" },
         status: "enabled",
         name: "notes",
         bindings: {},
@@ -607,12 +615,12 @@ test("run a host installation at a restarted machine's linked release, then revi
 });
 
 test("hold a host installation of a package this machine does not provide", async () => {
-    // declare the package on the host at a release, which only the host's release may be
+    // declare the package on the host at a release, which only the distribution's release may be
     const fixture = await TestSpace.open();
     const { database } = fixture;
     const notes = {
         packageId: ids.package,
-        version: { kind: "host" },
+        version: { kind: "release", version: "distribution" },
         status: "enabled",
         name: "notes",
         bindings: {},
@@ -627,7 +635,7 @@ test("hold a host installation of a package this machine does not provide", asyn
         version: { kind: "release", version: "2026.9.0" },
     });
 
-    // apply a stack following the host's release of a package this machine provides none of
+    // apply a stack following the distribution's release of a package this machine provides none of
     const store = await serve(fixture);
     await submit(fixture, store, await readStack(database), {
         version: FIXTURE_BRANCH,
@@ -644,7 +652,7 @@ test("hold a host installation of a package this machine does not provide", asyn
         [
             "PRECONDITION_FAILED",
             "TARGET_BLOCKED",
-            `cannot follow the host's release of '${ids.package}': this machine provides none`,
+            `cannot follow the distribution's release of '${ids.package}': this machine provides none`,
         ],
     ]);
     const [installed] = await database
@@ -662,9 +670,9 @@ test("hold a host installation of a package this machine does not provide", asyn
         synced: found.conditions["Synced"]?.message,
         deployments,
     }).toEqual({
-        pinned: ["a host installation runs the host's release"],
+        pinned: ["a host installation runs the distribution's release"],
         sandboxed: true,
-        synced: `@destack/stack TARGET_BLOCKED: cannot follow the host's release of '${ids.package}': this machine provides none`,
+        synced: `@destack/stack TARGET_BLOCKED: cannot follow the distribution's release of '${ids.package}': this machine provides none`,
         deployments: [],
     });
 });
@@ -1055,7 +1063,7 @@ test("keep a stack's installation pins as declared, also outside its image, and 
     const vault = await fixtureRelease("@example/vault", "2026.10.0", true, [], world);
     const notes = await fixtureRelease("@example/notes", "2026.10.0", true, [vault], world);
     const pages = await fixtureRelease("@example/pages", "2026.10.0", true, [], world);
-    const latest = { kind: "latest" } as const;
+    const latest = { kind: "release", version: "latest" } as const;
     const stack = await installingStack([notes, vault, pages], world, {
         notes: latest,
         pages: latest,
@@ -1143,7 +1151,7 @@ async function fixtureRelease(
 function installingStack(
     installed: readonly FixtureRelease[],
     environment: Environment,
-    followed: Readonly<Record<string, { readonly kind: "latest" }>> = {},
+    followed: Readonly<Record<string, InstallationVersion>> = {},
 ): Promise<BuildReader> {
     // declare the stack's package and an installation of each release
     const owner = PackageVersion.parse({

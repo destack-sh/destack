@@ -549,7 +549,7 @@ test("run a package's newer release once its owner updates it, and wait for a pa
             scope: ids.space,
             requestId: RequestId.create(fixture.machine.environment),
             packageId,
-            selection: { kind: "latest" },
+            selection: { kind: "release", version: "latest" },
             name,
         });
     const notes = await install(ids.package, "notes");
@@ -603,7 +603,7 @@ test("answer a package the space does not serve as unavailable while an installa
         scope: ids.space,
         requestId: RequestId.create(fixture.machine.environment),
         packageId: PackageId.parse(Identifier.create("package", fixture.machine.environment)),
-        selection: { kind: "latest" },
+        selection: { kind: "release", version: "latest" },
         name: "unpublished",
     });
     await fixture.simulation.idle();
@@ -628,7 +628,7 @@ test("run a declared installation's newer release once its next check finds it",
         installations: {
             notes: {
                 packageId: ids.package,
-                version: { kind: "latest" },
+                version: { kind: "release", version: "latest" },
                 status: "enabled",
                 name: "notes",
                 bindings: {},
@@ -683,7 +683,7 @@ test("list a public package on every machine, run its latest from the listing, a
         scope: ids.space,
         requestId: RequestId.create(fixture.machine.environment),
         packageId: ids.package,
-        selection: { kind: "latest" },
+        selection: { kind: "release", version: "latest" },
         name: "notes",
     });
     await fixture.simulation.idle();

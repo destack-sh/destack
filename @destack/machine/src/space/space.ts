@@ -184,9 +184,9 @@ import * as stackObject from "@destack/stack/object";
 interface ResolvedStack {
     /** The digest of the declared stack. */
     readonly digest: Digest;
-    /** The release or tag the stack installation runs, absent for the host's. */
+    /** The release or tag the stack installation runs, absent for the distribution's. */
     readonly version: ObjectReference | undefined;
-    /** The image of the host's release it follows, absent unless it follows the host. */
+    /** The image of the distribution's release it follows, absent unless it follows it. */
     readonly hostImage: Digest | null;
 }
 
@@ -838,8 +838,8 @@ export class Space {
         else if (installed.length === 0 && linked === undefined) {
             return undefined;
         }
-        // read the release the machine carries for one following the host's
-        else if (target?.isHosted === true) {
+        // read the release the machine carries for one following the distribution
+        else if (target?.isDistributed === true) {
             return this.root(packageId, this.machine.hosted(packageId).image);
         }
         // read the revision's build
@@ -851,10 +851,7 @@ export class Space {
             return this.root(packageId, linked.image);
         }
         // resolve a planned installation's release
-        else if (
-            target !== undefined &&
-            (target.row.selection.kind === "release" || target.row.selection.kind === "latest")
-        ) {
+        else if (target !== undefined && target.row.selection.kind === "release") {
             const selected = await (await target.resolve())?.release(snapshot);
             if (selected !== undefined) {
                 return this.root(packageId, selected.image);
@@ -1486,7 +1483,7 @@ export class Space {
             });
         }
 
-        // follow the host's image of each installation following the host, rolling out a changed one
+        // follow the distribution's image of each installation following the distribution, rolling out a changed one
         await scope.span("destack.space.serve.follow", {}, () =>
             Installation.follow(
                 store,
@@ -2477,7 +2474,7 @@ export class Space {
         });
     }
 
-    /** Resolve what the space's declared stack follows, the host's for a bundled version. */
+    /** Resolve what the space's declared stack follows, the distribution's when bundled. */
     async #resolveStack(spaceId: Identifier<"space">): Promise<ResolvedStack> {
         // read the declared stack, and resolve what it follows at its forge
         const [declared] = await this.database
@@ -2493,7 +2490,11 @@ export class Space {
         );
 
         // refuse a stack whose release is not published, as the space runs nothing without it
-        if (version === undefined && hostImage === null && stack.version.kind !== "host") {
+        if (
+            version === undefined &&
+            hostImage === null &&
+            stack.version.version !== "distribution"
+        ) {
             throw StackError.of(
                 "STACK_NOT_FOUND",
                 `stack '${stack.packageId}' of '${spaceId}' not found: it has no release at its version yet`,
@@ -2634,7 +2635,7 @@ export class Space {
             { transaction, scope: spaceId },
         );
 
-        // record the stack and the host's image it follows, dropping an owner's earlier apply
+        // record the stack and the distribution's image it follows, dropping an owner's earlier apply
         const id = installed ?? present(created, `the stack of ${spaceId}`).id;
         await store.mutate(
             store.as(installation),

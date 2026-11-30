@@ -50,6 +50,7 @@ import accountPackage from "@destack/account/package";
 import {
     AWAITING_APPROVAL,
     type Follow,
+    InstallationVersion,
     ObjectType,
     type Package,
     PackageMount,
@@ -2109,10 +2110,12 @@ export class TestSpace implements AsyncDisposable, TestScope {
     ): Promise<{ readonly kind: "build"; readonly build: Identifier<"build"> }> {
         // pull each installed release's image
         const { installations } = StackDefinition.collections(definition);
-        const released = Object.values(installations).flatMap(({ packageId, version }) =>
-            // image each installation's declared release, the host's and checkouts running without one
-            version?.kind === "release" ? [{ packageId, version: version.version }] : [],
-        );
+        const released = Object.values(installations).flatMap(({ packageId, version }) => {
+            // image each installation's pinned release, the others running without one
+            const pinned = version === undefined ? undefined : InstallationVersion.pinned(version);
+
+            return pinned === undefined ? [] : [{ packageId, version: pinned }];
+        });
         const builds = await this.builds();
         const requires: Record<string, string> = {};
         const readers: BuildReader[] = [];
@@ -2410,8 +2413,8 @@ export class TestSpace implements AsyncDisposable, TestScope {
     ): Promise<Identifier<"installation">> {
         // follow the host's release in process or of a system package the machine links, else publish the build at the region's forge
         const released = BuildManifest.package(build.manifest);
-        const isHost = options.isolation === "host" || this.machine.linked.has(released.id);
-        if (!isHost) {
+        const isDistributed = options.isolation === "host" || this.machine.linked.has(released.id);
+        if (!isDistributed) {
             await this.publish(build);
         }
 
@@ -2419,8 +2422,8 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const name = released.name.slice(released.name.lastIndexOf("/") + 1);
         const declared = {
             packageId: released.id,
-            version: isHost
-                ? { kind: "host" as const }
+            version: isDistributed
+                ? { kind: "release" as const, version: "distribution" as const }
                 : { kind: "release" as const, version: released.version },
             status: "enabled" as const,
             name,

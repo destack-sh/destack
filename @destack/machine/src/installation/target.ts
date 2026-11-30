@@ -20,6 +20,7 @@ import {
     InstallationBindingSpec,
     type InstallationBindingState,
     InstallationKind,
+    InstallationVersion,
     ObjectType,
     PackageDescription,
     type MethodContextOf,
@@ -95,31 +96,31 @@ export class InstallationTarget {
         this.space = served;
     }
 
-    /** The row its version is, absent for the host's release. */
+    /** The row its version is, absent for the distribution's release. */
     get version(): ObjectReference | undefined {
         return this.row.versionId === null ? undefined : ObjectReference.at("version", this.row);
     }
 
     /** Report whether an installation's build resolves without a build here: a release or a pin. */
     static isPinned(installed: Pick<Installation, "selection">): boolean {
-        const kind = installed.selection.kind;
+        const { selection } = installed;
 
-        return kind === "host" || kind === "release" || kind === "latest" || kind === "build";
+        return selection.kind === "release" || InstallationVersion.build(selection) !== undefined;
     }
 
-    /** Whether it runs the host's build: the host's, or a release the machine carries. */
-    get isHosted(): boolean {
+    /** Whether it runs the distribution's build or a release the machine carries. */
+    get isDistributed(): boolean {
         const { packageId, selection } = this.row;
 
         return (
-            selection.kind === "host" ||
+            InstallationVersion.isDistribution(selection) ||
             this.space.machine.carries(packageId, selection) !== undefined
         );
     }
 
     /** Whether its selection resolves to a row it does not run yet. */
     get isPending(): boolean {
-        return this.row.versionId === null && !this.isHosted;
+        return this.row.versionId === null && !this.isDistributed;
     }
 
     /** The span attributes of a reconcile step: the space and the installation. */
@@ -129,8 +130,8 @@ export class InstallationTarget {
 
     /** Resolve the row its selection names: itself once it runs one, none while unpublished. */
     async resolve(): Promise<InstallationTarget | undefined> {
-        // take one that runs its row, or the host's release, which has none, resolving the latest again
-        if (!this.isPending && this.row.selection.kind !== "latest") {
+        // take one that runs its row, or the distribution's release, which has none, resolving the latest again
+        if (!this.isPending && !InstallationVersion.isLatest(this.row.selection)) {
             return this;
         }
 
@@ -154,11 +155,11 @@ export class InstallationTarget {
         // report it waiting while its selection names nothing published: its release, else its latest
         const resolved = await this.resolve();
         if (resolved === undefined) {
-            const { selection } = this.row;
+            const pinned = InstallationVersion.pinned(this.row.selection);
             const waiting =
-                selection.kind === "release"
-                    ? Installation.waitingForRelease(selection.version)
-                    : Installation.waitingForLatest();
+                pinned === undefined
+                    ? Installation.waitingForLatest()
+                    : Installation.waitingForRelease(pinned);
             await call.observe(installation, this.row, { conditions: { Ready: waiting } });
 
             return undefined;
@@ -185,11 +186,10 @@ export class InstallationTarget {
         if (current === undefined) {
             return false;
         }
-        const kind = this.row.selection.kind;
         const released = current.source.kind === "release" ? current.source.version : undefined;
 
         // compare its release's or latest version at its registry
-        if (!this.isHosted && (kind === "release" || kind === "latest")) {
+        if (!this.isDistributed && this.row.selection.kind === "release") {
             const version = await readVersion(this.space.machine, this.row);
 
             return version === released;
@@ -269,13 +269,12 @@ export class InstallationTarget {
         // leave an installation following a build of the space
         const installed = this.row;
         const { packageId } = installed;
-        const kind = this.row.selection.kind;
-        if ((!this.isHosted && kind !== "release" && kind !== "latest") || this.isPending) {
+        if ((!this.isDistributed && this.row.selection.kind !== "release") || this.isPending) {
             return undefined;
         }
 
-        // leave a host's release already on the machine
-        const hosted = this.isHosted ? this.space.machine.hosted(packageId) : undefined;
+        // leave a distribution's release already on the machine
+        const hosted = this.isDistributed ? this.space.machine.hosted(packageId) : undefined;
         if (hosted !== undefined && (await this.space.isPulled(hosted.image))) {
             return undefined;
         }
@@ -285,8 +284,9 @@ export class InstallationTarget {
             this.row.targetRevisionId === null
                 ? undefined
                 : await InstallationRevision.build(reader, this.row.targetRevisionId);
-        const latest =
-            kind === "latest" ? await readVersion(this.space.machine, this.row) : undefined;
+        const latest = InstallationVersion.isLatest(installed.selection)
+            ? await readVersion(this.space.machine, this.row)
+            : undefined;
         if (
             latest !== undefined &&
             current?.source.kind === "release" &&
@@ -296,7 +296,7 @@ export class InstallationTarget {
             return undefined;
         }
 
-        // resolve the host's release, or its release or latest at its registry
+        // resolve the distribution's release, or its release or latest at its registry
         const resolved = hosted ?? (await selectedRelease(reader, this, this.space));
         if (resolved === undefined) {
             return undefined;
@@ -470,7 +470,7 @@ export class InstallationTarget {
         const { packageId } = this.row;
         const { machine } = this.space;
 
-        return this.isHosted
+        return this.isDistributed
             ? machine.release(packageId)?.image
             : (machine.linked.get(packageId)?.image ?? recorded);
     }
@@ -488,8 +488,8 @@ async function selectBuild(
     const options = { space: target.space };
     const { packageId } = installed;
 
-    // take the release the machine provides for one following the host's, reusing its current build
-    if (target.isHosted) {
+    // take the release the machine provides for one following the distribution, reusing its current build
+    if (target.isDistributed) {
         const { image } = options.space.machine.hosted(packageId);
         const source = current?.source;
         if (source?.kind === "release" && current !== undefined && Build.image(current) === image) {
@@ -704,7 +704,7 @@ async function readVersion(
     >,
 ): Promise<string | undefined> {
     // read the package's latest now
-    if (row.selection.kind === "latest") {
+    if (InstallationVersion.isLatest(row.selection)) {
         return await machine.latest(PackageId.parse(row.packageId));
     }
     // read the pinned release's version
