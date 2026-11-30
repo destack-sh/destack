@@ -5,115 +5,185 @@
         "11lax140tx7yn": {
             "source": "Mark unread",
             "context": "action",
+            "locations": ["src/object/notification.ts"],
             "translation": "Vanaf hier als ongelezen markeren"
         },
         "1jbmp1vpgkgx4": {
             "source": "Unarchive",
             "context": "action",
+            "locations": ["src/object/notification.ts"],
             "translation": "Dearchiveren"
         },
         "1r9aqm7nxl3cz": {
             "source": "Act",
             "context": "action",
+            "locations": ["src/object/activity.ts"],
             "translation": "Uitvoeren"
         },
         "1t9fvaex8qwc2": {
             "source": "Announce",
             "context": "action",
+            "locations": ["src/object/announcement.ts"],
             "translation": "Aankondigen"
         },
         "1yq3aq51qtf59": {
             "source": "Focus",
             "context": "title",
+            "locations": ["src/setting/setting.ts"],
             "translation": "Focus"
         },
         "1zk6a1rgkhs21": {
             "source": "Expand",
             "context": "action",
+            "locations": ["src/object/announcement.ts"],
             "translation": "Uitvouwen"
         },
         "201kpf3h9zgvs": {
-            "source": ".input {$count :number}\n.match $count\none {{Announcement}}\n* {{Announcements}}",
-            "translation": ".input {$count :number}\n.match $count\none {{Aankondiging}}\n* {{Aankondigingen}}"
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Announcement}}",
+                "* {{Announcements}}"
+            ],
+            "locations": ["src/object/announcement.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Aankondiging}}",
+                "* {{Aankondigingen}}"
+            ]
         },
         "273trtw5y1myv": {
             "source": "Send",
             "context": "action",
+            "locations": ["src/object/summary.ts"],
             "translation": "Verzenden"
         },
         "2cm4swco3c572": {
             "source": "Deliver your notifications by email, push and on your desktops",
+            "locations": ["src/package.ts"],
             "translation": "Je meldingen bezorgen per e-mail, als push en op je computers"
         },
         "2dfkaj8neyql0": {
-            "source": ".input {$count :number}\n.match $count\none {{Notification}}\n* {{Notifications}}",
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Notification}}",
+                "* {{Notifications}}"
+            ],
+            "locations": ["src/object/notification.ts"],
             "translation": ".input {$count :number} .match $count one {{Melding}} * {{Meldingen}}"
         },
         "2gs46b47gorz5": {
             "source": "How each app's notifications reach you.",
+            "locations": ["src/setting/setting.ts"],
             "translation": "Hoe de meldingen van elke app je bereiken."
         },
         "2onm05suvsexs": {
             "source": "When notifications set to arrive in a summary are sent, and how.",
+            "locations": ["src/setting/setting.ts"],
             "translation": "Wanneer en hoe meldingen in een samenvatting worden verzonden."
         },
         "2sfu2ta6j6z6t": {
             "source": "Notifications",
             "context": "title",
+            "locations": ["src/package.ts", "src/setting/setting.ts"],
             "translation": "Meldingen"
         },
         "31sl1zn720dlu": {
             "source": "Scheduled summary",
             "context": "title",
+            "locations": ["src/server/summary.ts", "src/setting/setting.ts"],
             "translation": "Geplande samenvatting"
         },
         "34jzqbzm187a1": {
-            "source": ".input {$count :number}\n.match $count\none {{Summary}}\n* {{Summaries}}",
-            "translation": ".input {$count :number}\n.match $count\none {{Samenvatting}}\n* {{Samenvattingen}}"
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Summary}}",
+                "* {{Summaries}}"
+            ],
+            "locations": ["src/object/summary.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Samenvatting}}",
+                "* {{Samenvattingen}}"
+            ]
         },
         "3bq8i6hm612bg": {
             "source": "Send notifications to your browsers and devices as pushes",
+            "locations": ["src/package.ts"],
             "translation": "Meldingen als push naar je browsers en apparaten sturen"
         },
         "3dejkkn31m3pg": {
             "source": "Notify",
             "context": "action",
+            "locations": ["src/object/activity.ts"],
             "translation": "Melden"
         },
         "3o6n579nusnzb": {
             "source": "Snooze",
             "context": "action",
+            "locations": ["src/object/notification.ts"],
             "translation": "Sluimeren"
         },
         "3sh2fgcxn4jom": {
             "source": "Deliver",
             "context": "action",
+            "locations": ["src/object/notification.ts"],
             "translation": "Bezorgen"
         },
         "5e9yby7z9xs7": {
-            "source": ".input {$count :number}\n.match $count\none {{Activity}}\n* {{Activities}}",
-            "translation": ".input {$count :number}\n.match $count\none {{Activiteit}}\n* {{Activiteiten}}"
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Activity}}",
+                "* {{Activities}}"
+            ],
+            "locations": ["src/object/activity.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Activiteit}}",
+                "* {{Activiteiten}}"
+            ]
         },
         "98jouda88jdp": {
             "source": "Archive",
             "context": "action",
+            "locations": ["src/object/notification.ts"],
             "translation": "Archiveren"
         },
         "e9fg17hqk8ds": {
-            "source": ".input {$count :number}\n.match $count\none {{Subscription}}\n* {{Subscriptions}}",
-            "translation": ".input {$count :number}\n.match $count\none {{Abonnement}}\n* {{Abonnementen}}"
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Subscription}}",
+                "* {{Subscriptions}}"
+            ],
+            "locations": ["src/object/subscription.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Abonnement}}",
+                "* {{Abonnementen}}"
+            ]
         },
         "p4h3s0bcztkd": {
             "source": "Read",
             "context": "action",
+            "locations": ["src/object/notification.ts"],
             "translation": "Lezen"
         },
         "qa7gimuopaom": {
             "source": "When notifications wait in the inbox instead of alerting you.",
+            "locations": ["src/setting/setting.ts"],
             "translation": "Wanneer meldingen in de inbox wachten in plaats van je te storen."
         },
         "w027yep9y2wp": {
             "source": "Declare notifications, notify recipients, watch objects and deliver them as messages.",
+            "locations": ["src/package.ts"],
             "translation": "Meldingen declareren, ontvangers inlichten, objecten volgen en ze als berichten bezorgen."
         }
     }
