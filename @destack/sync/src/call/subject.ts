@@ -1,5 +1,7 @@
 import { schema } from "@destack/schema";
 import { NAME_PATTERN, PackageId } from "@destack/package";
+import { Composite } from "@destack/db";
+import type { ObjectReference, ReferenceColumn } from "../scope/reference.ts";
 
 /** A stable declaration-local name of an object type, relation or permission, in kebab case. */
 export const AccessName = schema.string().regex(NAME_PATTERN);
@@ -52,6 +54,33 @@ export const Subject = Object.assign(shape, {
             scope,
             id,
             ...(relation === null ? {} : { relation }),
+        });
+    },
+
+    /** Read the object a subject is, or whose relation's members it is. */
+    object(subject: Subject): ObjectReference {
+        return {
+            packageId: subject.packageId,
+            type: subject.type,
+            scope: subject.scope,
+            id: subject.id,
+        };
+    },
+
+    /** Store a subject under a name over its reference's columns and its relation's. */
+    composite<Name extends string>(
+        name: Name,
+    ): Composite<Subject, ReferenceColumn<Name> | `${Name}Relation`> {
+        return new Composite({
+            schema: shape,
+            parts: {
+                packageId: `${name}PackageId`,
+                type: `${name}Type`,
+                scope: `${name}Scope`,
+                id: `${name}Id`,
+                relation: `${name}Relation`,
+            },
+            key: "id",
         });
     },
 

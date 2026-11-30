@@ -15,6 +15,7 @@ import {
     DatabaseError,
     type Row,
     type Select,
+    type SelectRecord,
     Table,
     Change,
     LogPosition,
@@ -826,39 +827,28 @@ export class ReplicaSet {
         return rows.map((row) => ReplicaSet.subscriptionOf(row));
     }
 
-    /** Write a subscription as its replica's subscription columns. */
-    static subscriptionColumns(subscription: SubscriptionRecord, audience: PublicationAudience) {
-        const { subject } = subscription;
-
-        return {
+    /** Write a replica's subscription as the columns of its subscription row. */
+    static subscriptionColumns(
+        key: { readonly name: string; readonly scope: string },
+        subscription: SubscriptionRecord,
+        audience: PublicationAudience,
+    ) {
+        // store the subject in its columns, then complete the row
+        const row = Table.values(replicaSubscription, {
+            ...key,
             publication: subscription.publication,
             target: subscription.target,
-            subjectPackageId: subject?.packageId ?? null,
-            subjectType: subject?.type ?? null,
-            subjectScope: subject?.scope ?? null,
-            subjectId: subject?.id ?? null,
-            subjectRelation: subject?.relation ?? null,
+            subject: subscription.subject ?? null,
             parameters: subscription.parameters,
             audience,
-        };
+        });
+
+        return Table.completeRow(replicaSubscription, row);
     }
 
-    /** Read the subscription a replica's subscription row stores. */
-    static subscriptionOf(row: Select<typeof replicaSubscription>): SubscriptionRecord {
-        // read the principal decided for, when one is
-        const subject =
-            row.subjectPackageId === null ||
-            row.subjectType === null ||
-            row.subjectScope === null ||
-            row.subjectId === null
-                ? undefined
-                : {
-                      packageId: row.subjectPackageId,
-                      type: row.subjectType,
-                      scope: row.subjectScope,
-                      id: row.subjectId,
-                      ...(row.subjectRelation === null ? {} : { relation: row.subjectRelation }),
-                  };
+    /** Read the subscription a replica's subscription record stores. */
+    static subscriptionOf(row: SelectRecord<typeof replicaSubscription>): SubscriptionRecord {
+        const subject = row.subject ?? undefined;
 
         return {
             name: row.name,
@@ -896,7 +886,9 @@ export class ReplicaSet {
             ...registration,
             living,
             subscription:
-                subscription === null ? undefined : ReplicaSet.subscriptionOf(subscription),
+                subscription === null
+                    ? undefined
+                    : ReplicaSet.subscriptionOf(Table.record(replicaSubscription, subscription)),
             audience:
                 subscription === null
                     ? undefined

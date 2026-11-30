@@ -170,9 +170,9 @@ export class View {
         return row;
     }
 
-    /** Read a table's rows matching a condition. */
+    /** Read a table's rows matching a condition on its columns. */
     matching(table: Table, where: Condition): Promise<Row[]> {
-        return this.#snapshot.read(table).findMany({ where });
+        return this.#snapshot.rows(table, { where });
     }
 
     /** Read the first visible rows of each partition after each segment's row, up to a count. */
@@ -343,7 +343,7 @@ export class View {
         }
 
         // match other columns in a condition
-        return this.#snapshot.read(table).findMany({
+        return this.#snapshot.rows(table, {
             where:
                 single !== undefined && others.length === 0
                     ? {

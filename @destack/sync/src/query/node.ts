@@ -134,14 +134,14 @@ export class Node {
         // take the computed values and select the rows meeting the condition in the tree's scopes
         this.extras = query.extras ?? {};
         this.#requireUnshadowed();
-        const condition = query.where ?? {};
+        const condition = table[TABLE].condition(query.where ?? {});
         this.#fields = Namespace.fields(table, { extras: this.extras });
         this.where = this.resolve(condition);
         this.#selection = { AND: [Node.scoped(scopes), condition] };
         this.selection = this.#describeSelection(query, condition);
 
         // order and limit the rows
-        this.orderBy = query.orderBy ?? {};
+        this.orderBy = table[TABLE].order(query.orderBy ?? {});
         this.order = Order.complete(Order.of(this.orderBy), table);
         this.limit = Node.#limit(query, name);
         this.isArranged = query.limit !== undefined && this.#isOrderedByRelations();

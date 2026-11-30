@@ -120,6 +120,7 @@ export const replicaSubscription = defineTable(
     },
     {
         log: {},
+        composites: { subject: Subject.composite("subject") },
     },
 );
 

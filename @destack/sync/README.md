@@ -111,6 +111,19 @@ A prediction applies queued writes over the replica, and replays them as the ser
 | `replay(transaction, settled)` | settles what a page covers and predicts the rest again                    |
 | `checkout(database, branch)`   | shows a branch over the main line                                         |
 
+### ObjectReference and Subject
+
+An object reference is one value naming an object anywhere: its package, type, scope and identifier.
+A subject is a reference with an optional relation, such as a team's members, and both store over their columns as one composite.
+
+| Verb                              | What it does                                                   |
+| --------------------------------- | -------------------------------------------------------------- |
+| `ObjectReference.key(reference)`  | keys a reference without collisions                            |
+| `ObjectReference.read(key)`       | reads the reference a key names                                |
+| `ObjectReference.composite(name)` | stores a reference over `nameId`, `nameScope` and the rest     |
+| `Subject.composite(name)`         | stores a subject over a reference's columns and `nameRelation` |
+| `Subject.object(subject)`         | reads the object a subject is, without its relation            |
+
 ### RequestId
 
 A request identifier is a UUIDv7, valid for retries for a week.

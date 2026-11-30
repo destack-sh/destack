@@ -849,7 +849,7 @@ export class Replica {
             if (subscription !== undefined) {
                 await transaction
                     .insert(replicaSubscription)
-                    .values({ ...key, ...ReplicaSet.subscriptionColumns(subscription, audience) })
+                    .values(ReplicaSet.subscriptionColumns(key, subscription, audience))
                     .onConflictDoNothing();
             }
             const unpositioned = {
@@ -1376,10 +1376,10 @@ export class Replica {
             .onConflictDoUpdate({ target: [replica.name, replica.scope], set: registration });
         await this.#writeLiving(transaction, record);
         if (subscription !== undefined) {
-            const columns = ReplicaSet.subscriptionColumns(subscription, audience);
+            const columns = ReplicaSet.subscriptionColumns(key, subscription, audience);
             await transaction
                 .insert(replicaSubscription)
-                .values({ ...key, ...columns })
+                .values(columns)
                 .onConflictDoUpdate({
                     target: [replicaSubscription.name, replicaSubscription.scope],
                     set: columns,
