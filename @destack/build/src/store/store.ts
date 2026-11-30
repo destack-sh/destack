@@ -1346,27 +1346,6 @@ export class BuildStore<
 
     /** Retain builds and images under a root's name, such as a space's, until it retains others. */
     async retain(name: string, roots: ReadonlySet<Digest>): Promise<void> {
-        // find the roots the layer holds
-        const layered = [...roots].flatMap((digest) => {
-            const object = this.layer.object(digest);
-
-            return object === undefined ? [] : [object];
-        });
-
-        // copy them up with each image's builds, so they outlive the layer
-        const builds = layered.flatMap((object) => {
-            const image = object.kind === "image" ? this.layer.image(object.digest) : undefined;
-
-            return (image === undefined ? [] : BuildImage.builds(image)).map((digest) => ({
-                kind: "manifest" as const,
-                digest,
-            }));
-        });
-        if (layered.length > 0) {
-            await this.copyUp([...layered, ...builds]);
-        }
-
-        // record the roots
         await this.database.transaction((transaction) =>
             BuildStore.replaceRoot(transaction, name, roots),
         );
