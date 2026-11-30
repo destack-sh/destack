@@ -265,12 +265,18 @@ export class BuildLink {
             ...Object.values(output.views).map((view) => view.entrypoint),
         ];
         const entries = [...new Set(paths)].map((path) => resolution.url(value.root, path));
+
+        // bundle with Rolldown as long work its world tracks, as a compile is
         const bundle = await scope.span("destack.bundle.rolldown", {}, async (bundling) => {
-            const bundled = await BuildLink.of(resolution, entries, {
-                directory: output.directory,
-                isMinified: Version.isRelease(root.manifest.package.version),
-                ...reading,
-            });
+            const bundled = await store.environment.scheduler.run(
+                () =>
+                    BuildLink.of(resolution, entries, {
+                        directory: output.directory,
+                        isMinified: Version.isRelease(root.manifest.package.version),
+                        ...reading,
+                    }),
+                { isLong: true },
+            );
             bundling.setAttributes({
                 "destack.bundle.modules": reading.count(),
                 "destack.bundle.chunks": bundled.chunks.length,
