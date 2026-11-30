@@ -11,8 +11,11 @@ import type { NpmRelease } from "@destack/package";
 import type {} from "@destack/package/import-meta";
 import { TelemetryScope } from "@destack/telemetry";
 
-/** The warm compilers a machine runs at once: 4, each a TypeScript program of a few hundred MB. */
-const MAX_WARM_COMPILERS = 4;
+/** The memory a warm compiler may take: 3 GB, the largest of four measured warm (2026-11-30). */
+const COMPILER_BYTES = 3 * 1024 ** 3;
+
+/** The memory a scheduled bundle, such as an npm conversion, may take: 512 MB, ~400 MB measured. */
+const BUNDLE_BYTES = 512 * 1024 ** 2;
 
 /** How long an unused compiler stays warm: fifteen minutes, since a cold start costs seconds. */
 const IDLE_MILLISECONDS = 15 * 60_000;
@@ -141,9 +144,9 @@ export class CompilerPool implements AsyncDisposable {
             });
         }
 
-        // run it, then admit the work the freed core lets run
+        // run it as long work its world tracks, then admit the work the freed core lets run
         try {
-            return await work();
+            return await this.store.environment.scheduler.run(work, { isLong: true });
         } finally {
             this.#scheduled -= 1;
             this.#admit();
@@ -158,12 +161,20 @@ export class CompilerPool implements AsyncDisposable {
         }
     }
 
-    /** Report whether work may run: none runs, or the compiles and the work leave a core. */
+    /** Report whether work may run: none runs, or a core and each work's memory are free. */
     #isCoreFree(): boolean {
+        const running = this.#scheduled;
+
         return (
-            this.#scheduled === 0 ||
-            this.#scheduled + this.#leased.size < navigator.hardwareConcurrency
+            running === 0 ||
+            (running + this.#leased.size < navigator.hardwareConcurrency &&
+                this.#available() >= BUNDLE_BYTES * (running + 1))
         );
+    }
+
+    /** Read the memory the machine has for more work. */
+    #available(): number {
+        return this.store.environment.process.availableMemory();
     }
 
     /** Read the toolchain the compilers run, once it is first needed. */
@@ -245,13 +256,16 @@ export class CompilerPool implements AsyncDisposable {
             .toSorted((left, right) => left.use - right.use);
         const shared = idle.find((warm) => warm.workspace === waiter.workspace);
         const other = idle.find((warm) => warm.workspace !== waiter.workspace);
-        const isFull = this.#warm.length + this.#closing.size >= MAX_WARM_COMPILERS;
+        const running = this.#warm.length + this.#closing.size;
+        const isFull =
+            running >= Math.max(1, navigator.hardwareConcurrency - 1) ||
+            (running > 0 && this.#available() < COMPILER_BYTES * (running + 1));
 
         // take the package's compiler once idle, whose state is warm
         if (matching !== undefined) {
             return matching.isBusy ? undefined : matching;
         }
-        // start one below the cap
+        // start one while a core and the memory of each running one and the new one are free
         else if (!isFull) {
             return this.#start(waiter.workspace, waiter.directory);
         }
