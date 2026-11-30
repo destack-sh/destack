@@ -1,5 +1,6 @@
 import { ProcessError } from "./error.ts";
 import { closeSync, openSync, writeSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import type { BunPlugin, FileSink } from "bun";
 import {
     type Input,
@@ -245,6 +246,11 @@ export class BunProcess implements Process {
     /** Read the memory the machine has for more work, in bytes, within its container's limit. */
     availableMemory(): number {
         return process.availableMemory();
+    }
+
+    /** Read how many threads the process may run at once, within its CPU affinity. */
+    availableParallelism(): number {
+        return availableParallelism();
     }
 
     /** Call a listener on each signal until the subscription disposes. */

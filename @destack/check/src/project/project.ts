@@ -356,7 +356,7 @@ export class Project {
         // run the selected targets on up to four workers, naming the results file the configuration writes
         const { process } = this.environment;
         const { RESULTS_VARIABLE } = await import("@destack/test/plan");
-        const halved = Math.floor(navigator.hardwareConcurrency / 2);
+        const halved = Math.floor(process.availableParallelism() / 2);
         const workers = Math.max(1, Math.min(MOST_WORKERS, halved));
         const tiers = options.tiers ?? DEFAULT_TIERS;
         const database =

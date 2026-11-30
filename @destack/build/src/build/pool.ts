@@ -167,7 +167,7 @@ export class CompilerPool implements AsyncDisposable {
 
         return (
             running === 0 ||
-            (running + this.#leased.size < navigator.hardwareConcurrency &&
+            (running + this.#leased.size < this.#parallelism() &&
                 this.#available() >= BUNDLE_BYTES * (running + 1))
         );
     }
@@ -175,6 +175,11 @@ export class CompilerPool implements AsyncDisposable {
     /** Read the memory the machine has for more work. */
     #available(): number {
         return this.store.environment.process.availableMemory();
+    }
+
+    /** Read how many threads the machine runs at once. */
+    #parallelism(): number {
+        return this.store.environment.process.availableParallelism();
     }
 
     /** Read the toolchain the compilers run, once it is first needed. */
@@ -258,7 +263,7 @@ export class CompilerPool implements AsyncDisposable {
         const other = idle.find((warm) => warm.workspace !== waiter.workspace);
         const running = this.#warm.length + this.#closing.size;
         const isFull =
-            running >= Math.max(1, navigator.hardwareConcurrency - 1) ||
+            running >= Math.max(1, this.#parallelism() - 1) ||
             (running > 0 && this.#available() < COMPILER_BYTES * (running + 1));
 
         // take the package's compiler once idle, whose state is warm

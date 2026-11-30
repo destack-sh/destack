@@ -213,6 +213,8 @@ export interface Process {
     readonly usage: () => ProcessUsage;
     /** Read the memory the machine has for more work, in bytes, within its container's limit. */
     readonly availableMemory: () => number;
+    /** Read how many threads the process may run at once, as `os.availableParallelism` does. */
+    readonly availableParallelism: () => number;
     /** The exit code the process ends with once its work settles, absent until one is set. */
     exitCode: number | undefined;
     /** End the process with an exit code, zero by default. */

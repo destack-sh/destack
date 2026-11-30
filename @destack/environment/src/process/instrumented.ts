@@ -165,6 +165,9 @@ export class InstrumentedProcess implements Process {
     readonly usage: Process["usage"] = () => this.source.usage();
     /** Read the memory the machine has for more work, in bytes. */
     readonly availableMemory: Process["availableMemory"] = () => this.source.availableMemory();
+    /** Read how many threads the process may run at once. */
+    readonly availableParallelism: Process["availableParallelism"] = () =>
+        this.source.availableParallelism();
 
     /** End the process. */
     readonly exit: Process["exit"] = (code) => this.source.exit(code);
