@@ -54,6 +54,7 @@ type RelationsOf<Object extends ObjectType, Objects extends ObjectType> =
                   TreeRelations<Object, Configuration> &
                   ChildRelations<Object, Objects> &
                   ExtensionRelations<Object, Objects> &
+                  InverseRelations<Object, Objects> &
                   JunctionRelations<Object, ChildRelations<Object, Objects>, Objects>
         : never;
 
@@ -158,6 +159,42 @@ type ChildRelations<Object extends ObjectType, Objects extends ObjectType> = {
     ]: Many<ObjectByPlural<ChildOf<Object, Objects>, Plural>>;
 };
 
+/** The relations to the served types whose references to an object type name an inverse, by it. */
+type InverseRelations<Object extends ObjectType, Objects extends ObjectType> = {
+    readonly [Name in InverseName<Object, Objects>]: Many<InverseReferrer<Object, Objects, Name>>;
+};
+
+/** The inverses the served types' references to an object type name. */
+type InverseName<Object extends ObjectType, Objects> =
+    Objects extends ObjectType<infer Configuration>
+        ? InversesOf<Configuration["fields"], Object>
+        : never;
+
+/** The served types whose references to an object type name an inverse. */
+type InverseReferrer<Object extends ObjectType, Objects, Name> =
+    Objects extends ObjectType<infer Configuration>
+        ? Name extends InversesOf<Configuration["fields"], Object>
+            ? Objects
+            : never
+        : never;
+
+/** The inverses some fields' references to an object type name. */
+type InversesOf<Fields, Object extends ObjectType> = {
+    [Key in keyof Fields]: InverseOf<Fields[Key], Object>;
+}[keyof Fields];
+
+/** The inverse a reference names, when it may refer to an object type. */
+type InverseOf<Declaration, Object extends ObjectType> =
+    Declaration extends Field<infer Configuration>
+        ? [Configuration["inverse"]] extends [never]
+            ? never
+            : Configuration["reference"] extends "object"
+              ? Configuration["inverse"]
+              : [ObjectByIdentifier<Object, Configuration["value"]>] extends [never]
+                ? never
+                : Configuration["inverse"]
+        : never;
+
 /** The relations to the served types extending an object type, one each, by their name. */
 type ExtensionRelations<Object extends ObjectType, Objects extends ObjectType> = {
     readonly [Name in NameOf<ExtensionOf<Object, Objects>>]: One<
@@ -197,7 +234,17 @@ type ChildOf<Object extends ObjectType, Objects> =
               : Configuration["identity"] extends AttachmentsOf<Object>
                 ? Objects
                 : IsSingle<ReferenceTo<Configuration["fields"], Object>> extends true
-                  ? Objects
+                  ? [
+                        InversesOf<
+                            Pick<
+                                Configuration["fields"],
+                                ReferenceTo<Configuration["fields"], Object>
+                            >,
+                            Object
+                        >,
+                    ] extends [never]
+                      ? Objects
+                      : never
                   : never
         : never;
 

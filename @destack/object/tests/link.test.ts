@@ -28,13 +28,13 @@ const workPackage = definePackage({
     objects: [...Object.values(objectPackage.objects), task],
 });
 
-/** A link's source and target as titles, and its kind. */
-const Linked = schema.looseObject({
+/** A link as its target's backlinks read it: its kind and the object linking. */
+const Backlink = schema.looseObject({
     kind: schema.string(),
     parent: schema.looseObject({ id: schema.string() }),
 });
 
-test("link tasks, read what each blocks and what blocks it, link once, and unlink", async () => {
+test("link tasks, read each task's backlinks, link once, and unlink", async () => {
     // serve alice's space with three tasks
     await using objects = await TestObjectStore.open({
         packages: [workPackage],
@@ -71,7 +71,7 @@ test("link tasks, read what each blocks and what blocks it, link once, and unlin
         target: Subject.object(reference(ids.ship)),
     });
 
-    // read what links point at build, each with its source, then unlink design from build
+    // read the links pointing at a task as its backlinks, then unlink design from build
     const titleOf = new Map([
         [ids.design, "Design"],
         [ids.build, "Build"],
@@ -90,8 +90,9 @@ test("link tasks, read what each blocks and what blocks it, link once, and unlin
                 parent: listed.included?.["parent"]?.[item.id],
             });
 
-            return `${parent.title} ${kind} ${titleOf.get(targetId) ?? targetId}`;
-        });
+        return backlinks.map(
+            (each) => `${titleOf.get(each.parent.id)} ${each.kind} ${titleOf.get(id)}`,
+        );
     };
     const blocking = await pointing(ids.build);
     const all = await work.link.list({ scope });

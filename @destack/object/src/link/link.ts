@@ -12,7 +12,7 @@ export const link = defineObject(
         title: t`${plural(argument("count"), { one: "Link", other: "Links" })}`,
         scope: [principal.space],
         fields: {
-            /** How the object relates to the one it links to; the inverse reads from the target. */
+            /** How the object relates to the one it links to. */
             kind: field
                 .enum({
                     related: { title: t.context("option")`Related to` },
@@ -20,8 +20,11 @@ export const link = defineObject(
                     duplicates: { title: t.context("option")`Duplicates` },
                 })
                 .labeled(t.context("label")`Kind`),
-            /** The object it links to. */
-            target: field.object().labeled(t.context("label")`Target`),
+            /** The object it links to, which reads the links to it as its backlinks. */
+            target: field
+                .object()
+                .inverse("backlinks")
+                .labeled(t.context("label")`Target`),
         },
         constraints: {
             once: {

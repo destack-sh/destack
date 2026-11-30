@@ -260,6 +260,10 @@ export class RelationGraph {
             }
             const isAttached = !children.same(object) && object.attaches(children);
             const column = QueryDerivation.childColumn(children, object, isAttached);
+            const reference = QueryDerivation.referenceTo(children, object);
+            if (column !== undefined && reference?.[1].inverseRelation !== undefined) {
+                continue;
+            }
             const where = isAttached
                 ? { parent: { packageId: object.policy.definition.packageId, type: object.name } }
                 : undefined;
@@ -273,7 +277,53 @@ export class RelationGraph {
             }
         }
 
+        // relate the referrers whose reference to the type names its inverse, by that name
+        for (const referrer of this.#listed) {
+            for (const [name, relation] of this.#inverses(referrer, object)) {
+                relate(name, relation);
+            }
+        }
+
         return named;
+    }
+
+    /** Relate a type to a referrer by each inverse the referrer's references to it name. */
+    #inverses(referrer: ObjectType, object: ObjectType): [string, Relation][] {
+        return Object.entries(referrer.fields).flatMap(
+            ([property, field]): [string, Relation][] => {
+                // take a named inverse of a reference to the type, by the reference's identifier
+                const name = field.inverseRelation;
+                if (name === undefined || field.reference === "none") {
+                    return [];
+                }
+                const on = { kind: "key", column: field.key(property), parent: "id" } as const;
+
+                // relate the one type a reference refers to
+                if (field.reference === "identifier") {
+                    const target = this.#of(field.target?.());
+
+                    return target !== undefined && target.same(object)
+                        ? [[name, QueryDerivation.many(referrer, on, undefined)]]
+                        : [];
+                }
+
+                // relate each type a reference to several types refers to, by its package and type
+                if (field.source.builder !== "object") {
+                    return [];
+                }
+                const referred = this.#referred(field.source.arguments);
+                const where = {
+                    [property]: {
+                        packageId: object.policy.definition.packageId,
+                        type: object.name,
+                    },
+                };
+
+                return referred.some((each) => each.same(object))
+                    ? [[name, QueryDerivation.many(referrer, on, where)]]
+                    : [];
+            },
+        );
     }
 
     /** Replace each included reference to several types with its relation to each type. */

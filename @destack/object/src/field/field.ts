@@ -316,6 +316,8 @@ export interface FieldConfiguration {
     readonly reference: ReferenceKind;
     /** The relation a reference declares, absent for other fields. */
     readonly relation: string;
+    /** The relation a reference's targets read its referrers by, absent for none. */
+    readonly inverse: string;
     /** Whether a subject field is open to contributed subjects and sets. */
     readonly open: boolean;
     /** Whether a reference points into its object's own scope, storing no scope of its own. */
@@ -366,6 +368,7 @@ type FieldConfigurationOf<
     readonly caller: Options extends { readonly caller: infer Flag } ? Flag : false;
     readonly reference: Options extends { readonly reference: infer Kind } ? Kind : "none";
     readonly relation: never;
+    readonly inverse: never;
     readonly open: Options extends { readonly open: infer Flag } ? Flag : false;
     readonly local: Options extends { readonly local: infer Flag } ? Flag : false;
     readonly machine: Options extends { readonly machine: infer Machine extends StateMachine }
@@ -391,6 +394,7 @@ type Override<
 type FlagConfiguration<Configuration extends FieldConfiguration, Flags extends FieldFlags> = {
     readonly value: Configuration["value"];
     readonly relation: Configuration["relation"];
+    readonly inverse: Configuration["inverse"];
     readonly required: Flags["required"];
     readonly default: Flags["isDefault"];
     readonly guarded: Flags["guarded"];
@@ -547,6 +551,8 @@ interface FieldOptions<Configuration extends FieldConfiguration> {
     readonly build: (name: string, owner: string, storage: ObjectStorage) => ColumnBuilder;
     /** The relation a reference declares. */
     readonly relation?: Configuration["relation"];
+    /** The relation a reference's targets read its referrers by. */
+    readonly inverse?: Configuration["inverse"];
     /** The value creation supplies when the caller omits the field. */
     readonly initial?: { readonly value: Configuration["value"] };
     /** Whether the value is personal data. */
@@ -577,6 +583,8 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     readonly source: FieldSource;
     /** The relation a reference declares, absent until its object keys it. */
     readonly relation: Configuration["relation"] | undefined;
+    /** The relation a reference's targets read its referrers by, absent for none. */
+    readonly inverseRelation: Configuration["inverse"] | undefined;
     /** Whether every object must have a value. */
     readonly required: Configuration["required"];
     /** Whether creation supplies a value the caller omits. */
@@ -625,6 +633,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         // retain the source, the modifiers and the column builder
         this.source = definition.source;
         this.relation = definition.relation;
+        this.inverseRelation = definition.inverse;
         this.initial = definition.initial;
         this.isPersonal = definition.isPersonal ?? false;
         this.label = definition.label;
@@ -1043,6 +1052,17 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         });
     }
 
+    /** Name the relation the reference's targets read the objects referring to them by. */
+    inverse<const Inverse extends string>(
+        inverse: Inverse,
+    ): Field<Override<Configuration, { readonly inverse: Inverse }>> {
+        return new Field<Override<Configuration, { readonly inverse: Inverse }>>({
+            ...this.#options,
+            ...this.#flags,
+            inverse,
+        });
+    }
+
     /** Read the column of the field's value under a property, a reference's its identifier. */
     key(property: string): string {
         // key an identifier reference by its identifier column
@@ -1271,6 +1291,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             source: this.source,
             build: this.#build,
             ...(this.relation === undefined ? {} : { relation: this.relation }),
+            ...(this.inverseRelation === undefined ? {} : { inverse: this.inverseRelation }),
             ...(this.initial === undefined ? {} : { initial: this.initial }),
             isPersonal: this.isPersonal,
             ...(this.label === undefined ? {} : { label: this.label }),
