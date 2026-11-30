@@ -49,12 +49,12 @@ const handle = defineObject(
     }),
 );
 
-/** Tags unique by label among the live ones, whose creation of a live label changes its colour. */
-const tag = defineObject(
+/** Flags unique by label among the live ones, whose creation of a live label changes its colour. */
+const flag = defineObject(
     {
-        name: "tag",
-        plural: "tags",
-        title: t`${plural(argument("count"), { one: "Tag", other: "Tags" })}`,
+        name: "flag",
+        plural: "flags",
+        title: t`${plural(argument("count"), { one: "Flag", other: "Flags" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user),
@@ -899,12 +899,12 @@ test("fill a subject field from the caller, and write all its columns in a serve
     ]);
 });
 
-test("create anew past a retired tag the partial index leaves out, and refuse a conflict's update the type denies", async () => {
-    // serve the tags in a public space
+test("create anew past a retired flag the partial index leaves out, and refuse a conflict's update the type denies", async () => {
+    // serve the flags in a public space
     const world = testSimulation().environment("test");
     const storage = await TestDatabase.create(
         tablesOf({
-            packages: [objectPackage, { objects: { tag }, tables: [] }],
+            packages: [objectPackage, { objects: { flag }, tables: [] }],
             follows: [],
             tables: [],
         }).tables,
@@ -916,31 +916,33 @@ test("create anew past a retired tag the partial index leaves out, and refuse a 
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
-        servers: serversOf([tag]),
+        servers: serversOf([flag]),
         database: storage.database,
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
-        origin: { package: tag.package },
+        origin: { package: flag.package },
     });
     const create = (color: string) =>
         store
             .mutate(userContext(users.alice, spaceId, { environment: world }).access(), {
                 id: RequestId.create(world),
-                calls: [tag.call("create", { spaceId, ownerId: users.alice, label: "ops", color })],
+                calls: [
+                    flag.call("create", { spaceId, ownerId: users.alice, label: "ops", color }),
+                ],
             })
             .then(([written]) => written);
 
-    // create a tag, retire it, and create its label again, then once more in another colour
+    // create a flag, retire it, and create its label again, then once more in another colour
     const first = await create("red");
     await storage.database.transaction(
         async (transaction) =>
-            await transaction.update(tag.table).set({ retiredAt: world.clock.now() }),
+            await transaction.update(flag.table).set({ retiredAt: world.clock.now() }),
     );
     const second = await create("red");
     const refused = await refusal(create("blue"));
-    const rows = await storage.database.select({ color: tag.table.color }).from(tag.table);
+    const rows = await storage.database.select({ color: flag.table.color }).from(flag.table);
 
-    // create a second tag past the retired one, and refuse changing its colour, which no one may update
+    // create a second flag past the retired one, and refuse changing its colour, which no one may update
     expect({
         isNew: second.id !== first.id,
         refused,

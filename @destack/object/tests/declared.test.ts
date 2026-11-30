@@ -15,12 +15,12 @@ import { argument, plural, t } from "@destack/locale";
 /** The space the stack declares in. */
 const spaceId = schema.identifier("space").parse(`space-01996ab0-0000-7000-8000-00000000a00c`);
 
-/** Tags a stack declares by name. */
-const tag = defineObject(
+/** Stickers a stack declares by name. */
+const sticker = defineObject(
     {
-        name: "tag",
-        plural: "tags",
-        title: t`${plural(argument("count"), { one: "Tag", other: "Tags" })}`,
+        name: "sticker",
+        plural: "stickers",
+        title: t`${plural(argument("count"), { one: "Sticker", other: "Stickers" })}`,
         scope: space,
         fields: { name: field.string(), color: field.string() },
         access: {
@@ -33,7 +33,7 @@ const tag = defineObject(
     }),
 );
 
-/** Stamps a stack declares, each on the tag its parent reference refers to by name. */
+/** Stamps a stack declares, each on the sticker its parent reference refers to by name. */
 const stamp = defineObject(
     {
         name: "stamp",
@@ -44,7 +44,7 @@ const stamp = defineObject(
         access: {
             permissions: ["write"],
         },
-        traits: [nested({ in: tag, delete: "restrict", add: "write" })],
+        traits: [nested({ in: sticker, delete: "restrict", add: "write" })],
     },
     (method) => ({
         create: method.create("write", { fields: ["mark"] }),
@@ -52,20 +52,20 @@ const stamp = defineObject(
     }),
 );
 
-/** Markers a stack declares on a tag it declares by name or selects by identifier. */
+/** Markers a stack declares on a sticker it declares by name or selects by identifier. */
 const marker = defineObject(
     {
         name: "marker",
         plural: "markers",
         title: t`${plural(argument("count"), { one: "Marker", other: "Markers" })}`,
         scope: space,
-        fields: { tag: field.reference(() => tag), note: field.string() },
+        fields: { sticker: field.reference(() => sticker), note: field.string() },
         access: {
             permissions: ["write"],
         },
     },
     (method) => ({
-        create: method.create("write", { fields: ["tagId", "note"] }),
+        create: method.create("write", { fields: ["stickerId", "note"] }),
         get: method.get("write"),
     }),
 );
@@ -132,7 +132,7 @@ test("declare records as their create inputs in reference order, the name fillin
     const world = testSimulation().environment("test");
 
     // open the space over a database with the declared types' tables
-    const types = [badge, seal, stamp, marker, tag];
+    const types = [badge, seal, stamp, marker, sticker];
     const tables = [...objectDatabase.tables, ...[...types, crate].flatMap((type) => type.tables)];
     const storage = await TestDatabase.create(defineDatabase({ name: "main", tables }), {
         environment: world,
@@ -156,7 +156,7 @@ test("declare records as their create inputs in reference order, the name fillin
         database,
         callKey: testCallKey,
         events: await testEvents(database, world),
-        origin: { package: tag.package },
+        origin: { package: sticker.package },
     });
     let applied: StackOptions["applied"] = {};
     const apply = async (document: StackOptions["document"]) => {
@@ -179,27 +179,27 @@ test("declare records as their create inputs in reference order, the name fillin
         return plan;
     };
 
-    // declare a tag, then a stamp, markers and badges of each subject form on it
+    // declare a sticker, then a stamp, markers and badges of each subject form on it
     const red = { color: "#f00" };
-    await apply({ tags: { red } });
-    const [redTag] = await database.snapshot().read(tag.table).findMany();
+    await apply({ stickers: { red } });
+    const [redSticker] = await database.snapshot().read(sticker.table).findMany();
     const user = Identifier.create("user", world);
     const crateId = Identifier.create("crate", world);
     await apply({
-        tags: { red },
+        stickers: { red },
         seals: { wax: {} },
         stamps: { first: { parent: "red", mark: "x" } },
         markers: {
-            named: { tag: "red", note: "by name" },
-            selected: { tag: { id: redTag?.id }, note: "by id" },
+            named: { sticker: "red", note: "by name" },
+            selected: { sticker: { id: redSticker?.id }, note: "by id" },
         },
         badges: {
             person: { holder: { id: user } },
             declared: {
-                holder: { kind: "tag", name: "red" },
-                place: { kind: "tag", name: "red" },
+                holder: { kind: "sticker", name: "red" },
+                place: { kind: "sticker", name: "red" },
             },
-            related: { holder: { kind: "tag", name: "red", relation: "write" } },
+            related: { holder: { kind: "sticker", name: "red", relation: "write" } },
             sealed: { holder: { anyone: true }, place: { kind: "seal", name: "wax" } },
             scoped: { holder: { scope: "self", relation: "write" } },
             everyone: { holder: { anyone: true } },
@@ -207,14 +207,14 @@ test("declare records as their create inputs in reference order, the name fillin
         },
     });
 
-    // fill the tag's name from its declaration's name, and resolve each reference
+    // fill the sticker's name from its declaration's name, and resolve each reference
     const read = database.snapshot();
     const spaceObject = await Scope.object(read, spaceId);
     const tagObject = {
-        packageId: tag.package.id,
-        type: "tag",
+        packageId: sticker.package.id,
+        type: "sticker",
         scope: spaceId,
-        id: redTag?.id,
+        id: redSticker?.id,
     };
     const [wax] = await read.read(seal.table).findMany();
     const sealObject = {
@@ -224,13 +224,13 @@ test("declare records as their create inputs in reference order, the name fillin
         id: wax?.id,
     };
     expect({
-        tags: (await read.read(tag.table).findMany()).map((row) => [row.name, row.color]),
+        stickers: (await read.read(sticker.table).findMany()).map((row) => [row.name, row.color]),
         stamps: (await read.read(stamp.table).findMany()).map((row) => [
             row.managerName,
-            row.parentId === redTag?.id,
+            row.parentId === redSticker?.id,
         ]),
         markers: (await read.read(marker.table).findMany())
-            .map((row) => [row.managerName, row.tagId === redTag?.id, row.note])
+            .map((row) => [row.managerName, row.stickerId === redSticker?.id, row.note])
             .toSorted((left, right) => String(left[0]).localeCompare(String(right[0]))),
         badges: Object.fromEntries(
             (await read.read(badge.table).findMany()).map((row): [string, unknown] => [
@@ -239,7 +239,7 @@ test("declare records as their create inputs in reference order, the name fillin
             ]),
         ),
     }).toEqual({
-        tags: [["red", "#f00"]],
+        stickers: [["red", "#f00"]],
         stamps: [["first", true]],
         markers: [
             ["named", true, "by name"],
@@ -263,18 +263,22 @@ test("declare records as their create inputs in reference order, the name fillin
     });
 
     // refuse an unknown name, an unknown identifier of an applied type and a scoped global principal
-    const missing = Identifier.create("tag", world);
+    const missing = Identifier.create("sticker", world);
     const refused = async (document: StackOptions["document"]) =>
-        await refusal(apply({ tags: { red }, ...document }));
+        await refusal(apply({ stickers: { red }, ...document }));
     expect([
-        await refused({ markers: { lost: { tag: "blue", note: "x" } } }),
+        await refused({ markers: { lost: { sticker: "blue", note: "x" } } }),
         await refused({ badges: { lost: { holder: { id: missing } } } }),
-        await refused({ badges: { lost: { holder: { id: redTag?.id, scope: "enclosing" } } } }),
+        await refused({ badges: { lost: { holder: { id: redSticker?.id, scope: "enclosing" } } } }),
         await refused({ badges: { lost: { holder: { id: user, scope: "self" } } } }),
     ]).toEqual([
-        ["BAD_REQUEST", "DECLARATION_INVALID", "tag 'blue' is invalid: it is unknown"],
-        ["BAD_REQUEST", "DECLARATION_INVALID", `tag '${missing}' is invalid: it is unknown`],
-        ["BAD_REQUEST", "DECLARATION_INVALID", `tag '${redTag?.id}' is invalid: it is unknown`],
+        ["BAD_REQUEST", "DECLARATION_INVALID", "sticker 'blue' is invalid: it is unknown"],
+        ["BAD_REQUEST", "DECLARATION_INVALID", `sticker '${missing}' is invalid: it is unknown`],
+        [
+            "BAD_REQUEST",
+            "DECLARATION_INVALID",
+            `sticker '${redSticker?.id}' is invalid: it is unknown`,
+        ],
         [
             "BAD_REQUEST",
             "DECLARATION_INVALID",
