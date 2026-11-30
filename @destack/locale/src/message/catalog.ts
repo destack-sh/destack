@@ -79,7 +79,7 @@ export const Catalog = Object.assign(catalogSchema, {
 /** The translations of one package's messages into one locale. */
 export type Catalog = schema.Infer<typeof catalogSchema>;
 
-/** A MessageFormat 2 text as a catalog source writes it: one line, or its lines when it has several. */
+/** A MessageFormat 2 text as a catalog source writes it: one line, or its several lines. */
 const CatalogText = schema
     .union([schema.string(), schema.array(schema.string()).min(2)])
     .transform((text) => (typeof text === "string" ? text : text.join("\n")));
@@ -115,7 +115,6 @@ export const CatalogSource = Object.assign(catalogSourceSchema, {
     /** Write a catalog source as its file has it: messages by identifier, texts as their lines. */
     json(source: CatalogSource): JsonObject {
         // split each multi-line source and translation into its lines, so diffs show them apart
-        const lines = (text: string): JsonValue => (text.includes("\n") ? text.split("\n") : text);
         const messages = Object.fromEntries(
             Object.entries(source.messages)
                 .toSorted(([left], [right]) => (left < right ? -1 : 1))
@@ -132,7 +131,7 @@ export const CatalogSource = Object.assign(catalogSourceSchema, {
         return { ...source, messages };
     },
 
-    /** Compile a catalog source to the catalog a build ships: each translated message's translation. */
+    /** Compile a catalog source to the catalog a build ships: each message's translation. */
     compile(source: CatalogSource): Catalog {
         // take each translation by its identifier, leaving the untranslated to the source language
         const messages = Object.fromEntries(
@@ -146,3 +145,8 @@ export const CatalogSource = Object.assign(catalogSourceSchema, {
 });
 /** A catalog as its package writes it. */
 export type CatalogSource = schema.Infer<typeof catalogSourceSchema>;
+
+/** Split a text of several lines into its lines, leaving one line as it is. */
+function lines(text: string): JsonValue {
+    return text.includes("\n") ? text.split("\n") : text;
+}
