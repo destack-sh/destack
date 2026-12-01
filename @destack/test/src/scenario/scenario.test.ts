@@ -1,11 +1,5 @@
 import { t } from "@destack/locale";
-import {
-    defineExample,
-    defineScenario,
-    type Given,
-    SetStep,
-    type Interaction,
-} from "@destack/package/declare";
+import { defineInteraction, defineScenario, Scenario, SetStep } from "@destack/package/declare";
 import {
     SimulatedClock,
     SimulatedRandom,
@@ -13,14 +7,17 @@ import {
 } from "@destack/environment/simulation";
 import { schema } from "@destack/schema";
 import { expect, test } from "vitest";
-import { type Driver, type DriverType, Runner } from "./scenario.ts";
+import { checkDeterminism, Driver, type DriverType, format, type Playthrough } from "./scenario.ts";
 import { Recording } from "./recording.ts";
 
-/** A tally's step: marking it once. */
-const MarkStep = schema.object({ action: schema.literal("mark") });
+/** A tally's step: marking it once, or erasing a mark, which an empty tally refuses. */
+const MarkStep = schema.union([
+    schema.object({ mark: schema.object({}) }),
+    schema.object({ erase: schema.object({}) }),
+]);
 
 /** A tally's observation: its marks. */
-const MarksObservation = schema.object({ kind: schema.literal("marks") });
+const MarksObservation = schema.object({ count: schema.literal("marks") });
 
 /** A tally's step. */
 type Marking = schema.Infer<typeof MarkStep>;
@@ -29,19 +26,12 @@ type Marking = schema.Infer<typeof MarkStep>;
 type Marks = schema.Infer<typeof MarksObservation>;
 
 /** The interaction of tallies. */
-type Tallying = Interaction<
-    schema.Infer<typeof MarkStep>,
-    schema.Infer<typeof MarksObservation>,
-    Record<string, never>
->;
-
-/** The interaction of tallies. */
-const tallyInteraction: Tallying = {
+const tallyInteraction = defineInteraction<Marking, Marks, Record<string, never>>({
     name: "tally",
     step: MarkStep,
     observation: MarksObservation,
     globals: schema.object({}),
-};
+});
 
 /** A tally of marks. */
 interface Tally {
@@ -55,12 +45,12 @@ function createTally(properties: { readonly marks: number }): Tally {
 }
 
 /** A tally starting at two marks. */
-export const createTallyTwoMarks = defineExample({
+export const createTallyTwoMarks = defineScenario({
     of: createTally,
     name: "twoMarks",
     description: t`A tally starting at two marks.`,
-    properties: { marks: 2 },
     render: (properties) => createTally({ marks: 0, ...properties }),
+    when: [{ set: { marks: 2 } }],
 });
 
 /** Mark a tally twice, then set it back. */
@@ -69,15 +59,12 @@ export const createTallyMarkTwice = defineScenario({
     interaction: tallyInteraction,
     name: "markTwice",
     description: t`Mark a tally twice, then set it back.`,
-    given: { examples: [createTallyTwoMarks] },
+    from: createTallyTwoMarks,
     parameters: {},
     when: [
-        { step: { action: "mark" }, then: [{ observe: { kind: "marks" }, is: "3" }] },
-        { step: { action: "mark" }, then: [{ observe: { kind: "marks" }, is: "4" }] },
-        {
-            step: { action: "set", properties: { marks: 0 } },
-            then: [{ observe: { kind: "marks" }, is: "0" }],
-        },
+        { mark: {}, then: [{ count: "marks", is: "3" }] },
+        { mark: {}, then: [{ count: "marks", is: "4" }] },
+        { set: { marks: 0 }, then: [{ count: "marks", is: "0" }] },
     ],
 });
 
@@ -87,16 +74,16 @@ export const markTally = defineScenario({
     interaction: tallyInteraction,
     name: "tally",
     description: t`Mark a tally twice, then measure marking it four times after one warm-up mark.`,
-    given: { examples: [createTallyTwoMarks] },
+    from: createTallyTwoMarks,
     parameters: { marks: 4 },
     when: [
-        { action: "mark" },
-        { action: "mark" },
+        { mark: {} },
+        { mark: {} },
         {
+            mark: {},
             operation: "tally.mark",
             times: "{marks}",
             warmup: 1,
-            step: { action: "mark" },
             then: [
                 { spans: { name: "tally.mark", host: "tally" }, count: "{marks}" },
                 { logs: { severity: "ERROR" }, count: 0 },
@@ -104,7 +91,7 @@ export const markTally = defineScenario({
             ],
         },
     ],
-    then: [{ observe: { kind: "marks" }, is: "9" }],
+    then: [{ count: "marks", is: "9" }],
 });
 
 /** The clock tallies run on, which never moves. */
@@ -117,9 +104,11 @@ const TALLY_HOST = "tally";
 const TallyDriver: DriverType<Marking, Marks, Tally> = {
     interaction: tallyInteraction,
     configuration: {},
-    start(given: Given<Tally>): Driver<Marking, Marks> {
-        // start the given tally, recording a span and a counted mark per mark on its host
-        const tally = given.examples[0]?.render?.() ?? createTally({ marks: 0 });
+    async start(
+        scenario: Scenario<unknown, Marking, Marks, unknown, Tally>,
+    ): Promise<Driver<Marking, Marks>> {
+        // start the scenario's tally, recording a span and a counted mark per mark on its host
+        const tally = scenario.render?.({}) ?? createTally({ marks: 0 });
         const telemetry = new SimulatedTelemetry({
             clock: tallyClock,
             random: new SimulatedRandom(1),
@@ -127,18 +116,27 @@ const TallyDriver: DriverType<Marking, Marks, Tally> = {
         const host = telemetry.host(TALLY_HOST);
         const marks = host.meters.getMeter("tally").createCounter("tally.marks");
 
-        return {
+        const driver: Driver<Marking, Marks> = {
             clock: tallyClock,
             telemetry,
             act(step) {
                 const set = SetStep.safeParse(step);
                 if (set.success) {
-                    tally.marks = Number(set.data.properties["marks"]);
+                    tally.marks = Number(set.data.set["marks"]);
                     if (tally.marks < 0) {
                         host.loggers
                             .getLogger("tally")
                             .emit({ severityText: "ERROR", body: "negative marks" });
                     }
+                }
+                // erase a mark, refusing an empty tally
+                else if ("erase" in step) {
+                    if (tally.marks === 0) {
+                        throw Object.assign(new Error("the tally is empty"), {
+                            reason: "TALLY_EMPTY",
+                        });
+                    }
+                    tally.marks -= 1;
                 } else {
                     host.tracers.getTracer("tally").startSpan("tally.mark").end();
                     marks.add(1);
@@ -149,6 +147,13 @@ const TallyDriver: DriverType<Marking, Marks, Tally> = {
             fingerprint: () => tally.marks,
             [Symbol.asyncDispose]: async () => undefined,
         };
+
+        // set the properties its start sets, which live in the tally alone
+        for (const step of Scenario.start(scenario)) {
+            await driver.act(step);
+        }
+
+        return driver;
     },
 };
 
@@ -156,23 +161,35 @@ test("check observations", async () => {
     // expect other marks after the second step and at the end
     const misread = {
         ...createTallyMarkTwice,
-        when: [
-            { action: "mark" },
-            { step: { action: "mark" }, then: [{ observe: { kind: "marks" }, is: "5" }] },
-        ],
-        then: [{ observe: { kind: "marks" }, is: "0" }],
+        when: [{ mark: {} }, { mark: {}, then: [{ count: "marks", is: "5" }] }],
+        then: [{ count: "marks", is: "0" }],
     } as const;
 
     expect([
-        (await Runner.playthrough(createTallyMarkTwice, TallyDriver, "bench")).failures,
-        (await Runner.playthrough(misread, TallyDriver, "bench")).failures,
+        (await playthrough(createTallyMarkTwice, "bench")).failures,
+        (await playthrough(misread, "bench")).failures,
     ]).toEqual([
         [],
         [
-            '{"action":"mark"} observed {"kind":"marks"} as "4", not "5"',
-            'the end observed {"kind":"marks"} as "4", not "0"',
+            '{"mark":{}} observed {"count":"marks"} as "4", not "5"',
+            'the end observed {"count":"marks"} as "4", not "0"',
         ],
     ]);
+});
+
+test("require the refusals steps expect", async () => {
+    // erase from an empty tally expecting its refusal, and mark expecting one it never meets
+    const empty = { ...createTallyMarkTwice, from: undefined, then: [] };
+    const refused = { ...empty, when: [{ erase: {}, refuses: "TALLY_EMPTY" }] } as const;
+    const unrefused = {
+        ...empty,
+        when: [{ mark: {} }, { erase: {}, refuses: "TALLY_EMPTY" }],
+    } as const;
+
+    expect([
+        (await playthrough(refused, "bench")).failures,
+        (await playthrough(unrefused, "bench")).failures,
+    ]).toEqual([[], [`{"erase":{}}: succeeded, not refused with 'TALLY_EMPTY'`]]);
 });
 
 test("measure in Go benchmark lines", async () => {
@@ -182,7 +199,7 @@ test("measure in Go benchmark lines", async () => {
         failures,
         fingerprints,
         errors,
-    } = await Runner.playthrough(markTally, TallyDriver, "bench");
+    } = await playthrough(markTally, "bench");
     expect([failures, fingerprints, errors]).toEqual([[], [3, 4, 9], []]);
 
     // expect the metric growth of the measured repetitions only and no failed check, the host CPU left out as it varies
@@ -205,7 +222,7 @@ test("measure in Go benchmark lines", async () => {
     ]);
 
     // expect configuration lines, then one line per operation with values per repetition, host times and the start left out as they vary
-    const lines = Runner.format(markTally, measured, { pkg: "@destack/test", database: "sqlite" })
+    const lines = format(markTally, measured, { pkg: "@destack/test", database: "sqlite" })
         .replaceAll(/ \S+ (sec|p50-sec|p95-sec|cpu-sec)\/op/gu, " N $1/op")
         .replace(/ \d+ start-unix-ms/u, " N start-unix-ms")
         .split("\n");
@@ -230,9 +247,9 @@ test("name the first differing step", () => {
     const diverging = { ...play, fingerprints: [3, 5, 9] };
 
     expect([
-        Runner.checkDeterminism(markTally, play, play, "bench"),
-        Runner.checkDeterminism(markTally, play, diverging, "bench"),
-    ]).toEqual([undefined, 'step 1: {"action":"mark"}']);
+        checkDeterminism(markTally, play, play, "bench"),
+        checkDeterminism(markTally, play, diverging, "bench"),
+    ]).toEqual([undefined, 'step 1: {"mark":{}}']);
 });
 
 test("fail checks the telemetry breaks", async () => {
@@ -241,9 +258,9 @@ test("fail checks the telemetry breaks", async () => {
         ...markTally,
         when: [
             {
+                mark: {},
                 operation: "tally.mark",
                 times: 2,
-                step: { action: "mark" },
                 then: [
                     { spans: { name: "tally.mark", host: "t*y" }, count: 3 },
                     { spans: { name: "tally.mark" }, atMost: 0.5 },
@@ -255,10 +272,10 @@ test("fail checks the telemetry breaks", async () => {
             },
         ],
     } as const;
-    const { measurements: measured } = await Runner.playthrough(overchecked, TallyDriver, "bench");
+    const { measurements: measured } = await playthrough(overchecked, "bench");
 
     expect(measured.flatMap(({ failures }) => failures)).toEqual([
-        'tally.mark ended 2 spans {"name":"tally.mark","host":"t*y"}, not 3',
+        'tally.mark ended 2 spans {"name":"tally.mark","host":"t*y"}, not 3: tally.mark ×2',
         'tally.mark ended 1 spans {"name":"tally.mark"} each, more than 0.5',
         'tally.mark logged 0 records {"severity":"ERROR"}, not 1',
         'tally.mark grew {"name":"tally.marks","host":"tally"} by 1, more than 0.5: 1 tally',
@@ -273,15 +290,15 @@ test("play operations once outside the bench", async () => {
         ...markTally,
         when: [
             {
+                mark: {},
                 operation: "tally.mark",
                 times: "{marks}",
-                step: { action: "mark" },
                 then: [{ metric: { name: "tally.marks" }, count: 99 }],
             },
         ],
         then: [],
     } as const;
-    const { measurements, failures } = await Runner.playthrough(unbounded, TallyDriver, "scenario");
+    const { measurements, failures } = await playthrough(unbounded, "scenario");
 
     expect([failures, measurements.map(({ times, failures: failed }) => [times, failed])]).toEqual([
         [],
@@ -293,8 +310,8 @@ test("collect a play's undeclared error records", async () => {
     // set a tally below zero, which logs an error
     const negative = {
         ...createTallyMarkTwice,
-        when: [{ action: "set", properties: { marks: -1 } }],
-        then: [{ observe: { kind: "marks" }, is: "-1" }],
+        when: [{ set: { marks: -1 } }],
+        then: [{ count: "marks", is: "-1" }],
     } as const;
 
     // expect the error as undeclared, then as declared by a check selecting it
@@ -302,14 +319,14 @@ test("collect a play's undeclared error records", async () => {
         ...negative,
         when: [
             {
-                step: { action: "set", properties: { marks: -1 } },
+                set: { marks: -1 },
                 then: [{ logs: { severity: "ERROR", host: "tally" }, count: 1 }],
             },
         ],
     } as const;
     expect([
-        (await Runner.playthrough(negative, TallyDriver, "bench")).errors,
-        (await Runner.playthrough(declared, TallyDriver, "bench")).errors,
+        (await playthrough(negative, "bench")).errors,
+        (await playthrough(declared, "bench")).errors,
     ]).toEqual([["negative marks"], []]);
 });
 
@@ -341,3 +358,10 @@ test("count statements and wakes", () => {
         wakes: { "wakes{note.index:note}": 2 },
     });
 });
+
+/** Play a tally scenario once through a new driver in a tier. */
+async function playthrough(scenario: Scenario, tier: "scenario" | "bench"): Promise<Playthrough> {
+    await using driver = await Driver.start(scenario, TallyDriver);
+
+    return await Driver.play(driver, scenario, { tier });
+}

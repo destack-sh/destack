@@ -274,13 +274,13 @@ export function scenarioPlugin(modules: readonly string[]): Plugin {
                         `import * as __DestackDrivers${index} from ${JSON.stringify(module)};`,
                 );
                 const types = modules
-                    .map((_, index) => `...__DestackRunner.driversOf(__DestackDrivers${index})`)
+                    .map((_, index) => `...__destackDriversOf(__DestackDrivers${index})`)
                     .join(", ");
                 const played = [
-                    `import { Runner as __DestackRunner } from "@destack/test";`,
+                    `import { driversOf as __destackDriversOf, testModule as __destackTestModule } from "@destack/test";`,
                     `import * as __destackScenarios from ${self};`,
                     ...imported,
-                    `__DestackRunner.playModule(__destackScenarios, [${types}]);`,
+                    `__destackTestModule(__destackScenarios, [${types}]);`,
                 ];
 
                 return { code: `${code}\n${played.join("\n")}\n`, map: null };

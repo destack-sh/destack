@@ -20,9 +20,13 @@ export { testOn, testTarget, type TestMatrix } from "./project/index.ts";
 export {
     type Configuration,
     type Counters,
-    type Driver,
+    Driver,
     type DriverType,
+    driversOf,
     type Measurement,
+    type Playthrough,
     Recording,
-    Runner,
+    testImages,
+    testModule,
+    testScenario,
 } from "./scenario/index.ts";

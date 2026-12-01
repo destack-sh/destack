@@ -1,7 +1,7 @@
 import { present } from "@destack/schema";
 import type { SimulatedTelemetry } from "@destack/environment/simulation";
 import { SpanPath } from "@destack/environment";
-import type { Check, Selector } from "@destack/package/declare";
+import type { Check, Selector, TelemetryCheck } from "@destack/package/declare";
 
 /** The span attribute counting the statements run inside a span, nested ones included. */
 const STATEMENTS = "db.client.operation.count";
@@ -118,7 +118,7 @@ export class Recording {
 
     /** List the checks an operation's repetitions fail, a metric's growth per repetition. */
     failures(operation: string, times: number, checks: readonly Check[]): string[] {
-        return checks.flatMap((check) => {
+        return telemetryOf(checks).flatMap((check) => {
             // count the spans that ended, and list them by label
             if ("spans" in check) {
                 const ended = this.spans.filter((span) =>
@@ -223,7 +223,7 @@ export class Recording {
 
     /** List the error records no declared error check selects, by their bodies. */
     undeclaredErrors(checks: readonly Check[]): string[] {
-        const declared = checks.flatMap((check) =>
+        const declared = telemetryOf(checks).flatMap((check) =>
             "logs" in check && check.logs.severity === ERROR ? [check.logs] : [],
         );
 
@@ -449,4 +449,9 @@ function nameOf(point: Point): string {
 /** Write a selector as a check's failure names it. */
 function describe(selector: object): string {
     return JSON.stringify(selector);
+}
+
+/** Keep the checks of telemetry, leaving those of observations to the driver. */
+function telemetryOf(checks: readonly Check[]): TelemetryCheck[] {
+    return checks.filter((check): check is TelemetryCheck => !("is" in check));
 }

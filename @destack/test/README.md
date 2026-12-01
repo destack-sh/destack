@@ -18,8 +18,9 @@ Tests run in worlds:
 
 Declared scenarios run through drivers:
 
-- `Driver` and `DriverType`: take a scenario's steps and read its observations, one driver per interaction.
-- `Runner`: plays scenarios as tests, and measures their operations in the bench tier.
+- `Driver`: plays one interaction's steps in a world.
+- `testModule`: plays a module's scenarios as tests.
+- `testImages`: caches the worlds scenarios start from.
 - `TestPlan`: the targets of a package's tests, derived from its files and `destack.json`, which `destack test` runs.
 
 Write a test whose effects run in a simulation:
@@ -54,29 +55,26 @@ These check outcomes and open worlds.
 | `testHost()`                     | reads the real host, for tests that need the operating system    |
 | `testTarget(kind)`               | reads the target of a kind the test's project runs against       |
 
-### Runner
-
-`Runner` plays scenarios through their interaction's driver, checking each step's telemetry and observations.
-
-| Verb                                               | What it does                                                            |
-| -------------------------------------------------- | ----------------------------------------------------------------------- |
-| `Runner.playModule(exports, types)`                | plays each scenario a module exports as a test                          |
-| `Runner.play(scenario, types)`                     | plays a scenario once, replaying its seed under `DESTACK_REPLAY=1`      |
-| `Runner.playthrough(scenario, type)`               | plays a scenario through a new driver, measuring its operations         |
-| `Runner.checkDeterminism(scenario, first, second)` | names the first step after which two plays differ                       |
-| `Runner.save(…)`, `Runner.format(…)`               | writes the bench tier's results in Go's benchmark format, for benchstat |
-
 ### Driver
 
-A `DriverType` has an `interaction`, and `start(given)` starts a driver on a scenario's examples.
+A driver plays one interaction's steps in a world.
 
-| Member                 | What it is                                                              |
-| ---------------------- | ----------------------------------------------------------------------- |
-| `act(step)`            | takes one step                                                          |
-| `observe(observation)` | reads one observation                                                   |
-| `count()`              | reads the world's counters since the driver started, by name            |
-| `fingerprint()`        | reads a fingerprint of what the world did, equal across plays of a seed |
-| `clock`                | the clock of the driver's world, which times each operation             |
+| Verb | What it does |
+| --- | --- |
+| `DriverType.start(scenario, simulation)` | starts a driver in a world |
+| `Driver.start(scenario, type)` | starts one in a fresh world, or at the cached end of `from` |
+| `Driver.play(driver, scenario, options)` | takes the steps and runs the checks |
+| `act(step)`, `observe(observation)` | takes one step, reads one observation |
+| `fingerprint()` | reads what the world did, equal across plays of a seed |
+
+`testModule` plays a module's scenarios as tests.
+
+| Function | What it does |
+| --- | --- |
+| `testModule(exports, types)` | plays each exported scenario as a test |
+| `testScenario(scenario, types)` | plays one, again under `DESTACK_REPLAY=1` |
+| `testImages(module, variables)` | caches the run's worlds by the package's sources |
+| `checkDeterminism(…)`, `format(…)` | names where two plays differ, writes Go benchmark lines |
 
 ### Plan
 
@@ -130,27 +128,28 @@ A scenario plays steps through a driver of its interaction, then checks its obse
 
 ```ts
 import { t } from "@destack/locale";
-import { defineScenario, type Interaction } from "@destack/package/declare";
+import { defineInteraction, defineScenario } from "@destack/package/declare";
 import { schema } from "@destack/schema";
 
-// a counter's steps, observations and globals, which a driver speaks
-const counter = {
-    name: "counter",
-    step: schema.object({ action: schema.literal("increment") }),
-    observation: schema.object({ kind: schema.literal("count") }),
-    globals: schema.object({}),
-} satisfies Interaction;
+/** A tally of marks. */
+const Tally = (properties: { readonly marks?: number }) => ({ marks: properties.marks ?? 0 });
 
-// count two increments, then observe the count
-export const countTwice = defineScenario({
-    of: "counter",
-    interaction: counter,
-    name: "count-twice",
-    description: t`Count up by one for each increment.`,
-    given: { examples: [] },
-    when: [{ action: "increment" }, { action: "increment" }],
-    parameters: {},
-    then: [{ observe: { kind: "count" }, is: 2 }],
+// a tally's steps and observations, which a driver speaks
+const tally = defineInteraction({
+    name: "tally",
+    step: schema.object({ mark: schema.object({}) }),
+    observation: schema.object({ count: schema.literal("marks") }),
+    globals: schema.object({}),
+});
+
+// mark twice, then count the marks
+export const tallyMarkTwice = defineScenario({
+    of: Tally,
+    interaction: tally,
+    name: "markTwice",
+    description: t`Mark a tally twice.`,
+    when: [{ mark: {} }, { mark: {} }],
+    then: [{ count: "marks", is: 2 }],
 });
 ```
 
@@ -162,30 +161,32 @@ The scenario tier sets an operation's repetition parameters to one, and the benc
 import { t } from "@destack/locale";
 import { defineScenario, type Interaction } from "@destack/package/declare";
 
-/** The counter interaction of the scenario above. */
-declare const counter: Interaction;
+/** A tally of marks. */
+declare const Tally: (properties: { readonly marks?: number }) => { readonly marks: number };
 
-// allow one database operation per increment
-export const incrementOnce = defineScenario({
-    of: "counter",
-    interaction: counter,
-    name: "increment",
-    description: t`Increment a counter with one database operation.`,
-    given: { examples: [] },
+/** The tally interaction of the scenario above. */
+declare const tally: Interaction<{ readonly mark: Record<string, never> }, { readonly count: "marks" }>;
+
+// allow one database operation per mark
+export const tallyMark = defineScenario({
+    of: Tally,
+    interaction: tally,
+    name: "mark",
+    description: t`Mark a tally with one database operation.`,
     parameters: { calls: 10 },
     when: [
         {
-            operation: "increment",
+            mark: {},
+            operation: "tally.mark",
             times: "{calls}",
-            step: { action: "increment" },
             then: [
                 { metric: { name: "db.client.operation.duration" }, atMost: 1 },
                 { logs: { severity: "ERROR" }, count: 0 },
             ],
         },
     ],
-    // count the increments, at any repetition
-    then: [{ observe: { kind: "count" }, is: "{calls}" }],
+    // count the marks, at any repetition
+    then: [{ count: "marks", is: "{calls}" }],
 });
 ```
 
@@ -312,4 +313,4 @@ Benchmark results follow Go's format, so benchstat compares two runs.
 | `BenchmarkX(b)`  | an operation step | Declares the steps it repeats as data.        |
 | `-benchtime=1x`  | the scenario tier | Repeats once and skips the metric checks.     |
 | `b.ReportMetric` | its `then` checks | Counts come from the world's telemetry.       |
-| benchstat        | `Runner.save`     | Saves results under a baseline for benchstat. |
+| benchstat        | `testScenario`    | Saves results under a baseline for benchstat. |

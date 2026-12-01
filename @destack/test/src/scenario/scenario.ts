@@ -3,20 +3,25 @@ import {
     Operation,
     Reference,
     Check,
-    type Given,
     type Interaction,
-    type Scenario,
+    Scenario,
     type SetStep,
 } from "@destack/package/declare";
 import { Clock } from "@destack/environment";
-import type { SimulatedTelemetry } from "@destack/environment/simulation";
+import {
+    type SimulatedTelemetry,
+    Simulation,
+    type SimulationImage,
+} from "@destack/environment/simulation";
 import { type JsonValue, present, schema } from "@destack/schema";
 import { dirname, join } from "node:path";
 import { Session } from "node:inspector/promises";
 import { OtlpExport } from "@destack/telemetry/otlp";
 import { isDeepStrictEqual } from "node:util";
-import { expect, inject, test } from "vitest";
+import { expect, inject, onTestFinished, test } from "vitest";
 import { testHost } from "../host/index.ts";
+import { SEED, TEST_START, testSimulationOptions } from "../world/world.ts";
+import { testImageStore } from "./image.ts";
 import type { TestTier } from "../config/config.ts";
 import { Recording } from "./recording.ts";
 
@@ -45,7 +50,10 @@ const BYTES_PER_GIBIBYTE = 2 ** 30;
 const LOCKFILE = "bun.lock";
 
 /** Milliseconds per second. */
-const MILLISECONDS = 1000;
+const MILLISECONDS_PER_SECOND = 1000;
+
+/** The longest an image's build may take: 60 s, about 8x the longest measured, 7.1 s. */
+const BUILD_MILLISECONDS = 60_000;
 
 /** A driver taking an interaction's steps and reading its observations, after WebDriver. */
 export interface Driver<Step = unknown, Observation = unknown> extends AsyncDisposable {
@@ -67,8 +75,11 @@ export interface DriverType<Step = unknown, Observation = unknown, Instance = un
     readonly interaction: Interaction<Step, Observation>;
     /** The settings that change the numbers, such as durability. */
     readonly configuration: Configuration;
-    /** Start a driver on the examples a scenario is given. */
-    start(given: Given<Instance>): Driver<Step, Observation> | Promise<Driver<Step, Observation>>;
+    /** Start a driver on a scenario in a world at its start, replaying ephemeral steps. */
+    start(
+        scenario: Scenario<unknown, Step, Observation, unknown, Instance>,
+        simulation: Simulation,
+    ): Driver<Step, Observation> | Promise<Driver<Step, Observation>>;
 }
 
 /** A world's counters by name since it started. */
@@ -113,18 +124,38 @@ export interface Measurement {
     readonly profile: JsonValue | undefined;
 }
 
-/** Play scenarios and measure their operations. */
-export const Runner = {
-    /** Play a scenario through a new driver in a tier, measuring its operations. */
-    async playthrough(scenario: Scenario, type: DriverType, tier: TestTier): Promise<Playthrough> {
-        // start the driver
-        const { clock, process } = testHost();
-        const started = clock.now();
-        await using driver = await type.start(scenario.given);
-        report(scenario, "start", started);
+/** The verbs of drivers. */
+export const Driver = {
+    /** Start a driver of a type on a scenario, in a world restored at its start. */
+    async start<Type extends DriverType>(
+        scenario: Scenario,
+        type: Type,
+    ): Promise<Awaited<ReturnType<Type["start"]>>> {
+        // open the world, disposed once the test finishes
+        const simulation = await worldOf(scenario, type);
+        onTestFinished(() => simulation[Symbol.asyncDispose]());
 
-        // take each step, measuring operations and checking observations
-        const { when, then } = Runner.resolve(scenario, tier);
+        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a type's start answers its own driver
+        return (await type.start(scenario, simulation)) as Awaited<ReturnType<Type["start"]>>;
+    },
+
+    /** Play a scenario's own steps and checks through a driver, measuring its operations. */
+    async play(
+        driver: Driver,
+        scenario: Scenario,
+        options: {
+            /** The tier it plays in, which sets the repetitions. */
+            readonly tier: TestTier;
+            /** The steps it takes, every one when absent, checking the end only after the last. */
+            readonly until?: number;
+        },
+    ): Promise<Playthrough> {
+        // take each step up to the last asked for, measuring operations and checking observations
+        const { clock, process } = testHost();
+        const { tier, until } = options;
+        const resolved = resolve(scenario, tier);
+        const when = resolved.when.slice(0, until);
+        const then = until === undefined ? resolved.then : [];
         const start = await Recording.read(driver.telemetry);
         const failures: string[] = [];
         const measurements: Measurement[] = [];
@@ -141,7 +172,7 @@ export const Runner = {
                     );
                     measurements.push(measurement);
                 } else {
-                    await driver.act(Reference.repeat(entry, 0));
+                    await act(driver, Reference.repeat(entry, 0));
                 }
             } catch (error) {
                 failures.push(`${labelOf(entry)}: ${Failure.of(error).message}`);
@@ -175,240 +206,346 @@ export const Runner = {
 
         return { failures, measurements, fingerprints, errors, telemetry };
     },
-
-    /** Play a scenario as a test. */
-    play(scenario: Scenario, types: readonly DriverType[]): void {
-        const type = Runner.driverOf(scenario.interaction, scenario.name, types);
-        test(scenario.name, async () => {
-            // play it and save a bench's results, again in a fresh world for each counted run
-            const tier = present(inject("tier"), "a test tier");
-            const first = await Runner.playthrough(scenario, type, tier);
-            const { variables } = testHost().process;
-            if (tier === "bench") {
-                const configuration = await Runner.configuration(scenario, type);
-                const baseline = variables[BASELINE_VARIABLE] ?? String(configuration["commit"]);
-                const count = schema
-                    .int()
-                    .min(1)
-                    .parse(Number(variables[COUNT_VARIABLE] ?? "1"));
-                for (let run = 0; run < count; run += 1) {
-                    const played =
-                        run === 0 ? first : await Runner.playthrough(scenario, type, tier);
-                    const named = played.measurements.filter(
-                        (each) => each.operation !== undefined,
-                    );
-                    await Runner.save(scenario, named, played.telemetry, configuration, baseline);
-                }
-            }
-
-            // expect every check to pass
-            expect({ failures: first.failures, errors: first.errors }).toEqual({
-                failures: [],
-                errors: [],
-            });
-
-            // replay the seed when asked
-            if (variables[REPLAY_VARIABLE] === "1") {
-                const second = await Runner.playthrough(scenario, type, tier);
-                expect(Runner.checkDeterminism(scenario, first, second, tier)).toBeUndefined();
-            }
-        });
-    },
-
-    /** Resolve a scenario's parameters for a tier. */
-    resolve(
-        scenario: Scenario,
-        tier: TestTier,
-    ): {
-        readonly when: readonly unknown[];
-        readonly then: readonly Check[];
-    } {
-        // set the repetition parameters to one outside the bench, as Go's -benchtime=1x does
-        const parameters = tier === "bench" ? scenario.parameters : Runner.once(scenario);
-
-        // resolve the steps, then the end's checks
-        const when = scenario.when.map((step) => Reference.resolve(step, parameters));
-        const then = schema
-            .array(Check)
-            .parse((scenario.then ?? []).map((check) => Reference.resolve(check, parameters)));
-
-        return { when, then };
-    },
-
-    /** Set the parameters a scenario's operations repeat by to one, keeping their warm-ups. */
-    once(scenario: Scenario): Readonly<Record<string, number>> {
-        // find the parameters that named operations repeat by, except their warm-ups
-        const measured = scenario.when
-            .filter((step) => Operation.is(step))
-            .filter((step) => step.operation !== undefined);
-        const warmed = new Set(measured.flatMap((step) => Reference.names(step.warmup)));
-        const repeated = new Set(
-            measured
-                .flatMap((step) => Reference.names(step.times))
-                .filter((name) => !warmed.has(name)),
-        );
-
-        // set them to one
-        return Object.fromEntries(
-            Object.entries(scenario.parameters).map(([name, value]) => [
-                name,
-                repeated.has(name) ? 1 : value,
-            ]),
-        );
-    },
-
-    /** Name the first step two plays differ after, none when they agree. */
-    checkDeterminism(
-        scenario: Scenario,
-        first: Playthrough,
-        second: Playthrough,
-        tier: TestTier,
-    ): string | undefined {
-        const index = first.fingerprints.findIndex(
-            (fingerprint, at) => second.fingerprints[at] !== fingerprint,
-        );
-        const entry = Runner.resolve(scenario, tier).when[index];
-
-        return entry === undefined ? undefined : `step ${index}: ${labelOf(entry)}`;
-    },
-
-    /** Select the driver types among a module's exports. */
-    driversOf(exports: Readonly<Record<string, unknown>>): DriverType[] {
-        return Object.values(exports).filter((value) => isDriverType(value));
-    },
-
-    /** Play each scenario a module exports, as tests. */
-    playModule(exports: Readonly<Record<string, unknown>>, types: readonly DriverType[]): void {
-        for (const exported of Object.values(exports).filter((each) => isScenario(each))) {
-            Runner.play(exported, types);
-        }
-    },
-
-    /** Pick the driver type of an interaction. */
-    driverOf<Type extends DriverType>(
-        interaction: Interaction,
-        name: string,
-        types: readonly Type[],
-    ): Type {
-        const type = types.find((candidate) => candidate.interaction.name === interaction.name);
-        if (type === undefined) {
-            throw new TypeError(
-                `no driver plays the '${interaction.name}' interaction of '${name}'`,
-            );
-        }
-
-        return type;
-    },
-
-    /** Read a scenario's configuration. */
-    async configuration(scenario: Scenario, type: DriverType): Promise<Configuration> {
-        // read the commit, marked dirty for a changed tree
-        const { host, process } = testHost();
-        const output = async (command: readonly string[]) => {
-            const { stdout } = await process.spawn(command).output();
-
-            return new TextDecoder().decode(stdout).trim();
-        };
-        const commit = await output(["git", "rev-parse", "--short", "HEAD"]);
-        const isDirty = (await output(["git", "status", "--porcelain"])) !== "";
-
-        // read the machine and its load, as pyperf records them
-        const memory = Math.round(host.memory / BYTES_PER_GIBIBYTE);
-        const load = host.load().map((each) => each.toFixed(2));
-
-        return {
-            pkg: scenario.package.name,
-            ...inject("targets"),
-            ...type.configuration,
-            os: host.os,
-            arch: host.architecture,
-            cpu: host.processor,
-            "cpu-count": String(host.processors),
-            memory: `${memory} GiB`,
-            "load-average": load.join(" "),
-            hostname: host.hostname,
-            date: new Date(testHost().clock.now()).toISOString(),
-            commit: isDirty ? `${commit}-dirty` : commit,
-        };
-    },
-
-    /** Save a scenario's measurements and telemetry. */
-    async save(
-        scenario: Scenario,
-        measured: readonly Measurement[],
-        telemetry: readonly OtlpExport[],
-        configuration: Configuration,
-        baseline: string,
-    ): Promise<void> {
-        // write the measurements and the telemetry below the baseline
-        const { files, process } = testHost();
-        let root = process.workingDirectory;
-        while (!(await files.exists(join(root, LOCKFILE))) && dirname(root) !== root) {
-            root = dirname(root);
-        }
-        const directory = join(root, BENCH_DIRECTORY, baseline, scenario.package.name);
-        const name = [scenario.name, ...Object.values(inject("targets") ?? {})].join("-");
-        await files.mkdir(directory, { recursive: true });
-        // add this run's lines and telemetry to the earlier runs', as Go's -count does
-        await files.writeTextFile(
-            join(directory, `${name}.txt`),
-            Runner.format(scenario, measured, configuration),
-            { append: true },
-        );
-
-        // write each operation's profile, a later counted run's replacing an earlier one's
-        for (const { operation, profile } of measured) {
-            if (profile !== undefined) {
-                await files.writeTextFile(
-                    join(directory, `${name}-${operation ?? "step"}.cpuprofile`),
-                    JSON.stringify(profile),
-                );
-            }
-        }
-        await files.writeTextFile(
-            join(directory, `${name}.otlp.jsonl`),
-            telemetry.map((each) => `${JSON.stringify(each.body)}\n`).join(""),
-            { append: true },
-        );
-    },
-
-    /** Write results in Go's benchmark format. */
-    format(
-        scenario: Scenario,
-        measured: readonly Measurement[],
-        configuration: Configuration,
-    ): string {
-        // write the configuration
-        const header = Object.entries(configuration).map(([key, value]) => `${key}: ${value}`);
-
-        // write a line per operation
-        const lines = measured.map((measurement) => {
-            // read the measurement
-            const { operation, times, startedAt, host, cpu, world, counters } = measurement;
-
-            // write the times, quantiles and counters
-            const parameters = Object.entries(scenario.parameters).map(
-                ([key, value]) => `/${key}=${value}`,
-            );
-            const name = `Benchmark${pascal(scenario.name)}${parameters.join("")}/op=${operation}`;
-            const ordered = host.toSorted((left, right) => left - right);
-            const total = host.reduce((sum, seconds) => sum + seconds, 0);
-            const values = [
-                `${total / times} sec/op`,
-                `${quantile(ordered, 0.5)} p50-sec/op`,
-                `${quantile(ordered, 0.95)} p95-sec/op`,
-                `${cpu / times} cpu-sec/op`,
-                `${world / times} world-sec/op`,
-                `${startedAt} start-unix-ms`,
-                ...Object.entries(counters).map(([unit, value]) => `${value / times} ${unit}/op`),
-            ];
-
-            return `${name} ${times} ${values.join(" ")}`;
-        });
-
-        return `${[...header, "", ...lines].join("\n")}\n`;
-    },
 };
+
+/** Play a scenario as a test, in a world restored at its start. */
+export function testScenario(scenario: Scenario, types: readonly DriverType[]): void {
+    const interaction = present(scenario.interaction, `the interaction of '${scenario.name}'`);
+    const type = driverOf(interaction, scenario.name, types);
+    test(scenario.name, async () => {
+        // play it and save a bench's results, again in a fresh world for each counted run
+        const tier = present(inject("tier"), "a test tier");
+        const first = await playthrough(scenario, type, tier);
+        const { variables } = testHost().process;
+        if (tier === "bench") {
+            const configuration = await configurationOf(scenario, type);
+            const baseline = variables[BASELINE_VARIABLE] ?? String(configuration["commit"]);
+            const count = schema
+                .int()
+                .min(1)
+                .parse(Number(variables[COUNT_VARIABLE] ?? "1"));
+            for (let run = 0; run < count; run += 1) {
+                const played = run === 0 ? first : await playthrough(scenario, type, tier);
+                const named = played.measurements.filter((each) => each.operation !== undefined);
+                await save(scenario, named, played.telemetry, configuration, baseline);
+            }
+        }
+
+        // expect every check to pass
+        expect({ failures: first.failures, errors: first.errors }).toEqual({
+            failures: [],
+            errors: [],
+        });
+
+        // replay the seed when asked
+        if (variables[REPLAY_VARIABLE] === "1") {
+            const second = await playthrough(scenario, type, tier);
+            expect(checkDeterminism(scenario, first, second, tier)).toBeUndefined();
+        }
+    });
+}
+
+/** Play each scenario a module exports with an interaction, as tests. */
+export function testModule(
+    exports: Readonly<Record<string, unknown>>,
+    types: readonly DriverType[],
+): void {
+    const played = Object.values(exports).filter(
+        (each): each is Scenario => isScenario(each) && each.interaction !== undefined,
+    );
+    for (const exported of played) {
+        testScenario(exported, types);
+    }
+}
+
+/** Open a world at a scenario's start: its start's image restored, else a fresh world. */
+async function worldOf(scenario: Scenario, type: DriverType): Promise<Simulation> {
+    // start from nothing, else restore the image of the scenario it continues
+    if (scenario.from === undefined) {
+        return new Simulation({ ...testSimulationOptions(), seed: SEED, start: TEST_START });
+    }
+    const image = await imageOf(scenario.from, type);
+
+    return Simulation.restore(image, scenario.name, testSimulationOptions());
+}
+
+/** Read a scenario's end image, playing it once into the run's store. */
+async function imageOf(scenario: Scenario, type: DriverType): Promise<SimulationImage> {
+    const key = `${scenario.package.name}/${scenario.name}`;
+
+    return (await testImageStore()).image(key, async (directory) => {
+        // fail a build that runs past the deadline, as a stalled world never settles
+        const deadline = new AbortController();
+        const seconds = BUILD_MILLISECONDS / MILLISECONDS_PER_SECOND;
+        const stalled = testHost()
+            .clock.sleep(BUILD_MILLISECONDS, deadline.signal)
+            .then(
+                () => Promise.reject(new Error(`building image '${key}' took over ${seconds} s`)),
+                () => new Promise<never>(() => {}),
+            );
+        try {
+            return await Promise.race([build(scenario, type, directory), stalled]);
+        } finally {
+            deadline.abort();
+        }
+    });
+}
+
+/** Play a scenario in a world at its start, and image the world once its work settled. */
+async function build(
+    scenario: Scenario,
+    type: DriverType,
+    directory: string,
+): Promise<SimulationImage> {
+    // play it in a world at its start, refusing a failed play
+    await using simulation = await worldOf(scenario, type);
+    await using driver = await type.start(scenario, simulation);
+    const played = await Driver.play(driver, scenario, { tier: "scenario" });
+    if (played.failures.length > 0) {
+        throw new TypeError(`scenario '${scenario.name}' failed: '${played.failures.join("; ")}'`);
+    }
+
+    // image it once its work settled
+    await simulation.idle();
+
+    return await simulation.image(directory);
+}
+
+/** Play a scenario once through a new driver, in a fresh world at its start. */
+async function playthrough(
+    scenario: Scenario,
+    type: DriverType,
+    tier: TestTier,
+): Promise<Playthrough> {
+    // start the driver in a world at the scenario's start
+    const started = testHost().clock.now();
+    await using driver = await Driver.start(scenario, type);
+    report(scenario, "start", started);
+
+    return await Driver.play(driver, scenario, { tier });
+}
+
+/** Resolve a scenario's parameters for a tier. */
+function resolve(
+    scenario: Scenario,
+    tier: TestTier,
+): {
+    readonly when: readonly unknown[];
+    readonly then: readonly Check[];
+} {
+    // set the repetition parameters to one outside the bench, as Go's -benchtime=1x does
+    const parameters = tier === "bench" ? scenario.parameters : once(scenario);
+
+    // resolve the steps, then the end's checks
+    const when = scenario.when.map((step) => Reference.resolve(step, parameters));
+    const then = schema
+        .array(Check)
+        .parse(scenario.then.map((check) => Reference.resolve(check, parameters)));
+
+    return { when, then };
+}
+
+/** Set the parameters a scenario's operations repeat by to one, keeping their warm-ups. */
+function once(scenario: Scenario): Readonly<Record<string, number>> {
+    // find the parameters that named operations repeat by, except their warm-ups
+    const measured = scenario.when
+        .filter((step) => Operation.is(step))
+        .filter((step) => step.operation !== undefined);
+    const warmed = new Set(measured.flatMap((step) => Reference.names(step.warmup)));
+    const repeated = new Set(
+        measured.flatMap((step) => Reference.names(step.times)).filter((name) => !warmed.has(name)),
+    );
+
+    // set them to one
+    return Object.fromEntries(
+        Object.entries(scenario.parameters).map(([name, value]) => [
+            name,
+            repeated.has(name) ? 1 : value,
+        ]),
+    );
+}
+
+/** Name the first step two plays differ after, none when they agree. */
+export function checkDeterminism(
+    scenario: Scenario,
+    first: Playthrough,
+    second: Playthrough,
+    tier: TestTier,
+): string | undefined {
+    const index = first.fingerprints.findIndex(
+        (fingerprint, at) => second.fingerprints[at] !== fingerprint,
+    );
+    const entry = resolve(scenario, tier).when[index];
+
+    return entry === undefined ? undefined : `step ${index}: ${labelOf(entry)}`;
+}
+
+/** Select the driver types among a module's exports. */
+export function driversOf(exports: Readonly<Record<string, unknown>>): DriverType[] {
+    return Object.values(exports).filter((value) => isDriverType(value));
+}
+
+/** Pick the driver type of an interaction. */
+function driverOf<Type extends DriverType>(
+    interaction: Interaction,
+    name: string,
+    types: readonly Type[],
+): Type {
+    const type = types.find((candidate) => candidate.interaction.name === interaction.name);
+    if (type === undefined) {
+        throw new TypeError(`no driver plays the '${interaction.name}' interaction of '${name}'`);
+    }
+
+    return type;
+}
+
+/** Read a scenario's configuration. */
+async function configurationOf(scenario: Scenario, type: DriverType): Promise<Configuration> {
+    // read the commit, marked dirty for a changed tree
+    const { host, process } = testHost();
+    const output = async (command: readonly string[]) => {
+        const { stdout } = await process.spawn(command).output();
+
+        return new TextDecoder().decode(stdout).trim();
+    };
+    const commit = await output(["git", "rev-parse", "--short", "HEAD"]);
+    const isDirty = (await output(["git", "status", "--porcelain"])) !== "";
+
+    // read the machine and its load, as pyperf records them
+    const memory = Math.round(host.memory / BYTES_PER_GIBIBYTE);
+    const load = host.load().map((each) => each.toFixed(2));
+
+    return {
+        pkg: scenario.package.name,
+        ...inject("targets"),
+        ...type.configuration,
+        os: host.os,
+        arch: host.architecture,
+        cpu: host.processor,
+        "cpu-count": String(host.processors),
+        memory: `${memory} GiB`,
+        "load-average": load.join(" "),
+        hostname: host.hostname,
+        date: new Date(testHost().clock.now()).toISOString(),
+        commit: isDirty ? `${commit}-dirty` : commit,
+    };
+}
+
+/** Save a scenario's measurements and telemetry. */
+async function save(
+    scenario: Scenario,
+    measured: readonly Measurement[],
+    telemetry: readonly OtlpExport[],
+    configuration: Configuration,
+    baseline: string,
+): Promise<void> {
+    // write the measurements and the telemetry below the baseline
+    const { files, process } = testHost();
+    let root = process.workingDirectory;
+    while (!(await files.exists(join(root, LOCKFILE))) && dirname(root) !== root) {
+        root = dirname(root);
+    }
+    const directory = join(root, BENCH_DIRECTORY, baseline, scenario.package.name);
+    const name = [scenario.name, ...Object.values(inject("targets") ?? {})].join("-");
+    await files.mkdir(directory, { recursive: true });
+
+    // add this run's lines and telemetry to the earlier runs', as Go's -count does
+    await files.writeTextFile(
+        join(directory, `${name}.txt`),
+        format(scenario, measured, configuration),
+        { append: true },
+    );
+
+    // write each operation's profile, a later counted run's replacing an earlier one's
+    for (const { operation, profile } of measured) {
+        if (profile !== undefined) {
+            await files.writeTextFile(
+                join(directory, `${name}-${operation ?? "step"}.cpuprofile`),
+                JSON.stringify(profile),
+            );
+        }
+    }
+    await files.writeTextFile(
+        join(directory, `${name}.otlp.jsonl`),
+        telemetry.map((each) => `${JSON.stringify(each.body)}\n`).join(""),
+        { append: true },
+    );
+}
+
+/** Write results in Go's benchmark format. */
+export function format(
+    scenario: Scenario,
+    measured: readonly Measurement[],
+    configuration: Configuration,
+): string {
+    // write the configuration
+    const header = Object.entries(configuration).map(([key, value]) => `${key}: ${value}`);
+
+    // write a line per operation
+    const lines = measured.map((measurement) => {
+        // read the measurement
+        const { operation, times, startedAt, host, cpu, world, counters } = measurement;
+
+        // write the times, quantiles and counters
+        const parameters = Object.entries(scenario.parameters).map(
+            ([key, value]) => `/${key}=${value}`,
+        );
+        const name = `Benchmark${pascal(scenario.name)}${parameters.join("")}/op=${operation}`;
+        const ordered = host.toSorted((left, right) => left - right);
+        const total = host.reduce((sum, seconds) => sum + seconds, 0);
+        const values = [
+            `${total / times} sec/op`,
+            `${quantile(ordered, 0.5)} p50-sec/op`,
+            `${quantile(ordered, 0.95)} p95-sec/op`,
+            `${cpu / times} cpu-sec/op`,
+            `${world / times} world-sec/op`,
+            `${startedAt} start-unix-ms`,
+            ...Object.entries(counters).map(([unit, value]) => `${value / times} ${unit}/op`),
+        ];
+
+        return `${name} ${times} ${values.join(" ")}`;
+    });
+
+    return `${[...header, "", ...lines].join("\n")}\n`;
+}
+
+/** Take a step through a driver, requiring the refusal it expects when it names one. */
+async function act(driver: Driver, entry: unknown): Promise<void> {
+    // take a step that expects no refusal
+    const step = Operation.step(entry);
+    const { refuses } = Operation.of(entry);
+    if (refuses === undefined) {
+        await driver.act(step);
+
+        return;
+    }
+
+    // take it, reading the reason of the refusal it met
+    const refused = await Promise.resolve()
+        .then(async () => driver.act(step))
+        .then(
+            () => undefined,
+            (error: unknown) => codeOf(error),
+        );
+    if (refused !== refuses) {
+        throw new TypeError(
+            refused === undefined
+                ? `succeeded, not refused with '${refuses}'`
+                : `refused with '${refused}', not with '${refuses}'`,
+        );
+    }
+}
+
+/** Read a refusal's stable cause: its reason, else its call error code. */
+function codeOf(error: unknown): string | undefined {
+    // read the reason, else the code
+    const read = (key: string): unknown =>
+        typeof error === "object" && error !== null ? Reflect.get(error, key) : undefined;
+    const reason = read("reason");
+    const code = read("code");
+
+    return typeof reason === "string" ? reason : typeof code === "string" ? code : undefined;
+}
 
 /** Read a quantile of sorted values by its nearest rank. */
 function quantile(sorted: readonly number[], fraction: number): number {
@@ -421,7 +558,7 @@ function quantile(sorted: readonly number[], fraction: number): number {
 /** Print a step's host time on standard error. */
 function report(scenario: Scenario, step: string, started: number): void {
     const { clock, process } = testHost();
-    const seconds = ((clock.now() - started) / MILLISECONDS).toFixed(1);
+    const seconds = ((clock.now() - started) / MILLISECONDS_PER_SECOND).toFixed(1);
     process.stderr.writeSync(`${scenario.name}: ${step} ${seconds} s\n`);
 }
 
@@ -435,7 +572,7 @@ async function measure(
     // warm up, then time each repetition
     const warmup = operation.warmup ?? 0;
     for (let repetition = 0; repetition < warmup; repetition += 1) {
-        await driver.act(Reference.repeat(operation.step, repetition));
+        await act(driver, Reference.repeat(operation, repetition));
     }
     const before = {
         usage: usage(),
@@ -449,8 +586,8 @@ async function measure(
     const profiler = isProfiling ? await CpuProfiler.start() : undefined;
     for (let repetition = 0; repetition < times; repetition += 1) {
         const acted = Clock.monotonic.now();
-        await driver.act(Reference.repeat(operation.step, warmup + repetition));
-        host.push((Clock.monotonic.now() - acted) / MILLISECONDS);
+        await act(driver, Reference.repeat(operation, warmup + repetition));
+        host.push((Clock.monotonic.now() - acted) / MILLISECONDS_PER_SECOND);
     }
     const profile = await profiler?.stop();
     const after = {
@@ -476,7 +613,7 @@ async function measure(
         startedAt,
         host,
         cpu,
-        world: (after.now - before.now) / MILLISECONDS,
+        world: (after.now - before.now) / MILLISECONDS_PER_SECOND,
         counters: {
             ...emitted.counters(),
             ...emitted.work(),
@@ -528,11 +665,12 @@ async function observe(driver: Driver, checks: readonly Check[], label: string):
     const failures: string[] = [];
     for (const check of checks) {
         // compare the observation with the expected value
-        if ("observe" in check) {
-            const value = await driver.observe(check.observe);
+        if ("is" in check) {
+            const { is: _, ...observation } = check;
+            const value = await driver.observe(observation);
             if (!isDeepStrictEqual(value, check.is)) {
                 failures.push(
-                    `${label} observed ${JSON.stringify(check.observe)} as ${JSON.stringify(value)}, not ${JSON.stringify(check.is)}`,
+                    `${label} observed ${JSON.stringify(observation)} as ${JSON.stringify(value)}, not ${JSON.stringify(check.is)}`,
                 );
             }
         }
@@ -543,9 +681,9 @@ async function observe(driver: Driver, checks: readonly Check[], label: string):
 
 /** Name a step by its operation, else its JSON. */
 function labelOf(entry: unknown): string {
-    return Operation.is(entry) && entry.operation !== undefined
-        ? entry.operation
-        : JSON.stringify(Operation.is(entry) ? entry.step : entry);
+    const { operation } = Operation.of(entry);
+
+    return operation ?? JSON.stringify(Operation.step(entry));
 }
 
 /** Write a kebab-case or dotted name in PascalCase, as Go names benchmarks. */
@@ -559,12 +697,7 @@ function pascal(name: string): string {
 /** Report whether a module export is a scenario. */
 function isScenario(value: unknown): value is Scenario {
     return (
-        typeof value === "object" &&
-        value !== null &&
-        "interaction" in value &&
-        "given" in value &&
-        "when" in value &&
-        "parameters" in value
+        typeof value === "object" && value !== null && "kind" in value && value.kind === "scenario"
     );
 }
 
