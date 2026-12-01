@@ -410,11 +410,14 @@ test("purge a deleted secret at once or after its recovery window", async () => 
     const otherPurged = await client.secret.get(otherKey);
 
     // destroy every value once the window ends, keeping the secret and its versions as records
-    const version = single(
-        await database
-            .select()
-            .from(secretVersion.table)
-            .where(eq(secretVersion.table.id, written.id)),
+    const version = Table.record(
+        secretVersion.table,
+        single(
+            await database
+                .select()
+                .from(secretVersion.table)
+                .where(eq(secretVersion.table.id, written.id)),
+        ),
     );
     const windowEnd = deletedAt + RECOVERY_MILLISECONDS;
     await fixture.space.simulation.jump(windowEnd);
@@ -424,11 +427,14 @@ test("purge a deleted secret at once or after its recovery window", async () => 
     const later = fixture.space.person(owner).client(vaultPackage);
     const kept = {
         secret: await later.secret.get(key),
-        version: single(
-            await database
-                .select()
-                .from(secretVersion.table)
-                .where(eq(secretVersion.table.id, written.id)),
+        version: Table.record(
+            secretVersion.table,
+            single(
+                await database
+                    .select()
+                    .from(secretVersion.table)
+                    .where(eq(secretVersion.table.id, written.id)),
+            ),
         ),
     };
 
@@ -580,7 +586,11 @@ test("refuse revealing a secret to a member without reveal", async () => {
     // read the metadata, and refuse the value
     expect([await client.secret.get(key), await refusal(client.secret.read(key))]).toEqual([
         await fixture.owner.client(vaultPackage).secret.get(key),
-        ["FORBIDDEN", "PERMISSION_DENIED", "permission 'read' is forbidden: it is not granted"],
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            `permission 'secret.read' is forbidden: user '${member.subject.scope}/${member.subject.id}' cannot read secret '${key.scope}/${key.id}'`,
+        ],
     ]);
 });
 
@@ -596,7 +606,11 @@ test("conceal a missing version from a stranger", async () => {
     await fixture.allow(person, VAULT_PERMISSIONS);
     const told = await refusal(member.client(vaultPackage).secret.read(missing));
     expect([concealed, told]).toEqual([
-        ["FORBIDDEN", "PERMISSION_DENIED", "permission 'read' is forbidden: it is not granted"],
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            `permission 'secret.read' is forbidden: user '${member.subject.scope}/${member.subject.id}' cannot read secret '${key.scope}/${key.id}'`,
+        ],
         ["NOT_FOUND", "VERSION_NOT_FOUND", "secret version not found"],
     ]);
 });
