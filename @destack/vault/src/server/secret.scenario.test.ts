@@ -553,83 +553,63 @@ test("refuse copied values", async () => {
     ]);
 });
 
-test("refuse reveals while suspended", async () => {
+test("refuse reveals until allowed", async () => {
+    // store a secret as the owner, and read it on a sign-in without a fresh second factor, then stepped up
     const fixture = await TestVault.open();
-    const caller = await fixture.elevated();
-    const client = caller.client(vaultPackage);
-    const { key } = await fixture.createSecret(caller);
-    const metadata = await client.secret.get(key);
+    const { key } = await fixture.createSecret(fixture.owner);
+    const metadata = await fixture.owner.client(vaultPackage).secret.get(key);
+    const unelevated = await refusal(fixture.owner.client(vaultPackage).secret.read(key));
+    const owner = (await fixture.elevated()).client(vaultPackage);
+    const revealed = await owner.secret.read(key);
+
+    // read as a member who may see the secret but not its value, then a missing version before and after reading is allowed
+    const person = await fixture.member(CONCEALING);
+    const member = (await fixture.elevated(person)).client(vaultPackage);
+    const memberMetadata = await member.secret.get(key);
+    const refused = await refusal(member.secret.read(key));
+    const missing = { ...key, version: 2 };
+    const concealed = await refusal(member.secret.read(missing));
+    await fixture.allow(person, VAULT_PERMISSIONS);
+    const told = await refusal(member.secret.read(missing));
 
     // suspend the space at its primary, then resume it
     await fixture.space.change("suspend");
-    const suspended = [await refusal(client.secret.read(key)), await client.secret.get(key)];
+    const suspended = [await refusal(owner.secret.read(key)), await owner.secret.get(key)];
     await fixture.space.change("resume");
-    expect([suspended, await client.secret.read(key)]).toEqual([
-        [
-            [
-                "FORBIDDEN",
-                "SCOPE_DENIED",
-                "scope 'space-01996ab0-0000-7000-8000-000000000002' is forbidden: suspended",
-            ],
-            metadata,
-        ],
-        FIRST,
-    ]);
-});
+    const resumed = await owner.secret.read(key);
 
-test("refuse reveals without permission", async () => {
-    const fixture = await TestVault.open();
-    const { key } = await fixture.createSecret(fixture.owner);
-    const member = await fixture.elevated(await fixture.member(CONCEALING));
-    const client = member.client(vaultPackage);
-
-    // read the metadata, and refuse the value
-    expect([await client.secret.get(key), await refusal(client.secret.read(key))]).toEqual([
-        await fixture.owner.client(vaultPackage).secret.get(key),
-        [
-            "FORBIDDEN",
-            "PERMISSION_DENIED",
-            `permission 'secret.read' is forbidden: user '${member.subject.scope}/${member.subject.id}' cannot read secret '${key.scope}/${key.id}'`,
-        ],
-    ]);
-});
-
-test("conceal missing versions", async () => {
-    const fixture = await TestVault.open();
-    const { key } = await fixture.createSecret(fixture.owner);
-    const missing = { ...key, version: 2 };
-    const person = await fixture.member(CONCEALING);
-    const member = await fixture.elevated(person);
-
-    // refuse a caller reading neither the secret nor the version, and tell a reader the version is missing
-    const concealed = await refusal(member.client(vaultPackage).secret.read(missing));
-    await fixture.allow(person, VAULT_PERMISSIONS);
-    const told = await refusal(member.client(vaultPackage).secret.read(missing));
-    expect([concealed, told]).toEqual([
-        [
-            "FORBIDDEN",
-            "PERMISSION_DENIED",
-            `permission 'secret.read' is forbidden: user '${member.subject.scope}/${member.subject.id}' cannot read secret '${key.scope}/${key.id}'`,
-        ],
-        ["NOT_FOUND", "VERSION_NOT_FOUND", "secret version not found"],
-    ]);
-});
-
-test("step up to reveal", async () => {
-    const fixture = await TestVault.open();
-    const { key } = await fixture.createSecret(fixture.owner);
-
-    // refuse revealing on a sign-in without a fresh second factor, and reveal once stepped up
-    const refused = await refusal(fixture.owner.client(vaultPackage).secret.read(key));
-    const revealed = await (await fixture.elevated()).client(vaultPackage).secret.read(key);
-    expect([refused, revealed]).toEqual([
-        [
+    const denied = [
+        "FORBIDDEN",
+        "PERMISSION_DENIED",
+        `permission 'secret.read' is forbidden: user '${person.subject.scope}/${person.subject.id}' cannot read secret '${key.scope}/${key.id}'`,
+    ];
+    expect({
+        unelevated,
+        revealed,
+        memberMetadata,
+        refused,
+        concealed,
+        told,
+        suspended,
+        resumed,
+    }).toEqual({
+        unelevated: [
             "UNAUTHORIZED",
             "ASSURANCE_UNAUTHENTICATED",
             "authentication required: authentication assurance is too low",
         ],
-        FIRST,
-    ]);
+        revealed: FIRST,
+        // show the metadata, refuse the value, and refuse a missing version alike, telling it missing once readable
+        memberMetadata: metadata,
+        refused: denied,
+        concealed: denied,
+        told: ["NOT_FOUND", "VERSION_NOT_FOUND", "secret version not found"],
+        suspended: [
+            ["FORBIDDEN", "SCOPE_DENIED", `scope '${fixture.space.id}' is forbidden: suspended`],
+            metadata,
+        ],
+        resumed: FIRST,
+    });
 });
 
 test("generate declared keys", async () => {

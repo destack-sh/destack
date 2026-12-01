@@ -102,8 +102,8 @@ test("read secrets by vault", async () => {
     });
 });
 
-test("conceal bound secrets", async () => {
-    // bind the consumer to the application's vault, and install a stranger binding nothing
+test("put secrets through a vault", async () => {
+    // keep a secret in the application's vault, bind the consumer to it, and install a stranger binding nothing
     const fixture = await TestVault.open();
     await fixture.createSecret(fixture.owner);
     const credentials = await fixture.vault();
@@ -112,29 +112,18 @@ test("conceal bound secrets", async () => {
         await TestVault.build(STRANGER, [], [], fixture.environment.crypto),
     );
 
-    // read the secret by name as each installation
-    const read = (installation: Identifier<"installation">) =>
+    // read the kept secret by name as each installation
+    const readByName = (installation: Identifier<"installation">) =>
         fixture
             .installed(installation)
             .client(vaultPackage)
             .vault.read({ scope: ids.space, id: credentials, name: "first" });
-    expect([await read(consumer), await refusal(read(stranger))]).toEqual([
-        { version: 1, value: CREDENTIAL },
-        ["NOT_FOUND", "NOT_FOUND", `vault '${credentials}' not found`],
-    ]);
-});
+    const bound = [await readByName(consumer), await refusal(readByName(stranger))];
 
-test("put a consumer secret", async () => {
-    // put twice through the vault as the application binding it, and install a stranger
-    const fixture = await TestVault.open();
-    const stranger = await fixture.space.install(
-        await TestVault.build(STRANGER, [], [], fixture.environment.crypto),
-    );
-    const target = { vault: await fixture.vault(), secret: secret.generateId(fixture.environment) };
+    // put a secret twice through the vault as the application, and read it as the application and the stranger
+    const target = { vault: credentials, secret: secret.generateId(fixture.environment) };
     await put(fixture, fixture.installation, target, "first");
     await put(fixture, fixture.installation, target, "second");
-
-    // read the live value as the application, refusing the stranger
     const read = (installation: Identifier<"installation">) =>
         fixture
             .installed(installation)
@@ -143,106 +132,78 @@ test("put a consumer secret", async () => {
     const live = await read(fixture.installation);
     const concealed = await refusal(read(stranger));
     const versions = await fixture.space.database
-        .select({
-            number: secretVersion.table.number,
-            state: secretVersion.table.state,
-        })
+        .select({ number: secretVersion.table.number, state: secretVersion.table.state })
         .from(secretVersion.table)
+        .where(eq(secretVersion.table.parentId, target.secret))
         .orderBy(secretVersion.table.number);
-    expect({ live, concealed, versions }).toEqual({
+
+    // refuse putting it again under another name, and the consumer replacing or removing it
+    const putTarget = vault.target({ scope: ids.space, id: credentials });
+    const renamed = await refusal(
+        fixture.mutate(
+            fixture.installation,
+            vault.call("put", {
+                ...putTarget,
+                secret: target.secret,
+                name: "other",
+                value: { encoding: "text", value: "third" },
+            }),
+        ),
+    );
+    const replaced = await refusal(put(fixture, consumer, target, "stolen"));
+    const removedByConsumer = await refusal(
+        fixture.mutate(consumer, vault.call("remove", { ...putTarget, secret: target.secret })),
+    );
+    const unchanged = await read(fixture.installation);
+
+    // remove it as the application at a paused time, with its values
+    const time = fixture.clock.now();
+    await fixture.mutate(
+        fixture.installation,
+        vault.call("remove", { ...putTarget, secret: target.secret }),
+    );
+    const removed = await fixture.space.database
+        .select({
+            deletedAt: secret.table.deletedAt,
+            purgedAt: secret.table.purgedAt,
+        })
+        .from(secret.table)
+        .where(eq(secret.table.id, target.secret));
+
+    expect({
+        bound,
+        live,
+        concealed,
+        versions,
+        renamed,
+        replaced,
+        removedByConsumer,
+        unchanged,
+        removed,
+    }).toEqual({
+        bound: [
+            { version: 1, value: CREDENTIAL },
+            ["NOT_FOUND", "NOT_FOUND", `vault '${credentials}' not found`],
+        ],
         live: { version: 2, value: { encoding: "text", value: "second" } },
         concealed: ["NOT_FOUND", "NOT_FOUND", `secret '${target.secret}' not found`],
         versions: [
             { number: 1, state: "destroyed" },
             { number: 2, state: "enabled" },
         ],
-    });
-});
-
-test("refuse foreign puts", async () => {
-    // put through the vault as the application binding it
-    const fixture = await TestVault.open();
-    const target = { vault: await fixture.vault(), secret: secret.generateId(fixture.environment) };
-    await put(fixture, fixture.installation, target, "first");
-
-    // refuse putting the secret again under another name
-    const renamed = await refusal(
-        fixture.mutate(
-            fixture.installation,
-            vault.call("put", {
-                ...vault.target({ scope: ids.space, id: target.vault }),
-                secret: target.secret,
-                name: "other",
-                value: { encoding: "text", value: "second" },
-            }),
-        ),
-    );
-    expect(renamed).toEqual([
-        "PRECONDITION_FAILED",
-        "SECRET_BLOCKED",
-        `cannot update secret '${target.secret}' as 'other': 'token' in this vault`,
-    ]);
-});
-
-test("remove a put secret", async () => {
-    // put through the vault as the application binding it, at a paused time
-    const fixture = await TestVault.open();
-    const target = { vault: await fixture.vault(), secret: secret.generateId(fixture.environment) };
-    const time = fixture.clock.now();
-    await put(fixture, fixture.installation, target, "first");
-
-    // remove it with its values
-    await fixture.mutate(
-        fixture.installation,
-        vault.call("remove", {
-            ...vault.target({ scope: ids.space, id: target.vault }),
-            secret: target.secret,
-        }),
-    );
-    const removed = await fixture.space.database
-        .select({
-            name: secret.table.name,
-            deletedAt: secret.table.deletedAt,
-            purgedAt: secret.table.purgedAt,
-        })
-        .from(secret.table);
-    expect(removed).toEqual([{ name: "token", deletedAt: time, purgedAt: time }]);
-});
-
-test("refuse foreign replacements", async () => {
-    // bind the consumer to the application's vault, and put twice as the application
-    const fixture = await TestVault.open();
-    const credentials = await fixture.vault();
-    const other = await installConsumer(fixture, { type: "vault", id: credentials });
-    const target = { vault: credentials, secret: secret.generateId(fixture.environment) };
-    await put(fixture, fixture.installation, target, "first");
-    await put(fixture, fixture.installation, target, "second");
-
-    // refuse the consumer replacing or removing the application's secret
-    const replaced = await refusal(put(fixture, other, target, "stolen"));
-    const removed = await refusal(
-        fixture.mutate(
-            other,
-            vault.call("remove", {
-                ...vault.target({ scope: ids.space, id: credentials }),
-                secret: target.secret,
-            }),
-        ),
-    );
-
-    // read the secret as the application, unchanged
-    const after = await fixture
-        .installed(fixture.installation)
-        .client(vaultPackage)
-        .secret.read({ scope: ids.space, id: target.secret });
-    expect({ replaced, removed, after }).toEqual({
+        renamed: [
+            "PRECONDITION_FAILED",
+            "SECRET_BLOCKED",
+            `cannot update secret '${target.secret}' as 'other': 'token' in this vault`,
+        ],
         replaced: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            `permission 'secret.update' is forbidden: installation '${ids.space}/${other}' cannot update secret '${ids.space}/${target.secret}'`,
+            `permission 'secret.update' is forbidden: installation '${ids.space}/${consumer}' cannot update secret '${ids.space}/${target.secret}'`,
         ],
-        removed: ["NOT_FOUND", "NOT_FOUND", `secret '${target.secret}' not found`],
-        after: { version: 2, value: { encoding: "text", value: "second" } },
+        removedByConsumer: ["NOT_FOUND", "NOT_FOUND", `secret '${target.secret}' not found`],
+        unchanged: { version: 2, value: { encoding: "text", value: "second" } },
+        removed: [{ deletedAt: time, purgedAt: time }],
     });
 });
 
