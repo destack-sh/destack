@@ -68,7 +68,7 @@ export const RepositoryOrigin = Object.assign(repositoryOrigin, {
         if (!parsed.success) {
             throw RegistryError.of(
                 "ORIGIN_INVALID",
-                "repository origin is invalid: it must be a platform, git or machine origin",
+                "repository origin is invalid: must be a platform, git or machine origin",
             );
         }
 
