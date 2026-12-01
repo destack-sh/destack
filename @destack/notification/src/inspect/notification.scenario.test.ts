@@ -1,21 +1,21 @@
 import { argument, type Message, plural, t } from "@destack/locale";
 import { expect, expectTypeOf, test } from "@destack/test";
 import { schema } from "@destack/schema";
-import { defineNotification } from "../src/declare/index.ts";
-import { describeNotification, notificationVocabulary } from "../src/inspect/index.ts";
+import { defineNotification } from "../declare/index.ts";
+import { describeNotification, notificationVocabulary } from "./index.ts";
 import { type Action, defineAction } from "@destack/object";
 import {
     type NotificationActionDefinition,
     type NotificationDefinition,
     type PayloadField,
-} from "../src/notification/index.ts";
-import { Preference } from "../src/preference/index.ts";
-import { approve, document, mention, NOTES, reply } from "../src/test/notes.ts";
+} from "../notification/index.ts";
+import { Preference } from "../preference/index.ts";
+import { approve, document, mention, NOTES, reply } from "../test/notes.ts";
 
 /** A notification description read back from its JSON. */
 const Described = schema.jsonObject();
 
-test("describe a declared notification for manifests with its actions, and key its preference", () => {
+test("describe declared notifications", () => {
     // describe the notification
     expect(describeNotification(mention)).toEqual({
         name: "mention",
@@ -76,7 +76,7 @@ test("describe a declared notification for manifests with its actions, and key i
     expect(Preference.key(mention.reference)).toEqual(`${NOTES.id}/mention`);
 });
 
-test("refuse declarations whose names cannot key a preference, and actions calling no method", () => {
+test("refuse invalid declarations", () => {
     // accept camel case names, and refuse kebab case names and an action the open view handles
     const zoom = defineAction({ name: "zoom", title: t`Zoom` }, { package: NOTES });
     expect([
@@ -88,7 +88,7 @@ test("refuse declarations whose names cannot key a preference, and actions calli
     );
 });
 
-test("type a declaration's content by its payload's fields, its summary by the count and its actions' targets by string fields", () => {
+test("type declaration content", () => {
     // take the payload's fields as the content's arguments, and only the count as the summary's
     expectTypeOf<PayloadField<typeof mention.definition.payload>>().toEqualTypeOf<
         "author" | "excerpt"
