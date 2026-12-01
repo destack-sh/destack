@@ -5,7 +5,6 @@ import { BuildObject, BuildStore, RemoteBuildStore } from "@destack/build/store"
 import { TestBuildStore } from "@destack/build/test";
 import { BuildImage, BuildManifest } from "@destack/package/manifest";
 import { Digest } from "@destack/schema";
-import { RequestId } from "@destack/sync";
 import { UNRELEASED_MILLISECONDS } from "./index.ts";
 import { account } from "@destack/account/object";
 import forgePackage from "../package.ts";
@@ -69,7 +68,6 @@ test("serve release builds", async () => {
     await forge.client(forge.owner).release.yank({
         spaceId: forge.space,
         id: published.release.id,
-        requestId: RequestId.create(forge.environment),
         isYanked: true,
     });
     const yanked = await read(published.manifest, forge.owner);
@@ -110,11 +108,11 @@ test("stage a machine's push", async () => {
     const staged = await refusal(builds(handle).push(pushed, [image]));
 
     // store the staged build, and release nothing
-    const released = await forge.client(forge.owner).release.list({ spaceId: forge.space });
+    const released = await forge.client(forge.owner).release.findMany({ scope: forge.space });
     expect({
         staged,
         isStored: await (await forge.store()).contains(digest),
-        versions: released.items.map((release) => release.version),
+        versions: released.map((release) => release.version),
     }).toEqual({
         staged: "done",
         isStored: true,
@@ -155,7 +153,6 @@ test("authorize manifest pushes", async () => {
     const refused = await push();
     await forge.owner.client(objectPackage).relationship.create({
         scope: forge.owner.subject.id,
-        requestId: RequestId.create(forge.environment),
         object: account.reference(forge.owner.subject.id, ACCOUNT_ID),
         relation: "publisher",
         subject: stranger.subject,

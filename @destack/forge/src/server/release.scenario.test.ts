@@ -4,7 +4,6 @@ import { fixtureBuild } from "../../tests/fixture/build.ts";
 import { auditedCalls } from "@destack/object/test";
 import type { TestPerson } from "@destack/account/test";
 import { Digest, found, Identifier, present } from "@destack/schema";
-import { RequestId } from "@destack/sync";
 import { PackageVersion, PackageId } from "@destack/package";
 import { BuildImage, BuildManifest } from "@destack/package/manifest";
 import { TestBuildStore } from "@destack/build/test";
@@ -40,7 +39,7 @@ test("read the next version", async () => {
 });
 
 /** Read the code a refused call fails with, or accepted. */
-async function code(attempt: Promise<unknown>): Promise<string> {
+async function code(attempt: PromiseLike<unknown>): Promise<string> {
     const refused = await refusal(attempt);
 
     return refused === "done" ? "accepted" : refused[0];
@@ -54,7 +53,6 @@ test("publish pushed images", async () => {
 
     // publish its next version
     const created = {
-        requestId: RequestId.create(forge.environment),
         parentId: answer.packageId,
         image: await forge.push((await fixtureBuild("answer", "2026.9.1")).reader),
         commit: TEST_COMMIT,
@@ -69,10 +67,9 @@ test("publish pushed images", async () => {
         (
             await forge.release({
                 ...created,
-                requestId: RequestId.create(forge.environment),
             })
         ).id,
-        (await owner.package.get({ spaceId: forge.space, id: answer.packageId })).latest,
+        (await owner.package.get({ scope: forge.space, id: answer.packageId })).latest,
     ]).toEqual([
         ["2026.9.0", TEST_COMMIT, answer.image],
         ["2026.9.1", TEST_COMMIT, created.image],
@@ -88,7 +85,6 @@ test("publish pushed images", async () => {
             forge.release(
                 {
                     ...input,
-                    requestId: RequestId.create(forge.environment),
                 },
                 user,
             ),
@@ -162,7 +158,6 @@ test("find a release", async () => {
             spaceId,
             account: forge.publisher,
             id: Identifier.create("package", forge.environment),
-            requestId: RequestId.create(forge.environment),
             name: "answer",
             visibility: "public",
             role: "app",
@@ -199,12 +194,12 @@ test("release a version once", async () => {
     // keep one release of the released image, which is latest
     expect([
         refused,
-        (await owner.release.list({ spaceId: forge.space })).items.map((entry) => [
+        (await owner.release.findMany({ scope: forge.space })).map((entry) => [
             entry.parent.id,
             entry.version,
             entry.image,
         ]),
-        (await owner.package.get({ spaceId: forge.space, id })).latest,
+        (await owner.package.get({ scope: forge.space, id })).latest,
         await resolve(UNRELEASED_VERSION),
         await resolve(LATEST_TAG),
     ]).toEqual([
@@ -274,7 +269,7 @@ test("retain a version's first release", async () => {
 
     // keep the one release of the first image, beside the library it released
     expect([
-        (await owner.release.list({ spaceId: forge.space, where: { parent: { id } } })).items.map(
+        (await owner.release.findMany({ scope: forge.space, where: { parent: { id } } })).map(
             (entry) => [entry.parent.id, entry.version, entry.image],
         ),
         (
@@ -309,8 +304,8 @@ test("publish an image with its requirement", async () => {
 
     // read the releases, the packages and the latest of each
     const answerId = BuildManifest.package(answer.manifest).id;
-    const releases = await owner.release.list({ spaceId: forge.space });
-    const packages = await owner.package.list({ spaceId: forge.space, orderBy: { name: "asc" } });
+    const releases = await owner.release.findMany({ scope: forge.space });
+    const packages = await owner.package.findMany({ scope: forge.space, orderBy: { name: "asc" } });
     const latest = await Promise.all(
         [answer, greeting].map(async (reader) => {
             const { id } = BuildManifest.package(reader.manifest);
@@ -325,11 +320,11 @@ test("publish an image with its requirement", async () => {
     );
 
     expect({
-        releases: releases.items.map((entry) => [
+        releases: releases.map((entry) => [
             entry.parent.id === answerId ? "answer" : "greeting",
             entry.version,
         ]),
-        packages: packages.items.map((entry) => [entry.name, entry.visibility]),
+        packages: packages.map((entry) => [entry.name, entry.visibility]),
         latest,
     }).toEqual({
         // record answer's release before greeting's, once each
@@ -356,16 +351,15 @@ test("release requirements first", async () => {
         spaceId: forge.space,
         account: forge.publisher,
         id: BuildManifest.package(answer.manifest).id,
-        requestId: RequestId.create(forge.environment),
         name: "answer",
         role: answer.manifest.role,
     });
 
     // release answer first, then greeting requiring it
     await forge.publish(greeting, "private", [answer]);
-    const listed = await owner.release.list({ spaceId: forge.space });
+    const listed = await owner.release.findMany({ scope: forge.space });
     expect(
-        listed.items.map((entry) => [
+        listed.map((entry) => [
             entry.parent.id === BuildManifest.package(answer.manifest).id ? "answer" : "greeting",
             entry.version,
         ]),
@@ -383,7 +377,6 @@ test("refuse yanked pins", async () => {
     await owner.release.yank({
         spaceId: forge.space,
         id: answer.release.id,
-        requestId: RequestId.create(forge.environment),
         isYanked: true,
     });
 
@@ -417,7 +410,7 @@ test("publish without terms", async () => {
     const owner = forge.client(forge.owner);
 
     // fix no terms in the package's vocabulary
-    const read = await owner.package.get({ spaceId: forge.space, id: published.packageId });
+    const read = await owner.package.get({ scope: forge.space, id: published.packageId });
     expect(read.vocabulary).toEqual({});
 });
 
@@ -426,7 +419,7 @@ test("administer releases", async () => {
     const forge = await TestForge.open();
     await forge.publish((await fixtureBuild("answer")).reader);
     const owner = forge.client(forge.owner);
-    const [published] = (await owner.release.list({ spaceId: forge.space })).items;
+    const [published] = await owner.release.findMany({ scope: forge.space });
     if (published === undefined) {
         throw new TypeError("the owner lists no release");
     }
@@ -434,9 +427,9 @@ test("administer releases", async () => {
     // expect the release, and a stranger refused it
     expect([
         [published.version, published.commit, published.deprecation, published.yankedAt],
-        (await owner.release.get({ spaceId: forge.space, id: published.id })).id,
+        (await owner.release.get({ scope: forge.space, id: published.id })).id,
         await code(
-            forge.client(forge.stranger()).release.get({ spaceId: forge.space, id: published.id }),
+            forge.client(forge.stranger()).release.get({ scope: forge.space, id: published.id }),
         ),
     ]).toEqual([["2026.9.0", TEST_COMMIT, null, null], published.id, "NOT_FOUND"]);
 
@@ -460,20 +453,19 @@ test("deprecate and yank releases", async () => {
     const named = (entry: { readonly parent: { readonly id: string } }) =>
         entry.parent.id === answer.packageId ? "answer" : "greeting";
     const releases = new Map(
-        (await owner.release.list({ spaceId: forge.space })).items.map((entry) => [
+        (await owner.release.findMany({ scope: forge.space })).map((entry) => [
             `${named(entry)}@${entry.version}`,
             entry.id,
         ]),
     );
     const latest = async () =>
-        (await owner.package.list({ spaceId: forge.space })).items
+        (await owner.package.findMany({ scope: forge.space }))
             .map((entry) => `${named({ parent: { id: entry.id } })} ${entry.latest}`)
             .toSorted();
     const deprecate = (key: string, message: string | null) =>
         owner.release.deprecate({
             spaceId: forge.space,
             id: found(releases, key),
-            requestId: RequestId.create(forge.environment),
             message,
         });
     const yank = async (key: string, isYanked: boolean) =>
@@ -481,7 +473,6 @@ test("deprecate and yank releases", async () => {
             await owner.release.yank({
                 spaceId: forge.space,
                 id: found(releases, key),
-                requestId: RequestId.create(forge.environment),
                 isYanked,
             })
         ).yankedAt !== null;
@@ -524,7 +515,6 @@ test("deprecate and yank releases", async () => {
         await latest(),
         await refusal(
             forge.release({
-                requestId: RequestId.create(forge.environment),
                 parentId: answer.packageId,
                 image: next.image,
                 commit: TEST_COMMIT,
@@ -555,15 +545,15 @@ test("show packages by visibility", async () => {
 
         return [
             (
-                await client.package.list({
-                    spaceId: forge.space,
+                await client.package.findMany({
+                    scope: forge.space,
                     where: { account: { id: ACCOUNT_ID } },
                 })
-            ).items
+            )
                 .map((entry) => entry.name)
                 .toSorted(),
-            await refusal(client.package.get({ spaceId: forge.space, id: greeting.packageId })),
-            (await client.release.list({ spaceId: forge.space })).items
+            await refusal(client.package.get({ scope: forge.space, id: greeting.packageId })),
+            (await client.release.findMany({ scope: forge.space }))
                 .map((entry) => `${nameOf(entry)}@${entry.version}`)
                 .toSorted(),
         ];
@@ -579,8 +569,8 @@ test("show packages by visibility", async () => {
 
     // forbid readers outside the account changing the package, and limit it to the account once private
     const current = (
-        await owner.package.list({ spaceId: forge.space, where: { account: { id: ACCOUNT_ID } } })
-    ).items.find((entry) => entry.id === greeting.packageId);
+        await owner.package.findMany({ scope: forge.space, where: { account: { id: ACCOUNT_ID } } })
+    ).find((entry) => entry.id === greeting.packageId);
     if (current === undefined) {
         throw new TypeError("the owner lists no greeting package");
     }
@@ -593,13 +583,11 @@ test("show packages by visibility", async () => {
         await refusal(
             forge.client(forge.stranger()).package.update({
                 ...change,
-                requestId: RequestId.create(forge.environment),
             }),
         ),
         (
             await owner.package.update({
                 ...change,
-                requestId: RequestId.create(forge.environment),
                 revision: current.revision,
             })
         ).visibility,
@@ -688,7 +676,6 @@ test("publish builtins as the platform", async () => {
         return refusal(
             at.release(
                 {
-                    requestId: RequestId.create(forge.environment),
                     parentId: packageId,
                     accountId,
                     image,

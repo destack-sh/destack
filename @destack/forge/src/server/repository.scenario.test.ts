@@ -1,7 +1,7 @@
 import { account } from "@destack/account/object";
 import { GitAdvertisement } from "@destack/git";
 import { Worktree, History } from "@destack/git/test";
-import { RequestId, Scope } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import { expect, test, onTestFinished, refusal } from "@destack/test";
 import forgePackage from "../package.ts";
 import { ACCOUNT_ID, TestForge } from "../test/index.ts";
@@ -35,7 +35,6 @@ test("manage repositories", async () => {
         const created = await owner.repository.create({
             spaceId: forge.space,
             account: account.reference(Scope.universe.id, account.identifier(ACCOUNT_ID)),
-            requestId: RequestId.create(forge.environment),
             name: "site",
             hosting: "platform",
         });
@@ -81,7 +80,6 @@ test("manage repositories", async () => {
         const created = await owner.repository.create({
             spaceId: tenant.forge.space,
             account: account.reference(Scope.universe.id, account.identifier(accountId)),
-            requestId: RequestId.create(tenant.forge.environment),
             name: "site",
             hosting: "platform",
         });
@@ -118,7 +116,6 @@ test("manage repositories", async () => {
                 owner.repository.create({
                     spaceId: tenant.forge.space,
                     account: account.reference(Scope.universe.id, account.identifier(accountId)),
-                    requestId: RequestId.create(tenant.forge.environment),
                     name: "site",
                     hosting: "platform",
                 }),
@@ -127,7 +124,6 @@ test("manage repositories", async () => {
                 owner.repository.create({
                     spaceId: tenant.forge.space,
                     account: account.reference(Scope.universe.id, account.identifier(accountId)),
-                    requestId: RequestId.create(tenant.forge.environment),
                     name: "mixed",
                     hosting: "platform",
                     remote: "https://example.test/mixed.git",
@@ -141,17 +137,16 @@ test("manage repositories", async () => {
         // let the reader read, forbid its writes, and show strangers none of the home's repositories
         expect([
             (
-                await reader.repository.list({
-                    spaceId: tenant.forge.space,
+                await reader.repository.findMany({
+                    scope: tenant.forge.space,
                     where: { account: { id: accountId } },
                 })
-            ).items.map((item) => item.name),
-            await outcome(reader.repository.get({ spaceId: tenant.forge.space, id: created.id })),
+            ).map((item) => item.name),
+            await outcome(reader.repository.get({ scope: tenant.forge.space, id: created.id })),
             await outcome(
                 reader.repository.create({
                     spaceId: tenant.forge.space,
                     account: account.reference(Scope.universe.id, account.identifier(accountId)),
-                    requestId: RequestId.create(tenant.forge.environment),
                     name: "other",
                     hosting: "platform",
                 }),
@@ -160,16 +155,15 @@ test("manage repositories", async () => {
                 reader.repository.refresh({
                     spaceId: tenant.forge.space,
                     id: created.id,
-                    requestId: RequestId.create(tenant.forge.environment),
                 }),
             ),
             (
-                await stranger.repository.list({
-                    spaceId: tenant.forge.space,
+                await stranger.repository.findMany({
+                    scope: tenant.forge.space,
                     where: { account: { id: accountId } },
                 })
-            ).items.map((item) => item.name),
-            await outcome(stranger.repository.get({ spaceId: tenant.forge.space, id: created.id })),
+            ).map((item) => item.name),
+            await outcome(stranger.repository.get({ scope: tenant.forge.space, id: created.id })),
         ]).toEqual([["site"], "accepted", "FORBIDDEN", "FORBIDDEN", [], "NOT_FOUND"]);
 
         // push a commit and an annotated tag and observe them and the default branch on refresh
@@ -180,17 +174,16 @@ test("manage repositories", async () => {
         const refreshed = await owner.repository.refresh({
             spaceId: tenant.forge.space,
             id: created.id,
-            requestId: RequestId.create(tenant.forge.environment),
         });
         expect([refreshed.defaultReference, refreshed.revision]).toEqual(["refs/heads/main", 2]);
         const references = async () =>
             (
-                await reader.reference.list({
-                    spaceId: tenant.forge.space,
+                await reader.reference.findMany({
+                    scope: tenant.forge.space,
                     where: { parent: { id: created.id } },
                     orderBy: { name: "asc" },
                 })
-            ).items.map((item) => [item.name, item.object, item.commit, item.deletedAt]);
+            ).map((item) => [item.name, item.object, item.commit, item.deletedAt]);
         expect(await references()).toEqual([
             ["refs/heads/main", commit, commit, null],
             ["refs/tags/v1", tag, commit, null],
@@ -200,7 +193,6 @@ test("manage repositories", async () => {
         const renamed = await owner.repository.update({
             spaceId: tenant.forge.space,
             id: created.id,
-            requestId: RequestId.create(tenant.forge.environment),
             revision: 2,
             name: "web",
         });
@@ -211,7 +203,6 @@ test("manage repositories", async () => {
                 owner.repository.update({
                     spaceId: tenant.forge.space,
                     id: created.id,
-                    requestId: RequestId.create(tenant.forge.environment),
                     remote: "https://example.test/web.git",
                 }),
             ),
@@ -228,10 +219,9 @@ test("manage repositories", async () => {
         await owner.repository.refresh({
             spaceId: tenant.forge.space,
             id: created.id,
-            requestId: RequestId.create(tenant.forge.environment),
         });
-        const { items } = await reader.reference.list({
-            spaceId: tenant.forge.space,
+        const items = await reader.reference.findMany({
+            scope: tenant.forge.space,
             where: { parent: { id: created.id } },
             orderBy: { name: "asc" },
         });
@@ -257,7 +247,6 @@ test("manage repositories", async () => {
         const site = await owner.repository.create({
             spaceId: tenant.forge.space,
             account: account.reference(Scope.universe.id, account.identifier(accountId)),
-            requestId: RequestId.create(tenant.forge.environment),
             name: "site",
             hosting: "platform",
         });
@@ -267,12 +256,11 @@ test("manage repositories", async () => {
         await owner.repository.refresh({
             spaceId: tenant.forge.space,
             id: site.id,
-            requestId: RequestId.create(tenant.forge.environment),
         });
 
         // read the main branch's row
-        const { items } = await owner.reference.list({
-            spaceId: tenant.forge.space,
+        const items = await owner.reference.findMany({
+            scope: tenant.forge.space,
             where: { parent: { id: site.id }, name: "refs/heads/main" },
             limit: 1,
         });
@@ -286,7 +274,6 @@ test("manage repositories", async () => {
             spaceId: tenant.forge.space,
             account: account.reference(Scope.universe.id, account.identifier(accountId)),
             id,
-            requestId: RequestId.create(tenant.forge.environment),
             name: "notes",
             visibility: "private",
             role: "app",
@@ -375,7 +362,7 @@ test("manage repositories", async () => {
         const read = async (space: Identifier<"space">) => {
             const found = await tenant.forge
                 .asRegistry(principal.space.reference(Scope.universe.id, space))
-                .package.get({ spaceId: tenant.forge.space, id });
+                .package.get({ scope: tenant.forge.space, id });
 
             return found.name;
         };
@@ -396,7 +383,6 @@ test("manage repositories", async () => {
         const site = await owner.repository.create({
             spaceId: tenant.forge.space,
             account: account.reference(Scope.universe.id, account.identifier(accountId)),
-            requestId: RequestId.create(tenant.forge.environment),
             name: "site",
             hosting: "platform",
         });
@@ -406,12 +392,10 @@ test("manage repositories", async () => {
         await owner.repository.refresh({
             spaceId: tenant.forge.space,
             id: site.id,
-            requestId: RequestId.create(tenant.forge.environment),
         });
         const mirror = await owner.repository.create({
             spaceId: tenant.forge.space,
             account: account.reference(Scope.universe.id, account.identifier(accountId)),
-            requestId: RequestId.create(tenant.forge.environment),
             name: "mirror",
             hosting: "git",
             remote: "https://git.example.test/mirror.git",
@@ -419,12 +403,12 @@ test("manage repositories", async () => {
         });
         const state = async () => [
             (
-                await owner.repository.list({
-                    spaceId: tenant.forge.space,
+                await owner.repository.findMany({
+                    scope: tenant.forge.space,
                     where: { account: { id: accountId } },
                     orderBy: { name: "asc" },
                 })
-            ).items.map((item) => item.name),
+            ).map((item) => item.name),
             await held(tenant.forge, accountId, ["mirror", "site"]),
             await stored(tenant.forge, [site.id, mirror.id]),
             (
@@ -441,7 +425,6 @@ test("manage repositories", async () => {
                 reader.repository.delete({
                     spaceId: tenant.forge.space,
                     id: site.id,
-                    requestId: RequestId.create(tenant.forge.environment),
                 }),
             ),
         ).toBe("FORBIDDEN");
@@ -449,7 +432,6 @@ test("manage repositories", async () => {
             await owner.repository.delete({
                 spaceId: tenant.forge.space,
                 id,
-                requestId: RequestId.create(tenant.forge.environment),
             });
         }
         expect(await state()).toEqual([[], ["mirror", "site"], [site.id], ["refs/heads/main"]]);
@@ -461,7 +443,6 @@ test("manage repositories", async () => {
                 owner.repository.refresh({
                     spaceId: tenant.forge.space,
                     id: site.id,
-                    requestId: RequestId.create(tenant.forge.environment),
                 }),
             ),
         ]).toEqual(["PRECONDITION_FAILED", "PRECONDITION_FAILED"]);
@@ -470,7 +451,6 @@ test("manage repositories", async () => {
         await owner.repository.restore({
             spaceId: tenant.forge.space,
             id: site.id,
-            requestId: RequestId.create(tenant.forge.environment),
         });
         expect(await state()).toEqual([
             ["site"],
@@ -483,13 +463,11 @@ test("manage repositories", async () => {
         await owner.repository.delete({
             spaceId: tenant.forge.space,
             id: site.id,
-            requestId: RequestId.create(tenant.forge.environment),
         });
         for (const id of [site.id, mirror.id]) {
             await owner.repository.purge({
                 spaceId: tenant.forge.space,
                 id,
-                requestId: RequestId.create(tenant.forge.environment),
             });
         }
         expect(await state()).toEqual([[], [], [], []]);
@@ -506,14 +484,12 @@ test("manage repositories", async () => {
             await owner.repository.create({
                 spaceId: tenant.forge.space,
                 account: account.reference(Scope.universe.id, account.identifier(accountId)),
-                requestId: RequestId.create(tenant.forge.environment),
                 name: "site",
                 hosting: "platform",
             }),
             await owner.repository.create({
                 spaceId: tenant.forge.space,
                 account: account.reference(Scope.universe.id, account.identifier(accountId)),
-                requestId: RequestId.create(tenant.forge.environment),
                 name: "mirror",
                 hosting: "git",
                 remote: "https://git.example.test/mirror.git",
@@ -543,7 +519,6 @@ test("manage repositories", async () => {
         await owner.repository.update({
             spaceId: tenant.forge.space,
             id: site.id,
-            requestId: RequestId.create(tenant.forge.environment),
             revision: site.revision,
             visibility: "public",
         });
@@ -582,7 +557,6 @@ test("manage repositories", async () => {
             owner.repository.create({
                 spaceId: tenant.forge.space,
                 account: account.reference(Scope.universe.id, account.identifier(tenant.accountId)),
-                requestId: RequestId.create(tenant.forge.environment),
                 name: "site",
                 hosting: "platform",
             });
@@ -626,7 +600,6 @@ test("manage repositories", async () => {
         const laptop = await owner.repository.create({
             spaceId: tenant.forge.space,
             account: account.reference(Scope.universe.id, account.identifier(accountId)),
-            requestId: RequestId.create(tenant.forge.environment),
             name: "laptop",
             hosting: "machine",
             machine: principal.machine.reference(Scope.universe.id, machineId),
@@ -644,24 +617,23 @@ test("manage repositories", async () => {
         const report = await machine.repository.report({
             spaceId: tenant.forge.space,
             id: laptop.id,
-            requestId: RequestId.create(tenant.forge.environment),
             ...listing,
         });
         expect([
             [report.defaultReference, report.revision],
             (
-                await reader.reference.list({
-                    spaceId: tenant.forge.space,
+                await reader.reference.findMany({
+                    scope: tenant.forge.space,
                     where: { parent: { id: laptop.id } },
                     orderBy: { name: "asc" },
                 })
-            ).items.map((item) => [item.name, item.object, item.commit, item.deletedAt]),
+            ).map((item) => [item.name, item.object, item.commit, item.deletedAt]),
             (
-                await machine.repository.list({
-                    spaceId: tenant.forge.space,
+                await machine.repository.findMany({
+                    scope: tenant.forge.space,
                     where: { account: { id: accountId } },
                 })
-            ).items.map((item) => item.name),
+            ).map((item) => item.name),
         ]).toEqual([
             ["refs/heads/main", 2],
             [
@@ -677,7 +649,6 @@ test("manage repositories", async () => {
                 owner.repository.refresh({
                     spaceId: tenant.forge.space,
                     id: laptop.id,
-                    requestId: RequestId.create(tenant.forge.environment),
                 }),
             ),
             await refusal(owner.repository.pull({ spaceId: tenant.forge.space, id: laptop.id })),
@@ -700,7 +671,6 @@ test("manage repositories", async () => {
                 client.repository.report({
                     spaceId: tenant.forge.space,
                     id: laptop.id,
-                    requestId: RequestId.create(tenant.forge.environment),
                     ...listing,
                 }),
             );
@@ -729,7 +699,6 @@ test("manage repositories", async () => {
             owner.repository.create({
                 spaceId: tenant.forge.space,
                 account: account.reference(Scope.universe.id, account.identifier(tenant.accountId)),
-                requestId: RequestId.create(tenant.forge.environment),
                 name,
                 hosting: "git",
                 remote,
@@ -756,7 +725,6 @@ test("manage repositories", async () => {
         const update = (input: object) =>
             owner.repository.update({
                 spaceId: tenant.forge.space,
-                requestId: RequestId.create(tenant.forge.environment),
                 id: mirror.id,
                 ...input,
             });
@@ -802,7 +770,7 @@ test("manage repositories", async () => {
 });
 
 /** Report a call's outcome as its failure code, or as accepted. */
-async function outcome(call: Promise<unknown>): Promise<string> {
+async function outcome(call: PromiseLike<unknown>): Promise<string> {
     const refused = await refusal(call);
 
     return refused === "done" ? "accepted" : refused[0];

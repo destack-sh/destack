@@ -19,22 +19,20 @@ Create a hosted repository, and lease write access to push to it:
 
 ```ts
 import type { AccountReference } from "@destack/account/object";
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type registryPackage from "@destack/registry/package";
 import type { Identifier } from "@destack/schema";
 
 /** Create a hosted repository, and lease a Git client write access. */
 export async function createSite(
-    client: ClientOf<typeof registryPackage>,
+    client: ObjectClient<ObjectsOf<typeof registryPackage>>,
     spaceId: Identifier<"space">,
     account: AccountReference,
-    requestId: string,
 ) {
     // create the repository on the forge
     const site = await client.repository.create({
         spaceId,
         account,
-        requestId,
         name: "site",
         hosting: "platform",
     });
@@ -81,30 +79,28 @@ A mirror reads its references with the credential the forge keeps in its vault.
 ```ts
 import type registryPackage from "@destack/registry/package";
 import type { AccountReference } from "@destack/account/object";
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { Identifier } from "@destack/schema";
 
 /** Mirror a Git remote with a token, and read its branches. */
 export async function mirrorSite(
-    client: ClientOf<typeof registryPackage>,
+    client: ObjectClient<ObjectsOf<typeof registryPackage>>,
     spaceId: Identifier<"space">,
     account: AccountReference,
     token: string,
-    requestId: string,
 ) {
     // create the mirror, then read its origin's references
     const remote = "https://github.com/example/site.git";
     const site = await client.repository.create({
         spaceId,
         account,
-        requestId,
         name: "site",
         hosting: "git",
         remote,
         authentication: "credential",
         credential: { user: "x-access-token", password: token },
     });
-    await client.repository.refresh({ spaceId, id: site.id, requestId });
+    await client.repository.refresh({ spaceId, id: site.id });
 }
 ```
 
@@ -123,17 +119,16 @@ A deprecated release still resolves, with a message saying what to use.
 ```ts
 import type registryPackage from "@destack/registry/package";
 import type { AccountReference } from "@destack/account/object";
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { Identifier } from "@destack/schema";
 
 /** Deprecate a release in favour of a newer one. */
 export async function deprecate(
-    client: ClientOf<typeof registryPackage>,
+    client: ObjectClient<ObjectsOf<typeof registryPackage>>,
     spaceId: Identifier<"space">,
     id: Identifier<"release">,
-    requestId: string,
 ) {
-    await client.release.deprecate({ spaceId, id, requestId, message: "use 2026.11.0" });
+    await client.release.deprecate({ spaceId, id, message: "use 2026.11.0" });
 }
 ```
 
@@ -144,10 +139,10 @@ export async function deprecate(
 ```ts
 import { TestForge } from "@destack/forge/test";
 
-// open a forge, sign its owner in, and list the packages
+// open a forge, sign its owner in, and find the packages
 const forge = await TestForge.open();
 const owner = await forge.signOwnerIn();
-const packages = await forge.client(owner).package.list({ spaceId: forge.home.id });
+const packages = await forge.client(owner).package.findMany({ scope: forge.home.id });
 ```
 
 ## Comparison

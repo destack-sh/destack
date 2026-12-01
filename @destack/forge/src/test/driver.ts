@@ -3,7 +3,6 @@ import type { SimulatedTelemetry } from "@destack/environment/simulation";
 import { Worktree } from "@destack/git/test";
 import type { Given, SetStep } from "@destack/package/declare";
 import { type Identifier, type JsonValue, present } from "@destack/schema";
-import { RequestId } from "@destack/sync";
 import type { Driver } from "@destack/test";
 import {
     forgeInteraction,
@@ -77,7 +76,6 @@ export class ForgeDriver implements Driver<ForgeStep, ForgeObservation> {
             const created = await owner.repository.create({
                 spaceId,
                 account: this.#forge.publisher,
-                requestId: RequestId.create(this.#forge.environment),
                 name: `site-${this.#created}`,
                 hosting: "platform",
             });

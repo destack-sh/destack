@@ -15,7 +15,7 @@ import type { SelectRecord } from "@destack/db";
 import type { Environment } from "@destack/environment";
 import type { Simulation } from "@destack/environment/simulation";
 import { ClaimLookup, claimTable, type MethodInput } from "@destack/object";
-import { createClient } from "@destack/object/client";
+import { ObjectCollection } from "@destack/object/client";
 import registryPackage from "@destack/registry/package";
 import objectPackage from "@destack/object/package";
 import { PackageName, type PackageId, type PackageRelease } from "@destack/package";
@@ -23,7 +23,7 @@ import { type Digest, Identifier, present, schema } from "@destack/schema";
 import { join } from "node:path";
 import { installationRevision } from "@destack/stack/object";
 import { FORGE_HOME_OPTIONS, OWNER_EMAIL, TestSpace, ids } from "@destack/machine/test";
-import { RequestId, type Subject, Scope } from "@destack/sync";
+import { type Subject, Scope } from "@destack/sync";
 import { LocalGitStorage } from "@destack/git/local";
 import { TEST_COMMIT } from "./release.ts";
 import { LATEST_TAG, packageObject, type Release } from "@destack/registry/object";
@@ -255,7 +255,7 @@ export class TestForge {
 
     /** Call the forge as a person with their client's token, or anonymously. */
     client(person?: TestPerson) {
-        return createClient(registryPackage, this.endpoint(person), this.environment);
+        return ObjectCollection.http(registryPackage, this.endpoint(person), this.environment);
     }
 
     /** Address the forge's package as a person with their token, or anonymously. */
@@ -292,7 +292,6 @@ export class TestForge {
         const image = await this.push(reader, this.owner, builds);
         await client.package.publish({
             spaceId: this.space,
-            requestId: RequestId.create(this.environment),
             account: this.publisher,
             visibility,
             image,
@@ -323,7 +322,6 @@ export class TestForge {
         const client = this.client(person);
         await client.package.publish({
             spaceId: this.space,
-            requestId: input.requestId ?? RequestId.create(this.environment),
             account: account.reference(
                 Scope.universe.id,
                 account.identifier(input.accountId ?? ACCOUNT_ID),
@@ -349,7 +347,6 @@ export class TestForge {
         await this.builds(ACCOUNT_HANDLE).push(store, [image]);
         const published = await this.client(this.owner).package.publish({
             spaceId: this.space,
-            requestId: RequestId.create(this.environment),
             account: this.publisher,
             image,
             ...options,
@@ -467,7 +464,6 @@ export class TestForge {
         const reader = await home.universe.signIn(`${handle}-reader@example.test`);
         const created = await owner.client(accountPackage).account.create({
             scope: owner.subject.id,
-            requestId: RequestId.create(home.environment),
             handle,
             name: "Tenant",
             kind: "shared",
@@ -477,7 +473,6 @@ export class TestForge {
         // let the viewer read and pull the account's repositories
         await owner.client(objectPackage).relationship.create({
             scope: owner.subject.id,
-            requestId: RequestId.create(home.environment),
             object: account.reference(owner.subject.id, created.id),
             relation: "viewer",
             subject: reader.subject,
@@ -507,7 +502,6 @@ export class TestForge {
         await person.client(accountPackage).space.create({
             accountId,
             id,
-            requestId: RequestId.create(this.environment),
             name: `space-${id.slice(-12)}`,
         });
         await this.simulation.idle();
