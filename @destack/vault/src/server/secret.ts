@@ -149,7 +149,7 @@ export function implementSecretVersion(): typeof secretVersion {
                 if (expiresAt !== undefined && expiresAt <= call.now) {
                     throw VaultError.of(
                         "EXPIRY_IN_PAST_INVALID",
-                        "secret expiry is invalid: it must be in the future",
+                        "secret expiry is invalid: must be in the future",
                     );
                 }
 
@@ -169,7 +169,7 @@ export function implementSecretVersion(): typeof secretVersion {
                 if (expiresAt <= call.now) {
                     throw VaultError.of(
                         "EXPIRY_IN_PAST_INVALID",
-                        "secret expiry is invalid: it must be in the future",
+                        "secret expiry is invalid: must be in the future",
                     );
                 }
 

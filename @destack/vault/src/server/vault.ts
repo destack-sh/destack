@@ -56,7 +56,7 @@ export function implementVault(): typeof vault {
                 else if (found !== undefined && found.name !== name) {
                     throw VaultError.of(
                         "SECRET_BLOCKED",
-                        `cannot update secret '${id}' as '${name}': it is '${found.name}' in this vault`,
+                        `cannot update secret '${id}' as '${name}': '${found.name}' in this vault`,
                     );
                 }
                 // require updating a secret it has

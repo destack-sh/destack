@@ -145,7 +145,7 @@ export const SecretVersion = {
     /** Refuse changing a version with a destroyed value. */
     requireIntact(version: SecretVersion): void {
         if (version.state === "destroyed") {
-            throw VaultError.of("VERSION_BLOCKED", "cannot change secret version: it is destroyed");
+            throw VaultError.of("VERSION_BLOCKED", "cannot change secret version: destroyed");
         }
     },
 
@@ -170,7 +170,7 @@ export const SecretVersion = {
         ) {
             throw VaultError.of(
                 "VERSION_BLOCKED",
-                "cannot read secret version: it is destroyed, disabled or expired",
+                "cannot read secret version: destroyed, disabled or expired",
             );
         }
 
@@ -189,7 +189,7 @@ export const SecretVersion = {
         if (size > MAX_VALUE_BYTES) {
             throw VaultError.of(
                 "VALUE_INVALID",
-                `secret value is invalid: it exceeds ${MAX_VALUE_BYTES} bytes`,
+                `secret value is invalid: exceeds ${MAX_VALUE_BYTES} bytes`,
             );
         }
     },

@@ -180,7 +180,7 @@ test("refuse foreign puts", async () => {
     expect(renamed).toEqual([
         "PRECONDITION_FAILED",
         "SECRET_BLOCKED",
-        `cannot update secret '${target.secret}' as 'other': it is 'token' in this vault`,
+        `cannot update secret '${target.secret}' as 'other': 'token' in this vault`,
     ]);
 });
 
@@ -343,7 +343,7 @@ test("refuse removing bound secrets", async () => {
             [
                 "PRECONDITION_FAILED",
                 "BINDING_BLOCKED",
-                `cannot remove '${token.id}': it is in use, bound by 'consumer'`,
+                `cannot remove '${token.id}': in use, bound by 'consumer'`,
             ],
         ],
         kept: [[{ deletedAt: null }], [{ deletedAt: null }]],
@@ -371,7 +371,7 @@ test("refuse removing bound vaults", async () => {
             [
                 "PRECONDITION_FAILED",
                 "BINDING_BLOCKED",
-                `cannot remove '${provisioned.id}': it is in use, bound by 'consumer'`,
+                `cannot remove '${provisioned.id}': in use, bound by 'consumer'`,
             ],
         ],
         kept: [{ deletedAt: null }],

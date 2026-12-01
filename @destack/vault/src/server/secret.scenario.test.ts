@@ -86,8 +86,8 @@ test("roundtrip secret values", async () => {
         first: await client.secret.read({ ...key, version: 1 }),
     }).toEqual({
         refused: [
-            ["BAD_REQUEST", "VALUE_INVALID", "secret value is invalid: it exceeds 65536 bytes"],
-            ["BAD_REQUEST", "VALUE_INVALID", "secret value is invalid: it exceeds 65536 bytes"],
+            ["BAD_REQUEST", "VALUE_INVALID", "secret value is invalid: exceeds 65536 bytes"],
+            ["BAD_REQUEST", "VALUE_INVALID", "secret value is invalid: exceeds 65536 bytes"],
         ],
         listed: [written],
         current: { version: 2, value: text },
@@ -168,19 +168,19 @@ test("track the current alias", async () => {
         unavailable: [
             "PRECONDITION_FAILED",
             "VERSION_BLOCKED",
-            "cannot read secret version: it is destroyed, disabled or expired",
+            "cannot read secret version: destroyed, disabled or expired",
         ],
         disabled: [
             "PRECONDITION_FAILED",
             "VERSION_BLOCKED",
-            "cannot change secret version: it is destroyed",
+            "cannot change secret version: destroyed",
         ],
         pointing: [
             ["NOT_FOUND", "VERSION_NOT_FOUND", "secret version not found"],
             [
                 "PRECONDITION_FAILED",
                 "VERSION_BLOCKED",
-                "cannot read secret version: it is destroyed, disabled or expired",
+                "cannot read secret version: destroyed, disabled or expired",
             ],
             [
                 "BAD_REQUEST",
@@ -235,13 +235,13 @@ test("refuse expired versions", async () => {
         [
             "BAD_REQUEST",
             "EXPIRY_IN_PAST_INVALID",
-            "secret expiry is invalid: it must be in the future",
+            "secret expiry is invalid: must be in the future",
         ],
         { version: 2, value: CREDENTIAL },
         [
             "PRECONDITION_FAILED",
             "VERSION_BLOCKED",
-            "cannot read secret version: it is destroyed, disabled or expired",
+            "cannot read secret version: destroyed, disabled or expired",
         ],
     ]);
 });
@@ -481,7 +481,7 @@ test("refuse deleting managed secrets", async () => {
     expect(refused).toEqual([
         "PRECONDITION_FAILED",
         "DECLARATION_BLOCKED",
-        "cannot change 'secret': it is managed by its declaration, so detach it first",
+        "cannot change 'secret': managed by its declaration, so detach it first",
     ]);
 });
 
@@ -569,7 +569,7 @@ test("refuse reveals while suspended", async () => {
             [
                 "FORBIDDEN",
                 "SCOPE_DENIED",
-                "scope 'space-01996ab0-0000-7000-8000-000000000002' is forbidden: it is suspended",
+                "scope 'space-01996ab0-0000-7000-8000-000000000002' is forbidden: suspended",
             ],
             metadata,
         ],
@@ -732,7 +732,7 @@ test("refuse undeclared vaults", async () => {
     );
     const refused = await TestSpace.refusals(TestVault.open({ secrets: [lost] }));
     expect(refused).toEqual([
-        ["BAD_REQUEST", "DECLARATION_INVALID", "vault 'mail' is invalid: it is unknown"],
+        ["BAD_REQUEST", "DECLARATION_INVALID", "vault 'mail' is invalid: unknown"],
     ]);
 });
 
