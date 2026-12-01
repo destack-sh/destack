@@ -706,9 +706,12 @@ type RowFields<Row, Guarded> = {
 const ObjectProcedure = {
     /** Build an object's row as callers see it. */
     rowSchema(object: ObjectType): ObjectSchema["row"] {
-        // leave out the sensitive columns
-        const readable = Object.entries(jsonShape(object.table[TABLE], "select")).filter(
-            ([name]) => !object.sensitive.includes(name),
+        // leave out the sensitive fields, a composite one by any of its columns
+        const definition = object.table[TABLE];
+        const isAmong = (name: string, columns: readonly string[]) =>
+            definition.stored([name]).some((column) => columns.includes(column));
+        const readable = Object.entries(jsonShape(definition, "select")).filter(
+            ([name]) => !isAmong(name, object.sensitive),
         );
 
         // make guarded fields optional and read text fields as spans
@@ -716,7 +719,7 @@ const ObjectProcedure = {
             ...Object.fromEntries(
                 readable.map(([name, column]) => [
                     name,
-                    object.guarded.includes(name) ? column.exactOptional() : column,
+                    isAmong(name, object.guarded) ? column.exactOptional() : column,
                 ]),
             ),
             ...Object.fromEntries(object.text.map((name) => [name, schema.array(TextSpan)])),
