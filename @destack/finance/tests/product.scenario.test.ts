@@ -63,7 +63,7 @@ test("offer a product granting features to buyers while on sale", async () => {
     const granted = await finance.call(
         "carol",
         productFeature.call("list", {
-            where: { parentId: plan.id },
+            where: { parent: { id: plan.id } },
             orderBy: { feature: "asc" },
         }),
     );
@@ -104,6 +104,7 @@ test("authorize offers by the shop's role and the package's publisher", async ()
     const offer = await finance.offer();
 
     // refuse a product by someone outside the shop
+    const alice = finance.fixture.subject("alice");
     expect(
         await refusal(
             finance.call(
@@ -118,7 +119,7 @@ test("authorize offers by the shop's role and the package's publisher", async ()
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'sell' is forbidden: it is not granted",
+        `permission 'product.sell' is forbidden: user '${alice.scope}/${alice.id}' cannot sell a new product in '${finance.fixture.home}'`,
     ]);
 
     // refuse Carol's shop granting a feature of a destack package

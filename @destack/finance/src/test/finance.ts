@@ -514,9 +514,15 @@ export class TestFinance {
             time: EventTime.of(use.time),
             meter: DeclarationReference.key(use.meter),
             sku: use.sku === undefined ? null : DeclarationReference.key(use.sku),
-            spaceId: use.space ?? null,
-            machineId: use.machine ?? null,
-            installationId: null,
+            space:
+                use.space === undefined
+                    ? null
+                    : principal.space.reference(Scope.universe.id, use.space),
+            machine:
+                use.machine === undefined
+                    ? null
+                    : principal.machine.reference(Scope.universe.id, use.machine),
+            installation: null,
             quantity: use.quantity,
             level: use.level ?? null,
             data: { from: use.time, to: use.time },
