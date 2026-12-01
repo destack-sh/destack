@@ -49,6 +49,7 @@ const page: Page = {
         build: Digest.parse("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
         base: "",
         universe: "https://destack.app",
+        registry: "https://destack.app/.npm/universe-01996ab0-0000-7000-8000-000000000000",
         catalogs: [],
         user: principal.user.reference("universe", PERSON),
         home: schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000e6"),

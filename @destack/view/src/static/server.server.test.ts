@@ -45,6 +45,7 @@ const CONTEXT: ViewContext = {
     base: "",
     user: { packageId: tasks.id, type: "anonymous", scope: "universe", id: "anonymous" },
     universe: "https://destack.example",
+    registry: "https://destack.example/.npm/universe-01996ab0-0000-7000-8000-000000000000",
     catalogs: [],
 };
 

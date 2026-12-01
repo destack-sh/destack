@@ -96,6 +96,8 @@ test("list saved and declared views", async () => {
                     ),
                     base: "",
                     universe: "https://destack.app",
+                    registry:
+                        "https://destack.app/.npm/universe-01996ab0-0000-7000-8000-000000000000",
                     catalogs: [],
                     user: USER,
                 },
