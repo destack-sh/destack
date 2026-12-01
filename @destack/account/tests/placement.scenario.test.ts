@@ -304,9 +304,17 @@ test("place a created space again only as the machine serving it, and let the ac
         await locate(peer, accountId, laptop),
     ]).toEqual([
         "done",
-        ["FORBIDDEN", "PERMISSION_DENIED", "permission 'place' is forbidden: it is not granted"],
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            "permission 'placement.place' is forbidden: machine 'universe/machine-01a0f4c2-c400-773f-8013-e748830ef4b5' cannot place placement 'account-01a0f4c2-c400-76f1-af64-340000004b57/placement-01a0f4c2-c400-774f-8e64-4f000001f598'",
+        ],
         ["NOT_FOUND", "NOT_FOUND", `placement '${foreign}' not found`],
-        ["FORBIDDEN", "PERMISSION_DENIED", "permission 'place' is forbidden: it is not granted"],
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            "permission 'placement.place' is forbidden: machine 'universe/machine-01a0f4c2-c400-7747-a61e-49e3152fa552' cannot place placement 'account-01a0f4c2-c400-76f1-af64-340000004b57/placement-01a0f4c2-c400-774f-8e64-4f000001f598'",
+        ],
         placedOn,
     ]);
 });
@@ -329,8 +337,16 @@ test("read who pays for a placed space only as the machine serving it", async ()
         await refusal(payer(outsider)),
     ]).toEqual([
         accountId,
-        ["FORBIDDEN", "PERMISSION_DENIED", "permission 'serve' is forbidden: it is not granted"],
-        ["FORBIDDEN", "PERMISSION_DENIED", "permission 'serve' is forbidden: it is not granted"],
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            "permission 'placement.serve' is forbidden: machine 'universe/machine-01a0f4c2-c400-773f-8013-e748830ef4b5' cannot serve placement 'account-01a0f4c2-c400-76f1-af64-340000004b57/placement-01a0f4c2-c400-774f-8e64-4f000001f598'",
+        ],
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            "permission 'placement.serve' is forbidden: machine 'universe/machine-01a0f4c2-c400-7747-a61e-49e3152fa552' cannot serve placement 'account-01a0f4c2-c400-76f1-af64-340000004b57/placement-01a0f4c2-c400-774f-8e64-4f000001f598'",
+        ],
     ]);
 });
 
@@ -347,17 +363,25 @@ test("reserve and confirm a space's names only as the space itself", async () =>
         refusal(claimNames(caller, fixture.database, claimant, fixture.environment));
 
     // refuse both machines, confirm it as the space, and find it as any machine
-    const denied = [
-        "FORBIDDEN",
-        "PERMISSION_DENIED",
-        "permission 'claim' is forbidden: it is not granted",
-    ];
     expect([
         await reserve(peer),
         await reserve(local),
         await reserve(fixture.as(laptop)),
         await Claim.lookup(place, claims(outsider), "name", ["notes"], accountId),
-    ]).toEqual([denied, denied, "done", { scope: accountId, id: laptop, state: "active" }]);
+    ]).toEqual([
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            "permission 'claim.claim' is forbidden: machine 'universe/machine-01a0f4c2-c400-773f-8013-e748830ef4b5' cannot claim claim 'universe/claim-01a0f4c2-c400-776e-9797-9a45470e54af'",
+        ],
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            "permission 'claim.claim' is forbidden: machine 'universe/machine-01a0f4c2-c400-7734-abf3-3afaa5176dc3' cannot claim claim 'universe/claim-01a0f4c2-c400-7773-83ec-a07e1fe614f8'",
+        ],
+        "done",
+        { scope: accountId, id: laptop, state: "active" },
+    ]);
 });
 
 test("store the account's row in the chain replica of a space storing accounts", async () => {
@@ -530,7 +554,7 @@ test("follow a machine's chain via the universe as a machine of its account, and
         [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'claim.claim' is forbidden: machine 'universe/machine-01a0f4c2-c400-773f-8013-e748830ef4b5' cannot claim claim 'universe/claim-01a0f4c2-c400-776e-9797-9a45470e54af'",
+            "permission 'machine.replicate' is forbidden: machine 'universe/machine-01a0f4c2-c400-7747-a61e-49e3152fa552' cannot replicate machine 'account-01a0f4c2-c400-76f1-af64-340000004b57/machine-01a0f4c2-c400-7734-abf3-3afaa5176dc3'",
         ],
     ]);
 });
@@ -606,7 +630,7 @@ test("move a space only to a standing machine of its account, which serves it fr
         [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'claim.claim' is forbidden: machine 'universe/machine-01a0f4c2-c400-7734-abf3-3afaa5176dc3' cannot claim claim 'universe/claim-01a0f4c2-c400-7773-83ec-a07e1fe614f8'",
+            "permission 'placement.place' is forbidden: machine 'universe/machine-01a0f4c2-c400-7734-abf3-3afaa5176dc3' cannot place placement 'account-01a0f4c2-c400-76f1-af64-340000004b57/placement-01a0f4c2-c400-774f-8e64-4f000001f598'",
         ],
         { space: laptop, scope: accountId, machine: cloud.subject.id, epoch: 2 },
     ]);
@@ -651,7 +675,7 @@ test("publish a machine's tunnel as the machine alone", async () => {
             [
                 "FORBIDDEN",
                 "PERMISSION_DENIED",
-                "permission 'machine.replicate' is forbidden: machine 'universe/machine-01a0f4c2-c400-7747-a61e-49e3152fa552' cannot replicate machine 'account-01a0f4c2-c400-76f1-af64-340000004b57/machine-01a0f4c2-c400-7734-abf3-3afaa5176dc3'",
+                "permission 'machine.relay' is forbidden: machine 'universe/machine-01996ab0-0000-7000-8000-000000000004' cannot relay machine 'account-01a0f4c2-c400-76f1-af64-340000004b57/machine-01a0f4c2-c400-7734-abf3-3afaa5176dc3'",
             ],
             "done",
         ],
@@ -722,7 +746,7 @@ test("move and withdraw a space only as the machine serving it, at the epoch it 
             [
                 "FORBIDDEN",
                 "PERMISSION_DENIED",
-                "permission 'machine.relay' is forbidden: machine 'universe/machine-01996ab0-0000-7000-8000-000000000004' cannot relay machine 'account-01a0f4c2-c400-76f1-af64-340000004b57/machine-01a0f4c2-c400-7734-abf3-3afaa5176dc3'",
+                "permission 'placement.move' is forbidden: machine 'universe/machine-01a0f4c2-c400-773f-8013-e748830ef4b5' cannot move placement 'account-01a0f4c2-c400-76f1-af64-340000004b57/placement-01a0f4c2-c400-774f-8e64-4f000001f598'",
             ],
             [
                 "CONFLICT",
@@ -735,7 +759,7 @@ test("move and withdraw a space only as the machine serving it, at the epoch it 
         [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'claim.claim' is forbidden: machine 'universe/machine-01a0f4c2-c400-773f-8013-e748830ef4b5' cannot claim claim 'universe/claim-01a0f4c2-c400-776e-9797-9a45470e54af'",
+            "permission 'placement.move' is forbidden: machine 'universe/machine-01a0f4c2-c400-773f-8013-e748830ef4b5' cannot move placement 'account-01a0f4c2-c400-76f1-af64-340000004b57/placement-01a0f4c2-c400-774f-8e64-4f000001f598'",
         ],
         "done",
         ["NOT_FOUND", "NOT_FOUND", `placement '${laptop}' not found`],
