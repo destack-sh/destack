@@ -190,10 +190,7 @@ export class Computer implements AsyncDisposable {
             tables: BUILD_STORE_TABLES,
         }),
         // replicate the universe's directory and the steps placed on this machine
-        replicated: [
-            ...BUILD_COMPILE.workflow.placed.objects.map((object) => object.table),
-            ...Machine.replicated,
-        ],
+        replicated: [BUILD_COMPILE.workflow.step.table, ...Machine.replicated],
     });
 
     /** The machine serving its spaces while enrolled. */

@@ -5,7 +5,6 @@ import type { Session, UserIdentity } from "@destack/account/client";
 import {
     defineMount,
     type CallKey,
-    type Follow,
     type MethodContextOf,
     ObjectError,
     type ObjectType,
@@ -247,16 +246,17 @@ export class ComputerServer {
     #implementMachine(checkouts: CheckoutServer): PackageImplementation {
         // follow the machine's replicas and its builds, and serve its checkouts
         const { id } = this.machine;
-        const follows: readonly Follow[] = [
-            // follow the directory, the identities and this machine's placements
-            ...Machine.follows(id),
-            // follow the steps placed on this machine where it serves or has work
-            ...Runner.follows(id, this.runner.shapes),
-        ];
+        const { steps } = this.runner;
 
         return implementPackage(machinePackage, {
             objects: [checkouts.checkout()],
-            follows,
+            follows: [...Machine.follows, ...steps],
+            shapes: [
+                // follow the directory, the identities and this machine's placements
+                ...Machine.shapes(id),
+                // follow the steps placed on this machine where it serves or has work
+                ...Runner.shapes(id, steps),
+            ],
             mounts: { development: (request, caller) => checkouts.development(request, caller) },
         });
     }

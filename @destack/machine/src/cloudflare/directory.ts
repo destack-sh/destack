@@ -46,10 +46,12 @@ export const directoryWorkload = defineWorkload({
         const { database, publisher, blobs } = configuration;
         const { machineId } = configuration.machine;
 
-        // serve the machine package's follows without its types, which only computers serve
+        // serve the machine package's shapes without its types, which only computers serve
         const handle = Package.of(PackageVersion.of(machinePackage), { objects: [] });
-        const follows = Machine.follows(machineId);
-        const server = implementPackage(handle, { follows });
+        const server = implementPackage(handle, {
+            follows: Machine.follows,
+            shapes: Machine.shapes(machineId),
+        });
         const store = new ObjectStore({
             servers: [server],
             chain: async () => ({ kind: "follower", parent: Scope.universe.id }),

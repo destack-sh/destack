@@ -7,7 +7,7 @@ import {
     accessRelationship,
     Role,
 } from "@destack/access";
-import { spaceShape, Account, user } from "@destack/account/object";
+import { Account, user } from "@destack/account/object";
 import { present, Identifier, schema, found } from "@destack/schema";
 import { Scope, RequestId, type ObjectTypeReference, type Page, type Subject } from "@destack/sync";
 import { expect, refusal, test, onTestFinished } from "@destack/test";
@@ -50,11 +50,24 @@ test("follow a space's rows", async () => {
     const machineId = (await fixture.space).machine.id;
 
     // list the replicas of the space's own shape in its database
-    const expected = Shape.subscription(
-        Scope.universe.id,
-        [{ shape: spaceShape, keys: [{ space: ids.space, machine: machineId }] }],
-        { target: ids.space, subject: principal.machine.reference(Scope.universe.id, machineId) },
-    );
+    const host = principal.machine.reference(Scope.universe.id, machineId);
+    const { space, placement, machine } = accountObject;
+    const followed = {
+        scope: Scope.universe.id,
+        subject: host,
+        queries: [
+            space.query({ scopes: "every", where: { id: ids.space } }),
+            placement.query({
+                scopes: "every",
+                where: { space: { id: ids.space } },
+                with: { assignments: true },
+            }),
+            machine.query({ scopes: "every", where: { id: machineId } }),
+        ],
+    };
+    const expected = Shape.subscription([followed], [space, placement, machine], {
+        target: ids.space,
+    });
     const listed = await present(store.subscriber, "the space's subscriber").subscriptions(
         store.database.snapshot(),
     );

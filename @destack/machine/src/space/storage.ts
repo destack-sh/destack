@@ -1,9 +1,9 @@
-import { type Follow, type Package, tablesOf, call, type ObjectType } from "@destack/object";
+import { type Package, tablesOf, call, type ObjectType } from "@destack/object";
 import type { SpaceProvider, StoreProvider } from "@destack/stack/object";
 import type { SocketRegistry } from "./socket.ts";
 import { MAIN_DATABASE } from "@destack/stack/declare";
 import { claim, organization } from "@destack/account/object";
-import { entitlementShape } from "@destack/finance/object";
+import { Entitlement } from "@destack/finance/object";
 import { identityKey } from "@destack/account/identity";
 import { spaceReplicated, spaceTables } from "@destack/stack/stack";
 import { packageObject } from "@destack/registry/object";
@@ -24,7 +24,7 @@ import type { Reading } from "../meter/index.ts";
 const KERNEL_REPLICATED: readonly Table[] = [
     ...spaceReplicated,
     organization.table,
-    ...entitlementShape.objects.map((type) => type.table),
+    ...Entitlement.objects.map((type) => type.table),
     packageObject.table,
     claim.table,
 ];
@@ -100,8 +100,8 @@ export const SpaceStorage = {
         additions: {
             /** The packages the space serves, owning their tables and their protocols'. */
             readonly packages?: readonly Pick<Package, "objects" | "tables" | "protocols">[];
-            /** The shapes the space follows beside the stack's. */
-            readonly follows?: readonly Follow[];
+            /** The types the space follows beside the stack's. */
+            readonly follows?: readonly ObjectType[];
             /** The space's own further tables. */
             readonly tables?: readonly Table[];
         } = {},
@@ -130,8 +130,8 @@ export const SpaceStorage = {
     /** List the tables a space replicates of installable packages, declared by its deploys. */
     replicas(
         additions: {
-            /** The shapes the space follows beside the stack's. */
-            readonly follows?: readonly Follow[];
+            /** The types the space follows beside the stack's. */
+            readonly follows?: readonly ObjectType[];
         } = {},
     ): readonly Table[] {
         // leave the tables the kernel replicates itself to the storage

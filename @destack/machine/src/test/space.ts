@@ -55,7 +55,6 @@ import { OPERATOR_EMAIL, PLATFORM_STACK, STACKS, type TestPerson } from "@destac
 import accountPackage from "@destack/account/package";
 import {
     AWAITING_APPROVAL,
-    type Follow,
     InstallationVersion,
     ObjectType,
     type Package,
@@ -2531,8 +2530,8 @@ export interface TestSpaceOptions {
     readonly destack?: VersionRange;
     /** The packages the space serves in addition to the stack's, whose tables its database adds. */
     readonly packages?: readonly Pick<Package, "objects" | "tables" | "protocols">[];
-    /** The shapes the space follows in addition to its own, whose replicas its database adds. */
-    readonly follows?: readonly Follow[];
+    /** The types the space follows in addition to its own, whose replicas its database adds. */
+    readonly follows?: readonly ObjectType[];
     /** The host's tables in addition to the space's. */
     readonly tables?: readonly Table[];
     /** The world the space joins: its simulation, universe and registry, a new one by default. */

@@ -1,7 +1,7 @@
 import { account, Account, type Space, type SpaceResource } from "@destack/account/object";
 import type { DatabaseConnection } from "@destack/db/database";
 import type { SettingRetention } from "@destack/event";
-import { Entitlement, entitlementShape } from "@destack/finance/object";
+import { Entitlement } from "@destack/finance/object";
 import type { Decision } from "@destack/object";
 import { type Identifier, present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
@@ -72,7 +72,5 @@ export function planOf(
     database: DatabaseConnection,
     accountId: Identifier<"account">,
 ): Entitlement {
-    const key = { scope: Scope.universe.id, account: accountId };
-
-    return new Entitlement(database, accountId, { shape: entitlementShape, key });
+    return new Entitlement(database, accountId, Scope.universe.id);
 }

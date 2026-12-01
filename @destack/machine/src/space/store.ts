@@ -1,4 +1,4 @@
-import { entitlementFollow } from "@destack/finance/object";
+import { Entitlement } from "@destack/finance/object";
 import {
     PROCESS_RUNTIME,
     installation,
@@ -9,22 +9,16 @@ import { KNOWN_TYPES } from "@destack/stack/stack";
 import { and, eq, isNull } from "@destack/db";
 import type { ControllerSet } from "@destack/db/database";
 import { principal } from "@destack/access";
-import {
-    hostname,
-    machine,
-    placement,
-    profileShape,
-    spaceShape,
-    user,
-} from "@destack/account/object";
+import * as accountObject from "@destack/account/object";
 import { type Identifier, schema } from "@destack/schema";
 import { RequestId, type Subject, Scope } from "@destack/sync";
 import {
-    type Follow,
-    grantShape,
+    grant,
     type ObjectType,
     type Isolate,
     relationship,
+    type RowShape,
+    Shape,
 } from "@destack/object";
 import { implementPackage, ObjectStore, type PackageImplementation } from "@destack/object/server";
 import { bucketProvider } from "@destack/bucket/provider";
@@ -50,6 +44,16 @@ import type { SocketRegistry } from "./socket.ts";
 import { implementRoute } from "../access/route.ts";
 import { implementRelationship, implementRole } from "../access/role.ts";
 
+/** The universe's types a space follows: its row, its machine, and its people and their grants. */
+const SPACE_FOLLOWS = [
+    accountObject.space,
+    accountObject.placement,
+    accountObject.assignment,
+    accountObject.machine,
+    accountObject.user,
+    grant,
+];
+
 /** Serve the stack package over the spaces' objects, next to the other packages' resources. */
 function stackServer(
     space: Space,
@@ -74,8 +78,12 @@ function stackServer(
         providers: listed,
         // follow the space's row, and its account's plan on a primary
         follows: [
-            ...(isPrimary || isStandby ? spaceFollows(space, start) : []),
-            ...(isPrimary ? [entitlementFollow] : []),
+            ...(isPrimary || isStandby ? SPACE_FOLLOWS : []),
+            ...(isPrimary ? Entitlement.objects : []),
+        ],
+        shapes: [
+            ...(isPrimary || isStandby ? spaceShapes(space, start) : []),
+            ...(isPrimary ? [Entitlement.perSpace()] : []),
         ],
         // answer moving spaces' targets and installations' hook sessions
         mounts: {
@@ -108,7 +116,7 @@ export function openStore(
         database: space.database,
         blobs: space.blobs.storage,
         // know the account's hostnames, which its spaces' routes are declared on, as replicated rows
-        policies: [hostname],
+        policies: [accountObject.hostname],
         // know the built-in types the installations refer to, such as the identities a relay follows
         known: KNOWN_TYPES,
         directory: start.directory,
@@ -144,7 +152,7 @@ export function openStore(
             // read where the space is placed, and whether it moves here
             const served = schema.identifier("space").parse(space.principal.id);
             const row = await view
-                .read(placement.table)
+                .read(accountObject.placement.table)
                 .findFirst({ where: { space: { id: served } } });
             const isFollowing = start.role === "primary" || row?.target?.id === space.machine.id;
 
@@ -369,48 +377,74 @@ function configureTransfers(
 }
 
 /** Follow the space's row and residents, and on its primary its people's profiles and grants. */
-function spaceFollows(space: Space, start: SpaceStart): readonly Follow[] {
+function spaceShapes(space: Space, start: SpaceStart): readonly (Shape | RowShape)[] {
     // follow the space's row as the machine wherever it is served, which it needs before acting as the space
     const served = schema.identifier("space").parse(space.principal.id);
     const host = principal.machine.reference(Scope.universe.id, space.machine.id);
-    const follows: Follow[] = [
-        spaceShape.at({
-            key: { scope: Scope.universe.id, space: served, machine: space.machine.id },
+    const shapes: (Shape | RowShape)[] = [
+        {
+            scope: Scope.universe.id,
             subject: host,
-        }),
+            queries: [
+                accountObject.space.query({ scopes: "every", where: { id: served } }),
+                accountObject.placement.query({
+                    scopes: "every",
+                    where: { space: { id: served } },
+                    with: { assignments: true },
+                }),
+                accountObject.machine.query({ scopes: "every", where: { id: space.machine.id } }),
+            ],
+        },
     ];
 
     // follow nothing the space signs for on a standby, which has none of its keys
     if (start.role !== "primary") {
-        return follows;
+        return shapes;
     }
 
     return [
-        ...follows,
+        ...shapes,
         // follow the profiles of the people related to the space once it is placed here
-        profileShape.per(relationship, {
-            where: { subject: { packageId: user.typeReference.packageId, type: user.name } },
-            key: async (row, view) => {
+        Shape.per(relationship, {
+            where: {
+                subject: {
+                    packageId: accountObject.user.typeReference.packageId,
+                    type: accountObject.user.name,
+                },
+            },
+            shape: async (row, view) => {
+                // follow a person related to the space once the space is placed on this machine
                 const placed = await view
-                    .read(placement.table)
+                    .read(accountObject.placement.table)
                     .findFirst({ where: { space: { id: served } } });
                 const isPerson =
-                    row.subject.relation === undefined && user.identifies(row.subject.id);
+                    row.subject.relation === undefined &&
+                    accountObject.user.identifies(row.subject.id);
+                if (!isPerson || placed?.machine.id !== space.machine.id) {
+                    return undefined;
+                }
 
-                return isPerson && placed?.machine.id === space.machine.id
-                    ? { key: { scope: Scope.universe.id, user: user.identifier(row.subject.id) } }
-                    : undefined;
+                // follow their profile at the universe
+                const id = accountObject.user.identifier(row.subject.id);
+
+                return {
+                    scope: Scope.universe.id,
+                    queries: [accountObject.user.query({ scopes: "every", where: { id } })],
+                };
             },
         }),
         // follow the grants people delegate to the space once it is placed here
-        grantShape.per(placement, {
-            key: async (row) =>
+        Shape.per(accountObject.placement, {
+            shape: async (row) =>
                 row.space.id === served && row.machine.id === space.machine.id
                     ? {
-                          key: {
-                              scope: Scope.universe.id,
-                              delegate: space.principal,
-                          },
+                          scope: Scope.universe.id,
+                          queries: [
+                              grant.query({
+                                  scopes: "every",
+                                  where: { delegate: space.principal },
+                              }),
+                          ],
                       }
                     : undefined,
         }),
@@ -437,16 +471,19 @@ async function linkSocket(
 /** Record a machine leaving its home, where this store serves the machine's row. */
 async function leaveMachine(store: ObjectStore, subject: Subject): Promise<void> {
     // leave a machine whose row lives elsewhere, or replicated here
-    if (store.findImplementation(machine) === undefined || store.replicates(machine)) {
+    if (
+        store.findImplementation(accountObject.machine) === undefined ||
+        store.replicates(accountObject.machine)
+    ) {
         return;
     }
     const [row] = await store.database
-        .select({ scope: machine.table.scope, id: machine.table.id })
-        .from(machine.table)
+        .select({ scope: accountObject.machine.table.scope, id: accountObject.machine.table.id })
+        .from(accountObject.machine.table)
         .where(
             and(
-                eq(machine.table.id, schema.identifier("machine").parse(subject.id)),
-                isNull(machine.table.deletedAt),
+                eq(accountObject.machine.table.id, schema.identifier("machine").parse(subject.id)),
+                isNull(accountObject.machine.table.deletedAt),
             ),
         );
     if (row === undefined) {
@@ -455,10 +492,10 @@ async function leaveMachine(store: ObjectStore, subject: Subject): Promise<void>
 
     // record the leave as the store
     await store.mutate(
-        store.as(machine),
+        store.as(accountObject.machine),
         {
             id: RequestId.create(store.environment),
-            calls: [machine.call("leave", machine.target(row))],
+            calls: [accountObject.machine.call("leave", accountObject.machine.target(row))],
         },
         { component: "presence" },
     );

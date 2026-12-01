@@ -5,11 +5,11 @@ import type { Select } from "@destack/db";
 import { type Controller, Reconciliation } from "@destack/db/database";
 import { Failure } from "@destack/error";
 import { TelemetryScope } from "@destack/telemetry";
-import { CallError, type Follow, ObjectRemote, type Shape } from "@destack/object";
+import { CallError, ObjectRemote, type RowShape, Shape } from "@destack/object";
 import { type Identifier, type JsonValue, present, schema } from "@destack/schema";
 import { Scope, Subject } from "@destack/sync";
 import type * as sync from "@destack/sync";
-import type { Workflow } from "@destack/workflow";
+import type { StepType, Workflow } from "@destack/workflow";
 import type { Machine } from "../machine/index.ts";
 import { MachineError } from "../error/index.ts";
 import type { Builder } from "./build.ts";
@@ -38,7 +38,7 @@ export interface RunnerContext {
 /** A function placed steps run by name: the workflow placing it, and its run. */
 export interface RunnerFunction {
     /** The workflow whose steps place the function: its parts free of its input and output. */
-    readonly workflow: Pick<Workflow, "name" | "package" | "step" | "placed">;
+    readonly workflow: Pick<Workflow, "name" | "package" | "step">;
     /** Run it from its recorded input to its output. */
     readonly run: (input: JsonValue, context: RunnerContext) => Promise<JsonValue>;
 }
@@ -73,33 +73,30 @@ export class Runner {
         this.#directory = directory;
     }
 
-    /** Follow each shape of work assigned to a machine in the spaces it serves or has work in. */
-    static follows(
-        machineId: Identifier<"machine">,
-        shapes: readonly Shape<{ readonly runner: string }>[],
-    ): Follow[] {
-        const runner = Subject.key(principal.machine.reference(Scope.universe.id, machineId));
+    /** Follow each workflow's steps placed on a machine, in the spaces it serves or has work in. */
+    static shapes(machineId: Identifier<"machine">, steps: readonly StepType[]): RowShape[] {
+        // follow each step type's steps this machine runs
+        const runner = Subject.object(principal.machine.reference(Scope.universe.id, machineId));
+        const queries = steps.map((step) => step.query({ scopes: "every", where: { runner } }));
 
-        return shapes.flatMap((shape) => [
+        return [
             // follow the work in each space the machine serves
-            shape.per(placement, {
+            Shape.per(placement, {
                 where: { machine: { id: machineId } },
-                key: async (row) => ({ key: { scope: row.space.id, runner } }),
+                shape: async (row) => ({ scope: row.space.id, queries }),
             }),
             // follow the work in the space of each placement the machine has work in
-            shape.per(assignment, {
+            Shape.per(assignment, {
                 where: { machine: { id: machineId } },
-                key: async (row, view) => {
+                shape: async (row, view) => {
                     const placed = await view
                         .read(placement.table)
                         .findFirst({ where: { id: row.placement.id } });
 
-                    return placed === undefined
-                        ? undefined
-                        : { key: { scope: placed.space.id, runner } };
+                    return placed === undefined ? undefined : { scope: placed.space.id, queries };
                 },
             }),
-        ]);
+        ];
     }
 
     /** The workflows placing the functions, each once. */
@@ -107,9 +104,9 @@ export class Runner {
         return [...new Set(Object.values(this.#functions).map((entry) => entry.workflow))];
     }
 
-    /** The shapes of the steps placed on this machine's runner. */
-    get shapes(): readonly Shape<{ readonly runner: string }>[] {
-        return this.workflows.map((workflow) => workflow.placed);
+    /** The step types of the workflows this machine runs. */
+    get steps(): readonly StepType[] {
+        return this.workflows.map((workflow) => workflow.step);
     }
 
     /** Build a controller per workflow running its open placed steps, two at once. */

@@ -57,7 +57,8 @@ import {
     type Fetch,
     InstallationVersion,
     type Release,
-    type Follow,
+    type ObjectType,
+    Shape,
     type MethodInput,
     type Package,
     CONNECTION_PATH,
@@ -202,12 +203,15 @@ type SelfEnrollment = Extract<Enrollment, { readonly kind: "self" }>;
 
 /** A machine: its standing at the universe, the storage of its spaces, and the spaces it serves. */
 export class Machine {
-    /** The universe's tables a machine replicates, the tables of the shapes it follows. */
-    static readonly replicated: readonly Table[] = [
-        accountObject.directoryShape,
-        accountObject.identityShape,
-        accountObject.machineShape,
-    ].flatMap((shape) => shape.objects.map((type) => type.table));
+    /** The universe's types a machine follows: the directory's, identities and assignments. */
+    static readonly follows: readonly ObjectType[] = [
+        ...Directory.objects,
+        ...accountObject.Identity.objects,
+        accountObject.assignment,
+    ];
+
+    /** The universe's tables a machine replicates: the ones of the types it follows. */
+    static readonly replicated: readonly Table[] = Machine.follows.map((type) => type.table);
 
     /** The machine. */
     readonly id: Identifier<"machine">;
@@ -682,13 +686,16 @@ export class Machine {
     }
 
     /** Follow the directory, the identities and a machine's own placements from the universe. */
-    static follows(machineId: Identifier<"machine">): readonly Follow[] {
+    static shapes(machineId: Identifier<"machine">): readonly Shape[] {
+        const { assignment } = accountObject;
+
         return [
-            accountObject.directoryShape.at({ key: { scope: Scope.universe.id } }),
-            accountObject.identityShape.at({ key: { scope: Scope.universe.id } }),
-            accountObject.machineShape.at({
-                key: { scope: Scope.universe.id, machine: machineId },
-            }),
+            Directory.shape(),
+            accountObject.Identity.shape(),
+            {
+                scope: Scope.universe.id,
+                queries: [assignment.query({ where: { machine: { id: machineId } } })],
+            },
         ];
     }
 
@@ -771,10 +778,10 @@ export class Machine {
 
     /** Wait until the directory replica is a complete snapshot, as informers sync caches. */
     async synced(signal: AbortSignal): Promise<boolean> {
-        const key = { scope: Scope.universe.id };
+        const directory = Directory.shape();
 
         return this.database.log.waitUntil(
-            () => accountObject.directoryShape.isSynced(this.database, key),
+            () => Shape.isSynced(this.database, directory, Directory.objects),
             signal,
         );
     }

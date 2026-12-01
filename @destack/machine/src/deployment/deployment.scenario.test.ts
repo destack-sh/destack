@@ -50,7 +50,7 @@ import { Scope, RequestId } from "@destack/sync";
 import { expect, refusal, single, test, onTestFinished } from "@destack/test";
 import type { DatabaseConnection } from "@destack/db/database";
 import { Digest, nth, Identifier, present, schema, type VersionRange } from "@destack/schema";
-import { entitlementShape } from "@destack/finance/object";
+import { Entitlement } from "@destack/finance/object";
 import { TestPlan } from "@destack/finance/test/plan";
 import {
     AccessContext,
@@ -1936,11 +1936,7 @@ test("deploy an entitled capability", async () => {
         ).map((row) => row.enabled);
 
     // deploy with the account replicated without the feature, then once it is entitled to it
-    const plan = {
-        shape: entitlementShape,
-        key: { account: ids.account },
-        scope: Scope.universe.id,
-    };
+    const plan = Entitlement.shape(ids.account, Scope.universe.id);
     const home = Identifier.create("space", fixture.machine.environment);
     await TestPlan.grant(
         database,
