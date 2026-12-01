@@ -1,5 +1,4 @@
 import { t } from "@destack/locale";
-import { Identifier } from "@destack/schema";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { price, Price, product, productFeature, seller } from "../src/object/index.ts";
 import { Finance } from "./fixture/finance.ts";
@@ -105,14 +104,12 @@ test("authorize offers by the shop's role and the package's publisher", async ()
     const offer = await finance.offer();
 
     // refuse a product by someone outside the shop
-    const fake = Identifier.create("product", finance.fixture.environment);
     const alice = finance.fixture.subject("alice");
     expect(
         await refusal(
             finance.call(
                 "alice",
                 product.call("create", {
-                    id: fake,
                     account: finance.accounts.shop,
                     name: t`Fake`,
                     description: t`Not Carol's.`,
@@ -122,7 +119,7 @@ test("authorize offers by the shop's role and the package's publisher", async ()
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        `permission 'product.sell' is forbidden: user '${alice.scope}/${alice.id}' cannot sell product '${finance.fixture.home}/${fake}'`,
+        `permission 'product.sell' is forbidden: user '${alice.scope}/${alice.id}' cannot sell a new product in '${finance.fixture.home}'`,
     ]);
 
     // refuse Carol's shop granting a feature of a destack package
