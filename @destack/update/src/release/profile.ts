@@ -27,7 +27,7 @@ export class Profile {
     static of(name: string | undefined): Profile {
         const found = NAMES.find((candidate) => candidate === name);
         if (found === undefined) {
-            throw UpdateError.of("PROFILE_INVALID", `profile '${name}' is invalid: it is unknown`);
+            throw UpdateError.of("PROFILE_INVALID", `profile '${name}' is invalid: unknown`);
         }
 
         return new Profile(found);

@@ -58,7 +58,7 @@ export class Release {
         if (!target.success) {
             throw UpdateError.of(
                 "TARGET_INVALID",
-                `target '${platform}/${architecture}' is invalid: it is not supported`,
+                `target '${platform}/${architecture}' is invalid: not supported`,
             );
         }
 
@@ -87,7 +87,7 @@ export class Release {
         // refuse a process the release does not run
         const process = PROCESSES.find((each) => each === name);
         if (process === undefined) {
-            throw UpdateError.of("PROCESS_INVALID", `process '${name}' is invalid: it is unknown`);
+            throw UpdateError.of("PROCESS_INVALID", `process '${name}' is invalid: unknown`);
         }
 
         return process;
@@ -117,10 +117,7 @@ export class Release {
         }
         const parsedTarget = Target.safeParse(target);
         if (!parsedTarget.success) {
-            throw UpdateError.of(
-                "TARGET_INVALID",
-                `target '${target}' is invalid: it is not supported`,
-            );
+            throw UpdateError.of("TARGET_INVALID", `target '${target}' is invalid: not supported`);
         }
         this.version = parsedVersion.data;
         this.target = parsedTarget.data;

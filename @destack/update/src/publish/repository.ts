@@ -107,7 +107,7 @@ async function readRepository(
             if (!isDeepStrictEqual(next.signed.toJSON(), root.signed.toJSON())) {
                 throw UpdateError.of(
                     "METADATA_INVALID",
-                    "published root is invalid: it differs from the trusted root",
+                    "published root is invalid: differs from the trusted root",
                 );
             }
         }
@@ -140,7 +140,7 @@ async function readRepository(
     if (!targetsReference || snapshot.signed.version !== snapshotReference.version) {
         throw UpdateError.of(
             "METADATA_INVALID",
-            "snapshot is invalid: it does not match its signed reference",
+            "snapshot is invalid: does not match its signed reference",
         );
     }
     const targetsBytes = Buffer.from(
@@ -157,7 +157,7 @@ async function readRepository(
     if (targets.signed.version !== targetsReference.version) {
         throw UpdateError.of(
             "METADATA_INVALID",
-            "target metadata is invalid: it does not match its signed reference",
+            "target metadata is invalid: does not match its signed reference",
         );
     }
     if ([root, timestamp, snapshot, targets].some((document) => document.signed.isExpired())) {
@@ -182,14 +182,11 @@ async function createRepository(
     if (!Number.isSafeInteger(revision) || revision < 1) {
         throw UpdateError.of(
             "METADATA_INVALID",
-            "metadata revision is invalid: it must be a positive safe integer",
+            "metadata revision is invalid: must be a positive safe integer",
         );
     }
     if (distributions.length === 0) {
-        throw UpdateError.of(
-            "METADATA_INVALID",
-            "distribution selection is invalid: no distributions are selected",
-        );
+        throw UpdateError.of("METADATA_INVALID", "distribution selection is invalid: empty");
     }
     // prepare the signed repository directories
     const { clock, files } = environment;
@@ -218,10 +215,7 @@ async function createRepository(
         const format = distribution.kind === "release" ? "json" : distribution.format;
         const path = `${distribution.target}.${format}`;
         if (Object.hasOwn(targets.signed.targets, path)) {
-            throw UpdateError.of(
-                "METADATA_INVALID",
-                `target '${path}' is invalid: it is a duplicate`,
-            );
+            throw UpdateError.of("METADATA_INVALID", `target '${path}' is invalid: a duplicate`);
         }
         const source =
             distribution.kind === "release"
@@ -384,7 +378,7 @@ async function renewMetadata(
     if (!Number.isSafeInteger(revision) || revision < 1) {
         throw UpdateError.of(
             "METADATA_INVALID",
-            "metadata revision is invalid: it must be a positive safe integer",
+            "metadata revision is invalid: must be a positive safe integer",
         );
     }
 

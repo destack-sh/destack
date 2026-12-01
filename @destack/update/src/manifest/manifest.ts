@@ -167,7 +167,7 @@ export class Manifest {
             if (mode === undefined) {
                 throw UpdateError.of(
                     "METADATA_INVALID",
-                    `manifest is invalid: it records no mode of '${file.path}'`,
+                    `manifest is invalid: missing mode of '${file.path}'`,
                 );
             }
 

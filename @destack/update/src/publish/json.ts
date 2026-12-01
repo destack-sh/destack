@@ -14,7 +14,7 @@ export function parseObject(text: string): JSONObject {
     if (!isObject(value)) {
         throw UpdateError.of(
             "METADATA_INVALID",
-            "metadata document is invalid: it must be a JSON object",
+            "metadata document is invalid: must be a JSON object",
         );
     }
 

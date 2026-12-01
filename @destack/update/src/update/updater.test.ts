@@ -114,7 +114,7 @@ test("retain staging safely", async () => {
         expect(await refusal(updater.activate(staged))).toEqual([
             "PRECONDITION_FAILED",
             "RELEASE_BLOCKED",
-            "cannot activate the release: it is older than the running version",
+            "cannot activate the release: older than the running version",
         ]);
         expect(await updater.current()).toBeUndefined();
         expect(await updater.staged()).toEqual(staged);

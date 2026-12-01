@@ -393,7 +393,7 @@ export class Distribution {
         if (!isAbsolute(launcher) || /[\r\n]/u.test(launcher)) {
             throw UpdateError.of(
                 "ENVIRONMENT_INVALID",
-                "desktop launcher is invalid: it must be an absolute single-line path",
+                "desktop launcher is invalid: must be an absolute single-line path",
             );
         }
 
@@ -431,7 +431,7 @@ export class Distribution {
         if (!isAbsolute(directory) || /[\r\n]/u.test(directory)) {
             throw UpdateError.of(
                 "ENVIRONMENT_INVALID",
-                "XDG_DATA_HOME is invalid: it must be an absolute single-line path",
+                "XDG_DATA_HOME is invalid: must be an absolute single-line path",
             );
         }
 
@@ -595,7 +595,7 @@ export class Distribution {
             if (JSON.stringify(locked) !== JSON.stringify(registration)) {
                 throw UpdateError.of(
                     "INSTALLATION_CONFLICT",
-                    "cannot update the installation: it changed, so retry the operation",
+                    "cannot update the installation: changed, so retry the operation",
                 );
             } else if (running.target.includes("windows") && registration?.method !== "nsis") {
                 throw UpdateError.of(

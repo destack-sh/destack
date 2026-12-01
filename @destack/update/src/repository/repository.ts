@@ -74,13 +74,13 @@ export class UpdateRepository {
         if (url.protocol !== "https:" && !(url.protocol === "http:" && isLoopback)) {
             throw UpdateError.of(
                 "REPOSITORY_INVALID",
-                "update repository is invalid: it must use HTTPS",
+                "update repository is invalid: must use HTTPS",
             );
         }
         if (url.username || url.password || url.search || url.hash || !url.pathname.endsWith("/")) {
             throw UpdateError.of(
                 "REPOSITORY_INVALID",
-                "update repository URL is invalid: it must parse as a URL",
+                "update repository URL is invalid: must parse as a URL",
             );
         }
 
@@ -96,7 +96,7 @@ export class UpdateRepository {
         if (isClaimed && (await files.readTextFile(source)) !== url.href) {
             throw UpdateError.of(
                 "CACHE_BLOCKED",
-                "cannot use the update cache: it belongs to a different repository",
+                "cannot use the update cache: belongs to a different repository",
             );
         }
 

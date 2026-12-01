@@ -71,6 +71,6 @@ test("require root quorums", async () => {
     ).toEqual([
         "BAD_REQUEST",
         "METADATA_INVALID",
-        "root is invalid: it must have three independent keys and three distinct online keys",
+        "root is invalid: must have three independent keys and three distinct online keys",
     ]);
 });

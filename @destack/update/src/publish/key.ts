@@ -109,7 +109,7 @@ function schemeOf(key: Key): SigningScheme {
     if (key.scheme !== "ed25519" && key.scheme !== "rsassa-pss-sha256") {
         throw UpdateError.of(
             "SIGNING_KEY_INVALID",
-            `signing scheme '${key.scheme}' is invalid: it is not supported`,
+            `signing scheme '${key.scheme}' is invalid: not supported`,
         );
     }
 

@@ -232,7 +232,7 @@ export class Installer {
         if (isMac !== (application !== undefined) || (isMac && !isIdentified)) {
             throw UpdateError.of(
                 "OPTIONS_INVALID",
-                "macOS release option set is invalid: it must have an application destination and identifier",
+                "macOS release option set is invalid: must have an application destination and identifier",
             );
         }
 
@@ -346,7 +346,7 @@ export class Installer {
         ) {
             throw UpdateError.of(
                 "RELEASE_BLOCKED",
-                "cannot activate the release: it is older or incompatible",
+                "cannot activate the release: older or incompatible",
             );
         }
         if (current && current.release.compare(release) === 0 && current.sha256 !== sha256) {

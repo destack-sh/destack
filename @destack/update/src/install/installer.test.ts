@@ -69,7 +69,7 @@ test("recover interrupted activation", async () => {
         expect(await refusal(installer.recover())).toEqual([
             "PRECONDITION_FAILED",
             "RELEASE_BLOCKED",
-            "cannot activate the release: it is older or incompatible",
+            "cannot activate the release: older or incompatible",
         ]);
         expect(await installer.current()).toEqual(second);
     } finally {
@@ -108,12 +108,12 @@ test("refuse invalid Mac activations", async () => {
             [
                 "BAD_REQUEST",
                 "OPTIONS_INVALID",
-                "macOS release option set is invalid: it must have an application destination and identifier",
+                "macOS release option set is invalid: must have an application destination and identifier",
             ],
             [
                 "BAD_REQUEST",
                 "OPTIONS_INVALID",
-                "macOS release option set is invalid: it must have an application destination and identifier",
+                "macOS release option set is invalid: must have an application destination and identifier",
             ],
             [
                 "INTERNAL_SERVER_ERROR",

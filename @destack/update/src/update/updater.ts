@@ -51,7 +51,7 @@ export class Updater implements AsyncDisposable {
         if (!isAbsolute(options.directory)) {
             throw UpdateError.of(
                 "OPTIONS_INVALID",
-                "installation directory is invalid: it must be absolute",
+                "installation directory is invalid: must be absolute",
             );
         }
         const isMac = options.target.endsWith("apple-darwin");
@@ -64,7 +64,7 @@ export class Updater implements AsyncDisposable {
         ) {
             throw UpdateError.of(
                 "OPTIONS_INVALID",
-                "macOS release option set is invalid: it must have an absolute application destination and identifier",
+                "macOS release option set is invalid: must have an absolute application destination and identifier",
             );
         }
         if (options.current && options.current.target !== options.target) {
@@ -178,7 +178,7 @@ export class Updater implements AsyncDisposable {
         if (this.options.current && download.release.compare(this.options.current) < 0) {
             throw UpdateError.of(
                 "RELEASE_BLOCKED",
-                "cannot stage the release: it is older than the running version",
+                "cannot stage the release: older than the running version",
             );
         }
 
@@ -222,7 +222,7 @@ export class Updater implements AsyncDisposable {
         if (this.options.current && staged.release.compare(this.options.current) < 0) {
             throw UpdateError.of(
                 "RELEASE_BLOCKED",
-                "cannot activate the release: it is older than the running version",
+                "cannot activate the release: older than the running version",
             );
         }
 
@@ -235,7 +235,7 @@ export class Updater implements AsyncDisposable {
         ) {
             throw UpdateError.of(
                 "RELEASE_CONFLICT",
-                "cannot activate the release: the staged release is no longer the published release",
+                "cannot activate the release: staged release not published",
             );
         }
         const current = await this.installer.current();
@@ -280,10 +280,7 @@ export class Updater implements AsyncDisposable {
     /** Serialize operations and retain the lock until in-progress work finishes. */
     private begin(): Disposable {
         if (this.isClosed) {
-            throw UpdateError.of(
-                "SESSION_UNAVAILABLE",
-                "update session is unavailable: it is closed",
-            );
+            throw UpdateError.of("SESSION_UNAVAILABLE", "update session is unavailable: closed");
         }
         if (this.operation) {
             throw UpdateError.of(
