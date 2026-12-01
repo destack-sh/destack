@@ -61,7 +61,7 @@ test("rotate a machine's key, revoking its other keys, and match the keys authen
                 .read(key.table)
                 .findMany({
                     where: {
-                        AND: [{ parentId: enrolled.machineId }, Key.authenticates(now)],
+                        AND: [{ parent: { id: enrolled.machineId } }, Key.authenticates(now)],
                     },
                 })
         ).map((row) => row.id);
