@@ -373,7 +373,8 @@ export class TestDatabase<
                 open,
                 parent: parent?.value,
             });
-            value = await Promise.race([building, stopped]);
+            // stop at the deadline or at the first exception the world captures
+            value = await Promise.race([building, stopped, simulation.telemetry.failed]);
             end = simulation.clock.now();
         } catch (error) {
             // close what a failed build opened, keeping the build's failure as the original
