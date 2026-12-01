@@ -43,6 +43,8 @@ export class BundleRecorder {
     readonly #imports: Map<string, readonly string[]>;
     /** The modules the newest rendered build reaches. */
     #modules: ReadonlySet<string>;
+    /** The files any worker bundle loaded, which a rebuild leaves as they were. */
+    readonly #workers: Set<string>;
     /** The package's source files as the newest scan before the first take found them. */
     #scanned: ReadonlyMap<string, string>;
     /** The first taken build and the source files at its render, absent before the first take. */
@@ -61,6 +63,7 @@ export class BundleRecorder {
         this.#fileUrls = new Set();
         this.#imports = new Map();
         this.#modules = new Set();
+        this.#workers = new Set();
         this.#scanned = new Map();
         this.#first = undefined;
         this.#isStale = false;
@@ -173,7 +176,24 @@ export class BundleRecorder {
         return { stylesheets: taken.imported, assets: taken.assets };
     }
 
-    /** Report whether a build changed a stylesheet, or a file outside the graph changed since. */
+    /** Create the plugin recording each file a worker bundle loads. */
+    worker(): Plugin {
+        const workers = this.#workers;
+
+        return {
+            name: "@destack/build/record-worker",
+            load: {
+                order: "pre",
+                handler(id) {
+                    // record a file the worker reads, without its query
+                    const query = id.indexOf("?");
+                    workers.add(query === -1 ? id : id.slice(0, query));
+                },
+            },
+        };
+    }
+
+    /** Report whether a stylesheet, a worker's file or a file outside the graph changed. */
     async isStale(): Promise<boolean> {
         // scan the source files again unless a build changed a stylesheet already
         if (this.#isStale) {
@@ -181,6 +201,14 @@ export class BundleRecorder {
         }
         const first = present(this.#first, "the first build");
         const scanned = await this.#scan();
+
+        // take a changed worker file as stale, as a rebuild keeps each worker's bundle
+        const isWorkerChanged = [...this.#workers].some(
+            (path) => first.files.get(path) !== scanned.get(path),
+        );
+        if (isWorkerChanged) {
+            return true;
+        }
 
         // compare the files outside both the first and the newest graph
         const graph = new Set([...present(first.build.modules, "its modules"), ...this.#modules]);

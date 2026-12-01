@@ -688,10 +688,10 @@ export class ModuleOutput implements Compilation {
                 ...plugins,
                 modulePlugin(this.#transformer, "release"),
             ],
-            // give worker bundles their modules' metadata and the browser baseline too
-            // NOTE #Incomplete: a warm rebuild leaves a worker stale when a module it shares with the page changes
+            // give worker bundles their modules' metadata and the browser baseline, recording what they load
             worker: {
                 plugins: () => [
+                    input.recorder.worker(),
                     modulePlugin(this.#transformer, "release"),
                     baselinePlugin(),
                     contextPlugin(),
