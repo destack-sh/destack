@@ -4,7 +4,6 @@ import { CallError } from "@destack/object";
 import { S3Origin } from "@destack/account/address";
 import { TEST_UNIVERSE } from "@destack/universe/test";
 import accountPackage from "@destack/account/package";
-import { RequestId } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import relayPackage from "../package.ts";
 import { Relay, Tunnel } from "./index.ts";
@@ -138,7 +137,6 @@ test("keep origins through renames", async () => {
     await computer.accounts().machine.rename({
         accountId: computer.accountId,
         id: computer.machine.id,
-        requestId: RequestId.create(computer.environment),
         name: "renamed",
     });
     await computer.waitCaughtUp(relay);
@@ -239,7 +237,7 @@ test("refuse invalid handshakes", async () => {
     const person = await computer.owner.exchange(relayPackage.id);
     const machine = await computer.machine.token(relayPackage.id);
     const accounts = computer.owner.client(accountPackage);
-    const { items } = await accounts.key.list({
+    const items = await accounts.key.findMany({
         scope: computer.accountId,
         where: { parent: { id: computer.machine.id } },
     });
@@ -247,14 +245,12 @@ test("refuse invalid handshakes", async () => {
         await accounts.key.revoke({
             scope: computer.accountId,
             id: key.id,
-            requestId: RequestId.create(computer.environment),
         });
     }
     const keyless = await shake(machine);
     await accounts.machine.delete({
         accountId: computer.accountId,
         id: computer.machine.id,
-        requestId: RequestId.create(computer.environment),
     });
 
     expect([await shake(person.accessToken), keyless, await shake(machine)]).toEqual([
@@ -324,7 +320,6 @@ test("skip deleted machines", async () => {
     await computer.owner.client(accountPackage).machine.delete({
         accountId: computer.accountId,
         id: other.id,
-        requestId: RequestId.create(computer.environment),
     });
     await computer.waitCaughtUp(relay);
 
@@ -500,7 +495,6 @@ test("follow a space's rename", async () => {
     await computer.owner.client(accountPackage).space.rename({
         accountId: computer.accountId,
         id: computer.spaceId,
-        requestId: RequestId.create(computer.environment),
         name: "renamed",
     });
     await computer.waitCaughtUp(relay);
@@ -526,7 +520,6 @@ test("resolve renamed handles", async () => {
     const current = await accounts.account.get(target);
     await accounts.account.update({
         ...target,
-        requestId: RequestId.create(computer.environment),
         revision: current.revision,
         handle: "example-renamed",
     });
@@ -552,7 +545,6 @@ test("end deleted machines' tunnels", async () => {
     await computer.owner.client(accountPackage).machine.delete({
         accountId: computer.accountId,
         id: computer.machine.id,
-        requestId: RequestId.create(computer.environment),
     });
     await computer.waitUntil(() => computer.tunnels().length === 2);
     await computer.waitCaughtUp(relay);
@@ -590,7 +582,6 @@ test("end tunnels of deleted machines", async () => {
         await computer.owner.client(accountPackage).machine.delete({
             accountId: computer.accountId,
             id: computer.machine.id,
-            requestId: RequestId.create(computer.environment),
         });
     });
     void restarting.then(() => {
@@ -617,7 +608,7 @@ test("end tunnels on key revocation", async () => {
 
     // revoke the machine's keys as its owner
     const accounts = computer.owner.client(accountPackage);
-    const { items } = await accounts.key.list({
+    const items = await accounts.key.findMany({
         scope: computer.accountId,
         where: { parent: { id: computer.machine.id } },
     });
@@ -625,7 +616,6 @@ test("end tunnels on key revocation", async () => {
         await accounts.key.revoke({
             scope: computer.accountId,
             id: key.id,
-            requestId: RequestId.create(computer.environment),
         });
     }
 
@@ -656,12 +646,11 @@ test("end disabled machines' tunnels", async () => {
     const target = { accountId: computer.accountId, id: computer.machine.id };
     await accounts.machine.disable({
         ...target,
-        requestId: RequestId.create(computer.environment),
     });
     await computer.waitUntil(() => computer.tunnels().length === 2);
 
     // enable it again, and route to it once it reconnects through its tunnel
-    await accounts.machine.enable({ ...target, requestId: RequestId.create(computer.environment) });
+    await accounts.machine.enable({ ...target });
     await computer.waitUntil(
         async () => (await computer.request(relay, computer.notes, "/")) === "hello GET /",
     );

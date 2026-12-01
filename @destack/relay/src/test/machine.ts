@@ -8,9 +8,8 @@ import { PackageMount } from "@destack/object";
 import accountPackage from "@destack/account/package";
 import type { TestPerson } from "@destack/account/test";
 import { Simulation, type SimulatedClock } from "@destack/environment/simulation";
-import { createClient } from "@destack/object/client";
+import { ObjectCollection } from "@destack/object/client";
 import { Identifier } from "@destack/schema";
-import { RequestId } from "@destack/sync";
 import { TelemetryScope } from "@destack/telemetry";
 import { TestTelemetry } from "@destack/telemetry/test";
 import { TEST_UNIVERSE, type TestMachine, TestUniverse } from "@destack/universe/test";
@@ -130,7 +129,6 @@ export class TestTunnelMachine implements AsyncDisposable {
         const client = owner.client(accountPackage);
         const created = await client.account.create({
             scope: owner.id,
-            requestId: RequestId.create(simulation.environment("universe")),
             handle: HANDLE,
             name: "Example",
             kind: "shared",
@@ -141,7 +139,6 @@ export class TestTunnelMachine implements AsyncDisposable {
         const enrolled = await universe.enroll(owner, created.id, COMPUTER_ORIGIN);
         const space = await client.space.create({
             accountId: created.id,
-            requestId: RequestId.create(simulation.environment("universe")),
             name: SPACE,
             machine: enrolled.id,
         });
@@ -171,7 +168,7 @@ export class TestTunnelMachine implements AsyncDisposable {
     /** Read the name of the computer itself. */
     async computer(): Promise<string> {
         const { name } = await this.accounts(this.machine).machine.get({
-            accountId: this.accountId,
+            scope: this.accountId,
             id: this.machine.id,
         });
 
@@ -279,7 +276,6 @@ export class TestTunnelMachine implements AsyncDisposable {
             const published = this.accounts(this.machine).machine.relay({
                 accountId: this.accountId,
                 id: this.machine.id,
-                requestId: RequestId.create(this.environment),
                 url: new URL(relay.url).origin,
                 lapsesAt: renewal.lapsesAt,
             });
@@ -344,7 +340,6 @@ export class TestTunnelMachine implements AsyncDisposable {
     async place(name: string): Promise<Identifier<"space">> {
         const created = await this.owner.client(accountPackage).space.create({
             accountId: this.accountId,
-            requestId: RequestId.create(this.environment),
             name,
         });
 
@@ -389,7 +384,7 @@ export class TestTunnelMachine implements AsyncDisposable {
 
     /** Call the account package as a machine, the computer by default. */
     accounts(caller: TestMachine = this.machine) {
-        return createClient(
+        return ObjectCollection.http(
             accountPackage,
             {
                 url: PackageMount.url(caller.universe.origin, accountPackage.id),
