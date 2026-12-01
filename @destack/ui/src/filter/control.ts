@@ -228,7 +228,7 @@ export class FilterControl {
         // compare as its kind does first
         const [comparison] = this.comparisons(field);
         if (comparison === undefined) {
-            throw new TypeError(`filter field '${field}' is invalid: it has no operators`);
+            throw new TypeError(`filter field '${field}' is invalid: missing operators`);
         }
         const id = this.#next();
         const rule = { id, kind: "rule", field, comparison: comparison.name, values } as const;

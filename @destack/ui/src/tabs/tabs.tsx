@@ -978,7 +978,7 @@ export const TabsTrigger = defineComponent({
         const item = useContext(TabsItemContext);
         const value = untrack(() => properties.value) ?? item?.value;
         if (value === undefined) {
-            throw new TypeError("a tab is invalid: it has neither a value nor an item around it");
+            throw new TypeError("a tab is invalid: has neither a value nor an item around it");
         }
 
         // join the tabs and read whether this one is selected

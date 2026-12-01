@@ -243,7 +243,7 @@ export class TimelineTree {
         const row = item.row ?? item.key;
         const lane = this.lanes(row).findIndex((each) => each.some((other) => other.key === key));
         if (lane === -1) {
-            throw new RangeError(`timeline item '${key}' is invalid: it has no dates to draw`);
+            throw new RangeError(`timeline item '${key}' is invalid: missing dates to draw`);
         }
 
         return { row, lane };

@@ -378,7 +378,7 @@ export class TimelineWindow {
     measured(): number {
         const width = this.width();
         if (width === undefined || width === 0) {
-            throw new RangeError("timeline track is invalid: it is not measured yet");
+            throw new RangeError("timeline track is invalid: not measured yet");
         }
 
         return width;

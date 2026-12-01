@@ -2319,7 +2319,7 @@ export function BoardItem(properties: BoardItemProperties): JSX.Element {
             }
             // refuse a card without a label before it renders its text
             else if (element === undefined) {
-                throw new TypeError(`board card '${key}' is invalid: it has not rendered`);
+                throw new TypeError(`board card '${key}' is invalid: has not rendered`);
             }
             // else read the rendered card's text
             else {

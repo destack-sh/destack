@@ -95,6 +95,6 @@ test("refuse raw HTML", () => {
 
     // a raw node means the tree was built without parsing its HTML, which the renderer cannot trust
     expect(unmarked(container)).toBe(
-        "TypeError: content tree is invalid: it has raw HTML its builder left unparsed",
+        "TypeError: content tree is invalid: has raw HTML its builder left unparsed",
     );
 });

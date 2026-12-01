@@ -1969,7 +1969,7 @@ function labelOf<Features extends TableFeatures, Data extends RowData, Value>(
     const header = column.columnDef.header;
     const label = metaOf(column).label ?? (typeof header === "string" ? header : undefined);
     if (label === undefined) {
-        throw new TypeError(`data table column '${column.id}' is invalid: it has no label`);
+        throw new TypeError(`data table column '${column.id}' is invalid: missing label`);
     }
 
     return label;

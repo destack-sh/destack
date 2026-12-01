@@ -583,7 +583,7 @@ function indentOf(element: HTMLElement): number {
 
     // refuse an indent without width, which no travel could nest by
     if (width === 0) {
-        throw new RangeError("timeline row indent is invalid: it measures no width");
+        throw new RangeError("timeline row indent is invalid: measures no width");
     }
 
     return width;

@@ -484,7 +484,7 @@ export const TimelineBarContext = createContext<TimelineBarControl | null>(null)
 export function useTimelineBar(): TimelineBarControl {
     const bar = useContext(TimelineBarContext);
     if (bar === null) {
-        throw new TypeError("timeline bar part is invalid: it renders outside a timeline's track");
+        throw new TypeError("timeline bar part is invalid: renders outside a timeline's track");
     }
 
     return bar;
@@ -494,7 +494,7 @@ export function useTimelineBar(): TimelineBarControl {
 export function useTimeline(): TimelineControl {
     const control = useContext(TimelineContext);
     if (control === null) {
-        throw new TypeError("timeline part is invalid: it renders outside a timeline");
+        throw new TypeError("timeline part is invalid: renders outside a timeline");
     }
 
     return control;
@@ -504,7 +504,7 @@ export function useTimeline(): TimelineControl {
 export function useTimelineRow(): TimelineRowControl {
     const row = useContext(TimelineRowContext);
     if (row === null) {
-        throw new TypeError("timeline row part is invalid: it renders outside a timeline's row");
+        throw new TypeError("timeline row part is invalid: renders outside a timeline's row");
     }
 
     return row;

@@ -321,7 +321,7 @@ export function TimelineAxis(properties: TimelinePartProperties): JSX.Element {
         // read the pointer's share of the measured axis, mirrored right to left
         const bounds = element?.getBoundingClientRect();
         if (bounds === undefined || bounds.width === 0) {
-            throw new RangeError("timeline axis is invalid: it is not measured yet");
+            throw new RangeError("timeline axis is invalid: not measured yet");
         }
         const along = (clientX - bounds.left) / bounds.width;
 

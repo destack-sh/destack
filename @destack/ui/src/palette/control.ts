@@ -227,7 +227,7 @@ export class PaletteControl {
         // refuse an entry without a page
         const page = item.page?.();
         if (page === undefined) {
-            throw new TypeError(`palette entry '${item.id}' is invalid: it opens no page`);
+            throw new TypeError(`palette entry '${item.id}' is invalid: opens no page`);
         }
 
         // forget the pages the command has left, then open the new one
@@ -253,7 +253,7 @@ export class PaletteControl {
     ): Promise<void> {
         // refuse an entry that does nothing
         if (action === undefined) {
-            throw new TypeError(`palette entry '${item.id}' is invalid: it has no actions`);
+            throw new TypeError(`palette entry '${item.id}' is invalid: missing actions`);
         }
 
         // remember the use, then close and run

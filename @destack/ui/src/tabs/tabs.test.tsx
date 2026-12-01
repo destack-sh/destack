@@ -133,7 +133,7 @@ function refused(view: () => JSX.Element): string {
 
 test("refuse invalid tabs", () => {
     expect([refused(() => <TabsTrigger>a</TabsTrigger>), refused(() => <TabsClose />)]).toEqual([
-        "TypeError: a tab is invalid: it has neither a value nor an item around it",
+        "TypeError: a tab is invalid: has neither a value nor an item around it",
         "TypeError: a tab's close button needs a tab's item around it",
     ]);
 });

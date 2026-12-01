@@ -492,7 +492,7 @@ function ruleOf(name: string): HTMLStyleElement {
 function usesOf(rule: HTMLStyleElement): number {
     const uses = rule.getAttribute(USES_ATTRIBUTE);
     if (uses === null) {
-        throw new TypeError("anchor rule is invalid: it counts no overlays");
+        throw new TypeError("anchor rule is invalid: counts no overlays");
     }
 
     return Number(uses);

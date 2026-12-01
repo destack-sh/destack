@@ -110,7 +110,7 @@ const VirtualizerContext = createContext<Virtualizer | null>(null);
 export function useVirtualizer(): Virtualizer {
     const virtualizer = useContext(VirtualizerContext);
     if (virtualizer === null) {
-        throw new TypeError("virtual list part is invalid: it renders outside a virtual list");
+        throw new TypeError("virtual list part is invalid: renders outside a virtual list");
     }
 
     return virtualizer;

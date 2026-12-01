@@ -795,7 +795,7 @@ export function SidebarRail(
                 // start from the sidebar's width, on the side it sits
                 const sidebar = event.target.closest<HTMLElement>("[data-slot=sidebar]");
                 if (sidebar === null) {
-                    throw new TypeError("sidebar rail is invalid: it renders outside a sidebar");
+                    throw new TypeError("sidebar rail is invalid: renders outside a sidebar");
                 }
                 start = sidebar.getBoundingClientRect().width;
                 const isRight =

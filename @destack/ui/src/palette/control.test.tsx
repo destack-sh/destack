@@ -116,7 +116,7 @@ test("open and leave a page", () => {
         back: "root",
     });
     expect(() => palette.drill(entryOf("demo", "Record the demo", ran))).toThrow(
-        new TypeError("palette entry 'demo' is invalid: it opens no page"),
+        new TypeError("palette entry 'demo' is invalid: opens no page"),
     );
 });
 
