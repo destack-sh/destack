@@ -98,6 +98,8 @@ const viewContext = schema.object({
     target: ObjectReference.exactOptional(),
     /** The universe's origin, whose pages keep the person's account. */
     universe: schema.url(),
+    /** The universe's npm registry address, which package searches and installs read. */
+    registry: schema.url(),
     /** The catalogs the page's builds serve, by path below its base. */
     catalogs: schema.array(schema.string()),
 });

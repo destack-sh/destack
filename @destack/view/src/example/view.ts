@@ -27,6 +27,9 @@ const SAMPLE_HOME = "space-01996ab0-0000-7000-8000-00000000e002";
 /** The sample universe's origin, the platform's own. */
 const SAMPLE_UNIVERSE = "https://destack.app";
 
+/** The sample universe's npm registry address. */
+const SAMPLE_REGISTRY = "https://destack.app/.npm/universe-01996ab0-0000-7000-8000-000000000000";
+
 /** The image of the sample page's build: the SHA-256 digest of no bytes. */
 const SAMPLE_BUILD = Digest.parse(
     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -93,6 +96,7 @@ async function openSample(
         build: SAMPLE_BUILD,
         base: "",
         universe: SAMPLE_UNIVERSE,
+        registry: SAMPLE_REGISTRY,
         catalogs: [],
         user: principal.user.reference(Scope.universe.id, SAMPLE_USER),
     };

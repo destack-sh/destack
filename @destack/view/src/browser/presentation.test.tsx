@@ -49,6 +49,7 @@ const page: Page = {
         build: Digest.parse("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
         base: "",
         universe: "https://destack.app",
+        registry: "https://destack.app/.npm/universe-01996ab0-0000-7000-8000-000000000000",
         catalogs: [],
         user: principal.user.reference("universe", PERSON),
         home: schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000e6"),
@@ -104,8 +105,7 @@ test("present a page in its person's language, their display settings' style and
 
     // present the page, then again once the person turns off the notes package's commands
     const person = { locale: "de-AT", chain: [PERSON] };
-    const values = () =>
-        storage.database.snapshot().read(setting.table).findMany();
+    const values = () => storage.database.snapshot().read(setting.table).findMany();
     const presented = Presentation.resolve(page, person, await values(), []);
     await place(sources, { [notes.id]: false });
     const turnedOff = Presentation.resolve(page, person, await values(), []);

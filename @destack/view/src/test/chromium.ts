@@ -23,6 +23,9 @@ const SPACE = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-00
 /** The universe a test example page's context names, which no page reaches. */
 const UNIVERSE = "http://universe.test";
 
+/** The test universe's npm registry address. */
+const REGISTRY = "http://universe.test/.npm/universe-01996ab0-0000-7000-8000-000000000000";
+
 /** Build the package, serve its example page as an origin does, and start Chromium. */
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
     // build every output of the package from its workspace, as `destack dev` does
@@ -78,6 +81,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
         base: "",
         user: Caller.anonymous().subject,
         universe: UNIVERSE,
+        registry: REGISTRY,
         catalogs: (await reader.files())
             .map((file) => file.path)
             .filter((path) => Catalog.isPath(path)),

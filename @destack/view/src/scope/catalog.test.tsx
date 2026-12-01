@@ -96,6 +96,8 @@ test("list a type's views with saved ones in place of declared ones, each as the
                     ),
                     base: "",
                     universe: "https://destack.app",
+                    registry:
+                        "https://destack.app/.npm/universe-01996ab0-0000-7000-8000-000000000000",
                     catalogs: [],
                     user: USER,
                 },
