@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 import { expect, test } from "@destack/test";
 import { failure, TestS3 } from "./test/s3.ts";
 
-test("store, read and delete objects with metadata through the AWS SDK", async () => {
+test("store objects with metadata", async () => {
     await using fixture = await TestS3.open();
     const client = fixture.client();
 
@@ -86,7 +86,7 @@ test("store, read and delete objects with metadata through the AWS SDK", async (
     });
 });
 
-test("apply conditional headers and byte ranges through the AWS SDK", async () => {
+test("apply conditions and ranges", async () => {
     await using fixture = await TestS3.open();
     const client = fixture.client();
     const { ETag: etag } = await client.send(
@@ -170,7 +170,7 @@ test("apply conditional headers and byte ranges through the AWS SDK", async () =
     });
 });
 
-test("copy objects within and between buckets through the AWS SDK", async () => {
+test("copy objects", async () => {
     await using fixture = await TestS3.open();
     const client = fixture.client();
     const { ETag: etag } = await client.send(
@@ -243,7 +243,7 @@ test("copy objects within and between buckets through the AWS SDK", async () => 
     });
 });
 
-test("list objects by prefix, delimiter and continuation through the AWS SDK", async () => {
+test("list objects", async () => {
     await using fixture = await TestS3.open();
     const client = fixture.client();
     for (const key of [
@@ -329,7 +329,7 @@ test("list objects by prefix, delimiter and continuation through the AWS SDK", a
     ]);
 });
 
-test("match If-Match entity-tag lists on reads and writes through the AWS SDK", async () => {
+test("match If-Match lists", async () => {
     await using fixture = await TestS3.open();
     const client = fixture.client();
     const { ETag: etag } = await client.send(
@@ -375,7 +375,7 @@ test("match If-Match entity-tag lists on reads and writes through the AWS SDK", 
     ).toBe("ghijkl");
 });
 
-test("refuse a write whose If-Match list names only an older version, storing nothing", async () => {
+test("refuse stale If-Match writes", async () => {
     await using fixture = await TestS3.open();
     const client = fixture.client();
     const put = (body: string, ifMatch?: string) =>
@@ -405,7 +405,7 @@ test("refuse a write whose If-Match list names only an older version, storing no
     ).toBe("second");
 });
 
-test("compare weak If-None-Match tags weakly on reads and refuse them on writes", async () => {
+test("compare weak tags", async () => {
     await using fixture = await TestS3.open();
     const client = fixture.client();
     const { ETag: etag } = await client.send(
@@ -446,7 +446,7 @@ test("compare weak If-None-Match tags weakly on reads and refuse them on writes"
     ).toBe("abcdef");
 });
 
-test("match copy-source entity-tag lists against the current source through the AWS SDK", async () => {
+test("match copy-source tags", async () => {
     await using fixture = await TestS3.open();
     const client = fixture.client();
     const put = (body: string) =>
@@ -487,7 +487,7 @@ test("match copy-source entity-tag lists against the current source through the 
     expect(listed.files.map((file) => file.key)).toEqual(["copy.txt", "source.txt"]);
 });
 
-test("store and read objects under customer keys through the AWS SDK", async () => {
+test("use customer keys", async () => {
     await using fixture = await TestS3.open();
     const client = fixture.client();
     const key = new Uint8Array(32).fill(7);
@@ -517,7 +517,7 @@ test("store and read objects under customer keys through the AWS SDK", async () 
     ).toEqual({ name: "InvalidRequest", status: 400 });
 });
 
-test("lock an object in compliance mode through the AWS SDK, refusing its deletion until the date", async () => {
+test("lock in compliance mode", async () => {
     await using fixture = await TestS3.open();
     const client = fixture.client();
 
@@ -549,7 +549,7 @@ test("lock an object in compliance mode through the AWS SDK, refusing its deleti
     ]);
 });
 
-test("keep the SHA-256 checksum a write declares as the stored file's, refusing a body that does not match it", async () => {
+test("verify SHA-256 checksums", async () => {
     await using fixture = await TestS3.open();
     const client = fixture.client();
 

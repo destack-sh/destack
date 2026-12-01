@@ -14,7 +14,7 @@ const BUCKET_ID = "bucket-01996ab0-0000-7000-8000-000000000002";
 /** The space the scenarios' buckets belong to. */
 const SPACE_ID = "space-01996ab0-0000-7000-8000-000000000001";
 
-test("serve a host's buckets over S3 by name, presigned with the credentials of each bucket's space", async () => {
+test("serve buckets over S3", async () => {
     await using simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("buckets-");
@@ -76,7 +76,7 @@ test("serve a host's buckets over S3 by name, presigned with the credentials of 
     ]);
 });
 
-test("sweep a bucket as its host opens it, deleting the packs no row points into", async () => {
+test("sweep on open", async () => {
     await using simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("buckets-");
@@ -104,7 +104,7 @@ test("sweep a bucket as its host opens it, deleting the packs no row points into
     expect(kept).toEqual([digestOf("kept")]);
 });
 
-test("open a bucket again after a failed open", async () => {
+test("reopen after failure", async () => {
     await using simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("buckets-");
@@ -127,7 +127,7 @@ test("open a bucket again after a failed open", async () => {
     expect(await buckets.open(bucket)).toBe(created);
 });
 
-test("fence a bucket during a transfer: finish the write in flight, refuse every later write across a restart, read on, and lift", async () => {
+test("fence during transfer", async () => {
     await using simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("buckets-");

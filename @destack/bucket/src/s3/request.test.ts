@@ -4,7 +4,7 @@ import { customerKeyHeaders } from "./headers.ts";
 import { S3Request } from "./request.ts";
 import type { S3Authorization } from "./signature.ts";
 
-test("write a customer key's SSE-C headers, which a request reads back as the key", async () => {
+test("roundtrip SSE-C headers", async () => {
     const key = new Uint8Array(32).fill(7);
     const headers = customerKeyHeaders(key.toBase64());
     const authorization: S3Authorization = {
@@ -30,7 +30,7 @@ test("write a customer key's SSE-C headers, which a request reads back as the ke
     ]);
 });
 
-test("refuse writing the headers of a key other than 32 bytes of base64", async () => {
+test("refuse invalid key lengths", async () => {
     expect(await refusal(() => customerKeyHeaders(new Uint8Array(16).toBase64()))).toEqual([
         "BAD_REQUEST",
         "ARGUMENT_INVALID",

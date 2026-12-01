@@ -19,7 +19,7 @@ const record = {
 /** The credentials both hosts presign with. */
 const CREDENTIALS = { accessKeyId: "TRANSFER", secretAccessKey: "transfer-secret" };
 
-test("provision a bucket once and destroy it with its files", async () => {
+test("provision and destroy once", async () => {
     await using simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-provider-");
@@ -46,7 +46,7 @@ test("provision a bucket once and destroy it with its files", async () => {
     expect((await world.files.readDirectory(directory)).map((entry) => entry.name)).toEqual([]);
 });
 
-test("refer to a bucket by its identifier, and open its files below the directory it moved to", async () => {
+test("refer by identifier", async () => {
     await using simulation = testSimulation();
     const world = simulation.environment("host");
     const host = (directory: string) =>
@@ -76,7 +76,7 @@ test("refer to a bucket by its identifier, and open its files below the director
     });
 });
 
-test("fence a bucket through its provider, reporting the one concurrent call that set the fence, and declare the sweep its host runs", async () => {
+test("fence and declare sweeps", async () => {
     await using simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-provider-");
@@ -114,7 +114,7 @@ test("fence a bucket through its provider, reporting the one concurrent call tha
     });
 });
 
-test("open a bucket's catalogue under its space's scope, with the blobs its rows reference", async () => {
+test("open the catalogue by scope", async () => {
     await using simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-provider-");
@@ -146,7 +146,7 @@ test("open a bucket's catalogue under its space's scope, with the blobs its rows
     ]).toEqual([createHash("sha256").update("first").digest("hex"), [record.scope], "first"]);
 });
 
-test("snapshot a bucket's catalogue and files into a content-addressed store and restore them into a bucket on another host", async () => {
+test("snapshot and restore across hosts", async () => {
     await using simulation = testSimulation();
     const world = simulation.environment("host");
     // keep a file in a bucket on the source host

@@ -7,7 +7,7 @@ import { expect, test } from "@destack/test";
 import { S3Signature } from "./signature.ts";
 import { CREDENTIALS, failure, REGION, TestS3 } from "./test/s3.ts";
 
-test("accept the AWS SDK's default checksums, trailers included", async () => {
+test("accept default checksums", async () => {
     await using fixture = await TestS3.open();
     const client = fixture.client({ endpoint: "https://s3.test", checksums: "WHEN_SUPPORTED" });
 
@@ -39,7 +39,7 @@ test("accept the AWS SDK's default checksums, trailers included", async () => {
     });
 });
 
-test("follow presigned GET and PUT URLs and refuse forged or expired ones", async () => {
+test("verify presigned URLs", async () => {
     await using fixture = await TestS3.open();
     const client = fixture.client();
 
@@ -112,7 +112,7 @@ test("follow presigned GET and PUT URLs and refuse forged or expired ones", asyn
     });
 });
 
-test("refuse a request signed an hour before the server's clock", async () => {
+test("refuse stale signatures", async () => {
     await using fixture = await TestS3.open(3_600_000);
     const read = fixture
         .client()
@@ -152,7 +152,7 @@ test("answer failures with S3 error documents", async () => {
     });
 });
 
-test("answer CORS preflights and expose headers to allowed origins", async () => {
+test("answer CORS preflights", async () => {
     await using fixture = await TestS3.open();
 
     // allow a matching origin, method and headers
@@ -199,7 +199,7 @@ test("answer CORS preflights and expose headers to allowed origins", async () =>
     }).toEqual({ status: 403, origin: "https://app.example.com", expose: "etag" });
 });
 
-test("refuse bodies whose signed hash or checksum differs, storing nothing", async () => {
+test("refuse mismatched bodies", async () => {
     await using fixture = await TestS3.open();
     const signer = new S3Signature({ region: REGION, crypto: fixture.environment.crypto });
 

@@ -86,7 +86,7 @@ class TestCatalogueStore implements CatalogueStore, AsyncDisposable {
     }
 }
 
-test("provision a bucket as a prefix of the region's bucket beside its catalogue, serve presigned writes and reads, and destroy both", async () => {
+test("provision region bucket prefixes", async () => {
     // keep the region's bucket locally, as R2 keeps it, and the catalogues in test databases
     await using simulation = testSimulation();
     const world = simulation.environment("host");
@@ -167,7 +167,7 @@ test("provision a bucket as a prefix of the region's bucket beside its catalogue
     });
 });
 
-test("move a bucket from a device host to a cell: snapshot its catalogue and files into a content store once fenced, and restore them into the cell's bucket", async () => {
+test("move a bucket to a cell", async () => {
     // keep a bucket with two files on the device host, and provision it on the cell
     await using simulation = testSimulation();
     const world = simulation.environment("host");
@@ -218,7 +218,7 @@ test("move a bucket from a device host to a cell: snapshot its catalogue and fil
     ]).toEqual([["notes/b.txt"], "second", [`${PREFIX}${bucketId}/${digest("second")}`]]);
 });
 
-test("fence a cell bucket through its provider: refuse presigned and direct writes across a restart, read on, and lift", async () => {
+test("fence cell buckets", async () => {
     // keep a bucket with one file on the cell, served over S3
     await using simulation = testSimulation();
     const world = simulation.environment("host");
@@ -294,7 +294,7 @@ test("fence a cell bucket through its provider: refuse presigned and direct writ
     });
 });
 
-test("list a cell bucket's files and groups in key byte order", async () => {
+test("list in key byte order", async () => {
     // keep keys whose byte order differs from a language's collation
     await using simulation = testSimulation();
     const world = simulation.environment("host");

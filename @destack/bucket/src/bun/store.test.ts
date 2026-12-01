@@ -3,6 +3,9 @@ import { join } from "node:path";
 import { expect, refusal, test } from "@destack/test";
 import { Digest, present } from "@destack/schema";
 import { LocalBlobStorage } from "./store.ts";
+import { exerciseBlobStorage } from "../../tests/scenario/store.ts";
+import { runR2 } from "../../tests/cloudflare/local.ts";
+import { LocalBucket } from "./index.ts";
 
 /** The sync of a bucket's blobs: fully. */
 const SYNCED = { synchronous: "full" } as const;
@@ -19,7 +22,7 @@ async function written(store: LocalBlobStorage, body: AsyncIterable<Uint8Array>)
     return present(placement, "the written blob's placement").digest;
 }
 
-test("store a body once as a pack of its own under its digest, list the packs and delete one, twice alike", async () => {
+test("store bodies once by digest", async () => {
     // store two blobs, write one's bytes again and delete the other twice
     await using simulation = testSimulation();
     const world = simulation.environment("host");
@@ -39,7 +42,7 @@ test("store a body once as a pack of its own under its digest, list the packs an
     }).toEqual({ again: kept, listed: [kept], files: [kept] });
 });
 
-test("move a file into its blob once, refusing one whose bytes do not match its digest", async () => {
+test("move files into blobs", async () => {
     // keep a blob by moving a file, move a second copy of it, and move a file under a wrong digest
     await using simulation = testSimulation();
     const world = simulation.environment("host");
@@ -74,7 +77,7 @@ test("move a file into its blob once, refusing one whose bytes do not match its 
     });
 });
 
-test("read a range of a blob at an unaligned offset across read-sized chunks, and nothing of an empty range", async () => {
+test("read unaligned ranges", async () => {
     // keep a blob of two and a half read sizes
     await using simulation = testSimulation();
     const world = simulation.environment("host");
@@ -108,7 +111,7 @@ test("read a range of a blob at an unaligned offset across read-sized chunks, an
     }).toEqual({ sizes: [65_536, 4464], isExact: true, empty: 0 });
 });
 
-test("store a write's bodies in one pack, read and copy each, and delete the pack", async () => {
+test("pack a write's bodies", async () => {
     // write two bodies
     await using simulation = testSimulation();
     const world = simulation.environment("host");
@@ -159,7 +162,7 @@ test("store a write's bodies in one pack, read and copy each, and delete the pac
     });
 });
 
-test("store a large body alone under its digest, and the small bodies around it in packs in order", async () => {
+test("store large bodies alone", async () => {
     // write one body of a mebibyte between two small ones, then two small ones
     await using simulation = testSimulation();
     const world = simulation.environment("host");
@@ -194,4 +197,13 @@ test("store a large body alone under its digest, and the small bodies around it 
         isShared: true,
         offsets: [0, 5],
     });
+});
+
+test("store under prefixes", async () => {
+    await using simulation = testSimulation();
+    const world = simulation.environment("host");
+    const directory = await world.files.makeTemporaryDirectory("store-");
+    await using local = await LocalBucket.open(join(directory, "local"), "space-test", world);
+    await exerciseBlobStorage(local, world.random);
+    await runR2("exerciseBlobStorage");
 });

@@ -269,7 +269,7 @@ test.for(CLIENTS)(
     },
 );
 
-test("refuse a client signing with another secret, keeping the bucket unchanged", async () => {
+test("refuse other secrets", async () => {
     // serve a local bucket over S3 at a port, and sign a write under a forged secret
     await using simulation = testSimulation();
     const world = simulation.environment("host");
@@ -293,7 +293,7 @@ test("refuse a client signing with another secret, keeping the bucket unchanged"
     });
 });
 
-test("read a file stored with a content encoding as its stored bytes, never decoded on the way", async () => {
+test("read encoded files raw", async () => {
     // store gzip bytes under a gzip content encoding in a local bucket served over S3
     await using simulation = testSimulation();
     const world = simulation.environment("host");

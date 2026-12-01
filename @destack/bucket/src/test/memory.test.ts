@@ -3,7 +3,7 @@ import { expect, refusal, test } from "@destack/test";
 import { MemoryBucket } from "./memory.ts";
 import { SimulatedClock } from "@destack/environment/simulation";
 
-test("keep files in memory as a host does: conditional reads and writes, ranges, locks until they lapse, and pages that list each delimited prefix once", async () => {
+test("behave like a host bucket", async () => {
     // write three files, one locked for a minute
     const clock = new SimulatedClock(Date.UTC(2026, 9, 1));
     const bucket = new MemoryBucket(clock);
@@ -62,7 +62,7 @@ test("keep files in memory as a host does: conditional reads and writes, ranges,
     });
 });
 
-test("record the checksum a write supplies, and refuse one its bytes do not match", async () => {
+test("verify supplied checksums", async () => {
     const bucket = new MemoryBucket(new SimulatedClock(Date.UTC(2026, 9, 1)));
     const sha256 = createHash("sha256").update("hello").digest("hex");
 
@@ -80,7 +80,7 @@ test("record the checksum a write supplies, and refuse one its bytes do not matc
     ]);
 });
 
-test("count each bucket's versions from one, apart from every other bucket's", async () => {
+test("count versions per bucket", async () => {
     // write twice to one bucket and once to another
     const clock = new SimulatedClock(Date.UTC(2026, 9, 1));
     const first = new MemoryBucket(clock);

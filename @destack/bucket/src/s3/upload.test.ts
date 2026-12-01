@@ -16,7 +16,7 @@ import { failure, TestS3 } from "./test/s3.ts";
 /** The smallest size of every multipart part but the last, five MiB. */
 const PART_SIZE = 5 * 1024 * 1024;
 
-test("assemble, list and abort multipart uploads through the AWS SDK", async () => {
+test("manage multipart uploads", async () => {
     await using fixture = await TestS3.open();
     const client = fixture.client({ endpoint: "https://s3.test" });
     await client.send(

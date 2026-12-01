@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { expect, test } from "@destack/test";
 import { md5 } from "./md5.ts";
 
-test("digest RFC 1321's test suite and agree with node:crypto across block boundaries", () => {
+test("digest the RFC 1321 suite", () => {
     // the RFC's own vectors
     const vectors = [
         text(""),
