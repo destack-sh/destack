@@ -1,7 +1,7 @@
 import { none, relation, through, union } from "@destack/access";
 import { machine, space } from "@destack/account/object";
 import { Condition } from "@destack/db";
-import { defineObject, defineShape, field, Limits, method, ObjectType } from "@destack/object";
+import { defineObject, field, Limits, method, ObjectType } from "@destack/object";
 import { DeclarationName, ModuleMetadata } from "@destack/package";
 import type { Declaration } from "@destack/package/declare";
 import { RetryPolicy } from "@destack/environment";
@@ -72,8 +72,6 @@ export interface Workflow<
     readonly run: WorkflowRun<Name>;
     /** The steps its runs took, nested in them. */
     readonly step: StepType;
-    /** The placed steps one runner machine follows and does. */
-    readonly placed: ReturnType<typeof declarePlaced>;
     /** The triggers starting its runs: each declared one, and each schedule a person created. */
     readonly trigger: TriggerType;
     /** The object types the workflow declares: its runs, their steps and its triggers. */
@@ -183,9 +181,6 @@ export function defineWorkflow<
     const step = declareStep(name, scope, run, module);
     const trigger = declareTrigger(name, scope, module);
 
-    // declare the placed steps each runner follows
-    const placed = declarePlaced(name, step);
-
     // wait for change requests, as any call step may await approval, and for the run's own steps
     const waits = [
         changeRequest,
@@ -211,7 +206,6 @@ export function defineWorkflow<
         triggers: (definition.triggers ?? []).map((declared) => triggerOf(declared)),
         run,
         step,
-        placed,
         trigger,
         objects: [run, step, trigger],
         start: (input: Input, options: RunStart) =>
@@ -498,24 +492,6 @@ function declareStep(
         }),
         module,
     );
-}
-
-/** Declare the placed steps of a workflow's runs that one runner machine follows and does. */
-function declarePlaced(name: string, step: StepType) {
-    return defineShape({
-        name: `${name}-placed`,
-        parameters: schema.object({
-            /** The runner's subject key. */
-            runner: schema.string().min(1),
-        }),
-        objects: [step],
-        queries: ({ runner }) => [
-            step.query({
-                scopes: "every",
-                where: { runner: Subject.object(Subject.read(runner)) },
-            }),
-        ],
-    });
 }
 
 /** Declare a workflow's triggers: declared ones, and schedules a space's managers create. */

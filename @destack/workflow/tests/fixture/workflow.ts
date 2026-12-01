@@ -13,7 +13,7 @@ import {
     changeRequest,
     defineObject,
     field,
-    grantShape,
+    grant,
     Package,
     type ObjectType,
 } from "@destack/object";
@@ -201,14 +201,12 @@ export async function openServed<Input, Output>(
     const runner = principal.installation.reference(spaceId, context.installation);
 
     // follow the grants people give the space, the installation and its agent from the universe, as the space
-    const grants = grantShape.at(
-        ...[scope, runner, agentOf(spaceId)].map((delegate) => ({
-            key: {
-                scope: Scope.universe.id,
-                delegate,
-            },
-        })),
-    );
+    const grants = {
+        scope: Scope.universe.id,
+        queries: [scope, runner, agentOf(spaceId)].map((delegate) =>
+            grant.query({ scopes: "every", where: { delegate } }),
+        ),
+    };
     const publisher = universal.as(scope).connect(objectPackage, { scope: scope.id });
 
     // serve the space's packages beside its access objects in the space alice owns, running their controllers
@@ -217,7 +215,7 @@ export async function openServed<Input, Output>(
         scope,
         publisher: () => publisher,
         packages: [
-            implementPackage(objectPackage, { follows: [grants] }),
+            implementPackage(objectPackage, { shapes: [grants] }),
             implementPackage(handle, {
                 // serve the implementations' types over the further ones they implement
                 objects: [
@@ -280,7 +278,7 @@ export async function openServed<Input, Output>(
     }
 
     // grant at the universe as the delegator, and wait until the space follows the grant
-    const grant = async (
+    const delegateTo = async (
         delegator: Subject,
         delegate: Subject,
         permissions: readonly GrantPermission[],
@@ -311,7 +309,7 @@ export async function openServed<Input, Output>(
         })),
     );
     for (const user of [alice, bob]) {
-        await grant(user, runner, consented);
+        await delegateTo(user, runner, consented);
     }
 
     // read the runs, oldest first
@@ -365,7 +363,7 @@ export async function openServed<Input, Output>(
         environment: served.environment,
         fetch: (request) => served.server(handle).fetch(request),
         objects: objectsOf,
-        grant,
+        grant: delegateTo,
         start,
         runs,
         when,
