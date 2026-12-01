@@ -1549,11 +1549,18 @@ export class Machine {
         try {
             // follow the replicas of this machine's status and the placements here until stopped
             let replicated = "";
+            let listed: Readonly<Record<string, string | null>> | undefined;
             const isChanged = async () => canonicalize(await this.#replicated()) !== replicated;
             while (await this.database.log.waitUntil(isChanged, signal)) {
-                // read the replicas
+                // read the replicas, and the packages whose listed latest release moved since the last read
                 const current = await this.#replicated();
                 replicated = canonicalize(current);
+                const previous = listed;
+                const moved = new Set(
+                    Object.entries(current.listed)
+                        .filter(([id, latest]) => previous === undefined || previous[id] !== latest)
+                        .map(([id]) => PackageId.parse(id)),
+                );
 
                 // open the tunnel peers reach a personal machine through before its spaces start, while enrolled
                 const isEnrolled = await this.isEnrolled();
@@ -1566,9 +1573,13 @@ export class Machine {
                     this.health.set("down", "it is not enrolled");
                     await this.#closeSpaces();
                 }
-                // serve while the account enables the machine
+                // serve while the account enables the machine, waking the followers of a moved latest
                 else if (current.status === "enabled") {
                     await this.#sync(current.placements);
+                    if (moved.size > 0) {
+                        await this.#wake(moved, previous === undefined ? "waiting" : "following");
+                    }
+                    listed = current.listed;
                 }
                 // pause while it drains or disables the machine
                 else if (current.status !== undefined) {
@@ -1811,7 +1822,29 @@ export class Machine {
                 orderBy: { space: "asc" },
             });
 
-        return { status: row?.status, placements };
+        // read the latest release each public package lists, which installations following it resolve
+        const listings = await this.directory.snapshot.read(accountObject.listing.table).findMany({
+            where: { objectType: ObjectTypeReference.key(packageObject.typeReference) },
+        });
+        const listed: Readonly<Record<string, string | null>> = Object.fromEntries(
+            listings.map((listing) => [
+                listing.objectId,
+                LISTED_LATEST.parse(listing.fields).latest,
+            ]),
+        );
+
+        return { status: row?.status, placements, listed };
+    }
+
+    /** Reconcile the installations following some packages' latest in each space started here. */
+    async #wake(packages: ReadonlySet<PackageId>, which: "following" | "waiting"): Promise<void> {
+        await Promise.all(
+            [...this.#started.values()].map((starting) =>
+                starting
+                    .then((space) => space.wake(packages, which))
+                    .catch((error: unknown) => this.#capture(error)),
+            ),
+        );
     }
 
     /** The origin the machine answers at: its endpoint, else its name at the relay once renewed. */

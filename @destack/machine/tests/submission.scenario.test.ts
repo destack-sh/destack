@@ -590,6 +590,38 @@ test("run a package's newer release once its owner updates it, and wait for a pa
     });
 });
 
+test("run a public package's newer release once it publishes, as its listing wakes the followers", async () => {
+    // install the public package at its latest release
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    await fixture.visibility(ids.package, "public");
+    const installer = fixture.as(fixture.owner.subject).client(stackPackage);
+    await installer.installation.create({
+        scope: ids.space,
+        requestId: RequestId.create(fixture.machine.environment),
+        packageId: ids.package,
+        selection: { kind: "release", version: "latest" },
+        name: "notes",
+    });
+    await fixture.simulation.idle();
+    const before = await runningVersion(fixture);
+
+    // publish a newer release, with no reconcile asked
+    const { clock } = fixture.machine.environment;
+    const published = clock.now();
+    await fixture.publish(
+        await fixtureBuild(ids.package, "2027.1.0", fixture.environment.crypto, "@example/notes"),
+    );
+    await fixture.simulation.idle();
+
+    // expect the newer release run, well within the interval of the latest's check
+    expect({
+        before,
+        after: await runningVersion(fixture),
+        isBeforeCheck: clock.now() - published < CHECK_INTERVAL_MILLISECONDS,
+    }).toEqual({ before: "2026.12.0", after: "2027.1.0", isBeforeCheck: true });
+});
+
 test("answer a package the space does not serve as unavailable while an installation waits, else not found", async () => {
     // call the registry, which this space serves no installation of, once the space settled
     const fixture = await TestSpace.open();
