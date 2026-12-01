@@ -59,7 +59,6 @@ import {
     Isolate,
     InstallationBinding,
     InstallationMount,
-    InstallationVersion,
     ObjectDescription,
     type Package,
     PackageDescription,
@@ -614,37 +613,6 @@ export class Space {
     /** Read the current start's store, once it serves. */
     store(): Promise<ObjectStore> {
         return this.#current().store.promise;
-    }
-
-    /** Reconcile the installations following some packages' latest, all or the waiting ones. */
-    async wake(packages: ReadonlySet<PackageId>, which: "following" | "waiting"): Promise<void> {
-        // find the space's live installations of the packages that follow their latest release
-        const store = await this.store();
-        const rows = await store.database
-            .snapshot()
-            .read(installation.table)
-            .findMany({
-                where: {
-                    scope: this.id,
-                    packageId: { in: [...packages] },
-                    deletedAt: { isNull: true },
-                },
-            });
-        const following = rows.filter(
-            (row) =>
-                InstallationVersion.isLatest(row.selection) &&
-                (which === "following" || row.conditions["Ready"]?.reason === "WaitingForLatest"),
-        );
-
-        // reconcile them as the space, which resolves each one's latest again
-        if (following.length > 0) {
-            await store.mutate(store.as(installation), {
-                id: RequestId.create(store.environment),
-                calls: following.map((row) =>
-                    installation.call("reconcile", installation.target(row)),
-                ),
-            });
-        }
     }
 
     /** Open a package's release the space runs, or a named version, absent for none. */
