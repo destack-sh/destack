@@ -489,7 +489,7 @@ export class LocalUniverse {
         const { deployment, environment } = this;
         await using stack = new AsyncDisposableStack();
         const target = DistributionPlatform.of(environment.host);
-        const bundled = await BunDistribution.read(this.distribution, environment.files);
+        const manifest = await BunDistribution.read(this.distribution, environment.files);
         const layer = await BuildLayer.open(
             join(this.distribution, DISTRIBUTION_LAYER),
             environment,
@@ -512,7 +512,7 @@ export class LocalUniverse {
                 }),
                 directory: join(this.directory, "universe"),
                 report: (error) => Computer.capture(environment.telemetry, "universe", error),
-                distribution: DistributionManifest.releases(bundled, target),
+                distribution: DistributionManifest.releases(manifest, target),
                 layer,
             }),
         );
@@ -521,7 +521,7 @@ export class LocalUniverse {
         });
 
         // start each managed machine of the platform's account on the distribution, and wait until it serves
-        const distribution = { bundled, layer };
+        const distribution = { manifest, layer };
         const owner = await new Directory(universe.database.snapshot()).account(PLATFORM.handle);
         const accountId = present(owner, "the platform's account");
         for (const region of REGIONS) {
@@ -568,7 +568,7 @@ export class LocalUniverse {
     async #startCloud(
         region: PlatformRegion,
         accountId: Identifier<"account">,
-        distribution: Pick<ComputerOptions, "bundled" | "layer">,
+        distribution: Pick<ComputerOptions, "manifest" | "layer">,
         custody: Custody,
         universe: HostListening | undefined,
         stack: AsyncDisposableStack,
