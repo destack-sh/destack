@@ -12,6 +12,9 @@ import { RequestId } from "@destack/sync";
 /** The world of every scenario: the example organization publishing the starter template. */
 const FIXTURES = { organizations: [PUBLISHER], published: ["starter", "viewer", "greeter"] };
 
+/** How long a poll for a saved change waits on the world's clock: past the 200 ms settle window. */
+const SAVE_POLL_MILLISECONDS = 250;
+
 /** The entry module a page's document loads. */
 const ENTRY_PATTERN = /<script type="module" src="([^"]+)"><\/script>/u;
 
@@ -370,6 +373,8 @@ test("run a developed workload's saved server code live, recording no build", as
     await files.writeTextFile(words, (await files.readTextFile(words)).replace("hello", "saved"));
     let after = before;
     while (after !== "saved") {
+        // let the world's clock pass the watcher's settle window, which back-to-back calls never do
+        await terminal.computer.world.simulation.sleep(SAVE_POLL_MILLISECONDS);
         after = await say();
     }
     const settled = await terminal.installation(id, () => true, space);
