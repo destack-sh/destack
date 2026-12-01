@@ -693,7 +693,7 @@ export class Simulation {
     }
 
     /** Wait for a world's result, moving its time while the result waits on it. */
-    async wait<Value>(result: Promise<Value>): Promise<Value> {
+    async wait<Value>(result: PromiseLike<Value>): Promise<Value> {
         // move time until the result settles
         this.#drives += 1;
         this.#wake?.();
