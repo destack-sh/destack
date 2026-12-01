@@ -3,9 +3,6 @@ import { Project } from "./project.ts";
 import type { Environment } from "@destack/environment";
 import type { TestStore } from "./store.ts";
 
-/** The work one CI runner takes, in milliseconds: two minutes, the wall time CI aims for. */
-const RUNNER_MILLISECONDS = 120_000;
-
 /** The most runners a schedule uses, below GitHub's limit on concurrent jobs. */
 const MOST_RUNNERS = 40;
 
@@ -115,9 +112,14 @@ export class Schedule {
             };
         });
 
-        // split packages heavier than an average runner by their files, the first part checking the package
+        // use runners until each holds about the longest single item, which no split shortens
         const total = sum(items.map((item) => item.weight + item.check));
-        const count = Math.min(MOST_RUNNERS, Math.max(1, Math.ceil(total / RUNNER_MILLISECONDS)));
+        const longest = Math.max(
+            ...items.flatMap((item) => [item.check, ...item.files.map(([, value]) => value)]),
+        );
+        const count = Math.min(MOST_RUNNERS, Math.max(1, Math.ceil(total / longest)));
+
+        // split packages heavier than an average runner by their files, the first part checking the package
         const average = total / count;
         const parts = items.flatMap((item): Item[] => {
             // split a heavy package's files into parts of about an average runner
