@@ -556,9 +556,9 @@ export class Machine {
     provides(): Promise<ReadonlySet<string>> {
         this.#provides ??= this.scope.span("destack.machine.provides", {}, async () => {
             const linked = await this.builtinImages();
-            const provided = await BuildImage.provided(linked, (digest) => this.builds.get(digest));
+            const host = await BuildImage.host(linked, (digest) => this.builds.get(digest));
 
-            return new Set(provided.keys());
+            return new Set(host.keys());
         });
         this.#provides.catch(() => {
             this.#provides = undefined;

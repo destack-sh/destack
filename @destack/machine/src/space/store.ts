@@ -293,7 +293,7 @@ function ownObjects(
 
     // serve each provided type no implemented one replaces
     const provided = providers
-        .provided()
+        .builtins()
         .filter((type) => !implemented.some((each) => each.same(type)));
 
     return stackObjects([...implemented, ...provided]);

@@ -126,8 +126,8 @@ export class ProviderIndex {
         this.packaged = packaged;
     }
 
-    /** List the object each kind the machine itself serves is, once each. */
-    provided(): readonly ResourceType<typeof space>[] {
+    /** List the object of each kind the machine serves itself, once each. */
+    builtins(): readonly ResourceType<typeof space>[] {
         return [
             ...new Set([...this.byKind.values()].map((providers) => nth(providers, 0).object)),
         ].filter((object) => !this.packaged.includes(object));
@@ -135,7 +135,7 @@ export class ProviderIndex {
 
     /** List the object of every kind the spaces use. */
     objects(): readonly ResourceType<typeof space>[] {
-        return [...this.provided(), ...this.packaged];
+        return [...this.builtins(), ...this.packaged];
     }
 
     /** Find the providers of the kind whose resources an object type is. */
