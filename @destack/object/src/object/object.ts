@@ -2570,7 +2570,25 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             if (target !== undefined && value !== undefined && value !== null) {
                 const { id: key } = REFERENCE_KEY.parse(value);
                 const id = await ObjectType.#holderOf(target, key, scope, view);
-                resolved[name] = { ...JsonValue.object(value), id };
+                const given = JsonValue.object(value);
+
+                // complete a stored scope the value leaves out from its object's row
+                const composite = this.table[TABLE].composites[name];
+                const isCompleted = composite?.completed.includes("scope") === true;
+                if (isCompleted && given["scope"] === undefined) {
+                    const row = await view.read(target.table).findFirst({ where: { id } });
+                    if (row === undefined) {
+                        throw ObjectError.of(
+                            "REFERENCE_NOT_FOUND",
+                            `${target.name} '${id}' not found`,
+                        );
+                    }
+                    resolved[name] = { ...given, id, scope: ObjectType.scopeOf(row) };
+                }
+                // take the value as given, with its holder's identifier
+                else {
+                    resolved[name] = { ...given, id };
+                }
             }
         }
         for (const [name, target] of targets) {

@@ -411,44 +411,63 @@ test("refuse aggregates that measure rows some readers of their holder may not l
     );
 });
 
-test("resolve a reference field's key, and leave a method's own input of the same name as given", async () => {
-    // keep a ticket's label, relabelled by a method taking a label's text under the same name
+test("complete a reference's scope from its object, and leave a method's own input of the same name as given", async () => {
+    // keep a ticket's place, moved by a method taking a place's name under the same name
+    const world = testSimulation().environment("test");
     const ticket = defineObject(
         {
             name: "ticket",
             plural: "tickets",
             title: t`${plural(argument("count"), { one: "Ticket", other: "Tickets" })}`,
             scope: space,
-            fields: { label: field.reference(label).optional() },
+            fields: { place: field.reference(space).optional() },
             access: {
                 relations: { owner: { subjects: [principal.user] } },
                 permissions: { read: relation("owner"), write: relation("owner") },
             },
         },
         (method) => ({
-            create: method.create("write", { fields: ["label"] }),
-            relabel: method.mutation({
-                title: t`Relabel`,
+            create: method.create("write", { fields: ["place"] }),
+            move: method.mutation({
+                title: t`Move`,
                 permission: "write",
                 input: schema.object({
-                    /** The label's new text. */
-                    label: schema.object({ text: schema.string() }),
+                    /** The new place's name. */
+                    place: schema.object({ name: schema.string() }),
                 }),
             }),
         }),
     );
 
-    // resolve each input without reading, as an identifier needs no lookup
-    const view = {
-        read: () => {
-            throw new Error("the view is never read");
-        },
-    };
-    const id = Identifier.create("label", testSimulation().environment("test"));
+    // store the space a ticket is placed in
+    const storage = await TestDatabase.create(objectDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(space.table).values({
+                id: spaceId,
+                scope: Scope.universe.id,
+                createdAt: 0,
+                updatedAt: 0,
+            }),
+    );
+
+    // complete the place's scope, refuse an unknown place, and leave the move's own place
+    const view = database.snapshot();
+    const unknown = Identifier.create("space", world);
     expect([
-        await ticket.resolve("create", { label: { id } }, "space-1", view),
-        await ticket.resolve("relabel", { label: { text: "urgent" } }, "space-1", view),
-    ]).toEqual([{ label: { id } }, { label: { text: "urgent" } }]);
+        await ticket.resolve("create", { place: { id: spaceId } }, spaceId, view),
+        await refusal(ticket.resolve("create", { place: { id: unknown } }, spaceId, view)),
+        await ticket.resolve("move", { place: { name: "Lobby" } }, spaceId, view),
+    ]).toEqual([
+        { place: { id: spaceId, scope: Scope.universe.id } },
+        ["NOT_FOUND", "REFERENCE_NOT_FOUND", `space '${unknown}' not found`],
+        { place: { name: "Lobby" } },
+    ]);
 });
 
 test("refuse a containment grant on a type living in the universe alone, and allow it on a scope type there", () => {
