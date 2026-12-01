@@ -7,9 +7,9 @@ import { defineDatabase, eq } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { TestDatabase } from "@destack/db/test";
 import { definePackage } from "@destack/object";
-import { RequestId, Scope } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import { testCallKey } from "@destack/object/test";
-import { ObjectClient } from "../device/index.ts";
+import { ObjectReplica } from "../device/index.ts";
 import { undoEntry } from "./undo.ts";
 import {
     defineObject,
@@ -327,12 +327,12 @@ test("undo and redo across restarts", async () => {
     const device = await openDevice(users.alice);
     device.online();
     // create a note, retitle it and write its text, both confirmed
-    const created = device.client.mutate(note).create({ title: "Draft" });
+    const created = device.client.note.create({ title: "Draft" });
     const { id } = await created.predicted;
-    await created.confirmed;
-    await device.client.mutate(note).update({ id, title: "Plan", text: "first" }).confirmed;
-    const read = async (client: ObjectClient) => {
-        const [row] = await client.database
+    await created;
+    await device.client.note.update({ id, title: "Plan", text: "first" });
+    const read = async (client: ObjectReplica) => {
+        const [row] = await client.$database
             .select({
                 title: note.table.title,
                 text: note.table.text,
@@ -348,11 +348,10 @@ test("undo and redo across restarts", async () => {
     await alice.note.update({
         spaceId,
         id,
-        requestId: RequestId.create(environment),
         text: "second",
     });
     await expect.poll(() => read(device.client)).toMatchObject({ text: "second" });
-    await device.client.undoStack.undo().confirmed;
+    await device.client.$undoStack.undo();
     expect(await read(device.client)).toEqual({
         title: "Draft",
         text: "second",
@@ -361,18 +360,18 @@ test("undo and redo across restarts", async () => {
 
     // undo the creation into the trash and redo it
     const trashed = async () =>
-        (await alice.note.list({ spaceId, deleted: "only" })).items.map((item) => item.id);
-    await device.client.undoStack.undo().confirmed;
+        (await alice.note.findMany({ scope: spaceId, deleted: "only" })).map((item) => item.id);
+    await device.client.$undoStack.undo();
     expect([await read(device.client), await trashed()]).toEqual([undefined, [id]]);
-    await device.client.undoStack.redo().confirmed;
+    await device.client.$undoStack.redo();
     await expect.poll(() => read(device.client)).toMatchObject({ deletedAt: null });
     expect(await trashed()).toEqual([]);
 
     // retain the client's stack across a restart, and redo the update from it
     await device.offline();
-    const restarted = await ObjectClient.open({
+    const restarted = await ObjectReplica.open({
         environment,
-        database: await device.storage.connect(ObjectClient.tables({ notebook, note })),
+        database: await device.storage.connect(ObjectReplica.tables({ notebook, note })),
         objects: { notebook, note },
         scope: spaceId,
         caller: principal.user.reference("universe", users.alice),
@@ -380,8 +379,8 @@ test("undo and redo across restarts", async () => {
         remote: connection(users.alice).at(spaceId),
     });
     const stopping = new AbortController();
-    const running = restarted.run(stopping.signal);
-    await restarted.undoStack.redo().confirmed;
+    const running = restarted.$run(stopping.signal);
+    await restarted.$undoStack.redo();
     expect(await read(restarted)).toEqual({
         title: "Plan",
         text: "second",
@@ -389,14 +388,14 @@ test("undo and redo across restarts", async () => {
     });
 
     // leave nothing to redo, and undo both done entries by two quick undos, one entry each
-    expect(await restarted.undoStack.redo().predicted).toBe(false);
-    const quick = [restarted.undoStack.undo(), restarted.undoStack.undo()];
+    expect(await restarted.$undoStack.redo().predicted).toBe(false);
+    const quick = [restarted.$undoStack.undo(), restarted.$undoStack.undo()];
     expect(await Promise.all(quick.map((undone) => undone.predicted))).toEqual([true, true]);
-    await Promise.all(quick.map((undone) => undone.confirmed));
-    expect(await restarted.undoStack.undo().predicted).toBe(false);
+    await Promise.all(quick.map((undone) => undone));
+    expect(await restarted.$undoStack.undo().predicted).toBe(false);
     stopping.abort();
     await running;
-    await restarted.close();
+    await restarted.$close();
     expect(device.errors).toEqual([]);
 });
 
@@ -409,7 +408,7 @@ test("share an outbox across scopes", async () => {
         storage: "file",
     });
     const caller = principal.user.reference("universe", users.alice);
-    const base = await ObjectClient.open({
+    const base = await ObjectReplica.open({
         database: storage.database,
         objects: { notebook, note },
         scope: caller.id,
@@ -418,28 +417,28 @@ test("share an outbox across scopes", async () => {
         remote: connection(users.alice).at(caller.id),
         publisher: (scope) => connection(users.alice).at(scope),
     });
-    const scoped = await base.at(spaceId);
+    const scoped = await base.$at(spaceId);
     onTestFinished(async () => {
-        await scoped.close();
-        await base.close();
+        await scoped.$close();
+        await base.$close();
     });
 
     // create a note in the space, predicted at once and queued in the base's outbox
-    const created = scoped.mutate(note).create({ title: "Draft" });
+    const created = scoped.note.create({ title: "Draft" });
     await created.predicted;
-    const queued = (await base.inspect()).mutations.pending;
+    const queued = (await base.$inspect()).mutations.pending;
     const undo = {
-        space: (await scoped.undoStack.latest("done"))?.scope,
-        own: await base.undoStack.latest("done"),
+        space: (await scoped.$undoStack.latest("done"))?.scope,
+        own: await base.$undoStack.latest("done"),
     };
 
     // push it from the base, which runs the shared outbox, refusing to run the scope's client
     const stopping = new AbortController();
-    const running = base.push(stopping.signal);
-    await created.confirmed;
+    const running = base.$push(stopping.signal);
+    await created;
     stopping.abort();
     await running;
-    const refused = await scoped.run(stopping.signal).then(
+    const refused = await scoped.$run(stopping.signal).then(
         () => undefined,
         (error: unknown) => (error instanceof Error ? error.message : String(error)),
     );
@@ -457,9 +456,9 @@ test("group updates per note", async () => {
     const { openDevice, environment } = await serveNotes({ simulation });
     const device = await openDevice(users.alice);
     device.online();
-    const notes = device.client.mutate(note);
+    const notes = device.client.$collection(note);
     const titles = async () => {
-        const rows = await device.client.database
+        const rows = await device.client.$database
             .select({ id: note.table.id, title: note.table.title })
             .from(note.table);
 
@@ -476,15 +475,15 @@ test("group updates per note", async () => {
         await notes.update({ id: first.id, title }).predicted;
     }
     await notes.update({ id: second.id, title: "b1" }).predicted;
-    await device.client.undoStack.close();
+    await device.client.$undoStack.close();
     await notes.update({ id: second.id, title: "b2" }).predicted;
     await simulation.jump(environment.clock.now() + 1000);
-    await notes.update({ id: second.id, title: "b3" }).confirmed;
+    await notes.update({ id: second.id, title: "b3" });
 
     // undo the pause's update, the closed one, the second note's first one, then the first note's three at once
     const undone = [];
     for (let step = 0; step < 4; step += 1) {
-        await device.client.undoStack.undo().confirmed;
+        await device.client.$undoStack.undo();
         undone.push(await titles());
     }
     expect(undone).toEqual([
@@ -500,32 +499,32 @@ test("compose queued updates per group", async () => {
     const { connect, openDevice } = await serveNotes();
     const alice = connect(users.alice);
     const device = await openDevice(users.alice);
-    const notes = device.client.mutate(note);
+    const notes = device.client.$collection(note);
     const queued = async () =>
-        (await device.client.prediction.pending(device.client.database)).map((mutation) =>
+        (await device.client.$prediction.pending(device.client.$database)).map((mutation) =>
             mutation.calls.map((call) => [call.method, call.input["title"]]),
         );
 
     // create a note, retitle it three times, then once more after a close, all offline
     const created = notes.create({ title: "a" });
     const { id } = await created.predicted;
-    await device.client.undoStack.close();
+    await device.client.$undoStack.close();
     const retitles = ["a1", "a2", "a3"].map((title) => notes.update({ id, title }));
     await Promise.all(retitles.map((retitled) => retitled.predicted));
-    await device.client.undoStack.close();
+    await device.client.$undoStack.close();
     const closed = notes.update({ id, title: "a4" });
     await closed.predicted;
     expect(await queued()).toEqual([[["create", "a"]], [["update", "a3"]], [["update", "a4"]]]);
 
     // execute each composed mutation once, confirming every call in it
     device.online();
-    await Promise.all([created, ...retitles, closed].map((submitted) => submitted.confirmed));
-    expect((await alice.note.get({ spaceId, id })).title).toBe("a4");
+    await Promise.all([created, ...retitles, closed].map((submitted) => submitted));
+    expect((await alice.note.get({ scope: spaceId, id })).title).toBe("a4");
 
     // undo the closed update, then the three composed ones at once
-    await device.client.undoStack.undo().confirmed;
-    await device.client.undoStack.undo().confirmed;
-    expect((await alice.note.get({ spaceId, id })).title).toBe("a");
+    await device.client.$undoStack.undo();
+    await device.client.$undoStack.undo();
+    expect((await alice.note.get({ scope: spaceId, id })).title).toBe("a");
     expect(device.errors).toEqual([]);
 });
 
@@ -533,9 +532,9 @@ test("compose drag updates efficiently", async () => {
     const simulation = testSimulation();
     const { openDevice } = await serveNotes({ simulation });
     const device = await openDevice(users.alice);
-    const notes = device.client.mutate(note);
+    const notes = device.client.$collection(note);
     const { id } = await notes.create({ title: "0" }).predicted;
-    await device.client.undoStack.close();
+    await device.client.$undoStack.close();
 
     // count the device's statements for one update of the note
     const counted = async (title: string) => {
@@ -556,7 +555,7 @@ test("compose drag updates efficiently", async () => {
     const last = await counted("600");
 
     // compose every update into the one queued mutation, at a constant cost
-    const queued = await device.client.prediction.pending(device.client.database);
+    const queued = await device.client.$prediction.pending(device.client.$database);
     expect(queued.map((mutation) => mutation.calls.map((call) => call.input["title"]))).toEqual([
         ["0"],
         ["600"],
@@ -568,7 +567,7 @@ test("track undo availability", async () => {
     const { openDevice } = await serveNotes();
     const device = await openDevice(users.alice);
     const stopping = new AbortController();
-    const watched = device.client.undoStack.watch(stopping.signal);
+    const watched = device.client.$undoStack.watch(stopping.signal);
     const next = async () => {
         const step = await watched.next();
         if (step.done === true) {
@@ -580,9 +579,9 @@ test("track undo availability", async () => {
 
     // read the empty stacks, then after a creation and its undo
     const empty = await next();
-    await device.client.mutate(note).create({ title: "Draft" }).predicted;
+    await device.client.note.create({ title: "Draft" }).predicted;
     const created = await next();
-    await device.client.undoStack.undo().predicted;
+    await device.client.$undoStack.undo().predicted;
     const undone = await next();
     stopping.abort();
     await watched.return(undefined);
@@ -592,7 +591,7 @@ test("track undo availability", async () => {
         { canUndo: true, canRedo: false },
         { canUndo: false, canRedo: true },
     ]);
-    await device.client.close();
+    await device.client.$close();
 });
 
 test("keep the last hundred groups", async () => {
@@ -601,11 +600,11 @@ test("keep the last hundred groups", async () => {
 
     // create a hundred and one notes offline, each its own group
     for (let count = 0; count < 101; count += 1) {
-        await device.client.mutate(note).create({ title: `${count}` }).predicted;
+        await device.client.note.create({ title: `${count}` }).predicted;
     }
 
     // read the groups left, all but the first, by the titles they created
-    const kept = await device.client.database.select({ steps: undoEntry.steps }).from(undoEntry);
+    const kept = await device.client.$database.select({ steps: undoEntry.steps }).from(undoEntry);
     const Created = schema.tuple([
         schema.looseObject({ input: schema.looseObject({ title: schema.string() }) }),
     ]);
@@ -613,7 +612,7 @@ test("keep the last hundred groups", async () => {
     expect(titles.toSorted()).toEqual(
         Array.from({ length: 100 }, (_, count) => `${count + 1}`).toSorted(),
     );
-    await device.client.close();
+    await device.client.$close();
 });
 
 test("undo an exact integer", async () => {
@@ -653,13 +652,13 @@ test("undo an exact integer", async () => {
     onTestFinished(() => served[Symbol.asyncDispose]());
 
     // store the space's tallies on a device that pushes and follows
-    const local = await TestDatabase.create(ObjectClient.tables({ tally }), {
+    const local = await TestDatabase.create(ObjectReplica.tables({ tally }), {
         environment: world,
         dialect: "sqlite",
         storage: "file",
     });
     onTestFinished(() => local.close());
-    const client = await ObjectClient.open({
+    const client = await ObjectReplica.open({
         environment: world,
         database: local.database,
         objects: { tally },
@@ -667,18 +666,18 @@ test("undo an exact integer", async () => {
         caller: principal.user.reference("universe", users.alice),
         remote: served.as(users.alice).connect(tallies, { scope: spaceId }),
     });
-    client.queryType(tally).findMany().subscribe();
+    client.$collection(tally).findMany().subscribe();
     const stopping = new AbortController();
-    const loops = [client.follow(stopping.signal), client.push(stopping.signal)];
+    const loops = [client.$follow(stopping.signal), client.$push(stopping.signal)];
 
     // create a tally beyond the exact range of numbers and change its count and label
-    const created = client.mutate(tally).create({ count: (2n ** 62n).toString(), label: "a" });
+    const created = client.tally.create({ count: (2n ** 62n).toString(), label: "a" });
     const { id } = await created.predicted;
-    await created.confirmed;
-    await client.mutate(tally).update({ id, count: "-7", label: "b" }).confirmed;
+    await created;
+    await client.tally.update({ id, count: "-7", label: "b" });
 
     // undo the change on the device and through the server
-    await client.undoStack.undo().confirmed;
+    await client.$undoStack.undo();
     const read = async (database: DatabaseConnection) =>
         database
             .select({ count: tally.table.count, label: tally.table.label })
@@ -687,11 +686,11 @@ test("undo an exact integer", async () => {
     stopping.abort();
     await Promise.all(loops);
     expect([
-        await read(client.database),
+        await read(client.$database),
         await read(storage.database),
-        worldTelemetry(client.environment).exceptions(),
+        worldTelemetry(client.$environment).exceptions(),
     ]).toEqual([[{ count: 2n ** 62n, label: "a" }], [{ count: 2n ** 62n, label: "a" }], []]);
-    await client.close();
+    await client.$close();
 });
 
 test("undo a bytes field", async () => {
@@ -731,13 +730,13 @@ test("undo a bytes field", async () => {
     onTestFinished(() => served[Symbol.asyncDispose]());
 
     // store the space's stamps on a device that pushes and follows
-    const local = await TestDatabase.create(ObjectClient.tables({ stamp }), {
+    const local = await TestDatabase.create(ObjectReplica.tables({ stamp }), {
         environment: world,
         dialect: "sqlite",
         storage: "file",
     });
     onTestFinished(() => local.close());
-    const client = await ObjectClient.open({
+    const client = await ObjectReplica.open({
         environment: world,
         database: local.database,
         objects: { stamp },
@@ -745,20 +744,19 @@ test("undo a bytes field", async () => {
         caller: principal.user.reference("universe", users.alice),
         remote: served.as(users.alice).connect(stamps, { scope: spaceId }),
     });
-    client.queryType(stamp).findMany().subscribe();
+    client.$collection(stamp).findMany().subscribe();
     const stopping = new AbortController();
-    const loops = [client.follow(stopping.signal), client.push(stopping.signal)];
+    const loops = [client.$follow(stopping.signal), client.$push(stopping.signal)];
 
     // create a stamp of every byte value and change its bytes and label
     const original = Uint8Array.from({ length: 256 }, (_, index) => index);
-    const created = client.mutate(stamp).create({ bytes: original.toBase64(), label: "a" });
+    const created = client.stamp.create({ bytes: original.toBase64(), label: "a" });
     const { id } = await created.predicted;
-    await created.confirmed;
-    await client.mutate(stamp).update({ id, bytes: Uint8Array.of(7).toBase64(), label: "b" })
-        .confirmed;
+    await created;
+    await client.stamp.update({ id, bytes: Uint8Array.of(7).toBase64(), label: "b" });
 
     // undo the change on the device and through the server
-    await client.undoStack.undo().confirmed;
+    await client.$undoStack.undo();
     const read = async (database: DatabaseConnection) =>
         database
             .select({ bytes: stamp.table.bytes, label: stamp.table.label })
@@ -767,11 +765,11 @@ test("undo a bytes field", async () => {
     stopping.abort();
     await Promise.all(loops);
     expect([
-        await read(client.database),
+        await read(client.$database),
         await read(storage.database),
-        worldTelemetry(client.environment).exceptions(),
+        worldTelemetry(client.$environment).exceptions(),
     ]).toEqual([[{ bytes: original, label: "a" }], [{ bytes: original, label: "a" }], []]);
-    await client.close();
+    await client.$close();
 });
 
 test("undo an upsert", async () => {
@@ -806,13 +804,13 @@ test("undo an upsert", async () => {
     onTestFinished(() => served[Symbol.asyncDispose]());
 
     // store the space's badges on a device that pushes and follows
-    const local = await TestDatabase.create(ObjectClient.tables({ badge }), {
+    const local = await TestDatabase.create(ObjectReplica.tables({ badge }), {
         environment: world,
         dialect: "sqlite",
         storage: "file",
     });
     onTestFinished(() => local.close());
-    const client = await ObjectClient.open({
+    const client = await ObjectReplica.open({
         environment: world,
         database: local.database,
         objects: { badge },
@@ -820,9 +818,9 @@ test("undo an upsert", async () => {
         caller: principal.user.reference("universe", users.alice),
         remote: served.as(users.alice).connect(badges, { scope: spaceId }),
     });
-    client.queryType(badge).findMany().subscribe();
+    client.$collection(badge).findMany().subscribe();
     const stopping = new AbortController();
-    const loops = [client.follow(stopping.signal), client.push(stopping.signal)];
+    const loops = [client.$follow(stopping.signal), client.$push(stopping.signal)];
     const read = async (database: DatabaseConnection) =>
         database
             .select({
@@ -833,24 +831,24 @@ test("undo an upsert", async () => {
             .from(badge.table);
 
     // create a badge, then again by its label in another colour, then in the same, one undo each
-    const first = client.mutate(badge).create({ label: "ops", color: "red" });
+    const first = client.badge.create({ label: "ops", color: "red" });
     const created = await first.predicted;
-    await first.confirmed;
-    await client.undoStack.close();
-    const second = client.mutate(badge).create({ label: "ops", color: "blue" });
+    await first;
+    await client.$undoStack.close();
+    const second = client.badge.create({ label: "ops", color: "blue" });
     const updated = await second.predicted;
-    await second.confirmed;
-    await client.undoStack.close();
-    const third = client.mutate(badge).create({ label: "ops", color: "blue" });
+    await second;
+    await client.$undoStack.close();
+    const third = client.badge.create({ label: "ops", color: "blue" });
     const kept = await third.predicted;
-    await third.confirmed;
-    const upserted = [await read(client.database), await read(storage.database)];
+    await third;
+    const upserted = [await read(client.$database), await read(storage.database)];
 
     // undo the changed upsert past the unchanged one, which has nothing to undo, then the creation
-    await client.undoStack.undo().confirmed;
-    const restored = [await read(client.database), await read(storage.database)];
-    await client.undoStack.undo().confirmed;
-    const undone = [await read(client.database), await read(storage.database)];
+    await client.$undoStack.undo();
+    const restored = [await read(client.$database), await read(storage.database)];
+    await client.$undoStack.undo();
+    const undone = [await read(client.$database), await read(storage.database)];
     stopping.abort();
     await Promise.all(loops);
 
@@ -860,7 +858,7 @@ test("undo an upsert", async () => {
         upserted,
         restored,
         undone,
-        exceptions: worldTelemetry(client.environment).exceptions(),
+        exceptions: worldTelemetry(client.$environment).exceptions(),
     }).toEqual({
         ids: [true, true],
         upserted: [
@@ -874,5 +872,5 @@ test("undo an upsert", async () => {
         undone: [[], []],
         exceptions: [],
     });
-    await client.close();
+    await client.$close();
 });

@@ -3,7 +3,7 @@ import { type Localization, t } from "@destack/locale";
 import type { Moment } from "@destack/db";
 import type { JsonObject, JsonValue } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
-import type { Hit } from "../client/access.ts";
+import type { Hit } from "../client/search.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { FieldChoice } from "../field/choice.ts";
 import type { Icon } from "../trait/presentable.ts";

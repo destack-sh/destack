@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import { testSimulation } from "../test/index.ts";
-import { BrowserTab } from "./browser.ts";
+import { ObjectReplicaHandle } from "./browser.ts";
 
 /** The module the world defines the device worker's body for. */
 const DEVICE = new URL("https://app.test/device.worker.js");
@@ -21,7 +21,7 @@ test("start the worker before persistence", async () => {
     const tab = new BrowserSimulation(simulation, { persistentStorage: "prompt" }).environment(
         "tab",
     );
-    const stop = await BrowserTab.worker(
+    const stop = await ObjectReplicaHandle.worker(
         DEVICE,
         "device",
         Promise.resolve({ kind: "open" }),

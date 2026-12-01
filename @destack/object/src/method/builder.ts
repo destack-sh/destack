@@ -2,6 +2,7 @@ import { present, type JsonObject, schema } from "@destack/schema";
 import { type Expression, type InsertRecord, type JsonCondition, Table, TABLE } from "@destack/db";
 
 import { MethodContext } from "./context.ts";
+import { ListPage } from "./page.ts";
 import { Step } from "./step.ts";
 import type * as sync from "@destack/sync";
 import {
@@ -30,7 +31,6 @@ import {
     type ScopeFields,
     type TargetFields,
     type VariantSchema,
-    ListPage,
 } from "./procedure.ts";
 import { type InputObject, InputSchema } from "./input.ts";
 import { Casing } from "../object/name.ts";

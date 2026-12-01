@@ -37,7 +37,7 @@ import { procedureHeaders } from "../client/package.ts";
 import { BOOKMARK_HEADER, Bookmark } from "../procedure/bookmark.ts";
 import { ObjectRemote, type Push, type Signer } from "./remote.ts";
 import {
-    type ObjectQuery,
+    type ObjectQueryInput,
     type PushResult,
     storeProcedures,
     type StoreProcedures,
@@ -327,7 +327,7 @@ export class ObjectConnection implements ObjectRemote {
     /** List a type's rows through its list method, page by page up to the query's limit. */
     async list(
         object: ObjectType,
-        query: Pick<ObjectQuery, "where" | "orderBy" | "limit" | "permission"> &
+        query: Pick<ObjectQueryInput, "where" | "orderBy" | "limit" | "permission"> &
             Readonly<Record<string, unknown>> = {},
     ): Promise<readonly JsonObject[]> {
         // find the type's list method

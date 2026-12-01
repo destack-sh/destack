@@ -1,9 +1,9 @@
 import { principal } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { schema } from "@destack/schema";
-import { RequestId, Scope, Subject } from "@destack/sync";
+import { Scope, Subject } from "@destack/sync";
 import { expect, test } from "@destack/test";
-import { defineObject, definePackage, field, link, ListPage, shareable } from "../index.ts";
+import { defineObject, definePackage, field, link, shareable } from "../index.ts";
 import objectPackage from "../package.ts";
 import { TestObjectStore, testIdentity } from "../test/index.ts";
 import { users } from "../../tests/fixture/user.ts";
@@ -42,7 +42,7 @@ test("link and unlink tasks", async () => {
     });
     const work = objects.as(users.alice).client(workPackage);
     const scope = objects.scope;
-    const request = () => ({ requestId: RequestId.create(objects.environment), scope });
+    const request = () => ({ scope });
     const [design, build, ship] = await Promise.all(
         ["Design", "Build", "Ship"].map((title) => work.task.create({ ...request(), title })),
     );
@@ -78,16 +78,15 @@ test("link and unlink tasks", async () => {
         [ids.ship, "Ship"],
     ]);
     const pointing = async (id: string) => {
-        const listed = await work.task.list({ scope, where: { id }, with: { backlinks: true } });
-        const [found] = ListPage.expand(listed);
-        const backlinks = schema.array(Backlink).parse(found?.["backlinks"]);
+        const found = await work.task.get({ scope, id }, { with: { backlinks: true } });
+        const backlinks = schema.array(Backlink).parse(Reflect.get(found, "backlinks"));
 
         return backlinks.map(
             (each) => `${titleOf.get(each.parent.id)} ${each.kind} ${titleOf.get(id)}`,
         );
     };
     const blocking = await pointing(ids.build);
-    const all = await work.link.list({ scope });
+    const all = await work.link.findMany({ scope: scope });
     await work.link.unlink({
         ...request(),
         ...from(ids.design),
@@ -98,7 +97,7 @@ test("link and unlink tasks", async () => {
     expect({
         blocking,
         related: await pointing(ids.ship),
-        count: all.items.length,
+        count: all.length,
         unlinked: await pointing(ids.build),
     }).toEqual({
         blocking: ["Design blocks Build"],

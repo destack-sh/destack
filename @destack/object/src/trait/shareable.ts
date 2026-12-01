@@ -22,10 +22,9 @@ import { MethodContext } from "../method/context.ts";
 import { Execution, type StoreExecution } from "../method/execution.ts";
 import type { InputObject } from "../method/input.ts";
 import { defineMethod, Method, type MethodKind } from "../method/method.ts";
-import { Page } from "../method/page.ts";
+import { ListPage, Page } from "../method/page.ts";
 import {
     Empty,
-    ListPage,
     type MethodProcedure,
     type ObjectSchema,
     PageFields,

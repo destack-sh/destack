@@ -15,7 +15,7 @@ import {
 import { ObjectReference, Scope } from "@destack/sync";
 import { expect, expectTypeOf, onTestFinished, refusal, test } from "@destack/test";
 import { ObjectRemote } from "../client/index.ts";
-import { ObjectClient } from "../device/index.ts";
+import { ObjectReplica } from "../device/index.ts";
 import { testSimulation } from "../test/world.ts";
 import { field } from "../field/index.ts";
 import { defineObject, device } from "../object/index.ts";
@@ -305,7 +305,7 @@ test("query and call targets", async () => {
         Scope.universe.id,
         Identifier.create("device", environment),
     );
-    const client = await ObjectClient.open({
+    const client = await ObjectReplica.open({
         environment,
         database,
         objects: { task },
@@ -314,9 +314,9 @@ test("query and call targets", async () => {
         device: owner,
         remote: ObjectRemote.local(() => new TypeError("local tasks call no server")),
     });
-    onTestFinished(() => client.close());
-    const open = await client.mutate(task).create({ status: "open" }).predicted;
-    const done = await client.mutate(task).create({ status: "done" }).predicted;
+    onTestFinished(() => client.$close());
+    const open = await client.task.create({ status: "open" }).predicted;
+    const done = await client.task.create({ status: "done" }).predicted;
 
     // mark the open task done through an action, reading where it applies before and after
     const markDone = defineAction(
@@ -330,10 +330,10 @@ test("query and call targets", async () => {
     );
     const call = present(markDone.call, "the action's call");
     const applies = async (id: string) =>
-        (await client.queryType(call.object).findFirst(call.query([id]))) !== undefined;
+        (await client.$collection(call.object).findFirst(call.query([id]))) !== undefined;
     const before = [await applies(open.id), await applies(done.id)];
     const target = task.policy.reference(owner.id, open.id);
-    await client.perform(markDone, { values: { tasks: target } }).confirmed;
+    await client.$perform(markDone, { values: { tasks: target } });
 
     // expect the query of the method's permission, applying to the open task until it is done
     expect({

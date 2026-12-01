@@ -86,7 +86,13 @@ import { type Delivery, EventKind, type EventRetention, EventTable } from "@dest
 import { Field, type FieldType, type ReferenceOf, type TextField } from "../field/field.ts";
 import type { Handler, TypesOf } from "../method/context.ts";
 import { CallSite } from "../method/site.ts";
-import { Method, METHOD_KINDS, type MethodKind, type Phase } from "../method/method.ts";
+import {
+    COLLECTION_ONLY_READS,
+    Method,
+    METHOD_KINDS,
+    type MethodKind,
+    type Phase,
+} from "../method/method.ts";
 import { MethodBuilder } from "../method/builder.ts";
 import { InputSchema } from "../method/input.ts";
 import {
@@ -104,7 +110,7 @@ import {
     type ScopeRoute,
     type ObjectSchema,
 } from "../method/procedure.ts";
-import type { ObjectQuery } from "../replica/replica.ts";
+import type { ObjectQueryInput } from "../replica/replica.ts";
 import { record, type ManagedTable } from "../trait/record.ts";
 import { series, type SeriesMethodMap } from "../trait/series.ts";
 import {
@@ -1397,15 +1403,19 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             : schema.string().parse(row["id"]);
     }
 
-    /** Match the object a value addresses in a scope: by identifier, else the live key holder. */
-    address(scope: string, value: string): Condition {
+    /** Match the object a value addresses, in a scope if given: by identifier, else by live key. */
+    address(scope: string | undefined, value: string): Condition {
         // match the identifier, a text key, or a reference key's identifier
         const field = this.identify(value);
         const isLive = field !== "id" && this.defersDeletion();
         const isReference = field !== "id" && (this.fields[field]?.reference ?? "none") !== "none";
         const matched = isReference ? { id: value } : value;
 
-        return { scope, [field]: matched, ...(isLive ? { deletedAt: { isNull: true } } : {}) };
+        return {
+            ...(scope === undefined ? {} : { scope }),
+            [field]: matched,
+            ...(isLive ? { deletedAt: { isNull: true } } : {}),
+        };
     }
 
     /** Read an object's key from its record: a text field's value, or a reference's identifier. */
@@ -1566,6 +1576,48 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const rest = rows.filter((row) => !ordering.has(valueOf(row)));
 
         return rest.length === 0 ? shown : [{ value: null, rows: rest }, ...shown];
+    }
+
+    /** Read the values an object takes to show in a view's group: its filter's and the group's. */
+    defaults(view: ObjectView, group: ObjectGroup, moment: Moment): JsonObject {
+        // take each field the view's filter sets to one value, at the moment
+        const { fields = {} } = this.declared.source;
+        const bound = view.where === undefined ? undefined : Condition.at(view.where, moment);
+        const fixed = Condition.conjuncts(bound).flatMap((conjunct) =>
+            Object.entries(conjunct).flatMap(([name, entry]): [string, JsonValue][] => {
+                const value = fields[name]?.fixed(entry);
+
+                return value === undefined ? [] : [[name, value]];
+            }),
+        );
+
+        // then the value of the group's field, as an object of the group holds it
+        const grouped = view.groupBy === undefined ? [] : [this.#groupValue(view, group)];
+
+        return Object.fromEntries([...fixed, ...grouped]);
+    }
+
+    /** Read the value of a group's field as an object of the group holds it. */
+    #groupValue(view: ObjectView, group: ObjectGroup): [string, JsonValue] {
+        const { field, name } = this.grouping(view);
+        const [member] = group.rows;
+
+        // no value
+        if (group.value === null) {
+            return [name, null];
+        }
+        // a person, whole, as an object of the group holds them
+        else if (field.type === "subject") {
+            return [name, present(member, "an object of the group")[name] ?? null];
+        }
+        // a reference, by the identifier the group has
+        else if (field.reference !== "none") {
+            return [name, { id: String(group.value) }];
+        }
+        // any other field
+        else {
+            return [name, group.value];
+        }
     }
 
     /** List the fields people filter the objects by, named by the columns conditions compare. */
@@ -2422,11 +2474,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** Write a query of the objects as data, as clients and shapes send it. */
     query<Self extends ObjectType>(
         this: Self,
-        options: Omit<ObjectQuery, "object" | "package" | "permission" | "where"> & {
+        options: Omit<ObjectQueryInput, "object" | "package" | "permission" | "where"> & {
             readonly permission?: PermissionOf<Self>;
             readonly where?: TableCondition<Self["table"]>;
         } = {},
-    ): ObjectQuery {
+    ): ObjectQueryInput {
         return { object: this.name, package: this.package.id, ...options };
     }
 
@@ -3945,6 +3997,17 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                           (entry): entry is [string, Method] => entry[1] !== false,
                       ),
                   );
+
+        // refuse a method named as only collections read, leaving get and list to the type's HTTP API
+        const taken = Object.keys(built ?? {}).find((name) =>
+            COLLECTION_ONLY_READS.some((read) => read === name),
+        );
+        if (taken !== undefined) {
+            throw ObjectError.of(
+                "METHOD_INVALID",
+                `method '${taken}' of object '${written.name}' is invalid: reserved for collection reads`,
+            );
+        }
         const expanded = Numbered.expand(
             Orderable.expand(
                 Presentable.expand(

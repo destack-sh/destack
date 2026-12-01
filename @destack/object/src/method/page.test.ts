@@ -2,16 +2,15 @@ import { worldTelemetry } from "../test/world.ts";
 import { testSimulation, testEvents, TestObjectStore } from "../test/index.ts";
 import { users } from "../../tests/fixture/user.ts";
 import { implementPackage } from "../server/index.ts";
-import { ListPage, type ListedPage } from "./index.ts";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { asc, isNull } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { type ObjectConnection } from "../client/index.ts";
-import { ObjectClient } from "../device/index.ts";
+import { ObjectReplica } from "../device/index.ts";
 import { PackageVersion } from "@destack/package";
 import { present, schema, type Identifier } from "@destack/schema";
-import { createClient, type ClientOptions } from "@destack/object/client";
-import { RequestId, Scope } from "@destack/sync";
+import { ObjectCollection, type ClientOptions } from "@destack/object/client";
+import { Scope } from "@destack/sync";
 import { anyone, principal, LinkSecret, Role } from "@destack/access";
 import { page, pageDatabase, pagesPackage } from "../../tests/fixture/page.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
@@ -57,7 +56,7 @@ async function servePages(world: Environment) {
         fetch: (request: Request) => server.fetch(request),
     });
     const connect = (headers: Record<string, string>) =>
-        createClient(pagesPackage, endpoint(headers), world);
+        ObjectCollection.http(pagesPackage, endpoint(headers), world);
 
     return { as: (user: Identifier<"user">) => served.as(user), connect, endpoint, database };
 }
@@ -65,12 +64,12 @@ async function servePages(world: Environment) {
 /** Replicate a user's pages on a device. */
 async function openDevice(world: Environment, user: Identifier<"user">, remote: ObjectConnection) {
     // create the local database and replicate the space's pages in it
-    const storage = await TestDatabase.create(ObjectClient.tables({ page }), {
+    const storage = await TestDatabase.create(ObjectReplica.tables({ page }), {
         environment: world,
         dialect: "sqlite",
         storage: "file",
     });
-    const client = await ObjectClient.open({
+    const client = await ObjectReplica.open({
         environment: world,
         database: storage.database,
         objects: { page },
@@ -80,9 +79,9 @@ async function openDevice(world: Environment, user: Identifier<"user">, remote: 
     });
 
     // replicate every page of the space, pushing and following until the test finishes
-    client.query.page.findMany({ deleted: "include" }).subscribe();
+    client.page.findMany({ deleted: "include" }).subscribe();
     const controller = new AbortController();
-    const loops = [client.push(controller.signal), client.follow(controller.signal)];
+    const loops = [client.$push(controller.signal), client.$follow(controller.signal)];
     onTestFinished(async () => {
         controller.abort();
         await Promise.all(loops);
@@ -91,7 +90,7 @@ async function openDevice(world: Environment, user: Identifier<"user">, remote: 
 
     // read the titles of the pages outside the trash under a parent in order, the roots by default
     const titles = async (parentId: string | null = null) => {
-        const rows = await client.database
+        const rows = await client.$database
             .select({ title: page.table.title, parentId: page.table.parentId })
             .from(page.table)
             .where(isNull(page.table.deletedAt))
@@ -122,7 +121,6 @@ test("share page trees", async () => {
     const create = (title: string, parentId?: string) =>
         alice.page.create({
             spaceId,
-            requestId: RequestId.create(world),
             title,
             ...(parentId === undefined
                 ? {}
@@ -131,7 +129,7 @@ test("share page trees", async () => {
     const handbook = await create("Handbook");
     const onboarding = await create("Onboarding", handbook.id);
     const week = await create("First week", onboarding.id);
-    expect(await refusal(bob.page.get({ spaceId, id: week.id }))).toEqual([
+    expect(await refusal(bob.page.get({ scope: spaceId, id: week.id }))).toEqual([
         "NOT_FOUND",
         "NOT_FOUND",
         `page '${week.id}' not found`,
@@ -140,7 +138,6 @@ test("share page trees", async () => {
         await refusal(
             bob.page.create({
                 spaceId,
-                requestId: RequestId.create(world),
                 parent: { id: week.id },
                 title: "Spam",
             }),
@@ -151,14 +148,12 @@ test("share page trees", async () => {
     await alice.page.grant({
         spaceId,
         id: handbook.id,
-        requestId: RequestId.create(world),
         relation: "editor",
         subject: principal.user.reference("universe", users.bob),
     });
-    expect((await bob.page.get({ spaceId, id: week.id })).title).toBe("First week");
+    expect((await bob.page.get({ scope: spaceId, id: week.id })).title).toBe("First week");
     const tools = await bob.page.create({
         spaceId,
-        requestId: RequestId.create(world),
         parent: { id: onboarding.id },
         title: "Tools",
     });
@@ -168,7 +163,6 @@ test("share page trees", async () => {
             bob.page.move({
                 spaceId,
                 id: week.id,
-                requestId: RequestId.create(world),
                 revision: week.revision,
                 parent: null,
             }),
@@ -183,11 +177,10 @@ test("share page trees", async () => {
     await alice.page.move({
         spaceId,
         id: week.id,
-        requestId: RequestId.create(world),
         revision: week.revision,
         parent: null,
     });
-    expect(await refusal(bob.page.get({ spaceId, id: week.id }))).toEqual([
+    expect(await refusal(bob.page.get({ scope: spaceId, id: week.id }))).toEqual([
         "NOT_FOUND",
         "NOT_FOUND",
         `page '${week.id}' not found`,
@@ -197,7 +190,6 @@ test("share page trees", async () => {
             alice.page.move({
                 spaceId,
                 id: handbook.id,
-                requestId: RequestId.create(world),
                 revision: handbook.revision,
                 parent: { id: onboarding.id },
             }),
@@ -213,17 +205,16 @@ test("share page trees", async () => {
     await alice.page.grant({
         spaceId,
         id: handbook.id,
-        requestId: RequestId.create(world),
         relation: "viewer",
         subject: anyone.reference("*", "*"),
         linkSecret: link.digest,
     });
     const visitor = connect({ "Destack-Link-Secret": link.secret });
-    expect((await visitor.page.get({ spaceId, id: tools.id })).title).toBe("Tools");
+    expect((await visitor.page.get({ scope: spaceId, id: tools.id })).title).toBe("Tools");
     expect(
-        (await visitor.page.list({ spaceId })).items.map((item) => item.title).toSorted(),
+        (await visitor.page.findMany({ scope: spaceId })).map((item) => item.title).toSorted(),
     ).toEqual(["Handbook", "Onboarding", "Tools"]);
-    expect(await refusal(connect({}).page.get({ spaceId, id: handbook.id }))).toEqual([
+    expect(await refusal(connect({}).page.get({ scope: spaceId, id: handbook.id }))).toEqual([
         "NOT_FOUND",
         "NOT_FOUND",
         `page '${handbook.id}' not found`,
@@ -233,7 +224,6 @@ test("share page trees", async () => {
             visitor.page.update({
                 spaceId,
                 id: tools.id,
-                requestId: RequestId.create(world),
                 revision: tools.revision,
                 title: "Defaced",
             }),
@@ -274,7 +264,6 @@ test("share page trees", async () => {
     // let a reader ask for editing, and edit once the owner accepts
     const request = await carol.invitation.create({
         scope: spaceId,
-        requestId: RequestId.create(world),
         object: page.reference(spaceId, handbook.id),
         relationship: {
             relation: "editor",
@@ -284,12 +273,10 @@ test("share page trees", async () => {
     await alice.invitation.accept({
         scope: spaceId,
         id: request.id,
-        requestId: RequestId.create(world),
     });
     const renamed = await carol.page.update({
         spaceId,
         id: onboarding.id,
-        requestId: RequestId.create(world),
         revision: onboarding.revision,
         title: "Welcome",
     });
@@ -315,8 +302,8 @@ test("build trees offline", async () => {
     const device = await openDevice(world, users.alice, as(users.alice).connect(pagesPackage));
 
     // create a tree of three pages in one mutation, shown before the server executes it
-    const tree = device.client.mutation(async (mutation) => {
-        const pages = mutation.call(page);
+    const tree = device.client.$mutation(async (mutation) => {
+        const pages = mutation.collection(page);
         const handbook = await pages.create({ title: "Handbook" });
         const onboarding = await pages.create({ title: "Onboarding", parent: { id: handbook.id } });
         const week = await pages.create({ title: "First week", parent: { id: onboarding.id } });
@@ -328,44 +315,42 @@ test("build trees offline", async () => {
         ["Handbook"],
         ["First week"],
     ]);
-    await tree.confirmed;
-    expect((await alice.page.list({ spaceId })).items.map((item) => item.title).toSorted()).toEqual(
-        ["First week", "Handbook", "Onboarding"],
-    );
+    await tree;
+    expect(
+        (await alice.page.findMany({ scope: spaceId })).map((item) => item.title).toSorted(),
+    ).toEqual(["First week", "Handbook", "Onboarding"]);
 
     // move a page to the root, first there, and refuse a move into its subtree before queueing it
-    const moved = device.client.mutate(page).move({ id: week.id, parent: null, after: null });
+    const moved = device.client.page.move({ id: week.id, parent: null, after: null });
     await moved.predicted;
     expect(await device.titles()).toEqual(["First week", "Handbook"]);
-    await moved.confirmed;
+    await moved;
     expect(await device.titles()).toEqual(["First week", "Handbook"]);
-    const cycle = device.client
-        .mutate(page)
-        .move({ id: handbook.id, parent: { id: onboarding.id } });
+    const cycle = device.client.page.move({ id: handbook.id, parent: { id: onboarding.id } });
     expect(await refusal(cycle.predicted)).toEqual([
         "BAD_REQUEST",
         "MOVE_INVALID",
         "move of page is invalid: must stay outside its own subtree",
     ]);
-    expect(await refusal(cycle.confirmed)).toEqual([
+    expect(await refusal(cycle)).toEqual([
         "BAD_REQUEST",
         "MOVE_INVALID",
         "move of page is invalid: must stay outside its own subtree",
     ]);
-    expect(await device.client.prediction.pending(device.client.database)).toEqual([]);
+    expect(await device.client.$prediction.pending(device.client.$database)).toEqual([]);
 
     // trash and restore a page, shown at once and confirmed by the server
-    const trashed = device.client.mutate(page).delete({ id: week.id });
+    const trashed = device.client.page.delete({ id: week.id });
     await trashed.predicted;
     expect(await device.titles()).toEqual(["Handbook"]);
-    await trashed.confirmed;
+    await trashed;
     expect(
-        (await alice.page.list({ spaceId, deleted: "only" })).items.map((item) => item.title),
+        (await alice.page.findMany({ scope: spaceId, deleted: "only" })).map((item) => item.title),
     ).toEqual(["First week"]);
-    const restored = device.client.mutate(page).restore({ id: week.id });
+    const restored = device.client.page.restore({ id: week.id });
     await restored.predicted;
     expect(await device.titles()).toEqual(["First week", "Handbook"]);
-    await restored.confirmed;
+    await restored;
     expect(device.errors).toEqual([]);
 });
 
@@ -380,7 +365,6 @@ test("follow a shared tree", async () => {
     const create = (title: string, parentId?: string) =>
         alice.page.create({
             spaceId,
-            requestId: RequestId.create(world),
             title,
             ...(parentId === undefined
                 ? {}
@@ -393,7 +377,6 @@ test("follow a shared tree", async () => {
     await alice.page.grant({
         spaceId,
         id: handbook.id,
-        requestId: RequestId.create(world),
         relation: "viewer",
         subject: principal.user.reference("universe", users.bob),
     });
@@ -401,7 +384,7 @@ test("follow a shared tree", async () => {
     // replicate the shared tree on bob's device
     const device = await openDevice(world, users.bob, as(users.bob).connect(pagesPackage));
     const titles = async () => {
-        const rows = await device.client.database
+        const rows = await device.client.$database
             .select({ title: page.table.title })
             .from(page.table);
 
@@ -413,14 +396,12 @@ test("follow a shared tree", async () => {
     await alice.page.move({
         spaceId,
         id: week.id,
-        requestId: RequestId.create(world),
         parent: null,
     });
     await expect.poll(titles).toEqual(["Handbook", "Onboarding"]);
     await alice.page.move({
         spaceId,
         id: week.id,
-        requestId: RequestId.create(world),
         parent: { id: onboarding.id },
     });
     await expect.poll(titles).toEqual(["Day one", "First week", "Handbook", "Onboarding"]);
@@ -438,7 +419,6 @@ test("list ancestors and descendants", async () => {
     const create = async (title: string, parentId?: string) =>
         alice.page.create({
             spaceId,
-            requestId: RequestId.create(world),
             title,
             ...(parentId === undefined
                 ? {}
@@ -449,18 +429,18 @@ test("list ancestors and descendants", async () => {
     const chapter = await create("Chapter", guide.id);
 
     // list the top page with every page below it, and the deepest with every page above it
-    const tops = await alice.page.list({
-        spaceId,
+    const tops = await alice.page.findMany({
+        scope: spaceId,
         where: { parent: { isNull: true } },
         with: { descendants: { orderBy: { title: "asc" } as const } },
     });
-    const deepest = await alice.page.list({
-        spaceId,
+    const deepest = await alice.page.findMany({
+        scope: spaceId,
         where: { title: "Chapter" },
         with: { ancestors: {} },
     });
     expect([
-        tops.items.map((item) => item.title),
+        tops.map((item) => item.title),
         includedTitles(tops, "descendants", handbook.id),
         includedTitles(deepest, "ancestors", chapter.id).toSorted(),
     ]).toEqual([["Handbook"], ["Chapter", "Guide"], ["Guide", "Handbook"]]);
@@ -479,12 +459,11 @@ test("follow a growing tree", async () => {
     );
     const handbook = await alice.page.create({
         spaceId,
-        requestId: RequestId.create(world),
         title: "Handbook",
     });
 
     // follow the top pages with every page below them, read once and live
-    const tops = device.query.page
+    const tops = device.page
         .findMany({
             where: { parent: { id: { isNull: true } } },
             with: { descendants: { orderBy: { title: "asc" } } },
@@ -504,12 +483,12 @@ test("follow a growing tree", async () => {
     expect(await next()).toEqual([["Handbook", []]]);
 
     // grow the tree two levels, watching until both show
-    const guide = await device
-        .mutate(page)
-        .create({ parent: { id: schema.identifier("page").parse(handbook.id) }, title: "Guide" })
-        .predicted;
+    const guide = await device.page.create({
+        parent: { id: schema.identifier("page").parse(handbook.id) },
+        title: "Guide",
+    }).predicted;
     await watched.next();
-    await device.mutate(page).create({ parent: { id: guide.id }, title: "Chapter" }).predicted;
+    await device.page.create({ parent: { id: guide.id }, title: "Chapter" }).predicted;
     let shown = await next();
     while (shown[0]?.[1].length !== 2) {
         shown = await next();
@@ -521,11 +500,15 @@ test("follow a growing tree", async () => {
     controller.abort();
 });
 
-/** Read the titles of the rows a listed row includes under a name. */
-function includedTitles(listed: ListedPage, name: string, id: string): string[] {
-    const item = ListPage.expand(listed).find((each) => each["id"] === id);
+/** Read the titles of the rows a found row includes under a name. */
+function includedTitles(
+    found: readonly Readonly<Record<string, unknown>>[],
+    name: string,
+    id: string,
+): string[] {
+    const item = found.find((each) => each["id"] === id);
 
-    return TITLED_ROWS.parse(present(item, `the listed row ${id}`)[name]).map((row) => row.title);
+    return TITLED_ROWS.parse(present(item, `the found row ${id}`)[name]).map((row) => row.title);
 }
 
 /** Read the top pages' titles, each with the titles of the pages below it. */

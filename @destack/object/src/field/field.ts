@@ -50,6 +50,9 @@ import {
     TextSchema,
     type TextSpan,
 } from "../sequence/index.ts";
+/** The operators a reference's condition takes beside its parts, as `Composite.condition` does. */
+const REFERENCE_OPERATORS = ["in", "isNull", "isNotNull"] as const;
+
 /** The fields of a structured value. */
 const STRUCTURE = schema.looseObject({});
 
@@ -1455,6 +1458,31 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         validator: Validator,
     ): ColumnBuilder<ColumnDefinition<schema.Output<Validator>, string>> {
         return text(name).validate(validator);
+    }
+
+    /** Read the one value a condition's entry sets the field to, none for a range or a choice. */
+    fixed(entry: JsonValue): JsonValue | undefined {
+        const isObject = typeof entry === "object" && entry !== null && !Array.isArray(entry);
+        const operators = isObject ? JsonValue.object(entry) : {};
+
+        // a reference by its parts, unless the entry asks a choice or a presence of it
+        if (this.reference !== "none" && isObject) {
+            const isAsked = REFERENCE_OPERATORS.some((operator) => operator in operators);
+
+            return isAsked ? undefined : entry;
+        }
+        // a value set by equality
+        else if (operators["eq"] !== undefined) {
+            return operators["eq"];
+        }
+        // a literal
+        else if (!isObject && !Array.isArray(entry)) {
+            return entry;
+        }
+        // a range, a choice or a presence, which sets no one value
+        else {
+            return undefined;
+        }
     }
 }
 

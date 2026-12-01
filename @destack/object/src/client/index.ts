@@ -1,4 +1,9 @@
-export * from "./access.ts";
+export * from "./inspection.ts";
+export * from "./search.ts";
+export * from "./submission.ts";
+export * from "./union.ts";
+export * from "./collection.ts";
+export * from "./link.ts";
 export * from "./text.ts";
 export { UndoStack } from "./undo.ts";
 export * from "./query.ts";

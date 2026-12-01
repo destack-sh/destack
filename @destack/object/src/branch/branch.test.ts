@@ -1,7 +1,7 @@
 import { principal } from "@destack/access";
 import { eq, TABLE } from "@destack/db";
 import { present, schema } from "@destack/schema";
-import { RequestId, Scope } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import objectPackage from "../package.ts";
 import {
@@ -63,7 +63,7 @@ async function serveBranches() {
     });
     const client = objects.as(users.alice).client(notesPackage);
     const spaceId = objects.scope;
-    const request = () => ({ scope: spaceId, requestId: RequestId.create(objects.environment) });
+    const request = () => ({ scope: spaceId });
     const draft = note.call("create", { ...note.in(spaceId), title: "draft" });
     const read = async (id: string) => {
         const [opened] = await objects.database
@@ -175,7 +175,6 @@ test("merge by approved change request", async () => {
     const [asked] = await objects.database.select().from(approval.table);
     await client.approval.approve({
         ...approval.target(present(asked, "alice's approval")),
-        requestId: RequestId.create(objects.environment),
     });
     await objects.simulation.idle();
     const [requested] = await objects.database.select().from(changeRequest.table);

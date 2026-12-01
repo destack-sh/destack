@@ -38,7 +38,7 @@ import {
     EphemeralParameters,
     QUERIES_PUBLICATION,
     QueriesParameters,
-    type ObjectQuery,
+    type ObjectQueryInput,
 } from "../replica/replica.ts";
 import { FOLLOW, ObjectType, REPLICATE, type ObjectStorage } from "../object/object.ts";
 import { ExternalStorage } from "./external.ts";
@@ -195,7 +195,7 @@ export class ObjectSource {
     }
 
     /** List the tables of the store's served or replicated types some named queries read. */
-    #queriedTables(named: Readonly<Record<string, ObjectQuery>>): Table[] {
+    #queriedTables(named: Readonly<Record<string, ObjectQueryInput>>): Table[] {
         const known = [...this.store.objects, ...this.store.followed.objects];
 
         return [
@@ -616,7 +616,7 @@ export class ObjectSource {
         // split the queries of types the store serves or replicates from the others
         const known = this.store.followed.objects;
         const entries = Object.entries(named ?? {});
-        const isKnown = (query: ObjectQuery) =>
+        const isKnown = (query: ObjectQueryInput) =>
             known.some(
                 (object) => object.name === query.object && object.package.id === query.package,
             );
@@ -787,8 +787,8 @@ export class ObjectSource {
         // follow the stream's queries of the types the store follows, as the stream
         const stream = RequestId.create(this.store.environment);
         const { ttl } = follow.onDemand;
-        let followed = new Map<string, ObjectQuery>();
-        const unfollow = (queries: Iterable<ObjectQuery>) =>
+        let followed = new Map<string, ObjectQueryInput>();
+        const unfollow = (queries: Iterable<ObjectQueryInput>) =>
             this.store.unfollow(
                 stream,
                 follow,

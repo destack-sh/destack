@@ -9,6 +9,43 @@ export const DEFAULT_PAGE_LIMIT = 50;
 /** The most rows one page returns. */
 export const MAX_PAGE_LIMIT = 1000;
 
+/** A list method's page: its rows and the cursor of the next page, null after the last. */
+export interface ListPage<Item> {
+    /** The page's rows. */
+    readonly items: readonly Item[];
+    /** The cursor continuing after the page, null after the last page. */
+    readonly cursor: string | null;
+}
+
+/** The pages of list methods. */
+export const ListPage = {
+    /** Describe a page of some rows. */
+    schema<Item extends schema.Schema>(item: Item) {
+        return schema.object({
+            /** The page's rows. */
+            items: schema.array(item),
+            /** The cursor continuing after the page, null after the last page. */
+            cursor: schema.string().min(1).nullable(),
+        });
+    },
+
+    /** Read every row of a list, following its cursors page by page. */
+    async *all<Item, Input extends { readonly cursor?: string }>(
+        list: (input: Input) => Promise<ListPage<Item>>,
+        input: Input,
+    ): AsyncGenerator<Item> {
+        let cursor: string | null | undefined;
+        do {
+            // read the next page after the cursor
+            const page = await list(
+                cursor === undefined || cursor === null ? input : { ...input, cursor },
+            );
+            yield* page.items;
+            cursor = page.cursor;
+        } while (cursor !== null);
+    },
+};
+
 /** A page position within a collection scope. */
 export class Page<Position extends schema.Schema> {
     /** The most records the page returns. */

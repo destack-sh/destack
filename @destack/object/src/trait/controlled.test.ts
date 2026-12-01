@@ -9,7 +9,7 @@ import { TestDatabase } from "@destack/db/test";
 import { Identifier, present, schema } from "@destack/schema";
 import { defineObject, device, field, tablesOf, controlled } from "../index.ts";
 import { ObjectRemote } from "../client/index.ts";
-import { ObjectClient } from "../device/index.ts";
+import { ObjectReplica } from "../device/index.ts";
 import { connectBunSqlite } from "@destack/db/bun";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { testCallKey } from "@destack/object/test";
@@ -491,7 +491,7 @@ test("control local objects", async () => {
         Scope.universe.id,
         Identifier.create("device", environment),
     );
-    const client = await ObjectClient.open({
+    const client = await ObjectReplica.open({
         environment,
         database,
         objects: { lamp },
@@ -500,9 +500,9 @@ test("control local objects", async () => {
         device: owner,
         remote: ObjectRemote.local(() => new TypeError("local lamps call no server")),
     });
-    onTestFinished(() => client.close());
+    onTestFinished(() => client.$close());
     const read = async (id: Identifier<"lamp">) => {
-        const row = await client.queryType(lamp).findFirst({ where: { id } });
+        const row = await client.$collection(lamp).findFirst({ where: { id } });
 
         return row === undefined
             ? undefined
@@ -510,18 +510,18 @@ test("control local objects", async () => {
     };
 
     // create a lamp, observe it ready, change it, then delete and finalize it
-    const created = await client.mutate(lamp).create({ color: "red" }).predicted;
-    await client.mutate(lamp).observe({
+    const created = await client.lamp.create({ color: "red" }).predicted;
+    await client.lamp.observe({
         id: created.id,
         observedGeneration: 1,
         conditions: { Ready: { status: "true", reason: "Shown", message: "" } },
-    }).confirmed;
+    });
     const observed = await read(created.id);
-    await client.mutate(lamp).update({ id: created.id, color: "blue" }).confirmed;
+    await client.lamp.update({ id: created.id, color: "blue" });
     const changed = await read(created.id);
-    await client.mutate(lamp).delete({ id: created.id }).confirmed;
+    await client.lamp.delete({ id: created.id });
     const deleting = await read(created.id);
-    await client.mutate(lamp).finalize({ id: created.id }).confirmed;
+    await client.lamp.finalize({ id: created.id });
 
     // expect the observation at generation 1, the change and the deletion each advancing it, and no row once finalized
     expect({ observed, changed, deleting, finalized: await read(created.id) }).toEqual({

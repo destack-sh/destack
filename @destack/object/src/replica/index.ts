@@ -4,7 +4,7 @@ export {
     EphemeralParameters,
     QUERIES_PUBLICATION,
     QueriesParameters,
-    ObjectQuery,
+    ObjectQueryInput,
     storeProcedures,
     PushResult,
     PackageImplementationDescription,

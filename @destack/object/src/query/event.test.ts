@@ -9,7 +9,7 @@ import { testCallKey } from "@destack/object/test";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { defineObject, field, tablesOf } from "../index.ts";
 import { EventView } from "./event.ts";
-import { ObjectClient } from "../device/index.ts";
+import { ObjectReplica } from "../device/index.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
 import objectPackage from "../package.ts";
@@ -406,7 +406,7 @@ test("follow visits on a client", async () => {
     const { environment } = objects;
     const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
     onTestFinished(() => storage.close());
-    const client = await ObjectClient.open({
+    const client = await ObjectReplica.open({
         database: storage.database,
         objects: { visit },
         scope: spaceId,
@@ -414,13 +414,13 @@ test("follow visits on a client", async () => {
         environment,
         remote: objects.as(users.alice).connect(present(servers[0], "the visits' server").package),
     });
-    const followed = client.query.visit.findMany({ where: { page: "home" } }).subscribe();
+    const followed = client.visit.findMany({ where: { page: "home" } }).subscribe();
     let controller = new AbortController();
-    let following = client.follow(controller.signal);
+    let following = client.$follow(controller.signal);
     onTestFinished(async () => {
         controller.abort();
         await following;
-        await client.close();
+        await client.$close();
     });
     await followed.ready;
 
@@ -457,7 +457,7 @@ test("follow visits on a client", async () => {
     await following;
     await visited(users.alice, "visit-01996ab0-0000-7000-8000-0000000000a5", "home");
     controller = new AbortController();
-    following = client.follow(controller.signal);
+    following = client.$follow(controller.signal);
     await storage.database.log.waitUntil(
         async () => (await ids()).length === 3,
         environment.clock.timeout(FOLLOW_MILLISECONDS),

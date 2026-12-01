@@ -2,7 +2,7 @@ import { principal } from "@destack/access";
 import { PackageId } from "@destack/package";
 import { argument, plural, t } from "@destack/locale";
 import { present, schema } from "@destack/schema";
-import { RequestId, Scope, ObjectReference } from "@destack/sync";
+import { Scope, ObjectReference } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import {
     type Action,
@@ -13,7 +13,6 @@ import {
     shareable,
     tag,
     tagging,
-    ListPage,
 } from "../index.ts";
 import objectPackage from "../package.ts";
 import { TestObjectStore, testIdentity } from "../test/index.ts";
@@ -67,17 +66,15 @@ test("tag and filter objects", async () => {
     });
     const work = objects.as(users.alice).client(workPackage);
     const spaceId = objects.scope;
-    const request = () => ({ requestId: RequestId.create(objects.environment) });
-    const q4 = await work.tag.create({ ...request(), scope: spaceId, name: "Q4" });
-    const health = await work.tag.create({ ...request(), scope: spaceId, name: "Health" });
+    const q4 = await work.tag.create({ scope: spaceId, name: "Q4" });
+    const health = await work.tag.create({ scope: spaceId, name: "Health" });
 
     // tag two tasks and a note
-    const post = await work.task.create({ ...request(), scope: spaceId, title: "Post" });
-    const run = await work.task.create({ ...request(), scope: spaceId, title: "Run" });
-    const brief = await work.note.create({ ...request(), scope: spaceId, title: "Brief" });
+    const post = await work.task.create({ scope: spaceId, title: "Post" });
+    const run = await work.task.create({ scope: spaceId, title: "Run" });
+    const brief = await work.note.create({ scope: spaceId, title: "Brief" });
     const put = (object: ObjectType, id: string, tagId: string) =>
         work.tagging.create({
-            ...request(),
             scope: spaceId,
             parent: { packageId: object.policy.definition.packageId, type: object.name, id },
             tag: tag.reference(spaceId, tag.identifier(tagId)),
@@ -87,7 +84,7 @@ test("tag and filter objects", async () => {
     await put(note, brief.id, q4.id);
 
     // read the tasks with their tags, then the tasks and taggings with a tag
-    const listed = await work.task.list({
+    const listed = await work.task.findMany({
         scope: spaceId,
         with: { taggings: { with: { tag: true } } },
     });
@@ -95,39 +92,39 @@ test("tag and filter objects", async () => {
         task.filters().find(({ input }) => input.name === "taggings"),
         "the filter by tag",
     ).comparisons;
-    const either = await work.task.list({
+    const api = objects.as(users.alice).procedures(workPackage);
+    const { items: either } = await api.task.list({
         scope: spaceId,
         where: { taggings: present(has?.write([q4.id, health.id]), "the condition") },
     });
-    const tagged = await work.task.list({
+    const tagged = await work.task.findMany({
         scope: spaceId,
         where: { taggings: { tag: { id: q4.id } } },
     });
-    const on = await work.tagging.list({ scope: spaceId, where: { tag: { id: q4.id } } });
+    const on = await work.tagging.findMany({ scope: spaceId, where: { tag: { id: q4.id } } });
 
     // take Q4 off the post again, by the post and the tag alone
     await work.tagging.untag({
-        ...request(),
         scope: spaceId,
         parent: { packageId: task.policy.definition.packageId, type: task.name, id: post.id },
         tag: tag.reference(spaceId, q4.id),
     });
-    const untagged = await work.task.list({
+    const untagged = await work.task.findMany({
         scope: spaceId,
         where: { taggings: { tag: { id: q4.id } } },
     });
     const tagsOf = (id: string) =>
         schema
             .array(schema.looseObject({ tag: schema.looseObject({ name: schema.string() }) }))
-            .parse(ListPage.expand(listed).find((item) => item["id"] === id)?.["taggings"])
+            .parse(listed.find((item) => item["id"] === id)?.["taggings"])
             .map((each) => each.tag.name);
 
     expect({
         tags: [tagsOf(post.id), tagsOf(run.id)],
         tagged: [either, tagged, untagged].map((listing) =>
-            listing.items.map((item) => item.title).toSorted(),
+            listing.map((item) => item.title).toSorted(),
         ),
-        on: on.items
+        on: on
             .map((item) => [item.parent.type, item.parent.id])
             .toSorted((left, right) => String(left[0]).localeCompare(String(right[0]))),
     }).toEqual({
@@ -148,10 +145,9 @@ test("offer tag actions", async () => {
     });
     const work = objects.as(users.alice).client(workPackage);
     const spaceId = objects.scope;
-    const request = () => ({ requestId: RequestId.create(objects.environment) });
-    const health = await work.tag.create({ ...request(), scope: spaceId, name: "Health" });
-    const post = await work.task.create({ ...request(), scope: spaceId, title: "Post" });
-    const run = await work.task.create({ ...request(), scope: spaceId, title: "Run" });
+    const health = await work.tag.create({ scope: spaceId, name: "Health" });
+    const post = await work.task.create({ scope: spaceId, title: "Post" });
+    const run = await work.task.create({ scope: spaceId, title: "Run" });
 
     // read the tag actions the selected tasks offer, and the calls each makes on them
     const moment = { now: objects.environment.clock.now(), timeZone: "UTC" };
@@ -180,28 +176,28 @@ test("offer tag actions", async () => {
         ).map((invocation) => Tagged.parse(invocation.input));
     const healthy = async () =>
         (
-            await work.task.list({
+            await work.task.findMany({
                 scope: spaceId,
                 where: { taggings: { tag: { id: health.id } } },
             })
-        ).items.map((item) => item.title);
+        ).map((item) => item.title);
 
     // add Health to both twice, then remove it from both
     const add = actionOf("tagging.create");
     const remove = actionOf("tagging.untag");
     for (const input of [...(await inputs(add)), ...(await inputs(add))]) {
-        await work.tagging.create({ ...request(), scope: spaceId, ...input });
+        await work.tagging.create({ scope: spaceId, ...input });
     }
     const added = await healthy();
-    const taggings = await work.tagging.list({ scope: spaceId });
+    const taggings = await work.tagging.findMany({ scope: spaceId });
     for (const input of await inputs(remove)) {
-        await work.tagging.untag({ ...request(), scope: spaceId, ...input });
+        await work.tagging.untag({ scope: spaceId, ...input });
     }
 
     expect({
         titles: [add.title, remove.title],
         added,
-        taggings: taggings.items.length,
+        taggings: taggings.length,
         removed: await healthy(),
     }).toEqual({
         titles: [t.context("action")`Add tag`, t.context("action")`Remove tag`],

@@ -3,7 +3,7 @@ import { onTestFinished } from "@destack/test";
 import { isNull } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { type ObjectConnection } from "../../src/client/index.ts";
-import { ObjectClient } from "../../src/device/index.ts";
+import { ObjectReplica } from "../../src/device/index.ts";
 import { schema, type Identifier } from "@destack/schema";
 import { note, notebook, notesPackage } from "../../src/test/note.ts";
 import { principal } from "@destack/access";
@@ -69,6 +69,7 @@ export async function serveNotes(
 
     return {
         connect: (user: Identifier<"user">) => objects.as(user).client(notesPackage),
+        procedures: (user: Identifier<"user">) => objects.as(user).procedures(notesPackage),
         connection,
         websocket,
         authorize: (user: Identifier<"user">) => objects.as(user).authorize(notesPackage),
@@ -87,10 +88,10 @@ export class Device {
     /** The local database file. */
     readonly storage: TestDatabase;
     /** The objects the device replicates. */
-    readonly client: ObjectClient<typeof DEVICE_OBJECTS>;
+    readonly client: ObjectReplica<typeof DEVICE_OBJECTS>;
     /** The failures the world captured, such as pushing and following. */
     get errors(): CapturedException[] {
-        return worldTelemetry(this.client.environment).exceptions();
+        return worldTelemetry(this.client.$environment).exceptions();
     }
     /** Stop pushing and following. */
     #controller = new AbortController();
@@ -98,7 +99,7 @@ export class Device {
     #loops: Promise<void>[] = [];
 
     /** Store a device's storage and objects. */
-    private constructor(storage: TestDatabase, client: ObjectClient<typeof DEVICE_OBJECTS>) {
+    private constructor(storage: TestDatabase, client: ObjectReplica<typeof DEVICE_OBJECTS>) {
         this.storage = storage;
         this.client = client;
     }
@@ -117,7 +118,7 @@ export class Device {
             dialect: "sqlite",
             storage: "file",
         });
-        const client = await ObjectClient.open({
+        const client = await ObjectReplica.open({
             database: storage.database,
             objects: DEVICE_OBJECTS,
             scope: spaceId,
@@ -127,7 +128,7 @@ export class Device {
             remote,
         });
         for (const object of queried) {
-            client.queryType(object).findMany().subscribe();
+            client.$collection(object).findMany().subscribe();
         }
         const device = new Device(storage, client);
         onTestFinished(() => device.close());
@@ -143,12 +144,12 @@ export class Device {
 
     /** Start following the space, rebasing predictions onto what arrives. */
     follow(): void {
-        this.#loops.push(this.client.follow(this.#controller.signal));
+        this.#loops.push(this.client.$follow(this.#controller.signal));
     }
 
     /** Start pushing queued mutations. */
     push(): void {
-        this.#loops.push(this.client.push(this.#controller.signal));
+        this.#loops.push(this.client.$push(this.#controller.signal));
     }
 
     /** Stop pushing and following and retain the queue and the replica. */
@@ -161,7 +162,7 @@ export class Device {
 
     /** Read the titles of the notes outside the trash the device has. */
     async titles(): Promise<string[]> {
-        const rows = await this.client.database
+        const rows = await this.client.$database
             .select({ title: note.table.title })
             .from(note.table)
             .where(isNull(note.table.deletedAt));
@@ -171,7 +172,7 @@ export class Device {
 
     /** Wait at each commit of the device's database until a read returns the expected value. */
     async waitFor<Value>(read: () => Promise<Value>, expected: Value): Promise<void> {
-        const { database, environment } = this.client;
+        const { $database: database, $environment: environment } = this.client;
         const isReached = async () => isDeepStrictEqual(await read(), expected);
         await database.log.waitUntil(isReached, environment.clock.timeout(WAIT_MILLISECONDS));
     }
@@ -179,7 +180,7 @@ export class Device {
     /** Stop and remove the device. */
     async close(): Promise<void> {
         await this.offline();
-        await this.client.close();
+        await this.client.$close();
         await this.storage.close();
     }
 }

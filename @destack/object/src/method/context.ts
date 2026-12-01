@@ -26,14 +26,14 @@ import {
     type RelationalQueryBuilder,
     type InsertRecord,
     type SelectRecord,
+    type Moment,
 } from "@destack/db";
 import type { Transaction } from "@destack/db/database";
 import type { EventKeyFields, EventKind } from "@destack/event";
 import type { BranchEntry } from "../branch/entry.ts";
-import { ViewSubscriber } from "./query.ts";
+import { ViewSource } from "./query.ts";
 import type { RelationGraph } from "../query/query.ts";
-import type { ObjectQueries } from "../client/access.ts";
-import type { ObjectQueryBuilder } from "../client/query.ts";
+import type { ObjectCollection, ObjectClient } from "../client/collection.ts";
 import { found, Identifier, present, schema, type JsonObject, JsonValue } from "@destack/schema";
 import type { Action } from "../declare/action.ts";
 import type { ActionArguments } from "../declare/call.ts";
@@ -100,6 +100,8 @@ export class MethodContext<
 > {
     /** The object type. */
     readonly object: ObjectOf<{ table: TableOf<Configuration> }>;
+    /** Read the moment views bind their times at: the call's time in the environment's zone. */
+    readonly #moment = (): Moment => ({ now: this.now, timeZone: this.environment.timeZone });
     /** The method's name. */
     readonly name: string;
     /** The method. */
@@ -435,16 +437,16 @@ export class MethodContext<
 
     /** Read a table's or object types' rows in the call's view. */
     read<Read extends Table>(source: Read): RelationalQueryBuilder<Read>;
-    read<const Object extends ObjectType>(object: Object): ObjectQueryBuilder<Object, Object>;
+    read<const Object extends ObjectType>(object: Object): ObjectCollection<Object, Object>;
     read<const Objects extends Readonly<Record<string, ObjectType>>>(
         objects: Objects,
-    ): ObjectQueries<Objects>;
+    ): ObjectClient<Objects>;
     read(
         source: Table | ObjectType | Readonly<Record<string, ObjectType>>,
     ):
         | RelationalQueryBuilder<Table>
-        | ObjectQueryBuilder<ObjectType, ObjectType>
-        | ObjectQueries<Readonly<Record<string, ObjectType>>> {
+        | ObjectCollection<ObjectType, ObjectType>
+        | ObjectClient<Readonly<Record<string, ObjectType>>> {
         // read a table through the hook's session, else the store's view or the client's replica
         if (TABLE in source) {
             const location = this.#location;
@@ -453,14 +455,22 @@ export class MethodContext<
                 ? location.session.read(source)
                 : Execution.snapshot(location).read(source);
         }
-        // query several object types with their relations as clients do, by key
+        // read several object types with their relations as clients do, by key
         else if (MethodContext.#isKeyed(source)) {
-            return ViewSubscriber.queries(source, this.relations, (table) => this.read(table));
+            return ViewSource.collections(
+                source,
+                this.relations,
+                (table) => this.read(table),
+                this.#moment,
+            );
         }
-        // query one object type with its relations as clients do
+        // read one object type with its relations as clients do
         else {
-            return ViewSubscriber.queries({ object: source }, this.relations, (table) =>
-                this.read(table),
+            return ViewSource.collections(
+                { object: source },
+                this.relations,
+                (table) => this.read(table),
+                this.#moment,
             ).object;
         }
     }

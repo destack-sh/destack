@@ -24,9 +24,11 @@ Servers implement them:
 
 Clients call them:
 
-- `createClient` and `ClientOf`: a typed client of a package.
-- `TextDocument`: one text field as an editor edits it, opened with `client.text`.
-- `UndoStack`: a client's undo and redo of the changes it made, as `client.undoStack`.
+- `ObjectReplica`: a scope's objects on a device, each type's collection by key, its own members prefixed with `$`.
+- `ObjectCollection`: one type's reads and verbs, over a replica, HTTP or a server method's reads.
+- `ObjectClient`: object types' collections by key, as a replica, `useClient` and `ObjectCollection.http` give them.
+- `TextDocument`: one text field as an editor edits it, opened with `client.$text`.
+- `UndoStack`: a client's undo and redo of the changes it made, as `client.$undoStack`.
 - `ObjectError`: the reasons a call fails, checked with `ObjectError.is`.
 
 Declare projects and tasks, then create, update and list tasks:
@@ -34,7 +36,7 @@ Declare projects and tasks, then create, update and list tasks:
 ```ts
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, definePackage, field, shareable } from "@destack/object";
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import { schema } from "@destack/schema";
 
 // declare projects, each a scope
@@ -68,26 +70,12 @@ const tasks = definePackage({
     objects: [project, task],
 });
 
-/** Create a task, finish it, and list the open ones. */
-export async function finishTask(
-    client: ClientOf<typeof tasks>,
-    projectId: string,
-    requestId: string,
-) {
-    const created = await client.task.create({
-        projectId,
-        title: "Write the README",
-        requestId,
-    });
-    await client.task.update({
-        projectId,
-        id: created.id,
-        isDone: true,
-        requestId,
-    });
-    const open = await client.task.list({ projectId, where: { isDone: false } });
+/** Create a task, finish it, and find the open ones. */
+export async function finishTask(client: ObjectClient<ObjectsOf<typeof tasks>>, projectId: string) {
+    const created = await client.task.create({ projectId, title: "Write the README" });
+    await client.task.update({ projectId, id: created.id, isDone: true });
 
-    return open;
+    return await client.task.findMany({ scope: projectId, where: { isDone: false } });
 }
 ```
 
@@ -165,7 +153,7 @@ export const fields = {
 ```ts
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, RICH_TEXT, TextType } from "@destack/object";
-import type { ObjectClient } from "@destack/object/device";
+import type { ObjectReplica } from "@destack/object/device";
 
 // declare pages with a rich body
 const page = defineObject(
@@ -181,16 +169,16 @@ const page = defineObject(
 );
 
 /** Type a line into a page's body and bold its first word. */
-export async function write(client: ObjectClient<{ readonly page: typeof page }>, id: string) {
+export async function write(client: ObjectReplica<{ readonly page: typeof page }>, id: string) {
     // type the line, shown at once
-    const body = client.text(page, id, "body");
+    const body = client.$text(page, id, "body");
     await body.ready;
     body.change({ from: 0, to: 0, insert: "Ship the release" });
 
     // bold "Ship", then wait for the store
     const range = body.rope.range(0, 4, TextType.bold);
     const bold = { id: "mark-1", type: "bold", value: true, ...range, order: null };
-    await body.edit([{ mark: bold }]).confirmed;
+    await body.edit([{ mark: bold }]);
     await body.close();
 }
 // body: [{ text: "Ship", marks: { bold: true } }, { text: " the release" }]
@@ -251,7 +239,7 @@ A trait adds fields, methods and rules to a type, each declared with its options
 ```ts
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, orderable } from "@destack/object";
-import type { ObjectClient } from "@destack/object/device";
+import type { ObjectReplica } from "@destack/object/device";
 
 /** A task on a board, ordered within its state. */
 export const task = defineObject({
@@ -265,8 +253,8 @@ export const task = defineObject({
 });
 
 /** Start a task after the one another person started last. */
-export async function start(client: ObjectClient, id: string, last: string): Promise<void> {
-    await client.mutate(task).move({ id, state: "started", after: last }).confirmed;
+export async function start(client: ObjectReplica, id: string, last: string): Promise<void> {
+    await client.$collection(task).move({ id, state: "started", after: last });
 }
 ```
 
@@ -321,8 +309,9 @@ Every type has the standard methods, as AIP-131 to AIP-135 have them, each with 
 | `updateItems`                         | updates listed objects at their revisions, all or none |
 | `query(options)`, `mutation(options)` | declares a method of the type's own, as in tRPC        |
 
-`list` takes a `where` condition, `orderBy`, a `limit` of 50 by default and at most 1000, and a `cursor`.
-Calls take a `requestId`, so a retried call runs once.
+A collection reads with `findMany`, `findFirst`, `get`, `aggregate` and `groups`: awaited once, or followed with `.subscribe()`.
+Its writes return a `Submission`: awaited for the home's answer, with `.predicted` for the local prediction.
+The client names each write's request, so a retried call runs once.
 
 ### MethodContext
 
@@ -363,19 +352,19 @@ A settlement row keeps a prepared call's outside work, so a controller confirms 
 
 ### Calls on a client
 
-An `ObjectClient` follows a scope into a local replica, predicts its own writes there, and sends them to the store.
+An `ObjectReplica` follows a scope into a local replica, predicts its own writes there, and sends them to the store.
 
 ```text
-client.mutate(...)  ─► predicted on the replica at once ─► sent ─► the store's change replaces the prediction
-                     │                                   └ refused: the prediction is rolled back
-                     └ joins the latest unsent mutation when it composes into it, as OT clients buffer
+client.task.move(...) ─► predicted on the replica at once ─► sent ─► the store's change replaces the prediction
+                      │                                   └ refused: the prediction is rolled back
+                      └ joins the latest unsent mutation when it composes into it, as OT clients buffer
 ```
 
 `prepare`, `confirm` and `cancel` run on the server only, so a method with outside work is never predicted.
 
 ### Undo
 
-`client.undoStack` undoes and redoes the changes the client made, each against the object as it is now.
+`client.$undoStack` undoes and redoes the changes the client made, each against the object as it is now.
 
 | Verb            | What it does                                                        |
 | --------------- | ------------------------------------------------------------------- |
@@ -497,7 +486,7 @@ Every type has the standard methods, and `recoverable` adds `restore` to bring a
 ```ts
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, definePackage, field, recoverable, shareable } from "@destack/object";
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 
 // declare projects, each a scope
 const project = defineObject({
@@ -527,50 +516,24 @@ const todos = definePackage({
     objects: [project, todo],
 });
 
-/** Create a todo, read and finish it, list the open ones, then delete and restore it. */
-export async function walkTodo(
-    client: ClientOf<typeof todos>,
-    projectId: string,
-    requests: {
-        readonly create: string;
-        readonly update: string;
-        readonly delete: string;
-        readonly restore: string;
-    },
-) {
+/** Create a todo, read and finish it, find the open ones, then delete and restore it. */
+export async function walkTodo(client: ObjectClient<ObjectsOf<typeof todos>>, projectId: string) {
     // create a todo, then read it back by its identifier
-    const created = await client.todo.create({
-        projectId,
-        title: "Write the README",
-        requestId: requests.create,
-    });
-    const read = await client.todo.get({ projectId, id: created.id });
+    const created = await client.todo.create({ projectId, title: "Write the README" });
+    const read = await client.todo.get({ scope: projectId, id: created.id });
 
-    // finish it, then list the open todos, newest first
-    await client.todo.update({
-        projectId,
-        id: read.id,
-        isDone: true,
-        requestId: requests.update,
-    });
-    const open = await client.todo.list({
-        projectId,
+    // finish it, then find the open todos, newest first
+    await client.todo.update({ projectId, id: read.id, isDone: true });
+    const open = await client.todo.findMany({
+        scope: projectId,
         where: { isDone: false },
         orderBy: { createdAt: "desc" },
         limit: 20,
     });
 
     // delete it to the trash, then restore it
-    await client.todo.delete({
-        projectId,
-        id: read.id,
-        requestId: requests.delete,
-    });
-    const restored = await client.todo.restore({
-        projectId,
-        id: read.id,
-        requestId: requests.restore,
-    });
+    await client.todo.delete({ projectId, id: read.id });
+    const restored = await client.todo.restore({ projectId, id: read.id });
 
     return { open, restored };
 }
@@ -585,7 +548,7 @@ A grant relates a person to the object by a relation, such as `editor`.
 import { argument, plural, t } from "@destack/locale";
 import { principal } from "@destack/access";
 import { definePackage, defineObject, field, shareable } from "@destack/object";
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 
 // declare shareable notebooks
 const notebook = defineObject({
@@ -606,16 +569,14 @@ const notes = definePackage({
 
 /** Let Bob edit a notebook. */
 export async function shareWithBob(
-    client: ClientOf<typeof notes>,
+    client: ObjectClient<ObjectsOf<typeof notes>>,
     scope: string,
     notebookId: string,
     bob: string,
-    requestId: string,
 ) {
     await client.notebook.grant({
         scope,
         id: notebookId,
-        requestId,
         relation: "editor",
         subject: principal.user.reference("universe", bob),
     });
@@ -686,7 +647,7 @@ The value is unique among the live objects of its scope, and deleting the object
 ```ts
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, definePackage, field, recoverable, shareable } from "@destack/object";
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 
 // declare projects, each a scope
 const project = defineObject({
@@ -724,23 +685,11 @@ const boards = definePackage({
 });
 
 /** Get the roadmap board by its name, delete it, and create a new one under the same name. */
-export async function replaceRoadmap(
-    client: ClientOf<typeof boards>,
-    projectId: string,
-    requests: { readonly deleting: string; readonly creating: string },
-) {
-    const roadmap = await client.board.get({ projectId, id: "roadmap" });
-    await client.board.delete({
-        projectId,
-        id: roadmap.id,
-        requestId: requests.deleting,
-    });
+export async function replaceRoadmap(client: ObjectClient<ObjectsOf<typeof boards>>, projectId: string) {
+    const roadmap = await client.board.get({ scope: projectId, id: "roadmap" });
+    await client.board.delete({ projectId, id: roadmap.id });
 
-    return await client.board.create({
-        projectId,
-        name: "roadmap",
-        requestId: requests.creating,
-    });
+    return await client.board.create({ projectId, name: "roadmap" });
 }
 ```
 
@@ -773,7 +722,7 @@ export const card = defineObject({
 ```ts
 import { argument, plural, t } from "@destack/locale";
 import { definePackage, defineObject, field, numbered, Numbered } from "@destack/object";
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { Snapshot } from "@destack/db/database";
 import type { Identifier } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
@@ -826,13 +775,12 @@ const tracker = definePackage({
 
 /** File an issue, and read the identifier its store issued. */
 export async function file(
-    client: ClientOf<typeof tracker>,
+    client: ObjectClient<ObjectsOf<typeof tracker>>,
     scope: string,
     team: ObjectReference & { readonly id: Identifier<"team"> },
-    requestId: string,
     reader: Pick<Snapshot, "read">,
 ) {
-    const filed = await client.issue.create({ scope, requestId, team, title: "Usage" });
+    const filed = await client.issue.create({ scope, team, title: "Usage" });
 
     return await Numbered.identifier(issue, filed, reader);
 }
@@ -850,7 +798,7 @@ export async function open(scope: string, named: string, reader: Pick<Snapshot, 
 ```ts
 import { argument, plural, t } from "@destack/locale";
 import { definePackage, defineObject, field, searchable } from "@destack/object";
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 
 // declare articles searched by title
 const article = defineObject({
@@ -869,11 +817,13 @@ const blog = definePackage({
     objects: [article],
 });
 
-/** List the published articles about Ada, by title. */
-export async function findAboutAda(client: ClientOf<typeof blog>, scope: string) {
-    const where = { AND: [{ SEARCH: "ada" }, { status: "published" }] };
-
-    return await client.article.list({ scope, where, orderBy: { title: "asc" } });
+/** Find the published articles about Ada, by title. */
+export async function findAboutAda(client: ObjectClient<ObjectsOf<typeof blog>>, scope: string) {
+    return await client.article.findMany({
+        scope,
+        where: { AND: [{ SEARCH: "ada" }, { status: "published" }] },
+        orderBy: { title: "asc" },
+    });
 }
 ```
 
@@ -990,13 +940,13 @@ export const setStatus = defineAction({
 
 ### Follow a query and write offline
 
-An `ObjectClient` replicates a scope into a local database.
+An `ObjectReplica` replicates a scope into a local database.
 Its queries follow the replica, and its writes show at once and settle later.
 
 ```ts
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field } from "@destack/object";
-import type { ObjectClient } from "@destack/object/device";
+import type { ObjectReplica } from "@destack/object/device";
 
 // declare notes that can be starred
 const note = defineObject(
@@ -1013,13 +963,13 @@ const note = defineObject(
 
 /** Print the note titles as they change, star a note, and undo it. */
 export async function starAndUndo(
-    client: ObjectClient<{ readonly note: typeof note }>,
+    client: ObjectReplica<{ readonly note: typeof note }>,
     id: string,
     signal: AbortSignal,
 ) {
     // follow the notes in title order
     void (async () => {
-        for await (const notes of client.query.note
+        for await (const notes of client.note
             .findMany({ orderBy: { title: "asc" } })
             .watch(signal)) {
             console.log(notes.map((item) => item.title));
@@ -1027,8 +977,8 @@ export async function starAndUndo(
     })();
 
     // star a note, shown at once, then undo it
-    await client.mutate(note).update({ id, starred: true }).predicted;
-    await client.undoStack.undo().confirmed;
+    await client.note.update({ id, starred: true }).predicted;
+    await client.$undoStack.undo();
 }
 ```
 
@@ -1067,7 +1017,7 @@ export async function printMatches(
     text: string,
     signal: AbortSignal,
 ) {
-    const live = node.search(text, { types, limit: 10, typos: "correct" });
+    const live = node.$search(text, { types, limit: 10, typos: "correct" });
     for await (const { text: found, isCorrected, hits } of live.watch(signal)) {
         console.log(isCorrected ? `results for ${found}` : "results");
         console.log(hits.map(({ reference, row }) => [reference.id, row["title"]]));
@@ -1084,7 +1034,7 @@ An `ObjectFileClient` sends a file in parts, each again until it arrives, and a 
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field } from "@destack/object";
 import type { ObjectFileClient } from "@destack/object/client";
-import type { ObjectClient } from "@destack/object/device";
+import type { ObjectReplica } from "@destack/object/device";
 import type { ObjectReference } from "@destack/sync";
 
 // declare photos of at most 20 MB
@@ -1102,7 +1052,7 @@ export const photo = defineObject(
 
 /** Send a chosen file, printing how far it is, and create a photo of it. */
 export async function add(
-    client: ObjectClient<{ readonly photo: typeof photo }>,
+    client: ObjectReplica<{ readonly photo: typeof photo }>,
     files: ObjectFileClient,
     chosen: File,
 ) {
@@ -1111,7 +1061,7 @@ export async function add(
     upload.watch(() => console.log(upload.status, upload.loaded / upload.size));
     const image = await upload.done;
 
-    return await client.mutate(photo).create({ image }).predicted;
+    return await client.$collection(photo).create({ image }).predicted;
 }
 
 /** Show a photo, streamed and by range as the browser asks. */

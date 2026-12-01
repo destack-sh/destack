@@ -5,16 +5,13 @@ import { Identifier } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { ObjectRemote } from "./index.ts";
-import { ObjectClient } from "../device/index.ts";
+import { ObjectReplica } from "../device/index.ts";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/index.ts";
 import { device } from "../object/device.ts";
 import type { ObjectGroup, ObjectView } from "../presentation/view.ts";
 import { orderable, recoverable } from "../trait/index.ts";
 import { testSimulation } from "../test/index.ts";
-
-/** The moment the views' times are bound at. */
-const MOMENT = { now: 0, timeZone: "UTC" };
 
 /** The permissions of a device's own objects. */
 const access = {
@@ -64,7 +61,7 @@ const task = defineObject(
 test("group by enum", async () => {
     // keep one task open and finish two
     const client = await openClient();
-    const tasks = client.mutate(task);
+    const tasks = client.$collection(task);
     await tasks.create({ title: "Write", status: "done" }).predicted;
     await tasks.create({ title: "Ship", status: "open" }).predicted;
     await tasks.create({ title: "Plan", status: "done" }).predicted;
@@ -77,7 +74,7 @@ test("group by enum", async () => {
         groupBy: "status",
         orderBy: { title: "asc" },
     };
-    const groups = await client.query.task.viewed(view, MOMENT).groups();
+    const groups = await client.task.groups({ view });
 
     expect(titled(groups)).toEqual([
         ["open", ["Ship"]],
@@ -88,11 +85,11 @@ test("group by enum", async () => {
 test("group by reference", async () => {
     // place two lists, a task on the second and one on none
     const client = await openClient();
-    const inbox = await client.mutate(list).create({ name: "Inbox" }).predicted;
-    const later = await client.mutate(list).create({ name: "Later" }).predicted;
-    await client.mutate(task).create({ title: "Ship", list: list.reference(later.scope, later.id) })
+    const inbox = await client.list.create({ name: "Inbox" }).predicted;
+    const later = await client.list.create({ name: "Later" }).predicted;
+    await client.task.create({ title: "Ship", list: list.reference(later.scope, later.id) })
         .predicted;
-    await client.mutate(task).create({ title: "Loose" }).predicted;
+    await client.task.create({ title: "Loose" }).predicted;
 
     // follow the groups by list, empty ones shown, then place a third list
     const view: ObjectView = {
@@ -103,13 +100,13 @@ test("group by reference", async () => {
         hasEmptyGroups: true,
         orderBy: { title: "asc" },
     };
-    const live = client.query.task.viewed(view, MOMENT).groups().subscribe();
+    const live = client.task.groups({ view }).subscribe();
     onTestFinished(() => live.close());
     await live.ready;
     const before = titled(await live.read());
-    const someday = await client.mutate(list).create({ name: "Someday" }).predicted;
+    const someday = await client.list.create({ name: "Someday" }).predicted;
     const after = titled(await live.read());
-    await client.mutate(list).delete({ id: later.id }).predicted;
+    await client.list.delete({ id: later.id }).predicted;
     const trashed = titled(await live.read());
 
     expect({ before, after, trashed }).toEqual({
@@ -144,7 +141,7 @@ async function openClient() {
     onTestFinished(() => database.close());
     const id = Identifier.create("device", environment);
     const caller = principal.device.reference(Scope.universe.id, id);
-    const client = await ObjectClient.open({
+    const client = await ObjectReplica.open({
         environment,
         database,
         objects: { list, task },
@@ -153,7 +150,7 @@ async function openClient() {
         device: caller,
         remote: ObjectRemote.local(() => new TypeError("a device's own objects call no server")),
     });
-    onTestFinished(() => client.close());
+    onTestFinished(() => client.$close());
 
     return client;
 }

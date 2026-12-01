@@ -1,7 +1,8 @@
 import { expect, expectTypeOf, test, onTestFinished, refusal } from "@destack/test";
 import { principal, relation } from "@destack/access";
 import { defineObject } from "../object/object.ts";
-import { ListPage, type MethodInput, scopeRoute } from "./procedure.ts";
+import { ListPage } from "./page.ts";
+import { type MethodInput, scopeRoute } from "./procedure.ts";
 import { field } from "../field/index.ts";
 import { argument, plural, t } from "@destack/locale";
 import { testSimulation, testEvents, serversOf, TestObjectStore } from "../test/index.ts";

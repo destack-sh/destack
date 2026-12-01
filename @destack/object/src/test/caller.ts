@@ -4,11 +4,18 @@ import type { Example } from "@destack/package/declare";
 import { principal, universe } from "@destack/access";
 import { schema } from "@destack/schema";
 import { type Call, type ObjectTypeReference, RequestId, Scope, type Subject } from "@destack/sync";
-import { type ClientOptions, type ClientTarget, createClient } from "../client/package.ts";
+import type { ObjectClient } from "../client/collection.ts";
+import {
+    type ObjectsOf,
+    type ClientOptions,
+    type ClientTarget,
+    createClient,
+} from "../client/package.ts";
+import type { Client, ProcedureRouter } from "../procedure/index.ts";
+import { ObjectCollection } from "../client/collection.ts";
 import type { Package } from "../declare/package.ts";
 import type { ObjectType } from "../object/object.ts";
 import { MethodContext } from "../method/context.ts";
-import type { Client, ProcedureRouter } from "../procedure/index.ts";
 import type { Server } from "../server/http.ts";
 import type { TestSigner } from "./store.ts";
 import {
@@ -97,7 +104,15 @@ export class TestCaller {
     }
 
     /** Call a package's typed client at the package implementing it, its own by default. */
-    client<Definition extends ProcedureRouter>(
+    client<Handle extends Package>(
+        handle: Handle,
+        implementer: Package = handle,
+    ): ObjectClient<ObjectsOf<Handle>> {
+        return ObjectCollection.http(handle, this.endpoint(implementer), this.#scope.environment);
+    }
+
+    /** Call a package's procedures as its HTTP API serves them. */
+    procedures<Definition extends ProcedureRouter>(
         handle: Package & ClientTarget<Definition>,
         implementer: Package = handle,
     ): Client<Definition> {
@@ -172,13 +187,13 @@ export class TestCaller {
             throw new TypeError(`the test store serves no object type ${called.type.type}`);
         }
         const { type, handle } = found;
-        const client: unknown = Reflect.get(this.client(handle), type.name);
-        const procedure: unknown = Reflect.get(Object(client), called.method);
+        const procedures: unknown = Reflect.get(this.procedures(handle), type.key);
+        const procedure: unknown = Reflect.get(Object(procedures), called.method);
         if (typeof procedure !== "function") {
             throw new TypeError(`${type.name} has no method '${called.method}'`);
         }
 
-        // name a mutation's request, or its writer for an ephemeral type
+        // name a change's request, or its writer for an ephemeral type
         const named = !type.method(called.method).mutates
             ? {}
             : type.storage === "ephemeral"

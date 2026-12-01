@@ -186,7 +186,7 @@ export type PackageImplementationDescription = schema.Infer<
 export const WriterId = schema.string().min(1).max(64);
 
 /** A query of one object type's rows in the scope a replica follows, or in every scope. */
-export interface ObjectQuery extends FindOptions {
+export interface ObjectQueryInput extends FindOptions {
     /** The object type, by name. */
     readonly object: string;
     /** The package declaring the type, telling apart packages' types that share a name. */
@@ -204,7 +204,7 @@ export interface ObjectQuery extends FindOptions {
 }
 
 /** A query of one object type's rows in the scope a replica follows, or in every scope. */
-export const ObjectQuery: schema.Schema<ObjectQuery> = schema.object({
+export const ObjectQueryInput: schema.Schema<ObjectQueryInput> = schema.object({
     object: schema.string().min(1),
     package: PackageId,
     scopes: schema.literal("every").exactOptional(),
@@ -226,14 +226,14 @@ export const ACCESS_PUBLICATION = "access";
 /** The parameters of the durable objects publication: named queries, else every listed type. */
 export const QueriesParameters = schema.object({
     /** The named queries, every durable table without them. */
-    queries: schema.record(schema.string(), ObjectQuery).exactOptional(),
+    queries: schema.record(schema.string(), ObjectQueryInput).exactOptional(),
 });
 /** The parameters of the durable objects publication. */
 export type QueriesParameters = schema.Infer<typeof QueriesParameters>;
 
 /** The parameters of the ephemeral objects publication: queries, and the rows' writer. */
 export const EphemeralParameters = schema.object({
-    queries: schema.record(schema.string(), ObjectQuery).exactOptional(),
+    queries: schema.record(schema.string(), ObjectQueryInput).exactOptional(),
     writerId: WriterId,
 });
 

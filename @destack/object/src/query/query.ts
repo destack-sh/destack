@@ -4,7 +4,7 @@ import { Policy, type TableMapping } from "@destack/access";
 import { Scope, type Query } from "@destack/sync";
 
 import { present } from "@destack/schema";
-import type { ObjectQuery } from "../replica/replica.ts";
+import type { ObjectQueryInput } from "../replica/replica.ts";
 import { ObjectType } from "../object/object.ts";
 import { Field } from "../field/field.ts";
 import type { KnownDeclaration } from "../object/description.ts";
@@ -110,7 +110,7 @@ export class RelationGraph {
 
     /** Compile object queries of a scope chain, nearest first, into queries of their tables. */
     queries(
-        queries: Readonly<Record<string, ObjectQuery>> | undefined,
+        queries: Readonly<Record<string, ObjectQueryInput>> | undefined,
         chain: readonly string[],
     ): Record<string, Query> {
         // default to every listed object type of the scope's level
@@ -152,7 +152,7 @@ export class RelationGraph {
     /** Compile one object query: its table, the served types' relations and what it selects. */
     compile(
         object: ObjectType,
-        options: Omit<ObjectQuery, "object" | "package">,
+        options: Omit<ObjectQueryInput, "object" | "package">,
     ): Omit<Query, "scopes"> {
         // refuse a permission the type does not declare
         const { permission, ...found } = options;
@@ -367,7 +367,10 @@ export class RelationGraph {
 /** The derivation of object types' queries: defaults, relations, joins, trash and archive. */
 const QueryDerivation = {
     /** Query every listed object type of a scope level by name, including its trash and archive. */
-    defaultQueries(objects: readonly ObjectType[], isGlobal: boolean): Record<string, ObjectQuery> {
+    defaultQueries(
+        objects: readonly ObjectType[],
+        isGlobal: boolean,
+    ): Record<string, ObjectQueryInput> {
         const listed = objects.filter(
             (object) =>
                 object.listing !== undefined && (object.scope === Scope.universe.id) === isGlobal,
@@ -396,7 +399,7 @@ const QueryDerivation = {
     /** Compile what a query or an included relation selects, requiring a listed object type. */
     compileOptions(
         object: ObjectType,
-        options: Omit<ObjectQuery, "object" | "package">,
+        options: Omit<ObjectQueryInput, "object" | "package">,
         graph: RelationGraph,
         isRoot: boolean,
     ): FindOptions {
@@ -452,7 +455,7 @@ const QueryDerivation = {
     /** Refuse selecting the trash or archive of a type without one, or of an included type. */
     requireSelections(
         object: ObjectType,
-        options: Omit<ObjectQuery, "object" | "package">,
+        options: Omit<ObjectQueryInput, "object" | "package">,
         isRoot: boolean,
     ): void {
         for (const { option, trait, noun, required, invalid } of SELECTIONS) {
@@ -469,7 +472,10 @@ const QueryDerivation = {
     },
 
     /** Select a root query's trashed and archived rows, every row of a state it includes. */
-    selected(object: ObjectType, options: Omit<ObjectQuery, "object" | "package">): Condition[] {
+    selected(
+        object: ObjectType,
+        options: Omit<ObjectQueryInput, "object" | "package">,
+    ): Condition[] {
         return SELECTIONS.flatMap(({ option, trait, column }): Condition[] => {
             const unmarked = { [column]: { isNull: true } };
             const selection = options[option] ?? "exclude";

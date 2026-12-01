@@ -1,12 +1,12 @@
 import { isDeepStrictEqual } from "node:util";
 import type { Environment } from "@destack/environment";
 import { principal } from "@destack/access";
-import { RequestId, Scope } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import { expect, refusal, test, onTestFinished } from "@destack/test";
 import { TestDatabase } from "@destack/db/test";
 import { type Identifier, present, schema } from "@destack/schema";
 import { type ObjectConnection } from "../client/index.ts";
-import { ObjectClient } from "../device/index.ts";
+import { ObjectReplica } from "../device/index.ts";
 import {
     ObjectAppearance,
     defineObject,
@@ -124,7 +124,7 @@ test("number issues per team", async () => {
     });
     const client = objects.as(users.alice).client(issuesPackage);
     const spaceId = objects.scope;
-    const request = () => ({ spaceId, requestId: RequestId.create(objects.environment) });
+    const request = () => ({ spaceId });
     const tracker = await client.team.create({ ...request(), key: "TRK" });
     const engine = await client.team.create({ ...request(), key: "ENG" });
     const create = (teamId: string, title: string) =>
@@ -162,7 +162,7 @@ test("number issues per team", async () => {
     // read each issue's identifier, and find issues by identifier, billing also by its old one
     const reader = objects.database.snapshot();
     const identifiers = await Promise.all(
-        (await client.issue.list({ spaceId })).items.map((item) =>
+        (await client.issue.findMany({ scope: spaceId })).map((item) =>
             Numbered.identifier(issue, item, reader),
         ),
     );
@@ -176,12 +176,15 @@ test("number issues per team", async () => {
         await Numbered.identifier(issue, moved, reader),
         await titleOf("EN-2"),
         await titleOf("ENG-2"),
-        (await client.team.get({ spaceId, id: "ENG" })).key,
+        (await client.team.get({ scope: spaceId, id: "ENG" })).key,
     ];
 
     // let a new team take the old key, which then names it alone
     await client.team.create({ ...request(), key: "ENG" });
-    const retaken = [await titleOf("ENG-2"), (await client.team.get({ spaceId, id: "ENG" })).key];
+    const retaken = [
+        await titleOf("ENG-2"),
+        (await client.team.get({ scope: spaceId, id: "ENG" })).key,
+    ];
 
     expect({
         billing: billing.number,
@@ -213,7 +216,7 @@ test("keep imported numbers", async () => {
     });
     const client = objects.as(users.alice).client(issuesPackage);
     const spaceId = objects.scope;
-    const request = () => ({ spaceId, requestId: RequestId.create(objects.environment) });
+    const request = () => ({ spaceId });
     const tracker = await client.team.create({ ...request(), key: "TRK" });
     const create = (title: string, number?: number) =>
         client.issue.create({
@@ -229,7 +232,7 @@ test("keep imported numbers", async () => {
     const taken = await refusal(create("Search", 120));
 
     // let bob plan issues in the space without assigning numbers, and refuse his number
-    const scoped = () => ({ scope: spaceId, requestId: RequestId.create(objects.environment) });
+    const scoped = () => ({ scope: spaceId });
     const planner = await client.role.create({
         ...scoped(),
         name: "planner",
@@ -284,7 +287,7 @@ test("number orders from 1001", async () => {
     });
     const client = objects.as(users.alice).client(issuesPackage);
     const spaceId = objects.scope;
-    const request = () => ({ spaceId, requestId: RequestId.create(objects.environment) });
+    const request = () => ({ spaceId });
     const orders = [
         await client.order.create({ ...request(), total: 40 }),
         await client.order.create({ ...request(), total: 75 }),
@@ -312,7 +315,7 @@ test("number invoices on finalize", async () => {
     });
     const client = objects.as(users.alice).client(issuesPackage);
     const spaceId = objects.scope;
-    const request = () => ({ spaceId, requestId: RequestId.create(objects.environment) });
+    const request = () => ({ spaceId });
     const acme = await client.team.create({ ...request(), key: "ACME" });
     const other = await client.team.create({ ...request(), key: "OTHER" });
     const kept = await client.invoice.create({
@@ -368,16 +371,16 @@ test("number device-created orders", async () => {
     const phone = await openDevice(objects.environment, objects.scope, users.alice, connection());
 
     // create an order on each, unnumbered while predicted
-    const first = laptop.client.mutate(order).create({ total: 40 });
-    const second = phone.client.mutate(order).create({ total: 75 });
+    const first = laptop.client.order.create({ total: 40 });
+    const second = phone.client.order.create({ total: 75 });
     await Promise.all([first.predicted, second.predicted]);
     const predicted = [await laptop.numbers(), await phone.numbers()];
 
     // go online, the laptop first, and read both devices once each has both orders
     laptop.online();
-    await first.confirmed;
+    await first;
     phone.online();
-    await second.confirmed;
+    await second;
     const confirmed: (readonly [number, number | null])[] = [
         [40, 1001],
         [75, 1002],
@@ -386,8 +389,8 @@ test("number device-created orders", async () => {
     await phone.waitFor(confirmed);
 
     // undo the laptop's creation, then create another order, which takes no number again
-    await laptop.client.undoStack.undo().confirmed;
-    await laptop.client.mutate(order).create({ total: 20 }).confirmed;
+    await laptop.client.$undoStack.undo();
+    await laptop.client.order.create({ total: 20 });
 
     expect({ predicted, recreated: await laptop.numbers() }).toEqual({
         predicted: [[[40, null]], [[75, null]]],
@@ -458,12 +461,12 @@ async function openDevice(
     remote: ObjectConnection,
 ) {
     // create the local database and replicate the space's orders in it
-    const storage = await TestDatabase.create(ObjectClient.tables({ order }), {
+    const storage = await TestDatabase.create(ObjectReplica.tables({ order }), {
         environment: world,
         dialect: "sqlite",
         storage: "file",
     });
-    const client = await ObjectClient.open({
+    const client = await ObjectReplica.open({
         environment: world,
         database: storage.database,
         objects: { order },
@@ -471,7 +474,7 @@ async function openDevice(
         caller: principal.user.reference("universe", user),
         remote,
     });
-    client.query.order.findMany().subscribe();
+    client.order.findMany().subscribe();
     const controller = new AbortController();
     const loops: Promise<void>[] = [];
     onTestFinished(async () => {
@@ -483,7 +486,7 @@ async function openDevice(
     // read the device's orders by total with their numbers, null until the store numbers one
     const numbers = async () =>
         (
-            await client.database
+            await client.$database
                 .select({ total: order.table.total, number: order.table.number })
                 .from(order.table)
         )
@@ -494,11 +497,11 @@ async function openDevice(
         client,
         numbers,
         online: () => {
-            loops.push(client.push(controller.signal), client.follow(controller.signal));
+            loops.push(client.$push(controller.signal), client.$follow(controller.signal));
         },
         waitFor: async (expected: readonly (readonly [number, number | null])[]) => {
             const isReached = async () => isDeepStrictEqual(await numbers(), expected);
-            await client.database.log.waitUntil(isReached, world.clock.timeout(WAIT_MILLISECONDS));
+            await client.$database.log.waitUntil(isReached, world.clock.timeout(WAIT_MILLISECONDS));
         },
     };
 }

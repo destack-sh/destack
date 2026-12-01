@@ -7,7 +7,7 @@ import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { testSimulation } from "../test/index.ts";
 import { ObjectRemote } from "./index.ts";
-import { ObjectClient } from "../device/index.ts";
+import { ObjectReplica } from "../device/index.ts";
 import { defineObject, field, RICH_TEXT, searchable } from "../index.ts";
 import { space } from "../test/space.ts";
 
@@ -75,8 +75,10 @@ const page = defineObject(
 test("search rows live", async () => {
     // open a client whose server never answers
     const environment = testSimulation().environment("view");
-    const storage = await TestDatabase.create(ObjectClient.tables({ note, task }), { environment });
-    const client = await ObjectClient.open({
+    const storage = await TestDatabase.create(ObjectReplica.tables({ note, task }), {
+        environment,
+    });
+    const client = await ObjectReplica.open({
         environment,
         database: storage.database,
         objects: { note, task },
@@ -88,30 +90,30 @@ test("search rows live", async () => {
         remote: ObjectRemote.unanswered(),
     });
     onTestFinished(async () => {
-        await client.close();
+        await client.$close();
         await storage.close();
     });
 
     // search for a word's start, add a note with it, and rename the first
-    const { id } = await client.mutate(note).create({ title: "Order form" }).predicted;
+    const { id } = await client.note.create({ title: "Order form" }).predicted;
     const live = client
-        .queryType(note)
+        .$collection(note)
         .findMany({ where: { SEARCH: "ord" }, orderBy: { title: "asc" } })
         .subscribe();
     const read = async () => (await live.read()).map((row) => row.title);
     const first = await read();
-    await client.mutate(note).create({ title: "Reorder the order book" }).predicted;
+    await client.note.create({ title: "Reorder the order book" }).predicted;
     const added = await read();
-    await client.mutate(note).update({ id, title: "Margins" }).predicted;
+    await client.note.update({ id, title: "Margins" }).predicted;
     const renamed = await read();
     await live.close();
 
     // order the notes by how relevant their titles are, as they are added
     for (const title of ["The order book", "Order", "Border order form"]) {
-        await client.mutate(note).create({ title }).predicted;
+        await client.note.create({ title }).predicted;
     }
     const ordered = client
-        .queryType(note)
+        .$collection(note)
         .findMany({
             where: { SEARCH: "order" },
             extras: { relevance: Expression.relevance(["title"], "order") },
@@ -120,26 +122,26 @@ test("search rows live", async () => {
         })
         .subscribe();
     const best = (await ordered.read()).map((row) => row.title);
-    await client.mutate(note).create({ title: "Order form" }).predicted;
+    await client.note.create({ title: "Order form" }).predicted;
     const bestAfter = (await ordered.read()).map((row) => row.title);
     await ordered.close();
 
     // search both types, as they are added
-    const found = client.search("ord", { types: [note, task], limit: 3 });
+    const found = client.$search("ord", { types: [note, task], limit: 3 });
     const hits = async () =>
         (await found.read()).hits.map(({ type, row }) => [type.name, row["title"]]);
-    await client.mutate(task).create({ title: "Ord" }).predicted;
+    await client.task.create({ title: "Ord" }).predicted;
     const both = await hits();
-    await client.mutate(note).create({ title: "ORD" }).predicted;
+    await client.note.create({ title: "ORD" }).predicted;
     const bothAfter = await hits();
     await found.close();
-    const blank = client.search(" ", { types: [task], limit: 3 });
+    const blank = client.$search(" ", { types: [task], limit: 3 });
     const every = (await blank.read()).hits.map(({ reference }) => reference.type);
     await blank.close();
 
     // search as meant where the text finds nothing, until something has it
     const texts = async (text: string) => {
-        const search = client.search(text, { types: [note, task], limit: 3, typos: "correct" });
+        const search = client.$search(text, { types: [note, task], limit: 3, typos: "correct" });
         const result = await search.read();
         await search.close();
 
@@ -153,7 +155,7 @@ test("search rows live", async () => {
         digit: await texts("order 194"),
         none: await texts("zebra"),
     };
-    const typo = client.search("odrer", { types: [note, task], limit: 3, typos: "correct" });
+    const typo = client.$search("odrer", { types: [note, task], limit: 3, typos: "correct" });
     const stopping = new AbortController();
     const watched = typo.watch(stopping.signal);
     const nextText = async () => {
@@ -164,14 +166,14 @@ test("search rows live", async () => {
             : [next.value.text, next.value.isCorrected, next.value.hits.length];
     };
     const followed = [await nextText(), await nextText()];
-    await client.mutate(note).create({ title: "Odrer" }).predicted;
+    await client.note.create({ title: "Odrer" }).predicted;
     for (let last = await nextText(); last?.[0] !== "odrer"; last = await nextText()) {
         followed.push(last);
     }
     followed.push(await texts("odrer"));
     stopping.abort();
     await typo.close();
-    const kept = client.search("ordr", { types: [note, task], limit: 3 });
+    const kept = client.$search("ordr", { types: [note, task], limit: 3 });
     expect({ meant, followed, kept: await kept.read() }).toEqual({
         meant: {
             typo: ["order", true, 3],
@@ -215,8 +217,8 @@ test("search rows live", async () => {
 test("search rich text as read", async () => {
     // open a client whose server never answers, with a page of a heading, a split word and a mention
     const environment = testSimulation().environment("view");
-    const storage = await TestDatabase.create(ObjectClient.tables({ page }), { environment });
-    const client = await ObjectClient.open({
+    const storage = await TestDatabase.create(ObjectReplica.tables({ page }), { environment });
+    const client = await ObjectReplica.open({
         environment,
         database: storage.database,
         objects: { page },
@@ -228,11 +230,11 @@ test("search rich text as read", async () => {
         remote: ObjectRemote.unanswered(),
     });
     onTestFinished(async () => {
-        await client.close();
+        await client.$close();
         await storage.close();
     });
-    const { id } = await client.mutate(page).create({ title: "Plans" }).predicted;
-    await client.call(page, "edit", {
+    const { id } = await client.page.create({ title: "Plans" }).predicted;
+    await client.$call(page, "edit", {
         id,
         field: "body",
         edits: [
@@ -254,7 +256,7 @@ test("search rich text as read", async () => {
         ],
     }).predicted;
     const found = async (text: string) => {
-        const live = client.search(text, { types: [page], limit: 5 });
+        const live = client.$search(text, { types: [page], limit: 5 });
         const hits = (await live.read()).hits.map(({ row, excerpt }) => [row["title"], excerpt]);
         await live.close();
 

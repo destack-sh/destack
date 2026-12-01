@@ -5,7 +5,7 @@ import { Identifier } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { ObjectRemote } from "../client/index.ts";
-import { ObjectClient } from "../device/index.ts";
+import { ObjectReplica } from "../device/index.ts";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/index.ts";
 import { device } from "../object/device.ts";
@@ -66,14 +66,14 @@ const taskLabel = defineObject(
 test("relate joined types", async () => {
     // label one task urgent and blocked, and another urgent
     const client = await openClient();
-    const write = client.mutate(taskLabel);
+    const write = client.$collection(taskLabel);
     const [ship, plan] = [
-        await client.mutate(task).create({ title: "Ship" }).predicted,
-        await client.mutate(task).create({ title: "Plan" }).predicted,
+        await client.task.create({ title: "Ship" }).predicted,
+        await client.task.create({ title: "Plan" }).predicted,
     ];
     const [urgent, blocked] = [
-        await client.mutate(label).create({ name: "urgent" }).predicted,
-        await client.mutate(label).create({ name: "blocked" }).predicted,
+        await client.label.create({ name: "urgent" }).predicted,
+        await client.label.create({ name: "blocked" }).predicted,
     ];
     const pair = (one: typeof ship, other: typeof urgent) => ({
         task: task.reference(one.scope, one.id),
@@ -84,11 +84,11 @@ test("relate joined types", async () => {
     await write.create(pair(plan, urgent)).predicted;
 
     // read each task's labels and each label's tasks through the junction
-    const tasks = await client.query.task.findMany({
+    const tasks = await client.task.findMany({
         with: { labels: { orderBy: { name: "asc" } } },
         orderBy: { title: "asc" },
     });
-    const labels = await client.query.label.findMany({
+    const labels = await client.label.findMany({
         with: { tasks: { orderBy: { title: "asc" } } },
         orderBy: { name: "asc" },
     });
@@ -111,9 +111,9 @@ test("relate joined types", async () => {
 test("follow junction labels live", async () => {
     // follow a task's labels before it has any
     const client = await openClient();
-    const ship = await client.mutate(task).create({ title: "Ship" }).predicted;
-    const urgent = await client.mutate(label).create({ name: "urgent" }).predicted;
-    const live = client.query.task.findMany({ with: { labels: true } }).subscribe();
+    const ship = await client.task.create({ title: "Ship" }).predicted;
+    const urgent = await client.label.create({ name: "urgent" }).predicted;
+    const live = client.task.findMany({ with: { labels: true } }).subscribe();
     const stopping = new AbortController();
     onTestFinished(async () => {
         stopping.abort();
@@ -130,12 +130,12 @@ test("follow junction labels live", async () => {
 
     // read the task bare, then labelled through a new junction row, then with the label renamed
     const bare = await names();
-    await client.mutate(taskLabel).create({
+    await client.taskLabel.create({
         task: task.reference(ship.scope, ship.id),
         label: label.reference(urgent.scope, urgent.id),
     }).predicted;
     const labelled = await names();
-    await client.mutate(label).update({ id: urgent.id, name: "now" }).predicted;
+    await client.label.update({ id: urgent.id, name: "now" }).predicted;
     const renamed = await names();
 
     expect([bare, labelled, renamed]).toEqual([[[]], [["urgent"]], [["now"]]]);
@@ -167,7 +167,7 @@ async function openClient() {
     onTestFinished(() => database.close());
     const id = Identifier.create("device", environment);
     const caller = principal.device.reference(Scope.universe.id, id);
-    const client = await ObjectClient.open({
+    const client = await ObjectReplica.open({
         environment,
         database,
         objects: { task, label, taskLabel },
@@ -176,7 +176,7 @@ async function openClient() {
         device: caller,
         remote: ObjectRemote.local(() => new TypeError("a device's own objects call no server")),
     });
-    onTestFinished(() => client.close());
+    onTestFinished(() => client.$close());
 
     return client;
 }

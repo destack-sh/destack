@@ -1,3 +1,4 @@
+import { schema } from "@destack/schema";
 import { users } from "../../tests/fixture/user.ts";
 import { expect, refusal, test } from "@destack/test";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
@@ -10,10 +11,12 @@ test("read through read-only methods", async () => {
     device.online();
 
     // read a confirmed notebook as the server has it
-    const created = device.client.mutate(notebook).create({ name: "Travel" });
+    const created = device.client.notebook.create({ name: "Travel" });
     const { id } = await created.predicted;
-    await created.confirmed;
-    const read = await device.client.read(notebook).get({ id });
+    await created;
+    const read = schema
+        .looseObject({ name: schema.string() })
+        .parse(await device.client.$ask(notebook, "get", { id }));
 
     // refuse a mutation sent as a read
     const refused = alice.store.call({

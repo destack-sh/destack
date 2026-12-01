@@ -9,14 +9,7 @@ import {
     type TableCondition,
 } from "@destack/db";
 import { ObjectReference, Scope, RequestId } from "@destack/sync";
-import {
-    type Identifier,
-    type JsonObject,
-    type JsonValue,
-    mapValues,
-    present,
-    schema,
-} from "@destack/schema";
+import { type Identifier, mapValues, schema } from "@destack/schema";
 import { PackageVersion } from "@destack/package";
 import { FractionalIndex } from "../field/fractional-index.ts";
 import { Procedure } from "../procedure/index.ts";
@@ -35,7 +28,7 @@ import type {
 } from "../object/object.ts";
 import type { MethodKind } from "./kind.ts";
 import { Casing } from "../object/name.ts";
-import { type ListFields, WriterId } from "../replica/replica.ts";
+import { WriterId } from "../replica/replica.ts";
 import { Method, type MoveParent } from "./method.ts";
 import type { InputObject, InputSchema } from "./input.ts";
 import type { RecordProcedures } from "./builder.ts";
@@ -108,77 +101,6 @@ export const PageFields = {
     cursor: schema.string().min(1).exactOptional(),
     /** The largest page to return. */
     limit: schema.number().int().min(1).max(MAX_PAGE_LIMIT).exactOptional(),
-};
-
-/** A list method's page: its rows and the cursor of the next page, null after the last. */
-export interface ListPage<Item> {
-    /** The page's rows. */
-    readonly items: readonly Item[];
-    /** The cursor continuing after the page, null after the last page. */
-    readonly cursor: string | null;
-}
-
-/** A listed page as a client reads it: its items, and the records their relations include. */
-export type ListedPage = {
-    /** The listed items. */
-    readonly items: readonly JsonObject[];
-    /** The records the items' relations include, each once, and the relations between them. */
-    readonly included?: schema.Infer<typeof ListFields.included>;
-};
-
-/** The pages of list methods. */
-export const ListPage = {
-    /** Describe a page of some rows. */
-    schema<Item extends schema.Schema>(item: Item) {
-        return schema.object({
-            /** The page's rows. */
-            items: schema.array(item),
-            /** The cursor continuing after the page, null after the last page. */
-            cursor: schema.string().min(1).nullable(),
-        });
-    },
-
-    /** Read every row of a list, following its cursors page by page. */
-    async *all<Item, Input extends { readonly cursor?: string }>(
-        list: (input: Input) => Promise<ListPage<Item>>,
-        input: Input,
-    ): AsyncGenerator<Item> {
-        let cursor: string | null | undefined;
-        do {
-            // read the next page after the cursor
-            const page = await list(
-                cursor === undefined || cursor === null ? input : { ...input, cursor },
-            );
-            yield* page.items;
-            cursor = page.cursor;
-        } while (cursor !== null);
-    },
-
-    /** Read a page's items with their included records in place. */
-    expand(page: ListedPage): JsonObject[] {
-        // read a record with each relation replaced by its records, a relation to none keeping its value
-        const { records = {}, relations = {} } = page.included ?? {};
-        const read = (id: string): JsonObject => {
-            const record = present(records[id], `the included record ${id}`);
-
-            return place(record);
-        };
-        const place = (record: JsonObject): JsonObject => {
-            const related = relations[schema.string().parse(record["id"])] ?? {};
-            const entries = Object.entries(related).map(([name, value]): [string, JsonValue] => [
-                name,
-                value === null
-                    ? (record[name] ?? null)
-                    : typeof value === "string"
-                      ? read(value)
-                      : value.map((id) => read(id)),
-            ]);
-
-            return { ...record, ...Object.fromEntries(entries) };
-        };
-
-        return page.items.map((item) => place(item));
-    },
 };
 
 /** The revision a change requires. */
@@ -399,6 +321,13 @@ type ProcedureOf<
 > = MethodProcedures<Object>[Name] & {
     readonly "~orpc": { readonly inputSchema: schema.Schema; readonly outputSchema: schema.Schema };
 };
+
+/** The names of an object type's methods that change nothing. */
+export type QueryName<Object extends ObjectType> = {
+    [Name in CallableName<Object>]: Object["methods"][Name] extends { mutates: false }
+        ? Name
+        : never;
+}[CallableName<Object>];
 
 /** A method's input as a client gives it, without scope and request identifiers, per variant. */
 export type MethodInput<Object extends ObjectType, Name extends MethodName<Object>> =

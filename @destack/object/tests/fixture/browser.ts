@@ -5,7 +5,7 @@ import type { Subject } from "@destack/sync";
 import { type BrowserTabWorker } from "../../src/client/browser.ts";
 import { BrowserDevice } from "../../src/device/browser.ts";
 import { type ObjectRemote } from "../../src/client/index.ts";
-import { ObjectClient } from "../../src/device/index.ts";
+import { ObjectReplica } from "../../src/device/index.ts";
 import type { ObjectType } from "../../src/object/object.ts";
 import { spaceId } from "./device.ts";
 
@@ -16,7 +16,7 @@ export async function deviceDatabase(
 ): Promise<DatabaseConnection> {
     const memory = await WasmClient.memory(environment);
 
-    return connectWasmSqlite(memory, ObjectClient.tables(objects), { name: "notes", environment });
+    return connectWasmSqlite(memory, ObjectReplica.tables(objects), { name: "notes", environment });
 }
 
 /** Serve a person's device to a browser's tabs over one database, as its worker does. */

@@ -92,7 +92,6 @@ test("enforce unique handles across databases", async () => {
     // let one space claim a handle, and refuse it to another space
     const ada = await east.alice.profile.create({
         spaceId: east.spaceId,
-        requestId: RequestId.create(world),
         handle: "ada",
     });
     expect(await handle("ada")).toBe(ada.id);
@@ -100,7 +99,6 @@ test("enforce unique handles across databases", async () => {
         await refusal(
             west.bob.profile.create({
                 spaceId: west.spaceId,
-                requestId: RequestId.create(world),
                 handle: "ada",
             }),
         ),
@@ -110,19 +108,16 @@ test("enforce unique handles across databases", async () => {
     await east.alice.profile.update({
         spaceId: east.spaceId,
         id: ada.id,
-        requestId: RequestId.create(world),
         revision: ada.revision,
         handle: "lovelace",
     });
     const bob = await west.bob.profile.create({
         spaceId: west.spaceId,
-        requestId: RequestId.create(world),
         handle: "ada",
     });
     await east.alice.profile.delete({
         spaceId: east.spaceId,
         id: ada.id,
-        requestId: RequestId.create(world),
         revision: ada.revision + 1,
     });
     expect([await handle("ada"), await handle("lovelace")]).toEqual([bob.id, undefined]);
@@ -131,7 +126,6 @@ test("enforce unique handles across databases", async () => {
     await west.bob.profile.update({
         spaceId: west.spaceId,
         id: bob.id,
-        requestId: RequestId.create(world),
         revision: bob.revision,
         handle: null,
     });
@@ -173,7 +167,6 @@ test("reserve names before commit", async () => {
     // create a profile claiming a handle
     await east.alice.profile.create({
         spaceId: east.spaceId,
-        requestId: RequestId.create(world),
         handle: "ada",
     });
 
@@ -575,7 +568,7 @@ async function storeUnindexed(world: Environment, handles: readonly string[]) {
     // create one profile per handle, then stop serving the type
     const alice = served.as(users.alice).client(unindexedPackage);
     for (const name of handles) {
-        await alice.profile.create({ spaceId, requestId: RequestId.create(world), handle: name });
+        await alice.profile.create({ spaceId, handle: name });
     }
     await served[Symbol.asyncDispose]();
 

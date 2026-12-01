@@ -12,6 +12,7 @@ import { Edition } from "@destack/schema";
 import { traceCalls } from "../procedure/telemetry.ts";
 import { BOOKMARK_HEADER, Bookmark } from "../procedure/bookmark.ts";
 import type { Environment } from "@destack/environment";
+import type { ObjectType } from "../object/object.ts";
 
 /** The longest a call waits for a starting server. */
 const STARTING_WAIT_MILLISECONDS = 10_000;
@@ -29,11 +30,16 @@ export interface ClientTarget<Definition extends ProcedureRouter> {
     readonly router: Definition;
 }
 
-/** A typed HTTP client of a package, as createClient creates it. */
-export type ClientOf<
-    Handle extends { readonly router: ProcedureRouter },
-    Context extends ClientContext = Record<never, never>,
-> = Client<Handle["router"], Context>;
+/** The object types a package's handle serves, by their literal route keys. */
+export type ObjectsOf<Handle extends { readonly objects: object }> = {
+    readonly [Key in keyof Handle["objects"] as string extends Key ? never : Key & string]: Extract<
+        Handle["objects"][Key],
+        ObjectType
+    >;
+};
+
+/** Call a package's procedures over HTTP by path. */
+export type ProcedureCall = (path: readonly string[], input: unknown) => Promise<unknown>;
 
 /** Create a typed HTTP client of a package at an endpoint, sending and retrying in a world. */
 export function createClient<
@@ -44,6 +50,32 @@ export function createClient<
     options: ClientOptions<Context>,
     environment: Environment,
 ): Client<Definition, Context> {
+    return createORPCClient<Client<Definition, Context>>({
+        call: linkCall(target, options, environment),
+    });
+}
+
+/** Call a package's procedures over HTTP at an endpoint, sending and retrying in a world. */
+export function procedureCall(
+    target: ClientTarget<ProcedureRouter>,
+    options: ClientOptions,
+    environment: Environment,
+): ProcedureCall {
+    const call = linkCall(target, options, environment);
+
+    return (path, input) => call(path, input, { context: {} });
+}
+
+/** Call a package's procedures through an OpenAPI link, traced, with each call's options. */
+function linkCall<Context extends ClientContext>(
+    target: ClientTarget<ProcedureRouter>,
+    options: ClientOptions<Context>,
+    environment: Environment,
+): (
+    path: readonly string[],
+    input: unknown,
+    callOptions: Parameters<OpenAPILink<Context>["call"]>[2],
+) => Promise<unknown> {
     // create the client telemetry, and read each called procedure's release and edition once
     const traced = traceCalls("client", "orpc", environment);
     const headersOf = procedureHeaders(target.router);
@@ -111,9 +143,7 @@ export function createClient<
         ],
     });
 
-    return createORPCClient<Client<Definition, Context>>({
-        call: (path, input, callOptions) => traced(path, () => link.call(path, input, callOptions)),
-    });
+    return (path, input, callOptions) => traced(path, () => link.call(path, input, callOptions));
 }
 
 /** Read the release and edition headers a call to a router's procedure sends. */

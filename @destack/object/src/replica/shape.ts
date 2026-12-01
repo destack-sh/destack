@@ -9,7 +9,7 @@ import {
     EXTERNAL_PUBLICATION,
     QUERIES_PUBLICATION,
     QueriesParameters,
-    ObjectQuery,
+    ObjectQueryInput,
 } from "./replica.ts";
 
 /** How long a live query stays followed once no follower asks: five minutes, Zero's default. */
@@ -56,10 +56,10 @@ export class Shape<Parameters extends object = object> {
     }
 
     /** Follow live queries of some object types of one publication, one key per query. */
-    static queried(objects: readonly ObjectType[]): Shape<{ readonly query: ObjectQuery }> {
+    static queried(objects: readonly ObjectType[]): Shape<{ readonly query: ObjectQueryInput }> {
         return new Shape({
             name: Shape.publicationOf(nth(objects, 0)),
-            parameters: schema.object({ query: ObjectQuery }),
+            parameters: schema.object({ query: ObjectQueryInput }),
             objects,
             queries: ({ query }) => [query],
         });
@@ -93,7 +93,7 @@ export class Shape<Parameters extends object = object> {
     }
 
     /** Write the shape's queries for a key's parameters. */
-    queries(parameters: Parameters): readonly ObjectQuery[] {
+    queries(parameters: Parameters): readonly ObjectQueryInput[] {
         return this.#definition.queries(parameters);
     }
 
@@ -198,7 +198,7 @@ export class Shape<Parameters extends object = object> {
     }
 
     /** Name each key's queries by the shape, the key's values, its type and position. */
-    keyed(keys: readonly object[]): Record<string, ObjectQuery> {
+    keyed(keys: readonly object[]): Record<string, ObjectQueryInput> {
         return Object.fromEntries(
             keys.flatMap((key) => {
                 const parameters = this.parameters.parse(key);
@@ -210,7 +210,7 @@ export class Shape<Parameters extends object = object> {
     }
 
     /** Name the queries of some parameters by a prefix, their type and position. */
-    #named(parameters: Parameters, prefix: string): Record<string, ObjectQuery> {
+    #named(parameters: Parameters, prefix: string): Record<string, ObjectQueryInput> {
         // refuse a query of a type the shape does not list
         const queries = this.queries(parameters);
         const stray = queries.find(
@@ -264,7 +264,7 @@ interface ShapeDefinition<Parameters extends object> {
     /** The object types its queries read. */
     readonly objects: readonly ObjectType[];
     /** Write the queries for a key's parameters. */
-    queries(parameters: Parameters): readonly ObjectQuery[];
+    queries(parameters: Parameters): readonly ObjectQueryInput[];
 }
 
 /** A key a store follows a shape at, and the principal its replica is decided for. */

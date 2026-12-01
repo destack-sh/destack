@@ -18,7 +18,7 @@ import { RequestId, Scope } from "@destack/sync";
 import { subjectContext, testCallKey } from "@destack/object/test";
 import { expect, onTestFinished, test } from "@destack/test";
 import { implementPackage } from "./index.ts";
-import { ObjectClient } from "../device/index.ts";
+import { ObjectReplica } from "../device/index.ts";
 import { definePackage, type MethodVisibility } from "@destack/object";
 import { notebook, notesPackage } from "../test/note.ts";
 import objectPackage from "../package.ts";
@@ -203,12 +203,12 @@ test("read external objects", async () => {
         }),
     );
     onTestFinished(() => served[Symbol.asyncDispose]());
-    const local = await TestDatabase.create(ObjectClient.tables({ notebook, entry }), {
+    const local = await TestDatabase.create(ObjectReplica.tables({ notebook, entry }), {
         environment: world,
         dialect: "sqlite",
     });
     onTestFinished(() => local.close());
-    const client = await ObjectClient.open({
+    const client = await ObjectReplica.open({
         environment: world,
         database: local.database,
         objects: { notebook, entry },
@@ -217,13 +217,13 @@ test("read external objects", async () => {
         remote: served.as(users.alice).connect(notebooks, { scope: spaceId }),
     });
     const stopping = new AbortController();
-    const running = client.run(stopping.signal);
+    const running = client.$run(stopping.signal);
     onTestFinished(async () => {
         stopping.abort();
         await running;
-        await client.close();
+        await client.$close();
     });
-    const entries = client.query.entry.findMany().subscribe();
+    const entries = client.entry.findMany().subscribe();
     await entries.ready;
     await expect.poll(async () => (await entries.read()).map((row) => row.term)).toEqual([term]);
     expect(worldTelemetry(world).exceptions()).toEqual([]);

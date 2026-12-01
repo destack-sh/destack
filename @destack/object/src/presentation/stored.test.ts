@@ -1,6 +1,6 @@
 import { principal } from "@destack/access";
 import { t } from "@destack/locale";
-import { RequestId, Scope } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { definePackage } from "../index.ts";
 import objectPackage from "../package.ts";
@@ -22,7 +22,6 @@ test("save and read a view", async () => {
     const client = objects.as(users.alice).client(viewsPackage);
     const request = () => ({
         scope: objects.scope,
-        requestId: RequestId.create(objects.environment),
     });
 
     // save a board of tasks by status, then a board grouping nothing

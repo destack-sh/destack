@@ -1,7 +1,7 @@
 import { argument, plural, t } from "@destack/locale";
 import { PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
-import { RequestId, Scope } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { defineObject, definePackage, field, shareable } from "../index.ts";
 import { implementPackage } from "./index.ts";
@@ -68,13 +68,10 @@ test("reach protocol types only", async () => {
         scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000312"),
     });
     const alice = objects.as(users.alice);
-    const requested = () => RequestId.create(objects.environment);
     await alice
         .client(ledgerPackage, booksPackage)
-        .entry.create({ spaceId: objects.scope, requestId: requested(), amount: 12 });
-    await alice
-        .client(booksPackage)
-        .audit.create({ spaceId: objects.scope, requestId: requested(), note: "checked" });
+        .entry.create({ spaceId: objects.scope, amount: 12 });
+    await alice.client(booksPackage).audit.create({ spaceId: objects.scope, note: "checked" });
 
     // connect for the ledger, then list its entries, the books' audits, and describe the store
     const ledger = alice.connect(booksPackage, { scope: objects.scope }, ledgerPackage);

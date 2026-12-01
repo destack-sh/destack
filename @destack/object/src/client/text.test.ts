@@ -16,7 +16,7 @@ import { PackageVersion } from "@destack/package";
 import { definePackage } from "@destack/object";
 import { RequestId, Scope } from "@destack/sync";
 import { type ObjectConnection } from "./index.ts";
-import { ObjectClient } from "../device/index.ts";
+import { ObjectReplica } from "../device/index.ts";
 import {
     textChunkTable,
     CHUNK_CHARACTERS,
@@ -124,14 +124,14 @@ async function serveDocuments(world: Environment) {
 /** Open a user's client of the space on a new local database, following every document. */
 async function openClient(world: Environment, name: Identifier<"user">, remote: ObjectConnection) {
     // create the local database and follow the documents
-    const tables = ObjectClient.tables({ document });
+    const tables = ObjectReplica.tables({ document });
     const storage = await TestDatabase.create(tables, {
         environment: world,
         dialect: "sqlite",
         storage: "file",
     });
     onTestFinished(() => storage.close());
-    const client = await ObjectClient.open({
+    const client = await ObjectReplica.open({
         environment: world,
         database: storage.database,
         objects: { document },
@@ -139,15 +139,15 @@ async function openClient(world: Environment, name: Identifier<"user">, remote: 
         caller: principal.user.reference("universe", name),
         remote,
     });
-    const live = client.query.document.findMany().subscribe();
+    const live = client.document.findMany().subscribe();
 
     // push and follow until the test finishes, reading the world's captured failures
     const stop = new AbortController();
-    const running = client.run(stop.signal);
+    const running = client.$run(stop.signal);
     onTestFinished(async () => {
         stop.abort();
         await running;
-        await client.close();
+        await client.$close();
     });
 
     return {
@@ -190,7 +190,6 @@ test("edit through chunk splits", async () => {
     const bob = connectAs(users.bob);
     const created = await alice.document.create({
         spaceId,
-        requestId: RequestId.create(world),
         title: "Plan",
     });
     expect(created.body).toEqual([]);
@@ -208,7 +207,6 @@ test("edit through chunk splits", async () => {
         return alice.document.edit({
             spaceId,
             id: created.id,
-            requestId: RequestId.create(world),
             field: "body",
             edits,
         });
@@ -241,38 +239,41 @@ test("edit through chunk splits", async () => {
     // read the text assembled through get and list
     const text = mirror.text();
     expect(text.length).toBe(8000 - 400);
-    expect(TextSpan.plain((await alice.document.get({ spaceId, id: created.id })).body)).toBe(text);
     expect(
-        (await alice.document.list({ spaceId })).items.map((item) => TextSpan.plain(item.body)),
+        TextSpan.plain((await alice.document.get({ scope: spaceId, id: created.id })).body),
+    ).toBe(text);
+    expect(
+        (await alice.document.findMany({ scope: spaceId })).map((item) =>
+            TextSpan.plain(item.body),
+        ),
     ).toEqual([text]);
 
     // undo the deletion exactly through its inverse
     const undone = await alice.document.edit({
         spaceId,
         id: created.id,
-        requestId: RequestId.create(world),
         field: "body",
         edits: deleted.inverse,
     });
-    expect(TextSpan.plain((await alice.document.get({ spaceId, id: created.id })).body)).toBe(
-        digits(1000) + digits(5000, 3) + digits(2000, 1000),
-    );
+    expect(
+        TextSpan.plain((await alice.document.get({ scope: spaceId, id: created.id })).body),
+    ).toBe(digits(1000) + digits(5000, 3) + digits(2000, 1000));
 
     // redo the deletion through the undo's inverse
     await alice.document.edit({
         spaceId,
         id: created.id,
-        requestId: RequestId.create(world),
         field: "body",
         edits: undone.inverse,
     });
-    expect(TextSpan.plain((await alice.document.get({ spaceId, id: created.id })).body)).toBe(text);
+    expect(
+        TextSpan.plain((await alice.document.get({ scope: spaceId, id: created.id })).body),
+    ).toBe(text);
 
     // refuse text in a plain update, and an edit referring to a missing element
     const replaced = {
         spaceId,
         id: created.id,
-        requestId: RequestId.create(world),
         body: "replaced",
     };
     const plain = await refusal(alice.document.update(replaced));
@@ -286,7 +287,6 @@ test("edit through chunk splits", async () => {
             alice.document.edit({
                 spaceId,
                 id: created.id,
-                requestId: RequestId.create(world),
                 field: "body",
                 edits: [
                     {
@@ -310,7 +310,6 @@ test("edit through chunk splits", async () => {
             alice.document.edit({
                 spaceId,
                 id: created.id,
-                requestId: RequestId.create(world),
                 field: "body",
                 edits: [{ insert: "x", run: "alice", start: 0 }],
             }),
@@ -335,12 +334,11 @@ test("edit through chunk splits", async () => {
 
     // hide the text from a caller without read, and show it once shared
     const listed = async () =>
-        (await bob.document.list({ spaceId })).items.map((item) => TextSpan.plain(item.body));
+        (await bob.document.findMany({ scope: spaceId })).map((item) => TextSpan.plain(item.body));
     expect(await listed()).toEqual([]);
     await alice.document.grant({
         spaceId,
         id: created.id,
-        requestId: RequestId.create(world),
         relation: "editor",
         subject: principal.user.reference("universe", users.bob),
     });
@@ -358,19 +356,19 @@ test("converge predicted edits", async () => {
         const carol = await openClient(world, users.carol, connection(users.carol));
 
         // create a shared document with a first line
-        const created = alice.client.mutate(document).create({ title: "Plan" });
+        const created = alice.client.document.create({ title: "Plan" });
         const { id } = await created.predicted;
-        await created.confirmed;
+        await created;
         const base = new TextSequence().change(
             { from: 0, to: 0, insert: "hello world" },
             { run: "alice", offset: 0 },
         );
-        await alice.client.mutate(document).edit({ id, field: "body", edits: base }).confirmed;
-        await alice.client.mutate(document).grant({
+        await alice.client.document.edit({ id, field: "body", edits: base });
+        await alice.client.document.grant({
             id,
             relation: "editor",
             subject: principal.user.reference("universe", users.bob),
-        }).confirmed;
+        });
         await expect.poll(() => body(bob.live)).toEqual(["hello world"]);
 
         // predict one edit on each client at once and see each locally first
@@ -383,8 +381,8 @@ test("converge predicted edits", async () => {
             { from: 11, to: 11, insert: "!" },
             { run: "bob", offset: 0 },
         );
-        const shouted = alice.client.mutate(document).edit({ id, field: "body", edits: shout });
-        const exclaimed = bob.client.mutate(document).edit({ id, field: "body", edits: exclaim });
+        const shouted = alice.client.document.edit({ id, field: "body", edits: shout });
+        const exclaimed = bob.client.document.edit({ id, field: "body", edits: exclaim });
         await Promise.all([shouted.predicted, exclaimed.predicted]);
         expect([await body(alice.live), await body(bob.live)]).toEqual([
             ["HELLO world"],
@@ -392,18 +390,18 @@ test("converge predicted edits", async () => {
         ]);
 
         // converge both replicas once both edits arrive at the server
-        await Promise.all([shouted.confirmed, exclaimed.confirmed]);
+        await Promise.all([shouted, exclaimed]);
         await expect.poll(() => body(alice.live)).toEqual(["HELLO world!"]);
         await expect.poll(() => body(bob.live)).toEqual(["HELLO world!"]);
 
         // undo alice's edit exactly, leaving bob's
-        await alice.client.undoStack.undo().confirmed;
+        await alice.client.$undoStack.undo();
         await expect.poll(() => body(bob.live)).toEqual(["hello world!"]);
         expect(await body(alice.live)).toEqual(["hello world!"]);
 
         // store no chunks for a caller without read
         await carol.live.ready;
-        const stored = await carol.client.database.select().from(textChunkTable);
+        const stored = await carol.client.$database.select().from(textChunkTable);
         expect([await body(carol.live), stored]).toEqual([[], []]);
         expect([alice.errors, bob.errors, carol.errors]).toEqual([[], [], []]);
     })();
@@ -417,26 +415,26 @@ test("type after a refused edit", async () => {
     const alice = await openClient(world, users.alice, connection(users.alice));
     const bob = await openClient(world, users.bob, connection(users.bob));
     const share = (granted: "viewer" | "editor") =>
-        alice.client.mutate(document).grant({
+        alice.client.document.grant({
             id,
             relation: granted,
             subject: principal.user.reference("universe", users.bob),
-        }).confirmed;
+        });
 
     // share a document with bob for reading only, and follow its body on his client
-    const created = alice.client.mutate(document).create({ title: "Plan" });
+    const created = alice.client.document.create({ title: "Plan" });
     const { id } = await created.predicted;
-    await created.confirmed;
+    await created;
     await share("viewer");
     await expect.poll(() => body(bob.live)).toEqual([""]);
-    const text = bob.client.text(document, id, "body");
+    const text = bob.client.$text(document, id, "body");
     onTestFinished(() => text.close());
     await text.ready;
 
     // type while bob may only read, then again once he may edit
-    const refused = await refusal(text.change({ from: 0, to: 0, insert: "no" }).confirmed);
+    const refused = await refusal(text.change({ from: 0, to: 0, insert: "no" }));
     await share("editor");
-    await text.change({ from: 0, to: 0, insert: "yes" }).confirmed;
+    await text.change({ from: 0, to: 0, insert: "yes" });
     await expect.poll(() => body(alice.live)).toEqual(["yes"]);
     expect({ refused, text: text.rope.read().text() }).toEqual({
         refused: [
@@ -457,15 +455,15 @@ test("type by offsets", async () => {
     const bob = await openClient(world, users.bob, connection(users.bob));
 
     // create a document shared with bob and follow its body as a sequence
-    const created = alice.client.mutate(document).create({ title: "Plan" });
+    const created = alice.client.document.create({ title: "Plan" });
     const { id } = await created.predicted;
-    await created.confirmed;
-    await alice.client.mutate(document).grant({
+    await created;
+    await alice.client.document.grant({
         id,
         relation: "editor",
         subject: principal.user.reference("universe", users.bob),
-    }).confirmed;
-    const text = alice.client.text(document, id, "body");
+    });
+    const text = alice.client.$text(document, id, "body");
     onTestFinished(() => text.close());
     await text.ready;
 
@@ -476,7 +474,7 @@ test("type by offsets", async () => {
     const local = text.rope.read();
 
     // converge bob's replica and keep the typing in one run
-    await Promise.all(typed.map((submission) => submission.confirmed));
+    await Promise.all(typed.map((submission) => submission));
     await expect.poll(() => body(bob.live)).toEqual(["Hello world"]);
     const runs = text.rope.read().runs.length;
     expect([local.text(), runs, alice.errors, bob.errors]).toEqual(["Hello world", 1, [], []]);
@@ -489,10 +487,10 @@ test("undo typing in bursts", async () => {
 
     const { connection } = await serveDocuments(world);
     const alice = await openClient(world, users.alice, connection(users.alice));
-    const created = alice.client.mutate(document).create({ title: "Plan" });
+    const created = alice.client.document.create({ title: "Plan" });
     const { id } = await created.predicted;
-    await created.confirmed;
-    const text = alice.client.text(document, id, "body");
+    await created;
+    const text = alice.client.$text(document, id, "body");
     onTestFinished(() => text.close());
     await text.ready;
     const type = async (keys: string) => {
@@ -513,7 +511,7 @@ test("undo typing in bursts", async () => {
     }
     await text.change({ from: 8, to: 8, insert: " there" }).predicted;
     await type("!");
-    await alice.client.undoStack.close();
+    await alice.client.$undoStack.close();
     await type("?");
 
     // undo each burst, reading the text and the edit calls each undo made
@@ -524,8 +522,8 @@ test("undo typing in bursts", async () => {
         }),
     );
     for (let step = 0; step < 6; step += 1) {
-        await alice.client.undoStack.undo().confirmed;
-        const entry = await alice.client.undoStack.latest("undone");
+        await alice.client.$undoStack.undo();
+        const entry = await alice.client.$undoStack.latest("undone");
         const steps = Steps.parse(entry?.steps);
         undone.push({
             text: text.rope.read().text(),
@@ -551,18 +549,16 @@ test("format with marks and nodes", async () => {
     const alice = connectAs(users.alice);
     const created = await alice.document.create({
         spaceId,
-        requestId: RequestId.create(world),
         title: "Plan",
     });
     const edit = (edits: TextEdit[], text: "body" | "summary" = "body") =>
         alice.document.edit({
             spaceId,
             id: created.id,
-            requestId: RequestId.create(world),
             field: text,
             edits,
         });
-    const read = async () => (await alice.document.get({ spaceId, id: created.id })).body;
+    const read = async () => (await alice.document.get({ scope: spaceId, id: created.id })).body;
 
     // type a line, then bold "hello", link "world", head it, and mention bob after it in one edit
     await edit([{ insert: "hello world", run: "alice.1", start: 0 }]);
@@ -649,14 +645,12 @@ test("continue runs as one piece", async () => {
     const alice = connectAs(users.alice);
     const created = await alice.document.create({
         spaceId,
-        requestId: RequestId.create(world),
         title: "Plan",
     });
     const edit = (edits: TextEdit[]) =>
         alice.document.edit({
             spaceId,
             id: created.id,
-            requestId: RequestId.create(world),
             field: "body",
             edits,
         });
@@ -664,13 +658,11 @@ test("continue runs as one piece", async () => {
     // give another document pieces of the same run, one of them starting at 3
     const other = await alice.document.create({
         spaceId,
-        requestId: RequestId.create(world),
         title: "Notes",
     });
     await alice.document.edit({
         spaceId,
         id: other.id,
-        requestId: RequestId.create(world),
         field: "body",
         edits: [
             { insert: "abc", run: "alice.1", start: 0 },
@@ -718,14 +710,12 @@ test("keep marks through splits", async () => {
     const alice = connectAs(users.alice);
     const created = await alice.document.create({
         spaceId,
-        requestId: RequestId.create(world),
         title: "Plan",
     });
     const edit = (edits: TextEdit[]) =>
         alice.document.edit({
             spaceId,
             id: created.id,
-            requestId: RequestId.create(world),
             field: "body",
             edits,
         });
@@ -756,7 +746,7 @@ test("keep marks through splits", async () => {
     // read the grown bold word and its one chunk
     const rows = await database.select().from(textChunkTable);
     const holders = rows.filter((row) => row.marks.length > 0);
-    const read = (await alice.document.get({ spaceId, id: created.id })).body;
+    const read = (await alice.document.get({ scope: spaceId, id: created.id })).body;
     expect({
         chunks: rows.length > 2,
         last: read.at(-1),
@@ -777,15 +767,15 @@ test("predict marks until ordered", async () => {
 
     const { connection } = await serveDocuments(world);
     const alice = await openClient(world, users.alice, connection(users.alice));
-    const created = alice.client.mutate(document).create({ title: "Plan" });
+    const created = alice.client.document.create({ title: "Plan" });
     const { id } = await created.predicted;
-    await created.confirmed;
-    const text = alice.client.text(document, id, "body");
+    await created;
+    const text = alice.client.$text(document, id, "body");
     onTestFinished(() => text.close());
     await text.ready;
 
     // type, then bold the first word, reading the prediction before the store confirms it
-    await text.change({ from: 0, to: 0, insert: "hello world" }).confirmed;
+    await text.change({ from: 0, to: 0, insert: "hello world" });
     const sequence = text.rope.read();
     const bold: TextMark = {
         id: "mark.1",
@@ -796,7 +786,7 @@ test("predict marks until ordered", async () => {
     };
     const marked = text.edit([{ mark: bold }]);
     const predicted = text.rope.read().marks.map((mark) => mark.order);
-    await marked.confirmed;
+    await marked;
     await expect.poll(() => text.rope.read().marks.map((mark) => mark.order)).toEqual([1]);
     const spans = text.rope
         .read()
@@ -888,7 +878,6 @@ test("create text with marks", async () => {
     ];
     const created = await alice.document.create({
         spaceId,
-        requestId: RequestId.create(world),
         title: "Plan",
         body: spans,
     });
@@ -901,7 +890,7 @@ test("create text with marks", async () => {
     ]);
     expect([
         created.body,
-        (await alice.document.get({ spaceId, id: created.id })).body,
+        (await alice.document.get({ scope: spaceId, id: created.id })).body,
         nodes,
     ]).toEqual([spans, spans, [["mention", mention.value, 1]]]);
 });

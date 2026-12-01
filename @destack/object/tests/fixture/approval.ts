@@ -11,7 +11,7 @@ import {
 import type { Environment } from "@destack/environment";
 import { PackageVersion } from "@destack/package";
 import { Identifier, schema } from "@destack/schema";
-import { RequestId, Scope, type Subject } from "@destack/sync";
+import { Scope, type Subject } from "@destack/sync";
 import { onTestFinished } from "@destack/test";
 import {
     approval,
@@ -195,7 +195,6 @@ export async function openApprovals(): Promise<TestApproval> {
     const access = served.as(alice).client(objectPackage);
     const member = await access.role.create({
         scope: served.scope,
-        requestId: RequestId.create(served.environment),
         name: "member",
         description: "Reads and approves notes",
         permissions: [note.permission("read"), note.permission("approve")],
@@ -203,7 +202,6 @@ export async function openApprovals(): Promise<TestApproval> {
     const bind = async (id: string, role: string, subject: Subject) => {
         await access.relationship.create({
             scope: served.scope,
-            requestId: RequestId.create(served.environment),
             object: note.reference(served.scope, id),
             role,
             subject,
@@ -220,14 +218,10 @@ export async function openApprovals(): Promise<TestApproval> {
         });
     };
     const write = async () => {
-        const { id } = await served
-            .as(alice)
-            .client(notesPackage)
-            .note.create({
-                scope: served.scope,
-                requestId: RequestId.create(served.environment),
-                title: "Plan",
-            });
+        const { id } = await served.as(alice).client(notesPackage).note.create({
+            scope: served.scope,
+            title: "Plan",
+        });
         for (const subject of [bob, carol]) {
             await bind(id, member.id, subject);
         }
@@ -246,7 +240,6 @@ export async function openApprovals(): Promise<TestApproval> {
             .client(objectPackage)
             .grant.create({
                 scope: delegator.id,
-                requestId: RequestId.create(served.environment),
                 delegate,
                 permissions: [...permissions],
             });
@@ -271,7 +264,6 @@ export async function openApprovals(): Promise<TestApproval> {
         const approvals = served.as(approver).client(objectPackage).approval;
         await approvals[decision]({
             ...approval.target(asked),
-            requestId: RequestId.create(served.environment),
         });
     };
 

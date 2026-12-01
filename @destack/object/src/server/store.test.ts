@@ -1,4 +1,4 @@
-import { Scope, type Call, RequestId, type Subject, ObjectReference } from "@destack/sync";
+import { Scope, type Call, RequestId, type Subject } from "@destack/sync";
 import { expect, test, onTestFinished, refusal } from "@destack/test";
 import {
     Package,
@@ -34,7 +34,7 @@ import { defineDatabase, TABLE } from "@destack/db";
 import { Failure } from "@destack/error";
 import { principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
-import { type Identifier, schema, present, type JsonValue } from "@destack/schema";
+import { type Identifier, nth, schema, present, type JsonValue } from "@destack/schema";
 import { graph, PackageVersion } from "@destack/package";
 import { OBJECT_KIND, PACKAGE_KIND, type PackageIdentity, defineMount } from "@destack/object";
 import { describePackage } from "@destack/object/inspect";
@@ -48,11 +48,11 @@ import { argument, plural, t } from "@destack/locale";
 import { pagesPackage, page, pageDatabase } from "../../tests/fixture/page.ts";
 import { BuildLayer } from "@destack/package/manifest";
 import { ResourceContext } from "@destack/resource/context";
-import { createClient } from "@destack/object/client";
+import { ObjectCollection } from "@destack/object/client";
 import type { ServerContext } from "@destack/object/workload";
 import { TestRemote } from "../test/publisher.ts";
 import { type ObjectConnection } from "../client/index.ts";
-import { ObjectClient } from "../device/index.ts";
+import { ObjectReplica } from "../device/index.ts";
 
 test("serve and call examples", async () => {
     // serve the notes in a space of the fixture's space type
@@ -72,8 +72,8 @@ test("serve and call examples", async () => {
     // read it as its owner alone, and refuse a scope or a type the store does not serve
     const names = async (user: typeof users.alice) =>
         (
-            await objects.as(user).client(notesPackage).notebook.list({ spaceId: objects.scope })
-        ).items.map((item) => item.name);
+            await objects.as(user).client(notesPackage).notebook.findMany({ scope: objects.scope })
+        ).map((item) => item.name);
     const given = (example: Parameters<TestCaller["given"]>[0]) =>
         objects.as(users.alice).given(example);
     expect([await names(users.alice), await names(users.bob)]).toEqual([["Research"], []]);
@@ -1152,14 +1152,10 @@ test("serve a later applied package", async () => {
     objects.apply([...objects.store.servers, labels]);
 
     // create a label through the applied package, pages keeping its handler
-    const created = await objects
-        .as(users.alice)
-        .client(labelsPackage)
-        .label.create({
-            spaceId: objects.scope,
-            requestId: RequestId.create(objects.environment),
-            name: "Urgent",
-        });
+    const created = await objects.as(users.alice).client(labelsPackage).label.create({
+        spaceId: objects.scope,
+        name: "Urgent",
+    });
     const [, kept] = objects.store.packages;
 
     expect({
@@ -1228,11 +1224,6 @@ test("drop positions of removed jobs", async () => {
         running,
     );
 });
-
-/** Build a call's space and a new request. */
-function input(world: Environment) {
-    return { spaceId, requestId: RequestId.create(world) };
-}
 
 /** The refusal of a method in the capped space, stating the way out of the cap. */
 function refused(method: string): readonly [string, string, string] {
@@ -1308,7 +1299,11 @@ async function serveInstalledNotes(world: Environment) {
     return {
         environment: world,
         database,
-        alice: createClient(notesPackage, served.as(users.alice).endpoint(notesPackage), world),
+        alice: ObjectCollection.http(
+            notesPackage,
+            served.as(users.alice).endpoint(notesPackage),
+            world,
+        ),
     };
 }
 
@@ -1318,34 +1313,34 @@ test("cap writes over storage", async () => {
 
     // create a notebook with two notes
     const { database, alice } = await serveInstalledNotes(world);
-    const book = await alice.notebook.create({ ...input(world), name: "Travel" });
-    const packing = await alice.note.create({ ...input(world), title: "Packing" });
-    const tickets = await alice.note.create({ ...input(world), title: "Tickets" });
+    const book = await alice.notebook.create({ spaceId, name: "Travel" });
+    const packing = await alice.note.create({ spaceId, title: "Packing" });
+    const tickets = await alice.note.create({ spaceId, title: "Tickets" });
 
     // cap the space's storage, as the replica of its scope row arrives from its machine
     await database.commit((transaction) => Scope.cap(transaction, spaceId, world.clock.now()));
-    const created = await refusal(alice.note.create({ ...input(world), title: "Hotels" }));
-    const updated = await refusal(
-        alice.notebook.update({ ...input(world), id: book.id, name: "Trips" }),
-    );
+    const created = await refusal(alice.note.create({ spaceId, title: "Hotels" }));
+    const updated = await refusal(alice.notebook.update({ spaceId, id: book.id, name: "Trips" }));
 
     // list the notes, and move one to the trash, which frees storage
-    const listed = await alice.note.list({ spaceId });
-    await alice.note.delete({ ...input(world), id: packing.id });
-    const restored = await refusal(alice.note.restore({ ...input(world), id: packing.id }));
+    const listed = await alice.note.findMany({ scope: spaceId });
+    await alice.note.delete({ spaceId, id: packing.id });
+    const restored = await refusal(alice.note.restore({ spaceId, id: packing.id }));
 
     // lift the cap, writing again
     await database.commit((transaction) => Scope.cap(transaction, spaceId, null));
-    const hotels = await alice.note.create({ ...input(world), title: "Hotels" });
+    const hotels = await alice.note.create({ spaceId, title: "Hotels" });
 
     // state the refused method and the way out of the cap
     expect({
         created,
         updated,
-        listed: listed.items.map((item) => item.title).toSorted(),
+        listed: listed.map((item) => item.title).toSorted(),
         restored,
         hotels: hotels.title,
-        remaining: (await alice.note.list({ spaceId })).items.map((item) => item.id).toSorted(),
+        remaining: (await alice.note.findMany({ scope: spaceId }))
+            .map((item) => item.id)
+            .toSorted(),
     }).toEqual({
         created: refused("note.create"),
         updated: refused("notebook.update"),
@@ -1542,10 +1537,9 @@ test("include several reference types", async () => {
     const { connect, connection } = await serveBookmarks(world);
     const alice = connect(users.alice);
     const bob = connect(users.bob);
-    const create = () => ({ spaceId: spaceId, requestId: RequestId.create(world) });
-    const plan = await alice.page.create({ ...create(), title: "Plan" });
-    const ship = await alice.task.create({ ...create(), title: "Ship" });
-    const secret = await bob.page.create({ ...create(), title: "Secret" });
+    const plan = await alice.page.create({ spaceId, title: "Plan" });
+    const ship = await alice.task.create({ spaceId, title: "Ship" });
+    const secret = await bob.page.create({ spaceId, title: "Secret" });
 
     // bookmark all three as alice
     const references = [
@@ -1556,30 +1550,31 @@ test("include several reference types", async () => {
     for (const reference of references) {
         await alice.bookmark.create({
             spaceId: spaceId,
-            requestId: RequestId.create(world),
             target: reference,
         });
     }
 
     // read the targets through the include and through get
     const device = await openClient(world, users.alice, connection(users.alice));
-    const included = device.query.bookmark.findMany({ with: { target: true } }).subscribe();
-    const got = device.get(references);
+    const included = device.bookmark.findMany({ with: { target: true } }).subscribe();
     onTestFinished(async () => {
         await included.close();
-        await got.close();
     });
-    await Promise.all([included.ready, got.ready]);
+    await included.ready;
     const titles = (await included.read()).map(
         (item) => TITLED.parse(item.target ?? { title: null }).title,
     );
-    const rows = await got.read();
+    const types: readonly ObjectType[] = [privatePage, task, privatePage];
+    const got = await Promise.all(
+        references.map((reference, index) =>
+            device
+                .$collection(nth(types, index))
+                .findFirst({ scopes: "every", where: { id: reference.id } }),
+        ),
+    );
 
     // expect bob's page absent from both
-    expect([
-        titles,
-        references.map((reference) => rows.get(ObjectReference.key(reference))?.["title"] ?? null),
-    ]).toEqual([
+    expect([titles, got.map((row) => TITLED.parse(row ?? { title: null }).title)]).toEqual([
         ["Plan", "Ship", null],
         ["Plan", "Ship", null],
     ]);
@@ -1618,13 +1613,13 @@ async function serveBookmarks(world: Environment) {
 /** Open a user's device client of the space. */
 async function openClient(world: Environment, name: Identifier<"user">, remote: ObjectConnection) {
     // create the local database
-    const storage = await TestDatabase.create(ObjectClient.tables(OBJECTS), {
+    const storage = await TestDatabase.create(ObjectReplica.tables(OBJECTS), {
         environment: world,
         dialect: "sqlite",
         storage: "file",
     });
     onTestFinished(() => storage.close());
-    const client = await ObjectClient.open({
+    const client = await ObjectReplica.open({
         environment: world,
         database: storage.database,
         objects: OBJECTS,
@@ -1635,11 +1630,11 @@ async function openClient(world: Environment, name: Identifier<"user">, remote: 
 
     // push and follow until the test finishes
     const stop = new AbortController();
-    const running = client.run(stop.signal);
+    const running = client.$run(stop.signal);
     onTestFinished(async () => {
         stop.abort();
         await running;
-        await client.close();
+        await client.$close();
     });
 
     return client;

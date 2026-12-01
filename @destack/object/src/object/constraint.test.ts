@@ -1,7 +1,7 @@
 import { principal, through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { schema } from "@destack/schema";
-import { RequestId, Scope } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { defineObject, definePackage, field } from "../index.ts";
 import { TestObjectStore, testIdentity } from "../test/index.ts";
@@ -41,16 +41,16 @@ test("rename and remove by slug", async () => {
     });
     const client = objects.as(users.alice).client(channelsPackage);
     const scope = objects.scope;
-    const request = () => ({ scope, requestId: RequestId.create(objects.environment) });
+    const request = () => ({ scope });
     await client.channel.create({ ...request(), slug: "general", title: "General" });
 
     // rename it by its slug, then remove it by its slug, then try the slug again
     const renamed = await client.channel.rename({ ...request(), slug: "general", title: "Lobby" });
     await client.channel.remove({ ...request(), slug: "general" });
-    const left = await client.channel.list({ scope });
+    const left = await client.channel.findMany({ scope: scope });
     const missing = await refusal(client.channel.remove({ ...request(), slug: "general" }));
 
-    expect({ title: renamed.title, left: left.items.length, missing }).toEqual({
+    expect({ title: renamed.title, left: left.length, missing }).toEqual({
         title: "Lobby",
         left: 0,
         missing: ["NOT_FOUND", "NOT_FOUND", "channel not found"],

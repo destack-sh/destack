@@ -387,7 +387,6 @@ test("trash and restore with children", async () => {
     const scope = objects.scope;
     const input = () => ({
         spaceId: scope,
-        requestId: RequestId.create(objects.environment),
     });
     const kept = await client.folder.create({ ...input(), name: "Plans" });
     await client.page.create({ ...input(), parent: { id: kept.id }, title: "First" });
@@ -449,7 +448,6 @@ test("record only the parent deletion", async () => {
     const client = objects.as(users.alice).client(pagesPackage);
     const input = () => ({
         spaceId: objects.scope,
-        requestId: RequestId.create(objects.environment),
     });
     const folderCreated = await client.folder.create({ ...input(), name: "Plans" });
     await client.page.create({

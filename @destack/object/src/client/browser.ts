@@ -1,30 +1,21 @@
-import type { ListedPage } from "../method/procedure.ts";
-import { type JsonObject, mapValues, schema } from "@destack/schema";
+import { type JsonObject, schema } from "@destack/schema";
 import { broadcastChannel } from "@destack/db/channel";
+import type { Moment } from "@destack/db";
 import { type Environment, waitAborted } from "@destack/environment";
 import type {} from "@destack/environment/browser";
-import { type ObjectReference, RequestId, type Subject } from "@destack/sync";
+import { RequestId, type Subject } from "@destack/sync";
 import { ObjectError } from "../error/index.ts";
-import {
-    type LiveQuery,
-    type MutationContext,
-    type Mutator,
-    type ObjectAccess,
-    type ObjectMutators,
-    type ObjectQueries,
-    type SearchOptions,
-    type SearchResult,
-    type Submission,
-} from "./access.ts";
+import type { MutationContext, Submission } from "./submission.ts";
+import type { SearchOptions, SearchResult } from "./search.ts";
+import { ObjectCollection, type ObjectClient, ObjectSource } from "./collection.ts";
 import { ObjectNode } from "./node.ts";
-import { ObjectQueryBuilder, type Subscriber } from "./query.ts";
+import type { Subscription } from "./query.ts";
 import { TextDocument } from "./text.ts";
 import type { Action } from "../declare/action.ts";
 import type { ActionArguments } from "../declare/call.ts";
 import type { Place } from "../declare/place.ts";
 import type { ActionContext } from "../declare/template.ts";
 import type { ActionInputs } from "../declare/variable.ts";
-import { Method } from "../method/method.ts";
 import type { ObjectType, PermissionOf } from "../object/object.ts";
 import { ChannelRemote } from "../replica/channel.ts";
 import type {} from "@destack/package/import-meta";
@@ -41,32 +32,33 @@ export type BrowserTabEnvironment = Environment<"locks" | "broadcast" | "storage
 /** Start the device worker, returning how to stop it. */
 export type BrowserTabWorker = () => Promise<() => Promise<void>>;
 
-/** A tab's node of one scope, its reads and writes forwarded to the person's device. */
-export class BrowserTab<
+/** A handle on a scope's replica held elsewhere, such as at the device a tab reaches. */
+export class ObjectReplicaHandle<
     Objects extends Readonly<Record<string, ObjectType>> = Readonly<Record<string, ObjectType>>,
 > implements ObjectNode<Objects> {
     /** The scope whose objects the tab reads and writes. */
-    readonly scope: string;
+    readonly $scope: string;
     /** The calling principal. */
-    readonly caller: Subject;
+    readonly $caller: Subject;
     /** The object types the tab reads and writes. */
-    readonly objects: readonly ObjectType[];
+    readonly $objects: readonly ObjectType[];
     /** The environment the tab runs in. */
-    readonly environment: Environment;
-    /** Follow queries live at the device, predictions included. */
-    readonly subscriber: Subscriber;
-    /** The relational queries of the object types, by key. */
-    readonly query: ObjectQueries<Objects>;
+    readonly $environment: Environment;
+    /** Where the tab's collections read live at the device and call, predictions included. */
+    readonly $source: ObjectSource;
+    /** Read the moment views bind their times at: the tab's clock in its zone. */
+    readonly #moment = (): Moment => this.$context().moment;
+
     /** The person's undo and redo at the device. */
-    readonly undoStack: ObjectNode["undoStack"];
+    readonly $undoStack: ObjectNode["$undoStack"];
     /** Settles once the device has the caller's access rows, or refuses with why not. */
-    readonly ready: Promise<void>;
+    readonly $ready: Promise<void>;
     /** The device the tab reads and writes through, as a party sharing the page's one channel. */
     readonly #remote: ChannelRemote;
     /** The page's election of the device. */
     readonly #election: DeviceElection;
     /** The tab that joined the channel, which leaves it, absent for that tab itself. */
-    readonly #base: BrowserTab | undefined;
+    readonly #base: ObjectReplicaHandle | undefined;
 
     /** Read and write one scope through the device on a channel. */
     private constructor(
@@ -78,24 +70,31 @@ export class BrowserTab<
             readonly election: DeviceElection;
             readonly environment: Environment;
         },
-        base?: BrowserTab,
+        base?: ObjectReplicaHandle,
     ) {
         // read and write the scope's object types at the device
         this.#remote = remote;
         this.#election = options.election;
         this.#base = base;
-        this.scope = options.scope;
-        this.caller = options.caller;
-        this.objects = Object.values(options.objects);
-        this.environment = options.environment;
-        this.subscriber = remote.subscriber(options.scope, this.objects);
-        this.query = ObjectQueryBuilder.of(this.subscriber, options.objects);
-        this.undoStack = remote.undoStack(options.scope);
+        this.$scope = options.scope;
+        this.$caller = options.caller;
+        this.$objects = Object.values(options.objects);
+        this.$environment = options.environment;
+        this.$source = ObjectSource.of({
+            ...remote.reads(options.scope),
+            call: (object, name, input) => this.$call(object, name, input),
+            ask: (object, name, input) => this.$ask(object, name, input),
+        });
+        this.$undoStack = remote.undoStack(options.scope);
 
         // be ready once the device has the scope's access rows, refusing once the election fails
         const ready = remote.ready(options.scope);
-        this.ready = Promise.race([ready, options.election.failed]);
-        this.ready.catch(() => {});
+        this.$ready = Promise.race([ready, options.election.failed]);
+        this.$ready.catch(() => {});
+
+        // give each object type its collection by key
+        const collections = ObjectCollection.each(this.$source, options.objects, this.#moment);
+        ObjectCollection.define(this, collections);
     }
 
     /** Open a tab's node of one scope over the person's device on the origin's channel. */
@@ -112,136 +111,101 @@ export class BrowserTab<
         readonly election: DeviceElection;
         /** The environment the tab runs in, with the browser's channels. */
         readonly environment: Environment & BrowserTabEnvironment;
-    }): BrowserTab<Objects> {
+    }): ObjectReplicaHandle<Objects> & ObjectClient<Objects> {
         // join the device's channel as one party
         const { environment } = options;
         const channel = broadcastChannel(`destack:${options.name}`, environment);
         const remote = new ChannelRemote(channel, RequestId.create(environment), environment);
 
-        return new BrowserTab(remote, options);
-    }
-
-    /** Read and change some of the tab's object types by key, refusing types it lacks. */
-    of<const Selected extends Readonly<Record<string, ObjectType>>>(
-        objects: Selected,
-    ): ObjectAccess<Selected> {
-        // require the tab's types
-        for (const object of Object.values(objects)) {
-            if (!this.objects.some((type) => type.same(object))) {
-                throw new TypeError(`the tab has no object '${object.name}'`);
-            }
-        }
-
-        return {
-            query: ObjectQueryBuilder.of(this.subscriber, objects),
-            mutate: mapValues<Selected, ObjectMutators<Selected>>(objects, (object) =>
-                this.mutate(object),
-            ),
-            mutation: (run) => this.mutation(run),
-            undoStack: this.undoStack,
-            call: (object, name, input) => this.call(object, name, input),
-            check: (object, id, permission) => this.check(object, id, permission),
-        };
-    }
-
-    /** Query one of the tab's object types. */
-    queryType<Object extends ObjectType>(
-        object: Object,
-    ): ObjectQueryBuilder<Object, Objects[keyof Objects]> {
-        return new ObjectQueryBuilder(this.subscriber, object);
+        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the constructor defines each key's collection
+        return new ObjectReplicaHandle(remote, options) as ObjectReplicaHandle<Objects> &
+            ObjectClient<Objects>;
     }
 
     /** Search the objects of some of the tab's types live at the device. */
-    search(text: string, options: SearchOptions): LiveQuery<SearchResult> {
-        return this.#remote.search(this.scope, this.objects, text, options);
+    $search(text: string, options: SearchOptions): Subscription<SearchResult> {
+        return this.#remote.search(this.$scope, this.$objects, text, options);
     }
 
-    /** Call an object type's mutating methods, one mutation per call. */
-    mutate<Object extends ObjectType>(object: Object): Mutator<Object> {
-        return mapValues<Readonly<Record<string, Method>>, Mutator<Object>>(
-            Object.fromEntries(
-                Object.entries(object.methods).filter(
-                    ([, method]) => method.mutates && Method.isRouted(method),
-                ),
-            ),
-            (_method, name) => (input: JsonObject) => this.call(object, name, input),
-        );
+    /** Read and call one of the tab's object types, refusing one it does not hold. */
+    $collection<Object extends ObjectType>(
+        object: Object,
+    ): ObjectCollection<Object, Objects[keyof Objects]> {
+        // require a type the tab holds
+        if (!this.$objects.some((type) => type.same(object))) {
+            throw new TypeError(`the tab has no object '${object.name}'`);
+        }
+
+        return ObjectCollection.of(this.$source, object, this.#moment);
     }
 
     /** Call an object type's mutating method by name as one mutation, predicted at the device. */
-    call(object: ObjectType, name: string, input: JsonObject): Submission<unknown> {
-        return this.#remote.mutate(this.scope, object, name, input);
+    $call(object: ObjectType, name: string, input: JsonObject): Submission<unknown> {
+        return this.#remote.mutate(this.$scope, object, name, input);
+    }
+
+    /** Call an object type's method that reads by name at its home, through the device. */
+    $ask(object: ObjectType, name: string, input: JsonObject): Promise<unknown> {
+        return this.#remote.ask(this.$scope, object, name, input);
     }
 
     /** Predict several calls together at the device and queue them as one mutation. */
-    mutation<Value>(run: (mutation: MutationContext) => Promise<Value>): Submission<Value> {
-        return this.#remote.mutation(this.scope, run);
+    $mutation<Value>(run: (mutation: MutationContext) => Promise<Value>): Submission<Value> {
+        return this.#remote.mutation(this.$scope, run);
     }
 
     /** Run an action's call on resolved inputs, predicted at the device. */
-    perform<Inputs extends ActionInputs>(
+    $perform<Inputs extends ActionInputs>(
         action: Action<Inputs>,
         values: ActionArguments<Inputs>,
     ): Submission<readonly unknown[]> {
-        return ObjectNode.perform(this, action, values, (run) => this.mutation(run));
+        return ObjectNode.perform(this, action, values, (run) => this.$mutation(run));
     }
 
     /** Read what actions read here: who the tab is for, its scope, the time, and some places. */
-    context(places: readonly Place[] = []): ActionContext {
+    $context(places: readonly Place[] = []): ActionContext {
         return ObjectNode.context(this, places);
     }
 
-    /** Follow objects by reference across types and scopes. */
-    get(references: readonly ObjectReference[]): LiveQuery<ReadonlyMap<string, JsonObject>> {
-        return ObjectNode.get(this, references);
-    }
-
-    /** Read objects by reference once: the rows the device has, else the server's answer. */
-    fetch(references: readonly ObjectReference[]): Promise<readonly JsonObject[]> {
-        return ObjectNode.fetch(this, references);
-    }
-
-    /** Read a listed page's items with their related records in place, across spaces. */
-    expand(page: ListedPage): Promise<readonly JsonObject[]> {
-        return ObjectNode.expand(this, page);
-    }
-
     /** Follow one text field of an object as an editor edits it. */
-    text(object: ObjectType, id: string, field: string): TextDocument {
+    $text(object: ObjectType, id: string, field: string): TextDocument {
         return new TextDocument(this, object, id, field);
     }
 
     /** Read a scope's chain at the device. */
-    chain(scope: string): Promise<readonly string[]> {
-        return this.#remote.chain(this.scope, scope);
+    $chain(scope: string): Promise<readonly string[]> {
+        return this.#remote.chain(this.$scope, scope);
     }
 
     /** Check at the device whether the caller has a permission on an object. */
-    check<Object extends ObjectType>(
+    $check<Object extends ObjectType>(
         object: Object,
         id: string,
         permission: PermissionOf<Object>,
     ): Promise<boolean> {
-        return this.#remote.check(this.scope, object, id, permission);
+        return this.#remote.check(this.$scope, object, id, permission);
     }
 
     /** Open another scope's tab over this one's party on the device's channel. */
-    at<const Selected extends Readonly<Record<string, ObjectType>>>(
+    $at<const Selected extends Readonly<Record<string, ObjectType>>>(
         scope: string,
         objects: Selected,
-    ): BrowserTab<Selected> {
-        const { caller, environment } = this;
+    ): ObjectReplicaHandle<Selected> & ObjectClient<Selected> {
+        // open the scope's tab over the same device and election
+        const { $caller: caller, $environment: environment } = this;
         const election = this.#election;
-
-        return new BrowserTab(
+        const tab = new ObjectReplicaHandle(
             this.#remote.at(),
             { objects, scope, caller, election, environment },
             this.#base ?? this,
         );
+
+        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the constructor defines each key's collection
+        return tab as ObjectReplicaHandle<Selected> & ObjectClient<Selected>;
     }
 
     /** Abandon the tab's sends, and leave the device's channel as the tab that joined it. */
-    async close(): Promise<void> {
+    async $close(): Promise<void> {
         await this.#remote.close();
     }
 

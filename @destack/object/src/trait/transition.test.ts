@@ -5,7 +5,7 @@ import { Identifier, present, schema } from "@destack/schema";
 import { Scope, type Call, RequestId } from "@destack/sync";
 import { expect, onTestFinished, test, refusal } from "@destack/test";
 import { ObjectRemote } from "../client/index.ts";
-import { ObjectClient } from "../device/index.ts";
+import { ObjectReplica } from "../device/index.ts";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/index.ts";
 import { device } from "../object/device.ts";
@@ -56,11 +56,11 @@ const task = defineObject(
 test("move state by transition", async () => {
     // create a task, then set its status and title in one update, and its status back
     const tasks = await openTasks();
-    const created = await tasks.mutate(task).create({ title: "Write" }).predicted;
-    await tasks.mutate(task).update({ id: created.id, status: "done", title: "Written" }).confirmed;
-    const done = await tasks.query.task.findFirst({ where: { id: created.id } });
-    await tasks.mutate(task).update({ id: created.id, status: "open" }).confirmed;
-    const reopened = await tasks.query.task.findFirst({ where: { id: created.id } });
+    const created = await tasks.task.create({ title: "Write" }).predicted;
+    await tasks.task.update({ id: created.id, status: "done", title: "Written" });
+    const done = await tasks.task.findFirst({ where: { id: created.id } });
+    await tasks.task.update({ id: created.id, status: "open" });
+    const reopened = await tasks.task.findFirst({ where: { id: created.id } });
 
     expect([done?.status, done?.title, reopened?.status]).toEqual(["done", "Written", "open"]);
 });
@@ -68,9 +68,9 @@ test("move state by transition", async () => {
 test("complete by labeled transition", async () => {
     // call the transition the labeled field declares, typed and served as a method
     const tasks = await openTasks();
-    const created = await tasks.mutate(task).create({ title: "Write" }).predicted;
-    await tasks.mutate(task).complete({ id: created.id }).confirmed;
-    const done = await tasks.query.task.findFirst({ where: { id: created.id } });
+    const created = await tasks.task.create({ title: "Write" }).predicted;
+    await tasks.task.complete({ id: created.id });
+    const done = await tasks.task.findFirst({ where: { id: created.id } });
 
     expect([task.fields.status.label, done?.status]).toEqual([t`Status`, "done"]);
 });
@@ -78,9 +78,9 @@ test("complete by labeled transition", async () => {
 test("refuse unreachable states", async () => {
     // finish a task, then cancel it, which only an open task may be
     const tasks = await openTasks();
-    const created = await tasks.mutate(task).create({ title: "Write" }).predicted;
-    await tasks.mutate(task).update({ id: created.id, status: "done" }).confirmed;
-    const canceled = tasks.mutate(task).update({ id: created.id, status: "canceled" }).confirmed;
+    const created = await tasks.task.create({ title: "Write" }).predicted;
+    await tasks.task.update({ id: created.id, status: "done" });
+    const canceled = tasks.task.update({ id: created.id, status: "canceled" });
 
     await expect(canceled).rejects.toMatchObject({
         reason: "TRANSITION_BLOCKED",
@@ -117,13 +117,13 @@ test("undo along transitions", () => {
 });
 
 /** Store a device's tasks in memory, as the device. */
-async function openTasks(): Promise<ObjectClient<{ task: typeof task }>> {
+async function openTasks(): Promise<ObjectReplica<{ task: typeof task }>> {
     const environment = testSimulation().environment("device");
     const database = await connectBunSqlite(":memory:", [], { environment });
     onTestFinished(() => database.close());
     const id = Identifier.create("device", environment);
     const caller = principal.device.reference(Scope.universe.id, id);
-    const client = await ObjectClient.open({
+    const client = await ObjectReplica.open({
         environment,
         database,
         objects: { task },
@@ -132,7 +132,7 @@ async function openTasks(): Promise<ObjectClient<{ task: typeof task }>> {
         device: caller,
         remote: ObjectRemote.local(() => new TypeError("a device's tasks call no server")),
     });
-    onTestFinished(() => client.close());
+    onTestFinished(() => client.$close());
 
     return client;
 }

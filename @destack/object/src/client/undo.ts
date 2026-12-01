@@ -25,9 +25,22 @@ import * as sync from "@destack/sync";
 
 import type { Step } from "../method/step.ts";
 
-import type { ObjectClient } from "../device/client.ts";
-import type { Submission } from "./access.ts";
+import type { ObjectReplica } from "../device/replica.ts";
+import { Submission } from "./submission.ts";
 
+/** The members of a client its undo stack reads and writes through. */
+type UndoClient = Pick<
+    ObjectReplica,
+    | "$database"
+    | "$environment"
+    | "$method"
+    | "$outcome"
+    | "$party"
+    | "$prediction"
+    | "$row"
+    | "$scope"
+    | "$step"
+>;
 /** How long an undo group stays open in ms, as ProseMirror's newGroupDelay. */
 const UNDO_DELAY = 500;
 
@@ -87,14 +100,14 @@ const STORED_STEPS: schema.Schema<StoredStep[]> = schema.array(
 /** A client's undo and redo stacks of mutations, grouped while they continue each other. */
 export class UndoStack {
     /** The client whose mutations the stacks record. */
-    readonly client: ObjectClient;
+    readonly client: UndoClient;
     /** The latest toggle, which the next one waits for. */
     #toggling: Promise<unknown> = Promise.resolve();
     /** The entry whose group the next mutation may join, absent once closed. */
     #open: string | undefined = undefined;
 
     /** Create a client's undo and redo stacks. */
-    constructor(client: ObjectClient) {
+    constructor(client: UndoClient) {
         this.client = client;
     }
 
@@ -117,10 +130,10 @@ export class UndoStack {
 
     /** Read the client's latest entry in a state: the last done, or the first undone. */
     async latest(state: "done" | "undone"): Promise<Select<typeof undoEntry> | undefined> {
-        const [entry] = await this.client.database
+        const [entry] = await this.client.$database
             .select()
             .from(undoEntry)
-            .where(and(eq(undoEntry.scope, this.client.scope), eq(undoEntry.state, state)))
+            .where(and(eq(undoEntry.scope, this.client.$scope), eq(undoEntry.state, state)))
             .orderBy(state === "done" ? desc(undoEntry.sequence) : asc(undoEntry.sequence))
             .limit(1);
 
@@ -139,7 +152,7 @@ export class UndoStack {
         const isSame = (next: typeof last) =>
             next.canUndo === last.canUndo && next.canRedo === last.canRedo;
         while (
-            await this.client.database.log.waitUntil(
+            await this.client.$database.log.waitUntil(
                 async () => !isSame(await this.#availability()),
                 signal,
             )
@@ -157,7 +170,7 @@ export class UndoStack {
         composable: string | undefined,
     ): Promise<readonly StoredStep[] | undefined> {
         // clear the redo stack
-        const scoped = eq(undoEntry.scope, this.client.scope);
+        const scoped = eq(undoEntry.scope, this.client.$scope);
         await database.delete(undoEntry).where(and(scoped, eq(undoEntry.state, "undone")));
 
         // take the latest entry, and close its group
@@ -175,7 +188,7 @@ export class UndoStack {
             steps.length > 0 &&
             steps.every(
                 (step) =>
-                    this.client.method({ type: step.object, method: step.name }).method.inverse !==
+                    this.client.$method({ type: step.object, method: step.name }).method.inverse !==
                     undefined,
             );
         if (!isUndoable) {
@@ -183,7 +196,7 @@ export class UndoStack {
         }
 
         // join the latest entry's group while open, within the delay, when every step composes into its steps
-        const time = this.client.environment.clock.now();
+        const time = this.client.$environment.clock.now();
         const composed =
             isOpen && time - latest.time < UNDO_DELAY
                 ? this.#composeStored(latest.steps, steps)
@@ -204,7 +217,7 @@ export class UndoStack {
         const isJoining = latest !== undefined && composed !== undefined;
         await database.insert(undoEntry).values({
             id,
-            scope: this.client.scope,
+            scope: this.client.$scope,
             sequence: (latest?.sequence ?? 0) + 1,
             group: isJoining ? latest.group : id,
             state: "done",
@@ -271,7 +284,7 @@ export class UndoStack {
         const [oldest] = await database
             .select({ sequence: undoEntry.sequence })
             .from(undoEntry)
-            .where(and(eq(undoEntry.scope, this.client.scope), eq(undoEntry.id, undoEntry.group)))
+            .where(and(eq(undoEntry.scope, this.client.$scope), eq(undoEntry.id, undoEntry.group)))
             .orderBy(desc(undoEntry.sequence))
             .limit(1)
             .offset(UNDO_DEPTH - 1);
@@ -282,7 +295,7 @@ export class UndoStack {
                 .delete(undoEntry)
                 .where(
                     and(
-                        eq(undoEntry.scope, this.client.scope),
+                        eq(undoEntry.scope, this.client.$scope),
                         lt(undoEntry.sequence, oldest.sequence),
                     ),
                 );
@@ -292,20 +305,19 @@ export class UndoStack {
     /** Invert the client's latest group in a state as one new mutation. */
     #toggle(from: "done" | "undone", to: "done" | "undone"): Submission<boolean> {
         // chain after the previous toggle
-        const mutationId = RequestId.create(this.client.environment);
+        const mutationId = RequestId.create(this.client.$environment);
         const predicted = this.#toggling.then(() => this.#invert(from, to, mutationId));
         // go on toggling after a failed one, and answer its failure in the returned prediction
         this.#toggling = predicted.catch(() => {});
-        const confirmed = predicted.then(async (isApplied) => {
+        const answered = predicted.then(async (isApplied) => {
             if (isApplied) {
-                await this.client.outcome(mutationId);
+                await this.client.$outcome(mutationId);
             }
+
+            return isApplied;
         });
 
-        // mark the confirmation handled, and answer its failure in the returned submission
-        confirmed.catch(() => {});
-
-        return { predicted, confirmed };
+        return new Submission(predicted, answered);
     }
 
     /** Submit the inverse of the latest group in a state, answering whether one existed. */
@@ -325,7 +337,7 @@ export class UndoStack {
             // invert its steps, dropping a group with nothing to invert
             const calls = await this.#inverseCalls(entries);
             if (calls.length === 0) {
-                await this.client.database.transaction(async (transaction) => {
+                await this.client.$database.transaction(async (transaction) => {
                     await transaction.delete(undoEntry).where(eq(undoEntry.group, first.group));
                 });
                 continue;
@@ -345,7 +357,7 @@ export class UndoStack {
             return [];
         }
 
-        return this.client.database
+        return this.client.$database
             .select()
             .from(undoEntry)
             .where(eq(undoEntry.group, latest.group))
@@ -370,7 +382,7 @@ export class UndoStack {
             const id = step.after?.["id"] ?? step.input["id"];
             const row =
                 typeof id === "string"
-                    ? await this.client.row(this.client.database, step.object, id)
+                    ? await this.client.$row(this.client.$database, step.object, id)
                     : undefined;
             const current = row && step.object.table[TABLE].encode(row);
             const method = step.object.method(step.name);
@@ -429,7 +441,7 @@ export class UndoStack {
         const steps: Step[] = [];
         for (const step of STORED_STEPS.parse(stored)) {
             // refuse a step recorded by another release
-            const { object, name } = this.client.method({ type: step.object, method: step.name });
+            const { object, name } = this.client.$method({ type: step.object, method: step.name });
             if (step.release !== object.package.version) {
                 return undefined;
             }
@@ -446,17 +458,17 @@ export class UndoStack {
         to: "done" | "undone",
         mutationId: string,
     ): Promise<void> {
-        await this.client.prediction.add(
-            this.client.database,
+        await this.client.$prediction.add(
+            this.client.$database,
             mutationId,
-            this.client.party,
+            this.client.$party,
             async (database) => {
                 // predict each inverse call
                 const steps: StoredStep[] = [];
                 for (const call of calls) {
-                    const { object, name } = this.client.method(call);
+                    const { object, name } = this.client.$method(call);
                     steps.push(
-                        (await this.client.step(database, object, name, call.input, true)).step,
+                        (await this.client.$step(database, object, name, call.input, true)).step,
                     );
                 }
 
@@ -473,7 +485,7 @@ export class UndoStack {
                         steps: schema.json().parse(steps),
                         state: to,
                         mutationId,
-                        time: this.client.environment.clock.now(),
+                        time: this.client.$environment.clock.now(),
                     })
                     .where(eq(undoEntry.id, first.id));
 

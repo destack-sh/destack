@@ -3,7 +3,8 @@ import type { ObjectType } from "../object/index.ts";
 import { TextRope, TextSequence, type TextChange, type TextEdit } from "../sequence/index.ts";
 import { textChunk } from "../text/object.ts";
 import type { textChunkTable } from "../text/table.ts";
-import type { LiveQuery, Submission } from "./access.ts";
+import { Submission } from "./submission.ts";
+import type { Subscription } from "./query.ts";
 import type { ObjectNode } from "./node.ts";
 import { Observable } from "./observable.ts";
 
@@ -26,8 +27,8 @@ export class TextDocument {
     #site: string;
     /** The offset of the next element this document types. */
     #clock = 0;
-    /** The live query of the field's chunks. */
-    readonly #query: LiveQuery<readonly TextRow[]>;
+    /** The subscription to the field's chunks. */
+    readonly #query: Subscription<readonly TextRow[]>;
     /** The sequence of each chunk row of the replica, by row. */
     #rows = new Map<TextRow, TextSequence>();
     /** The edit calls the server has not confirmed or refused, in order. */
@@ -53,11 +54,11 @@ export class TextDocument {
         this.#object = object;
         this.#id = id;
         this.#field = field;
-        this.#site = Uuid.v7(client.environment);
+        this.#site = Uuid.v7(client.$environment);
 
         // follow the field's chunks in position order
         const query = client
-            .queryType(textChunk)
+            .$collection(textChunk)
             .findMany({
                 where: { parent: { type: object.name, id }, field },
                 orderBy: { position: "asc" },
@@ -98,7 +99,7 @@ export class TextDocument {
     edit(edits: readonly TextEdit[]): Submission<void> {
         // send nothing for no edits
         if (edits.length === 0) {
-            return { predicted: Promise.resolve(), confirmed: Promise.resolve() };
+            return new Submission(Promise.resolve(), Promise.resolve());
         }
 
         // apply the edits here
@@ -106,7 +107,7 @@ export class TextDocument {
         this.#rope.set(edits.reduce((rope, edit) => rope.apply(edit), this.rope));
 
         // predict and push them as one call
-        const submission = this.#client.call(this.#object, "edit", {
+        const submission = this.#client.$call(this.#object, "edit", {
             id: this.#id,
             field: this.#field,
             edits,
@@ -121,12 +122,15 @@ export class TextDocument {
             () => this.#refresh(),
             () => this.#refresh(),
         );
-        void submission.confirmed.then(settled, async () => {
+        void Promise.resolve(submission).then(settled, async () => {
             this.#renew();
             await settled();
         });
 
-        return { predicted: submission.predicted.then(() => {}), confirmed: submission.confirmed };
+        return new Submission(
+            submission.predicted.then(() => {}),
+            Promise.resolve(submission).then(() => {}),
+        );
     }
 
     /** Stop following the text. */
@@ -140,7 +144,7 @@ export class TextDocument {
 
     /** Type into a new run, after the store refused elements of the current one. */
     #renew(): void {
-        this.#site = Uuid.v7(this.#client.environment);
+        this.#site = Uuid.v7(this.#client.$environment);
         this.#clock = 0;
     }
 

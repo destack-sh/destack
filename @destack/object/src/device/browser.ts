@@ -4,7 +4,7 @@ import type { Environment } from "@destack/environment";
 import type {} from "@destack/environment/browser";
 import type { Duration } from "@destack/schema";
 import type { Subject } from "@destack/sync";
-import { ObjectClient } from "./client.ts";
+import { ObjectReplica } from "./replica.ts";
 import type { ObjectType } from "../object/object.ts";
 import { ChannelRemote } from "../replica/channel.ts";
 import { TelemetryScope } from "@destack/telemetry";
@@ -16,16 +16,16 @@ export class BrowserDevice<
     Objects extends Readonly<Record<string, ObjectType>> = Readonly<Record<string, ObjectType>>,
 > {
     /** The device's client of the person's scope, predicting and pushing the tabs' writes. */
-    readonly client: ObjectClient<Objects>;
+    readonly client: ObjectReplica<Objects>;
     /** The device's client of each other scope its tabs opened, by scope. */
-    readonly #scopes: Map<string, Promise<ObjectClient<Objects>>>;
+    readonly #scopes: Map<string, Promise<ObjectReplica<Objects>>>;
     /** Stop answering the tabs. */
     readonly #stop: () => void;
 
     /** Serve the clients of the tabs' scopes on a channel. */
     private constructor(
-        client: ObjectClient<Objects>,
-        scopes: Map<string, Promise<ObjectClient<Objects>>>,
+        client: ObjectReplica<Objects>,
+        scopes: Map<string, Promise<ObjectReplica<Objects>>>,
         stop: () => void,
     ) {
         this.client = client;
@@ -59,11 +59,11 @@ export class BrowserDevice<
         readonly environment: Environment<"locks"> & Environment;
     }): Promise<BrowserDevice<Objects>> {
         // open the person's client over the device's database
-        const client = await ObjectClient.open(options);
+        const client = await ObjectReplica.open(options);
 
         // open another scope's client over the device's store once a tab asks for it
-        const scopes = new Map<string, Promise<ObjectClient<Objects>>>();
-        const scoped = (scope: string): Promise<ObjectClient<Objects>> => {
+        const scopes = new Map<string, Promise<ObjectReplica<Objects>>>();
+        const scoped = (scope: string): Promise<ObjectReplica<Objects>> => {
             // take the person's or an opened scope's client
             const known = scope === options.scope ? Promise.resolve(client) : scopes.get(scope);
             if (known !== undefined) {
@@ -71,7 +71,7 @@ export class BrowserDevice<
             }
 
             // open the scope's client once, keeping it for its later tabs
-            const opened = client.at(scope);
+            const opened = client.$at(scope);
             scopes.set(scope, opened);
 
             return opened;
@@ -80,7 +80,7 @@ export class BrowserDevice<
         // answer the tabs with the store and the scopes' clients as the person, whose tabs share them
         const stop = ChannelRemote.serve(
             options.channel,
-            client.store.remote,
+            client.$store.remote,
             options.caller,
             options.environment,
             scoped,
@@ -114,10 +114,10 @@ export class BrowserDevice<
 
     /** Push the tabs' writes and follow their queries until aborted, capturing a final failure. */
     async run(signal: AbortSignal): Promise<void> {
-        await this.client.run(signal).catch((error: unknown) => {
+        await this.client.$run(signal).catch((error: unknown) => {
             TelemetryScope.of(
                 import.meta.destack.package,
-                this.client.environment.telemetry,
+                this.client.$environment.telemetry,
             ).captureException(error, { isEscaped: true });
         });
     }
@@ -126,9 +126,9 @@ export class BrowserDevice<
     async close(): Promise<void> {
         this.#stop();
         for (const opened of this.#scopes.values()) {
-            await (await opened).close();
+            await (await opened).$close();
         }
-        await this.client.close();
+        await this.client.$close();
     }
 }
 

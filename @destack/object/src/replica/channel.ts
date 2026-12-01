@@ -2,45 +2,28 @@ import { Caller } from "@destack/access";
 import { type Channel, Condition, Table } from "@destack/db";
 import { type Environment, Telemetry, untilAborted } from "@destack/environment";
 import { Failure } from "@destack/error";
-import {
-    Duration,
-    type JsonObject,
-    type JsonValue,
-    mapValues,
-    present,
-    schema,
-} from "@destack/schema";
+import { Duration, type JsonObject, JsonValue, mapValues, present, schema } from "@destack/schema";
 import * as sync from "@destack/sync";
 import type { Subject } from "@destack/sync";
 import { TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/error.ts";
 import { traceCalls } from "../procedure/telemetry.ts";
-import type {
-    LiveQuery,
-    MutationContext,
-    SearchOptions,
-    SearchResult,
-    Submission,
-    Writer,
-} from "../client/access.ts";
+import { type MutationContext, Submission, type Writer } from "../client/submission.ts";
+import { type SearchOptions, type SearchResult } from "../client/search.ts";
 import { undoEntry } from "../client/undo.ts";
 import { Method } from "../method/method.ts";
 import type { ObjectNode } from "../client/node.ts";
-import {
-    type LiveItems,
-    RelationalQuery,
-    type SubscribeOptions,
-    type Subscriber,
-} from "../client/query.ts";
+import { type SubscribeOptions, Subscription } from "../client/query.ts";
+import type { ObjectSource } from "../client/collection.ts";
 import { ObjectType } from "../object/object.ts";
-import { RelationGraph } from "../query/query.ts";
+import type { FindResult } from "../query/item.ts";
 import type { ObjectRemote, Push } from "./remote.ts";
-import { ObjectQuery, PushResult } from "./replica.ts";
+import { ObjectQueryInput, PushResult } from "./replica.ts";
 
 /** The fields of a read a party follows at the serving node. */
 const READ = {
     scope: schema.string(),
-    query: ObjectQuery,
+    query: ObjectQueryInput,
     ttl: schema.union([schema.literal("forever"), Duration]).exactOptional(),
 };
 
@@ -107,6 +90,7 @@ const Send = schema.discriminatedUnion("verb", [
         typos: schema.enum(["correct", "keep"]).exactOptional(),
     }),
     schema.object({ verb: schema.literal("mutate"), scope: schema.string(), ...CALL }),
+    schema.object({ verb: schema.literal("ask"), scope: schema.string(), ...CALL }),
     schema.object({
         verb: schema.literal("mutation"),
         scope: schema.string(),
@@ -190,7 +174,7 @@ type Frame = schema.Infer<typeof Frame>;
 /** A followed query's change: its rows' keys in order, and the rows new or changed since. */
 const RowChange = schema.object({
     order: schema.array(schema.string()),
-    rows: schema.array(sync.Item),
+    rows: schema.array(schema.jsonObject()),
 });
 /** A followed query's change. */
 type RowChange = schema.Infer<typeof RowChange>;
@@ -275,7 +259,10 @@ export class ChannelRemote implements ObjectRemote {
     /** The parties sharing this one's channel, by party, which its listener hands their frames. */
     readonly #parties = new Map<string, ChannelRemote>();
     /** The rows the party follows, by send, each followed once however many readers it has. */
-    readonly #follows = new Map<string, { readonly live: LiveItems; readers: number }>();
+    readonly #follows = new Map<
+        string,
+        { readonly live: Subscription<readonly FindResult[]>; readers: number }
+    >();
     /** Trace this party's calls: a span and a duration each. */
     readonly #traced: ReturnType<typeof traceCalls>;
     /** The environment the party runs in, whose randomness names its write sessions. */
@@ -418,30 +405,15 @@ export class ChannelRemote implements ObjectRemote {
         return this.#send({ verb: "call", scope, call });
     }
 
-    /** Follow queries of one scope at the node, compiled here to shape their items. */
-    subscriber(scope: string, objects: readonly ObjectType[]): Subscriber {
-        // compile each query as the node does, for the includes that nest its items
-        const relations = new RelationGraph([...objects]);
-        const compile = (object: ObjectType, query: Omit<ObjectQuery, "object" | "package">) => {
-            const whole = ObjectQuery.parse({
-                object: object.name,
-                package: object.package.id,
-                ...query,
-            });
-            const [compiled] = Object.values(relations.queries({ query: whole }, [scope]));
-
-            return present(compiled, `the compiled query of ${object.name}`);
-        };
+    /** Follow queries of one scope at the node, which selects and nests their objects. */
+    reads(scope: string): Pick<ObjectSource, "rows" | "results"> {
         const groups = schema.array(sync.AggregateGroup);
 
         return {
-            rows: (object, query, options): LiveItems => {
+            rows: (object, query, options) => {
                 const send = ChannelRemote.#read("rows", scope, object, query, options);
 
-                return this.#share(send, () => ({
-                    query: compile(object, query),
-                    ...this.#live(send, ChannelRemote.#applied()),
-                }));
+                return this.#share(send, () => this.#live(send, ChannelRemote.#applied()));
             },
             results: (object, query, options) =>
                 this.#live(ChannelRemote.#read("results", scope, object, query, options), (value) =>
@@ -451,7 +423,10 @@ export class ChannelRemote implements ObjectRemote {
     }
 
     /** Follow some rows once for every reader of the same send, closing them after the last. */
-    #share(send: Send, open: () => LiveItems): LiveItems {
+    #share(
+        send: Send,
+        open: () => Subscription<readonly FindResult[]>,
+    ): Subscription<readonly FindResult[]> {
         // take the rows already followed for the send, else follow them
         const key = JSON.stringify(send);
         const followed = this.#follows.get(key) ?? { live: open(), readers: 0 };
@@ -482,9 +457,9 @@ export class ChannelRemote implements ObjectRemote {
         method: string,
         input: JsonObject,
     ): Submission<unknown> {
-        // take the node's prediction, then its confirmation
+        // take the node's prediction, then the home's answer
         const predicted = Promise.withResolvers<unknown>();
-        const confirmed = this.#send(
+        const answered = this.#send(
             {
                 verb: "mutate",
                 scope,
@@ -494,13 +469,24 @@ export class ChannelRemote implements ObjectRemote {
                 input,
             },
             { value: (value) => predicted.resolve(value) },
-        ).then(() => {});
+        );
 
-        // fail the prediction with a failure before it, and mark the confirmation handled
-        confirmed.catch((error: unknown) => predicted.reject(error));
-        confirmed.catch(() => {});
+        // fail the prediction with a failure before it
+        answered.catch((error: unknown) => predicted.reject(error));
 
-        return { predicted: predicted.promise, confirmed };
+        return new Submission(predicted.promise, answered);
+    }
+
+    /** Call an object type's method that reads at its home, through the node. */
+    ask(scope: string, object: ObjectType, method: string, input: JsonObject): Promise<unknown> {
+        return this.#send({
+            verb: "ask",
+            scope,
+            package: object.package.id,
+            object: object.name,
+            method,
+            input,
+        });
     }
 
     /** Predict several calls at the node as one mutation, the run itself staying here. */
@@ -512,7 +498,7 @@ export class ChannelRemote implements ObjectRemote {
         const session = sync.RequestId.create(this.#environment);
         const opened = Promise.withResolvers<void>();
         const predictedThere = Promise.withResolvers<void>();
-        const confirmed = this.#send(
+        const settled = this.#send(
             { verb: "mutation", scope, session },
             {
                 value: (stage) => {
@@ -524,12 +510,11 @@ export class ChannelRemote implements ObjectRemote {
                     }
                 },
             },
-        ).then(() => {});
-        confirmed.catch((error: unknown) => {
+        );
+        settled.catch((error: unknown) => {
             opened.reject(error);
             predictedThere.reject(error);
         });
-        confirmed.catch(() => {});
 
         // invoke each call at the node, then commit, or cancel once the run fails
         const invoke = (object: ObjectType, method: string, input: JsonObject) =>
@@ -541,7 +526,7 @@ export class ChannelRemote implements ObjectRemote {
                 method,
                 input,
             });
-        const call = <Object extends ObjectType>(object: Object): Writer<Object> =>
+        const collection = <Object extends ObjectType>(object: Object): Writer<Object> =>
             mapValues<Readonly<Record<string, Method>>, Writer<Object>>(
                 ChannelRemote.#mutating(object),
                 (_method, name) => (input: JsonObject) => invoke(object, name, input),
@@ -551,7 +536,7 @@ export class ChannelRemote implements ObjectRemote {
             await opened.promise;
             let result: Value;
             try {
-                result = await run({ call, invoke });
+                result = await run({ collection, call: invoke });
             } catch (error) {
                 await this.#send({ verb: "cancel", session });
                 throw error;
@@ -562,7 +547,10 @@ export class ChannelRemote implements ObjectRemote {
             return result;
         })();
 
-        return { predicted, confirmed };
+        // answer the run's result once the home settles the mutation
+        const answered = Promise.all([predicted, settled]).then(([result]) => result);
+
+        return new Submission(predicted, answered);
     }
 
     /** Read a scope's chain at a scope's node. */
@@ -595,19 +583,18 @@ export class ChannelRemote implements ObjectRemote {
     }
 
     /** The person's undo and redo at the node, for one scope. */
-    undoStack(scope: string): ObjectNode["undoStack"] {
+    undoStack(scope: string): ObjectNode["$undoStack"] {
         // undo or redo, taking the prediction first
         const toggle = (verb: "undo" | "redo"): Submission<boolean> => {
-            // take the prediction from the node's value, the confirmation from its answer
+            // take the prediction from the node's value, the home's answer from its answer
             const predicted = Promise.withResolvers<boolean>();
-            const confirmed = this.#send(
+            const answered = this.#send(
                 { verb, scope },
                 { value: (value) => predicted.resolve(schema.boolean().parse(value)) },
-            ).then(() => {});
-            confirmed.catch((error: unknown) => predicted.reject(error));
-            confirmed.catch(() => {});
+            ).then((value) => schema.boolean().parse(value));
+            answered.catch((error: unknown) => predicted.reject(error));
 
-            return { predicted: predicted.promise, confirmed };
+            return new Submission(predicted.promise, answered);
         };
         const history = schema.object({ canUndo: schema.boolean(), canRedo: schema.boolean() });
         const iterate = this.#iterate.bind(this);
@@ -696,7 +683,7 @@ export class ChannelRemote implements ObjectRemote {
         objects: readonly ObjectType[],
         text: string,
         options: SearchOptions,
-    ): LiveQuery<SearchResult> {
+    ): Subscription<SearchResult> {
         // refer to each type by package and name
         const { types, limit, where, typos } = options;
         const send: Send = {
@@ -726,10 +713,10 @@ export class ChannelRemote implements ObjectRemote {
         verb: "rows" | "results",
         scope: string,
         object: ObjectType,
-        query: Omit<ObjectQuery, "object" | "package">,
+        query: Omit<ObjectQueryInput, "object" | "package">,
         options: SubscribeOptions,
     ): Send {
-        const whole = ObjectQuery.parse({
+        const whole = ObjectQueryInput.parse({
             object: object.name,
             package: object.package.id,
             ...query,
@@ -744,7 +731,7 @@ export class ChannelRemote implements ObjectRemote {
     }
 
     /** Follow a send at the node, keeping its latest value and waking each watch on a new one. */
-    #live<Value>(send: Send, parse: (value: unknown) => Value): LiveQuery<Value> {
+    #live<Value>(send: Send, parse: (value: unknown) => Value): Subscription<Value> {
         // take each value the node sends, the first making the query ready
         const closing = new AbortController();
         const first = Promise.withResolvers<void>();
@@ -981,11 +968,11 @@ export class ChannelRemote implements ObjectRemote {
                     }
                 });
             }
-            // answer a write's prediction, then its confirmation
+            // answer a write's prediction, then its home's answer
             else if (send.verb === "mutate") {
                 const node = await nodes(send.scope);
                 const object = ChannelRemote.#object(node, send.package, send.object);
-                const submission = node.call(object, send.method, send.input);
+                const submission = node.$call(object, send.method, send.input);
                 const predicted = await scope.span(
                     "destack.channel.predict",
                     {},
@@ -995,31 +982,48 @@ export class ChannelRemote implements ObjectRemote {
                 // send the party's followed queries with the prediction before the prediction itself
                 await ChannelRemote.#refresh(scope, follows.get(to));
                 channel.notify({ kind: "value", to, id, value: predicted });
-                await submission.confirmed;
-                channel.notify({ kind: "answer", to, id, value: null });
+                const answered = await submission;
+                channel.notify({
+                    kind: "answer",
+                    to,
+                    id,
+                    value: schema.json().parse(answered ?? null),
+                });
+            }
+            // answer a read method's value
+            else if (send.verb === "ask") {
+                const node = await nodes(send.scope);
+                const object = ChannelRemote.#object(node, send.package, send.object);
+                const value = await node.$ask(object, send.method, send.input);
+                channel.notify({
+                    kind: "answer",
+                    to,
+                    id,
+                    value: schema.json().parse(value ?? null),
+                });
             }
             // open a write session, predicting the party's invokes as one mutation until it commits
             else if (send.verb === "mutation") {
                 const node = await nodes(send.scope);
                 const closed = Promise.withResolvers<void>();
-                const submission = node.mutation(async (mutation) => {
+                const submission = node.$mutation(async (mutation) => {
                     sessions.set(send.session, { node, mutation, closed });
                     channel.notify({ kind: "value", to, id, value: "open" });
                     await closed.promise;
                 });
                 await submission.predicted.finally(() => sessions.delete(send.session));
 
-                // send the party's followed queries with the prediction, then the prediction and its confirmation
+                // send the party's followed queries with the prediction, then the prediction and the home's answer
                 await ChannelRemote.#refresh(scope, follows.get(to));
                 channel.notify({ kind: "value", to, id, value: "predicted" });
-                await submission.confirmed;
+                await submission;
                 channel.notify({ kind: "answer", to, id, value: null });
             }
             // predict one call of a party's open session
             else if (send.verb === "invoke") {
                 const open = present(sessions.get(send.session), `session '${send.session}'`);
                 const object = ChannelRemote.#object(open.node, send.package, send.object);
-                const value = await open.mutation.invoke(object, send.method, send.input);
+                const value = await open.mutation.call(object, send.method, send.input);
                 channel.notify({
                     kind: "answer",
                     to,
@@ -1041,20 +1045,19 @@ export class ChannelRemote implements ObjectRemote {
             else if (send.verb === "check") {
                 const node = await nodes(send.scope);
                 const object = ChannelRemote.#object(node, send.package, send.object);
-                const value = await node.check(object, send.id, send.permission);
+                const value = await node.$check(object, send.id, send.permission);
                 channel.notify({ kind: "answer", to, id, value });
             }
-            // undo or redo the person's latest group, answering its prediction, then its confirmation
+            // undo or redo the person's latest group, answering its prediction, then its home's answer
             else if (send.verb === "undo" || send.verb === "redo") {
-                const { undoStack } = await nodes(send.scope);
+                const { $undoStack: undoStack } = await nodes(send.scope);
                 const submission = send.verb === "undo" ? undoStack.undo() : undoStack.redo();
                 channel.notify({ kind: "value", to, id, value: await submission.predicted });
-                await submission.confirmed;
-                channel.notify({ kind: "answer", to, id, value: null });
+                channel.notify({ kind: "answer", to, id, value: await submission });
             }
             // close the open group, or read the latest entry in a state
             else if (send.verb === "close" || send.verb === "latest") {
-                const { undoStack } = await nodes(send.scope);
+                const { $undoStack: undoStack } = await nodes(send.scope);
                 const value =
                     send.verb === "close"
                         ? await undoStack.close().then(() => null)
@@ -1063,19 +1066,19 @@ export class ChannelRemote implements ObjectRemote {
             }
             // answer a scope's chain at the scope's node
             else if (send.verb === "chain") {
-                const chain = await (await nodes(send.scope)).chain(send.of);
+                const chain = await (await nodes(send.scope)).$chain(send.of);
                 channel.notify({ kind: "answer", to, id, value: [...chain] });
             }
             // answer once the scope's node has the caller's access rows
             else if (send.verb === "ready") {
                 await (
                     await nodes(send.scope)
-                ).ready;
+                ).$ready;
                 channel.notify({ kind: "answer", to, id, value: null });
             }
             // stream what the person can undo and redo until abandoned
             else if (send.verb === "history") {
-                const { undoStack } = await nodes(send.scope);
+                const { $undoStack: undoStack } = await nodes(send.scope);
                 for await (const value of undoStack.watch(signal)) {
                     channel.notify({ kind: "value", to, id, value });
                 }
@@ -1161,7 +1164,7 @@ export class ChannelRemote implements ObjectRemote {
             readonly scope: TelemetryScope;
             readonly signal: AbortSignal;
         },
-        live: LiveQuery<Value>,
+        live: Subscription<Value>,
         changes: (value: Value) => unknown,
     ): Promise<void> {
         // follow the read on the node, as long as its party keeps it, sending only what changed
@@ -1193,17 +1196,17 @@ export class ChannelRemote implements ObjectRemote {
     }
 
     /** Reduce a query's rows to their keys and the new or changed rows, none when unchanged. */
-    static #rowChanges(): (items: readonly sync.Item[]) => RowChange | undefined {
+    static #rowChanges(): (rows: readonly FindResult[]) => RowChange | undefined {
         let sent:
             | { readonly order: readonly string[]; readonly rows: ReadonlyMap<string, string> }
             | undefined;
 
-        return (items) => {
+        return (found) => {
             // key each row by its object, keeping its JSON to tell a changed row from a sent one
-            const keyed = items.map((item) => ({
-                key: ChannelRemote.#key(item),
-                item,
-                json: JSON.stringify(item),
+            const keyed = found.map((row) => ({
+                key: ChannelRemote.#key(row),
+                item: JsonValue.object(row),
+                json: JSON.stringify(row),
             }));
             const order = keyed.map(({ key }) => key);
             const rows = keyed
@@ -1237,14 +1240,15 @@ export class ChannelRemote implements ObjectRemote {
     }
 
     /** Apply a query's changes to the rows kept by key, each unchanged row the same object. */
-    static #applied(): (value: unknown) => readonly sync.Item[] {
-        const kept = new Map<string, sync.Item>();
+    static #applied(): (value: unknown) => readonly FindResult[] {
+        const kept = new Map<string, FindResult>();
 
         return (value) => {
             // keep each new or changed row, parsing only those
             const change = RowChange.parse(value);
             for (const row of change.rows) {
-                kept.set(ChannelRemote.#key(row), row);
+                const found = mapValues<JsonObject, FindResult>(row, (field) => field);
+                kept.set(ChannelRemote.#key(found), found);
             }
 
             // list the rows in order, letting go of those the query left
@@ -1260,9 +1264,9 @@ export class ChannelRemote implements ObjectRemote {
         };
     }
 
-    /** Read a followed row's key: its object's identifier. */
-    static #key(item: sync.Item): string {
-        const id = item.row["id"];
+    /** Read a followed row's key: its object's identifier, which every found object carries. */
+    static #key(row: FindResult): string {
+        const id = row["id"];
         if (typeof id !== "string") {
             throw new TypeError("a followed row has no identifier");
         }
@@ -1274,16 +1278,16 @@ export class ChannelRemote implements ObjectRemote {
     static #followed(
         send: Extract<Send, { readonly verb: "results" | "search" }>,
         node: ObjectNode,
-    ): LiveQuery<unknown> {
+    ): Subscription<unknown> {
         // search the named types, sending each hit's type by reference
         if (send.verb === "search") {
             const { scope: _scope, verb: _verb, text, types, ...options } = send;
-            const searched = node.search(text, {
+            const searched = node.$search(text, {
                 ...options,
                 types: types.map((type) => ChannelRemote.#object(node, type.package, type.object)),
             });
 
-            return RelationalQuery.presented(searched, (result) =>
+            return Subscription.presented(searched, (result) =>
                 SEARCH_RESULT.parse({
                     ...result,
                     hits: result.hits.map((hit) => ({
@@ -1297,14 +1301,17 @@ export class ChannelRemote implements ObjectRemote {
         // follow the groups of one object type
         const { object, query, options } = ChannelRemote.#target(send, node);
 
-        return node.subscriber.results(object, query, options);
+        return node.$source.results(object, query, options);
     }
 
     /** Follow the rows of one object type on a node. */
-    static #rows(send: Extract<Send, { readonly verb: "rows" }>, node: ObjectNode): LiveItems {
+    static #rows(
+        send: Extract<Send, { readonly verb: "rows" }>,
+        node: ObjectNode,
+    ): Subscription<readonly FindResult[]> {
         const { object, query, options } = ChannelRemote.#target(send, node);
 
-        return node.subscriber.rows(object, query, options);
+        return node.$source.rows(object, query, options);
     }
 
     /** Read a followed send's object type on a node, its query and its time to live. */
@@ -1313,7 +1320,7 @@ export class ChannelRemote implements ObjectRemote {
         node: ObjectNode,
     ): {
         readonly object: ObjectType;
-        readonly query: Omit<ObjectQuery, "object" | "package">;
+        readonly query: Omit<ObjectQueryInput, "object" | "package">;
         readonly options: SubscribeOptions;
     } {
         // find the type on the node, and keep the rest of the query
@@ -1326,7 +1333,7 @@ export class ChannelRemote implements ObjectRemote {
 
     /** Find a node's object type by package and name, refusing one it lacks. */
     static #object(node: ObjectNode, packageId: string, name: string): ObjectType {
-        return ChannelRemote.#type(node.objects, packageId, name);
+        return ChannelRemote.#type(node.$objects, packageId, name);
     }
 
     /** Find an object type among some by package and name, refusing one they lack. */

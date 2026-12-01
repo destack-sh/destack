@@ -1,13 +1,11 @@
 import { worldTelemetry } from "../test/world.ts";
-import { ListPage, type ListedPage } from "./index.ts";
 import { users } from "../../tests/fixture/user.ts";
 import { expect, test, onTestFinished } from "@destack/test";
 import { Expression } from "@destack/db";
-import { RequestId } from "@destack/sync";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { note, notebook } from "../test/note.ts";
 import { QueriesParameters } from "../replica/replica.ts";
-import { present, schema } from "@destack/schema";
+import { type JsonObject, JsonValue, present, schema } from "@destack/schema";
 import { Simulation } from "@destack/environment/simulation";
 import { testWorldOptions } from "@destack/test/world";
 
@@ -19,14 +17,14 @@ test("read predicted query results", async () => {
     const device = await openDevice(users.alice, []);
 
     // read notebooks with their first two notes and note counts
-    const books = device.client.query.notebook
+    const books = device.client.notebook
         .findMany({
             orderBy: { name: "asc" },
             with: { notes: { orderBy: { title: "asc" }, limit: 2 } },
             extras: { size: Expression.rollup("count", "notes") },
         })
         .subscribe();
-    const counts = device.client.query.note
+    const counts = device.client.note
         .aggregate({
             where: { title: { ne: "" } },
             groupBy: ["parentId"],
@@ -41,10 +39,10 @@ test("read predicted query results", async () => {
         ]);
 
     // predict a notebook with three notes offline and read them at once
-    const created = device.client.mutation(async (mutation) => {
-        const book = await mutation.call(notebook).create({ name: "Travel" });
+    const created = device.client.$mutation(async (mutation) => {
+        const book = await mutation.collection(notebook).create({ name: "Travel" });
         for (const title of ["Tickets", "Packing", "Maps"]) {
-            await mutation.call(note).create({ parent: { id: book.id }, title });
+            await mutation.collection(note).create({ parent: { id: book.id }, title });
         }
 
         return book.id;
@@ -55,7 +53,7 @@ test("read predicted query results", async () => {
 
     // stay the same once the server executed them and the replica has its rows
     device.online();
-    await created.confirmed;
+    await created;
     await Promise.all([books.ready, counts.ready]);
     expect([await shelf(), await counts.read()]).toEqual([
         [["Travel", ["Maps", "Packing"], { notes: 3 }]],
@@ -63,13 +61,13 @@ test("read predicted query results", async () => {
     ]);
 
     // count a fourth note at once, before the server counts it
-    const fourth = device.client.mutate(note).create({ parent: { id: bookId }, title: "Visa" });
+    const fourth = device.client.note.create({ parent: { id: bookId }, title: "Visa" });
     await fourth.predicted;
     expect([await counts.read(), await shelf()]).toEqual([
         [{ group: { parentId: bookId }, values: { notes: 4 } }],
         [["Travel", ["Maps", "Packing"], { notes: 4 }]],
     ]);
-    await fourth.confirmed;
+    await fourth;
     expect([await counts.read(), await shelf()]).toEqual([
         [{ group: { parentId: bookId }, values: { notes: 4 } }],
         [["Travel", ["Maps", "Packing"], { notes: 4 }]],
@@ -79,7 +77,7 @@ test("read predicted query results", async () => {
 test("watch local changes", async () => {
     const { openDevice } = await serveNotes();
     const device = await openDevice(users.alice, []);
-    const books = device.client.query.notebook
+    const books = device.client.notebook
         .findMany({
             orderBy: { name: "asc" },
             with: { notes: { orderBy: { title: "asc" } } },
@@ -103,30 +101,29 @@ test("watch local changes", async () => {
 
     // read nothing before the predictions and each notebook after its predictions
     expect(await shelf()).toEqual([]);
-    const work = await device.client.mutate(notebook).create({ name: "Work" }).predicted;
+    const work = await device.client.notebook.create({ name: "Work" }).predicted;
     expect(await shelf()).toEqual([["Work", [], { notes: 0 }]]);
 
     // follow a predicted note into its notebook and its count
-    await device.client.mutate(note).create({ parent: { id: work.id }, title: "Plan" }).predicted;
+    await device.client.note.create({ parent: { id: work.id }, title: "Plan" }).predicted;
     expect(await shelf()).toEqual([["Work", ["Plan"], { notes: 1 }]]);
     controller.abort();
 });
 
 test("page with includes and groups", async () => {
-    const { connect, environment } = await serveNotes();
+    const { connect, procedures } = await serveNotes();
     const alice = connect(users.alice);
+    const api = procedures(users.alice);
 
     // file two notebooks with notes
     const book = async (name: string, titles: readonly string[]) => {
         const created = await alice.notebook.create({
             spaceId,
-            requestId: RequestId.create(environment),
             name,
         });
         for (const title of titles) {
             await alice.note.create({
                 spaceId,
-                requestId: RequestId.create(environment),
                 parent: { id: created.id },
                 title,
             });
@@ -145,8 +142,8 @@ test("page with includes and groups", async () => {
         with: { notes: { orderBy: { title: "asc" } as const, limit: 2 } },
         extras: { size: Expression.rollup("count", "notes") },
     };
-    const first = await alice.notebook.list(query);
-    const second = await alice.notebook.list({
+    const first = await api.notebook.list(query);
+    const second = await api.notebook.list({
         ...query,
         cursor: present(first.cursor, "the first page's cursor"),
     });
@@ -160,7 +157,7 @@ test("page with includes and groups", async () => {
     ]).toEqual([["Home"], ["Budget", "Chores"], { notes: 3 }, ["Travel"], ["Maps"], null]);
 
     // measure the notes per notebook instead of listing them
-    const counted = await alice.note.list({
+    const counted = await api.note.list({
         spaceId,
         aggregate: { groupBy: ["parentId"], values: { notes: { function: "count" } } },
     });
@@ -178,20 +175,19 @@ test("page with includes and groups", async () => {
 });
 
 test("sort by computed values", async () => {
-    const { connect, openDevice, environment } = await serveNotes();
+    const { connect, procedures, openDevice } = await serveNotes();
     const alice = connect(users.alice);
+    const api = procedures(users.alice);
 
     // file notebooks with three, one and no notes
     const book = async (name: string, notes: number) => {
         const created = await alice.notebook.create({
             spaceId,
-            requestId: RequestId.create(environment),
             name,
         });
         for (let index = 0; index < notes; index += 1) {
             await alice.note.create({
                 spaceId,
-                requestId: RequestId.create(environment),
                 parent: { id: created.id },
             });
         }
@@ -214,8 +210,8 @@ test("sort by computed values", async () => {
         orderBy: { share: "desc" } as const,
         limit: 1,
     };
-    const first = await alice.notebook.list(query);
-    const second = await alice.notebook.list({
+    const first = await api.notebook.list(query);
+    const second = await api.notebook.list({
         ...query,
         cursor: present(first.cursor, "the first page's cursor"),
     });
@@ -236,7 +232,7 @@ test("sort by computed values", async () => {
     // read the same query from a local replica, the computed values inline
     const device = await openDevice(users.alice, []);
     device.online();
-    const local = device.client.query.notebook
+    const local = device.client.notebook
         .findMany({
             extras,
             where: { share: { gt: 0 } },
@@ -251,19 +247,17 @@ test("sort by computed values", async () => {
 });
 
 test("filter by related rows", async () => {
-    const { connect, openDevice, environment } = await serveNotes();
+    const { connect, openDevice } = await serveNotes();
     const alice = connect(users.alice);
 
     // file notebooks with a starred, a trashed starred, and no starred note
     const book = async (name: string, starred: boolean) => {
         const created = await alice.notebook.create({
             spaceId,
-            requestId: RequestId.create(environment),
             name,
         });
         const filed = await alice.note.create({
             spaceId,
-            requestId: RequestId.create(environment),
             parent: { id: created.id },
             starred,
         });
@@ -276,7 +270,6 @@ test("filter by related rows", async () => {
     await alice.note.delete({
         spaceId,
         id: trashed.note,
-        requestId: RequestId.create(environment),
     });
 
     // list them on the server, and read them from a device's replica
@@ -284,13 +277,13 @@ test("filter by related rows", async () => {
         where: { notes: { starred: true } },
         orderBy: { name: "asc" } as const,
     };
-    const listed = await alice.notebook.list({ spaceId, ...query });
+    const listed = await alice.notebook.findMany({ scope: spaceId, ...query });
     const device = await openDevice(users.alice, []);
     device.online();
-    const local = device.client.query.notebook.findMany(query).subscribe();
+    const local = device.client.notebook.findMany(query).subscribe();
     await local.ready;
     expect([
-        listed.items.map((item) => item.name),
+        listed.map((item) => item.name),
         (await local.read()).map((row) => row["name"]),
     ]).toEqual([["Home"], ["Home"]]);
 });
@@ -306,9 +299,8 @@ test("follow a merged feed", async () => {
     const device = await openDevice(users.alice, []);
 
     // follow notebooks and notes together, newest first, three at most
-    const { query } = device.client.of({ notebook, note });
-    const activity = device.client.union(
-        { notebooks: query.notebook.findMany(), notes: query.note.findMany() },
+    const activity = device.client.$union(
+        { notebooks: device.client.notebook.findMany(), notes: device.client.note.findMany() },
         { orderBy: { createdAt: "desc" }, limit: 3 },
     );
     const controller = new AbortController();
@@ -323,13 +315,13 @@ test("follow a merged feed", async () => {
     };
 
     // file a notebook with two notes, a millisecond apart, and read the newest three
-    const book = await device.client.mutate(notebook).create({ name: "Home" }).predicted;
+    const book = await device.client.notebook.create({ name: "Home" }).predicted;
     for (const title of ["Chores", "Budget"]) {
         await simulation.jump(clock.now() + 1);
-        await device.client.mutate(note).create({ parent: { id: book.id }, title }).predicted;
+        await device.client.note.create({ parent: { id: book.id }, title }).predicted;
     }
     await simulation.jump(clock.now() + 1);
-    await device.client.mutate(notebook).create({ name: "Travel" }).predicted;
+    await device.client.notebook.create({ name: "Travel" }).predicted;
     expect(unionNames(await activity.read())).toEqual([
         "notebooks:Travel",
         "notes:Budget",
@@ -347,20 +339,18 @@ test("follow a merged feed", async () => {
 });
 
 test("sort by a parent's field", async () => {
-    const { connect, openDevice, environment } = await serveNotes();
+    const { connect, openDevice } = await serveNotes();
     const alice = connect(users.alice);
 
     // file notes in two notebooks, the later notebook first by name
     const book = async (name: string, titles: readonly string[]) => {
         const created = await alice.notebook.create({
             spaceId,
-            requestId: RequestId.create(environment),
             name,
         });
         for (const title of titles) {
             await alice.note.create({
                 spaceId,
-                requestId: RequestId.create(environment),
                 parent: { id: created.id },
                 title,
             });
@@ -374,13 +364,13 @@ test("sort by a parent's field", async () => {
         extras: { notebook: Expression.lookup("parent", "name") },
         orderBy: { notebook: "asc", title: "asc" } as const,
     };
-    const listed = await alice.note.list({ spaceId, ...query });
+    const listed = await alice.note.findMany({ scope: spaceId, ...query });
     const device = await openDevice(users.alice, []);
     device.online();
-    const local = device.client.query.note.findMany(query).subscribe();
+    const local = device.client.note.findMany(query).subscribe();
     await local.ready;
     expect([
-        listed.items.map((item) => [readExtras(listed.extras, item.id)["notebook"], item.title]),
+        listed.map((item) => [item.notebook, item.title]),
         (await local.read()).map((row) => [row["notebook"], row["title"]]),
     ]).toEqual([
         [
@@ -397,21 +387,19 @@ test("sort by a parent's field", async () => {
 });
 
 test("sort by aggregates", async () => {
-    const { connect, openDevice, environment } = await serveNotes();
+    const { connect, openDevice } = await serveNotes();
     const alice = connect(users.alice);
 
     // file notebooks with two, one and no starred notes, one of Work's in the trash
     const book = async (name: string, starred: number) => {
         const created = await alice.notebook.create({
             spaceId,
-            requestId: RequestId.create(environment),
             name,
         });
         const notes: string[] = [];
         for (let index = 0; index < starred; index += 1) {
             const filed = await alice.note.create({
                 spaceId,
-                requestId: RequestId.create(environment),
                 parent: { id: created.id },
                 starred: true,
             });
@@ -426,7 +414,6 @@ test("sort by aggregates", async () => {
     await alice.note.delete({
         spaceId,
         id: present(work[0], "the first work note"),
-        requestId: RequestId.create(environment),
     });
 
     // order them by their starred notes and by name, on the server and in a device's replica
@@ -436,13 +423,13 @@ test("sort by aggregates", async () => {
         },
         orderBy: { starred: "desc", name: "asc" } as const,
     };
-    const listed = await alice.notebook.list({ spaceId, ...query });
+    const listed = await alice.notebook.findMany({ scope: spaceId, ...query });
     const device = await openDevice(users.alice, []);
     device.online();
-    const local = device.client.query.notebook.findMany(query).subscribe();
+    const local = device.client.notebook.findMany(query).subscribe();
     await local.ready;
     expect([
-        listed.items.map((item) => [item.name, readExtras(listed.extras, item.id)["starred"]]),
+        listed.map((item) => [item.name, item.starred]),
         (await local.read()).map((row) => [row["name"], row["starred"]]),
     ]).toEqual([
         [
@@ -465,17 +452,16 @@ test("linger after close", async () => {
     device.online();
 
     // close the query, following it for a minute
-    const followed = device.client.query.notebook.findMany({}).subscribe({ ttl: { minutes: 1 } });
+    const followed = device.client.notebook.findMany({}).subscribe({ ttl: { minutes: 1 } });
     await followed.ready;
     await followed.close();
 
     // receive a notebook the server creates after the close into the local replica
     await alice.notebook.create({
         spaceId,
-        requestId: RequestId.create(environment),
         name: "Later",
     });
-    const database = device.client.database;
+    const database = device.client.$database;
     const isReceived = await database.log.waitUntil(
         async () =>
             (await database.select().from(notebook.table)).some((row) => row.name === "Later"),
@@ -490,7 +476,6 @@ test("evict past the storage budget", async () => {
     for (const name of ["Home", "Work", "Travel"]) {
         await alice.notebook.create({
             spaceId,
-            requestId: RequestId.create(environment),
             name,
         });
     }
@@ -498,14 +483,14 @@ test("evict past the storage budget", async () => {
         storage: { rows: 2 },
     });
     device.online();
-    const database = device.client.database;
+    const database = device.client.$database;
     const names = async () =>
         (await database.select().from(notebook.table)).map((row) => row.name).toSorted();
 
     // follow home forever and every notebook for a minute, refused past the budget while both stay open
     const home = { where: { name: "Home" } };
-    const always = device.client.query.notebook.findMany(home).subscribe({ ttl: "forever" });
-    const minute = device.client.query.notebook.findMany({}).subscribe({ ttl: { minutes: 1 } });
+    const always = device.client.notebook.findMany(home).subscribe({ ttl: "forever" });
+    const minute = device.client.notebook.findMany({}).subscribe({ ttl: { minutes: 1 } });
     await Promise.all([always.ready, minute.ready]);
     const telemetry = worldTelemetry(environment);
     await simulation.waitUntil(() => telemetry.exceptions().length > 0);
@@ -522,7 +507,7 @@ test("evict past the storage budget", async () => {
         waiting.signal,
     );
     const remaining = await names();
-    await device.client.release(notebook, home);
+    await device.client.$release(notebook, home);
     const isReleased = await database.log.waitUntil(
         async () => (await names()).length === 0,
         waiting.signal,
@@ -543,11 +528,10 @@ test("evict past the storage budget", async () => {
 });
 
 test("describe the replica", async () => {
-    const { connect, openDevice, environment } = await serveNotes();
+    const { connect, openDevice } = await serveNotes();
     const alice = connect(users.alice);
     await alice.notebook.create({
         spaceId,
-        requestId: RequestId.create(environment),
         name: "Home",
     });
     const device = await openDevice(users.alice, [], {
@@ -556,12 +540,12 @@ test("describe the replica", async () => {
     device.online();
 
     // follow the notebooks forever once closed
-    const notebooks = device.client.query.notebook.findMany({}).subscribe({ ttl: "forever" });
+    const notebooks = device.client.notebook.findMany({}).subscribe({ ttl: "forever" });
     await notebooks.ready;
     await notebooks.close();
 
     // describe the budgeted replica, the query followed forever, and an empty outbox
-    const inspection = await device.client.inspect();
+    const inspection = await device.client.$inspect();
     expect([
         inspection.rows,
         inspection.storage,
@@ -588,11 +572,13 @@ test("reuse unchanged row objects", async () => {
     const device = await openDevice(users.alice, []);
 
     // predict a notebook with three notes, and watch them by title
-    const created = device.client.mutation(async (mutation) => {
-        const book = await mutation.call(notebook).create({ name: "Kitchen" });
+    const created = device.client.$mutation(async (mutation) => {
+        const book = await mutation.collection(notebook).create({ name: "Kitchen" });
         const ids: string[] = [];
         for (const title of ["Apples", "Bread", "Cheese"]) {
-            ids.push((await mutation.call(note).create({ parent: { id: book.id }, title })).id);
+            ids.push(
+                (await mutation.collection(note).create({ parent: { id: book.id }, title })).id,
+            );
         }
 
         return ids;
@@ -600,7 +586,7 @@ test("reuse unchanged row objects", async () => {
     const [apples] = await created.predicted;
     const stop = new AbortController();
     onTestFinished(() => stop.abort());
-    const watched = device.client.query.note
+    const watched = device.client.note
         .findMany({ orderBy: { title: "asc" } })
         .subscribe()
         .watch(stop.signal);
@@ -615,9 +601,8 @@ test("reuse unchanged row objects", async () => {
     const initial = await next();
 
     // rename the first note past the others
-    await device.client
-        .mutate(note)
-        .update({ id: present(apples, "the apples note"), title: "Dates" }).predicted;
+    await device.client.note.update({ id: present(apples, "the apples note"), title: "Dates" })
+        .predicted;
     const renamed = await next();
 
     // reuse the two unchanged notes as the same objects, and present the renamed one anew
@@ -629,11 +614,20 @@ test("reuse unchanged row objects", async () => {
     ]).toEqual([["Bread", "Cheese", "Dates"], true, true, false]);
 });
 
-/** Read the titles of the rows a listed row includes under an include's name. */
-function includedTitles(listed: ListedPage, name: string, id: string): string[] {
-    const item = ListPage.expand(listed).find((each) => each["id"] === id);
+/** Read the titles of the records a listed row includes under a name, as its page writes them. */
+function includedTitles(
+    listed: {
+        readonly included?: { readonly records: JsonObject; readonly relations: JsonObject };
+    },
+    name: string,
+    id: string,
+): string[] {
+    // read the identifiers the row relates under the name, then their included records
+    const { records, relations } = present(listed.included, "the page's included records");
+    const related = JsonValue.object(present(relations[id], `the relations of ${id}`))[name];
+    const ids = schema.array(schema.string()).parse(related);
 
-    return TITLED_ROWS.parse(present(item, `the listed row ${id}`)[name]).map((row) => row.title);
+    return TITLED_ROWS.parse(ids.map((each) => records[each])).map((row) => row.title);
 }
 
 /** Read the extras a listed query computes for one row. */

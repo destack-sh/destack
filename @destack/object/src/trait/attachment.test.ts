@@ -25,7 +25,6 @@ import {
     shareable,
     definePackage,
     tagging,
-    ListPage,
 } from "../index.ts";
 import { user } from "../../tests/fixture/schema.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
@@ -625,7 +624,6 @@ async function open() {
     });
     const mail = objects.as(users.alice).client(mailPackage);
     const input = () => ({
-        requestId: RequestId.create(objects.environment),
         scope: objects.scope,
     });
 
@@ -658,16 +656,14 @@ test("extend an email with a task", async () => {
     );
 
     // read the email with its task, then delete the email
-    const read = await mail.email.list({ scope: store.objects.scope, with: { task: true } });
+    const read = await mail.email.findMany({ scope: store.objects.scope, with: { task: true } });
     await mail.email.delete({ ...input(), id: invoice.id });
-    const left = await mail.task.list({ scope: store.objects.scope });
+    const left = await mail.task.findMany({ scope: store.objects.scope });
 
     expect({
-        task: Picked.parse(
-            ListPage.expand(read).find((item) => item["id"] === invoice.id)?.["task"],
-        ),
+        task: Picked.parse(read.find((item) => item["id"] === invoice.id)?.["task"]),
         again,
-        left: left.items.length,
+        left: left.length,
     }).toEqual({
         task: { id: pay.id, title: "Pay" },
         again: ["CONFLICT", "OBJECT_EXISTS", "'task' with the same 'parent' already exists"],
@@ -696,11 +692,9 @@ test("read extended objects", async () => {
     const call = await mail.task.create({ ...input(), title: "Call", status: "open" });
 
     // read every task with its object
-    const read = await mail.task.list({ scope: store.objects.scope, with: { parent: true } });
+    const read = await mail.task.findMany({ scope: store.objects.scope, with: { parent: true } });
     const parentOf = (id: string) =>
-        Picked.nullable().parse(
-            ListPage.expand(read).find((item) => item["id"] === id)?.["parent"],
-        );
+        Picked.nullable().parse(read.find((item) => item["id"] === id)?.["parent"]);
 
     expect([parentOf(pay.id), parentOf(draft.id), parentOf(call.id)]).toEqual([
         { id: invoice.id, subject: "Invoice" },
@@ -730,12 +724,12 @@ test("find emails that are tasks", async () => {
     }
 
     // list the emails whose task is open
-    const tasked = await mail.email.list({
+    const tasked = await mail.email.findMany({
         scope: store.objects.scope,
         where: { task: { status: "open" } },
     });
 
-    expect(tasked.items.map((item) => item.subject)).toEqual(["Invoice"]);
+    expect(tasked.map((item) => item.subject)).toEqual(["Invoice"]);
 });
 
 test("refuse invalid extensions", () => {

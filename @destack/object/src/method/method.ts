@@ -53,6 +53,21 @@ export const PHASES = [
     "cancel",
 ] as const;
 
+/** The verbs only collections read by, which a type's own methods cannot take. */
+export const COLLECTION_ONLY_READS = [
+    "findMany",
+    "findFirst",
+    "getMany",
+    "aggregate",
+    "groups",
+] as const;
+
+/** The verbs a collection reads by, its own beside the get and list of a type's HTTP API. */
+export const COLLECTION_READS = [...COLLECTION_ONLY_READS, "get", "list"] as const;
+
+/** A verb a collection reads by. */
+export type CollectionRead = (typeof COLLECTION_READS)[number];
+
 /** A phase of a method's handler. */
 export type Phase = (typeof PHASES)[number];
 

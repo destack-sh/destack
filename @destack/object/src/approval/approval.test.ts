@@ -34,7 +34,6 @@ async function openChange(
         .client(objectPackage)
         .changeRequest.create({
             scope: fixture.served.scope,
-            requestId: RequestId.create(fixture.environment),
             parent: { packageId: note.package.id, type: note.name, id },
             call,
             ...(approvers === undefined ? {} : { approvers: [...approvers] }),
@@ -106,7 +105,6 @@ test("ask reviewers as one set", async () => {
         .client(objectPackage)
         .relationship.create({
             scope,
-            requestId: RequestId.create(fixture.environment),
             object: note.reference(scope, id),
             relation: "reviewer",
             subject: bob,
@@ -169,14 +167,10 @@ test("withdraw a change before decision", async () => {
     const rename = note.call("update", { scope, id, title: "Final" });
     const change = await openChange(fixture, alice, { id, call: rename, approvers: [bob] });
     const pending = await asked(fixture, change, bob);
-    await fixture.served
-        .as(alice)
-        .client(objectPackage)
-        .changeRequest.withdraw({
-            scope,
-            requestId: RequestId.create(fixture.environment),
-            id: change,
-        });
+    await fixture.served.as(alice).client(objectPackage).changeRequest.withdraw({
+        scope,
+        id: change,
+    });
     await fixture.decide(bob, pending, "approve");
 
     // keep the change withdrawn and the note as it was
@@ -380,7 +374,6 @@ test("count only others' approvals", async () => {
     const access = fixture.served.as(alice).client(objectPackage);
     const reviewed = await access.role.create({
         scope,
-        requestId: RequestId.create(fixture.environment),
         name: "reviewed",
         description: "Publishes notes once two others approve",
         permissions: [{ ...note.permission("publish"), approvals: 2 }],
@@ -388,7 +381,6 @@ test("count only others' approvals", async () => {
     await fixture.bind(id, reviewed.id, bob);
     const publisher = await access.role.create({
         scope,
-        requestId: RequestId.create(fixture.environment),
         name: "publisher",
         description: "Publishes notes",
         permissions: [note.permission("publish")],
@@ -398,15 +390,11 @@ test("count only others' approvals", async () => {
     // publish as bob, refused with the approvals it needs
     const publish = note.call("publish", { scope, id, title: "Final" });
     const refused = await refusal(
-        fixture.served
-            .as(bob)
-            .client(notesPackage)
-            .note.publish({
-                scope,
-                requestId: RequestId.create(fixture.environment),
-                id,
-                title: "Final",
-            }),
+        fixture.served.as(bob).client(notesPackage).note.publish({
+            scope,
+            id,
+            title: "Final",
+        }),
     );
 
     // ask alice once, add and approve bob's own approval: the change runs with one approval of others
@@ -416,7 +404,6 @@ test("count only others' approvals", async () => {
         .client(objectPackage)
         .approval.create({
             scope,
-            requestId: RequestId.create(fixture.environment),
             parent: { packageId: changeRequest.package.id, type: changeRequest.name, id: padded },
             approver: Subject.object(bob),
         });
@@ -453,7 +440,6 @@ test("refuse delegator-only approvals", async () => {
     const access = fixture.served.as(alice).client(objectPackage);
     const reviewed = await access.role.create({
         scope,
-        requestId: RequestId.create(fixture.environment),
         name: "reviewed",
         description: "Publishes notes once another approves",
         permissions: [{ ...note.permission("publish"), approvals: 1 }],

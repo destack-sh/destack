@@ -1,16 +1,8 @@
 import { principal } from "@destack/access";
 import { schema } from "@destack/schema";
-import { RequestId, Scope } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
-import {
-    archivable,
-    defineObject,
-    definePackage,
-    field,
-    ListPage,
-    nested,
-    shareable,
-} from "../index.ts";
+import { archivable, defineObject, definePackage, field, nested, shareable } from "../index.ts";
 import { TestObjectStore, testIdentity } from "../test/index.ts";
 import { space } from "../test/space.ts";
 import { users } from "../../tests/fixture/user.ts";
@@ -62,11 +54,11 @@ test("archive and unarchive a project", async () => {
     });
     const client = objects.as(users.alice).client(projectsPackage);
     const spaceId = objects.scope;
-    const request = () => ({ spaceId, requestId: RequestId.create(objects.environment) });
+    const request = () => ({ spaceId });
     const launch = await client.project.create({ ...request(), name: "Launch" });
     await client.project.create({ ...request(), name: "Billing" });
     const names = async (archived: "exclude" | "include" | "only") =>
-        (await client.project.list({ spaceId, archived })).items
+        (await client.project.findMany({ scope: spaceId, archived }))
             .map((item) => item.name)
             .toSorted((left, right) => left.localeCompare(right));
 
@@ -79,12 +71,12 @@ test("archive and unarchive a project", async () => {
             client.task.create({ ...request(), parent: { id: launch.id }, title: "Post" }),
         ),
         await refusal(client.project.archive({ ...request(), id: launch.id })),
-        await refusal(client.task.list({ spaceId, archived: "only" })),
+        await refusal(client.task.findMany({ scope: spaceId, archived: "only" })),
     ];
 
     // finish every planned project, which leaves the archived one out
     await client.project.finish({ ...request(), where: { stage: "planned" }, stage: "done" });
-    const stages = (await client.project.list({ spaceId, archived: "include" })).items
+    const stages = (await client.project.findMany({ scope: spaceId, archived: "include" }))
         .map((item) => [item.name, item.stage] as const)
         .toSorted((left, right) => left[0].localeCompare(right[0]));
 
@@ -132,7 +124,7 @@ test("delete an archived parent", async () => {
     });
     const client = objects.as(users.alice).client(projectsPackage);
     const spaceId = objects.scope;
-    const request = () => ({ spaceId, requestId: RequestId.create(objects.environment) });
+    const request = () => ({ spaceId });
     const launch = await client.project.create({ ...request(), name: "Launch" });
     const post = await client.task.create({
         ...request(),
@@ -140,15 +132,15 @@ test("delete an archived parent", async () => {
         title: "Post",
     });
     await client.project.archive({ ...request(), id: launch.id });
-    const related = await client.task.list({ spaceId, with: { parent: true } });
+    const related = await client.task.findMany({ scope: spaceId, with: { parent: true } });
     await client.project.delete({ ...request(), id: launch.id });
 
     // read the parent included beside the task
     const parent = schema
         .looseObject({ name: schema.string() })
-        .parse(ListPage.expand(related).find((item) => item["id"] === post.id)?.["parent"]);
+        .parse(related.find((item) => item["id"] === post.id)?.["parent"]);
     expect({
-        related: [related.items.map((item) => item.title), parent.name],
+        related: [related.map((item) => item.title), parent.name],
         projects: await objects.database.select().from(project.table),
         tasks: await objects.database.select().from(task.table),
     }).toEqual({

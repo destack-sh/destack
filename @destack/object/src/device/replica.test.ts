@@ -42,12 +42,12 @@ import type { DatabaseConnection } from "@destack/db/database";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import { Identifier, nth, schema } from "@destack/schema";
 import { testCallKey } from "@destack/object/test";
-import { BrowserTab, type BrowserTabWorker, DeviceElection } from "../client/browser.ts";
+import { ObjectReplicaHandle, type BrowserTabWorker, DeviceElection } from "../client/browser.ts";
 import { type BrowserDevice } from "./browser.ts";
 import { deviceDatabase, deviceWorker, holdRemote } from "../../tests/fixture/browser.ts";
 import { WasmClient, broadcastChannel, connectWasmSqlite } from "@destack/db/browser";
-import { type ObjectAccess, ObjectQueryBuilder } from "../client/index.ts";
-import { ObjectClient } from "./index.ts";
+import { ObjectCollection, type ObjectClient, ObjectSource } from "../client/index.ts";
+import { ObjectReplica } from "./index.ts";
 import { ChannelRemote } from "../replica/channel.ts";
 import { ObjectStore, implementPackage } from "../server/index.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
@@ -114,7 +114,7 @@ test("read local objects across tabs", async () => {
         environment,
     });
     const open = () =>
-        BrowserTab.open({
+        ObjectReplicaHandle.open({
             environment,
             name: "notes",
             objects,
@@ -123,28 +123,28 @@ test("read local objects across tabs", async () => {
             election: openElection(worker, environment),
         });
     const first = open();
-    await first.ready;
+    await first.$ready;
     const second = open();
-    await second.ready;
+    await second.$ready;
 
     // write a draft in the first tab and read it in the second
-    const written = first.mutate(draft).create({ text: "Packing list" });
+    const written = first.draft.create({ text: "Packing list" });
     const created = await written.predicted;
-    await written.confirmed;
-    const drafts = second.query.draft.findMany().subscribe();
+    await written;
+    const drafts = second.draft.findMany().subscribe();
     await drafts.ready;
 
     // expect the draft in the second tab, its partition alice's, and no mutation queued
     expect({
         drafts: (await drafts.read()).map((row) => [row.id, row.scope, row.text]),
-        mutations: (await nth(served, 0).client.inspect()).mutations,
+        mutations: (await nth(served, 0).client.$inspect()).mutations,
     }).toEqual({
         drafts: [[created.id, alice, "Packing list"]],
         mutations: { pending: 0, executed: 0, rejected: 0 },
     });
     await drafts.close();
-    await second.close();
-    await first.close();
+    await second.$close();
+    await first.$close();
 });
 
 test("query through the device", async () => {
@@ -158,7 +158,7 @@ test("query through the device", async () => {
     const written = party.mutate(spaceId, notebook, "create", { name: "Travel" });
     await written.predicted;
     const predicted = await notebooks.read();
-    await written.confirmed;
+    await written;
 
     // expect no notebook first, then the device's prediction, before its home confirms it
     expect({
@@ -183,7 +183,7 @@ test("trace a create as one tree", async () => {
     await notebooks.ready;
     const written = party.mutate(spaceId, notebook, "create", { name: "Travel" });
     await written.predicted;
-    await written.confirmed;
+    await written;
     await notebooks.close();
 
     // read the create's trace as its channel spans, each below its parent
@@ -222,7 +222,7 @@ test("trace a create as one tree", async () => {
 test("send only changed rows", async () => {
     // follow the space's travel notebooks and its work notebooks, with one travel notebook
     const { simulation, party, query } = await openParty();
-    await party.mutate(spaceId, notebook, "create", { name: "Travel" }).confirmed;
+    await party.mutate(spaceId, notebook, "create", { name: "Travel" });
     const travel = query.notebook.findMany({ where: { name: "Travel" } }).subscribe();
     const work = query.notebook.findMany({ where: { name: "Work" } }).subscribe();
     onTestFinished(async () => {
@@ -235,7 +235,7 @@ test("send only changed rows", async () => {
     // create another travel notebook, which changes the travel query alone
     const written = party.mutate(spaceId, notebook, "create", { name: "Travel" });
     await written.predicted;
-    await written.confirmed;
+    await written;
     const [again, added] = await travel.read();
 
     // expect one value sent within the create, with the new row alone, and the earlier row kept
@@ -271,7 +271,7 @@ test("share follows between readers", async () => {
     await first.close();
 
     // create a notebook, then read it through the second reader
-    await party.mutate(spaceId, notebook, "create", { name: "Travel" }).confirmed;
+    await party.mutate(spaceId, notebook, "create", { name: "Travel" });
     await expect.poll(async () => (await second.read()).map((row) => row.name)).toEqual(["Travel"]);
 
     // expect the node to have taken one send for both readers' follow
@@ -299,7 +299,7 @@ test("open another scope over a party", async () => {
         }),
         environment,
     );
-    const tab = BrowserTab.open({
+    const tab = ObjectReplicaHandle.open({
         environment,
         name: "notes",
         objects,
@@ -307,15 +307,15 @@ test("open another scope over a party", async () => {
         caller,
         election,
     });
-    onTestFinished(() => tab.close());
-    const other = tab.at(spaceId, { notebook });
-    await other.ready;
+    onTestFinished(() => tab.$close());
+    const other = tab.$at(spaceId, { notebook });
+    await other.$ready;
 
     // write through the second tab, close it, then write and read through the first
-    await other.mutate(notebook).create({ name: "Travel" }).confirmed;
-    await other.close();
-    await tab.mutate(notebook).create({ name: "Work" }).confirmed;
-    const names = (await tab.query.notebook.findMany({ orderBy: { name: "asc" } })).map(
+    await other.notebook.create({ name: "Travel" });
+    await other.$close();
+    await tab.notebook.create({ name: "Work" });
+    const names = (await tab.notebook.findMany({ orderBy: { name: "asc" } })).map(
         (row) => row.name,
     );
 
@@ -347,7 +347,7 @@ test("ready space tabs after chains", async () => {
     });
 
     // open the tab on the space, then let the machine answer
-    const tab = BrowserTab.open({
+    const tab = ObjectReplicaHandle.open({
         environment,
         name: "notes",
         objects,
@@ -356,11 +356,11 @@ test("ready space tabs after chains", async () => {
         election: openElection(worker, environment),
     });
     answering.resolve();
-    await tab.ready;
+    await tab.$ready;
 
     // read the space's chain at the device once the tab is ready
-    expect(await readChain(nth(served, 0).client.database)).toEqual([spaceId, Scope.universe.id]);
-    await tab.close();
+    expect(await readChain(nth(served, 0).client.$database)).toEqual([spaceId, Scope.universe.id]);
+    await tab.$close();
 });
 
 test("ready personal tabs after chains", async () => {
@@ -368,38 +368,37 @@ test("ready personal tabs after chains", async () => {
     const { caller, alice, open, answer, devices } = await openOwnScope();
     const { tab } = open();
     answer();
-    await tab.ready;
+    await tab.$ready;
 
     // read the person's chain at the device once the tab is ready
-    const { database } = nth(devices, 0).client;
+    const { $database: database } = nth(devices, 0).client;
     expect((await Scope.chain(database.snapshot(), alice)).map((link) => link.object.id)).toEqual([
         caller.id,
         Scope.universe.id,
     ]);
-    await tab.close();
+    await tab.$close();
 });
 
 test("follow memos after local drafts", async () => {
     // write a memo at the person's home, and open a tab reading only local drafts first
-    const { alice, open, answer, home, world } = await openOwnScope();
+    const { alice, open, answer, home } = await openOwnScope();
     answer();
     await home.memo.create({
         userId: alice,
-        requestId: RequestId.create(world),
         text: "Call the bank",
     });
     const { tab } = open();
-    await tab.ready;
-    const drafts = tab.query.draft.findMany().subscribe();
+    await tab.$ready;
+    const drafts = tab.draft.findMany().subscribe();
     await drafts.ready;
 
     // read the memo, which the device relays once its replica arrives
-    const memos = tab.query.memo.findMany({ where: { scope: alice } }).subscribe();
+    const memos = tab.memo.findMany({ where: { scope: alice } }).subscribe();
     await memos.ready;
     expect((await memos.read()).map((row) => row.text)).toEqual(["Call the bank"]);
     await memos.close();
     await drafts.close();
-    await tab.close();
+    await tab.$close();
 });
 
 test("hide local objects across users", async () => {
@@ -417,9 +416,9 @@ test("hide local objects across users", async () => {
     // open the users' object clients over one local database, as the laptop and as the phone
     const objects = { notebook, note, draft, panel };
     const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
-    await ObjectClient.migrate(storage.database, objects);
+    await ObjectReplica.migrate(storage.database, objects);
     const openClient = (person: Identifier<"user">, on: string) =>
-        ObjectClient.open({
+        ObjectReplica.open({
             environment,
             database: storage.database,
             objects,
@@ -434,15 +433,14 @@ test("hide local objects across users", async () => {
     const alicePhone = await openClient(alice, phone);
 
     // write alice's draft and the laptop's panel width as alice on the laptop
-    await aliceLaptop.mutate(draft).create({ text: "Alice's draft" }).confirmed;
-    await aliceLaptop.mutate(panel).create({ width: 320 }).confirmed;
+    await aliceLaptop.draft.create({ text: "Alice's draft" });
+    await aliceLaptop.panel.create({ width: 320 });
 
     // read both types as each user on each device
-    const local = { draft, panel };
     const read = {
-        aliceLaptop: await readLocal(aliceLaptop.of(local)),
-        bobLaptop: await readLocal(bobLaptop.of(local)),
-        alicePhone: await readLocal(alicePhone.of(local)),
+        aliceLaptop: await readLocal(aliceLaptop),
+        bobLaptop: await readLocal(bobLaptop),
+        alicePhone: await readLocal(alicePhone),
     };
     expect(read).toEqual({
         aliceLaptop: { drafts: ["Alice's draft"], panels: [320] },
@@ -677,10 +675,12 @@ test("scope local objects to a device", async () => {
 });
 
 /** Read the drafts and panel widths a device shows its caller. */
-async function readLocal(access: ObjectAccess<{ draft: typeof draft; panel: typeof panel }>) {
+async function readLocal(
+    access: Pick<ObjectClient<{ draft: typeof draft; panel: typeof panel }>, "draft" | "panel">,
+) {
     // follow both types until read
-    const drafts = access.query.draft.findMany().subscribe();
-    const panels = access.query.panel.findMany().subscribe();
+    const drafts = access.draft.findMany().subscribe();
+    const panels = access.panel.findMany().subscribe();
     await Promise.all([drafts.ready, panels.ready]);
     const values = {
         drafts: (await drafts.read()).map((row) => row.text),
@@ -720,14 +720,14 @@ test("report why a database failed", async () => {
     // open a tab leading the device through the real worker start
     const alice = Identifier.create("user", world);
     const environment = new BrowserSimulation(simulation).environment("browser");
-    const tab = BrowserTab.open({
+    const tab = ObjectReplicaHandle.open({
         environment,
         name: "notes",
         objects: { notebook, note, draft },
         scope: spaceId,
         caller: principal.user.reference("universe", alice),
         election: openElection(
-            BrowserTab.worker(
+            ObjectReplicaHandle.worker(
                 DEVICE_WORKER,
                 "notes",
                 Promise.resolve({ name: "notes" }),
@@ -737,7 +737,7 @@ test("report why a database failed", async () => {
         ),
     });
 
-    expect(await refusal(tab.ready)).toEqual([
+    expect(await refusal(tab.$ready)).toEqual([
         "SERVICE_UNAVAILABLE",
         "DATABASE_UNAVAILABLE",
         "database 'notes' is unavailable: this browser cannot open it: InvalidStateError: the handle is held",
@@ -783,7 +783,7 @@ async function openOwnScope() {
         served: (opened) => devices.push(opened),
     });
     const open = () => ({
-        tab: BrowserTab.open({
+        tab: ObjectReplicaHandle.open({
             environment,
             name: "notes",
             objects,
@@ -840,7 +840,7 @@ test("follow nested cards through reopen", async () => {
         0,
     );
     const machine = objects.as(alice).client(cardsPackage);
-    await machine.card.create({ spaceId, requestId: RequestId.create(world), title: "Milk" });
+    await machine.card.create({ spaceId, title: "Milk" });
 
     // open a tab through the device, then close it, as a page load and its unload do
     const environment = new BrowserSimulation(simulation).environment("browser");
@@ -849,7 +849,7 @@ test("follow nested cards through reopen", async () => {
     const memory = await WasmClient.memory(environment);
     const open = async () => {
         const worker = deviceWorker({
-            database: connectWasmSqlite(memory, ObjectClient.tables(types), {
+            database: connectWasmSqlite(memory, ObjectReplica.tables(types), {
                 name: "notes",
                 environment,
             }),
@@ -859,7 +859,7 @@ test("follow nested cards through reopen", async () => {
             remote: (scope: string) => objects.as(alice).connect(cardsPackage, { scope }),
             environment,
         });
-        const tab = BrowserTab.open({
+        const tab = ObjectReplicaHandle.open({
             environment,
             name: "notes",
             objects: types,
@@ -867,12 +867,12 @@ test("follow nested cards through reopen", async () => {
             caller,
             election: openElection(worker, environment),
         });
-        await tab.ready;
-        const cards = tab.query.card.findMany().subscribe();
+        await tab.$ready;
+        const cards = tab.card.findMany().subscribe();
         await cards.ready;
         const titles = (await cards.read()).map((row) => row.title);
         await cards.close();
-        await tab.close();
+        await tab.$close();
 
         return titles;
     };
@@ -913,7 +913,14 @@ async function openParty() {
         environment,
     );
     onTestFinished(() => party.close());
-    const query = ObjectQueryBuilder.of(party.subscriber(spaceId, Object.values(objects)), objects);
+    const source = ObjectSource.of({
+        ...party.reads(spaceId),
+        ...ObjectSource.readOnly("a party's query"),
+    });
+    const query = ObjectCollection.each(source, objects, () => ({
+        now: environment.clock.now(),
+        timeZone: "UTC",
+    }));
 
     return { simulation, environment, party, query };
 }
@@ -1169,13 +1176,13 @@ test("undo a bulk creation", async () => {
     onTestFinished(() => served[Symbol.asyncDispose]());
 
     // store the space's labels on a device that pushes and follows
-    const local = await TestDatabase.create(ObjectClient.tables({ label }), {
+    const local = await TestDatabase.create(ObjectReplica.tables({ label }), {
         environment: world,
         dialect: "sqlite",
         storage: "file",
     });
     onTestFinished(() => local.close());
-    const client = await ObjectClient.open({
+    const client = await ObjectReplica.open({
         environment: world,
         database: local.database,
         objects: { label },
@@ -1183,30 +1190,30 @@ test("undo a bulk creation", async () => {
         caller: principal.user.reference("universe", users.alice),
         remote: served.as(users.alice).connect(labels, { scope: spaceId }),
     });
-    client.queryType(label).findMany().subscribe();
+    client.$collection(label).findMany().subscribe();
     const stopping = new AbortController();
-    const loops = [client.follow(stopping.signal), client.push(stopping.signal)];
+    const loops = [client.$follow(stopping.signal), client.$push(stopping.signal)];
 
     // create two labels under the identifiers the device predicted
-    const created = client.mutate(label).createMany({
+    const created = client.label.createMany({
         items: [
             { name: "urgent", color: "red" },
             { name: "later", color: "blue" },
         ],
     });
     const { ids } = await created.predicted;
-    await created.confirmed;
-    const before = [await labelsIn(client.database), await labelsIn(storage.database)];
+    await created;
+    const before = [await labelsIn(client.$database), await labelsIn(storage.database)];
 
     // undo the creation into the trash on the device and through the server
-    await client.undoStack.undo().confirmed;
+    await client.$undoStack.undo();
     stopping.abort();
     await Promise.all(loops);
     expect([
         before,
-        await labelsIn(client.database),
+        await labelsIn(client.$database),
         await labelsIn(storage.database),
-        worldTelemetry(client.environment).exceptions(),
+        worldTelemetry(client.$environment).exceptions(),
     ]).toEqual([
         [
             [
@@ -1225,7 +1232,7 @@ test("undo a bulk creation", async () => {
         ],
         [],
     ]);
-    await client.close();
+    await client.$close();
 });
 
 test("run a repeated createMany once", async () => {
@@ -1429,13 +1436,13 @@ test("perform an action as one", async () => {
     onTestFinished(() => served[Symbol.asyncDispose]());
 
     // follow them on a device of Alice's
-    const local = await TestDatabase.create(ObjectClient.tables({ job }), {
+    const local = await TestDatabase.create(ObjectReplica.tables({ job }), {
         environment: world,
         dialect: "sqlite",
         storage: "file",
     });
     onTestFinished(() => local.close());
-    const client = await ObjectClient.open({
+    const client = await ObjectReplica.open({
         environment: world,
         database: local.database,
         objects: { job },
@@ -1443,18 +1450,18 @@ test("perform an action as one", async () => {
         caller: principal.user.reference("universe", users.alice),
         remote: served.as(users.alice).connect(jobs, { scope: spaceId }),
     });
-    onTestFinished(() => client.close());
-    client.queryType(job).findMany().subscribe();
+    onTestFinished(() => client.$close());
+    client.$collection(job).findMany().subscribe();
     const stopping = new AbortController();
-    const loops = [client.follow(stopping.signal), client.push(stopping.signal)];
+    const loops = [client.$follow(stopping.signal), client.$push(stopping.signal)];
     const ids: string[] = [];
     for (const name of ["Paint", "Sweep", "Mend"]) {
-        const created = client.mutate(job).create({ name });
+        const created = client.job.create({ name });
         ids.push((await created.predicted).id);
-        await created.confirmed;
+        await created;
     }
     const state = async () =>
-        (await client.queryType(job).findMany({ orderBy: { name: "asc" } })).map((row) => [
+        (await client.$collection(job).findMany({ orderBy: { name: "asc" } })).map((row) => [
             row.name,
             row.status,
             row.takenBy?.id,
@@ -1462,18 +1469,18 @@ test("perform an action as one", async () => {
 
     // take the first two on the device, then the third in the store's transaction
     const references = ids.map((id) => job.policy.reference(spaceId, id));
-    await client.undoStack.close();
-    const taken = client.perform(take, { values: { jobs: references.slice(0, 2) } });
+    await client.$undoStack.close();
+    const taken = client.$perform(take, { values: { jobs: references.slice(0, 2) } });
     await taken.predicted;
     const predicted = await state();
-    await taken.confirmed;
+    await taken;
     const refused = await refusal(
-        () => client.perform(take, { values: { jobs: references.slice(0, 1) } }).predicted,
+        () => client.$perform(take, { values: { jobs: references.slice(0, 1) } }).predicted,
     );
-    await client.undoStack.undo().confirmed;
+    await client.$undoStack.undo();
     const undone = await state();
     const [, , third] = ids;
-    await client.call(job, "grab", { id: third ?? "" }).confirmed;
+    await client.$call(job, "grab", { id: third ?? "" });
     await expect.poll(async () => (await state())[0]).toEqual(["Mend", "taken", users.alice]);
     stopping.abort();
     await Promise.all(loops);
@@ -1503,5 +1510,5 @@ test("perform an action as one", async () => {
             ["Sweep", "open", undefined],
         ],
     });
-    expect(worldTelemetry(client.environment).exceptions()).toEqual([]);
+    expect(worldTelemetry(client.$environment).exceptions()).toEqual([]);
 });

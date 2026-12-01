@@ -6,7 +6,7 @@ import { Identifier, type JsonValue, present, schema } from "@destack/schema";
 import type { Driver } from "@destack/test";
 import { principal } from "@destack/access";
 import { Scope } from "@destack/sync";
-import { ObjectClient } from "../device/index.ts";
+import { ObjectReplica } from "../device/index.ts";
 import type { ObjectPackage } from "../server/index.ts";
 import { ObjectType } from "../object/index.ts";
 import {
@@ -25,7 +25,7 @@ const CallOutput = schema.looseObject({ id: schema.string() });
 /** One person's client: its replica's database, the client and its running loops. */
 interface PersonClient {
     /** The client. */
-    readonly client: ObjectClient;
+    readonly client: ObjectReplica;
     /** The live queries it reads, by type: settled once replicated, then read from the replica. */
     readonly queries: Map<
         string,
@@ -114,7 +114,7 @@ export class ClientDriver implements Driver<ClientStep, ObjectObservation> {
             const type = this.#type(step.query);
             const live =
                 person.queries.get(type.name) ??
-                person.client.queryType(type).findMany().subscribe();
+                person.client.$collection(type).findMany().subscribe();
             person.queries.set(type.name, live);
             await live.ready;
             await live.read();
@@ -125,11 +125,8 @@ export class ClientDriver implements Driver<ClientStep, ObjectObservation> {
             const input = ObjectStep.input(step.input, this.#bound, (name) =>
                 principal.user.reference(Scope.universe.id, this.#user(name)),
             );
-            const mutation = person.client.call(this.#type(type), method, input);
-            const output = await mutation.predicted;
-            if (step.until === "confirmed") {
-                await mutation.confirmed;
-            }
+            const mutation = person.client.$call(this.#type(type), method, input);
+            const output = step.until === "confirmed" ? await mutation : await mutation.predicted;
 
             // bind the object it returns
             if (step.bind !== undefined) {
@@ -183,7 +180,7 @@ export class ClientDriver implements Driver<ClientStep, ObjectObservation> {
         // store the client's replica in a database of its own
         const { environment } = this.#store;
         const objects = ObjectType.keyed([...this.#types.values()]);
-        const storage = await TestDatabase.create(ObjectClient.tables(objects), {
+        const storage = await TestDatabase.create(ObjectReplica.tables(objects), {
             environment,
             dialect: "sqlite",
         });
@@ -192,7 +189,7 @@ export class ClientDriver implements Driver<ClientStep, ObjectObservation> {
         // open the client toward the store as the person, the first package serving the scope
         const user = this.#user(name);
         const served = present(this.#packages[0], "a served package");
-        const client = await ObjectClient.open({
+        const client = await ObjectReplica.open({
             database: storage.database,
             objects,
             scope: this.#store.scope,
@@ -200,11 +197,11 @@ export class ClientDriver implements Driver<ClientStep, ObjectObservation> {
             remote: this.#store.as(user).connect(served),
             environment,
         });
-        this.#disposables.defer(() => client.close());
+        this.#disposables.defer(() => client.$close());
 
         // push and follow until disposal
         const stopping = new AbortController();
-        const running = client.run(stopping.signal);
+        const running = client.$run(stopping.signal);
         this.#disposables.defer(async () => {
             stopping.abort();
             await running;

@@ -24,17 +24,16 @@ export {
     type CallableName,
     type MethodInput,
     type MethodOutput,
-    ListPage,
-    type ListedPage,
     type MutationName,
     type CallInput,
     type ObjectProcedures,
     type OmitEach,
     type RowSchema,
 } from "./procedure.ts";
+export { ListPage } from "./page.ts";
 export { CallSite } from "./site.ts";
 export { Step } from "./step.ts";
 export { settlement, SettlementContext } from "./settlement.ts";
 export * from "./reader.ts";
 export { type LimitKey, Limits, type LimitSubject, type MethodLimits } from "./limits.ts";
-export { type TableReader, ViewSubscriber } from "./query.ts";
+export { type TableReader, ViewSource } from "./query.ts";

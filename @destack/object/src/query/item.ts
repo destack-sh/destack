@@ -1,5 +1,5 @@
 import type * as db from "@destack/db";
-import type { ColumnValue, Extras, Relation } from "@destack/db";
+import type { Extras, Relation } from "@destack/db";
 import { included, type Item, type Query } from "@destack/sync";
 import type * as sync from "@destack/sync";
 import type { ObjectType, PermissionOf } from "../object/object.ts";
@@ -49,18 +49,13 @@ export type FindInput<
 
 /** One relational read result of an object type: selected fields, extras and relation results. */
 export type FindResult<
-    Object extends ObjectType,
-    Objects extends ObjectType,
-    Options,
+    Object extends ObjectType = ObjectType,
+    Objects extends ObjectType = ObjectType,
+    Options = {},
 > = db.FindResult<ModelOf<Object, Objects>, Options>;
 
-/** An item as callers read it: its row with each relation's one item or null, or its items. */
-export type NestedItem = {
-    readonly [property: string]: ColumnValue | NestedItem | readonly NestedItem[];
-};
-
 /** Nest an item's includes beside its row as its relations read, without aggregate includes. */
-export function nestItem(item: Item, query: Query): NestedItem {
+export function nestItem(item: Item, query: Query): FindResult {
     return {
         ...item.row,
         ...Object.fromEntries(

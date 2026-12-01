@@ -22,7 +22,7 @@ import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
 import { users } from "../../tests/fixture/user.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
-import { note, notebook } from "../test/note.ts";
+import { note } from "../test/note.ts";
 
 /** A person of the universe, who joined the space. */
 const adaId = schema.identifier("person").parse("person-01996ab0-0000-7000-8000-000000000042");
@@ -284,16 +284,16 @@ test("push a long outbox", async () => {
     });
 
     // queue more mutations than a push sends while offline
-    const book = device.client.mutate(notebook).create({ name: "Travel" });
+    const book = device.client.notebook.create({ name: "Travel" });
     const { id } = await book.predicted;
     const notes = Array.from({ length: 4 }, (_, index) =>
-        device.client.mutate(note).create({ parent: { id: id }, title: `Note ${index}` }),
+        device.client.note.create({ parent: { id: id }, title: `Note ${index}` }),
     );
 
     // confirm them all once online, the server counting every note
     device.online();
-    await Promise.all([book.confirmed, ...notes.map((created) => created.confirmed)]);
-    const stored = await alice.notebook.get({ spaceId, id });
+    await Promise.all([book, ...notes.map((created) => created)]);
+    const stored = await alice.notebook.get({ scope: spaceId, id });
     expect([stored.noteCount, device.errors]).toEqual([4, []]);
 });
 
@@ -302,12 +302,12 @@ test("submit recorded calls together", async () => {
     const alice = connect(users.alice);
     const device = await openDevice(users.alice);
     device.online();
-    const book = device.client.mutate(notebook).create({ name: "Travel" });
+    const book = device.client.notebook.create({ name: "Travel" });
     const { id: parentId } = await book.predicted;
-    await book.confirmed;
+    await book;
 
     // submit two recorded note creations
-    const submitted = device.client.submit([
+    const submitted = device.client.$submit([
         {
             type: note.typeReference,
             method: "create",
@@ -325,8 +325,10 @@ test("submit recorded calls together", async () => {
     ]);
     await submitted.predicted;
     const predicted = await device.titles();
-    await submitted.confirmed;
-    const stored = (await alice.note.list({ spaceId })).items.map((item) => item.title).toSorted();
+    await submitted;
+    const stored = (await alice.note.findMany({ scope: spaceId }))
+        .map((item) => item.title)
+        .toSorted();
     expect([predicted, stored, device.errors]).toEqual([
         ["Packing", "Tickets"],
         ["Packing", "Tickets"],

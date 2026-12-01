@@ -1,5 +1,5 @@
 import { testSimulation, testEvents, TestObjectStore } from "../test/index.ts";
-import { ObjectReference, RequestId, Scope, Subject } from "@destack/sync";
+import { ObjectReference, Scope, Subject } from "@destack/sync";
 import { users } from "../../tests/fixture/user.ts";
 import { implementPackage } from "./index.ts";
 import { expect, expectTypeOf, onTestFinished, refusal, test } from "@destack/test";
@@ -51,13 +51,11 @@ test("plan a project", async () => {
     // let the owner create a project and a budgeted task assigned to another user
     const launch = await alice.project.create({
         spaceId,
-        requestId: RequestId.create(world),
         name: "Launch",
     });
     expect(launch.owner.id).toBe(users.alice);
     const announce = await alice.task.create({
         spaceId,
-        requestId: RequestId.create(world),
         parent: { id: launch.id },
         title: "Write the announcement",
         assignee: principal.user.reference("universe", users.bob),
@@ -73,15 +71,14 @@ test("plan a project", async () => {
     ]);
 
     // let the assignee read and work the task without planning it or seeing its budget
-    const assigned = await bob.task.get({ spaceId, id: announce.id });
+    const assigned = await bob.task.get({ scope: spaceId, id: announce.id });
     expect([assigned.title, "budget" in assigned]).toEqual(["Write the announcement", false]);
-    await bob.task.start({ spaceId, id: announce.id, requestId: RequestId.create(world) });
+    await bob.task.start({ spaceId, id: announce.id });
     expect(
         await refusal(
             bob.task.update({
                 spaceId,
                 id: announce.id,
-                requestId: RequestId.create(world),
                 revision: 2,
                 title: "Rename",
             }),
@@ -91,7 +88,7 @@ test("plan a project", async () => {
         "PERMISSION_DENIED",
         `permission 'task.plan' is forbidden: user 'universe/${users.bob}' cannot plan task '${spaceId}/${announce.id}'`,
     ]);
-    expect(await refusal(bob.project.get({ spaceId, id: launch.id }))).toEqual([
+    expect(await refusal(bob.project.get({ scope: spaceId, id: launch.id }))).toEqual([
         "NOT_FOUND",
         "NOT_FOUND",
         `project '${launch.id}' not found`,
@@ -101,31 +98,31 @@ test("plan a project", async () => {
     const launched = project.reference(spaceId, launch.id);
     const asked = await carol.invitation.create({
         scope: spaceId,
-        requestId: RequestId.create(world),
         object: launched,
         relationship: { relation: "member", subject: person(users.carol) },
         purpose: "help with the launch",
     });
     expect(
         (
-            await alice.invitation.list({ scope: spaceId, where: { object: { id: launch.id } } })
-        ).items.map((invitation) => invitation.purpose),
+            await alice.invitation.findMany({
+                scope: spaceId,
+                where: { object: { id: launch.id } },
+            })
+        ).map((invitation) => invitation.purpose),
     ).toEqual(["help with the launch"]);
     await alice.invitation.accept({
         scope: spaceId,
         id: asked.id,
-        requestId: RequestId.create(world),
     });
-    const listed = await carol.task.list({
-        spaceId,
+    const listed = await carol.task.findMany({
+        scope: spaceId,
         where: { parent: { id: launch.id } },
     });
-    expect(listed.items.map((item) => [item.title, item.status, "budget" in item])).toEqual([
+    expect(listed.map((item) => [item.title, item.status, "budget" in item])).toEqual([
         ["Write the announcement", "active", false],
     ]);
     await carol.task.create({
         spaceId,
-        requestId: RequestId.create(world),
         parent: { id: launch.id },
         title: "Book the venue",
     });
@@ -134,7 +131,6 @@ test("plan a project", async () => {
             carol.task.update({
                 spaceId,
                 id: announce.id,
-                requestId: RequestId.create(world),
                 revision: 2,
                 budget: 900,
             }),
@@ -144,19 +140,17 @@ test("plan a project", async () => {
     // let everyone reading a task comment on it
     await bob.comment.create({
         spaceId,
-        requestId: RequestId.create(world),
         parent: { id: announce.id },
         text: "Draft is ready",
     });
     expect(
-        (await carol.comment.list({ spaceId, where: { parent: { id: announce.id } } })).items.map(
-            (item) => [item.author.id, item.text],
-        ),
+        (
+            await carol.comment.findMany({ scope: spaceId, where: { parent: { id: announce.id } } })
+        ).map((item) => [item.author.id, item.text]),
     ).toEqual([[users.bob, "Draft is ready"]]);
     await bob.task.complete({
         spaceId,
         id: announce.id,
-        requestId: RequestId.create(world),
     });
 
     // follow up a task of another space by its address
@@ -168,7 +162,6 @@ test("plan a project", async () => {
     });
     const followUp = await alice.task.create({
         spaceId,
-        requestId: RequestId.create(world),
         parent: { id: launch.id },
         title: "Reuse last year's checklist",
         origin: Subject.object(origin),
@@ -177,15 +170,15 @@ test("plan a project", async () => {
 
     // refuse requests for another space than the caller authenticated for
     const elsewhere = schema.identifier("space").parse(`space-${Uuid.v7(world)}`);
-    expect(await refusal(alice.project.get({ spaceId: elsewhere, id: launch.id }))).toEqual([
+    expect(await refusal(alice.project.get({ scope: elsewhere, id: launch.id }))).toEqual([
         "NOT_FOUND",
         "SCOPE_OUTSIDE_REQUEST_NOT_FOUND",
         `scope '${elsewhere}' in the request's scope not found`,
     ]);
 
     // hide the project from users with no relation to it
-    expect((await dave.project.list({ spaceId })).items).toEqual([]);
-    expect(await refusal(dave.task.get({ spaceId, id: announce.id }))).toEqual([
+    expect(await dave.project.findMany({ scope: spaceId })).toEqual([]);
+    expect(await refusal(dave.task.get({ scope: spaceId, id: announce.id }))).toEqual([
         "NOT_FOUND",
         "NOT_FOUND",
         `task '${announce.id}' not found`,
@@ -225,9 +218,9 @@ test("serve a handled type", async () => {
     );
     onTestFinished(() => served[Symbol.asyncDispose]());
     const alice = served.as(users.alice).client(tasksPackage);
-    await expect(
-        alice.project.create({ spaceId, requestId: RequestId.create(world), name: "Launch" }),
-    ).rejects.toEqual(CallError.http("CONFLICT", { message: "projects are frozen" }));
+    await expect(alice.project.create({ spaceId, name: "Launch" })).rejects.toEqual(
+        CallError.http("CONFLICT", { message: "projects are frozen" }),
+    );
 });
 
 /** Reference a user principal by identifier. */
