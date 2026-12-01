@@ -379,12 +379,19 @@ export class TestNotification implements AsyncDisposable {
             throw new TypeError(`${type.name} has no method '${called.method}'`);
         }
 
-        // name a mutation's request
+        // address a get's object by its identifier and scope, as the collection reads it
+        const input = schema.jsonObject().parse(called.input);
+        const field = type.route.field;
+        const reference = () => ({
+            id: schema.string().parse(input["id"]),
+            ...(field === undefined ? {} : { scope: schema.string().parse(input[field]) }),
+        });
+
+        // pass any other method its input, naming a mutation's request
         const isMutation = type.method(called.method).mutates;
         const named = isMutation ? { requestId: RequestId.create(this.environment) } : {};
-        const answered: unknown = await Reflect.apply(procedure, undefined, [
-            { ...called.input, ...named },
-        ]);
+        const argument = called.method === "get" ? reference() : { ...input, ...named };
+        const answered: unknown = await Reflect.apply(procedure, undefined, [argument]);
 
         // read the answer as the method's result, parsed by its output schema
         const [result] = MethodContext.results([type], [called], [answered]);
