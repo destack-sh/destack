@@ -3,7 +3,7 @@ import { expect, test } from "@destack/test";
 import { desktopObjects } from "../test/index.ts";
 import { window } from "./window.ts";
 
-test("open a view's window, count each request into focus, two at one instant too, and place it", async () => {
+test("open count and place windows", async () => {
     const objects = await desktopObjects(testSimulation().environment("desktop"));
     const windows = objects.mutate(window);
 

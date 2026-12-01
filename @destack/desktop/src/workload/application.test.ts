@@ -13,7 +13,7 @@ function application(os: "darwin" | "linux", executable: string): Application {
     });
 }
 
-test("locate the desktop application beside its executable on each operating system", async () => {
+test("locate the application", async () => {
     expect({
         mac: application("darwin", "/Applications/Destack.app/Contents/MacOS/destack").locate(),
         helper: application("linux", "/opt/destack/Destack/helpers/destack").locate(),

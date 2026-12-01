@@ -15,7 +15,7 @@ function toggle(isChecked: boolean) {
     return { action: "menu.set", menu: "tray", items: [item] };
 }
 
-test("open the desktop at login by default, follow this computer's value and toggle it from the tray", async () => {
+test("toggle autostart", async () => {
     // run in a separate world
     const world = testSimulation().environment("test");
 

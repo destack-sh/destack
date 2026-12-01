@@ -135,7 +135,7 @@ function inboxState(
     };
 }
 
-test("show each new message's banner once and none shown before a relaunch, and withdraw the banners of messages gone", () => {
+test("show each banner once", () => {
     const first = mention(
         "message-019f5530-8000-7000-8000-000000000001",
         "can you check the intro?",
@@ -177,7 +177,7 @@ test("show each new message's banner once and none shown before a relaunch, and 
     ]);
 });
 
-test("show banners without actions and withdraw none where the system's banners offer neither", () => {
+test("show banners without actions", () => {
     const first = mention(
         "message-019f5530-8000-7000-8000-000000000001",
         "can you check the intro?",
@@ -216,7 +216,7 @@ function sentMessage(
     };
 }
 
-test("select the messages to this desktop whose notification is unread and in the inbox", () => {
+test("select unread messages", () => {
     // run in a separate world
     const world = testSimulation().environment("test");
 
@@ -254,7 +254,7 @@ test("select the messages to this desktop whose notification is unread and in th
     ]);
 });
 
-test("withdraw every shown banner once nobody is signed in to answer them", () => {
+test("withdraw banners on sign-out", () => {
     const first = mention("message-019f5530-8000-7000-8000-000000000001", "the intro?");
     const second = mention("message-019f5530-8000-7000-8000-000000000002", "the outro?");
 

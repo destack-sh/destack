@@ -20,7 +20,7 @@ const CHECK: MenuEntry = {
 /** The serving section's status line. */
 const STATUS: MenuEntry = { kind: "label", title: "Serving 1 space" };
 
-test("fill each menu with its sections in order, separating the non-empty groups", async () => {
+test("fill menu sections", async () => {
     const { shell, sent } = recordShell();
     const menu = new Menu(shell, Localization.of(SOURCE_LOCALE, []));
 
@@ -45,7 +45,7 @@ test("fill each menu with its sections in order, separating the non-empty groups
     ]);
 });
 
-test("offer an action only on targets meeting its call's condition, and run it on the one chosen", async () => {
+test("offer conditional actions", async () => {
     // open a view's window and a palette, and declare an action focusing views
     const objects = await desktopObjects(testSimulation().environment("desktop"));
     const view = await objects
@@ -98,7 +98,7 @@ test("offer an action only on targets meeting its call's condition, and run it o
     });
 });
 
-test("run a chosen item by its identity after its section renders again, refusing one it no longer shows", async () => {
+test("run items by identity", async () => {
     // show checking for updates, then replace it with restarting before the choice arrives
     const { shell } = recordShell();
     const menu = new Menu(shell, Localization.of(SOURCE_LOCALE, []));

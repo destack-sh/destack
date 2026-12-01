@@ -48,7 +48,7 @@ function titles(entries: readonly MenuEntry[]): string[] {
     return entries.map((entry) => (entry.kind === "label" ? `(${entry.title})` : entry.title));
 }
 
-test("show the spaces this computer serves by title below the status line, each opening its space", async () => {
+test("list served spaces", async () => {
     // plan the tray, then choose each space
     const opened: string[] = [];
     const view = Tray.view(
@@ -76,7 +76,7 @@ test("show the spaces this computer serves by title below the status line, each 
 /** Open no space, for views whose spaces nobody chooses. */
 async function openNothing(): Promise<void> {}
 
-test("read syncing, paused, offline and withdrawn machines in that order of precedence", () => {
+test("rank machine states", () => {
     // move one space away, drain the machine, lose its tunnel, and withdraw it
     const moving = [
         {
@@ -122,7 +122,7 @@ test("read syncing, paused, offline and withdrawn machines in that order of prec
     );
 });
 
-test("show the tray in the host's language, translating its status line where a catalog does", () => {
+test("localize the tray", () => {
     // translate the paused line into German
     const paused = t.context("option")`Paused`;
     const catalog = Catalog.parse({

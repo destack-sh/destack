@@ -5,7 +5,7 @@ import { Desktop } from "./desktop.ts";
 /** The person signed in. */
 const LOGIN = { name: "Florian" };
 
-test("offer signing out or switching while signed in, signing in once no sign-in runs, each running its verb", async () => {
+test("offer sign-in actions", async () => {
     // list the entries of each status, recording the verb each runs
     const ran: string[] = [];
     const desktop = {

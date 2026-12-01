@@ -155,7 +155,7 @@ async function signedIn(
     return { person, objects, sent };
 }
 
-test("return to the window last in focus, and close every window and row on clear", async () => {
+test("restore and clear windows", async () => {
     // show two views as a person launching each on its origin
     const simulation = testSimulation();
     const { person, objects, sent } = await signedIn(simulation, {
@@ -202,7 +202,7 @@ test("return to the window last in focus, and close every window and row on clea
     });
 });
 
-test("open each view on its origin in the person's profile, signed in through the universe, and close a link failing to open", async () => {
+test("open views signed in", async () => {
     // address each view's page on its origin
     const simulation = testSimulation();
     const { person, objects, sent } = await signedIn(simulation, {
@@ -251,7 +251,7 @@ test("open each view on its origin in the person's profile, signed in through th
     });
 });
 
-test("open a view a window navigated to beside it in a new window, and hand any other location to the browser", async () => {
+test("open navigations in new windows", async () => {
     // show notes as a person launching each view on its origin
     const simulation = testSimulation();
     const { person, objects, sent } = await signedIn(simulation, {

@@ -2,7 +2,7 @@ import { testSimulation } from "@destack/object/test";
 import { expect, refusal, test } from "@destack/test";
 import { DesktopLock } from "./lock.ts";
 
-test("hold a home's lock while one desktop runs, refusing a second desktop until it quits", async () => {
+test("hold a single desktop lock", async () => {
     // take the lock as a running desktop
     const environment = testSimulation().environment("desktop");
     const { home } = environment.host;

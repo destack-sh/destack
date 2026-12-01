@@ -27,7 +27,7 @@ async function read(chunks: readonly string[]): Promise<unknown[]> {
     return events;
 }
 
-test("read events split across chunks and lines, ending a line with or without a carriage return", async () => {
+test("read chunked events", async () => {
     // split one event across two chunks, and send two in one chunk
     const events = await read([
         `{"action":"window.focused","id":"${WINDOW}"}\r\n{"action":"shortcut.pre`,
@@ -42,7 +42,7 @@ test("read events split across chunks and lines, ending a line with or without a
     ]);
 });
 
-test("refuse a line that is no JSON, a line that is no event, and a pipe closed within a line", async () => {
+test("refuse invalid lines", async () => {
     expect([
         await refusal(read(["not json\n"])),
         await refusal(read(['{"action":"window.flown"}\n'])),

@@ -27,7 +27,7 @@ const NOTE = {
 /** The query with the note as JSON. */
 const NOTE_QUERY = new URLSearchParams({ object: JSON.stringify(NOTE) }).toString();
 
-test("read deep links into their view and location and write them back", () => {
+test("roundtrip deep links", () => {
     const addresses = [
         "destack://notes--personal--florian/home",
         "destack://notes--personal--florian/home/",
@@ -52,7 +52,7 @@ test("read deep links into their view and location and write them back", () => {
     ]);
 });
 
-test("read object links into their space, object and view and write them back", () => {
+test("roundtrip object links", () => {
     const hrefs = [
         `destack://personal--florian/.destack/open?${NOTE_QUERY}`,
         `destack://personal--florian/.destack/open?${NOTE_QUERY}&view=editor`,
@@ -67,7 +67,7 @@ test("read object links into their space, object and view and write them back", 
     expect(addresses.map((address) => links.format(address))).toEqual(hrefs);
 });
 
-test("read nothing from foreign schemes and malformed addresses", () => {
+test("ignore foreign links", () => {
     const hrefs = [
         "not a url",
         "https://notes--personal--florian/home",
@@ -104,7 +104,7 @@ test("route each universe by its scheme", () => {
     }).toEqual({ scheme: "destack-local", written: href, stable: undefined });
 });
 
-test("read the view a location shows beside an origin, and nothing on another scheme, port or domain", () => {
+test("read a location's view", () => {
     // navigate from a space's origin and from a view's origin
     const space = new URL("http://personal--florian.localhost:7470/.destack/open");
     const notes = new URL("http://notes--personal--florian.localhost:7470/home");

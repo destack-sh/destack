@@ -44,7 +44,7 @@ function shown(
     return { kind: "shown", window: opened(row, url, objects) };
 }
 
-test("plan shown windows from window rows: show new rows, merge duplicate links, focus on request and remove closed rows", async () => {
+test("plan windows from rows", async () => {
     const simulation = testSimulation();
     const objects = await desktopObjects(simulation.environment("desktop"));
     const windows = objects.mutate(window);
@@ -87,7 +87,7 @@ test("plan shown windows from window rows: show new rows, merge duplicate links,
     });
 });
 
-test("plan a palette apart from a view window opening the same link, showing both", async () => {
+test("plan palettes apart", async () => {
     // open a view and a palette at the same link
     const simulation = testSimulation();
     const objects = await desktopObjects(simulation.environment("desktop"));
@@ -105,7 +105,7 @@ test("plan a palette apart from a view window opening the same link, showing bot
     ]);
 });
 
-test("plan nothing for a window launching, and remove it once its row closes", async () => {
+test("skip launching windows", async () => {
     // open notes and the board, both launching
     const simulation = testSimulation();
     const objects = await desktopObjects(simulation.environment("desktop"));
@@ -130,7 +130,7 @@ test("plan nothing for a window launching, and remove it once its row closes", a
     });
 });
 
-test("write only the last place of a drag once the window rests, and none once the window stops", async () => {
+test("write the last drag place", async () => {
     const simulation = testSimulation();
     const objects = await desktopObjects(simulation.environment("desktop"));
     const windows = objects.mutate(window);

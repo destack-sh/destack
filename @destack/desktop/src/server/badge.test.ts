@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { recordShell } from "../test/index.ts";
 import { Badge } from "./badge.ts";
 
-test("show a count on the badge, clearing it at zero and once nobody is signed in", async () => {
+test("show and clear the badge", async () => {
     // show three, then zero, then clear
     const { shell, sent } = recordShell();
     const badge = new Badge(shell);
