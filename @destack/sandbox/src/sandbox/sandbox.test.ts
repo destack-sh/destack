@@ -236,7 +236,7 @@ test("stop gracefully", async () => {
     expect(await refusal(() => sandbox.stop(-1))).toEqual([
         "BAD_REQUEST",
         "GRACE_PERIOD_INVALID",
-        "grace period is invalid: it must be between 0 and 300000 milliseconds",
+        "grace period is invalid: must be between 0 and 300000 milliseconds",
     ]);
     const stopping = sandbox.stop(1000);
     expect(sandbox.stop(0)).toBe(stopping);

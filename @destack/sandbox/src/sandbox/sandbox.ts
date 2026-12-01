@@ -181,7 +181,7 @@ export class Sandbox implements AsyncDisposable {
         ) {
             throw SandboxError.of(
                 "GRACE_PERIOD_INVALID",
-                `grace period is invalid: it must be between 0 and ${MAX_STOP_TIMEOUT_MILLISECONDS} milliseconds`,
+                `grace period is invalid: must be between 0 and ${MAX_STOP_TIMEOUT_MILLISECONDS} milliseconds`,
             );
         }
 
