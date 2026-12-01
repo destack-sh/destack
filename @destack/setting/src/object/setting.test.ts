@@ -1,16 +1,23 @@
 import { RequestId, Subject } from "@destack/sync";
 import { Duration } from "@destack/schema";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
-import { setting, SettingValue } from "../src/object/index.ts";
-import settingPackage from "../src/package.ts";
-import { alice, aliceUser, installation, named, selection, space } from "./fixture/value.ts";
-import { editor, history, lineNumbers } from "./fixture/setting/index.ts";
-import { followScope, openSettings } from "./fixture/store.ts";
+import { setting, SettingValue } from "./index.ts";
+import settingPackage from "../package.ts";
+import {
+    alice,
+    aliceUser,
+    installation,
+    named,
+    selection,
+    space,
+} from "../../tests/fixture/value.ts";
+import { editor, history, lineNumbers } from "../../tests/fixture/setting/index.ts";
+import { followScope, openSettings } from "../../tests/fixture/store.ts";
 
 /** The milliseconds in a day. */
 const DAY = Duration.milliseconds({ days: 1 });
 
-test("write declared values at their placements and refuse invalid, undeclared and misplaced ones", async () => {
+test("write declared values", async () => {
     // serve Alice's personal scope, writing as her
     await using served = await openSettings({ scope: aliceUser });
     const values = served.as(alice).client(settingPackage).setting;
@@ -128,7 +135,7 @@ test("write declared values at their placements and refuse invalid, undeclared a
     ]);
 });
 
-test("set a value at its place over the one there, apart from the values of other places", async () => {
+test("set values per place", async () => {
     // set Alice's editor twice, then once for one installation
     await using served = await openSettings({ scope: aliceUser });
     const values = served.as(alice).client(settingPackage).setting;
@@ -156,7 +163,7 @@ test("set a value at its place over the one there, apart from the values of othe
     ]);
 });
 
-test("resolve a setting from the values placed along a scope's chain, and its default without one", async () => {
+test("resolve along the chain", async () => {
     // set a personal editor mode and leave line numbers unset
     await using served = await openSettings({ scope: aliceUser });
     await served
@@ -180,7 +187,7 @@ test("resolve a setting from the values placed along a scope's chain, and its de
     ]).toEqual(["vim", true]);
 });
 
-test("resolve a setting for a client with the value deciding it and the default it overrides", async () => {
+test("resolve for a client", async () => {
     // set a personal editor mode as Alice
     await using served = await openSettings({ scope: aliceUser });
     const values = served.as(alice).client(settingPackage).setting;
@@ -211,7 +218,7 @@ test("resolve a setting for a client with the value deciding it and the default 
     });
 });
 
-test("read the retention a package's setting of days gives a space that sets it, and its default in a space that does not and in another scope type", async () => {
+test("read retention days", async () => {
     // set one space's history to a week as its owner, beside a space and Alice's scope setting nothing
     await using kept = await openSettings();
     await using other = await openSettings();
@@ -238,7 +245,7 @@ test("read the retention a package's setting of days gives a space that sets it,
     ]).toEqual([7 * DAY, 30 * DAY, 30 * DAY]);
 });
 
-test("refuse reading the retention of a days setting declared without a default", async () => {
+test("refuse defaultless retention", async () => {
     // describe the history setting as required, with no default to resolve to
     await using kept = await openSettings();
     const { default: _default, ...required } = history.definition;
@@ -258,7 +265,7 @@ test("refuse reading the retention of a days setting declared without a default"
     ]);
 });
 
-test("follow a scope's values for a setting and yield them again after a change", async () => {
+test("follow scope values", async () => {
     // set Alice's editor mode
     await using served = await openSettings({ scope: aliceUser });
     const values = served.as(alice).client(settingPackage).setting;

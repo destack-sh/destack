@@ -4,12 +4,11 @@ import { expect, refusal, single, test } from "@destack/test";
 import { Stack } from "@destack/object/server";
 import { Expression } from "@destack/db";
 import { nth, schema, type JsonObject } from "@destack/schema";
-
-import { defineSetting } from "../src/declare/index.ts";
-import { setting } from "../src/object/index.ts";
+import { defineSetting } from "../declare/index.ts";
+import { setting } from "../object/index.ts";
 import type { PackageId } from "@destack/package";
-import { editor, notes } from "./fixture/setting/index.ts";
-import { openSettings } from "./fixture/store.ts";
+import { editor, notes } from "../../tests/fixture/setting/index.ts";
+import { openSettings } from "../../tests/fixture/store.ts";
 
 /** A space-wide template the space's stack selects. */
 const template = defineSetting(
@@ -25,7 +24,7 @@ const manager = {
     packageId: schema.identifier("package").parse("package-01996ab0-0000-7000-8000-000000000002"),
 };
 
-test("set, recommend and require declared values in the space and refuse undeclared or misplaced ones", async () => {
+test("declare space values", async () => {
     // serve the space's settings, checked against the build declaring them
     await using served = await openSettings({ settings: [editor, template] });
     const spaceId = served.scope;
@@ -149,7 +148,7 @@ test("set, recommend and require declared values in the space and refuse undecla
     });
 });
 
-test("stamp a declared value with the release of the build declaring its setting, then check it at that release", async () => {
+test("stamp declared releases", async () => {
     // apply a recommendation of a setting its build declares, recording each build the store opens
     const opened: { readonly packageId: PackageId; readonly version?: string }[] = [];
     await using served = await openSettings({ settings: [editor], opened });
@@ -177,7 +176,7 @@ test("stamp a declared value with the release of the build declaring its setting
     ]);
 });
 
-test("keep the release of an unchanged declared value across later releases without a conversion, and stamp a changed or converted one anew", async () => {
+test("keep unchanged releases", async () => {
     // apply a value of the editor setting at its first release, then at later ones
     const later = defineSetting(editor.definition, { package: { ...notes, version: "2026.10.0" } });
     const converted = defineSetting(

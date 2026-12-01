@@ -3,16 +3,15 @@ import { expect, test, refusal } from "@destack/test";
 import { schema } from "@destack/schema";
 import { Expression } from "@destack/db";
 import { PackageId } from "@destack/package";
-import { defineSetting } from "../src/declare/index.ts";
+import { defineSetting } from "../declare/index.ts";
 import {
     compareSetting,
     describeSetting,
     settingVocabulary,
     SettingDescription,
-} from "../src/inspect/index.ts";
-import type { DeviceSettingValue, SettingValue } from "../src/object/index.ts";
-import { SettingResolution, SettingSelection } from "../src/setting/index.ts";
-import { Setting } from "../src/setting/index.ts";
+} from "../inspect/index.ts";
+import type { DeviceSettingValue, SettingValue } from "../object/index.ts";
+import { SettingResolution, SettingSelection, Setting } from "./index.ts";
 import {
     account,
     alice,
@@ -26,8 +25,14 @@ import {
     selection,
     source,
     space,
-} from "./fixture/index.ts";
-import { editor, keybindings, notes, release, signature } from "./fixture/setting/index.ts";
+} from "../../tests/fixture/index.ts";
+import {
+    editor,
+    keybindings,
+    notes,
+    release,
+    signature,
+} from "../../tests/fixture/setting/index.ts";
 
 /** The package whose releases the entries declare. */
 const PACKAGE = {
@@ -55,7 +60,7 @@ const standard = {
     enforcement: "ordinary",
 };
 
-test("resolve personal, device and required values independently of their order", async () => {
+test("resolve sources in any order", async () => {
     // take the device's value over the personal one and a recommendation, in either order
     const recommendation: SettingValue = { ...required, mode: "recommend" };
     const ordinary = {
@@ -86,7 +91,7 @@ test("resolve personal, device and required values independently of their order"
     });
 });
 
-test("refuse values set in other scopes or outside the chain, and disagreeing requirements", async () => {
+test("refuse invalid placements", async () => {
     // refuse another user's value, and resolve the default for an anonymous visitor
     const anonymous = SettingSelection.parse({ scope: null });
     const misplaced = [
@@ -131,7 +136,7 @@ test("refuse values set in other scopes or outside the chain, and disagreeing re
     ]);
 });
 
-test("resolve each key of a merged setting from its own nearest placement, requirements fixing theirs", async () => {
+test("resolve merged keys", async () => {
     // bind one command personally, another on the device, and require a third in the space
     const bindings = { ...personal, ...named(keybindings) };
     const mine = { ...bindings, value: { "note.archive": "mod+e", "note.pin": "mod+p" } };
@@ -183,7 +188,7 @@ test("resolve each key of a merged setting from its own nearest placement, requi
     ]);
 });
 
-test("compare required structured values independently of key order", async () => {
+test("compare required values", async () => {
     const layout = defineSetting(
         {
             ...editor.definition,
@@ -214,7 +219,7 @@ test("compare required structured values independently of key order", async () =
     });
 });
 
-test("describe a setting and read the settings a build declares", async () => {
+test("describe settings", async () => {
     // describe the value schema as JSON Schema, its fields in the key order a build stores
     const layout = defineSetting(
         {
@@ -268,7 +273,7 @@ test("describe a setting and read the settings a build declares", async () => {
     ).toEqual(["NOT_FOUND", "SETTING_NOT_FOUND", `setting '${notes.id}/theme' not found`]);
 });
 
-test("resolve space settings per installation and machine settings per machine", async () => {
+test("resolve per installation and machine", async () => {
     // resolve one space setting independently for two installations
     const template = defineSetting(
         { ...editor.definition, name: "template", scope: "space", overrides: ["installation"] },
@@ -347,7 +352,7 @@ test("resolve space settings per installation and machine settings per machine",
     ]);
 });
 
-test("refuse placements and writes a setting does not permit", async () => {
+test("refuse disallowed writes", async () => {
     // refuse overrides the setting does not declare, and set values outside its scope
     const plain = defineSetting({ ...editor.definition, overrides: [] }, { package: notes });
     const unsupported = [
@@ -410,7 +415,7 @@ test("refuse placements and writes a setting does not permit", async () => {
     ]);
 });
 
-test("skip stored values a changed schema rejects, falling through to the next source", () => {
+test("skip rejected values", () => {
     // skip Alice's value for the recommendation and the default, listing it as invalid
     const upgraded = defineSetting(
         { ...editor.definition, schema: schema.enum(["standard", "emacs"]), default: "standard" },
@@ -461,7 +466,7 @@ test("skip stored values a changed schema rejects, falling through to the next s
     ]);
 });
 
-test("convert stored values of earlier editions, and skip values of later editions and ones no conversion reaches", () => {
+test("convert earlier editions", () => {
     // convert the editor mode to a named keymap in the setting's second edition
     const keymap = defineSetting(
         {
@@ -503,7 +508,7 @@ test("convert stored values of earlier editions, and skip values of later editio
     ).toThrow(new TypeError("conversion key of 'editor.mode' is no edition after 1: '1'"));
 });
 
-test("resolve a value for its consuming package, and rank recommendations by the nearness of their scope", async () => {
+test("rank recommendations", async () => {
     // apply a value for the consuming package in any space, and nowhere else
     const shared = defineSetting(
         {
@@ -566,7 +571,7 @@ test("resolve a value for its consuming package, and rank recommendations by the
     ]);
 });
 
-test("plan a setting's value change between releases: safe widenings, converted narrowings, and a refused unconverted narrowing", () => {
+test("plan value changes", () => {
     // describe the editor mode, a wider mode, and a keymap narrowing it
     const version = "2026.9.0";
     const before = describeSetting(editor);
@@ -629,7 +634,7 @@ test("plan a setting's value change between releases: safe widenings, converted 
     ]);
 });
 
-test("refuse a release changing a setting's conversion an earlier release has", () => {
+test("refuse changed conversions", () => {
     // describe the keymap converted to edition 2, and a later release rewriting that conversion
     const narrowed = defineSetting(
         { ...editor.definition, schema: schema.enum(["vim"]), default: "vim" },
@@ -650,7 +655,7 @@ test("refuse a release changing a setting's conversion an earlier release has", 
     );
 });
 
-test("read a setting's value among an installation's resolved settings, refusing an invalid or unresolved one", async () => {
+test("read resolved settings", async () => {
     // read the resolved value by the setting's key
     const key = DeclarationReference.key(editor.reference);
     const read = editor.read({ [key]: "vim" });
@@ -665,7 +670,7 @@ test("read a setting's value among an installation's resolved settings, refusing
     ]);
 });
 
-test("describe a required setting without a default, rebuild it as required, and refuse declaring both", () => {
+test("describe required settings", () => {
     // describe the signature and rebuild it from its description
     const described = describeSetting(signature);
     const rebuilt = Setting.of(SettingDescription.parse(JSON.parse(JSON.stringify(described))));
@@ -695,7 +700,7 @@ test("describe a required setting without a default, rebuild it as required, and
     });
 });
 
-test("refuse a setting without a default that no scope sets or sets only invalidly, and resolve it once a person sets it", async () => {
+test("require a set value", async () => {
     // set alice's signature as her own value, and once as a value its schema rejects
     const signed: SettingValue = { ...personal, ...named(signature), value: "Alice" };
     const invalid: SettingValue = { ...signed, value: 42 };
