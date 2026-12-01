@@ -51,7 +51,7 @@ function split(stream: ReadableStream<Uint8Array>): {
     return { first, whole: text(whole) };
 }
 
-test("isolate filesystem access, environment and child processes", async () => {
+test("isolate the workload", async () => {
     // write a readable and a private file in a world
     const { simulation, environment, directory } = await world("destack-sandbox-");
     await using _simulation = simulation;
@@ -111,7 +111,7 @@ test("isolate filesystem access, environment and child processes", async () => {
     });
 });
 
-test("start the workload without the launcher's parent connection on file descriptor 3", async () => {
+test("drop the parent connection", async () => {
     // report from inside the sandbox whether descriptor 3 takes a write
     const { simulation, environment, directory } = await world("destack-sandbox-descriptor-");
     await using _simulation = simulation;
@@ -135,7 +135,7 @@ test("start the workload without the launcher's parent connection on file descri
     expect(await output).toBe("closed\n");
 });
 
-test("enforce independent network permissions for concurrent workloads", async () => {
+test("isolate network permissions", async () => {
     // serve a page on a real loopback port, which a world's network cannot offer a sandbox
     const { simulation, environment, directory } = await world("destack-sandbox-network-");
     await using _simulation = simulation;
@@ -202,7 +202,7 @@ test("enforce independent network permissions for concurrent workloads", async (
     }
 });
 
-test("stop a running workload and complete graceful shutdown", async () => {
+test("stop gracefully", async () => {
     // start a workload that prints once it runs, and again once it stops
     const { simulation, environment, directory } = await world("destack-sandbox-stop-");
     await using _simulation = simulation;
@@ -244,7 +244,7 @@ test("stop a running workload and complete graceful shutdown", async () => {
     expect(await output.whole).toBe("ready\nstopped\n");
 });
 
-test("preserve literal arguments and application failure after cleanup", async () => {
+test("preserve arguments and failures", async () => {
     // run a workload that prints its last argument and fails
     const { simulation, environment, directory } = await world("destack-sandbox-exit-");
     await using _simulation = simulation;
@@ -275,7 +275,7 @@ test("preserve literal arguments and application failure after cleanup", async (
     expect(await sandbox.stop()).toEqual({ code: 7, signal: null });
 });
 
-test("terminate a workload that ignores graceful shutdown", async () => {
+test("terminate ignoring workloads", async () => {
     // start a workload that ignores SIGTERM
     const { simulation, environment, directory } = await world("destack-sandbox-kill-");
     await using _simulation = simulation;
@@ -304,7 +304,7 @@ test("terminate a workload that ignores graceful shutdown", async () => {
     expect(await output.whole).toBe("ready\n");
 });
 
-test("reject completion when temporary storage cleanup fails", async () => {
+test("reject failed cleanup", async () => {
     // make a private subdirectory unreadable before exiting successfully
     const { simulation, environment, directory } = await world("destack-sandbox-cleanup-");
     await using _simulation = simulation;
@@ -350,7 +350,7 @@ test("reject completion when temporary storage cleanup fails", async () => {
     }
 });
 
-test("stop the workload when its supervising client disconnects", async () => {
+test("stop on client disconnect", async () => {
     // start a launcher by hand, connected, with its own temporary directory
     const { simulation, environment, directory } = await world("destack-sandbox-parent-");
     await using _simulation = simulation;
@@ -406,7 +406,7 @@ test("stop the workload when its supervising client disconnects", async () => {
     expect(await listing.exited).toBe(1);
 });
 
-test("pass input to a workload and let it serve its host on its socket", async () => {
+test("pass input and serve the host", async () => {
     // start a workload that reads its greeting and serves it on the socket the sandbox names
     const { simulation, environment, directory } = await world("destack-sandbox-");
     await using _simulation = simulation;
@@ -444,7 +444,7 @@ test("pass input to a workload and let it serve its host on its socket", async (
     expect(await answer.text()).toBe("hello");
 });
 
-test("let a workload bind a loopback port for its own processes when allowed", async () => {
+test("bind loopback ports", async () => {
     // listen on a loopback port inside the sandbox, and connect to it from there
     const { simulation, environment, directory } = await world("destack-sandbox-loopback-");
     await using _simulation = simulation;
@@ -485,7 +485,7 @@ test("let a workload bind a loopback port for its own processes when allowed", a
     expect(await output).toBe("own\n");
 });
 
-test("let a workload serve and reach a Unix socket in its temporary folder", async () => {
+test("use temporary Unix sockets", async () => {
     // serve a socket below the temporary folder, and connect to it
     const { simulation, environment, directory } = await world("destack-sandbox-socket-");
     await using _simulation = simulation;

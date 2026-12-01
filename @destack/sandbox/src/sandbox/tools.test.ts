@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { SANDBOX_TOOLS, SandboxTool } from "./tools.ts";
 
-test("find a Linux release's sandbox tools beside its program, and none for a checkout or on macOS", () => {
+test("find sandbox tools", () => {
     const release = {
         executable: "/opt/destack/helpers/destack-sandbox",
         runtime: { revision: "0", isStandalone: true },
