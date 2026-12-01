@@ -3,7 +3,6 @@ import { eq, type Table } from "@destack/db";
 import { type Identifier } from "@destack/schema";
 import { PackageVersion } from "@destack/package";
 import { ids, TestSpace } from "@destack/machine/test";
-import { RequestId } from "@destack/sync";
 import { expect, refusal, single, test } from "@destack/test";
 import { defineSecret, defineVault } from "../declare/index.ts";
 import { secret, secretVersion, vault } from "../object/index.ts";
@@ -79,12 +78,10 @@ test("read secrets by vault", async () => {
         scope: ids.space,
         parent: { id: other },
         name: "first",
-        requestId: RequestId.create(fixture.environment),
     });
     await client.version.create({
         scope: ids.space,
         parent: { id: created.id },
-        requestId: RequestId.create(fixture.environment),
         value: { encoding: "text", value: "other credential" },
     });
     const read = (id: Identifier<"vault">, name: string) =>
@@ -253,12 +250,10 @@ test("destroy removed vaults", async () => {
         scope: ids.space,
         parent: { id: provisioned.id },
         name: "token",
-        requestId: RequestId.create(fixture.environment),
     });
     await client.version.create({
         scope: ids.space,
         parent: { id: created.id },
-        requestId: RequestId.create(fixture.environment),
         value: CREDENTIAL,
     });
 
@@ -283,7 +278,6 @@ test("refuse removing bound secrets", async () => {
         scope: ids.space,
         parent: { id: provisioned.id },
         name: "token",
-        requestId: RequestId.create(fixture.environment),
     });
     await installConsumer(fixture, { type: "secret", id: token.id });
 

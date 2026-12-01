@@ -4,7 +4,7 @@ import { call, CallEvent, Numbered } from "@destack/object";
 import { Duration, type Identifier, schema } from "@destack/schema";
 import { Binding, installation } from "@destack/stack/object";
 import { ids, TestSpace } from "@destack/machine/test";
-import { RequestId, Scope, Subject } from "@destack/sync";
+import { Scope, Subject } from "@destack/sync";
 import { principal } from "@destack/access";
 import { expect, refusal, single, test } from "@destack/test";
 import { defineSecret, defineVault } from "../declare/index.ts";
@@ -52,14 +52,12 @@ test("roundtrip secret values", async () => {
         scope: ids.space,
         parent: { id: await fixture.vault() },
         name: "binary",
-        requestId: RequestId.create(fixture.environment),
     });
     const key = { scope: ids.space, id: created.id };
     const write = (value: { readonly encoding: "text" | "base64"; readonly value: string }) =>
         client.version.create({
             scope: ids.space,
             parent: { id: created.id },
-            requestId: RequestId.create(fixture.environment),
             value,
         });
 
@@ -73,7 +71,7 @@ test("roundtrip secret values", async () => {
         await refusal(write({ encoding: "base64", value: new Uint8Array(65537).toBase64() })),
         await refusal(write({ encoding: "text", value: "é".repeat(32769) })),
     ];
-    const listed = await client.version.list({ scope: ids.space });
+    const listed = await client.version.findMany({ scope: ids.space });
 
     // write the largest UTF-8 text as current, keeping the binary version readable
     const text = { encoding: "text" as const, value: "é".repeat(32768) };
@@ -81,7 +79,7 @@ test("roundtrip secret values", async () => {
     await fixture.point(caller, key, Numbered.number(textual));
     expect({
         refused,
-        listed: listed.items,
+        listed: listed,
         current: await client.secret.read(key),
         first: await client.secret.read({ ...key, version: 1 }),
     }).toEqual({
@@ -107,7 +105,6 @@ test("track the current alias", async () => {
     const added = await client.version.create({
         scope: ids.space,
         parent: { id: key.id },
-        requestId: RequestId.create(fixture.environment),
         value: { encoding: "base64", value: "AAECAw==" },
     });
     const before = await client.secret.read(key);
@@ -117,24 +114,21 @@ test("track the current alias", async () => {
     // delete the secret, and read it again once restored
     await client.secret.delete({
         ...key,
-        requestId: RequestId.create(fixture.environment),
         revision: pointed.revision,
     });
-    await client.secret.restore({ ...key, requestId: RequestId.create(fixture.environment) });
+    await client.secret.restore({ ...key });
     const restored = await client.secret.read(key);
 
     // destroy the first version, refusing its value and any change to it
     const destroyed = await client.version.destroy({
         scope: ids.space,
         id: written.id,
-        requestId: RequestId.create(fixture.environment),
     });
     const unavailable = await refusal(client.secret.read({ ...key, version: 1 }));
     const disabled = await refusal(
         client.version.disable({
             scope: ids.space,
             id: written.id,
-            requestId: RequestId.create(fixture.environment),
         }),
     );
 
@@ -142,7 +136,6 @@ test("track the current alias", async () => {
     const unset = () =>
         client.secret.update({
             ...key,
-            requestId: RequestId.create(fixture.environment),
             currentVersion: null,
         });
     const pointing = [
@@ -216,14 +209,12 @@ test("refuse expired versions", async () => {
     const past = await refusal(
         client.version.create({
             ...request,
-            requestId: RequestId.create(fixture.environment),
             expiresAt: fixture.clock.now() - 1000,
         }),
     );
     const expiresAt = fixture.clock.now() + 60_000;
     const expiring = await client.version.create({
         ...request,
-        requestId: RequestId.create(fixture.environment),
         expiresAt,
     });
     await fixture.point(caller, key, Numbered.number(expiring));
@@ -255,14 +246,12 @@ test("overlap rotated versions", async () => {
     // add a second version as history, then rotate to a third with a minute's overlap
     const second = await client.version.create({
         ...request,
-        requestId: RequestId.create(fixture.environment),
     });
     await fixture.point(caller, key, Numbered.number(second));
     const rotatedAt = fixture.clock.now();
     const value = { encoding: "text" as const, value: "rotated" };
     await client.secret.rotate({
         ...key,
-        requestId: RequestId.create(fixture.environment),
         value,
         expiresIn: { minutes: 1 },
     });
@@ -273,9 +262,7 @@ test("overlap rotated versions", async () => {
     const after = await client.secret.versions(key);
 
     // refuse rotating without a value a secret written as given, which has no algorithm
-    const refused = await refusal(
-        client.secret.rotate({ ...key, requestId: RequestId.create(fixture.environment) }),
-    );
+    const refused = await refusal(client.secret.rotate({ ...key }));
 
     expect({ during, after, refused }).toEqual({
         during: [
@@ -300,7 +287,7 @@ test("rotate generated secrets", async () => {
     const client = (await fixture.elevated()).client(vaultPackage);
     const [first] = await client.secret.versions(key);
     const rotatedAt = fixture.clock.now();
-    await client.secret.rotate({ ...key, requestId: RequestId.create(fixture.environment) });
+    await client.secret.rotate({ ...key });
     const rotated = await client.secret.versions(key);
 
     // read what a capture of the new version uses
@@ -349,7 +336,6 @@ test("refuse taken restores", async () => {
             scope: ids.space,
             parent: { id: vaultId },
             name: "token",
-            requestId: RequestId.create(fixture.environment),
         });
 
     // refuse the name while the first secret is live
@@ -361,12 +347,9 @@ test("refuse taken restores", async () => {
     await client.secret.delete({
         ...key,
         revision: first.revision,
-        requestId: RequestId.create(fixture.environment),
     });
     const second = await create();
-    const restored = await refusal(
-        client.secret.restore({ ...key, requestId: RequestId.create(fixture.environment) }),
-    );
+    const restored = await refusal(client.secret.restore({ ...key }));
 
     // expect the name taken twice, and given to the second secret
     const conflict = [
@@ -388,7 +371,6 @@ test("purge deleted secrets", async () => {
     await client.secret.delete({
         ...key,
         revision: (await client.secret.get(key)).revision,
-        requestId: RequestId.create(fixture.environment),
     });
     const deleted = await client.secret.get(key);
 
@@ -397,16 +379,14 @@ test("purge deleted secrets", async () => {
         scope: ids.space,
         parent: { id: await fixture.vault() },
         name: "other",
-        requestId: RequestId.create(fixture.environment),
     });
     const otherKey = { scope: ids.space, id: other.id };
     await client.secret.delete({
         ...otherKey,
         revision: other.revision,
-        requestId: RequestId.create(fixture.environment),
     });
     const otherDeleted = await client.secret.get(otherKey);
-    await client.secret.purge({ ...otherKey, requestId: RequestId.create(fixture.environment) });
+    await client.secret.purge({ ...otherKey });
     const otherPurged = await client.secret.get(otherKey);
 
     // destroy every value once the window ends, keeping the secret and its versions as records
@@ -475,7 +455,6 @@ test("refuse deleting managed secrets", async () => {
             scope: ids.space,
             id: bound.id,
             revision: current.revision,
-            requestId: RequestId.create(fixture.environment),
         }),
     );
     expect(refused).toEqual([
@@ -495,7 +474,6 @@ test("refuse copied values", async () => {
     const second = await client.version.create({
         scope: ids.space,
         parent: { id: key.id },
-        requestId: RequestId.create(fixture.environment),
         value: { encoding: "text", value: "rotated" },
     });
     await fixture.point(caller, key, Numbered.number(second));
@@ -729,7 +707,6 @@ test("pin declared secrets", async () => {
         await client.version.create({
             scope: ids.space,
             parent: { id: declared.id },
-            requestId: RequestId.create(fixture.environment),
             value: { encoding: "text", value },
         });
     }
@@ -792,7 +769,6 @@ test("retain versions across applies", async () => {
     const version = await client.version.create({
         scope: ids.space,
         parent: { id: declared.id },
-        requestId: RequestId.create(fixture.environment),
         value: { encoding: "text", value: "first" },
     });
 

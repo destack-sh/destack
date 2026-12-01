@@ -246,12 +246,10 @@ export class TestVault {
             scope,
             parent: { id: await this.vault() },
             name: "first",
-            requestId: RequestId.create(this.environment),
         });
         const request = {
             scope,
             parent: { id: created.id },
-            requestId: RequestId.create(this.environment),
             value: CREDENTIAL,
         };
         const version = await client.version.create(request);
@@ -265,7 +263,6 @@ export class TestVault {
     point(caller: TestCaller, key: SecretKey, version: number) {
         return caller.client(vaultPackage).secret.update({
             ...key,
-            requestId: RequestId.create(this.environment),
             currentVersion: version,
         });
     }

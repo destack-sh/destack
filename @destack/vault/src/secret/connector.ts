@@ -4,7 +4,7 @@ import { schema } from "@destack/schema";
 import { VAULT_PROVIDER } from "../declare/kind.ts";
 import { type Secret, SecretReading } from "@destack/resource";
 import type { Vault } from "./secret.ts";
-import { createClient, type ClientOf } from "@destack/object/client";
+import { type ObjectClient, type ObjectsOf, ObjectCollection } from "@destack/object/client";
 import vaultPackage from "../package.ts";
 import { vault } from "../object/vault.ts";
 
@@ -15,12 +15,12 @@ const VaultBinding = {
         binding: ResourceBinding,
         environment: Environment,
     ): {
-        readonly client: ClientOf<typeof vaultPackage>;
+        readonly client: ObjectClient<ObjectsOf<typeof vaultPackage>>;
         readonly scope: string;
     } {
         // call the vault with the credential the host lends
         const { credential, scope } = ResourceBinding.lent(binding);
-        const client = createClient(
+        const client = ObjectCollection.http(
             vaultPackage,
             {
                 url: binding.reference,

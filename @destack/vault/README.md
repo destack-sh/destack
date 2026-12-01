@@ -120,22 +120,20 @@ export async function storeToken(
 `rotate` makes a new version current, and the old one stays readable for `expiresIn`.
 
 ```ts
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { Identifier } from "@destack/schema";
 import type vaultPackage from "@destack/vault/package";
 
 /** Rotate a webhook secret to a new value, the old one readable for a week. */
 export async function rotateWebhookSecret(
-    client: ClientOf<typeof vaultPackage>,
+    client: ObjectClient<ObjectsOf<typeof vaultPackage>>,
     scope: string,
     id: Identifier<"secret">,
     value: string,
-    requestId: string,
 ) {
     await client.secret.rotate({
         scope,
         id,
-        requestId,
         value: { encoding: "text", value },
         expiresIn: { days: 7 },
     });
