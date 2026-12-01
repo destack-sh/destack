@@ -6,6 +6,7 @@ import {
     type SelectRecord,
     TABLE,
     type Table,
+    type TableCondition,
 } from "@destack/db";
 import { ObjectReference, Scope, RequestId } from "@destack/sync";
 import {
@@ -403,12 +404,29 @@ type ProcedureOf<
 export type MethodInput<Object extends ObjectType, Name extends MethodName<Object>> =
     string extends MethodName<Object>
         ? Readonly<Record<string, unknown>>
-        : OmitEach<
-              schema.Input<ProcedureOf<Object, Name>["~orpc"]["inputSchema"]>,
-              | "requestId"
-              | (Object["storage"] extends "ephemeral" ? "writerId" : never)
-              | ScopeField<Object>
+        : Conditioned<
+              Object,
+              Name,
+              OmitEach<
+                  schema.Input<ProcedureOf<Object, Name>["~orpc"]["inputSchema"]>,
+                  | "requestId"
+                  | (Object["storage"] extends "ephemeral" ? "writerId" : never)
+                  | ScopeField<Object>
+              >
           >;
+
+/** A list method's input with its condition over the table's records, other inputs as given. */
+type Conditioned<
+    Object extends ObjectType,
+    Name extends MethodName<Object>,
+    Input,
+> = Object["methods"][Name] extends { readonly kind: "list" }
+    ? {
+          readonly [Key in keyof Input]: Key extends "where"
+              ? TableCondition<Object["table"]>
+              : Input[Key];
+      }
+    : Input;
 
 /** A method's input as its handler reads it, without scope and request identifiers, per variant. */
 export type ParsedInput<Object extends ObjectType, Name extends MethodName<Object>> =
@@ -706,9 +724,12 @@ type RowFields<Row, Guarded> = {
 const ObjectProcedure = {
     /** Build an object's row as callers see it. */
     rowSchema(object: ObjectType): ObjectSchema["row"] {
-        // leave out the sensitive columns
-        const readable = Object.entries(jsonShape(object.table[TABLE], "select")).filter(
-            ([name]) => !object.sensitive.includes(name),
+        // leave out the sensitive fields, a composite one by any of its columns
+        const definition = object.table[TABLE];
+        const isAmong = (name: string, columns: readonly string[]) =>
+            definition.stored([name]).some((column) => columns.includes(column));
+        const readable = Object.entries(jsonShape(definition, "select")).filter(
+            ([name]) => !isAmong(name, object.sensitive),
         );
 
         // make guarded fields optional and read text fields as spans
@@ -716,7 +737,7 @@ const ObjectProcedure = {
             ...Object.fromEntries(
                 readable.map(([name, column]) => [
                     name,
-                    object.guarded.includes(name) ? column.exactOptional() : column,
+                    isAmong(name, object.guarded) ? column.exactOptional() : column,
                 ]),
             ),
             ...Object.fromEntries(object.text.map((name) => [name, schema.array(TextSpan)])),
