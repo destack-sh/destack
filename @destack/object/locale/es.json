@@ -4,7 +4,7 @@
     "messages": {
         "123pggizd1wde": {
             "source": "Create notebooks through a person's client, waiting for the prediction or the confirmation, and read them back.",
-            "locations": ["src/device/client.scenario.ts"],
+            "locations": ["src/device/replica.scenario.ts"],
             "translation": "Crear cuadernos a través del cliente de una persona, esperar la predicción o la confirmación y volver a leerlos."
         },
         "1312xg7tfpegm": {
