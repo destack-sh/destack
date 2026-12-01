@@ -61,7 +61,7 @@ test("create, rename and refresh a platform repository as its owner", async () =
         created.account.id,
         created.name,
         created.hosting,
-        created.machine?.id,
+        created.machine,
         created.provider,
         created.remote,
         created.defaultReference,
@@ -114,7 +114,7 @@ test("create, rename and refresh a platform repository as its owner", async () =
         (
             await reader.repository.list({
                 spaceId: tenant.forge.space,
-                where: { accountId },
+                where: { account: { id: accountId } },
             })
         ).items.map((item) => item.name),
         await outcome(reader.repository.get({ spaceId: tenant.forge.space, id: created.id })),
@@ -135,7 +135,10 @@ test("create, rename and refresh a platform repository as its owner", async () =
             }),
         ),
         (
-            await stranger.repository.list({ spaceId: tenant.forge.space, where: { accountId } })
+            await stranger.repository.list({
+                spaceId: tenant.forge.space,
+                where: { account: { id: accountId } },
+            })
         ).items.map((item) => item.name),
         await outcome(stranger.repository.get({ spaceId: tenant.forge.space, id: created.id })),
     ]).toEqual([["site"], "accepted", "FORBIDDEN", "FORBIDDEN", [], "NOT_FOUND"]);
@@ -155,7 +158,7 @@ test("create, rename and refresh a platform repository as its owner", async () =
         (
             await reader.reference.list({
                 spaceId: tenant.forge.space,
-                where: { parentId: created.id },
+                where: { parent: { id: created.id } },
                 orderBy: { name: "asc" },
             })
         ).items.map((item) => [item.name, item.object, item.commit, item.deletedAt]);
@@ -200,7 +203,7 @@ test("create, rename and refresh a platform repository as its owner", async () =
     });
     const { items } = await reader.reference.list({
         spaceId: tenant.forge.space,
-        where: { parentId: created.id },
+        where: { parent: { id: created.id } },
         orderBy: { name: "asc" },
     });
     const main = nth(items, 0);
@@ -241,7 +244,7 @@ test("sync an account's references and packages to its readers and spaces", asyn
     // read the main branch's row
     const { items } = await owner.reference.list({
         spaceId: tenant.forge.space,
-        where: { parentId: site.id, name: "refs/heads/main" },
+        where: { parent: { id: site.id }, name: "refs/heads/main" },
         limit: 1,
     });
     const main = nth(items, 0);
@@ -389,7 +392,7 @@ test("delete, restore and purge a repository through the trash", async () => {
         (
             await owner.repository.list({
                 spaceId: tenant.forge.space,
-                where: { accountId },
+                where: { account: { id: accountId } },
                 orderBy: { name: "asc" },
             })
         ).items.map((item) => item.name),
@@ -493,7 +496,11 @@ test("lease checkouts of platform and anonymous repositories by permission and v
         await refusal(stranger.repository.pull({ spaceId: tenant.forge.space, id: site.id })),
     ]).toEqual([
         local("read"),
-        ["FORBIDDEN", "PERMISSION_DENIED", "permission 'push' is forbidden: it is not granted"],
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            `permission 'repository.push' is forbidden: user '${tenant.reader.subject.scope}/${tenant.reader.subject.id}' cannot push repository '${tenant.forge.space}/${site.id}'`,
+        ],
         local("write"),
         ["NOT_FOUND", "NOT_FOUND", `repository '${site.id}' not found`],
     ]);
@@ -511,7 +518,11 @@ test("lease checkouts of platform and anonymous repositories by permission and v
         await refusal(stranger.repository.push({ spaceId: tenant.forge.space, id: site.id })),
     ]).toEqual([
         local("read"),
-        ["FORBIDDEN", "PERMISSION_DENIED", "permission 'push' is forbidden: it is not granted"],
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            `permission 'repository.push' is forbidden: user '${tenant.stranger.subject.scope}/${tenant.stranger.subject.id}' cannot push repository '${tenant.forge.space}/${site.id}'`,
+        ],
     ]);
 
     // pull an anonymous remote unchanged and push to it without a platform credential
@@ -602,14 +613,14 @@ test("leave a machine repository's references and checkouts to its machine", asy
         (
             await reader.reference.list({
                 spaceId: tenant.forge.space,
-                where: { parentId: laptop.id },
+                where: { parent: { id: laptop.id } },
                 orderBy: { name: "asc" },
             })
         ).items.map((item) => [item.name, item.object, item.commit, item.deletedAt]),
         (
             await machine.repository.list({
                 spaceId: tenant.forge.space,
-                where: { accountId },
+                where: { account: { id: accountId } },
             })
         ).items.map((item) => item.name),
     ]).toEqual([
@@ -791,7 +802,11 @@ test("keep a Git remote's credential in the forge's vault", async () => {
         leased: [
             { url: remote, mode: "read", headers: { authorization: basic("token-1") } },
             { url: remote, mode: "write", headers: { authorization: basic("token-1") } },
-            ["FORBIDDEN", "PERMISSION_DENIED", "permission 'push' is forbidden: it is not granted"],
+            [
+                "FORBIDDEN",
+                "PERMISSION_DENIED",
+                `permission 'repository.push' is forbidden: user '${tenant.reader.subject.scope}/${tenant.reader.subject.id}' cannot push repository '${tenant.forge.space}/${mirror.id}'`,
+            ],
         ],
         current: [{ name: mirror.id, currentVersion: 2 }],
         rotated: { url: remote, mode: "read", headers: { authorization: basic("token-2") } },

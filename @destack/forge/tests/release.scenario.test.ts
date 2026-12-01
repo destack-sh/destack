@@ -70,12 +70,17 @@ test("publish pushed images as releases", async () => {
                 user,
             ),
         );
+    const stranger = forge.stranger().subject;
     expect([
         await attempt({ ...created, image: missing }),
         await attempt(created, forge.stranger()),
     ]).toEqual([
         ["NOT_FOUND", "BUILD_NOT_FOUND", `image '${missing}' not found`],
-        ["FORBIDDEN", "PERMISSION_DENIED", "permission 'publish' is forbidden: it is not granted"],
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            `permission 'package.publish' is forbidden: user '${stranger.scope}/${stranger.id}' cannot publish a new package in '${forge.space}'`,
+        ],
     ]);
 });
 
@@ -246,7 +251,7 @@ test("keep a version's first release when another image of its build publishes",
 
     // keep the one release of the first image, beside the library it released
     expect([
-        (await owner.release.list({ spaceId: forge.space, where: { parentId: id } })).items.map(
+        (await owner.release.list({ spaceId: forge.space, where: { parent: { id } } })).items.map(
             (entry) => [entry.parent.id, entry.version, entry.image],
         ),
         (
@@ -616,7 +621,11 @@ test("show packages to readers by their visibility", async () => {
         await reads(forge.owner),
         await reads(),
     ]).toEqual([
-        ["FORBIDDEN", "PERMISSION_DENIED", "permission 'publish' is forbidden: it is not granted"],
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            `permission 'package.publish' is forbidden: user '${forge.stranger().subject.scope}/${forge.stranger().subject.id}' cannot publish package '${forge.space}/${greeting.packageId}'`,
+        ],
         "private",
         [["answer", "greeting"], "done", both],
         [
