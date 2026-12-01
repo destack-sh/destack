@@ -39,7 +39,7 @@ const BROWSER = {
     [EMITTER_ATTRIBUTES.userAgent]: "Mozilla/5.0 (Macintosh)",
 };
 
-test("append an export the machine forwards, and refuse a member's export as not found", async () => {
+test("append forwarded exports", async () => {
     await using fixture = await TestObservability.open();
     const now = fixture.clock.now();
 
@@ -81,7 +81,7 @@ test("append an export the machine forwards, and refuse a member's export as not
     });
 });
 
-test("open no issue and keep no record for a refused exception append", async () => {
+test("ignore refused exceptions", async () => {
     await using fixture = await TestObservability.open();
 
     // post a failure as the member, who serves nothing, so its append is refused
@@ -106,7 +106,7 @@ test("open no issue and keep no record for a refused exception append", async ()
     });
 });
 
-test("count an exception posted twice concurrently once", async () => {
+test("count concurrent exceptions once", async () => {
     await using fixture = await TestObservability.open();
     const exported = fixture.emitter.exceptions([
         fixture.renameFailure(fixture.clock.now(), "dana"),
@@ -128,7 +128,7 @@ test("count an exception posted twice concurrently once", async () => {
     });
 });
 
-test("keep an ignored issue ignored through failures, reopen it, and refuse resolving it until a foreign revision or a past count", async () => {
+test("manage issue states", async () => {
     await using fixture = await TestObservability.open();
     const now = fixture.clock.now();
     const client = fixture.member.client(observabilityPackage);
@@ -194,7 +194,7 @@ test("keep an ignored issue ignored through failures, reopen it, and refuse reso
     });
 });
 
-test("group logged and span-annotated failures into one issue by declaration, skip declared outcomes, and regress it once resolved", async () => {
+test("group failures into issues", async () => {
     await using fixture = await TestObservability.open();
     const now = fixture.clock.now();
     const trace = `${now.toString(16).padStart(12, "0")}${"a".repeat(20)}`;
@@ -306,7 +306,7 @@ test("group logged and span-annotated failures into one issue by declaration, sk
     });
 });
 
-test("count an exporter's retry of an untraced export once", async () => {
+test("count retried exports once", async () => {
     await using fixture = await TestObservability.open();
     const now = fixture.clock.now();
 
@@ -330,7 +330,7 @@ test("count an exporter's retry of an untraced export once", async () => {
     }).toEqual({ logs: 2, issues: [{ count: 2, people: 2 }] });
 });
 
-test("answer an export with OTLP's empty response, and refuse an unknown path, another method and another media type", async () => {
+test("answer OTLP exports", async () => {
     await using fixture = await TestObservability.open();
     const endpoint = fixture.machine.endpoint(observabilityPackage);
     const exported = JSON.stringify(
@@ -363,7 +363,7 @@ test("answer an export with OTLP's empty response, and refuse an unknown path, a
     ]);
 });
 
-test("keep a page's visits and actions apart from its logs, its visitor a hash of the day's salt, rotating the salt at midnight", async () => {
+test("record page analytics", async () => {
     // open the space minutes before a UTC midnight
     const midnight = Date.UTC(2026, 9, 17);
     await using fixture = await TestObservability.open(midnight - 5 * MINUTE);
@@ -436,7 +436,7 @@ test("keep a page's visits and actions apart from its logs, its visitor a hash o
     });
 });
 
-test("record session ends by build and status, and key a session's records by it", async () => {
+test("record session ends", async () => {
     await using fixture = await TestObservability.open();
     const now = fixture.clock.now();
 

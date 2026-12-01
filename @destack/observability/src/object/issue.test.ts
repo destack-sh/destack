@@ -2,7 +2,7 @@ import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { Issue } from "./issue.ts";
 
-test("reopen a resolved or ignored issue by its condition, and never an open one", () => {
+test("reopen closed issues", () => {
     const recorded = { lastSeenAt: 2000, revisedAt: 300, afterAt: 200 };
     const after = schema
         .identifier("installation-revision")

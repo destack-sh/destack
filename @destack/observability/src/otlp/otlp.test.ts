@@ -95,7 +95,7 @@ function pageEmitter(person?: string) {
     );
 }
 
-test("decode spans and records under the forwarder's emitter, keeping personal attributes only under a person", async () => {
+test("decode under the emitter", async () => {
     // read a span for dana in her session and two records, one of them for nobody, in the notes instance's resource
     const [traced] = await OtlpResource.decode(
         new OtlpExport(
@@ -207,7 +207,7 @@ test("decode spans and records under the forwarder's emitter, keeping personal a
     });
 });
 
-test("identify a log record alike on a retry and apart in another scope or instance", async () => {
+test("identify records across retries", async () => {
     // read one export twice in the space, once in another scope, and the same line from another instance
     const line = { time: START, name: "note.saved", severity: 9 };
     const exported = emitter.logs([line]);
@@ -236,7 +236,7 @@ test("refuse a cumulative metric", async () => {
     ]);
 });
 
-test("refuse log records and metric points missing what their kind requires, and an explicit-bucket histogram", async () => {
+test("refuse incomplete records", async () => {
     // read a logs export of one record, then of the same record without its time
     const logs = (records: readonly TestLog[]) => decode("logs", emitter.logs(records));
     const timed = emitter.logs([{ time: START, name: "note.saved", severity: 9 }]);
@@ -303,7 +303,7 @@ test("refuse log records and metric points missing what their kind requires, and
     });
 });
 
-test("take a page's person from its machine alone, refusing a page record naming another, and a workload's from its records", async () => {
+test("take a page's person", async () => {
     // export as a page, whose machine stamps no instance, verified as a person or anonymous
     const verifiedPerson = "user-01996ab0-0000-7000-8000-0000000000aa";
     const claimed = [{ time: START, name: "note.saved", attributes: { "enduser.id": "dana" } }];

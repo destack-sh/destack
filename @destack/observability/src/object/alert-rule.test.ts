@@ -24,7 +24,7 @@ function check(condition: AlertCondition, pending = NO_PENDING) {
     );
 }
 
-test("refuse a pending issue condition, a quantile of a kind without distributions, and a sum without its measure", async () => {
+test("refuse invalid conditions", async () => {
     expect([
         await check({ kind: "issue", on: "open" }, { minutes: 1 }),
         await check({ ...ERRORS, fold: "p99" }),

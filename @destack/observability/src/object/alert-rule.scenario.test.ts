@@ -86,7 +86,7 @@ async function outcome(fixture: TestObservability) {
     };
 }
 
-test("fire an events condition per crossing group, as a count, a ratio and a percentile over the window, and resolve its alert once it clears", async () => {
+test("fire events conditions", async () => {
     await using fixture = await TestObservability.open();
     const now = fixture.clock.now();
 
@@ -193,7 +193,7 @@ test("fire an events condition per crossing group, as a count, a ratio and a per
     });
 });
 
-test("refuse a rule calling an installation's method from an editor who does not manage alert rules", async () => {
+test("refuse unmanaged rules", async () => {
     // let the member edit alert rules without managing them
     await using fixture = await TestObservability.open();
     await fixture.allow([alertRule.permission("read"), alertRule.permission("write")]);
@@ -224,7 +224,7 @@ test("refuse a rule calling an installation's method from an editor who does not
     ]);
 });
 
-test("refuse a rule calling an installation once the space's owner withdraws observability's respond capability", async () => {
+test("refuse withdrawn responses", async () => {
     await using fixture = await TestObservability.open();
 
     // let the owner detach observability's installation from the space's stack and withdraw the capability, then let the machine apply it
@@ -257,7 +257,7 @@ test("refuse a rule calling an installation once the space's owner withdraws obs
     ]);
 });
 
-test("make the last manager to set a rule's condition or actions its author, and call as that author", async () => {
+test("call as the rule's author", async () => {
     // let the member create a rule notifying of an error count
     await using fixture = await TestObservability.open();
     const now = fixture.clock.now();
@@ -319,7 +319,7 @@ test("make the last manager to set a rule's condition or actions its author, and
     });
 });
 
-test("declare alert rules through the space's stack, and refuse a declared rule over an unserved type", async () => {
+test("declare alert rules", async () => {
     await using fixture = await TestObservability.open();
 
     // declare an error count rule through the stack
@@ -365,7 +365,7 @@ test("declare alert rules through the space's stack, and refuse a declared rule 
     ]);
 });
 
-test("refuse an events rule calling an installation its group names none of, and one over a type the space serves none of", async () => {
+test("refuse unmatched rules", async () => {
     await using fixture = await TestObservability.open();
     const condition: EventsCondition = {
         kind: "events",
@@ -403,7 +403,7 @@ test("refuse an events rule calling an installation its group names none of, and
     });
 });
 
-test("keep an alert pending for its rule's pending period, then fire, announce and respond as the rule's author, and announce its resolution once clear", async () => {
+test("fire after the pending period", async () => {
     await using fixture = await TestObservability.open();
     const now = fixture.clock.now();
     await fixture.post("logs", fixture.emitter.logs(errors(now)));
@@ -445,7 +445,7 @@ test("keep an alert pending for its rule's pending period, then fire, announce a
     });
 });
 
-test("fire an issue rule once per opened issue and once per regression, and not again once its alerts expired", async () => {
+test("fire issue rules", async () => {
     await using fixture = await TestObservability.open();
     const now = fixture.clock.now();
     const client = fixture.member.client(observabilityPackage);
@@ -494,7 +494,7 @@ test("fire an issue rule once per opened issue and once per regression, and not 
     });
 });
 
-test("fire a silenced subject's alert without announcing it or responding, and announce it once the silence ends", async () => {
+test("silence alerts", async () => {
     await using fixture = await TestObservability.open();
     const now = fixture.clock.now();
     await fixture.post("logs", fixture.emitter.logs(errors(now)));
@@ -530,7 +530,7 @@ test("fire a silenced subject's alert without announcing it or responding, and a
     });
 });
 
-test("fire an events condition with an empty window when its rule says no data alerts, and stay clear otherwise", async () => {
+test("alert on no data", async () => {
     await using fixture = await TestObservability.open();
 
     // watch a metric nothing records, alerting on no data, and the same counting no data as clear

@@ -31,7 +31,7 @@ const exception = (
         grouping,
     });
 
-test("fingerprint by error type and in-app symbols, else by message, or by the capture's grouping", async () => {
+test("fingerprint exceptions", async () => {
     const symbols = [frame("#Note.rename"), frame("#check")];
     const moved = [frame("#Note.rename", 40), frame("#Note.rename", 41), frame("#check", 80)];
     const dependency = [{ file: "b.js", line: 1, column: 1, isInApp: false }];
@@ -71,7 +71,7 @@ const grouped = (fingerprint: string) => () =>
 const framed = (frames: string) => () =>
     Exception.read({ "exception.message": "page 9", [FRAMES_ATTRIBUTE]: frames }, 17);
 
-test("refuse symbolicated frames that are not JSON, or JSON but not a list of frames", async () => {
+test("refuse invalid frames", async () => {
     expect([await refusal(framed("frames")), await refusal(framed('[{"line":"one"}]'))]).toEqual([
         ["BAD_REQUEST", "FRAMES_INVALID", "exception frame list is invalid: it must be JSON"],
         [
@@ -82,7 +82,7 @@ test("refuse symbolicated frames that are not JSON, or JSON but not a list of fr
     ]);
 });
 
-test("refuse a requested grouping that is not a list", async () => {
+test("refuse invalid groupings", async () => {
     // read a key's grouping that is not JSON, and one that is JSON but not a list
     expect([await refusal(grouped("quota")), await refusal(grouped('{"quota":1}'))]).toEqual([
         ["BAD_REQUEST", "FINGERPRINT_INVALID", "exception.fingerprint is invalid: it must be JSON"],
