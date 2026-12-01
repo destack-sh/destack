@@ -100,15 +100,16 @@ async function project(
         .from(object.table)
         .where(eq(object.table[TABLE].column("id"), key));
 
-    // record a public object's listed fields under its owner
+    // record a public object's listed fields under its owning account
     if (row !== undefined && row["visibility"] === PUBLIC) {
         const values = Object.fromEntries(fields.map((name) => [name, row[name]]));
+        const account = await Scope.object(store.database.snapshot(), Claim.owning(object, row));
         await home.mutate(
             mutation(
                 listing.call("create", {
                     ...listing.in(Scope.universe.id),
                     id,
-                    accountId: Claim.owning(object, row),
+                    account,
                     objectType,
                     objectId: key,
                     fields: values,
