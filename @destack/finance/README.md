@@ -168,22 +168,20 @@ A checkout session sends the buyer to the provider's payment page, and the subsc
 ```ts
 import type financePackage from "@destack/finance/package";
 import type { AccountReference } from "@destack/account/object";
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { Identifier } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 
 /** Open a checkout for a product, answering the payment page. */
 export async function checkout(
-    client: ClientOf<typeof financePackage>,
+    client: ObjectClient<ObjectsOf<typeof financePackage>>,
     spaceId: Identifier<"space">,
     account: AccountReference,
     product: ObjectReference,
-    requestId: string,
 ) {
     return await client.checkoutSession.create({
         spaceId,
         account,
-        requestId,
         product,
         currency: "EUR",
         successUrl: "https://example.com/paid",

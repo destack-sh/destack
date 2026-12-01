@@ -330,7 +330,6 @@ export class TestFinance {
         const accounts = alice.client(accountPackage);
         await accounts.organization.create({
             id: ids.example,
-            requestId: RequestId.create(home.environment),
             name: "Example",
             kind: "business",
             handle: "example-group",
@@ -343,7 +342,6 @@ export class TestFinance {
             await accounts.account.create({
                 scope: ids.example,
                 id,
-                requestId: RequestId.create(home.environment),
                 handle,
                 name: handle,
                 kind: "shared",
@@ -352,7 +350,6 @@ export class TestFinance {
         }
         await accounts.organization.update({
             id: ids.example,
-            requestId: RequestId.create(home.environment),
             payer: ids.payer,
         });
         await TestSpace.account(universe, carol, { id: ids.shop, handle: "shop" });
@@ -360,7 +357,6 @@ export class TestFinance {
         // let bob view the buyer's account
         await alice.client(objectPackage).relationship.create({
             scope: ids.example,
-            requestId: RequestId.create(home.environment),
             object: account.reference(ids.example, ids.buyer),
             relation: "viewer",
             subject: bob.subject,
@@ -371,7 +367,6 @@ export class TestFinance {
             await accounts.space.create({
                 accountId: ids.buyer,
                 id,
-                requestId: RequestId.create(home.environment),
                 name,
             });
         }
@@ -577,13 +572,11 @@ export class TestFinance {
         const version = await vaults.version.create({
             scope: this.home,
             parent: { id },
-            requestId: RequestId.create(this.environment),
             value: { encoding: "text", value },
         });
         await vaults.secret.update({
             scope: this.home,
             id,
-            requestId: RequestId.create(this.environment),
             currentVersion: version.number,
         });
     }

@@ -1,7 +1,7 @@
 import { RemoteBuildStore } from "@destack/build/store";
 import type { PackageId } from "@destack/package";
 import registryPackage from "@destack/registry/package";
-import { createClient } from "@destack/object/client";
+import { ObjectCollection } from "@destack/object/client";
 import { implementPackage } from "@destack/object/server";
 import { provider } from "./declare/setting.ts";
 import financePackage from "./package.ts";
@@ -27,7 +27,7 @@ export default implementPackage(financePackage, (context) => {
 
     // read the packages' published builds from the forge in the home
     const forge = context.at(FORGE_ADDRESS);
-    const registry = createClient(registryPackage, forge, context.environment);
+    const registry = ObjectCollection.http(registryPackage, forge, context.environment);
     const builds = `${forge.url}${registryPackage.mounts.builds.path}`;
     const open = async (packageId: PackageId, named: string) => {
         const found = await registry.release.resolve({
