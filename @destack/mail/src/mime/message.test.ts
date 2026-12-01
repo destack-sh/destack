@@ -285,22 +285,22 @@ test("refuse structural and malformed headers", async () => {
     );
 
     expect(failures).toEqual([
-        ["BAD_REQUEST", "HEADER_INVALID", "header 'Subject' is invalid: the composer sets it"],
-        ["BAD_REQUEST", "HEADER_INVALID", "header 'bcc' is invalid: the composer sets it"],
+        ["BAD_REQUEST", "HEADER_INVALID", "header 'Subject' is invalid: set by the composer"],
+        ["BAD_REQUEST", "HEADER_INVALID", "header 'bcc' is invalid: set by the composer"],
         [
             "BAD_REQUEST",
             "HEADER_INVALID",
-            "header 'Content-Transfer-Encoding' is invalid: the composer sets it",
+            "header 'Content-Transfer-Encoding' is invalid: set by the composer",
         ],
         [
             "BAD_REQUEST",
             "HEADER_INVALID",
-            `header name "X Kind" is invalid: it contains a character outside printable ASCII or a colon`,
+            `header name "X Kind" is invalid: contains a character outside printable ASCII or a colon`,
         ],
         [
             "BAD_REQUEST",
             "HEADER_INVALID",
-            `header name "X-Kind:" is invalid: it contains a character outside printable ASCII or a colon`,
+            `header name "X-Kind:" is invalid: contains a character outside printable ASCII or a colon`,
         ],
         [
             "BAD_REQUEST",
@@ -334,30 +334,30 @@ test("refuse invalid inputs", async () => {
         [
             "BAD_REQUEST",
             "ADDRESS_INVALID",
-            `address "ada@example.com>\\r\\nBcc: eve@example.com" is invalid: it is not a dot-atom addr-spec`,
+            `address "ada@example.com>\\r\\nBcc: eve@example.com" is invalid: not a dot-atom addr-spec`,
         ],
         [
             "BAD_REQUEST",
             "ADDRESS_INVALID",
-            `address "ada at example.com" is invalid: it is not a dot-atom addr-spec`,
+            `address "ada at example.com" is invalid: not a dot-atom addr-spec`,
         ],
         [
             "BAD_REQUEST",
             "ADDRESS_INVALID",
-            `address "${"a".repeat(65)}@example.com" is invalid: it is not a dot-atom addr-spec`,
+            `address "${"a".repeat(65)}@example.com" is invalid: not a dot-atom addr-spec`,
         ],
         [
             "BAD_REQUEST",
             "ADDRESS_INVALID",
-            `address "ada@${"a".repeat(64)}.example.com" is invalid: it is not a dot-atom addr-spec`,
+            `address "ada@${"a".repeat(64)}.example.com" is invalid: not a dot-atom addr-spec`,
         ],
         [
             "BAD_REQUEST",
             "ADDRESS_INVALID",
-            `address "notices" is invalid: it is not a dot-atom addr-spec`,
+            `address "notices" is invalid: not a dot-atom addr-spec`,
         ],
-        ["BAD_REQUEST", "KEY_INVALID", "message key is invalid: it is empty"],
-        ["BAD_REQUEST", "DATE_INVALID", "message date is invalid: it is not a date"],
+        ["BAD_REQUEST", "KEY_INVALID", "message key is invalid: empty"],
+        ["BAD_REQUEST", "DATE_INVALID", "message date is invalid: not a date"],
     ]);
 });
 

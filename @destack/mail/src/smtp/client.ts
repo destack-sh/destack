@@ -114,12 +114,12 @@ export class SmtpClient {
             if (!Mailbox.isAddress(address)) {
                 throw MailError.of(
                     "ENVELOPE_INVALID",
-                    `address ${JSON.stringify(address)} is invalid: it is not a dot-atom addr-spec`,
+                    `address ${JSON.stringify(address)} is invalid: not a dot-atom addr-spec`,
                 );
             }
         }
         if (envelope.recipients.length === 0) {
-            throw MailError.of("ENVELOPE_INVALID", "envelope is invalid: it has no recipients");
+            throw MailError.of("ENVELOPE_INVALID", "envelope is invalid: missing recipients");
         }
 
         // connect with only the transport options

@@ -788,7 +788,7 @@ test("refuse injected envelopes", async () => {
             refusal: [
                 "BAD_REQUEST",
                 "ENVELOPE_INVALID",
-                `address "a@b.example>\\r\\nRSET" is invalid: it is not a dot-atom addr-spec`,
+                `address "a@b.example>\\r\\nRSET" is invalid: not a dot-atom addr-spec`,
             ],
             reply: undefined,
         },
@@ -796,16 +796,12 @@ test("refuse injected envelopes", async () => {
             refusal: [
                 "BAD_REQUEST",
                 "ENVELOPE_INVALID",
-                `address "<eve@example.com>" is invalid: it is not a dot-atom addr-spec`,
+                `address "<eve@example.com>" is invalid: not a dot-atom addr-spec`,
             ],
             reply: undefined,
         },
         {
-            refusal: [
-                "BAD_REQUEST",
-                "ENVELOPE_INVALID",
-                "envelope is invalid: it has no recipients",
-            ],
+            refusal: ["BAD_REQUEST", "ENVELOPE_INVALID", "envelope is invalid: missing recipients"],
             reply: undefined,
         },
     ]);

@@ -196,7 +196,7 @@ test("refuse invalid addresses", async () => {
     expect(await send(world, server.port, { ...MAIL, to: "not an address" })).toEqual({
         reason: "ADDRESS_INVALID",
         data: undefined,
-        message: `address "not an address" is invalid: it is not a dot-atom addr-spec`,
+        message: `address "not an address" is invalid: not a dot-atom addr-spec`,
     });
     expect(server.transcripts).toEqual([]);
 });
