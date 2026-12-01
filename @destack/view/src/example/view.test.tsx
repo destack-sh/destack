@@ -1,13 +1,14 @@
 import { testBrowser } from "../test/browser.ts";
 import { principal, relation } from "@destack/access";
 import { defineObject, field } from "@destack/object";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
+import { viewInteraction } from "../scenario/interaction.ts";
 import { schema } from "@destack/schema";
 import { onTestFinished, test } from "@destack/test";
 import { defineView } from "../declare/view.ts";
 import { useClient, useQuery } from "../scope/index.ts";
 import { For } from "../solid/flow.ts";
-import { renderExample } from "./frame.ts";
+import { renderScenario } from "./frame.ts";
 import { changed } from "../test/dom.ts";
 import { argument, plural, t } from "@destack/locale";
 
@@ -55,22 +56,21 @@ const cards = defineView({
 });
 
 /** The view holding two cards. */
-export const cardsTwoCards = defineExample({
+export const cardsTwoCards = defineScenario({
     of: cards,
+    interaction: viewInteraction,
     name: "twoCards",
     description: t`The view holding two cards.`,
-    objects: {
-        space: [
-            { object: card, method: "create", input: { title: "Bread" } },
-            { object: card, method: "create", input: { title: "Apples" } },
-        ],
-    },
+    when: [
+        { call: "card.create", as: "owner", input: { title: "Bread" } },
+        { call: "card.create", as: "owner", input: { title: "Apples" } },
+    ],
 });
 
-test("render over declared calls", async () => {
-    // render the example of the view holding two cards
+test("render over a scenario's calls", async () => {
+    // render the view holding two cards
     const element = document.createElement("main");
-    onTestFinished(renderExample(element, { example: cardsTwoCards }, testBrowser()));
+    onTestFinished(renderScenario(element, { scenario: cardsTwoCards }, testBrowser()));
 
     // list the cards in the view's order
     await changed(element, () => element.textContent === "ApplesBread", RENDER_MILLISECONDS);

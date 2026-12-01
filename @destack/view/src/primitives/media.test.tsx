@@ -1,4 +1,4 @@
-import { TEST_START, testWorldOptions } from "@destack/test/world";
+import { TEST_START, testSimulationOptions } from "@destack/test/world";
 import { testWorld } from "../test/browser.ts";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import { Simulation } from "@destack/environment/simulation";
@@ -13,7 +13,7 @@ const BREAKPOINTS = { sm: "640px", lg: "1024px", xl: "1280px" };
 test("match reached breakpoints", async () => {
     // match nothing, then small, then small and large
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: TEST_START,
     });
@@ -44,7 +44,7 @@ test("match reached breakpoints", async () => {
 test("query by feature", async () => {
     // record the queries each feature asks the display
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: TEST_START,
     });

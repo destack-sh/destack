@@ -3,11 +3,10 @@ import { principal } from "@destack/access";
 import { account, space } from "@destack/account/object";
 import { WasmClient } from "@destack/db/browser";
 import { SqliteDatabase } from "@destack/db/sqlite";
-import { ObjectType } from "@destack/object";
+import { CallStep, ObjectType } from "@destack/object";
 import { ObjectConnection, ObjectRemote } from "@destack/object/client";
 import { ObjectReplica } from "@destack/object/device";
-import type { ExampleObjects } from "@destack/package/declare";
-import { Digest } from "@destack/schema";
+import { Digest, type JsonValue, present, schema } from "@destack/schema";
 import { setting } from "@destack/setting/object";
 import { Scope } from "@destack/sync";
 import { CONTEXT_SCOPES, type ViewContext } from "../declare/context.ts";
@@ -16,7 +15,6 @@ import { type Component, type JSX, createComponent } from "../solid/component.ts
 import { Loading } from "../solid/flow.ts";
 import { createMemo, onCleanup } from "../solid/reactive.ts";
 import { useEnvironment, type ViewMount, ViewMountContext } from "../page/context.ts";
-import { ViewError } from "../error/error.ts";
 
 /** The sample space a sample view opens in. */
 const SAMPLE_SPACE = "space-01996ab0-0000-7000-8000-00000000e001";
@@ -44,16 +42,16 @@ const SAMPLE_INSTALLATION = "installation-01996ab0-0000-7000-8000-00000000e005";
 /** The address of the sample space's packages, which never answer. */
 const OFFLINE = { url: "https://sample.invalid", fetch: () => new Promise<Response>(() => {}) };
 
-/** What a view's example renders. */
-interface ViewExampleProperties {
+/** What a sample view renders. */
+interface ViewSampleProperties {
     /** The view to render. */
     readonly view: View;
-    /** The calls by scope, each the person's own local change. */
-    readonly objects: ExampleObjects;
+    /** The calls made in its scopes once they open, each the person's own local change. */
+    readonly calls: readonly CallStep[];
 }
 
-/** Render a view's example offline over the objects its calls bring about, each scope in memory. */
-export function ViewExample(properties: ViewExampleProperties): JSX.Element {
+/** Render a view offline over its scopes, each in memory, after the calls its scenario makes. */
+export function ViewSample(properties: ViewSampleProperties): JSX.Element {
     // open the scopes and load the view's component as the world's work, closing the scopes on unmount
     const environment = useEnvironment();
     const closing = new AbortController();
@@ -76,14 +74,14 @@ export function ViewExample(properties: ViewExampleProperties): JSX.Element {
     });
 }
 
-/** Open a view's scopes in memory, make the example's calls in them and load its component. */
+/** Open a view's scopes in memory and load its component. */
 async function openSample(
-    properties: ViewExampleProperties,
+    properties: ViewSampleProperties,
     environment: Environment,
     signal: AbortSignal,
 ): Promise<{ readonly component: Component; readonly mount: ViewMount }> {
     // name the sample person in the sample space
-    const { view, objects } = properties;
+    const { view } = properties;
     const context: ViewContext = {
         installation: SAMPLE_INSTALLATION,
         space: SAMPLE_SPACE,
@@ -97,24 +95,34 @@ async function openSample(
         user: principal.user.reference(Scope.universe.id, SAMPLE_USER),
     };
 
-    // open each scope the context opens, and make the example's calls there
+    // open each scope the context opens
     const clients = new Map<string, ObjectReplica>();
+    const types = new Map<string, readonly ObjectType[]>();
     for (const name of CONTEXT_SCOPES) {
         const opened = view.opens(name === "account" ? account : space);
         const scope = context[name];
         if (opened.length > 0 && scope !== undefined) {
-            const client = await openScope(scope, opened, context.user, environment, signal);
-            for (const call of objects[name] ?? []) {
-                const object = opened.find((type) => type.name === call.object.name);
-                if (object === undefined) {
-                    throw ViewError.of(
-                        "OBJECT_INVALID",
-                        `view '${view.name}' is invalid: does not open ${call.object.name} in its '${name}'`,
-                    );
-                }
-                await client.$call(object, call.method, call.input).predicted;
-            }
-            clients.set(scope, client);
+            clients.set(scope, await openScope(scope, opened, context.user, environment, signal));
+            types.set(scope, opened);
+        }
+    }
+
+    // make each call in the scope holding its type, binding its output, as the sample person
+    const outputs = new Map<string, JsonValue[]>();
+    for (const call of properties.calls) {
+        const { type, method } = CallStep.target(call.call);
+        const [scope, object] = present(
+            [...types].flatMap(([key, opened]) => {
+                const found = opened.find((each) => each.name === type);
+                return found === undefined ? [] : [[key, found] as const];
+            })[0],
+            `the scope of view '${view.name}' holding '${type}'`,
+        );
+        const input = CallStep.input(call.input, outputs, () => context.user);
+        const client = present(clients.get(scope), `the client of scope '${scope}'`);
+        const output = schema.json().parse(await client.$call(object, method, input).predicted);
+        if (call.bind !== undefined) {
+            outputs.set(call.bind, [...(outputs.get(call.bind) ?? []), output]);
         }
     }
 

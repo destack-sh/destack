@@ -1,10 +1,10 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { expect, onTestFinished, test } from "@destack/test";
 import type { JSX } from "@solidjs/web";
 import { testBrowser } from "../test/browser.ts";
 import type { MatrixAxes } from "../page/message.ts";
-import type { ExampleFrame } from "./frame.ts";
+import type { ScenarioFrame } from "./frame.ts";
 import { Matrix } from "./matrix.ts";
 
 /** The properties of a greeting. */
@@ -19,12 +19,12 @@ function Greeting(properties: GreetingProperties): JSX.Element {
 }
 
 /** A greeting of Ada. */
-export const greetingDefault = defineExample({
+export const greetingDefault = defineScenario({
     of: Greeting,
     name: "default",
     description: t`A greeting of Ada.`,
-    properties: { tone: "quiet" },
     render: (properties) => <Greeting {...properties} />,
+    when: [{ set: { tone: "quiet" } }],
 });
 
 /** The tones of a greeting, as columns. */
@@ -39,7 +39,7 @@ const TONES: MatrixAxes = {
 };
 
 /** Draw an example's matrix along the tones into the document, removed after the test. */
-function draw(name: string, frame: ExampleFrame): HTMLElement {
+function draw(name: string, frame: ScenarioFrame): HTMLElement {
     // draw the matrix into its own element
     const element = document.createElement("main");
     document.body.append(element);
@@ -69,7 +69,7 @@ function cellsOf(element: HTMLElement): (string | boolean | null)[][] {
 }
 
 test("draw each cell look-only", () => {
-    const element = draw("greeting.default", { example: greetingDefault });
+    const element = draw("greeting.default", { scenario: greetingDefault });
 
     // each cell renders the example in place with its tone, out of the focus and the pointer
     expect(cellsOf(element)).toEqual([

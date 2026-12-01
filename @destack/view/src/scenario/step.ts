@@ -12,72 +12,72 @@ const Position = schema.object({
 /** A button of the pointer. */
 const Button = schema.enum(["primary", "secondary"]);
 
-/** One step a UI scenario takes, as data a driver interprets. */
-export const Step = schema.discriminatedUnion("action", [
+/** A person by name, such as `alice`. */
+const Actor = schema.string().regex(/^[a-z][a-zA-Z0-9]*$/u);
+
+/** One input step a person takes on a page, after WebDriver BiDi's input actions. */
+export const Step = schema.union([
     schema.object({
         /** Move the focus to the element. */
-        action: schema.literal("focus"),
-        /** The element. */
-        target: Locator,
+        focus: Locator,
+        /** The person. */
+        as: Actor.exactOptional(),
     }),
     schema.object({
         /** Click the element. */
-        action: schema.literal("click"),
-        /** The element. */
-        target: Locator,
+        click: Locator,
         /** The button, the primary one when absent. */
         button: Button.exactOptional(),
         /** The point on the element, its center by default. */
         position: Position.exactOptional(),
+        /** The person. */
+        as: Actor.exactOptional(),
     }),
     schema.object({
         /** Move the pointer onto the element. */
-        action: schema.literal("pointerMove"),
-        /** The element. */
-        target: Locator,
+        pointerMove: Locator,
         /** The point on the element, its center by default. */
         position: Position.exactOptional(),
+        /** The person. */
+        as: Actor.exactOptional(),
     }),
     schema.object({
-        /** Press a button of the pointer. */
-        action: schema.literal("pointerDown"),
-        /** The button, the primary one when absent. */
-        button: Button.exactOptional(),
+        /** Press a button of the pointer, the primary one when absent. */
+        pointerDown: schema.object({ button: Button.exactOptional() }),
+        /** The person. */
+        as: Actor.exactOptional(),
     }),
     schema.object({
         /** Release the button of the pointer. */
-        action: schema.literal("pointerUp"),
+        pointerUp: schema.object({}),
+        /** The person. */
+        as: Actor.exactOptional(),
     }),
     schema.object({
-        /** Turn the wheel where the pointer is. */
-        action: schema.literal("wheel"),
-        /** The horizontal distance, in CSS pixels. */
-        deltaX: schema.number().exactOptional(),
-        /** The vertical distance, in CSS pixels. */
-        deltaY: schema.number().exactOptional(),
+        /** Turn the wheel where the pointer is, by CSS pixels. */
+        wheel: schema.object({
+            deltaX: schema.number().exactOptional(),
+            deltaY: schema.number().exactOptional(),
+        }),
+        /** The person. */
+        as: Actor.exactOptional(),
     }),
     schema.object({
-        /** Press a key, such as `ArrowDown`, `Escape` or `Control+r`. */
-        action: schema.literal("press"),
-        /** The key with its modifiers. */
-        key: schema.string().min(1),
+        /** Press a key with its modifiers, such as `ArrowDown` or `Control+r`. */
+        press: schema.string().min(1),
         /** The element to focus first, the focused element when absent. */
         target: Locator.exactOptional(),
+        /** The person. */
+        as: Actor.exactOptional(),
     }),
     schema.object({
         /** Replace a field's value as a person typing it would. */
-        action: schema.literal("fill"),
-        /** The field. */
-        target: Locator,
+        fill: Locator,
         /** The new value. */
         value: schema.string(),
-    }),
-    schema.object({
-        /** Let time pass. */
-        action: schema.literal("pause"),
-        /** The time, in milliseconds. */
-        milliseconds: schema.number().int().positive(),
+        /** The person. */
+        as: Actor.exactOptional(),
     }),
 ]);
-/** One step a UI scenario takes, as data a driver interprets. */
+/** One input step a person takes on a page. */
 export type Step = schema.Infer<typeof Step>;

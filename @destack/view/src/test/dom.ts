@@ -8,9 +8,9 @@ import { PageRoot } from "../page/root.ts";
 import { onTestFinished } from "@destack/test";
 import type { JSX } from "@solidjs/web";
 import * as web from "@solidjs/web";
-import type { Example } from "@destack/package/declare";
+import type { Scenario } from "@destack/package/declare";
 import { present } from "@destack/schema";
-import { renderExample } from "../example/frame.ts";
+import { renderScenario } from "../example/frame.ts";
 import { testBrowser, testWorld } from "./browser.ts";
 
 /** The class attributes StyleX writes, whose names hash the styles. */
@@ -74,9 +74,9 @@ export function installHydration(): () => void {
     };
 }
 
-/** Render an element, or an example as its hosts render it, into a container in the document. */
-export function render<Properties extends object>(
-    ui: (() => JSX.Element) | Example<Properties, JSX.Element>,
+/** Render an element, or a scenario's declaration as hosts do, into a container in the document. */
+export function render<Of, Step, Observation, Scope>(
+    ui: (() => JSX.Element) | Scenario<Of, Step, Observation, Scope, JSX.Element>,
     options: RenderOptions = {},
 ): RenderResult {
     // take the given container, or a new one in the document
@@ -106,7 +106,7 @@ export function render<Properties extends object>(
     let dispose: () => void;
     if (options.hydrate === true) {
         if (typeof element !== "function") {
-            throw new TypeError("an example renders anew, so it cannot hydrate");
+            throw new TypeError("a scenario renders anew, so it cannot hydrate");
         }
         const uninstall = installHydration();
         const disposeHydration = web.hydrate(
@@ -121,7 +121,7 @@ export function render<Properties extends object>(
     } else if (typeof element === "function") {
         dispose = web.render(element, container);
     } else {
-        dispose = renderExample(container, { example: element }, environment);
+        dispose = renderScenario(container, { scenario: element }, environment);
     }
 
     // settle the first render's effects, as the page does before a person acts

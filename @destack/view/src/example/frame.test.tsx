@@ -3,8 +3,8 @@ import { testBrowser } from "../test/browser.ts";
 import { expect, onTestFinished, test } from "@destack/test";
 import type { JSX } from "@solidjs/web";
 import { useLocale } from "../page/locale.ts";
-import { defineExample } from "@destack/package/declare";
-import { type ExampleFrame, renderExample } from "./frame.ts";
+import { defineScenario } from "@destack/package/declare";
+import { type ScenarioFrame, renderScenario } from "./frame.ts";
 
 /** The properties of a greeting. */
 interface GreetingProperties {
@@ -27,21 +27,21 @@ function Greeting(properties: GreetingProperties): JSX.Element {
 }
 
 /** A loud greeting of Ada. */
-export const greetingLoud = defineExample({
+export const greetingLoud = defineScenario({
     of: Greeting,
     name: "loud",
     description: t`A loud greeting of Ada.`,
-    properties: { tone: "loud" },
     render: (properties) => <Greeting name="Ada" {...properties} />,
+    when: [{ set: { tone: "loud" } }],
 });
 
 /** Render examples into the document and remove them after the test, returning their frames. */
-function frames(...rendered: ExampleFrame[]): HTMLElement[] {
+function frames(...rendered: ScenarioFrame[]): HTMLElement[] {
     return rendered.map((properties) => {
         // mount the example into its own element
         const element = document.createElement("main");
         document.body.append(element);
-        onTestFinished(renderExample(element, properties, testBrowser()));
+        onTestFinished(renderScenario(element, properties, testBrowser()));
         onTestFinished(() => element.remove());
 
         // read the frame the example renders in
@@ -57,7 +57,7 @@ function frames(...rendered: ExampleFrame[]): HTMLElement[] {
 test("render in the frame's globals", () => {
     const [arabic, plain, mirrored] = frames(
         {
-            example: greetingLoud,
+            scenario: greetingLoud,
             globals: {
                 locale: "ar-EG",
                 direction: "rtl",
@@ -65,8 +65,8 @@ test("render in the frame's globals", () => {
                 theme: { appearance: "dark", textSize: "large" },
             },
         },
-        { example: greetingLoud, properties: { tone: "quiet" } },
-        { example: greetingLoud, globals: { locale: "en", direction: "rtl" } },
+        { scenario: greetingLoud, properties: { tone: "quiet" } },
+        { scenario: greetingLoud, globals: { locale: "en", direction: "rtl" } },
     );
 
     // the frame passes the globals, and the example reads its locale, the frame's direction and its properties

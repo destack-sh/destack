@@ -1,4 +1,4 @@
-import { TEST_START, testWorldOptions } from "@destack/test/world";
+import { TEST_START, testSimulationOptions } from "@destack/test/world";
 import { testWorld } from "../test/browser.ts";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import { Simulation } from "@destack/environment/simulation";
@@ -37,7 +37,7 @@ afterEach(() => {
 test("vibrate once or repeatedly", async () => {
     // vibrate once, then every half second for a second
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: TEST_START,
     });
@@ -78,7 +78,7 @@ test("convert frequency to a cycle", () => {
 test("pulse at a frequency", async () => {
     // pulse at a fixed frequency
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: TEST_START,
     });

@@ -1,7 +1,8 @@
 import { Message } from "@destack/package";
 import { SetStep } from "@destack/package/declare";
 import { Step } from "../scenario/step.ts";
-import { ActionInputDescription } from "@destack/object";
+import { ActionInputDescription, CallStep } from "@destack/object";
+import { SimulationStep } from "@destack/environment/simulation/step";
 import { schema } from "@destack/schema";
 
 /** A value an axis takes, with its title in the person's language. */
@@ -96,7 +97,7 @@ const exampleEvent = schema.discriminatedUnion("destack", [
         /** Its description. */
         description: Message,
         /** Its steps, in order. */
-        steps: schema.array(schema.union([SetStep, Step])),
+        steps: schema.array(schema.union([SetStep, Step, CallStep, SimulationStep])),
     }),
     schema.object({
         /** A scenario's step ran. */

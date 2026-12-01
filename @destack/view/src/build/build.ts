@@ -73,7 +73,7 @@ const STYLESHEETS = [`${VIEW_PACKAGE}/styles.css`, "virtual:stylex.css"] as cons
 /** A view's render as its declaration describes it. */
 type DeclaredRender = ReturnType<typeof ViewRender.declaration.parse>;
 
-/** What a view build reads: the package, its declarations, examples, scenarios and modules. */
+/** What a view build reads: the package, its declarations, scenarios and modules. */
 export type ViewPackage = Pick<
     Compilation,
     "package" | "packages" | "directory" | "declarations" | "locate" | "definitions" | "runtime"
@@ -550,12 +550,12 @@ function exampleModule(
     directory: string,
     owner: PackageId,
 ): string {
-    // load each example and scenario by its name, importing only its own module
-    const loaders = definitions.map(({ name, kind, file, export: symbol }) => {
+    // load each scenario by its name, importing only its own module
+    const loaders = definitions.map(({ name, file, export: symbol }) => {
         const path = `/${relative(directory, file).split(sep).join("/")}`;
         const load = `async () => (await import(${JSON.stringify(path)}))[${JSON.stringify(symbol)}]`;
 
-        return `    ${JSON.stringify(name)}: { kind: ${JSON.stringify(kind)}, load: ${load} },`;
+        return `    ${JSON.stringify(name)}: { load: ${load} },`;
     });
 
     return [

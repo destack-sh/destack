@@ -5,68 +5,50 @@ import { Locator } from "./locator.ts";
 export const OBSERVED_STATES = ["checked", "disabled", "expanded", "pressed", "selected"] as const;
 
 /** What a UI driver reads after a step, as a JSON value. */
-export const Observation = schema.discriminatedUnion("kind", [
+export const Observation = schema.union([
     schema.object({
         /** The accessible name of the focused element, none when nothing has the focus. */
-        kind: schema.literal("focused"),
+        focused: schema.object({}),
     }),
     schema.object({
         /** The accessible name of the element. */
-        kind: schema.literal("name"),
-        /** The element. */
-        target: Locator,
+        name: Locator,
     }),
     schema.object({
         /** The accessible name of each matching element, in document order. */
-        kind: schema.literal("names"),
-        /** The elements. */
-        target: Locator,
+        names: Locator,
     }),
     schema.object({
         /** The text of the element. */
-        kind: schema.literal("text"),
-        /** The element. */
-        target: Locator,
+        text: Locator,
     }),
     schema.object({
         /** The text of each matching element, in document order. */
-        kind: schema.literal("texts"),
-        /** The elements. */
-        target: Locator,
+        texts: Locator,
     }),
     schema.object({
         /** The value of the field. */
-        kind: schema.literal("value"),
-        /** The field. */
-        target: Locator,
+        value: Locator,
     }),
     schema.object({
-        /** An attribute of the element, none when it lacks it. */
-        kind: schema.literal("attribute"),
+        /** An attribute by its name, none when the element lacks it. */
+        attribute: schema.string().min(1),
         /** The element. */
-        target: Locator,
-        /** The attribute's name. */
-        name: schema.string().min(1),
+        of: Locator,
     }),
     schema.object({
         /** Whether the element is in an ARIA state. */
-        kind: schema.literal("state"),
-        /** The element. */
-        target: Locator,
-        /** The state. */
         state: schema.enum(OBSERVED_STATES),
+        /** The element. */
+        of: Locator,
     }),
     schema.object({
         /** Whether an element matches and shows. */
-        kind: schema.literal("visible"),
-        /** The element. */
-        target: Locator,
+        visible: Locator,
     }),
     schema.object({
         /** The number of matching elements. */
-        kind: schema.literal("count"),
-        /** The elements. */
-        target: Locator,
+        count: Locator,
     }),
 ]);
 /** What a UI driver reads after a step. */

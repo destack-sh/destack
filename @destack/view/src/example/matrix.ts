@@ -1,7 +1,7 @@
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import type { JsonObject } from "@destack/schema";
 import type { MatrixAxes } from "../page/message.ts";
-import { type ExampleFrame, frameStyle, renderExample } from "./frame.ts";
+import { type ScenarioFrame, frameStyle, renderScenario } from "./frame.ts";
 import { Reference } from "@destack/style";
 
 /** The smallest side of a framed cell's page in CSS pixels, 25rem. */
@@ -10,13 +10,13 @@ const FRAME_MINIMUM = 400;
 /** The room around an overlay in its frame, in CSS pixels. */
 const FRAME_MARGIN = 16;
 
-/** The window a framed fullscreen example fills, a small laptop's in CSS pixels. */
+/** The window a framed fullscreen point fills, a small laptop's in CSS pixels. */
 const WINDOW = { width: 1024, height: 640 };
 
 /** An open overlay in the top layer, which covers the page instead of its cell. */
 const OVERLAY = ":modal, :popover-open";
 
-/** How a matrix draws its cells: in its own page, or each in a frame of the example's page. */
+/** How a matrix draws its cells: in its own page, or each in a frame of the point's page. */
 type MatrixLayout =
     | { readonly kind: "page" }
     | { readonly kind: "frame"; readonly width: number; readonly height: number };
@@ -29,34 +29,34 @@ export interface MatrixHandlers {
     readonly open: (values: JsonObject) => void;
 }
 
-/** An example laid out once per cell of its axes, which a person picks a cell of. */
-export class Matrix {
+/** A point laid out once per cell of its axes, which a person picks a cell of. */
+export class Matrix<Of = unknown> {
     /** The element the matrix draws in. */
     readonly element: HTMLElement;
-    /** The name of the example in its page's library. */
+    /** The name of the point in its page's library. */
     readonly name: string;
-    /** The example and how each cell frames it. */
-    readonly #frame: ExampleFrame;
+    /** The point and how each cell frames it. */
+    readonly #frame: ScenarioFrame<Of>;
     /** The environment each cell renders in. */
     readonly #environment: BrowserEnvironment;
     /** What the matrix tells about its cells. */
     readonly #on: MatrixHandlers;
-    /** The example's values, which every cell starts from. */
+    /** The point's values, which every cell starts from. */
     #values: JsonObject;
     /** The axes the cells lie along. */
     #axes: MatrixAxes;
     /** The drawn grid, absent once disposed. */
     #grid: HTMLElement | undefined;
-    /** The unmounting of each cell's example. */
+    /** The unmounting of each cell's point. */
     #disposals: (() => void)[];
-    /** How the cells draw, in frames once an example opens an overlay. */
+    /** How the cells draw, in frames once a point opens an overlay. */
     #layout: MatrixLayout;
 
-    /** Draw an example's matrix in an element, from its values along its axes. */
+    /** Draw a point's matrix in an element, from its values along its axes. */
     constructor(
         element: HTMLElement,
         name: string,
-        frame: ExampleFrame,
+        frame: ScenarioFrame<Of>,
         values: JsonObject,
         axes: MatrixAxes,
         environment: BrowserEnvironment,
@@ -73,11 +73,11 @@ export class Matrix {
         this.#grid = undefined;
         this.#disposals = [];
         this.#layout =
-            frame.example.layout === "fullscreen" ? { kind: "frame", ...WINDOW } : { kind: "page" };
+            frame.scenario.layout === "fullscreen" ? { kind: "frame", ...WINDOW } : { kind: "page" };
         this.#draw();
     }
 
-    /** Change some of the example's values, drawing every cell again. */
+    /** Change some of the point's values, drawing every cell again. */
     set(values: JsonObject): void {
         this.#values = { ...this.#values, ...values };
         this.dispose();
@@ -102,9 +102,9 @@ export class Matrix {
         this.#grid = undefined;
     }
 
-    /** Draw the grid: a caption per column and row, and the example in each cell. */
+    /** Draw the grid: a caption per column and row, and the point in each cell. */
     #draw(): void {
-        // paint the grid as an example's frame, its first column the rows' names
+        // paint the grid as a point's frame, its first column the rows' names
         const document = this.element.ownerDocument;
         const grid = document.createElement("div");
         const { columns, rows } = this.#axes;
@@ -140,14 +140,14 @@ export class Matrix {
         for (const row of rows?.values ?? [undefined]) {
             grid.append(caption(document, row?.title ?? ""));
 
-            // render the example in each cell with the cell's values, picked by a press on it
+            // render the point in each cell with the cell's values, picked by a press on it
             for (const column of columns.values) {
                 const values: JsonObject = {
                     ...properties,
                     [columns.name]: column.value,
                     ...(rows === undefined || row === undefined ? {} : { [rows.name]: row.value }),
                 };
-                // ring the cell whose values are the example's own
+                // ring the cell whose values are the point's own
                 const isChosen =
                     JSON.stringify(properties[columns.name]) === JSON.stringify(column.value) &&
                     (rows === undefined ||
@@ -171,13 +171,13 @@ export class Matrix {
                         : {}),
                 });
 
-                // keep the cell's example look-only, out of the focus and the pointer
+                // keep the cell's point look-only, out of the focus and the pointer
                 const body = document.createElement("div");
                 body.inert = true;
                 cell.append(body);
                 grid.append(cell);
 
-                // frame the example's page with the cell's values, scaled to the cell's width
+                // frame the point's page with the cell's values, scaled to the cell's width
                 const layout = this.#layout;
                 if (layout.kind === "frame") {
                     body.append(this.#page(values, layout));
@@ -187,14 +187,14 @@ export class Matrix {
                         aspectRatio: `${String(layout.width)} / ${String(layout.height)}`,
                     });
                 }
-                // render the example in the page once the cell is in it, as a dialog opens only there
+                // render the point in the page once the cell is in it, as a dialog opens only there
                 else {
                     this.#disposals.push(
-                        renderExample(
+                        renderScenario(
                             body,
                             {
                                 ...frame,
-                                example: { ...frame.example, layout: "padded" },
+                                layout: "padded",
                                 properties: values,
                             },
                             this.#environment,
@@ -231,12 +231,12 @@ export class Matrix {
         }
     }
 
-    /** Create a frame of the example's page alone, with a cell's values. */
+    /** Create a frame of the point's page alone, with a cell's values. */
     #page(
         values: JsonObject,
         layout: Extract<MatrixLayout, { readonly kind: "frame" }>,
     ): HTMLIFrameElement {
-        // address the example's page alone and look-only, with its globals and the cell's values
+        // address the point's page alone and look-only, with its globals and the cell's values
         const url = new URL(this.#environment.navigation.currentEntry.url);
         url.search = new URLSearchParams({
             name: this.name,
@@ -263,7 +263,7 @@ export class Matrix {
     }
 }
 
-/** Size an example's frames by its open overlay: a modal alone, an anchored one on any side. */
+/** Size a point's frames by its open overlay: a modal alone, an anchored one on any side. */
 function frameOf(body: HTMLElement, overlay: Element): MatrixLayout {
     // measure what opens the overlay, and the overlay
     const anchor = body.getBoundingClientRect();

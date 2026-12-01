@@ -1,8 +1,8 @@
-import { testBrowser, testWorld } from "./browser.ts";
-import type { SimulatedTelemetry } from "@destack/environment/simulation";
+import { BrowserSimulation } from "@destack/environment/browser/simulation";
+import { type SimulatedTelemetry, type Simulation, SimulationStep } from "@destack/environment/simulation";
 import type { Driver } from "@destack/test";
 import type { Clock } from "@destack/environment";
-import type { Given, SetStep } from "@destack/package/declare";
+import { Scenario, type SetStep } from "@destack/package/declare";
 import type { Globals } from "../scenario/interaction.ts";
 import type { JsonValue } from "@destack/schema";
 import type { JSX } from "@solidjs/web";
@@ -10,33 +10,48 @@ import { Stage } from "../example/stage.ts";
 import { type Locator, type Observation, type Step, viewInteraction } from "../scenario/index.ts";
 import { stubPopovers } from "./dom.ts";
 
+/** The node the driver's tab runs as in its world. */
+const TAB_NODE = "tab";
+
 /** A driver that plays UI scenarios in the test DOM in process. */
-export class ViewDriver implements Driver<Step, Observation> {
+export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
     /** The interaction the driver speaks. */
     static readonly interaction = viewInteraction;
     /** The settings of the worlds: none change a view's numbers. */
     static readonly configuration = {};
 
-    /** The element holding the rendered examples. */
+    /** The element holding the rendered declaration. */
     readonly container: HTMLElement;
-    /** The clock the test browser runs on. */
+    /** The clock of the driver's tab. */
     readonly clock: Clock;
+    /** The world the tab runs in. */
+    readonly #simulation: Simulation;
     /** The stage the scenario plays on. */
     readonly #stage: Stage;
-    /** The unmounting of the examples and the container, last mounted first. */
+    /** The unmounting of the declaration and the container, last mounted first. */
     readonly #mounted: DisposableStack;
 
-    /** Create a driver over the examples rendered into a container. */
-    constructor(container: HTMLElement, stage: Stage, mounted: DisposableStack) {
+    /** Create a driver over a declaration rendered into a container. */
+    private constructor(
+        container: HTMLElement,
+        clock: Clock,
+        simulation: Simulation,
+        stage: Stage,
+        mounted: DisposableStack,
+    ) {
         // set the driver's fields
         this.container = container;
-        this.clock = testBrowser().clock;
+        this.clock = clock;
+        this.#simulation = simulation;
         this.#stage = stage;
         this.#mounted = mounted;
     }
 
-    /** Render a scenario's examples into the document until the driver is disposed. */
-    static start(given: Given<JSX.Element, Globals>): ViewDriver {
+    /** Render a scenario's declaration in a tab of a world, replaying its start's other steps. */
+    static async start(
+        scenario: Scenario<unknown, Step | SimulationStep, Observation, Globals, JSX.Element>,
+        simulation: Simulation,
+    ): Promise<ViewDriver> {
         // mount into the document until the driver is disposed
         stubPopovers();
         const mounted = new DisposableStack();
@@ -44,33 +59,46 @@ export class ViewDriver implements Driver<Step, Observation> {
         document.body.append(container);
         mounted.defer(() => container.remove());
 
-        // render the examples over properties a set step changes
-        const stage = Stage.render(container, given, testBrowser());
+        // render the declaration with its start's properties in the world's tab
+        const tab = new BrowserSimulation(simulation).environment(TAB_NODE);
+        const properties = scenario.from === undefined ? {} : Scenario.properties(scenario.from);
+        const stage = Stage.render(container, scenario, properties, tab);
         mounted.defer(() => stage.dispose());
+        const driver = new ViewDriver(container, tab.clock, simulation, stage, mounted);
 
-        return new ViewDriver(container, stage, mounted);
+        // take the start's steps that are no properties
+        for (const step of Scenario.start(scenario)) {
+            if (!("set" in Object(step))) {
+                await driver.act(step);
+            }
+        }
+
+        return driver;
     }
 
-    /** Unmount the examples and remove their container. */
+    /** Unmount the declaration and remove its container. */
     async [Symbol.asyncDispose](): Promise<void> {
         this.#mounted.dispose();
     }
 
-    /** Take one step, letting the rendered examples follow. */
-    async act(step: SetStep | Step): Promise<void> {
-        await this.#stage.act(step, async (milliseconds) =>
-            testWorld().simulation.sleep(milliseconds),
-        );
+    /** Take one step: a person's on the page, or a fault in the world. */
+    async act(step: SetStep | Step | SimulationStep): Promise<void> {
+        // take a world's fault in the simulation, else the step on the page, waiting in the world
+        if (SimulationStep.is(step) && !("wait" in step)) {
+            await this.#simulation.take(step);
+        } else {
+            await this.#stage.act(step, async (milliseconds) => this.#simulation.sleep(milliseconds));
+        }
     }
 
     /** Read the fingerprint of everything the world did so far. */
     fingerprint(): number {
-        return testWorld().simulation.fingerprint;
+        return this.#simulation.fingerprint;
     }
 
-    /** The telemetry the test's world records. */
+    /** The telemetry the world records. */
     get telemetry(): SimulatedTelemetry {
-        return testWorld().simulation.telemetry;
+        return this.#simulation.telemetry;
     }
 
     /** Read one observation. */

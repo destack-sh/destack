@@ -1,15 +1,9 @@
 import { InstallationOrigin } from "@destack/account/address";
 import type { BrowserEnvironment } from "@destack/environment/browser";
-import {
-    type Example,
-    type Given,
-    Operation,
-    Reference,
-    type Scenario,
-    SetStep,
-} from "@destack/package/declare";
+import { Operation, Reference, Scenario, SetStep } from "@destack/package/declare";
+import { SimulationStep } from "@destack/environment/simulation/step";
 import { type JsonObject, type JsonValue, present, schema } from "@destack/schema";
-import { ActionInput, type ActionInputDescription } from "@destack/object";
+import { ActionInput, type ActionInputDescription, CallStep } from "@destack/object";
 import { Component } from "../declare/component.ts";
 import { Catalog } from "@destack/locale";
 import type { PackageId } from "@destack/package";
@@ -20,7 +14,7 @@ import { createSignal, flush } from "solid-js";
 import { Globals, type Locator, OBSERVED_STATES, Observation, Step } from "../scenario/index.ts";
 import { Keyboard } from "./keyboard.ts";
 import { Pointer } from "./pointer.ts";
-import { renderExample } from "./frame.ts";
+import { renderScenario } from "./frame.ts";
 import { Matrix } from "./matrix.ts";
 import { type CheckResult, ExampleRequest, MatrixAxes, ExampleEvent } from "../page/message.ts";
 
@@ -30,94 +24,101 @@ export const STAGE = "destackStage";
 /** A popover the test DOM marks as shown. */
 const SHOWN_POPOVER = "[data-popover-open]";
 
-/** A rendered example of a scenario. */
+/** A scenario's declaration as a page renders it, with the properties a set step changes. */
 interface Rendered {
-    /** The properties the example declares. */
+    /** The properties it declares. */
     readonly declared: readonly string[];
     /** Replace some of the properties. */
     readonly set: (properties: JsonObject) => void;
 }
 
-/** The rendered examples of a UI scenario. */
+/** A scenario's declaration rendered on a page, which steps act on and observations read. */
 export class Stage {
-    /** The element around the rendered examples. */
+    /** The element around the rendered declaration. */
     readonly container: HTMLElement;
-    /** The rendered examples, by name. */
-    readonly #examples: ReadonlyMap<string, Rendered>;
-    /** The unmounting of the examples, last mounted first. */
+    /** The rendered declaration. */
+    readonly #rendered: Rendered;
+    /** The unmounting of the declaration. */
     readonly #mounted: DisposableStack;
     /** The pointer the steps point with. */
     readonly #pointer: Pointer;
     /** The keyboard the steps type with. */
     readonly #keyboard: Keyboard;
 
-    /** Create a stage of rendered examples. */
+    /** Create a stage of a rendered declaration. */
     private constructor(
         container: HTMLElement,
-        examples: ReadonlyMap<string, Rendered>,
+        rendered: Rendered,
         mounted: DisposableStack,
         pointer: Pointer,
     ) {
-        // store the container, the examples, their unmounting, the pointer and the keyboard
+        // store the container, the declaration, its unmounting, the pointer and the keyboard
         this.container = container;
-        this.#examples = examples;
+        this.#rendered = rendered;
         this.#mounted = mounted;
         this.#pointer = pointer;
         this.#keyboard = new Keyboard(container.ownerDocument);
     }
 
-    /** Render the examples of a scenario into a container, translated by the catalogs. */
-    static render(
+    /** Render a scenario's declaration into a container, translated by the catalogs. */
+    static render<Of, Step, Observation, Scope>(
         container: HTMLElement,
-        given: Given<JSX.Element, Globals>,
+        scenario: Scenario<Of, Step, Observation, Scope, JSX.Element>,
+        properties: JsonObject,
         environment: BrowserEnvironment,
         page: {
             readonly catalogs?: readonly Catalog[];
+            readonly globals?: Globals;
         } = {},
     ): Stage {
-        // render each example in order
-        const mounted = new DisposableStack();
-        const examples = new Map<string, Rendered>();
-        for (const example of given.examples) {
-            // render the example over the properties a set step or a host changes: its own and its component's
-            const definitions = Component.is(example.of) ? example.of.properties : {};
-            const declared = [
-                ...new Set([...Object.keys(example.properties), ...Object.keys(definitions)]),
-            ];
-            const defaults = Component.is(example.of) ? example.of.defaults : {};
-            const [values, setValues] = createSignal<Record<string, unknown>>({
-                ...defaults,
-                ...example.properties,
-            });
-            const properties = Object.defineProperties(
-                {},
-                Object.fromEntries(
-                    declared.map((key) => [key, { enumerable: true, get: () => values()[key] }]),
-                ),
-            );
-
-            // mount it in its own element with the scenario's globals
-            const element = container.ownerDocument.createElement("div");
-            container.append(element);
-            const globals = given.globals === undefined ? {} : { globals: given.globals };
-            mounted.defer(
-                renderExample(element, { example, properties, ...page, ...globals }, environment),
-            );
-            examples.set(example.name, {
-                declared,
-                set: (changed) => setValues((current) => ({ ...current, ...changed })),
-            });
-        }
-
-        return new Stage(
-            container,
-            examples,
-            mounted,
-            new Pointer(given.globals?.pointer ?? "mouse"),
+        // render over the properties a set step or a host changes: those given, its set steps' and its component's
+        const definitions = Component.is(scenario.of) ? scenario.of.properties : {};
+        const declared = [
+            ...new Set([
+                ...Object.keys(properties),
+                ...Object.keys(Scenario.properties(scenario)),
+                ...Object.keys(definitions),
+            ]),
+        ];
+        const defaults = Component.is(scenario.of) ? scenario.of.defaults : {};
+        const [values, setValues] = createSignal<Record<string, unknown>>({
+            ...defaults,
+            ...properties,
+        });
+        const reactive = Object.defineProperties(
+            {},
+            Object.fromEntries(
+                declared.map((key) => [key, { enumerable: true, get: () => values()[key] }]),
+            ),
         );
+
+        // mount it in its own element with the scenario's globals over the page's
+        const mounted = new DisposableStack();
+        const element = container.ownerDocument.createElement("div");
+        container.append(element);
+        const own = scenario.globals === undefined ? undefined : Globals.parse(scenario.globals);
+        const globals = page.globals === undefined && own === undefined ? undefined : { ...page.globals, ...own };
+        mounted.defer(
+            renderScenario(
+                element,
+                {
+                    scenario,
+                    properties: reactive,
+                    ...(page.catalogs === undefined ? {} : { catalogs: page.catalogs }),
+                    ...(globals === undefined ? {} : { globals }),
+                },
+                environment,
+            ),
+        );
+        const rendered = {
+            declared,
+            set: (changed: JsonObject) => setValues((current) => ({ ...current, ...changed })),
+        };
+
+        return new Stage(container, rendered, mounted, new Pointer(globals?.pointer ?? "mouse"));
     }
 
-    /** Host a page's examples: show the one its address gives, then each one its host asks for. */
+    /** Host a page's scenarios: show the one its address gives, then each one its host asks for. */
     static async host(
         element: HTMLElement,
         library: Library,
@@ -128,7 +129,7 @@ export class Stage {
         const catalogs = await fetchCatalogs(owner, environment);
 
         // show what the address gives, talking to its host: another installation of the space, else the page's own origin
-        // NOTE #Security: only an installation of the page's own space may host it and read its examples
+        // NOTE #Security: only an installation of the page's own space may host it and read its scenarios
         const url = new URL(environment.navigation.currentEntry.url);
         const asked = URL.parse(url.searchParams.get(HOST_PARAMETER) ?? "");
         const origin =
@@ -195,7 +196,10 @@ export class Stage {
 
     /** Act one step of a scenario, returning the result of each of its checks. */
     async play(
-        steps: readonly { readonly step: SetStep | Step; readonly checks: readonly unknown[] }[],
+        steps: readonly {
+            readonly step: SetStep | Step | CallStep | SimulationStep;
+            readonly checks: readonly unknown[];
+        }[],
         index: number,
         pause: (milliseconds: number) => Promise<void>,
     ): Promise<CheckResult[]> {
@@ -211,8 +215,9 @@ export class Stage {
                 return [];
             }
 
-            // compare what the examples show with what the check expects
-            const seen = this.observe(parsed.data.observe);
+            // compare what the page shows with what the check expects
+            const { is: _, ...observation } = parsed.data;
+            const seen = this.observe(Observation.parse(observation));
 
             return [{ seen, isPassed: JSON.stringify(seen) === JSON.stringify(parsed.data.is) }];
         });
@@ -220,73 +225,68 @@ export class Stage {
         return results;
     }
 
-    /** Take one step on the examples as a person would, waiting out a pause by a clock. */
-    async act(step: SetStep | Step, pause: (milliseconds: number) => Promise<void>): Promise<void> {
-        switch (step.action) {
-            case "focus":
+    /** Take one step on the page as a person would, waiting by a clock. */
+    async act(
+        step: SetStep | Step | CallStep | SimulationStep,
+        wait: (milliseconds: number) => Promise<void>,
+    ): Promise<void> {
+        // focus, point, click, scroll or press as a person
+        if ("focus" in step) {
+            this.locate(step.focus).focus();
+        } else if ("click" in step) {
+            this.#pointer.move(this.locate(step.click), step.position);
+            this.#pointer.press(step.button);
+            this.#pointer.release();
+        } else if ("pointerMove" in step) {
+            this.#pointer.move(this.locate(step.pointerMove), step.position);
+        } else if ("pointerDown" in step) {
+            this.#pointer.press(step.pointerDown.button);
+        } else if ("pointerUp" in step) {
+            this.#pointer.release();
+        } else if ("wheel" in step) {
+            this.#pointer.wheel(step.wheel.deltaX ?? 0, step.wheel.deltaY ?? 0);
+        }
+        // type into the focus, or the target focused first as a browser does before the key
+        else if ("press" in step) {
+            if (step.target !== undefined) {
                 this.locate(step.target).focus();
-                break;
-            case "click":
-                this.#pointer.move(this.locate(step.target), step.position);
-                this.#pointer.press(step.button);
-                this.#pointer.release();
-                break;
-            case "pointerMove":
-                this.#pointer.move(this.locate(step.target), step.position);
-                break;
-            case "pointerDown":
-                this.#pointer.press(step.button);
-                break;
-            case "pointerUp":
-                this.#pointer.release();
-                break;
-            case "wheel":
-                this.#pointer.wheel(step.deltaX ?? 0, step.deltaY ?? 0);
-                break;
-            case "pause":
-                await pause(step.milliseconds);
-                break;
-            case "press":
-                // focus the target and let the focus settle, as a browser does before the key
-                if (step.target !== undefined) {
-                    this.locate(step.target).focus();
-                    flush();
-                }
-                this.#keyboard.press(step.key);
-                break;
-            case "fill":
-                this.#keyboard.fill(this.locate(step.target), step.value);
-                break;
-            case "set":
-                this.set(step.properties, step.example);
-                break;
+                flush();
+            }
+            this.#keyboard.press(step.press);
+        } else if ("fill" in step) {
+            this.#keyboard.fill(this.locate(step.fill), step.value);
+        }
+        // change the declaration's properties
+        else if ("set" in step) {
+            this.set(step.set);
+        }
+        // refuse a call, which a view makes when it opens, before its other steps
+        else if ("call" in step) {
+            throw new TypeError(`a page makes '${step.call}' only as its view opens, before other steps`);
+        }
+        // let time pass, refusing the simulation's faults, which a page has none of
+        else if ("wait" in step) {
+            await wait(step.wait);
+        } else {
+            throw new TypeError(`a page takes no '${Object.keys(step).join(", ")}' step`);
         }
         flush();
     }
 
-    /** Unmount the examples. */
+    /** Unmount the declaration. */
     dispose(): void {
         this.#mounted.dispose();
     }
 
-    /** Change properties of an example. */
-    set(properties: JsonObject, name: string | undefined): void {
-        // find the example by name, or the only one
-        const examples = [...this.#examples];
-        const found = name === undefined ? examples[0] : examples.find(([key]) => key === name);
-        if (found === undefined || (name === undefined && examples.length !== 1)) {
-            throw new TypeError(`no single example '${name ?? ""}' to set properties of`);
-        }
-
-        // refuse undeclared properties
-        const [example, rendered] = found;
+    /** Change the declaration's properties, refusing ones it does not declare. */
+    set(properties: JsonObject): void {
         const undeclared = Object.keys(properties).filter(
-            (key) => !rendered.declared.includes(key),
+            (key) => !this.#rendered.declared.includes(key),
         );
         if (undeclared.length > 0) {
-            throw new TypeError(`example '${example}' does not declare '${undeclared.join(", ")}'`);
+            throw new TypeError(`the declaration does not declare '${undeclared.join(", ")}'`);
         }
-        rendered.set(properties);
+        this.#rendered.set(properties);
     }
 
     /** Read the viewport point on the element a locator matches. */
@@ -316,29 +316,29 @@ export class Stage {
 
     /** Read one observation. */
     observe(observation: Observation): JsonValue {
-        switch (observation.kind) {
-            case "focused":
-                return focusedName();
-            case "name":
-                return computeAccessibleName(this.locate(observation.target));
-            case "names":
-                return this.locateAll(observation.target).map((element) =>
-                    computeAccessibleName(element),
-                );
-            case "text":
-                return readText(this.locate(observation.target));
-            case "texts":
-                return this.locateAll(observation.target).map(readText);
-            case "value":
-                return readValue(this.locate(observation.target));
-            case "attribute":
-                return this.locate(observation.target).getAttribute(observation.name);
-            case "state":
-                return isInState(this.locate(observation.target), observation.state);
-            case "visible":
-                return this.locateAll(observation.target).some(isVisible);
-            case "count":
-                return this.locateAll(observation.target).length;
+        // read the focus, a name, a text or a field's value
+        if ("focused" in observation) {
+            return focusedName();
+        } else if ("name" in observation) {
+            return computeAccessibleName(this.locate(observation.name));
+        } else if ("names" in observation) {
+            return this.locateAll(observation.names).map((element) => computeAccessibleName(element));
+        } else if ("text" in observation) {
+            return readText(this.locate(observation.text));
+        } else if ("texts" in observation) {
+            return this.locateAll(observation.texts).map(readText);
+        } else if ("value" in observation) {
+            return readValue(this.locate(observation.value));
+        }
+        // read an attribute or a state, whether an element shows, or how many match
+        else if ("attribute" in observation) {
+            return this.locate(observation.of).getAttribute(observation.attribute);
+        } else if ("state" in observation) {
+            return isInState(this.locate(observation.of), observation.state);
+        } else if ("visible" in observation) {
+            return this.locateAll(observation.visible).some(isVisible);
+        } else {
+            return this.locateAll(observation.count).length;
         }
     }
 
@@ -524,25 +524,16 @@ function isModal(dialog: Element): boolean {
     return isMatched && dialog.matches(":modal");
 }
 
-/** Report whether a module's export is an example or a scenario a page shows, by its kind. */
-function isShowable(
-    value: unknown,
-): value is Example<object, JSX.Element> | Scenario<unknown, unknown, Globals, JSX.Element> {
-    return (
-        typeof value === "object" &&
-        value !== null &&
-        "kind" in value &&
-        (value.kind === "example" || value.kind === "scenario")
-    );
+/** Report whether a module's export is a scenario a page shows. */
+function isShowable(value: unknown): value is Scenario<unknown, unknown, unknown, unknown, JSX.Element> {
+    return typeof value === "object" && value !== null && "kind" in value && value.kind === "scenario";
 }
 
-/** A page's examples and scenarios by name, each with its kind and how to load it. */
+/** A page's scenarios by name, each with how to load it. */
 type Library = Readonly<
     Record<
         string,
         {
-            /** Whether it is an example or a scenario. */
-            readonly kind: "example" | "scenario";
             /** Load its module's export. */
             readonly load: () => Promise<unknown>;
         }
@@ -569,12 +560,12 @@ async function show(
     origin: string,
     address: Address,
 ): Promise<Presentation> {
-    // load the declaration by its name, refusing one that is no example or scenario
+    // load the scenario by its name, refusing anything else
     const { name } = address;
-    const entry = present(library[name], `the example or scenario '${name}' of the page`);
+    const entry = present(library[name], `the scenario '${name}' of the page`);
     const value = await entry.load();
     if (!isShowable(value)) {
-        throw new TypeError(`'${name}' is invalid: not a example or scenario`);
+        throw new TypeError(`'${name}' is invalid: not a scenario`);
     }
 
     // show it in its own element, removed with it
@@ -583,13 +574,14 @@ async function show(
     const globals = Globals.parse(address.globals);
     const page = { element, library, catalogs, environment, origin, globals };
 
-    // lay an example out along its axes, else show it alone, else play a scenario
-    if (value.kind === "example" && address.matrix !== null) {
+    // lay a point out along its axes, else show it alone, else play a trajectory
+    const isPoint = Scenario.isPoint(value);
+    if (isPoint && address.matrix !== null) {
         return showMatrix(value, name, address.properties, address.matrix, page);
-    } else if (value.kind === "example") {
-        return showExample(value, address.properties, page);
+    } else if (isPoint) {
+        return showPoint(value, address.properties, page);
     } else {
-        return showScenario(value, page);
+        return await showScenario(value, page);
     }
 }
 
@@ -597,7 +589,7 @@ async function show(
 interface Page {
     /** The element it shows in, which it removes once taken down. */
     readonly element: HTMLElement;
-    /** The page's examples and scenarios. */
+    /** The page's scenarios. */
     readonly library: Library;
     /** The catalogs translating them. */
     readonly catalogs: readonly Catalog[];
@@ -609,21 +601,21 @@ interface Page {
     readonly origin: string;
 }
 
-/** Lay an example out along its axes, laying the cells out again as its values or axes change. */
+/** Lay a point out along its axes, laying the cells out again as its values or axes change. */
 function showMatrix(
-    example: Example<object, JSX.Element>,
+    scenario: Scenario<unknown, unknown, unknown, unknown, JSX.Element>,
     name: string,
     given: JsonObject,
     axes: MatrixAxes,
     page: Page,
 ): Presentation {
-    // draw every cell of the axes with the example's values, telling the host the cell picked
+    // draw every cell of the axes with the point's values, telling the host the cell picked
     const { element, catalogs, environment, globals, origin } = page;
-    const values = valuesOf(example, given);
+    const values = valuesOf(scenario, given);
     const matrix = new Matrix(
         element,
         name,
-        { example, globals, catalogs },
+        { scenario, globals, catalogs },
         values,
         axes,
         environment,
@@ -632,7 +624,7 @@ function showMatrix(
             open: (opened) => ExampleEvent.send({ destack: "open", values: opened }, origin),
         },
     );
-    tellExample(example, values, origin);
+    tellPoint(scenario, values, origin);
 
     return {
         receive: (request) => {
@@ -650,23 +642,20 @@ function showMatrix(
     };
 }
 
-/** Show an example alone, from the properties given, telling the host what it may change. */
-function showExample(
-    example: Example<object, JSX.Element>,
+/** Show a point alone, the given properties over its own, telling the host what may change. */
+function showPoint(
+    scenario: Scenario<unknown, unknown, unknown, unknown, JSX.Element>,
     given: JsonObject,
     page: Page,
 ): Presentation {
-    // stage the example, starting from the properties given
-    const stage = stageOf({ examples: [example], globals: page.globals }, page);
-    if (Object.keys(given).length > 0) {
-        stage.set(given, undefined);
-    }
-    tellExample(example, valuesOf(example, given), page.origin);
+    // stage the point with its properties and those given
+    const stage = stageOf(scenario, { ...Scenario.properties(scenario), ...given }, page);
+    tellPoint(scenario, valuesOf(scenario, given), page.origin);
 
     return {
         receive: (request) => {
             if (request.destack === "set") {
-                stage.set(request.properties, undefined);
+                stage.set(request.properties);
             }
         },
         dispose: () => {
@@ -676,43 +665,48 @@ function showExample(
     };
 }
 
-/** Show a scenario's examples, telling the host its steps, and act each one the host asks for. */
-function showScenario(
-    scenario: Scenario<unknown, unknown, Globals, JSX.Element>,
+/** Show a trajectory at its start, tell the host its steps, and act each one it asks for. */
+async function showScenario(
+    scenario: Scenario<unknown, unknown, unknown, unknown, JSX.Element>,
     page: Page,
-): Presentation {
-    // stage its examples and read its steps once, each with its checks
-    const stage = stageOf(scenario.given, page);
+): Promise<Presentation> {
+    // stage it with its start's properties, waiting by the page's clock
+    const start = scenario.from === undefined ? {} : Scenario.properties(scenario.from);
+    const stage = stageOf(scenario, start, page);
+    const wait = async (milliseconds: number) =>
+        new Promise<void>((resolve) => {
+            page.environment.clock.setTimeout(resolve, milliseconds);
+        });
+
+    // take the steps of its start that are no properties, then read its own steps with their checks
+    for (const step of Scenario.start(scenario)) {
+        if (!("set" in Object(step))) {
+            await stage.act(StageStep.parse(step), wait);
+        }
+    }
     const entries = scenario.when.map((each) => Reference.resolve(each, scenario.parameters));
     const steps = entries.map((each) => ({
-        step: schema.union([SetStep, Step]).parse(Operation.step(each)),
-        checks: Operation.is(each) ? (each.then ?? []) : [],
+        step: StageStep.parse(Operation.step(each)),
+        checks: Operation.of(each).then ?? [],
     }));
 
     // tell the host its steps
-    const description = scenario.description;
     ExampleEvent.send(
         {
             destack: "scenario",
             name: scenario.name,
-            description,
+            description: scenario.description,
             steps: steps.map(({ step }) => step),
         },
         page.origin,
     );
-
-    // wait out a step's pauses by the page's clock
-    const pause = async (milliseconds: number) =>
-        new Promise<void>((resolve) => {
-            page.environment.clock.setTimeout(resolve, milliseconds);
-        });
 
     return {
         receive: (request) => {
             // act the step asked for, then tell the host what its checks saw
             if (request.destack === "act") {
                 const { index } = request;
-                void stage.play(steps, index, pause).then((results) => {
+                void stage.play(steps, index, wait).then((results) => {
                     ExampleEvent.send({ destack: "step", index, results }, page.origin);
                 });
             }
@@ -724,36 +718,37 @@ function showScenario(
     };
 }
 
-/** Stage examples on a page, exposing the stage to a test's driver. */
-function stageOf(given: Given<JSX.Element, Globals>, page: Page): Stage {
-    // render the examples, and expose the stage
-    const stage = Stage.render(page.element, given, page.environment, {
+/** Stage a scenario's declaration on a page, exposing the stage to a test's driver. */
+function stageOf(
+    scenario: Scenario<unknown, unknown, unknown, unknown, JSX.Element>,
+    properties: JsonObject,
+    page: Page,
+): Stage {
+    // render the declaration, and expose the stage
+    const stage = Stage.render(page.element, scenario, properties, page.environment, {
         catalogs: page.catalogs,
+        globals: page.globals,
     });
     Reflect.set(globalThis, STAGE, stage);
 
     return stage;
 }
 
-/** Read an example's values: its component's defaults, its own properties, then those given. */
-function valuesOf(example: Example<object, JSX.Element>, given: JsonObject): JsonObject {
-    const defaults = Component.is(example.of) ? example.of.defaults : {};
+/** Read a point's values: its component's defaults, its own properties, then those given. */
+function valuesOf(scenario: Scenario, given: JsonObject): JsonObject {
+    const defaults = Component.is(scenario.of) ? scenario.of.defaults : {};
 
-    return schema.jsonObject().parse({ ...defaults, ...example.properties, ...given });
+    return schema.jsonObject().parse({ ...defaults, ...Scenario.properties(scenario), ...given });
 }
 
-/** Tell the host an example is shown: its description, its inputs and their values. */
-function tellExample(
-    example: Example<object, JSX.Element>,
-    values: JsonObject,
-    origin: string,
-): void {
+/** Tell the host a point is shown: its description, its inputs and their values. */
+function tellPoint(scenario: Scenario, values: JsonObject, origin: string): void {
     ExampleEvent.send(
         {
             destack: "example",
-            name: example.name,
-            description: example.description,
-            inputs: inputsOf(example),
+            name: scenario.name,
+            description: scenario.description,
+            inputs: inputsOf(scenario),
             values,
         },
         origin,
@@ -788,10 +783,10 @@ async function fetchCatalogs(
     );
 }
 
-/** Describe the inputs a host changes an example's component by, objects aside. */
-function inputsOf(example: Example): ActionInputDescription[] {
-    // describe each property of the component the example shows, none for anything else
-    const definitions = Component.is(example.of) ? example.of.properties : {};
+/** Describe the inputs a host changes a point's component by, objects aside. */
+function inputsOf(scenario: Scenario): ActionInputDescription[] {
+    // describe each property of the component the point shows, none for anything else
+    const definitions = Component.is(scenario.of) ? scenario.of.properties : {};
 
     return Object.entries(definitions).flatMap(([name, definition]) => {
         const input = definition === undefined ? undefined : ActionInput.of(name, definition);
@@ -800,13 +795,14 @@ function inputsOf(example: Example): ActionInputDescription[] {
     });
 }
 
-/** A check of a step that observes the examples, and the value it expects. */
-const ObservedCheck = schema.object({
-    /** The observation. */
-    observe: Observation,
+/** A check of a step that observes the page, and the value it expects. */
+const ObservedCheck = schema.looseObject({
     /** The value it expects. */
     is: schema.json(),
 });
+
+/** A step a page takes: a property change, a person's input, or a wait. */
+const StageStep = schema.union([SetStep, Step, CallStep, SimulationStep]);
 
 /** Let go of the focus that landed on an element of a look-only page. */
 function release(event: FocusEvent): void {

@@ -26,7 +26,7 @@ Pages render and route:
 - `@destack/view/document`: fonts, images, metadata and appearance, as in Next.js.
 - `@destack/view/primitives/*`: browser primitives, such as `clipboard` or `resize-observer`.
 
-Scenarios play a package's examples:
+Scenarios play a package's views and components:
 
 - `viewInteraction`: the steps and observations of a UI scenario.
 - `ViewDriver`: plays scenarios in a test DOM.
@@ -435,17 +435,11 @@ Set the `pointer` global to `touch` to play a scenario with a finger.
 
 ```tsx
 import { t } from "@destack/locale";
-import { defineExample, defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { viewInteraction } from "@destack/view/scenario";
 
-// a note's title as a button, and an example of it
+// a note's title as a button
 const Note = (properties: { readonly title: string }) => <button>{properties.title}</button>;
-export const noteGroceries = defineExample({
-    of: Note,
-    name: "groceries",
-    description: t`A note titled Groceries.`,
-    render: () => <Note title="Groceries" />,
-});
 
 // hold the note under a finger for half a second, then let go
 export const noteHold = defineScenario({
@@ -453,29 +447,26 @@ export const noteHold = defineScenario({
     interaction: viewInteraction,
     name: "hold",
     description: t`Hold a note under a finger for half a second and let go on it.`,
-    given: { examples: [noteGroceries], globals: { pointer: "touch" } },
-    parameters: {},
+    globals: { pointer: "touch" },
+    render: () => <Note title="Groceries" />,
     when: [
-        { step: { action: "pointerMove", target: { role: "button", name: "Groceries" } } },
-        { step: { action: "pointerDown" } },
-        { step: { action: "pause", milliseconds: 500 } },
-        {
-            step: { action: "pointerUp" },
-            then: [{ observe: { kind: "focused" }, is: "Groceries" }],
-        },
+        { pointerMove: { role: "button", name: "Groceries" } },
+        { pointerDown: {} },
+        { wait: 500 },
+        { pointerUp: {}, then: [{ focused: {}, is: "Groceries" }] },
     ],
 });
 ```
 
-### Show an example
+### Show a scenario
 
-An origin serves a development build's example page at `OriginPath.example`, showing the example or scenario its query's `name` selects.
+An origin serves a development build's example page at `OriginPath.example`, showing the scenario its query's `name` selects.
 
 ```ts
 import { OriginPath } from "@destack/package";
 
 export function exampleOf(origin: string): string {
-    const query = new URLSearchParams({ name: "note.groceries" });
+    const query = new URLSearchParams({ name: "note.hold" });
 
     return `${origin}${OriginPath.example}?${query}`; // Storybook's iframe.html?id=
 }

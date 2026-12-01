@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
-import { expect, test } from "@destack/test";
+import { defineScenario } from "@destack/package/declare";
+import { Driver, expect, test } from "@destack/test";
 import { createSignal } from "../solid/reactive.ts";
 import { ViewDriver } from "./driver.ts";
 
@@ -40,8 +40,8 @@ function Panel() {
     );
 }
 
-/** The panel as an example a driver starts. */
-const panel = defineExample({
+/** The panel as a scenario a driver starts. */
+const panel = defineScenario({
     of: Panel,
     name: "panel",
     description: t`A counter, a field and a scrolling list.`,
@@ -50,21 +50,21 @@ const panel = defineExample({
 
 test("play scenario steps", async () => {
     // click the counter, press a key on it, fill the field, hold the secondary button and turn the wheel
-    await using driver = ViewDriver.start({ examples: [panel] });
+    await using driver = await Driver.start(panel, ViewDriver);
     const counter = { role: "button" };
-    await driver.act({ action: "click", target: counter });
-    await driver.act({ action: "press", key: "ArrowDown", target: counter });
-    await driver.act({ action: "fill", target: { label: "Name" }, value: "Ada" });
-    await driver.act({ action: "pointerMove", target: counter });
-    await driver.act({ action: "pointerDown", button: "secondary" });
-    await driver.act({ action: "pointerUp" });
-    await driver.act({ action: "pointerMove", target: { text: "one" } });
-    await driver.act({ action: "wheel", deltaY: 30 });
+    await driver.act({ click: counter });
+    await driver.act({ press: "ArrowDown", target: counter });
+    await driver.act({ fill: { label: "Name" }, value: "Ada" });
+    await driver.act({ pointerMove: counter });
+    await driver.act({ pointerDown: { button: "secondary" } });
+    await driver.act({ pointerUp: {} });
+    await driver.act({ pointerMove: { text: "one" } });
+    await driver.act({ wheel: { deltaY: 30 } });
 
     expect({
-        name: driver.observe({ kind: "name", target: counter }),
-        value: driver.observe({ kind: "value", target: { label: "Name" } }),
-        events: driver.observe({ kind: "text", target: { css: "output" } }),
+        name: driver.observe({ name: counter }),
+        value: driver.observe({ value: { label: "Name" } }),
+        events: driver.observe({ text: { css: "output" } }),
     }).toEqual({
         name: "Count 1",
         value: "Ada",
@@ -76,9 +76,9 @@ test("press as pen or finger", async () => {
     // press the counter with each kind of pointer
     const events: unknown[] = [];
     for (const pointer of ["pen", "touch"] as const) {
-        await using driver = ViewDriver.start({ examples: [panel], globals: { pointer } });
-        await driver.act({ action: "click", target: { role: "button" } });
-        events.push(driver.observe({ kind: "text", target: { css: "output" } }));
+        await using driver = await Driver.start({ ...panel, globals: { pointer } }, ViewDriver);
+        await driver.act({ click: { role: "button" } });
+        events.push(driver.observe({ text: { css: "output" } }));
     }
 
     expect(events).toEqual(["down pen 0, up", "down touch 0, up"]);

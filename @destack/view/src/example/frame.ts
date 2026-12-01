@@ -6,11 +6,12 @@ import { type Catalog, Localization, LocaleTag, SOURCE_LOCALE } from "@destack/l
 import { LocaleContext } from "../page/locale.ts";
 import { ActionRegistry } from "../page/action.ts";
 import { PageRoot } from "../page/root.ts";
-import type { Example } from "@destack/package/declare";
+import { Operation, type PropertiesOf, Scenario } from "@destack/package/declare";
+import { CallStep } from "@destack/object";
 import type { Globals } from "../scenario/interaction.ts";
 import { View } from "../declare/view.ts";
-import { ViewExample } from "./view.ts";
-import { schema } from "@destack/schema";
+import { ViewSample } from "./view.ts";
+import { type JsonObject, schema } from "@destack/schema";
 import {
     Accent,
     Appearance,
@@ -54,21 +55,29 @@ export const GlobalsDisplay = schema.object({
     accent: Accent.nullable().exactOptional(),
 });
 
-/** What an example frame shows. */
-export interface ExampleFrame<Properties extends object = object> {
-    /** The example. */
-    readonly example: Example<Properties, JSX.Element>;
+/** What a scenario's frame shows. */
+export interface ScenarioFrame<
+    Of = unknown,
+    Step = unknown,
+    Observation = unknown,
+    Scope = unknown,
+    Instance = JSX.Element,
+> {
+    /** The scenario. */
+    readonly scenario: Scenario<Of, Step, Observation, Scope, Instance>;
+    /** The layout, the scenario's own when absent. */
+    readonly layout?: Scenario["layout"];
     /** The globals, the host's own when absent. */
     readonly globals?: Globals;
-    /** The properties a control changed, the example's own when absent. */
-    readonly properties?: Properties;
-    /** The catalogs translating the messages of the example's package and its dependencies. */
+    /** The properties, those its set steps leave when absent. */
+    readonly properties?: JsonObject;
+    /** The catalogs translating the messages of the scenario's package and its dependencies. */
     readonly catalogs?: readonly Catalog[];
-    /** The theme of the example's package, Destack's own when absent. */
+    /** The theme of the scenario's package, Destack's own when absent. */
     readonly theme?: Theme;
 }
 
-/** Read the custom properties of an example's frame: the theme's variables, then its paint. */
+/** Read the custom properties of a scenario's frame: the theme's variables, then its paint. */
 export function frameStyle(
     globals: Globals,
     theme: Theme = destackTheme,
@@ -78,23 +87,23 @@ export function frameStyle(
     return { ...theme.variables({ ...DEFAULT_DISPLAY, ...display }), ...FRAME_PAINT };
 }
 
-/** Render an example into an element in a browser environment. */
-export function renderExample<Properties extends object>(
+/** Render a scenario's declaration into an element in a browser environment. */
+export function renderScenario<Of, Step, Observation, Scope, Instance>(
     element: HTMLElement,
-    frame: ExampleFrame<Properties>,
+    frame: ScenarioFrame<Of, Step, Observation, Scope, Instance>,
     environment: BrowserEnvironment,
 ): () => void {
-    // read the locale and theme settings the example is given
+    // read the locale and theme settings the scenario is given
     const given = frame.globals ?? {};
     const locale = LocaleTag.parse(given.locale ?? SOURCE_LOCALE);
 
-    // frame the example in the locale and the direction components read, styled with the theme's variables and the width
+    // frame the declaration in the locale and the direction components read, styled with the theme's variables and the width
     const direction = given.direction === undefined ? {} : { direction: given.direction };
     const localization = Localization.of(locale, frame.catalogs ?? [], direction);
 
     // make the frame's element, styled in the locale, direction and theme
     const container = document.createElement("div");
-    container.dataset["slot"] = "example";
+    container.dataset["slot"] = "scenario";
     container.lang = locale;
     container.dir = localization.direction;
     for (const [name, value] of Object.entries(frameStyle(given, frame.theme))) {
@@ -106,21 +115,22 @@ export function renderExample<Properties extends object>(
         container.style.width = `${given.width}px`;
     }
 
-    // centre a centred example as one group, and give a padded one room, as Storybook's layouts do
-    if (frame.example.layout === "centered") {
+    // centre a centred declaration as one group, and give a padded one room, as Storybook's layouts do
+    const layout = frame.layout ?? frame.scenario.layout;
+    if (layout === "centered") {
         container.style.display = "grid";
         container.style.placeItems = "center";
         container.style.placeContent = "center";
         container.style.minHeight = "100dvh";
         container.style.padding = Reference.css("{space.6}");
         container.style.boxSizing = "border-box";
-    } else if (frame.example.layout === "padded") {
+    } else if (layout === "padded") {
         container.style.padding = Reference.css("{space.6}");
         container.style.boxSizing = "border-box";
     }
 
     // give an app the window's height, which it scrolls inside
-    if (frame.example.layout === "fullscreen") {
+    if (layout === "fullscreen") {
         container.style.height = "100dvh";
         container.style.overflow = "hidden";
         container.style.display = "grid";
@@ -128,12 +138,12 @@ export function renderExample<Properties extends object>(
     }
     element.append(container);
 
-    // run the keys of the actions the example handles until it unmounts
+    // run the keys of the actions the declaration handles until it unmounts
     const closing = new AbortController();
     const actions = new ActionRegistry();
     actions.listen(closing.signal);
 
-    // render the example under the localization, which gives components the frame's direction, removing the frame on unmount
+    // render the declaration under the localization, which gives components the frame's direction, removing the frame on unmount
     const dispose = render(
         () =>
             createComponent(PageRoot, {
@@ -158,17 +168,45 @@ export function renderExample<Properties extends object>(
     };
 }
 
-/** Render what an example shows. */
-function renderFrame<Properties extends object>(frame: ExampleFrame<Properties>): JSX.Element {
-    const { example } = frame;
-    if (example.of instanceof View) {
-        return createComponent(ViewExample, { view: example.of, objects: example.objects });
-    } else if (example.render === undefined) {
+/** Render what a scenario shows: its view, or its declaration with properties. */
+function renderFrame<Of, Step, Observation, Scope, Instance>(
+    frame: ScenarioFrame<Of, Step, Observation, Scope, Instance>,
+): JSX.Element {
+    // read the properties its set steps and a host's controls give, as its declaration takes them
+    const { scenario } = frame;
+    // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the properties are JSON its declaration takes
+    const properties = (frame.properties ?? Scenario.properties(scenario)) as PropertiesOf<Of>;
+
+    // render a view as a sample over the calls its scenario makes
+    if (scenario.of instanceof View) {
+        return createComponent(ViewSample, { view: scenario.of, calls: callsOf(scenario) });
+    }
+    // refuse a scenario of anything else without a render
+    else if (scenario.render === undefined) {
         throw ViewError.of(
-            "EXAMPLE_REQUIRED",
-            `render function or view of example '${example.name}' is required`,
+            "RENDER_REQUIRED",
+            `render function or view of scenario '${scenario.name}' is required`,
         );
     }
+    // render it with the properties, as an element
+    else {
+        return elementOf(scenario.render(properties));
+    }
+}
 
-    return example.render(frame.properties);
+/** Read what a page's scenario renders as an element. */
+function elementOf(rendered: unknown): JSX.Element {
+    // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a page's scenario renders an element
+    return rendered as JSX.Element;
+}
+
+/** List the calls bringing a view scenario's spaces to its state: its start's and a point's. */
+function callsOf(scenario: Scenario): CallStep[] {
+    const own = Scenario.isPoint(scenario) ? scenario.when.map((entry) => Operation.step(entry)) : [];
+
+    return [...Scenario.start(scenario), ...own].flatMap((step) => {
+        const call = CallStep.safeParse(step);
+
+        return call.success ? [call.data] : [];
+    });
 }

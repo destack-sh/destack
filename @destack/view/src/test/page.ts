@@ -1,6 +1,6 @@
 import type { Clock } from "@destack/environment";
-import type { SimulatedTelemetry } from "@destack/environment/simulation";
-import type { Given, SetStep } from "@destack/package/declare";
+import type { SimulatedTelemetry, Simulation, SimulationStep } from "@destack/environment/simulation";
+import type { Scenario, SetStep } from "@destack/package/declare";
 import { OriginPath } from "@destack/package";
 import { type JsonValue, present, schema } from "@destack/schema";
 import { type Driver, expect, inject } from "@destack/test";
@@ -14,7 +14,6 @@ import {
     type Step,
     viewInteraction,
 } from "../scenario/index.ts";
-import { testBrowser, testWorld } from "./browser.ts";
 import {
     type BrowserPointer,
     openPointer,
@@ -52,8 +51,10 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     /** The settings of the worlds: none change a view's numbers. */
     static readonly configuration = {};
 
-    /** The clock of the test's world. */
+    /** The clock of the world. */
     readonly clock: Clock;
+    /** The world the page plays in. */
+    readonly #simulation: Simulation;
     /** The page the examples render in. */
     readonly #page: Page;
     /** The driver's connection to the run's Chromium. */
@@ -66,21 +67,30 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     #point: ViewportPoint = { x: 0, y: 0 };
 
     /** Create a driver of a page playing a scenario. */
-    private constructor(page: Page, browser: Browser, pointer: BrowserPointer) {
-        // set the page and collect the errors it throws
-        this.clock = testBrowser().clock;
+    private constructor(
+        page: Page,
+        browser: Browser,
+        pointer: BrowserPointer,
+        simulation: Simulation,
+    ) {
+        // set the page and its world, and collect the errors it throws
+        this.clock = simulation.clock;
+        this.#simulation = simulation;
         this.#page = page;
         this.#browser = browser;
         this.#pointer = pointer;
         page.on("pageerror", (error) => this.#errors.push(error.message));
     }
 
-    /** Open a page that renders the examples of the running scenario. */
-    static async start(given: Given<JSX.Element, Globals>): Promise<BrowserViewDriver> {
+    /** Open a page that plays the running scenario, its clock the world's. */
+    static async start(
+        scenario: Scenario<unknown, Step | SimulationStep, Observation, Globals, JSX.Element>,
+        simulation: Simulation,
+    ): Promise<BrowserViewDriver> {
         // open a page in the run's Chromium
         const { endpoint, origin } = inject("chromium");
         const browser = await chromium.connect(endpoint);
-        const kind = given.globals?.pointer ?? "mouse";
+        const kind = scenario.globals?.pointer ?? "mouse";
         const context = await browser.newContext({
             viewport: VIEWPORT,
             hasTouch: kind === "touch",
@@ -92,7 +102,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         const title = present(expect.getState().currentTestName, "the running test's name");
         const name = present(title.split(" > ").at(-1), "the running scenario's name");
         const query = new URLSearchParams({ name });
-        const now = testBrowser().clock.now();
+        const now = simulation.clock.now();
         await page.clock.install({ time: now });
 
         // fail at the page's first error or failed script while it loads, naming it
@@ -129,7 +139,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         await page.clock.pauseAt(now + LOAD_TIME);
 
         // refuse a page that loads again during the scenario
-        const driver = new BrowserViewDriver(page, browser, pointer);
+        const driver = new BrowserViewDriver(page, browser, pointer, simulation);
         await driver.#settle();
         page.on("framenavigated", (frame) => {
             if (frame === page.mainFrame()) {
@@ -146,50 +156,43 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     }
 
     /** Take one step with real input. */
-    async act(step: SetStep | Step): Promise<void> {
+    async act(step: SetStep | Step | SimulationStep): Promise<void> {
         // send the step's input to the page
         const { keyboard } = this.#page;
-        switch (step.action) {
-            case "focus":
+        if ("focus" in step) {
+            await this.#call("focus", step.focus, false);
+        } else if ("click" in step) {
+            await this.#pointerMove(step.click, step.position);
+            await this.#pointerDown(step.button);
+            await this.#pointerUp();
+        } else if ("pointerMove" in step) {
+            await this.#pointerMove(step.pointerMove, step.position);
+        } else if ("pointerDown" in step) {
+            await this.#pointerDown(step.pointerDown.button);
+        } else if ("pointerUp" in step) {
+            await this.#pointerUp();
+        } else if ("wheel" in step) {
+            await this.#wheel(step.wheel.deltaX ?? 0, step.wheel.deltaY ?? 0);
+        }
+        // press a key, focusing its target first, or type a field's value
+        else if ("press" in step) {
+            if (step.target !== undefined) {
                 await this.#call("focus", step.target, false);
-                break;
-            case "click":
-                await this.#pointerMove(step.target, step.position);
-                await this.#pointerDown(step.button);
-                await this.#pointerUp();
-                break;
-            case "pointerMove":
-                await this.#pointerMove(step.target, step.position);
-                break;
-            case "pointerDown":
-                await this.#pointerDown(step.button);
-                break;
-            case "pointerUp":
-                await this.#pointerUp();
-                break;
-            case "wheel":
-                await this.#wheel(step.deltaX ?? 0, step.deltaY ?? 0);
-                break;
-            case "pause":
-                await this.#page.clock.runFor(step.milliseconds);
-                break;
-            case "press":
-                if (step.target !== undefined) {
-                    await this.#call("focus", step.target, false);
-                }
-                await keyboard.press(
-                    step.key.endsWith(" ") ? `${step.key.slice(0, -1)}Space` : step.key,
-                );
-                break;
-            case "fill":
-                await this.#call("focus", step.target, true);
-                await (step.value === ""
-                    ? keyboard.press("Delete")
-                    : keyboard.insertText(step.value));
-                break;
-            case "set":
-                await this.#call("set", step.properties, step.example);
-                break;
+            }
+            await keyboard.press(
+                step.press.endsWith(" ") ? `${step.press.slice(0, -1)}Space` : step.press,
+            );
+        } else if ("fill" in step) {
+            await this.#call("focus", step.fill, true);
+            await (step.value === "" ? keyboard.press("Delete") : keyboard.insertText(step.value));
+        }
+        // change the properties, or let the page's time pass
+        else if ("set" in step) {
+            await this.#call("set", step.set);
+        } else if ("wait" in step) {
+            await this.#page.clock.runFor(step.wait);
+        } else {
+            throw new TypeError(`a page takes no '${Object.keys(step).join(", ")}' step`);
         }
 
         // let the page settle and fail on its errors
@@ -204,14 +207,14 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         return await this.#call("observe", observation);
     }
 
-    /** Read the fingerprint of the test's world. */
+    /** Read the fingerprint of the world. */
     fingerprint(): number {
-        return testWorld().simulation.fingerprint;
+        return this.#simulation.fingerprint;
     }
 
-    /** The telemetry of the test's world. */
+    /** The telemetry of the world. */
     get telemetry(): SimulatedTelemetry {
-        return testWorld().simulation.telemetry;
+        return this.#simulation.telemetry;
     }
 
     /** Turn the wheel where the pointer is and wait for the scroll it starts to end. */
