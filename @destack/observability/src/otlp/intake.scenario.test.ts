@@ -2,7 +2,6 @@ import { Digest, present, schema } from "@destack/schema";
 import type { EventFilter } from "@destack/event";
 import stackPackage from "@destack/stack/package";
 import { ids } from "@destack/machine/test";
-import { RequestId } from "@destack/sync";
 import {
     ACTION_EVENT,
     ANALYTICS_ATTRIBUTES,
@@ -139,7 +138,7 @@ test("count concurrent exceptions once", async () => {
 
     // keep one issue counting the exception once
     const client = fixture.member.client(observabilityPackage);
-    const issues = (await client.issue.list({ ...issue.in(ids.space) })).items;
+    const issues = await client.issue.findMany({ scope: ids.space });
     expect({ posted, counts: issues.map((row) => [row.count, row.people]) }).toEqual({
         posted: [200, 200],
         counts: [[1, 1]],
@@ -151,7 +150,7 @@ test("manage issue states", async () => {
     const now = fixture.clock.now();
     const client = fixture.member.client(observabilityPackage);
     const read = async () =>
-        present((await client.issue.list({ ...issue.in(ids.space) })).items[0], "the issue");
+        present((await client.issue.findMany({ scope: ids.space }))[0], "the issue");
 
     // fail, ignore the issue for good, and fail again
     await fixture.post("logs", fixture.emitter.exceptions([fixture.renameFailure(now, "dana")]));
@@ -159,7 +158,6 @@ test("manage issue states", async () => {
     const opened = await read();
     await client.issue.ignore({
         ...issue.target(opened),
-        requestId: RequestId.create(fixture.environment),
         until: { kind: "never" },
     });
     await fixture.post(
@@ -172,7 +170,6 @@ test("manage issue states", async () => {
     // reopen it, which reopens it until its next failure, and refuse a revision the installation never ran
     const reopened = await client.issue.reopen({
         ...issue.target(ignored),
-        requestId: RequestId.create(fixture.environment),
     });
     const foreign = schema
         .identifier("installation-revision")
@@ -181,7 +178,6 @@ test("manage issue states", async () => {
         refusal(
             client.issue.resolve({
                 ...issue.target(reopened),
-                requestId: RequestId.create(fixture.environment),
                 until,
             }),
         );
@@ -263,7 +259,7 @@ test("group failures into issues", async () => {
     // read the issues as the member, and the issue each event carries
     await fixture.count();
     const client = fixture.member.client(observabilityPackage);
-    const issues = async () => (await client.issue.list({ ...issue.in(ids.space) })).items;
+    const issues = async () => await client.issue.findMany({ scope: ids.space });
     const opened = present((await issues())[0], "the issue");
     const { events } = await fixture.space.store();
     const stamped = async () => ({
@@ -279,7 +275,6 @@ test("group failures into issues", async () => {
     // regress the issue once it fails again after the member resolves it
     await client.issue.resolve({
         ...issue.target(opened),
-        requestId: RequestId.create(fixture.environment),
         until: { kind: "event" },
     });
     await fixture.post(

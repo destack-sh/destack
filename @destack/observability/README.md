@@ -25,23 +25,22 @@ Alerts:
 Read an issue's exceptions and its session's logs, then resolve it:
 
 ```ts
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type observabilityPackage from "@destack/observability/package";
 import type { Identifier } from "@destack/schema";
 
 /** Read what an issue recorded, then resolve it until it fails again. */
 export async function triage(
-    client: ClientOf<typeof observabilityPackage>,
+    client: ObjectClient<ObjectsOf<typeof observabilityPackage>>,
     spaceId: Identifier<"space">,
     issue: Identifier<"issue">,
-    requestId: string,
 ) {
     // read the issue's exceptions and a session's logs
-    const exceptions = await client.exception.list({ spaceId, where: { issue } });
-    const logs = await client.log.list({ scope: spaceId, where: { session: "session-1" } });
+    const exceptions = await client.exception.findMany({ scope: spaceId, where: { issue } });
+    const logs = await client.log.findMany({ scope: spaceId, where: { session: "session-1" } });
 
     // resolve it
-    await client.issue.resolve({ spaceId, requestId, id: issue, until: { kind: "event" } });
+    await client.issue.resolve({ spaceId, id: issue, until: { kind: "event" } });
 
     return { exceptions, logs };
 }
@@ -54,20 +53,18 @@ export async function triage(
 This rule fires when error logs stay above 50 per five minutes for two minutes.
 
 ```ts
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import { log } from "@destack/observability/object";
 import type observabilityPackage from "@destack/observability/package";
 import type { Identifier } from "@destack/schema";
 
 /** Alert on an installation logging more than 50 errors in five minutes. */
 export async function alertOnErrors(
-    client: ClientOf<typeof observabilityPackage>,
+    client: ObjectClient<ObjectsOf<typeof observabilityPackage>>,
     spaceId: Identifier<"space">,
-    requestId: string,
 ) {
     await client.alertRule.create({
         spaceId,
-        requestId,
         title: "Error rate",
         condition: {
             kind: "events",
@@ -92,19 +89,17 @@ export async function alertOnErrors(
 An issue rule fires once per opened or regressed issue, and a `call` action calls the installation's method.
 
 ```ts
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type observabilityPackage from "@destack/observability/package";
 import type { Identifier } from "@destack/schema";
 
 /** Notify the managers and deploy an installation again whose fixed issue fails again. */
 export async function deployOnRegression(
-    client: ClientOf<typeof observabilityPackage>,
+    client: ObjectClient<ObjectsOf<typeof observabilityPackage>>,
     spaceId: Identifier<"space">,
-    requestId: string,
 ) {
     await client.alertRule.create({
         spaceId,
-        requestId,
         title: "Deploy on regression",
         condition: { kind: "issue", on: "regress" },
         actions: [{ kind: "notify" }, { kind: "call", method: "reconcile" }],
@@ -117,19 +112,17 @@ export async function deployOnRegression(
 `ignore` and `resolve` take an `until`: the next event, a newer revision, a time, a count, or never.
 
 ```ts
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import { issue, type Issue } from "@destack/observability/object";
 import type observabilityPackage from "@destack/observability/package";
 
 /** Ignore a known issue until it has happened a hundred times. */
 export async function ignoreUntilHundred(
-    client: ClientOf<typeof observabilityPackage>,
+    client: ObjectClient<ObjectsOf<typeof observabilityPackage>>,
     known: Issue,
-    requestId: string,
 ) {
     await client.issue.ignore({
         ...issue.target(known),
-        requestId,
         until: { kind: "count", count: 100 },
     });
 }
@@ -140,20 +133,18 @@ export async function ignoreUntilHundred(
 A silence mutes matching alerts between its start and end.
 
 ```ts
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type observabilityPackage from "@destack/observability/package";
 import type { Identifier } from "@destack/schema";
 
 /** Mute the notes installation's alerts for an hour of maintenance. */
 export async function silenceNotes(
-    client: ClientOf<typeof observabilityPackage>,
+    client: ObjectClient<ObjectsOf<typeof observabilityPackage>>,
     spaceId: Identifier<"space">,
-    requestId: string,
     now: number,
 ) {
     await client.silence.create({
         spaceId,
-        requestId,
         matchers: [{ label: "installationId", operator: "=", value: "notes" }],
         startsAt: now,
         endsAt: now + 3_600_000,

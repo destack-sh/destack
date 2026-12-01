@@ -4,7 +4,6 @@ import { announcement } from "@destack/notification/object";
 import { Identifier, present } from "@destack/schema";
 import stackPackage from "@destack/stack/package";
 import { ids } from "@destack/machine/test";
-import { RequestId } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import observabilityPackage from "../package.ts";
 import { NOTES, TestEmitter, type TestLog, TestObservability } from "../test/index.ts";
@@ -60,7 +59,6 @@ function rule(
         title,
         condition,
         actions,
-        requestId: RequestId.create(fixture.environment),
     });
 }
 
@@ -142,7 +140,7 @@ test("fire events conditions", async () => {
     // evaluate the rules, then raise the errors' threshold above the count and evaluate again
     const client = fixture.member.client(observabilityPackage);
     const alerts = async () =>
-        (await client.alert.list({ ...alert.in(ids.space) })).items
+        (await client.alert.findMany({ scope: ids.space }))
             .map(({ title, value, labels, status }) => ({ title, value, labels, status }))
             .toSorted((left, right) => left.title.localeCompare(right.title));
     const statuses = async () => (await alerts()).map((each) => each.status);
@@ -153,7 +151,6 @@ test("fire events conditions", async () => {
     await client.alertRule.update({
         ...alertRule.target(created),
         condition: { ...ERROR_COUNT, threshold: 10 },
-        requestId: RequestId.create(fixture.environment),
     });
     await fixture.simulation.waitUntil(async () => (await statuses()).includes("resolved"));
 
@@ -226,7 +223,6 @@ test("refuse invalid alert rules", async () => {
             title: "Redeploy",
             condition: { ...condition, group: ["installationId"] },
             actions: [{ kind: "call", method: "reconcile" }],
-            requestId: RequestId.create(fixture.environment),
         }),
     );
 
@@ -239,12 +235,10 @@ test("refuse invalid alert rules", async () => {
     const target = { scope: ids.space, id: present(installed, "observability's installation").id };
     await owner.installation.detach({
         ...target,
-        requestId: RequestId.create(fixture.environment),
     });
     await owner.installation.update({
         ...target,
         capabilities: [],
-        requestId: RequestId.create(fixture.environment),
     });
     await fixture.space.simulation.idle();
     const withdrawn = await refusal(
@@ -294,7 +288,6 @@ test("call as the rule's author", async () => {
     const owner = fixture.space.person(fixture.space.owner).client(observabilityPackage);
     const update = (fields: Partial<Parameters<typeof owner.alertRule.update>[0]>) => ({
         ...alertRule.target(created),
-        requestId: RequestId.create(fixture.environment),
         ...fields,
     });
     await owner.alertRule.update(update({ actions: [{ kind: "call", method: "reconcile" }] }));
@@ -396,7 +389,6 @@ test("fire after the pending period", async () => {
         condition: ERROR_COUNT,
         actions: [{ kind: "notify" }, { kind: "call", method: "reconcile" }],
         pending: { minutes: 2 },
-        requestId: RequestId.create(fixture.environment),
     });
 
     // evaluate now, each minute until the pending period ends, and once the threshold rises above the count
@@ -408,7 +400,6 @@ test("fire after the pending period", async () => {
     await client.alertRule.update({
         ...alertRule.target(created),
         condition: { ...ERROR_COUNT, threshold: 10 },
-        requestId: RequestId.create(fixture.environment),
     });
     await fixture.simulation.waitUntil(async () => (await statuses()) === "resolved");
     const resolved = await outcome(fixture);
@@ -448,10 +439,9 @@ test("fire issue rules", async () => {
     const opened = [await fired("Opened"), await fired("Regressed")];
 
     // resolve the issue, then fail again, regressing it
-    const [row] = (await client.issue.list({ ...issue.in(ids.space) })).items;
+    const [row] = await client.issue.findMany({ scope: ids.space });
     await client.issue.resolve({
         ...issue.target(present(row, "the issue")),
-        requestId: RequestId.create(fixture.environment),
         until: { kind: "event" },
     });
     await fixture.post(
@@ -486,7 +476,6 @@ test("silence alerts", async () => {
         startsAt: now,
         endsAt: now + 120_000,
         comment: "Deploying notes",
-        requestId: RequestId.create(fixture.environment),
     });
     await rule(fixture, "Errors", ERROR_COUNT, [
         { kind: "notify" },
@@ -531,7 +520,6 @@ test("alert on no data", async () => {
         condition: missing,
         actions: [{ kind: "notify" }],
         noData: "alerting",
-        requestId: RequestId.create(fixture.environment),
     });
     await rule(fixture, "Quiet", missing);
     await fixture.simulation.waitUntil(async () =>
