@@ -185,7 +185,7 @@ export class TextRope {
         }
 
         throw new RangeError(
-            `element '${element.run}' at offset ${element.offset} is invalid: no chunk has it`,
+            `element '${element.run}' at offset ${element.offset} is invalid: missing chunk`,
         );
     }
 
