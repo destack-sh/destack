@@ -677,7 +677,7 @@ test("stamp a sandboxed instance's telemetry with its installation", async () =>
         (
             await events.query(
                 log.eventKind(),
-                { scopes: [space], where: { installationId: boardId } },
+                { scopes: [space], where: { installation: { id: boardId } } },
                 { limit: 10 },
             )
         ).events

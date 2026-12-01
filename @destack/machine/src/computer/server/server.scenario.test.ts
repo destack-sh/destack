@@ -217,7 +217,7 @@ test("record each start of the computer under one identifier", async () => {
     expect([status, createdAt <= updatedAt, tunnels]).toEqual([
         {
             id: first,
-            machineId,
+            machine: principal.machine.reference(Scope.universe.id, machineId),
             scope: deviceId,
             version: machinePackage.version,
             pid: 4343,

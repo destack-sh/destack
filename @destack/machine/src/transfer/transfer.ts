@@ -126,7 +126,10 @@ export function implementTransfer(options: TransferOptions) {
                         context.with({
                             input: {
                                 ...context.input,
-                                sourceId: located.machine,
+                                source: principal.machine.reference(
+                                    Scope.universe.id,
+                                    located.machine,
+                                ),
                                 sourceEpoch: located.epoch,
                                 requestedBy: Subject.object(
                                     requester(context.caller.subject, context.scope),

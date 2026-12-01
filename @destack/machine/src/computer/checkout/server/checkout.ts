@@ -469,7 +469,7 @@ export class CheckoutServer {
     ): Promise<boolean> {
         const { items } = await stack.deployment.list({
             spaceId: installed.space,
-            where: { installationId: installed.installation, runtime: "workerd" },
+            where: { installation: { id: installed.installation }, runtime: "workerd" },
             limit: 1,
         });
 
