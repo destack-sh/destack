@@ -93,7 +93,7 @@ test("comment in threads", async () => {
                 }),
             ),
         ),
-    ).toEqual(["FORBIDDEN", "PERMISSION_DENIED", "permission 'comment' is forbidden: not granted"]);
+    ).toEqual(fixture.forbidden("carol", "article.comment", draft.id));
 
     // refuse a reply to a reply
     expect(
@@ -162,12 +162,12 @@ test("comment in threads", async () => {
     expect(TextSpan.plain(schema.array(TextSpan).parse(edited?.["body"]))).toBe("Mostly Done");
     expect(
         await refusal(fixture.call("alice", comment.call("edit", edit("Mine ", "alice.edit")))),
-    ).toEqual(["FORBIDDEN", "PERMISSION_DENIED", "permission 'write' is forbidden: not granted"]);
+    ).toEqual(fixture.forbidden("alice", "comment.write", reply.id));
 
     // refuse a commenter resolving another's thread
     expect(
         await refusal(fixture.call("bob", comment.call("resolve", { ...scope, id: first.id }))),
-    ).toEqual(["FORBIDDEN", "PERMISSION_DENIED", "permission 'resolve' is forbidden: not granted"]);
+    ).toEqual(fixture.forbidden("bob", "comment.resolve", first.id));
 
     // let an editor resolve the thread through its first comment once, and its author reopen it
     const resolvedAt = fixture.clock.now();
@@ -210,7 +210,7 @@ test("comment in threads", async () => {
     );
     expect(
         await refusal(fixture.call("bob", comment.call("delete", { ...scope, id: first.id }))),
-    ).toEqual(["FORBIDDEN", "PERMISSION_DENIED", "permission 'delete' is forbidden: not granted"]);
+    ).toEqual(fixture.forbidden("bob", "comment.delete", first.id));
 
     // count the article's comments, and delete the thread's replies with its first comment
     expect(

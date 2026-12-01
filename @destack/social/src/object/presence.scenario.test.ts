@@ -35,8 +35,8 @@ test("show presence", async () => {
         }),
     );
     expect([await rows(alice), await rows(bob)]).toEqual([
-        [[actors.alice.id, "editing", cursor(3)]],
-        [[actors.alice.id, "editing", cursor(3)]],
+        [[actors.alice, "editing", cursor(3)]],
+        [[actors.alice, "editing", cursor(3)]],
     ]);
 
     // show the owner typing as the cursor moves
@@ -50,8 +50,8 @@ test("show presence", async () => {
         }),
     );
     expect([await rows(alice), await rows(bob)]).toEqual([
-        [[actors.alice.id, "typing", cursor(9)]],
-        [[actors.alice.id, "typing", cursor(9)]],
+        [[actors.alice, "typing", cursor(9)]],
+        [[actors.alice, "typing", cursor(9)]],
     ]);
 
     // refuse presence to a stranger, and show the stranger nobody
@@ -80,8 +80,8 @@ test("show presence", async () => {
         }),
     );
     const joined = [
-        [actors.alice.id, "typing", cursor(9)],
-        [actors.bob.id, "viewing", null],
+        [actors.alice, "typing", cursor(9)],
+        [actors.bob, "viewing", null],
     ];
     expect([await rows(alice), await rows(bob)]).toEqual([joined, joined]);
     expect(
@@ -91,11 +91,11 @@ test("show presence", async () => {
                 presence.call("update", { ...scope, id: viewing.id, status: "idle" }),
             ),
         ),
-    ).toEqual(["FORBIDDEN", "PERMISSION_DENIED", "permission 'write' is forbidden: not granted"]);
+    ).toEqual(fixture.forbidden("alice", "presence.write", viewing.id));
 
     // show the viewer alone once the owner leaves
     await fixture.call("alice", presence.call("delete", { ...scope, id: editing.id }));
-    expect(await rows(bob)).toEqual([[actors.bob.id, "viewing", null]]);
+    expect(await rows(bob)).toEqual([[actors.bob, "viewing", null]]);
 
     // refuse a principal's second presence from one writer
     expect(
@@ -126,8 +126,8 @@ test("show presence", async () => {
         "writer-alice",
     );
     expect(await rows(bob)).toEqual([
-        [actors.bob.id, "viewing", null],
-        [actors.bob.id, "idle", null],
+        [actors.bob, "viewing", null],
+        [actors.bob, "idle", null],
     ]);
     expect(
         await refusal(
@@ -136,14 +136,14 @@ test("show presence", async () => {
                 presence.call("update", { ...scope, id: reused.id, status: "editing" }),
             ),
         ),
-    ).toEqual(["FORBIDDEN", "PERMISSION_DENIED", "permission 'write' is forbidden: not granted"]);
+    ).toEqual(fixture.forbidden("alice", "presence.write", reused.id));
 });
 
 /** Read a follower's next rows as principal, status and selection, in a stable order. */
 async function rows(client: TestFollower) {
     const read = await client.rows();
 
-    return read.map((row) => [row["principalId"], row["status"], row["selection"]]);
+    return read.map((row) => [row["principal"], row["status"], row["selection"]]);
 }
 
 /** Select a collapsed point of the body after an offset in alice's first run. */

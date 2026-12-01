@@ -123,6 +123,18 @@ export class TestSocial implements AsyncDisposable {
         this.#callers = fields.callers;
     }
 
+    /** Write the refusal of an actor without a permission on an object in the space. */
+    forbidden(actor: Actor, permission: `${string}.${string}`, id: string): string[] {
+        const caller = this.actors[actor];
+        const [type, name] = permission.split(".");
+
+        return [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            `permission '${permission}' is forbidden: ${caller.type} '${caller.scope}/${caller.id}' cannot ${name} ${type} '${ids.space}/${id}'`,
+        ];
+    }
+
     /** Serve a space with articles, social and an agent, read by four people, in a test's world. */
     static async open(): Promise<TestSocial> {
         // copy the space with its installations, people and roles into a fork of its world

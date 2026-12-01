@@ -93,7 +93,7 @@ test("react once per emoji", async () => {
                 }),
             ),
         ),
-    ).toEqual(["FORBIDDEN", "PERMISSION_DENIED", "permission 'react' is forbidden: not granted"]);
+    ).toEqual(fixture.forbidden("carol", "article.react", draft.id));
     expect(
         await refusal(
             fixture.call(
@@ -105,7 +105,7 @@ test("react once per emoji", async () => {
                 }),
             ),
         ),
-    ).toEqual(["FORBIDDEN", "PERMISSION_DENIED", "permission 'react' is forbidden: not granted"]);
+    ).toEqual(fixture.forbidden("carol", "comment.react", first.id));
 
     // count the reactions on the article and on the comment
     expect([
@@ -118,7 +118,7 @@ test("react once per emoji", async () => {
     // take back a reaction only as its author
     expect(
         await refusal(fixture.call("agent", reaction.call("delete", { ...scope, id: thumbs.id }))),
-    ).toEqual(["FORBIDDEN", "PERMISSION_DENIED", "permission 'write' is forbidden: not granted"]);
+    ).toEqual(fixture.forbidden("agent", "reaction.write", thumbs.id));
     await fixture.call("bob", reaction.call("delete", { ...scope, id: thumbs.id }));
     const reactions = (await fixture.list("bob", reaction)).map((row) => [
         row.parent.type,
