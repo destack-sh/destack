@@ -134,9 +134,9 @@ test("list a new account's groups", async () => {
     await using universe = await TestUniverse.open();
     const ada = await universe.signIn("ada@example.test");
 
-    // list her account's groups as her
-    const groups = await ada.client(accountPackage).group.list({ scope: ada.account });
+    // find her account's groups as her
+    const groups = await ada.client(accountPackage).group.findMany({ scope: ada.account });
 
-    expect(Array.isArray(groups.items)).toBe(true);
+    expect(Array.isArray(groups)).toBe(true);
 });
 ```

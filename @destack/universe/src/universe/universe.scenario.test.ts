@@ -100,8 +100,8 @@ test("sign up and call examples", async () => {
     await started.simulation.idle();
 
     // read the group as ada, and refuse a scope or a type the universe does not serve
-    const listed = await ada.client(accountPackage).group.list({ scope: ada.account });
-    expect(listed.items.map((item) => item.name)).toEqual(["Friends"]);
+    const listed = await ada.client(accountPackage).group.findMany({ scope: ada.account });
+    expect(listed.map((item) => item.name)).toEqual(["Friends"]);
     await expect(started.given({ objects: { space: [] } }, ada)).rejects.toThrow(
         new TypeError("the test universe serves accounts alone, not the example's 'space'"),
     );

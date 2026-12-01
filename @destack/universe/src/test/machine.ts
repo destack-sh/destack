@@ -5,7 +5,7 @@ import { defineDatabase, type LogPosition } from "@destack/db";
 import { MemoryBlobStorage } from "@destack/resource";
 import { UniverseOrigin } from "@destack/account/address";
 import { Directory, MachineKey, Session } from "@destack/account/client";
-import { Bookmark, createClient } from "@destack/object/client";
+import { Bookmark, ObjectCollection } from "@destack/object/client";
 import { IdentityRegistry } from "@destack/account/identity";
 import { directoryShape, identityShape, machineShape } from "@destack/account/object";
 import accountPackage from "@destack/account/package";
@@ -93,7 +93,7 @@ export class TestMachine implements AsyncDisposable {
         // read the directory from the replica, and register identities as the machine
         this.directory = new Directory(fields.storage.database.snapshot());
         this.identities = IdentityRegistry.client(
-            createClient(
+            ObjectCollection.http(
                 accountPackage,
                 {
                     url: PackageMount.url(fields.origin.origin, accountPackage.id),
@@ -101,7 +101,6 @@ export class TestMachine implements AsyncDisposable {
                 },
                 fields.environment,
             ),
-            fields.environment,
         );
     }
 

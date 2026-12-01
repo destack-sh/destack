@@ -37,7 +37,7 @@ import {
     Region,
 } from "@destack/account/object";
 import { AccessContext, Caller, principal } from "@destack/access";
-import { CallKey, ObjectType, type ProcedureRouter } from "@destack/object";
+import { CallKey, ObjectType } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import type { Example } from "@destack/package/declare";
 import { Identifier, present, schema } from "@destack/schema";
@@ -446,7 +446,6 @@ export class TestUniverse implements AsyncDisposable {
             await operator.client(objectPackage).invitation.accept({
                 scope: Scope.universe.id,
                 id: invited.id,
-                requestId: RequestId.create(this.environment),
             });
             await this.simulation.idle();
         }
@@ -663,7 +662,7 @@ export class TestUniverse implements AsyncDisposable {
                 }
                 const { type, handle } = served;
                 const procedure: unknown = Reflect.get(
-                    Reflect.get(person.client<ProcedureRouter>(handle), type.name),
+                    Reflect.get(person.client(handle), type.key),
                     method,
                 );
                 if (typeof procedure !== "function") {
@@ -721,7 +720,6 @@ export class TestUniverse implements AsyncDisposable {
         await identity.enroll(person.client(accountPackage), {
             ...declared,
             accountId,
-            requestId: RequestId.create(this.environment),
             name: TestMachine.nameOf(id),
         });
 
