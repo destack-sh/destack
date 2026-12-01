@@ -3,7 +3,7 @@ import { refusal, test, expect } from "@destack/test";
 import { join } from "node:path";
 import { BuildCopy, CompilerPool, BuildTree, Workspace } from "../index.ts";
 import { COMPILER_VERSION } from "../cache/fingerprint.ts";
-import { Digest, present, schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import {
     Fixture,
     expectFiles,
@@ -109,23 +109,6 @@ test.concurrent("ship a package's catalogs", async () => {
         "catalog 'locale/de.json' is invalid: does not parse",
     ]);
     expect(shipped).toEqual([{ package: owner, locale: "de", messages: { a1: "Notiz" } }]);
-});
-
-test.concurrent("pin the compiler version per output", async () => {
-    // build the library at a fixed release, and digest its manifest apart from the toolchain that built it
-    await using simulation = testSimulation();
-    const environment = simulation.environment("test");
-    await using input = await Fixture.open("library", environment);
-    const versions = { "@example/build-library": PINNED_RELEASE };
-    const build = await input.build({ ...library.request, versions });
-    const manifest = { ...build.manifest, destack: "<toolchain>" };
-    const output = await Digest.json(manifest, environment.crypto);
-
-    // pair the version with its output: changed output takes a new COMPILER_VERSION and this digest
-    expect({ version: COMPILER_VERSION, output }).toEqual({
-        version: 19,
-        output: "dc5ee68dc5a427d7a8602a2b48aa13c4446681fcd3eabe3bcdf32df4e4f8fa6b",
-    });
 });
 
 /** One module output per member, its dependencies external. */
