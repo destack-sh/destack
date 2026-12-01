@@ -371,7 +371,7 @@ export class EventStore {
         if (isQuantile && kind.distribution === undefined) {
             throw EventError.of(
                 "SERIES_INVALID",
-                `series '${fold}' is invalid: it reads distributions and kind '${kind.key}' records none`,
+                `series '${fold}' is invalid: missing distributions in kind '${kind.key}'`,
             );
         }
 
@@ -569,7 +569,7 @@ export class EventStore {
             } else if (searchedText(kind, flushed) !== searchedText(kind, event)) {
                 throw EventError.of(
                     "CONTENTS_BLOCKED",
-                    `cannot store event '${event.id}' of '${kind.key}': it is already stored with other contents`,
+                    `cannot store event '${event.id}' of '${kind.key}': already stored with other contents`,
                 );
             }
         }
@@ -607,7 +607,7 @@ export class EventStore {
         if (changed !== undefined) {
             throw EventError.of(
                 "CONTENTS_BLOCKED",
-                `cannot store event '${changed.id}' of '${kind.key}': it is already stored with other contents`,
+                `cannot store event '${changed.id}' of '${kind.key}': already stored with other contents`,
             );
         }
     }
@@ -664,7 +664,7 @@ export class EventStore {
 
         throw EventError.of(
             "UPDATE_CONFLICT",
-            `cannot read the segments of '${kind.key}' in '${filter.scopes.join(", ")}': they kept changing during a read`,
+            `cannot read the segments of '${kind.key}' in '${filter.scopes.join(", ")}': kept changing during a read`,
         );
     }
 

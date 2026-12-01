@@ -273,12 +273,12 @@ test("store events once", async () => {
         changed: [
             "PRECONDITION_FAILED",
             "CONTENTS_BLOCKED",
-            `cannot store event 'r4' of '${reading.key}': it is already stored with other contents`,
+            `cannot store event 'r4' of '${reading.key}': already stored with other contents`,
         ],
         late: [
             "PRECONDITION_FAILED",
             "CONTENTS_BLOCKED",
-            `cannot store event 'r1' of '${reading.key}': it is already stored with other contents`,
+            `cannot store event 'r1' of '${reading.key}': already stored with other contents`,
         ],
         segments: [3],
         events: [
@@ -907,7 +907,7 @@ test("select by reference key", async () => {
     ]).toEqual([["a", "c"], [2]]);
     await expect(
         store.query(visit, { scopes: ["space-1"], where: { meterId: "m-1" } }),
-    ).rejects.toThrow("'meterId' is invalid: it is a column of 'meter', use 'meter' instead");
+    ).rejects.toThrow("'meterId' is invalid: a column of 'meter', use 'meter' instead");
 });
 
 test("refuse unknown keys", async () => {
@@ -915,7 +915,7 @@ test("refuse unknown keys", async () => {
 
     await expect(
         store.query(reading, { scopes: ["space-1"], where: Filter.parse('owner = "x"') }),
-    ).rejects.toThrow("condition is invalid: it has no field 'owner'");
+    ).rejects.toThrow("condition is invalid: missing field 'owner'");
 });
 
 test("read rows as events", () => {
@@ -1045,12 +1045,12 @@ test("fold distributions", async () => {
         [
             "BAD_REQUEST",
             "SERIES_INVALID",
-            `series 'p50' is invalid: it reads distributions and kind '${reading.key}' records none`,
+            `series 'p50' is invalid: missing distributions in kind '${reading.key}'`,
         ],
         [
             "BAD_REQUEST",
             "SERIES_INVALID",
-            "series 'p50' is invalid: it reads distributions and cannot measure a key",
+            "series 'p50' is invalid: reads distributions and cannot measure a key",
         ],
     ]);
 });

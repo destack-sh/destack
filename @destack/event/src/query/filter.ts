@@ -50,7 +50,7 @@ export const EventCursor = Object.assign(
             if (separator < 1 || !parsed.success) {
                 throw EventError.of(
                     "CURSOR_INVALID",
-                    `event cursor '${text}' is invalid: it must be a cursor this store issued`,
+                    `event cursor '${text}' is invalid: must be a cursor this store issued`,
                 );
             }
 
