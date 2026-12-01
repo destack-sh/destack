@@ -1,6 +1,7 @@
 import {
     InMemoryLogRecordExporter,
     LoggerProvider,
+    type LogRecordProcessor,
     type ReadableLogRecord,
     SimpleLogRecordProcessor,
 } from "@opentelemetry/sdk-logs";
@@ -108,6 +109,45 @@ class CollectedMetrics extends MetricReader {
     protected override async onShutdown(): Promise<void> {}
 }
 
+/** Rejects once a package of the world captures its first exception. */
+class ExceptionWatch implements LogRecordProcessor {
+    /** Rejected with the first captured exception, never resolved. */
+    readonly failed: Promise<never>;
+    /** Reject the watch. */
+    readonly #reject: (error: Error) => void;
+
+    /** Watch for the first exception, observing the rejection so it never goes unhandled. */
+    constructor() {
+        // hold the rejection, observed once so an unwatched world raises nothing
+        const { promise, reject } = Promise.withResolvers<never>();
+        promise.catch(() => undefined);
+        this.failed = promise;
+        this.#reject = reject;
+    }
+
+    /** Reject on a captured exception's record. */
+    onEmit(record: Parameters<LogRecordProcessor["onEmit"]>[0]): void {
+        if (record.eventName === EXCEPTION_EVENT) {
+            const { attributes } = record;
+            this.#reject(
+                new Error(
+                    `the world captured exception '${String(attributes["exception.type"])}': '${String(attributes["exception.message"])}'`,
+                ),
+            );
+        }
+    }
+
+    /** Flush nothing. */
+    forceFlush(): Promise<void> {
+        return Promise.resolve();
+    }
+
+    /** Stop nothing. */
+    shutdown(): Promise<void> {
+        return Promise.resolve();
+    }
+}
+
 /** The telemetry a world records in memory: every span, log record and metric its nodes emit. */
 export class SimulatedTelemetry implements Telemetry {
     /** The tracers, recording each ended span. */
@@ -132,6 +172,8 @@ export class SimulatedTelemetry implements Telemetry {
     readonly #readers: CollectedMetrics[] = [];
     /** The host duration of every ended span. */
     readonly #hostTimes = new HostTimes();
+    /** The watch rejecting on the first captured exception. */
+    readonly #exceptions = new ExceptionWatch();
     /** The identifiers of every span, drawn from the world's randomness. */
     readonly #identifiers: TraceIdGenerator;
     /** The telemetry of each host, by host name. */
@@ -146,6 +188,11 @@ export class SimulatedTelemetry implements Telemetry {
         this.tracers = providers.tracers;
         this.meters = providers.meters;
         this.loggers = providers.loggers;
+    }
+
+    /** Reject once a package of the world captures its first exception, never resolving. */
+    get failed(): Promise<never> {
+        return this.#exceptions.failed;
     }
 
     /** Read a host's telemetry, whose signals name the host and land in the world's telemetry. */
@@ -199,7 +246,10 @@ export class SimulatedTelemetry implements Telemetry {
             meters: new MeterProvider({ resource, readers: [reader] }),
             loggers: new LoggerProvider({
                 resource,
-                processors: [new SimpleLogRecordProcessor({ exporter: this.#logs })],
+                processors: [
+                    new SimpleLogRecordProcessor({ exporter: this.#logs }),
+                    this.#exceptions,
+                ],
             }),
         };
     }
