@@ -61,7 +61,7 @@ const ACCOUNT_HANDLE = "example";
 /** The email a person without access to the account signs in with. */
 const STRANGER_EMAIL = "stranger@example.test";
 
-/** The tenants the templates sign in and create once, as most tests take one or two. */
+/** The tenants the fixtures sign in and create once, as most tests take one or two. */
 const TEMPLATE_TENANTS = 2;
 
 /** The tunnel the machines the fixture enrolls publish through the region's relay. */
@@ -79,7 +79,7 @@ export const FORGE_WORLD_OPTIONS = {
 const ForgeWorld = schema.object({
     /** The forge's installation. */
     installation: schema.identifier("installation"),
-    /** The accounts of the tenants the template created, in order. */
+    /** The accounts of the tenants the fixture created, in order. */
     tenants: schema.array(schema.identifier("account")),
 });
 
@@ -89,8 +89,8 @@ type ForgeWorld = schema.Infer<typeof ForgeWorld>;
 /** The publishing account's home, whose forge serves its packages. */
 export const PUBLISHER_HOME = { id: Account.home(ACCOUNT_ID), account: ACCOUNT_ID, name: "home" };
 
-/** The template of the publishing account's home serving the forge. */
-export const FORGE_TEMPLATE = TestSpace.template(FORGE_WORLD_OPTIONS, {
+/** The fixture of the publishing account's home serving the forge. */
+export const FORGE_FIXTURE = TestSpace.fixture(FORGE_WORLD_OPTIONS, {
     name: "forge",
     value: ForgeWorld,
     spaces: [PUBLISHER_HOME],
@@ -110,7 +110,7 @@ export const FOLLOWER_HOME = {
 };
 
 /** The publishing account's home beside the follower's home and its following space. */
-export const FOLLOW_TEMPLATE = TestSpace.template(FORGE_WORLD_OPTIONS, {
+export const FOLLOW_FIXTURE = TestSpace.fixture(FORGE_WORLD_OPTIONS, {
     name: "forge-follow",
     value: ForgeWorld,
     spaces: [
@@ -158,7 +158,7 @@ export class TestForge {
     readonly installation: Identifier<"installation">;
     /** The owner of the publishing account, on the client they last signed in on. */
     #owner: TestPerson;
-    /** The accounts of the template's tenants, taken in order. */
+    /** The accounts of the fixture's tenants, taken in order. */
     readonly #templated: readonly Identifier<"account">[];
     /** The tenants the fixture took or created, which number their people and handles. */
     #tenants = 0;
@@ -209,10 +209,10 @@ export class TestForge {
         return this.home.environment;
     }
 
-    /** Serve a copy of the template's home with the forge installed, in a fork of its world. */
+    /** Serve a copy of the fixture's home with the forge installed, in a fork of its world. */
     static async open(): Promise<TestForge> {
         // copy the served home in a fork of its world
-        const { space: home, world } = await TestSpace.copy(FORGE_TEMPLATE, FORGE_WORLD_OPTIONS);
+        const { space: home, world } = await TestSpace.copy(FORGE_FIXTURE, FORGE_WORLD_OPTIONS);
         const owner = home.universe.person(OWNER_EMAIL);
         const { installation, tenants } = world;
 
@@ -400,7 +400,7 @@ export class TestForge {
         return this.home.universe.signIn(email);
     }
 
-    /** Restore the person without access to the account, whom the template signed in. */
+    /** Restore the person without access to the account, whom the fixture signed in. */
     stranger(): TestPerson {
         return this.home.universe.person(STRANGER_EMAIL);
     }
@@ -414,9 +414,9 @@ export class TestForge {
         return { url: ORIGIN, space: this.space, fetch: this.endpoint(person).fetch };
     }
 
-    /** Take the template's next tenant of its region, else create an account of a new owner. */
+    /** Take the fixture's next tenant of its region, else create an account of a new owner. */
     async tenant(code: RegionCode = REGION): Promise<Tenant> {
-        // take the template's next tenant, restoring its owner and viewer
+        // take the fixture's next tenant, restoring its owner and viewer
         this.#tenants += 1;
         const handle = `tenant-${this.#tenants}`;
         const templated = code === REGION ? this.#templated[this.#tenants - 1] : undefined;

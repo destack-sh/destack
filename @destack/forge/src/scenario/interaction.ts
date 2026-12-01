@@ -1,29 +1,27 @@
-import type { Interaction } from "@destack/package/declare";
+import { defineInteraction } from "@destack/package/declare";
 import { schema } from "@destack/schema";
 
 /** A step of a forge world: the publishing account's owner working on a platform repository. */
 export const ForgeStep = schema.union([
     schema.object({
         /** Create a platform repository, which the later steps work on. */
-        action: schema.literal("create"),
+        create: schema.object({}),
     }),
     schema.object({
-        /** Commit locally, ahead of the repository. */
-        action: schema.literal("commit"),
-        /** The commits to write. */
-        count: schema.number().int().min(1),
+        /** Commit some commits locally, ahead of the repository. */
+        commit: schema.number().int().min(1),
     }),
     schema.object({
         /** Push the next local commit to the repository through a write lease. */
-        action: schema.literal("push"),
+        push: schema.object({}),
     }),
     schema.object({
         /** Clone the repository through a read lease. */
-        action: schema.literal("clone"),
+        clone: schema.object({}),
     }),
     schema.object({
         /** Pull the repository into the next clone through a read lease. */
-        action: schema.literal("pull"),
+        pull: schema.object({}),
     }),
 ]);
 /** A step of a forge world. */
@@ -38,11 +36,7 @@ export const ForgeObservation = schema.object({
 export type ForgeObservation = schema.Infer<typeof ForgeObservation>;
 
 /** The interaction of forge worlds, which the forge's driver plays. */
-export const forgeInteraction: Interaction<
-    ForgeStep,
-    ForgeObservation,
-    Record<string, never>
-> = Object.freeze({
+export const forgeInteraction = defineInteraction<ForgeStep, ForgeObservation, Record<never, never>>({
     name: "forge",
     step: ForgeStep,
     observation: ForgeObservation,

@@ -4,7 +4,6 @@ import { CompilerPool } from "@destack/build";
 import type { BuildReader } from "@destack/package/manifest";
 import { testStore } from "@destack/build/test";
 import { TestDatabase } from "@destack/db/test";
-import { TestRun } from "@destack/db/test/run";
 import { nth } from "@destack/schema";
 import { ANSWER_VERSIONS, FIXTURE_VERSION, type FixturePackage, FixtureSource } from "./package.ts";
 import { testHost } from "@destack/test/host";
@@ -22,21 +21,19 @@ declare module "vitest" {
 /** Open the run and build each fixture release once per run, removed at its end. */
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
     // open the run of the project's database
-    const dialect = TestDatabase.target(project);
-    const run = await TestRun.open(new URL(import.meta.url), dialect);
+    const release = await TestDatabase.setup(new URL(import.meta.url))(project);
 
     // build the releases into a directory, through the store builds keep across runs
     const { files } = testHost();
     const builds = await files.makeTemporaryDirectory("destack-forge-builds-");
     await build(builds);
 
-    // provide the run and the builds to the tests, releasing the run and removing the builds at its end
-    project.provide("run", run.record);
+    // provide the builds to the tests, releasing the run and removing the builds at its end
     project.provide("builds", builds);
 
     return async () => {
         await files.remove(builds, { recursive: true });
-        await run.release();
+        await release();
     };
 }
 

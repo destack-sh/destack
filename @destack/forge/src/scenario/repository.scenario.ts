@@ -12,37 +12,15 @@ export const workOnRepository = defineScenario({
     interaction: forgeInteraction,
     name: "workOn",
     description: t`Create a platform repository, push to it, clone it and pull it.`,
-    given: { examples: [] },
+    
     parameters: PARAMETERS,
     when: [
-        {
-            operation: "repository.create",
-            times: "{runs}",
-            warmup: "{warmup}",
-            step: { action: "create" },
-        },
+        { create: {}, operation: "repository.create", times: "{runs}", warmup: "{warmup}" },
         // commit once per push, and once more for the clones to pull
-        { action: "commit", count: "{runs + warmup + 1}" },
-        {
-            operation: "repository.push",
-            times: "{runs}",
-            warmup: "{warmup}",
-            step: { action: "push" },
-        },
-        {
-            operation: "repository.clone",
-            times: "{runs}",
-            warmup: "{warmup}",
-            step: { action: "clone" },
-            then: [{ observe: { read: "synced" }, is: true }],
-        },
-        { action: "push" },
-        {
-            operation: "repository.pull",
-            times: "{runs}",
-            warmup: "{warmup}",
-            step: { action: "pull" },
-            then: [{ observe: { read: "synced" }, is: true }],
-        },
+        { commit: "{runs + warmup + 1}" },
+        { push: {}, operation: "repository.push", times: "{runs}", warmup: "{warmup}" },
+        { clone: {}, operation: "repository.clone", times: "{runs}", warmup: "{warmup}", then: [{ read: "synced", is: true }] },
+        { push: {} },
+        { pull: {}, operation: "repository.pull", times: "{runs}", warmup: "{warmup}", then: [{ read: "synced", is: true }] },
     ],
 });

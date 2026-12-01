@@ -1,7 +1,7 @@
 import type { Clock } from "@destack/environment";
 import type { SimulatedTelemetry } from "@destack/environment/simulation";
 import { Worktree } from "@destack/git/test";
-import type { Given, SetStep } from "@destack/package/declare";
+import type { Scenario, SetStep } from "@destack/package/declare";
 import { type Identifier, type JsonValue, present } from "@destack/schema";
 import type { Driver } from "@destack/test";
 import {
@@ -56,8 +56,9 @@ export class ForgeDriver implements Driver<ForgeStep, ForgeObservation> {
         return this.#forge.simulation.telemetry;
     }
 
-    /** Open a forge's world and an empty working tree, given no examples. */
-    static async start(_given: Given): Promise<ForgeDriver> {
+    // TODO #Architecture: start in the given world once fixture worlds are scenarios, which images then cover
+    /** Open a forge's world and an empty working tree. */
+    static async start(_scenario: Scenario): Promise<ForgeDriver> {
         return new ForgeDriver(await TestForge.open(), await Worktree.open());
     }
 
@@ -66,12 +67,12 @@ export class ForgeDriver implements Driver<ForgeStep, ForgeObservation> {
         const owner = this.#forge.client(this.#forge.owner);
         const spaceId = this.#forge.space;
 
-        // refuse the set step, as a forge world has no example properties
-        if (step.action === "set") {
-            throw new TypeError("a forge world takes no example properties");
+        // refuse the set step, as a forge world has no properties
+        if ("set" in step) {
+            throw new TypeError("a forge world takes no properties");
         }
         // create a platform repository and work on it from here on
-        else if (step.action === "create") {
+        else if ("create" in step) {
             this.#created += 1;
             const created = await owner.repository.create({
                 spaceId,
@@ -82,21 +83,21 @@ export class ForgeDriver implements Driver<ForgeStep, ForgeObservation> {
             this.#repository = created.id;
         }
         // commit locally
-        else if (step.action === "commit") {
-            for (let index = 0; index < step.count; index += 1) {
+        else if ("commit" in step) {
+            for (let index = 0; index < step.commit; index += 1) {
                 const file = `page-${this.#commits.length + 1}.md`;
                 this.#commits.push(await this.#worktree.commit(file, `# ${file}\n`));
             }
         }
         // push the next local commit through a write lease
-        else if (step.action === "push") {
+        else if ("push" in step) {
             const commit = present(this.#commits[this.#pushed], "a local commit to push");
             const lease = await owner.repository.push({ spaceId, id: this.#id() });
             await this.#worktree.push(lease.url, `${commit}:refs/heads/${BRANCH}`);
             this.#pushed += 1;
         }
         // clone through a read lease
-        else if (step.action === "clone") {
+        else if ("clone" in step) {
             const lease = await owner.repository.pull({ spaceId, id: this.#id() });
             this.#checkout = await Worktree.clone(lease.url);
             this.#clones.push(this.#checkout);
