@@ -20,7 +20,7 @@ function emptyStore(): TestStore {
     return new TestStore(new MemoryBucket(clock), { ...testHost(), clock });
 }
 
-test("schedule a package whose files all passed as its check alone, on one runner", async () => {
+test("schedule passed packages alone", async () => {
     // pass every file of this package over its inputs in the bucket alone, and record its check
     const store = emptyStore();
     const project = await Project.open(
@@ -47,7 +47,7 @@ test("schedule a package whose files all passed as its check alone, on one runne
     ]);
 });
 
-test("schedule from a store without any duration by an assumed file's and check's", async () => {
+test("assume durations without a store", async () => {
     // schedule a package before any run recorded a duration
     const schedule = await Schedule.of(ROOT, ["@destack/check"], emptyStore(), testHost());
     const [runner, ...others] = schedule.runners;

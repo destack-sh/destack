@@ -48,7 +48,7 @@ async function scratchPackage(sources: Readonly<Record<string, string>>): Promis
     return directory;
 }
 
-test("report a package's format, type and lint findings as one list of diagnostics", async () => {
+test("report diagnostics as one list", async () => {
     // check a package with an unformatted, mistyped and undocumented export
     const directory = await scratchPackage({
         "src/count.ts": "export const count: number =  'one'\n",
@@ -65,7 +65,7 @@ test("report a package's format, type and lint findings as one list of diagnosti
     ]);
 });
 
-test("format a package and leave the findings a person fixes", async () => {
+test("format and leave findings", async () => {
     // fix a package with an unformatted, undocumented export
     const directory = await scratchPackage({ "src/count.ts": "export const count =  1\n" });
     const project = await Project.open(directory, testHost());

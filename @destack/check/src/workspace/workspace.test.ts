@@ -12,7 +12,7 @@ test("find no workspace outside any lockfile", async () => {
     expect(await Workspace.read(directory, files)).toBeUndefined();
 });
 
-test("read a workspace's members from its lockfile and walk their workspace dependencies both ways", async () => {
+test("walk workspace dependencies", async () => {
     // record a root on the library, the library, an app on it, a fixture inside the app and a tool on the app
     await using simulation = testSimulation();
     const { files } = simulation.environment("test");
@@ -72,7 +72,7 @@ test("read a workspace's members from its lockfile and walk their workspace depe
     });
 });
 
-test("select a member's existing changed modules, leaving out deleted ones, other files and nested members' modules", async () => {
+test("select changed modules", async () => {
     // record a workspace with an app and a fixture package nested in it
     await using simulation = testSimulation();
     const { files } = simulation.environment("test");

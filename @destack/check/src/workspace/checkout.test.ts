@@ -39,7 +39,7 @@ async function git(
     return output.trim();
 }
 
-test("key a package by the files git lists, reading linked files through their links", async () => {
+test("key packages by git files", async () => {
     // write a package in a git checkout that ignores its build output
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -91,7 +91,7 @@ test("key a package by the files git lists, reading linked files through their l
     });
 });
 
-test("key a package by its files, keeping the key across edits of the paths it leaves out", async () => {
+test("key packages across ignored edits", async () => {
     // write a package with a module and its test kit in a git checkout
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -134,7 +134,7 @@ test("key a package by its files, keeping the key across edits of the paths it l
     ]);
 });
 
-test("list a checkout once and key each package by the git blobs below its directory", async () => {
+test("key packages by git blobs", async () => {
     // write two packages, one nested in the other, in one checkout, staging the outer module
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -173,7 +173,7 @@ test("list a checkout once and key each package by the git blobs below its direc
     });
 });
 
-test("refuse a package outside a git checkout, ignored by one or listing a linked directory", async () => {
+test("refuse invalid checkouts", async () => {
     // write a package outside any checkout, one in an ignored directory and one linking a directory
     await using simulation = testSimulation();
     const environment = simulation.environment("test");

@@ -13,7 +13,7 @@ function codes(text: string, manifest?: Manifest): string[] {
     });
 }
 
-test("split prose lines into one sentence each", () => {
+test("split one sentence per line", () => {
     // report and fix a line with two sentences, preserving list indentation
     const text = "# Notes\n\n- Read the note. Then write it.\n";
     expect(codes(text)).toEqual(["markdown(one-sentence-per-line)"]);
@@ -32,7 +32,7 @@ test("split prose lines into one sentence each", () => {
     ).toEqual([]);
 });
 
-test("require stepwise headings, one title and fenced code languages", () => {
+test("require heading structure", () => {
     expect(codes("# A\n\n### B\n\n# C\n\n```\nx\n```\n")).toEqual([
         "markdown(heading-increment)",
         "markdown(single-title)",
@@ -40,11 +40,11 @@ test("require stepwise headings, one title and fenced code languages", () => {
     ]);
 });
 
-test("allow top-level sections when front matter names the title", () => {
+test("allow front matter titles", () => {
     expect(codes('---\ntitle: "Notes"\n---\n\n# Read\n\n# Write\n')).toEqual([]);
 });
 
-test("title a package README with its name and start it with its description", () => {
+test("title package READMEs", () => {
     const readme = "# @destack/mail\n\nSend email over SMTP.\n\n## Overview\n";
     const mail = { name: "@destack/mail", description: "Send email over SMTP." };
     expect([

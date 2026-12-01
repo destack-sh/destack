@@ -28,7 +28,7 @@ async function computers() {
     return { clock, bucket, store: new TestStore(bucket, environment), directories };
 }
 
-test("read the files a run passed over the same inputs on another computer, and none over other inputs", async () => {
+test("reuse passes across computers", async () => {
     // pass two files on the first computer
     const { store, directories } = await computers();
     const [first = "", second = ""] = directories;
@@ -54,7 +54,7 @@ test("read the files a run passed over the same inputs on another computer, and 
     expect([...(await store.passed(second, "@example/notes", "inputs-b"))]).toEqual([]);
 });
 
-test("read each file's duration from the newest record that has it, over any inputs", async () => {
+test("read newest file durations", async () => {
     // pass two files, then one of them again later over other inputs
     const { clock, store, directories } = await computers();
     const [first = ""] = directories;
@@ -77,7 +77,7 @@ test("read each file's duration from the newest record that has it, over any inp
     });
 });
 
-test("read the newest check duration, and none for a package never checked", async () => {
+test("read newest check durations", async () => {
     // check a package twice
     const { clock, store } = await computers();
     await store.check("@example/notes", 4_000);
@@ -89,7 +89,7 @@ test("read the newest check duration, and none for a package never checked", asy
     expect(await store.checked("@example/tasks")).toBeUndefined();
 });
 
-test("keep records on this computer alone without the store's variables, and refuse a partial set", async () => {
+test("keep records locally", async () => {
     // open the store without any variable
     const host = testHost();
     const alone = await TestStore.open({ ...host, process: { ...host.process, variables: {} } });
@@ -105,7 +105,7 @@ test("keep records on this computer alone without the store's variables, and ref
     );
 });
 
-test("report the writes a bucket refuses, recording the passes on this computer", async () => {
+test("report refused writes", async () => {
     // pass a file and record a check over a bucket refusing every write
     const host = testHost();
     const clock = new SimulatedClock(START);

@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { Readme } from "./readme.ts";
 
-test("read a README's TypeScript listings in order, leaving other languages out", () => {
+test("read TypeScript listings", () => {
     const markdown = [
         "# @destack/mail",
         "",

@@ -20,7 +20,7 @@ const TEXT = [
     "",
 ].join("\n");
 
-test("refuse an unlisted package, a removed one, a different description and a dependency on a higher layer", () => {
+test("refuse invalid packages and layers", () => {
     // describe a workspace whose core depends on the views, with one package no layer lists
     const packages = new Map<string, ArchitecturePackage>([
         ["@destack/ui", { description: "Build views.", dependencies: ["@destack/schema"] }],
@@ -55,7 +55,7 @@ test("refuse an unlisted package, a removed one, a different description and a d
     );
 });
 
-test("accept every package listed once, as described, depending downward", () => {
+test("accept a valid architecture", () => {
     const packages = new Map<string, ArchitecturePackage>([
         ["@destack/ui", { description: "Build views.", dependencies: ["@destack/schema"] }],
         ["@destack/schema", { description: "Declare schemas.", dependencies: [] }],

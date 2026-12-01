@@ -13,11 +13,11 @@ import {
     settingsRoot,
     typescriptConfiguration,
     lintSettings,
-} from "../src/check/configuration.ts";
-import { readExpectations, applyExpectations } from "../src/check/expectation.ts";
-import { applyTranslations } from "../src/check/translation.ts";
-import { OUTPUT_DIRECTORIES } from "../src/check/sources.ts";
-import { Toolchain } from "../src/toolchain/index.ts";
+} from "./configuration.ts";
+import { readExpectations, applyExpectations } from "./expectation.ts";
+import { applyTranslations } from "./translation.ts";
+import { OUTPUT_DIRECTORIES } from "./sources.ts";
+import { Toolchain } from "../toolchain/index.ts";
 import { schema } from "@destack/schema";
 
 /** The language libraries every package compiles against. */
@@ -66,7 +66,7 @@ function finding(filename: string, code: string) {
     return { code, message: "finding", severity: "error" as const, filename, labels: [] };
 }
 
-test("compile a browser package with views against DOM, the view JSX runtime and its asset types", async () => {
+test("compile browser packages", async () => {
     await using simulation = world();
     const { files } = simulation.environment("test");
     const directory = await writePackage(
@@ -90,7 +90,7 @@ test("compile a browser package with views against DOM, the view JSX runtime and
     });
 });
 
-test("compile a Bun-only package against Bun's types without DOM", async () => {
+test("compile Bun-only packages", async () => {
     await using simulation = world();
     const { files } = simulation.environment("test");
     const directory = await writePackage(
@@ -109,7 +109,7 @@ test("compile a Bun-only package against Bun's types without DOM", async () => {
     });
 });
 
-test("compile a Bun package with Solid's terminal renderer against DOM and the renderer's JSX runtime", async () => {
+test("compile terminal renderer packages", async () => {
     await using simulation = world();
     const { files } = simulation.environment("test");
     const directory = await writePackage(
@@ -151,7 +151,7 @@ test("refuse a hand-edited tsconfig.json", async () => {
     ]);
 });
 
-test("write lint and format settings at the workspace root and compiler settings in each member", async () => {
+test("write lint and compiler settings", async () => {
     // place a member package inside a workspace root in a separate temporary directory
     await using simulation = world();
     const { files } = simulation.environment("test");
@@ -262,7 +262,7 @@ test("write lint and format settings at the workspace root and compiler settings
     ).toEqual([workspace, workspace, workspace]);
 });
 
-test("accept the findings a package expects and refuse an expectation nothing matches", async () => {
+test("check expected findings", async () => {
     // expect console use in one file and an unused rule in another
     await using simulation = world();
     const directory = await simulation
@@ -318,7 +318,7 @@ function entry(source: string, translation: string, context?: "action") {
     };
 }
 
-test("refuse missing, varying, stale, unused and unwritten translations, and fix all but translating", async () => {
+test("check translations", async () => {
     // write a package with catalogs of a language, its region and another, and a test's own package
     await using simulation = world();
     const { files } = simulation.environment("test");
@@ -449,7 +449,7 @@ test("refuse missing, varying, stale, unused and unwritten translations, and fix
 /** A standard's AGENTS.md, shortened to one rule. */
 const STANDARD = "# Agents\n\n- **PS01** Agents MUST follow these rules proactively.\n";
 
-test("carry a workspace's custom section over exactly when writing its AGENTS.md", () => {
+test("keep the custom section", () => {
     // regenerate a file whose standard part is current and whose custom section has rules
     const existing = `${STANDARD}\n## Custom\n\n- **X01** Name the forks after rivers.\n\nSee the wiki.\n`;
 
@@ -457,7 +457,7 @@ test("carry a workspace's custom section over exactly when writing its AGENTS.md
     expect(agentsFile(STANDARD, existing)).toEqual(existing);
 });
 
-test("append an empty custom section to an AGENTS.md without one, or to none", () => {
+test("append a custom section", () => {
     // regenerate a file without a custom section, and write a first one
     const written = [agentsFile(STANDARD, STANDARD), agentsFile(STANDARD, undefined)];
 
@@ -466,7 +466,7 @@ test("append an empty custom section to an AGENTS.md without one, or to none", (
     expect(written).toEqual([expected, expected]);
 });
 
-test("replace an outdated standard part of an AGENTS.md, keeping its custom section", () => {
+test("update the standard part", () => {
     // regenerate a file written from an earlier standard
     const existing = "# Agents\n\n- **PS01** Old rule.\n\n## Custom\n\nOwn rule.\n";
 
@@ -474,7 +474,7 @@ test("replace an outdated standard part of an AGENTS.md, keeping its custom sect
     expect(agentsFile(STANDARD, existing)).toEqual(`${STANDARD}\n## Custom\n\nOwn rule.\n`);
 });
 
-test("write a workspace's AGENTS.md from the toolchain's standard, and refuse one edited above its custom section", async () => {
+test("write AGENTS.md", async () => {
     // configure a workspace root, then edit its standard part
     const { files } = testHost();
     const workspace = await files.makeTemporaryDirectory("agents-");

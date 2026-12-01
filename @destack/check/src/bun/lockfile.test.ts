@@ -3,7 +3,7 @@ import { expect, test } from "@destack/test";
 import { join } from "node:path";
 import { BunLockfile } from "./lockfile.ts";
 
-test("find the nearest lockfile within a Git working tree, never one above its root", async () => {
+test("find the nearest lockfile", async () => {
     // place a lockfile above a repository, and a repository with its own lockfile beside it
     await using simulation = testSimulation();
     const { files } = simulation.environment("test");

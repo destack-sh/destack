@@ -11,7 +11,7 @@ const PackageName = schema.object({ name: schema.string() }).strip();
 /** A toolchain manifest's digest, which names its directory. */
 const DIGEST = "c0ffee".padEnd(64, "0");
 
-test("resolve each package of a chain from the one before in a workspace", async () => {
+test("resolve chains in a workspace", async () => {
     // locate the formatter and its worker pool through the formatter that installed it
     const { files } = testHost();
     const toolchain = Toolchain.workspace();
@@ -34,7 +34,7 @@ test("resolve each package of a chain from the one before in a workspace", async
     });
 });
 
-test("resolve the last package of a chain among a toolchain directory's flat packages", async () => {
+test("resolve chains in a toolchain", async () => {
     // lay out a toolchain with one native package
     const { files } = testHost();
     const root = await files.realPath(await files.makeTemporaryDirectory("toolchain-"));
