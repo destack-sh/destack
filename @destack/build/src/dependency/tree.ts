@@ -1,3 +1,4 @@
+import { PackageModule } from "@destack/package";
 import { dirname, join, relative, sep } from "node:path";
 import { type Environment, type FileSystem, FileSystemError } from "@destack/environment";
 import {
@@ -427,9 +428,15 @@ export class BuildTree {
                 Object.values(reader.manifest.outputs),
                 authored.exports,
             );
+            // write the release's version and package, which the build's content leaves out
+            const released = BuildManifest.package(reader.manifest);
             await files.writeTextFile(
                 join(target, "package.json"),
-                JSON.stringify({ ...authored, type: "module", exports }),
+                JSON.stringify({ ...authored, version: released.version, type: "module", exports }),
+            );
+            await files.writeTextFile(
+                join(target, PackageModule.path),
+                PackageModule.source(released),
             );
         }
 

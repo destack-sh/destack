@@ -6,6 +6,7 @@ import {
     DependencyName,
     PackageDefinition,
     PackageJson,
+    PackageModule,
     PackageName,
     PackageVersion,
 } from "@destack/package";
@@ -137,6 +138,19 @@ export class Template {
         const encoder = new TextEncoder();
         manifest.name = parameters.name;
         delete manifest["version"];
+
+        // drop the template's package module, which its build maps
+        const { [PackageModule.specifier(definition.id)]: _module, ...subpaths } = schema
+            .jsonObject()
+            .parse(manifest["imports"] ?? {});
+        // leave out an empty import map
+        if (Object.keys(subpaths).length === 0) {
+            delete manifest["imports"];
+        }
+        // otherwise keep the package's own imports
+        else {
+            manifest["imports"] = subpaths;
+        }
         definition.id = parameters.id;
         delete definition.template;
         const released = PackageJson.release(

@@ -1352,8 +1352,18 @@ export class WorkspacePackage {
 
         // take the build of those declarations and interfaces, compiling it when missing
         const key = await this.#key(member, options, sources, isUnreleased, declarations);
+        const built = await cache.build(key, () =>
+            this.#compile(member, stamped, sources, declarations),
+        );
 
-        return await cache.build(key, () => this.#compile(member, stamped, sources, declarations));
+        // release the content at the versions asked, a new manifest over the same files
+        const { files } = this.#store.environment;
+        const { version } = (await readPackageJson(member.directory, files, versions)).package;
+        const destack =
+            versions[import.meta.destack.package.name] ?? import.meta.destack.package.version;
+        const manifest = await this.#store.release(built.manifest, { version, destack });
+
+        return { ...built, manifest };
     }
 
     /** Evaluate a member's declarations and keep them, refusing sources that changed. */
@@ -1542,9 +1552,19 @@ export class WorkspacePackage {
         checkout: Digest,
         isUnreleased: boolean,
     ): Promise<Digest> {
-        // key it by every dependency's build
-        const dependencies = Object.entries(options.dependencies).map(
-            ([name, dependency]) => [name, dependency.manifest] as const,
+        // key it by every dependency's content, the same across its releases
+        const { crypto } = this.#store.environment;
+        const dependencies = await Promise.all(
+            Object.entries(options.dependencies).map(
+                async ([name, dependency]) =>
+                    [
+                        name,
+                        await BuildManifest.content(
+                            await this.workspace.manifest(dependency.manifest),
+                            crypto,
+                        ),
+                    ] as const,
+            ),
         );
 
         return await Digest.json(
@@ -1574,8 +1594,6 @@ export class WorkspacePackage {
                 options.configuration === undefined
                     ? null
                     : await this.#digestFile(resolve(member.directory, options.configuration)),
-            version: options.versions?.[member.name] ?? null,
-            destack: options.versions?.[import.meta.destack.package.name] ?? null,
             npm: await this.#npmReleases(member),
         };
     }

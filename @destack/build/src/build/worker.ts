@@ -14,11 +14,19 @@ import {
     type SideEffects,
     TEST_EXPORT,
 } from "@destack/package";
-import { Digest, found, type JsonObject, present, schema, Version } from "@destack/schema";
+import {
+    Digest,
+    found,
+    type JsonObject,
+    JsonValue,
+    present,
+    schema,
+    Version,
+} from "@destack/schema";
 import { ObjectDescription } from "@destack/object";
 import type { BuildExtension, DefinitionModule, TransformCache } from "@destack/package/build";
 import { type SourceMapReference } from "@destack/package/source";
-import { MANIFEST_LISTS } from "@destack/package/manifest";
+import { BuildListCache, BuildReader, MANIFEST_PATH } from "@destack/package/manifest";
 import { PackageLocator } from "@destack/package/locator";
 import type { Toolchain } from "@destack/check/toolchain";
 import {
@@ -37,7 +45,7 @@ import {
 import { type BundleMode, ModuleOutput, type OutputBuild } from "../compile/output.ts";
 import type { BuildWatch } from "../compile/watch.ts";
 import { loadExtensions } from "../compile/extension.ts";
-import { DependencyName, DevelopmentPath, OriginPath } from "@destack/package";
+import { DependencyName, DevelopmentPath, OriginPath, PackageModule } from "@destack/package";
 import {
     createServer,
     type EnvironmentOptions,
@@ -593,16 +601,23 @@ export class CompilerWorker {
         const directories = Object.entries(tree).filter(([name]) => name !== source.name);
         const depended = await Promise.all(
             directories.map(async ([, directory]) => {
-                // pass a build without declarations, such as an npm package's
-                const path = join(directory, MANIFEST_LISTS.declarations);
-                if (!(await files.exists(path))) {
+                // pass a directory without a build, such as an npm package's
+                if (!(await files.exists(join(directory, MANIFEST_PATH)))) {
                     return [];
                 }
-                const listed = schema
-                    .array(graph.Declaration)
-                    .parse(JSON.parse(await files.readTextFile(path)));
 
-                return ObjectDescription.installed(listed);
+                // read the build's declarations at its release's version
+                const reader = await BuildReader.openDirectory(
+                    directory,
+                    files,
+                    this.environment.crypto,
+                    new BuildListCache(),
+                );
+
+                return ObjectDescription.installed([
+                    ...(await reader.declarations()),
+                    ...(await reader.members()),
+                ]);
             }),
         );
 
@@ -969,9 +984,21 @@ export class CompilerWorker {
             await system.symlink(installed, join(modules, name));
         }
 
+        // write the package and the built package.json while the pages render
+        const owner = opened.primary.packageJson.package;
+        const released = [
+            [join(files.directory, "package.json"), await builtManifest(opened.primary)],
+            [
+                join(files.directory, PackageModule.path),
+                new TextEncoder().encode(PackageModule.source(owner)),
+            ],
+        ] as const;
+        for (const [path, bytes] of released) {
+            await system.writeFile(path, bytes);
+        }
+
         // render and write the pages
         try {
-            const owner = opened.primary.packageJson.package;
             const context = {
                 package: owner,
                 directory: opened.primary.directory,
@@ -995,6 +1022,9 @@ export class CompilerWorker {
             }
         } finally {
             await system.remove(modules, { recursive: true });
+            for (const [path] of released) {
+                await system.remove(path, { force: true });
+            }
         }
     }
 
@@ -1077,28 +1107,32 @@ export class CompilerWorker {
     }
 }
 
-/** Read a source's package.json as released: at its version, without the test layer. */
-async function releasedManifest(project: Project): Promise<Uint8Array<ArrayBuffer>> {
+/** Read a source's package.json as built: without its version and its test layer. */
+async function builtManifest(project: Project): Promise<Uint8Array<ArrayBuffer>> {
     // read the authored manifest and its exports
     const path = resolve(project.directory, "package.json");
     const authored = await project.environment.files.readTextFile(path);
-    const manifest = schema.jsonObject().parse(JSON.parse(authored));
+    const {
+        version: _version,
+        imports,
+        ...manifest
+    } = schema.jsonObject().parse(JSON.parse(authored));
     const exports = schema.jsonObject().parse(manifest["exports"]);
-    const { version } = project.packageJson.package;
 
-    // take the authored bytes when they list the version and no test layer
-    const isTested = Object.hasOwn(exports, TEST_EXPORT);
-    if (manifest["version"] === version && !isTested) {
-        return new TextEncoder().encode(authored);
-    }
-
-    // otherwise list the release's version, and only the exports the build ships
+    // list the shipped exports, and the package module a release writes
     const shipped = Object.fromEntries(
         Object.entries(exports).filter(([name]) => name !== TEST_EXPORT),
     );
-    const released = { ...manifest, version, exports: shipped };
+    const built = {
+        ...manifest,
+        exports: shipped,
+        imports: {
+            ...JsonValue.object(imports ?? {}),
+            [PackageModule.specifier(project.packageJson.package.id)]: `./${PackageModule.path}`,
+        },
+    };
 
-    return new TextEncoder().encode(`${JSON.stringify(released, null, 4)}\n`);
+    return new TextEncoder().encode(`${JSON.stringify(built, null, 4)}\n`);
 }
 
 /** Plan the requested module outputs and the prerender output, refusing invalid plans. */
@@ -1177,7 +1211,7 @@ async function retain(project: Project, files: BuildDirectory): Promise<void> {
     }
 
     // retain the authored package declarations, package.json at the version the build releases
-    files.retain("package.json", await releasedManifest(project));
+    files.retain("package.json", await builtManifest(project));
     const system = project.environment.files;
     files.retain("destack.json", await system.readFile(resolve(project.directory, "destack.json")));
 

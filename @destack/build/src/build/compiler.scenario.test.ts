@@ -4,7 +4,7 @@ import { testHost } from "@destack/test/host";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BuildCopy, Compiler } from "../index.ts";
-import type { BuildManifest } from "@destack/package/manifest";
+import { BuildManifest } from "@destack/package/manifest";
 import { request } from "../../tests/fixture/library/request.ts";
 import {
     expectFiles,
@@ -168,6 +168,58 @@ test("record the Destack version", async () => {
             toolchain.version,
             "2026.11.0",
         ]);
+    } finally {
+        await files.remove(directory, { recursive: true });
+    }
+});
+
+test("build one content at every version", async () => {
+    // build the library, reading its package, at two versions
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = await files.makeTemporaryDirectory("build-version-");
+    const source = join(directory, "source");
+    await files.copy(
+        fileURLToPath(new URL("../../tests/fixture/library/source/", import.meta.url)),
+        source,
+    );
+    const note = join(source, "src/note.ts");
+    const read = "\nexport const own = import.meta.destack.package.name;\n";
+    await files.writeTextFile(note, (await files.readTextFile(note)) + read);
+    const name = "@example/build-library";
+    await using store = await LocalBuildStore.temporary(environment);
+    await using builder = await Compiler.start(source, {
+        store,
+        toolchain: async () => Toolchain.workspace(),
+    });
+
+    try {
+        const library = { ...request, directory: source };
+        const { build: first } = await builder.build({
+            ...library,
+            versions: { [name]: "2026.11.0" },
+        });
+        const { build: second } = await builder.build({
+            ...library,
+            versions: { [name]: "2026.11.1" },
+        });
+
+        // keep the versions in the manifests alone, the content and its files the same
+        const listed = async (built: typeof first) =>
+            (await built.files()).map((file) => [file.path, file.digest]);
+        expect({
+            versions: [first.manifest.package.version, second.manifest.package.version],
+            isSameContent:
+                (await BuildManifest.content(first.manifest, crypto)) ===
+                (await BuildManifest.content(second.manifest, crypto)),
+            isSameFiles:
+                JSON.stringify(await listed(first)) === JSON.stringify(await listed(second)),
+        }).toEqual({
+            versions: ["2026.11.0", "2026.11.1"],
+            isSameContent: true,
+            isSameFiles: true,
+        });
     } finally {
         await files.remove(directory, { recursive: true });
     }
@@ -369,7 +421,7 @@ test("write warm assets", async () => {
         await write("src/note.ts", `import "./card.css";\n${note}`);
         const carded = await build();
 
-        // start a worker, edit the script beside it, edit the worker, then drop it
+        // start a worker, edit the script beside it, edit the worker and a module it shares, then drop it
         const worker = `export const echo = () =>\n    new Worker(new URL("./echo.worker.ts", import.meta.url), { type: "module" });\n`;
         await write("src/echo.worker.ts", "self.postMessage(1);\n");
         await write("src/note.ts", `${note}\n${worker}`);
@@ -378,6 +430,18 @@ test("write warm assets", async () => {
         const kept = await build();
         await write("src/echo.worker.ts", "self.postMessage(2);\n");
         const reworked = await build();
+        await write("src/count.ts", "export const count = 3;\n");
+        await write(
+            "src/echo.worker.ts",
+            'import { count } from "./count.ts";\nself.postMessage(count);\n',
+        );
+        await write(
+            "src/note.ts",
+            `import { count } from "./count.ts";\n${note}\n${worker}export const total = count;\n`,
+        );
+        const shared = await build();
+        await write("src/count.ts", "export const count = 4;\n");
+        const recounted = await build();
         await write("src/note.ts", note);
         const stopped = await build();
 
@@ -396,10 +460,12 @@ test("write warm assets", async () => {
         // expect one worker kept across an edit beside it, replaced by its edit and dropped with its import
         const path = "asset/echo.worker-*.js";
         const echo = String(started[path]);
-        expect([started, kept, reworked, stopped]).toEqual([
+        expect([started, kept, reworked, shared, recounted, stopped]).toEqual([
             { [path]: echo },
             { [path]: echo },
             { [path]: echo.replace("postMessage(1)", "postMessage(2)") },
+            { [path]: echo.replace("postMessage(1)", "postMessage(3)") },
+            { [path]: echo.replace("postMessage(1)", "postMessage(4)") },
             {},
         ]);
     } finally {

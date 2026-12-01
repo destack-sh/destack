@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Toolchain } from "@destack/check/toolchain";
 import { replaceTitle, Template } from "./template.ts";
-import { PackageId } from "@destack/package";
+import { PackageId, PackageModule } from "@destack/package";
+import { present, schema } from "@destack/schema";
 import { expectDirectory } from "../../tests/fixture/fixture.ts";
 
 /** The packages the instances depend on at a released version, the others at the default tag. */
@@ -16,9 +17,27 @@ test("instantiate the template package", async () => {
     const environment = simulation.environment("test");
     const { files } = environment;
     const directory = await files.makeTemporaryDirectory("template-");
-    const template = await Template.read(
+    const source = await Template.read(
         fileURLToPath(new URL("../../../template-blank/", import.meta.url)),
         files,
+    );
+
+    // give the template the package file its build has, with its package's module
+    const decoder = new TextDecoder();
+    const read = (path: string) =>
+        schema
+            .jsonObject()
+            .parse(JSON.parse(decoder.decode(present(source.files.get(path), path))));
+    const id = PackageId.parse(read("destack.json")["id"]);
+    const built = {
+        ...read("package.json"),
+        imports: { [PackageModule.specifier(id)]: `./${PackageModule.path}` },
+    };
+    const template = new Template(
+        new Map([
+            ...source.files,
+            ["package.json", new TextEncoder().encode(JSON.stringify(built))],
+        ]),
     );
     const parameters: TemplateInput = {
         id: PackageId.parse("package-01996ab0-0000-7000-8000-000000000005"),
@@ -28,7 +47,7 @@ test("instantiate the template package", async () => {
     };
 
     try {
-        // instantiate the package into a new directory
+        // instantiate the package into a new directory, without the template's package module
         const destination = join(directory, "notes");
         await template.write(destination, parameters, Toolchain.workspace(), files);
 

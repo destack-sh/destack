@@ -1,5 +1,5 @@
 import { type Environment, type FileSystem, Pipe, waitAborted } from "@destack/environment";
-import { Digest, type DigestCrypto, found, present, schema } from "@destack/schema";
+import { Digest, type DigestCrypto, found, present, schema, type Version } from "@destack/schema";
 import type { BlobStorage } from "@destack/resource";
 import {
     and,
@@ -1276,6 +1276,42 @@ export class BuildStore<
     /** Delete what nothing retains. */
     async prune(): Promise<void> {
         await this.blobs.collect(0);
+    }
+
+    /** Store a build's content under a release, a new manifest over the same lists and files. */
+    async release(
+        digest: Digest,
+        versions: { readonly version: Version; readonly destack: Version },
+    ): Promise<Digest> {
+        // leave an npm unit's build, and one already at the versions, as it is
+        const source = await this.contents(digest);
+        const { manifest } = source;
+        if (
+            !BuildManifest.isPackage(manifest) ||
+            (manifest.package.version === versions.version && manifest.destack === versions.destack)
+        ) {
+            return digest;
+        }
+
+        // store the manifest of the release over the same content
+        const released = new BuildReader(
+            {
+                ...manifest,
+                package: { ...manifest.package, version: versions.version },
+                destack: versions.destack,
+            },
+            source.stream,
+            this.environment.crypto,
+            new BuildListCache(),
+        );
+        const stored = await this.put(released);
+
+        // give it the source's graph, which names packages without versions, unless it has one
+        if (!(await this.isIndexed(stored)) && (await this.isIndexed(digest))) {
+            await this.attachGraph(stored, await this.graph(digest));
+        }
+
+        return stored;
     }
 
     /** Read a build's manifest, verified and parsed once. */

@@ -1,8 +1,9 @@
+import { PackageModule } from "@destack/package";
 import { posix } from "node:path";
 import MagicString, { type SourceMap } from "magic-string";
 import { type ESTree, parseSync } from "rolldown/utils";
 import { type Plugin, rolldown } from "rolldown";
-import { Digest, present, Version } from "@destack/schema";
+import { Digest, type JsonObject, present, Version } from "@destack/schema";
 import {
     BuildImage,
     BuildListCache,
@@ -219,25 +220,38 @@ export class BuildLink {
             return image;
         }
 
-        // reuse a cached link
+        // reuse the link of the same content, released at the root's version
+        const { crypto } = store.environment;
+        const content = async (digest: Digest) =>
+            await BuildManifest.content(await store.get(digest), crypto);
+        const isMinified = Version.isRelease(root.manifest.package.version);
         const key = await Digest.json(
             {
                 kind: "link",
                 format: LINK_FORMAT,
                 compiler: COMPILER_VERSION,
-                image,
-                builtins: [...builtins.values()].map((builtin) => builtin.root).toSorted(),
+                image: await BuildLink.#content(value, content),
+                builtins: (
+                    await Promise.all(
+                        [...builtins.values()].map((builtin) => content(builtin.root)),
+                    )
+                ).toSorted(),
+                isMinified,
             },
-            store.environment.crypto,
+            crypto,
         );
         const cached = await store.cache.get(key);
-        span.setAttribute("destack.bundle.cached", cached?.kind === "image");
-        if (cached?.kind === "image") {
-            return cached.image;
+        span.setAttribute("destack.bundle.cached", cached?.kind === "build");
+        if (cached?.kind === "build") {
+            const released = await store.release(cached.manifest, {
+                version: BuildManifest.package(root.manifest).version,
+                destack: root.manifest.destack,
+            });
+
+            return await store.putImage(await BuildLink.#rooted(value, released, store));
         }
 
         // resolve the browser modules of the image and its builtins
-        const { crypto } = store.environment;
         const read = (digest: Digest) => store.get(digest);
         const resolution = await scope.span("destack.bundle.resolve", {}, async () => {
             const map = await BuildImage.imports(
@@ -249,13 +263,7 @@ export class BuildLink {
                 "export",
             );
 
-            return await ModuleResolution.of(
-                map,
-                value.root,
-                PREFIXES,
-                async (build) => BuildManifest.dependencies(await read(build), "browser"),
-                crypto,
-            );
+            return await ModuleResolution.of(map, value.root, PREFIXES, read, crypto);
         });
         const reading = BuildLink.#reading(resolution, store);
 
@@ -272,7 +280,7 @@ export class BuildLink {
                 () =>
                     BuildLink.of(resolution, entries, {
                         directory: output.directory,
-                        isMinified: Version.isRelease(root.manifest.package.version),
+                        isMinified,
                         ...reading,
                     }),
                 { isLong: true },
@@ -290,10 +298,30 @@ export class BuildLink {
         const bundled = await scope.span("destack.bundle.write", {}, () =>
             BuildLink.#write(root, output, bundle, requires, store),
         );
-        const linked = await store.putImage(await BuildLink.#rooted(value, bundled, store));
-        await store.cache.set(key, { kind: "image", image: linked });
+        await store.cache.set(key, { kind: "build", manifest: bundled });
 
-        return linked;
+        return await store.putImage(await BuildLink.#rooted(value, bundled, store));
+    }
+
+    /** Digest an image's content: each build's content and its links, the same across releases. */
+    static async #content(
+        value: BuildImage,
+        content: (digest: Digest) => Promise<Digest>,
+    ): Promise<JsonObject> {
+        // map each build and each of its links to its content
+        const builds = await Promise.all(
+            Object.entries(value.builds).map(async ([digest, links]) => {
+                const linked = await Promise.all(
+                    Object.entries(links).map(
+                        async ([name, each]) => [name, await content(each)] as const,
+                    ),
+                );
+
+                return [await content(Digest.parse(digest)), Object.fromEntries(linked)] as const;
+            }),
+        );
+
+        return { root: await content(value.root), builds: Object.fromEntries(builds) };
     }
 
     /** Report whether a path holds a module or source map of an output. */
@@ -527,8 +555,11 @@ export class BuildLink {
         for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
             const chunk = chunks.get(next);
             for (const imported of [...(chunk?.imports ?? []), ...(chunk?.dynamicImports ?? [])]) {
+                // list an import of another build, leaving the package modules releases provide
                 if (!chunks.has(imported)) {
-                    external.add(imported);
+                    if (!PackageModule.isSpecifier(imported)) {
+                        external.add(imported);
+                    }
                 } else if (!reached.has(imported)) {
                     reached.add(imported);
                     pending.push(imported);
@@ -549,6 +580,11 @@ export class BuildLink {
                 // keep an entry as it is
                 if (importer === undefined) {
                     return { id: specifier };
+                }
+
+                // keep a package's module external, as each release has its own
+                if (PackageModule.isSpecifier(specifier)) {
+                    return { id: specifier, external: true, moduleSideEffects: false };
                 }
 
                 // resolve through the image, refusing an unknown module

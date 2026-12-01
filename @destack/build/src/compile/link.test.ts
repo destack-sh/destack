@@ -1,4 +1,4 @@
-import { ModuleResolution } from "@destack/package/manifest";
+import { BuildManifest, MANIFEST_FORMAT, ModuleResolution } from "@destack/package/manifest";
 import { Digest } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
@@ -6,6 +6,30 @@ import { BuildLink } from "./link.ts";
 
 /** The prefixes of the builds' files and modules. */
 const PREFIXES = { builds: "/.destack/build/", modules: "/.destack/module/" };
+
+/** A list file of a manifest, empty. */
+const LIST = { digest: "0".repeat(64), size: 2, mediaType: "application/json" } as const;
+
+/** The manifest of a fixture build, an npm unit importing nothing. */
+const MANIFEST = BuildManifest.parse({
+    formatVersion: MANIFEST_FORMAT,
+    package: { name: "fixture", version: "1.0.0", integrity: "sha512-fixture" },
+    role: "library",
+    destack: "2026.11.0",
+    language: "typescript",
+    sideEffects: true,
+    requires: {},
+    lists: {
+        files: { ...LIST, path: "manifest/files.json" },
+        sourceMaps: { ...LIST, path: "manifest/sourceMaps.json" },
+        declarations: { ...LIST, path: "manifest/declarations.json" },
+        relationships: { ...LIST, path: "manifest/relationships.json" },
+        tables: { ...LIST, path: "manifest/tables.json" },
+        outputs: {},
+    },
+    interface: "0".repeat(64),
+    outputs: {},
+});
 
 /** The image's root build. */
 const ROOT = Digest.parse("a".repeat(64));
@@ -34,7 +58,7 @@ test("drop pure unused imports", async () => {
         },
         ROOT,
         PREFIXES,
-        async () => [],
+        async () => MANIFEST,
         crypto,
     );
     const buildOf = (url: string) => resolution.locate(url)?.build;
@@ -66,7 +90,7 @@ test("place hashed assets", async () => {
         { imports: {}, scopes: {} },
         ROOT,
         PREFIXES,
-        async () => [],
+        async () => MANIFEST,
         crypto,
     );
     const code = [

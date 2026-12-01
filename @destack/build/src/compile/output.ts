@@ -1,3 +1,4 @@
+import { PackageModule } from "@destack/package";
 import { TelemetryScope } from "@destack/telemetry";
 import { isAbsolute, posix, resolve } from "node:path";
 import { build, type InlineConfig, type Plugin, type PluginOption } from "vite";
@@ -685,12 +686,16 @@ export class ModuleOutput implements Compilation {
                     : []),
                 ...this.#packagePlugins(compiled, facades, input, locations),
                 ...plugins,
-                modulePlugin(this.#transformer),
+                modulePlugin(this.#transformer, "release"),
             ],
             // give worker bundles their modules' metadata and the browser baseline too
             // NOTE #Incomplete: a warm rebuild leaves a worker stale when a module it shares with the page changes
             worker: {
-                plugins: () => [modulePlugin(this.#transformer), baselinePlugin(), contextPlugin()],
+                plugins: () => [
+                    modulePlugin(this.#transformer, "release"),
+                    baselinePlugin(),
+                    contextPlugin(),
+                ],
             },
             build: {
                 emitAssets: true,
@@ -730,7 +735,7 @@ export class ModuleOutput implements Compilation {
             assetPlugin(project.environment.files, input.recorder),
             ...this.#packagePlugins(compiled, facades, input, locations),
             ...(await flattenPlugins(plugins)),
-            modulePlugin(this.#transformer),
+            modulePlugin(this.#transformer, "release"),
         ];
         const ordered = [
             ...flattened.filter((plugin) => plugin.enforce === "pre"),
@@ -1168,7 +1173,10 @@ export class ModuleOutput implements Compilation {
                     chunks.push(imported.path);
                 } else if (isDependency) {
                     imports.add(imported.path);
-                } else if (!isRuntimeModule(imported.path, this.runtime)) {
+                } else if (
+                    !PackageModule.isSpecifier(imported.path) &&
+                    !isRuntimeModule(imported.path, this.runtime)
+                ) {
                     throw BuildError.of(
                         "RUNTIME_MODULE_INVALID",
                         `external import '${imported.path}' of '${entrypoint}' is invalid: not supported on '${this.runtime}'`,
