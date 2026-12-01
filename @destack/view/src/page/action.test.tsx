@@ -23,7 +23,7 @@ import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import type { Environment } from "@destack/environment";
 import { ObjectRemote } from "@destack/object/client";
-import { ObjectClient } from "@destack/object/device";
+import { ObjectReplica } from "@destack/object/device";
 import { type ObjectReference, Scope } from "@destack/sync";
 import { testWorld } from "../test/browser.ts";
 import { render } from "../test/index.ts";
@@ -550,8 +550,8 @@ const BOARDS = [
 /** Open a board's cards offline, as a page keeps them, predicting every change locally. */
 async function openBoard(environment: Environment, scope: string) {
     // keep the cards in a local database whose server never answers
-    const storage = await TestDatabase.create(ObjectClient.tables({ card }), { environment });
-    const client = await ObjectClient.open({
+    const storage = await TestDatabase.create(ObjectReplica.tables({ card }), { environment });
+    const client = await ObjectReplica.open({
         environment,
         database: storage.database,
         objects: { card },
@@ -563,7 +563,7 @@ async function openBoard(environment: Environment, scope: string) {
         remote: ObjectRemote.unanswered(),
     });
     onTestFinished(async () => {
-        await client.close();
+        await client.$close();
         await storage.close();
     });
 
@@ -598,15 +598,15 @@ async function openPage() {
         [first, "Bread"],
         [second, "Cheese"],
     ] as const) {
-        const { id } = await client.mutate(card).create({ title }).predicted;
-        cards.push(card.policy.reference(client.scope, id));
+        const { id } = await client.card.create({ title }).predicted;
+        cards.push(card.policy.reference(client.$scope, id));
     }
     const state = async () =>
         (
             await Promise.all(
                 [first, second].map(async (client) => {
                     const live = client
-                        .queryType(card)
+                        .$collection(card)
                         .findMany({ orderBy: { title: "asc" } })
                         .subscribe();
                     const rows = await live.read();
@@ -767,9 +767,9 @@ test("pick from search results", async () => {
     const { actions, clients } = await openPage();
     const [first] = clients;
     for (let index = 0; index < 210; index += 1) {
-        await first.mutate(card).create({ title: `Card ${String(index)}` }).predicted;
+        await first.card.create({ title: `Card ${String(index)}` }).predicted;
     }
-    await first.mutate(card).create({ title: "Zebra crossing" }).predicted;
+    await first.card.create({ title: "Zebra crossing" }).predicted;
     const localization = Localization.of("en", []);
     const input = present(
         follow.inputs.find(({ name }) => name === "after"),
@@ -818,8 +818,8 @@ test("search scopes live", async () => {
     // search the cards of the first board as a person types
     const { actions, clients } = await openPage();
     const [first, second] = clients;
-    await first.mutate(card).create({ title: "The order book" }).predicted;
-    await second.mutate(card).create({ title: "Order" }).predicted;
+    await first.card.create({ title: "The order book" }).predicted;
+    await second.card.create({ title: "Order" }).predicted;
     actions.attach({ clients: new Map([[BOARDS[0], first]]), scope: BOARDS[0] });
     const [text, setText] = createSignal<string | undefined>("order");
     const { container } = render(
@@ -856,9 +856,9 @@ test("search scopes live", async () => {
         scope: BOARDS[0],
     });
     await settle("Order,The order book pending");
-    const { id } = await first.mutate(card).create({ title: "Order form" }).predicted;
+    const { id } = await first.card.create({ title: "Order form" }).predicted;
     await settle("Order,Order form,The order book pending");
-    await first.mutate(card).update({ id, title: "Margins" }).predicted;
+    await first.card.update({ id, title: "Margins" }).predicted;
     await settle("Order,The order book pending");
 
     // type on once typing pauses, and clear the text
@@ -870,7 +870,7 @@ test("search scopes live", async () => {
     setText("bokk");
     await testWorld().simulation.sleep(200);
     await settle("The order book pendingbook");
-    await first.mutate(card).create({ title: "Bokk choy" }).predicted;
+    await first.card.create({ title: "Bokk choy" }).predicted;
     await settle("Bokk choy pending");
     setText(undefined);
     await settle("");

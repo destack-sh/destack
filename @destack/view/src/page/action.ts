@@ -357,7 +357,7 @@ export class ActionRegistry {
     async #listed(running: readonly Action[], places: readonly Place[]): Promise<Action[]> {
         // read the rows of the nearest objects of each type the page opens
         const types = new Set(
-            [...(this.#host?.clients.values() ?? [])].flatMap(({ objects }) => objects),
+            [...(this.#host?.clients.values() ?? [])].flatMap(({ $objects: objects }) => objects),
         );
         const lists: Action[] = [];
         const listed = new Set<ObjectType>();
@@ -370,8 +370,9 @@ export class ActionRegistry {
                 const client = this.#host?.clients.get(scope);
                 if (client !== undefined) {
                     const inScope = references.filter((each) => each.scope === scope);
-                    known.push(...(await client.fetch(inScope)));
-                    moment ??= client.context().moment;
+                    const rows = await client.$collection(type).getMany(inScope);
+                    known.push(...rows.map((row) => JsonValue.object(row)));
+                    moment ??= client.$context().moment;
                 }
             }
 
@@ -490,11 +491,11 @@ export class ActionRegistry {
         if (client === undefined) {
             return [];
         }
-        const searched = types === "any" ? client.objects : types;
-        const live = client.search(text, { types: searched, where, limit: CHOICES });
+        const searched = types === "any" ? client.$objects : types;
+        const live = client.$search(text, { types: searched, where, limit: CHOICES });
         const { hits } = await live.read();
         await live.close();
-        const { moment } = client.context();
+        const { moment } = client.$context();
 
         return hits.map((hit) => Choice.hit(hit, moment, localization));
     }
@@ -505,7 +506,7 @@ export class ActionRegistry {
             ? this.#clientOf(
                   value.types === "any" ? undefined : value.types[0],
                   this.#scopeAt(action, element),
-              )?.scope
+              )?.$scope
             : undefined;
     }
 
@@ -545,7 +546,7 @@ export class ActionRegistry {
             // follow the rows until the caller stops
             const client = this.#host?.clients.get(scope);
             const where = { id: { in: references.map(({ id }) => id) } };
-            const live = client?.queryType(call.object).findMany({ where }).subscribe();
+            const live = client?.$collection(call.object).findMany({ where }).subscribe();
             if (live === undefined) {
                 return;
             }
@@ -599,11 +600,14 @@ export class ActionRegistry {
             return `${count} ${localization.render(type.declared.title, { count: several.length })}`;
         }
         const client = lone === undefined ? undefined : this.#host?.clients.get(lone.scope);
-        const [row] = lone === undefined || client === undefined ? [] : await client.fetch([lone]);
+        const row =
+            lone === undefined || client === undefined
+                ? undefined
+                : await client.$collection(type).get(lone);
 
         return row === undefined || client === undefined
             ? undefined
-            : type.appearance(row, client.context().moment, localization).title;
+            : type.appearance(row, client.$context().moment, localization).title;
     }
 
     /** Find where an action runs for an element: there, else where the person last was. */
@@ -980,7 +984,8 @@ export class ActionRegistry {
         resolved: ActionResolution,
     ): Promise<readonly unknown[]> {
         // tell of a refusal after the prediction, whose own failure the caller takes
-        const { predicted, confirmed } = client.perform(action, resolved);
+        const submission = client.$perform(action, resolved);
+        const { predicted } = submission;
         const refuse = (error: unknown): void => {
             // leave a mutation a closing client still queues
             if (!(error instanceof DOMException && error.name === "AbortError")) {
@@ -988,7 +993,7 @@ export class ActionRegistry {
             }
         };
         void predicted.then(
-            () => confirmed.catch(refuse),
+            () => Promise.resolve(submission).catch(refuse),
             () => undefined,
         );
 
@@ -1021,7 +1026,7 @@ export class ActionRegistry {
         return ordered.find(
             (client) =>
                 client !== undefined &&
-                (type === undefined || client.objects.some((each) => each.same(type))),
+                (type === undefined || client.$objects.some((each) => each.same(type))),
         );
     }
 

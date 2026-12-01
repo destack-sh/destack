@@ -4,14 +4,14 @@ import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import { defineObject, field } from "@destack/object";
 import { ObjectRemote } from "@destack/object/client";
-import { ObjectClient } from "@destack/object/device";
+import { ObjectReplica } from "@destack/object/device";
 import { Digest, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { renderView } from "../page/mount.ts";
 import { Errored, For, Loading } from "../solid/flow.ts";
 import { createSignal } from "../solid/reactive.ts";
-import { useMutation, useQuery, useSetting } from "./index.ts";
+import { useClient, useQuery, useSetting } from "./index.ts";
 import { defineSetting } from "@destack/setting/declare";
 import { deviceSetting, setting } from "@destack/setting/object";
 import { changed, frame } from "../test/dom.ts";
@@ -87,12 +87,12 @@ const CONTEXT = {
 /** Open a board's cards offline, as a view's page keeps them, predicting every change locally. */
 async function openClient(
     environment: Environment,
-): Promise<ObjectClient<{ readonly card: typeof card }>> {
+): Promise<ObjectReplica<{ readonly card: typeof card }>> {
     // keep the cards in a local database whose server never answers
-    const storage = await TestDatabase.create(ObjectClient.tables({ card }), {
+    const storage = await TestDatabase.create(ObjectReplica.tables({ card }), {
         environment,
     });
-    const client = await ObjectClient.open({
+    const client = await ObjectReplica.open({
         environment,
         database: storage.database,
         objects: { card },
@@ -101,7 +101,7 @@ async function openClient(
         remote: ObjectRemote.unanswered(),
     });
     onTestFinished(async () => {
-        await client.close();
+        await client.$close();
         await storage.close();
     });
 
@@ -110,14 +110,15 @@ async function openClient(
 
 /** List the board's cards by title, renaming one through the view's mutations. */
 function Cards() {
-    const cards = useQuery({ card }, (query) => query.card.findMany({ orderBy: { title: "asc" } }));
-    const update = useMutation(card, "update");
+    const objects = useClient({ card });
+    const cards = useQuery(() => objects.card.findMany({ orderBy: { title: "asc" } }));
+    const update = objects.card.update;
 
     return (
         <ul data-complete={String(cards.isComplete())}>
             <For each={cards()}>
                 {(entry) => (
-                    <li onClick={() => update({ id: entry.id, title: `${entry.title}!` })}>
+                    <li onClick={() => void update({ id: entry.id, title: `${entry.title}!` })}>
                         {entry.title}
                     </li>
                 )}
@@ -139,9 +140,9 @@ test("show and rerender rows", async () => {
     // render two predicted cards under a loading boundary
     const { simulation, tab } = testWorld();
     const client = await openClient(simulation.environment("view"));
-    const created = client.mutation(async (mutation) => {
-        await mutation.call(card).create({ title: "Apples" });
-        await mutation.call(card).create({ title: "Bread" });
+    const created = client.$mutation(async (mutation) => {
+        await mutation.collection(card).create({ title: "Apples" });
+        await mutation.collection(card).create({ title: "Bread" });
     });
     await created.predicted;
     const element = document.createElement("main");
@@ -195,16 +196,15 @@ test("follow a changing filter", async () => {
     // follow the cards with one title under a loading boundary
     const { simulation, tab } = testWorld();
     const client = await openClient(simulation.environment("view"));
-    await client.mutate(card).create({ title: "Apples" }).predicted;
-    await client.mutate(card).create({ title: "Bread" }).predicted;
+    await client.card.create({ title: "Apples" }).predicted;
+    await client.card.create({ title: "Bread" }).predicted;
     const [title, setTitle] = createSignal("Apples");
     const element = document.createElement("main");
     onTestFinished(
         renderView(
             () => {
-                const cards = useQuery({ card }, (query) =>
-                    query.card.findMany({ where: { title: title() } }),
-                );
+                const objects = useClient({ card });
+                const cards = useQuery(() => objects.card.findMany({ where: { title: title() } }));
 
                 return (
                     <Loading fallback={<p>Loading</p>}>
@@ -259,8 +259,8 @@ test("open and close a space", async () => {
     // keep a card in a space the view's context does not open, and open it on request
     const { simulation, tab } = testWorld();
     const client = await openClient(simulation.environment("view"));
-    await client.mutation(async (mutation) => {
-        await mutation.call(card).create({ title: "Apples" });
+    await client.$mutation(async (mutation) => {
+        await mutation.collection(card).create({ title: "Apples" });
     }).predicted;
     const asked: string[] = [];
     let closing: AbortSignal | undefined;
@@ -273,13 +273,8 @@ test("open and close a space", async () => {
 
     // list the space's cards by its identifier
     const Opened = () => {
-        const cards = useQuery(
-            { card },
-            (query) => query.card.findMany({ orderBy: { title: "asc" } }),
-            {
-                scope: () => BOARD_ID,
-            },
-        );
+        const objects = useClient({ card }, { scope: () => BOARD_ID });
+        const cards = useQuery(() => objects.card.findMany({ orderBy: { title: "asc" } }));
 
         return <For each={cards()}>{(entry) => <li>{entry.title}</li>}</For>;
     };
@@ -324,7 +319,8 @@ test("fail unheld types", async () => {
             () => (
                 <Errored fallback={(error) => <p>{failureMessage(error())}</p>}>
                     {(() => {
-                        const boards = useQuery({ board }, (query) => query.board.findMany());
+                        const objects = useClient({ board });
+                        const boards = useQuery(() => objects.board.findMany());
 
                         return <p>{boards().length} boards</p>;
                     })()}
@@ -348,7 +344,7 @@ test("fail unheld types", async () => {
             },
         ),
     );
-    expect(element.textContent).toBe("the node has no object board");
+    await expect.poll(() => element.textContent).toBe("the node has no object board");
 });
 
 /** An editor mode the person sets, which a device may override. */
@@ -375,10 +371,10 @@ function EditorMode() {
 test("show a setting's value", async () => {
     // keep the person's settings and the device's own offline
     const { simulation, tab } = testWorld();
-    const storage = await TestDatabase.create(ObjectClient.tables({ setting, deviceSetting }), {
+    const storage = await TestDatabase.create(ObjectReplica.tables({ setting, deviceSetting }), {
         environment: simulation.environment("view"),
     });
-    const client = await ObjectClient.open({
+    const client = await ObjectReplica.open({
         environment: simulation.environment("view"),
         database: storage.database,
         objects: { setting, deviceSetting },
@@ -388,7 +384,7 @@ test("show a setting's value", async () => {
         remote: ObjectRemote.unanswered(),
     });
     onTestFinished(async () => {
-        await client.close();
+        await client.$close();
         await storage.close();
     });
 
@@ -417,7 +413,7 @@ test("show a setting's value", async () => {
         }),
     );
     await changed(element, () => element.textContent === "standard", RENDER_MILLISECONDS);
-    await client.mutate(deviceSetting).set({
+    await client.deviceSetting.set({
         packageId: editor.reference.packageId,
         name: editor.reference.name,
         value: "vim",
@@ -428,17 +424,17 @@ test("show a setting's value", async () => {
 });
 
 /** A space's language, which the space's members share rather than set for themselves. */
-const language = defineSetting({
-    name: "space.language",
-    title: t`Language`,
-    description: t`The space's language.`,
-    schema: schema.string(),
-    default: "en",
-    scope: "space",
+const zoom = defineSetting({
+    name: "device.zoom",
+    title: t`Zoom`,
+    description: t`The device's zoom.`,
+    schema: schema.number(),
+    default: 1,
+    scope: "device",
 });
 
-test("refuse a space setting", async () => {
-    // render a space setting through the person's settings
+test("refuse a device setting", async () => {
+    // render a device setting, which only the device itself reads
     const { simulation, tab } = testWorld();
     const client = await openClient(simulation.environment("view"));
     const element = document.createElement("main");
@@ -447,9 +443,9 @@ test("refuse a space setting", async () => {
             () => (
                 <Errored fallback={(error) => <p>{failureMessage(error())}</p>}>
                     {(() => {
-                        useSetting(language);
+                        useSetting(zoom);
 
-                        return <p>Language</p>;
+                        return <p>Zoom</p>;
                     })()}
                 </Errored>
             ),
@@ -472,6 +468,6 @@ test("refuse a space setting", async () => {
         ),
     );
     expect(element.textContent).toBe(
-        "setting 'space.language' is invalid: useSetting only reads the person's settings, not 'space' settings",
+        "setting 'device.zoom' is invalid: device settings unsupported by useSetting",
     );
 });

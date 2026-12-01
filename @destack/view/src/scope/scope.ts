@@ -1,47 +1,55 @@
 import { schema } from "@destack/schema";
 import type { Setting } from "@destack/setting";
-import { SettingValue } from "@destack/setting/object";
+import { setting, SettingValue } from "@destack/setting/object";
 import { type Accessor, createSignal, onCleanup } from "solid-js";
 import { useView } from "../page/context.ts";
-import { useClient } from "../page/view.ts";
 import { ViewError } from "../error/error.ts";
+import { useNode } from "./query.ts";
 
-/** Follow a setting's value for the page's person, their device's value first. */
+/** Follow a person's or a space's setting where the page stands, the device's value first. */
 export function useSetting<Value extends schema.Schema>(
     declared: Setting<Value>,
 ): Accessor<schema.Infer<Value> | undefined> {
-    // refuse a setting of another scope than the person's
-    if (declared.definition.scope !== "user") {
+    // refuse a device's setting, which only the device itself reads
+    const kind = declared.definition.scope;
+    if (kind === "device") {
         throw ViewError.of(
             "SETTING_SCOPE_INVALID",
-            `setting '${declared.definition.name}' is invalid: useSetting only reads the person's settings, not '${declared.definition.scope}' settings`,
+            `setting '${declared.definition.name}' is invalid: device settings unsupported by useSetting`,
         );
     }
 
-    // select the page's space and installation in the person's scope
+    // select the page's installation in the person's scope with their space, or in the space
     const context = useView();
-    const node = useClient(context.user.id);
-    const [value, setValue] = createSignal<schema.Infer<Value>>();
-    const selection = {
-        scope: context.user.id,
-        space: schema.identifier("space").parse(context.space),
-        installation: schema.identifier("installation").parse(context.installation),
-    };
+    const space = schema.identifier("space").parse(context.space);
+    const installation = schema.identifier("installation").parse(context.installation);
+    const selection =
+        kind === "user"
+            ? { scope: context.user.id, space, installation }
+            : { scope: space, installation };
     const at = {
-        scope: context.user.id,
+        scope: selection.scope,
         ...(context.device === undefined
             ? {}
             : { device: schema.identifier("device").parse(context.device) }),
     };
 
-    // resolve the setting now and after each change along the person's chain or on their device
+    // resolve the setting now and after each change along the scope's chain or on the device
+    const node = useNode(setting, { scope: () => selection.scope });
+    const [value, setValue] = createSignal<schema.Infer<Value>>();
     const stopping = new AbortController();
     onCleanup(() => stopping.abort());
-    const steps = SettingValue.follow(node, [declared.reference], at, stopping.signal);
     void (async () => {
-        for await (const { chain, values, device } of steps) {
-            const resolved = declared.resolve(selection, values, chain, device).value;
-            setValue(() => resolved);
+        // follow the setting once its scope's node opens
+        const scoped = node();
+        const opened = scoped.kind === "open" ? scoped.node : await scoped.node;
+        const live = SettingValue.query(opened, declared, selection, at).subscribe();
+        try {
+            for await (const resolution of live.watch(stopping.signal)) {
+                setValue(() => resolution.value);
+            }
+        } finally {
+            await live.close();
         }
     })().catch((error: unknown) => {
         if (!stopping.signal.aborted) {

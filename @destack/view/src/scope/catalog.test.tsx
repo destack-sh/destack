@@ -5,7 +5,8 @@ import { TestDatabase } from "@destack/db/test";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { defineObject, field, objectView, presentable } from "@destack/object";
 import { ObjectRemote } from "@destack/object/client";
-import { ObjectClient } from "@destack/object/device";
+import { ObjectReplica } from "@destack/object/device";
+import type { ObjectNode } from "@destack/object/client";
 import { Digest, schema } from "@destack/schema";
 import { deviceSetting, setting } from "@destack/setting/object";
 import { Scope } from "@destack/sync";
@@ -63,7 +64,7 @@ function Views() {
             <output>{describe()}</output>
             <button
                 type="button"
-                onClick={() => catalog.arrange("open", { layout: { kind: "list" } })}
+                onClick={() => void catalog.arrange("open", { layout: { kind: "list" } })}
             >
                 List
             </button>
@@ -100,7 +101,7 @@ test("list saved and declared views", async () => {
                 },
                 signal: new AbortController().signal,
                 clients: () =>
-                    new Map<string, ObjectClient>([
+                    new Map<string, ObjectNode>([
                         [SPACE_ID, space],
                         [USER.id, person],
                     ]),
@@ -124,7 +125,7 @@ test("list saved and declared views", async () => {
     const declared = output();
 
     // save the open view as a board by state, then show it as a list for the person
-    await space.mutate(objectView).create({
+    await space.objectView.create({
         ...card.typeReference,
         name: "open",
         view: { title: t`Open`, layout: { kind: "board" }, groupBy: "state" },
@@ -151,9 +152,9 @@ async function openClient<
     environment: ReturnType<ReturnType<typeof testWorld>["simulation"]["environment"]>,
     objects: Objects,
     scope: string,
-): Promise<ObjectClient<Objects>> {
-    const storage = await TestDatabase.create(ObjectClient.tables(objects), { environment });
-    const client = await ObjectClient.open({
+): Promise<ObjectReplica<Objects>> {
+    const storage = await TestDatabase.create(ObjectReplica.tables(objects), { environment });
+    const client = await ObjectReplica.open({
         environment,
         database: storage.database,
         objects,
@@ -166,7 +167,7 @@ async function openClient<
         remote: ObjectRemote.unanswered(),
     });
     onTestFinished(async () => {
-        await client.close();
+        await client.$close();
         await storage.close();
     });
 

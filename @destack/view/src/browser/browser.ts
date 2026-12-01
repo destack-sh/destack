@@ -8,7 +8,7 @@ import "../styles/styles.ts";
 import { Catalog, Locale, type LocaleTag, Localization, SOURCE_LOCALE } from "@destack/locale";
 import { type JsonObject, present, schema, Version } from "@destack/schema";
 import { OriginPath, PackageId } from "@destack/package";
-import { BrowserTab, DeviceElection } from "@destack/object/client/browser";
+import { ObjectReplicaHandle, DeviceElection } from "@destack/object/client/browser";
 import { BrowserClient } from "@destack/account/browser";
 import { ObjectTypeReference, type Subject } from "@destack/sync";
 import { principal } from "@destack/access";
@@ -71,7 +71,7 @@ export async function mount(
     const requested = Promise.withResolvers<JsonObject>();
     const election = DeviceElection.start(
         deviceName,
-        BrowserTab.worker(deviceWorker, deviceName, requested.promise, environment),
+        ObjectReplicaHandle.worker(deviceWorker, deviceName, requested.promise, environment),
         environment,
     );
 
@@ -278,7 +278,7 @@ export async function mount(
             const { tabs, ready } = await tabbing;
             setClients(tabs);
             actions.attach({ clients: tabs, scope: context.space });
-            const pageUndo = new PageUndo([...tabs.values()].map((client) => client.undoStack));
+            const pageUndo = new PageUndo([...tabs.values()].map((client) => client.$undoStack));
             pageUndo.listen(stopping.signal);
             actions.handle(undo, {
                 run: async () => {
@@ -455,7 +455,7 @@ class PageLocalization {
 
 /** Follow the person's own scope at the device, presenting the page again after each change. */
 async function* follow(
-    tab: BrowserTab,
+    tab: ObjectReplicaHandle,
     page: Page,
     device: Subject,
     signal: AbortSignal,
@@ -463,11 +463,10 @@ async function* follow(
     // follow the person's presented settings along their chain and on this device, and their profile's language
     const person = schema.identifier("user").parse(page.context.user.id);
     const at = { scope: person, device: schema.identifier("device").parse(device.id) };
-    const settings = SettingValue.follow(tab, PRESENTED_SETTINGS, at, signal)[
-        Symbol.asyncIterator
-    ]();
+    const watched = SettingValue.values(tab, PRESENTED_SETTINGS, at).watch(signal);
+    const settings = watched[Symbol.asyncIterator]();
     const profile = tab
-        .queryType(user)
+        .$collection(user)
         .findFirst({ scopes: "every", where: { id: person } })
         .subscribe();
     const locales = profile.watch(signal)[Symbol.asyncIterator]();
@@ -613,7 +612,7 @@ async function openTabs(
     },
     environment: Environment<"workers" | BrowserCapability>,
 ): Promise<{
-    readonly tabs: Map<string, BrowserTab>;
+    readonly tabs: Map<string, ObjectReplicaHandle>;
     readonly open: ViewMount["open"];
     readonly ready: Promise<void>;
     readonly close: () => Promise<void>;
@@ -648,11 +647,11 @@ async function openTabs(
 
     // open a scope's tab over the device, usable at once as its sends wait for the device, ready once its access replica holds the scope's chain
     const instruments = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
-    const traced = (tab: BrowserTab) => {
+    const traced = (tab: ObjectReplicaHandle) => {
         const ready = instruments.span(
             "destack.tab.ready",
-            { "destack.scope.id": tab.scope },
-            () => tab.ready,
+            { "destack.scope.id": tab.$scope },
+            () => tab.$ready,
         );
 
         return { tab, ready };
@@ -660,7 +659,7 @@ async function openTabs(
 
     // join the device's channel once, through the first context scope's tab or the space's, and open each other scope over it
     const [[first, played] = [context.space, []], ...rest] = [...roles];
-    const base = BrowserTab.open({
+    const base = ObjectReplicaHandle.open({
         name,
         election,
         objects: DeviceRole.objects(view.objects, played),
@@ -670,13 +669,13 @@ async function openTabs(
         environment,
     });
     const openTab = (scope: string, plays: readonly DeviceRole[]) =>
-        traced(base.at(scope, DeviceRole.objects(view.objects, plays)));
+        traced(base.$at(scope, DeviceRole.objects(view.objects, plays)));
 
     // open another space of the person while a component asks, closing its tab once it stops
     const open = async (scope: string, signal: AbortSignal) => {
         // open its tab, closed with the asking component
         const { tab, ready } = openTab(scope, ["space"]);
-        signal.addEventListener("abort", () => void tab.close(), { once: true });
+        signal.addEventListener("abort", () => void tab.$close(), { once: true });
 
         // hand it out once ready
         await ready;
@@ -696,21 +695,20 @@ async function openTabs(
     const synced = own === undefined ? [] : [syncOwn(own, context.user.id)];
     const ready = Promise.all([...opened.map((each) => each.ready), ...synced]).then(() => {});
 
-    return { tabs, open, ready, close: () => base.close() };
+    return { tabs, open, ready, close: () => base.$close() };
 }
 
 /** Follow the person's settings and profile in their tab, settling once their first rows arrive. */
-async function syncOwn(tab: BrowserTab, scope: string): Promise<void> {
+async function syncOwn(tab: ObjectReplicaHandle, scope: string): Promise<void> {
     // follow the profile and settings of the person's own scope
-    const { query } = tab;
-    const profileKey = ObjectTypeReference.key(user.typeReference);
-    const settingKey = ObjectTypeReference.key(setting.typeReference);
-    const profile = present(query[profileKey], "the person's profile type");
-    const settings = present(query[settingKey], "the person's setting type");
+    const profile = tab.$collection(user);
+    const settings = tab.$collection(setting);
 
     // settle once both have their first rows
     await Promise.all([
-        profile.findMany({ scopes: "every", where: { id: scope } }).subscribe().ready,
+        profile
+            .findMany({ scopes: "every", where: { id: schema.identifier("user").parse(scope) } })
+            .subscribe().ready,
         settings.findMany({ where: { scope } }).subscribe().ready,
     ]);
 }

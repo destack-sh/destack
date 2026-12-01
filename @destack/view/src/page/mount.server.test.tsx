@@ -8,7 +8,7 @@ import { expect, test } from "@destack/test";
 import { createComponent } from "solid-js";
 import { renderToString } from "@solidjs/web";
 import { Loading } from "../solid/flow.ts";
-import { useQuery } from "../scope/query.ts";
+import { useClient, useQuery } from "../scope/query.ts";
 import { EnvironmentContext, useView } from "./context.ts";
 
 /** A note a view lists. */
@@ -27,7 +27,8 @@ test("prerender loading fallbacks", () => {
         createComponent(EnvironmentContext, {
             value: BrowserEnvironment.server(testHost(), "https://example.test/"),
             get children() {
-                const notes = useQuery({ note }, (query) => query.note.findMany());
+                const objects = useClient({ note });
+                const notes = useQuery(() => objects.note.findMany());
 
                 return [
                     createComponent(Loading, {
@@ -51,6 +52,6 @@ test("prerender loading fallbacks", () => {
 
     // expect both fallbacks rendered and marked as fallbacks for the browser's hydration, as a host mounts the view only there
     expect(html.replace(/<!--[^>]*-->/gu, "")).toEqual(
-        'loading notesloading space<script>(self.$R=self.$R||{})[""]=[];_$HY.r["01"]="$$f";_$HY.r["02"]="$$f";</script>',
+        'loading notesloading space<script>(self.$R=self.$R||{})[""]=[];_$HY.r["02"]="$$f";_$HY.r["03"]="$$f";</script>',
     );
 });

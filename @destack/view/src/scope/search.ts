@@ -1,7 +1,7 @@
 import type { Localization } from "@destack/locale";
 import { Choice } from "@destack/object";
 import {
-    type LiveQuery,
+    type Subscription,
     type ObjectNode,
     Observable,
     type SearchOptions,
@@ -65,7 +65,7 @@ export function useSearch(
         const typed = settled();
         const nodes = actions
             .clients()
-            .filter((node) => scope === undefined || node.scope === scope);
+            .filter((node) => scope === undefined || node.$scope === scope);
 
         return typed === undefined ? undefined : { typed, nodes };
     };
@@ -81,11 +81,11 @@ export function useSearch(
         // search each scope for the types it has
         const { typed, nodes } = search;
         const searches = nodes.map((node) => {
-            const held = types.filter((type) => node.objects.some((each) => each.same(type)));
+            const held = types.filter((type) => node.$objects.some((each) => each.same(type)));
 
             return {
                 node,
-                live: node.search(typed, { typos: "correct", ...rest, types: held }),
+                live: node.$search(typed, { typos: "correct", ...rest, types: held }),
             };
         });
 
@@ -127,7 +127,7 @@ interface Searched {
     /** The node it runs on. */
     readonly node: ObjectNode;
     /** The search. */
-    readonly live: LiveQuery<SearchResult>;
+    readonly live: Subscription<SearchResult>;
 }
 
 /** Follow searches together until the signal aborts, then close them. */
@@ -163,7 +163,7 @@ function listing(
     const best = found.find((each) => !each.isCorrected) ?? found[0];
     const choices = found
         .filter((each) => each.text === best?.text)
-        .flatMap(({ hits, node }) => hits.map((hit) => ({ hit, moment: node.context().moment })))
+        .flatMap(({ hits, node }) => hits.map((hit) => ({ hit, moment: node.$context().moment })))
         .toSorted((left, right) => right.hit.relevance - left.hit.relevance)
         .slice(0, limit)
         .map(({ hit, moment }) => Choice.hit(hit, moment, locale));

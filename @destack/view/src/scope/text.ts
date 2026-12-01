@@ -24,7 +24,7 @@ export function useText(
         // register the close while the memo owns its cleanup, before the node opens
         const closing = new AbortController();
         onCleanup(() => closing.abort());
-        const followed = (await nodes().node).text(object, id, field);
+        const followed = (await nodes().node).$text(object, id, field);
         if (closing.signal.aborted) {
             await followed.close();
         } else {

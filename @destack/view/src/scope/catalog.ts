@@ -1,12 +1,12 @@
 import { type ObjectType, ObjectView, objectView, type ViewPatch } from "@destack/object";
-import type { Mutator } from "@destack/object/client";
+import type { ObjectMethods } from "@destack/object/client";
 import { type Identifier, present, schema } from "@destack/schema";
 import { setting } from "@destack/setting/object";
 import { ObjectTypeReference } from "@destack/sync";
 import { type Accessor, createMemo } from "../solid/reactive.ts";
 import { views } from "../setting/view.ts";
 import { useView } from "../page/context.ts";
-import { useMutation, useQuery } from "./query.ts";
+import { useClient, useQuery } from "./query.ts";
 import { useSetting } from "./scope.ts";
 
 /** The views a space keeps of a type: declared and saved, each as the person arranged it. */
@@ -18,7 +18,7 @@ export class ViewCatalog {
     /** How the person arranged each view, by key. */
     readonly #patches: Accessor<Readonly<Record<string, ViewPatch>> | undefined>;
     /** Set the person's values of settings, as their own scope keeps them. */
-    readonly #set: Mutator<typeof setting>["set"];
+    readonly #set: ObjectMethods<typeof setting>["set"];
     /** The page's installation, where the person's arrangement of its views applies. */
     readonly #installation: Identifier<"installation">;
 
@@ -27,15 +27,16 @@ export class ViewCatalog {
         // follow the space's saved views of the type
         const { packageId, type: name } = type.typeReference;
         this.#key = ObjectTypeReference.key(type.typeReference);
-        const saved = useQuery({ objectView }, (query) =>
-            query.objectView.findMany({ where: { packageId, type: name } }),
+        const client = useClient({ objectView });
+        const saved = useQuery(() =>
+            client.objectView.findMany({ where: { packageId, type: name } }),
         );
 
         // follow the person's arrangement of them
         this.#patches = useSetting(views);
         const context = useView();
         this.#installation = schema.identifier("installation").parse(context.installation);
-        this.#set = useMutation(setting, "set", { scope: () => context.user.id });
+        this.#set = useClient({ setting }, { scope: () => context.user.id }).setting.set;
 
         // list the views as the person sees them
         this.views = createMemo(() => {
@@ -61,7 +62,7 @@ export class ViewCatalog {
     }
 
     /** Change how the person sees a view, keeping their other changes to it. */
-    arrange(name: string, patch: ViewPatch): ReturnType<Mutator<typeof setting>["set"]> {
+    arrange(name: string, patch: ViewPatch): ReturnType<ObjectMethods<typeof setting>["set"]> {
         // set every arrangement again in the page's installation, this view's changed
         const patches = this.#patches() ?? {};
         const key = this.#keyOf(name);

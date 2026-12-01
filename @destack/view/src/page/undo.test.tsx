@@ -4,7 +4,7 @@ import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import { defineObject, field } from "@destack/object";
 import { ObjectRemote } from "@destack/object/client";
-import { ObjectClient } from "@destack/object/device";
+import { ObjectReplica } from "@destack/object/device";
 import { schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
@@ -54,8 +54,8 @@ const USER = principal.user.reference(
 /** Open a board's cards offline, predicting every change locally. */
 async function openClient(environment: Environment) {
     // keep the cards in a local database whose server never answers
-    const storage = await TestDatabase.create(ObjectClient.tables({ card }), { environment });
-    const client = await ObjectClient.open({
+    const storage = await TestDatabase.create(ObjectReplica.tables({ card }), { environment });
+    const client = await ObjectReplica.open({
         environment,
         database: storage.database,
         objects: { card },
@@ -64,7 +64,7 @@ async function openClient(environment: Environment) {
         remote: ObjectRemote.unanswered(),
     });
     onTestFinished(async () => {
-        await client.close();
+        await client.$close();
         await storage.close();
     });
 
@@ -77,26 +77,26 @@ test("undo and redo across stacks", async () => {
     const [first, second] = [await openClient(tab), await openClient(tab)];
     const stopping = new AbortController();
     onTestFinished(() => stopping.abort());
-    const undo = new PageUndo([first.undoStack, second.undoStack]);
+    const undo = new PageUndo([first.$undoStack, second.$undoStack]);
     undo.listen(stopping.signal);
     const titles = async () =>
         Promise.all(
             [first, second].map(async (client) =>
-                (await client.database.select({ title: card.table.title }).from(card.table)).map(
+                (await client.$database.select({ title: card.table.title }).from(card.table)).map(
                     (row) => row.title,
                 ),
             ),
         );
 
     // create a card in each scope, retitle the first's, then the second's twice a gesture apart
-    const { id: apple } = await first.mutate(card).create({ title: "a" }).predicted;
-    const { id: bread } = await second.mutate(card).create({ title: "b" }).predicted;
+    const { id: apple } = await first.card.create({ title: "a" }).predicted;
+    const { id: bread } = await second.card.create({ title: "b" }).predicted;
     await simulation.jump(tab.clock.now() + 1000);
-    await first.mutate(card).update({ id: apple, title: "a1" }).predicted;
+    await first.card.update({ id: apple, title: "a1" }).predicted;
     await simulation.jump(tab.clock.now() + 1000);
-    await second.mutate(card).update({ id: bread, title: "b1" }).predicted;
+    await second.card.update({ id: bread, title: "b1" }).predicted;
     document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-    await second.mutate(card).update({ id: bread, title: "b2" }).predicted;
+    await second.card.update({ id: bread, title: "b2" }).predicted;
 
     // follow that the page can undo, and not yet redo
     const can = () => ({ undo: undo.canUndo(), redo: undo.canRedo() });

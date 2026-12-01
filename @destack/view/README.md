@@ -15,9 +15,9 @@ Packages declare views:
 Components read and change objects live:
 
 - `useQuery`: a relational query of an object type, followed live.
-- `useMutation`: a mutating method of an object type, predicted at once.
+- `useClient`: object types' collections on the view's nodes, their writes predicted at once.
 - `useForm` and `useText`: values as a form edits them, and a collaborative text field.
-- `useSetting`: a person's setting, followed live.
+- `useSetting`: a person's or a space's setting, followed live.
 - `useAction`: what an action does at a place, as buttons and menus draw it.
 
 Pages render and route:
@@ -37,7 +37,7 @@ Declare a notes view that lists and renames notes live:
 ```tsx
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, shareable } from "@destack/object";
-import { useMutation, useQuery } from "@destack/view";
+import { useClient, useQuery } from "@destack/view";
 import { defineView } from "@destack/view/declare";
 
 // declare a note type
@@ -53,9 +53,9 @@ const note = defineObject({
 /** List the notes, live. */
 function Notes() {
     // read the notes in title order, and rename one
-    const notes = useQuery({ note }, (query) => query.note.findMany({ orderBy: { title: "asc" } }));
-    const update = useMutation(note, "update");
-    const rename = (id: string) => update({ id, title: "Groceries" });
+    const client = useClient({ note });
+    const notes = useQuery(() => client.note.findMany({ orderBy: { title: "asc" } }));
+    const rename = (id: string) => client.note.update({ id, title: "Groceries" });
 
     return <p>{notes().length} notes</p>;
 }
@@ -92,10 +92,9 @@ A static view has an `origin`, `pages` with its paths, an optional `document`, a
 
 ### Live data
 
-`useQuery({ note }, (query) => query.note.findMany(…))` follows a query of notes, as in `@destack/db`, on the person's device.
-Its first argument lists the object types the query relates through, typing each relation as Drizzle's schema does.
-`useMutation(note, "update")` calls a method of notes, as in `@destack/object`, its prediction showing at once.
-Each reads and writes the scope the type lives in for the view, or `{ scope }`: `"home"`, `"account"`, or a space's identifier.
+`useClient({ note })` reads and calls notes as collections, as in `@destack/object`: `client.note.update(…)` shows its prediction at once.
+It reads and writes the scope the type lives in for the view, or `{ scope }`: `"home"`, `"account"`, or a space's identifier.
+`useQuery(() => client.note.findMany(…))` follows a collection's read live on the person's device, anew whenever what it reads changes.
 `useSearch(text, { types, limit })` finds objects as a person types, in the scopes of the view.
 `useFiles(note)` sends files of notes and writes their addresses, as `ObjectFileClient` in `@destack/object`.
 

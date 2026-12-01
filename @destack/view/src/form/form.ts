@@ -477,8 +477,7 @@ export class FormControl<Values extends object> {
         // follow a submission, a promise, or nothing once it is done
         try {
             const answer = this.#options.submit(this.#compose(), sent);
-            const settled =
-                answer === undefined || answer instanceof Promise ? answer : answer.confirmed;
+            const settled = answer === undefined ? undefined : Promise.resolve(answer);
             if (settled === undefined) {
                 this.#save(sent);
             } else {

@@ -5,7 +5,7 @@ import { WasmClient } from "@destack/db/browser";
 import { SqliteDatabase } from "@destack/db/sqlite";
 import { ObjectType } from "@destack/object";
 import { ObjectConnection, ObjectRemote } from "@destack/object/client";
-import { ObjectClient } from "@destack/object/device";
+import { ObjectReplica } from "@destack/object/device";
 import type { ExampleObjects } from "@destack/package/declare";
 import { Digest } from "@destack/schema";
 import { setting } from "@destack/setting/object";
@@ -98,7 +98,7 @@ async function openSample(
     };
 
     // open each scope the context opens, and make the example's calls there
-    const clients = new Map<string, ObjectClient>();
+    const clients = new Map<string, ObjectReplica>();
     for (const name of CONTEXT_SCOPES) {
         const opened = view.opens(name === "account" ? account : space);
         const scope = context[name];
@@ -112,7 +112,7 @@ async function openSample(
                         `view '${view.name}' is invalid: does not open ${call.object.name} in its '${name}'`,
                     );
                 }
-                await client.call(object, call.method, call.input).predicted;
+                await client.$call(object, call.method, call.input).predicted;
             }
             clients.set(scope, client);
         }
@@ -160,17 +160,17 @@ async function openScope(
     caller: ViewContext["user"],
     environment: Environment,
     signal: AbortSignal,
-): Promise<ObjectClient> {
+): Promise<ObjectReplica> {
     // keep the objects in memory, keyed by their package-qualified types
     const named = ObjectType.keyed(objects);
     const memory = await WasmClient.memory(environment);
-    const database = new SqliteDatabase(memory, ObjectClient.tables(named), "embedded", "writer", {
+    const database = new SqliteDatabase(memory, ObjectReplica.tables(named), "embedded", "writer", {
         environment,
         name: "memory",
     });
 
     // call a service that never answers
-    const client = await ObjectClient.open({
+    const client = await ObjectReplica.open({
         database,
         objects: named,
         scope,
@@ -179,7 +179,7 @@ async function openScope(
         remote: ObjectRemote.unanswered(),
     });
     signal.addEventListener("abort", () => {
-        void client.close().then(() => memory.close());
+        void client.$close().then(() => memory.close());
     });
 
     return client;

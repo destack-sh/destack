@@ -1,6 +1,12 @@
-import type { ObjectConnection, ObjectNode } from "@destack/object/client";
-import { type Client, type Package, type ProcedureRouter, PackageMount } from "@destack/object";
-import { type ClientOptions, createClient, type Endpoint } from "@destack/object/client";
+import { type Package, PackageMount } from "@destack/object";
+import {
+    type ObjectClient,
+    type ObjectsOf,
+    type ClientOptions,
+    type Endpoint,
+    type ObjectConnection,
+    ObjectCollection,
+} from "@destack/object/client";
 import { ScopePath } from "../declare/context.ts";
 import { ViewError } from "../error/error.ts";
 import { useEnvironment, useMount } from "./context.ts";
@@ -15,23 +21,10 @@ export function useConnect(): (path: string, scope: string) => ObjectConnection 
     return useMount().connect;
 }
 
-/** Read the open client of one of the mounted view's scopes. */
-export function useClient(scope: string): ObjectNode {
-    const client = useMount().clients().get(scope);
-    if (client === undefined) {
-        throw ViewError.of(
-            "SCOPE_BLOCKED",
-            `cannot open objects in '${scope}': the view does not open that scope`,
-        );
-    }
-
-    return client;
-}
-
 /** Connect to a package the mounted view declares, refusing any other. */
-export function usePackage<Definition extends ProcedureRouter>(
-    handle: Package & { readonly router: Definition },
-): Client<Definition> {
+export function usePackage<Handle extends Package>(
+    handle: Handle,
+): ObjectClient<ObjectsOf<Handle>> {
     // connect where the host mounted the declared package
     const { packages } = useMount();
     const environment = useEnvironment();
@@ -43,7 +36,7 @@ export function usePackage<Definition extends ProcedureRouter>(
         );
     }
 
-    return createClient(handle, options, environment);
+    return ObjectCollection.http(handle, options, environment);
 }
 
 /** Mount the packages a view declares below its space's path on its origin. */

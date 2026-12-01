@@ -9,10 +9,10 @@ import type { ViewContext } from "../declare/context.ts";
 import { defineView } from "../declare/view.ts";
 import { none } from "@destack/access";
 import { defineObject, field, ObjectType } from "@destack/object";
-import { useQuery } from "../scope/index.ts";
+import { useClient, useQuery } from "../scope/index.ts";
 import { connectBunSqlite } from "@destack/db/bun";
 import { type ObjectNode, ObjectConnection } from "@destack/object/client";
-import { ObjectClient } from "@destack/object/device";
+import { ObjectReplica } from "@destack/object/device";
 import { ViewServer } from "./server.ts";
 
 /** The package of the served view. */
@@ -115,7 +115,7 @@ test("report waiting queries", async () => {
     const clock = new SimulatedClock(0);
     const environment = { ...testHost(), clock };
     const objects = ObjectType.keyed([card]);
-    const database = await connectBunSqlite(":memory:", ObjectClient.tables(objects), {
+    const database = await connectBunSqlite(":memory:", ObjectReplica.tables(objects), {
         environment,
     });
     const remote = ObjectConnection.open({
@@ -124,7 +124,7 @@ test("report waiting queries", async () => {
         environment,
     });
     await using opened = new AsyncDisposableStack();
-    const client = await ObjectClient.start(
+    const client = await ObjectReplica.start(
         { database, objects, scope: CONTEXT.space, caller: CONTEXT.user, environment, remote },
         opened,
     );
@@ -135,7 +135,7 @@ test("report waiting queries", async () => {
     await response.text();
     expect(reported.map(String)).toEqual([
         "FamilyError: render of view 'tasks' is unavailable: has not ended within 5000 ms",
-        "FamilyError: render of view 'tasks' is unavailable: its query of 'card' in scope 'space-home' is still at step 'read access' after 5000 ms",
+        "FamilyError: render of view 'tasks' is unavailable: its query of 'card' is not ready after 5000 ms",
     ]);
 });
 
@@ -157,7 +157,8 @@ async function renderCards(
 ): Promise<Response> {
     // declare a view listing cards
     const Cards = () => {
-        const cards = useQuery({ card }, (query) => query.card.findMany({}));
+        const objects = useClient({ card });
+        const cards = useQuery(() => objects.card.findMany({}));
 
         return `${cards().length} cards`;
     };
