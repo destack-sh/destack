@@ -20,6 +20,8 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
     readonly #constants: () => Readonly<Record<string, string>>;
     /** The part whose absence is the value's absence. */
     readonly key: string;
+    /** The parts in the schema's order, the order a parse gives a value's keys. */
+    readonly #order: readonly string[];
 
     /** Store a value's parts in columns, some shared with the row, its constants in none. */
     constructor(definition: {
@@ -44,6 +46,7 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
         );
         this.#constants = definition.constants ?? (() => ({}));
         this.key = definition.key;
+        this.#order = Object.keys(definition.schema.shape);
 
         // make each shared part and constant optional, once the type resolves its constants
         this.input = schema.lazy(() => {
@@ -82,16 +85,18 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
             return null;
         }
 
-        // gather the stored and shared parts with the constant ones, leaving out an absent optional part
-        const columns = { ...this.shared, ...this.parts };
-        const stored = Object.entries(columns).flatMap(([part, column]) => {
-            const value = row[column];
+        // gather the constant, shared and stored parts in the schema's order, as a parse orders them, leaving out an absent optional part
+        const columns: Readonly<Record<string, string>> = { ...this.shared, ...this.parts };
+        const { constants } = this;
+        const parts = this.#order.flatMap((part) => {
+            const column = columns[part];
+            const value = constants[part] ?? (column === undefined ? undefined : row[column]);
 
             return value === null || value === undefined ? [] : [[part, value]];
         });
 
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- stored parts met the schema when written
-        return { ...this.constants, ...Object.fromEntries(stored) } as Value;
+        return Object.fromEntries(parts) as Value;
     }
 
     /** Write a value into its columns, refusing a changed constant or shared part. */

@@ -12,14 +12,14 @@ const reference = schema.object({
     id: schema.string().min(1),
 });
 
-/** A reference to an object of any type, over its four columns. */
+/** A reference to an object of any type, its four columns in another order than its schema. */
 const target = new Composite({
     schema: reference,
     parts: {
         packageId: "targetPackageId",
         type: "targetType",
-        scope: "targetScope",
         id: "targetId",
+        scope: "targetScope",
     },
     key: "id",
 });
@@ -62,6 +62,9 @@ test("read a row's composite columns as one value each, none where its key is ab
     };
 
     expect(links.record(row)).toEqual({ id: "link-1", target: task, list: null });
+
+    // read each value in its schema's order, as a parse orders it, whatever order it is stored in
+    expect(Object.keys(target.read(row) ?? {})).toEqual(Object.keys(reference.shape));
 });
 
 test("write a record's composite values into their columns, none as nulls", () => {
