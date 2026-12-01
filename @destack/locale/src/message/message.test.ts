@@ -4,7 +4,7 @@ import { argument, Message, plural, select, t, verbatim } from "./message.ts";
 /** The id of this package, whose modules the transform stamps. */
 const LOCALE = "package-01a10754-6288-731f-a2ef-8b79479a427a";
 
-test("write a placeholder per interpolation and escape the characters MessageFormat 2 reserves", () => {
+test("escape MessageFormat 2", () => {
     const greeting = t`Hello ${"Ana"}, use {braces} and | bars`;
     expect([greeting.source, greeting.values]).toEqual([
         "Hello {$p0}, use \\{braces\\} and \\| bars",
@@ -12,7 +12,7 @@ test("write a placeholder per interpolation and escape the characters MessageFor
     ]);
 });
 
-test("write a plural as a numeric selector, # standing for the count, the catch-all variant last", () => {
+test("write plurals", () => {
     const archived = t`Archived ${plural(2, { other: "# notes", one: "# note", zero: "no notes" })}`;
     expect([archived.source.split("\n"), archived.values]).toEqual([
         [
@@ -26,7 +26,7 @@ test("write a plural as a numeric selector, # standing for the count, the catch-
     ]);
 });
 
-test("write one variant per combination of several selectors", () => {
+test("combine selectors", () => {
     const message = t`${select("woman", { woman: "She", other: "They" })} shared ${plural(1, { one: "# note", other: "# notes" })}`;
     expect(message.source.split("\n")).toEqual([
         ".input {$p0 :string}",
@@ -39,7 +39,7 @@ test("write one variant per combination of several selectors", () => {
     ]);
 });
 
-test("leave each argument's value to the reader, naming its placeholder and its selector by the argument", () => {
+test("leave values to readers", () => {
     const shared = t`${argument("author")} shared ${plural(argument("count"), { one: "# note", other: "# notes" })} in ${"Trips"}`;
     expect([shared.source.split("\n"), shared.values]).toEqual([
         [
@@ -57,7 +57,7 @@ test("leave each argument's value to the reader, naming its placeholder and its 
     );
 });
 
-test("identify a message by its source and context alone, not its values", () => {
+test("identify by source and context", () => {
     expect([
         t`Archived ${"Trips"}`.id === t`Archived ${"Work"}`.id,
         t`Open`.id === t.context("action")`Open`.id,
@@ -65,11 +65,11 @@ test("identify a message by its source and context alone, not its values", () =>
     ]).toEqual([true, false, true]);
 });
 
-test("stamp messages with the package of the module writing them", () => {
+test("stamp the writing package", () => {
     expect([t`Open`.package, t.context("action")`Open`.package]).toEqual([LOCALE, LOCALE]);
 });
 
-test("refuse to write a message without the module the transform passes", async () => {
+test("require the module", async () => {
     // call the tag and the context directly, as an untransformed module would
     const strings = Object.assign(["Open"], { raw: ["Open"] });
     expect(await refusal(() => t(strings))).toEqual([
@@ -84,11 +84,11 @@ test("refuse to write a message without the module the transform passes", async 
     ]);
 });
 
-test("keep verbatim text a plain string with its values in place", () => {
+test("keep verbatim text", () => {
     expect(verbatim`Destack ${"2026.10.1"} on ${"macOS"}`).toBe("Destack 2026.10.1 on macOS");
 });
 
-test("keep a message's values as JSON it travels as, refusing a value that is no JSON", () => {
+test("keep values as JSON", () => {
     const stored = Message.parse(JSON.parse(JSON.stringify(t`Saved ${3} notes in ${"Trips"}`)));
     expect(stored.values).toEqual({ p0: 3, p1: "Trips" });
     expect(() => t`Saved at ${new Map()}`).toThrow(

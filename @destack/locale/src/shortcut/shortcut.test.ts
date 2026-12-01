@@ -18,7 +18,7 @@ function press(
     };
 }
 
-test("match key presses against shortcuts, mod being Command on Command platforms and Control elsewhere, and Option letters by their key", () => {
+test("match shortcuts by platform", () => {
     expect([
         Shortcut.matches("mod+k", press("k", { metaKey: true }), true),
         Shortcut.matches("mod+k", press("k", { ctrlKey: true }), true),
@@ -33,7 +33,7 @@ test("match key presses against shortcuts, mod being Command on Command platform
     ]).toEqual([true, false, true, true, true, false, true, false, true, false]);
 });
 
-test("write shortcuts with Command platform symbols, and with words joined by plus signs elsewhere", () => {
+test("write shortcuts by platform", () => {
     expect([
         Shortcut.format("mod+k", true),
         Shortcut.format("mod+k", false),
@@ -44,7 +44,7 @@ test("write shortcuts with Command platform symbols, and with words joined by pl
     ]).toEqual(["⌘K", "Ctrl+K", "⌥⇧D", "Alt+Shift+D", "⌘↵", "↑"]);
 });
 
-test("label a shortcut's keys as each platform prints them, Command platforms by their user agent", () => {
+test("label keys by platform", () => {
     expect([
         Shortcut.labels("mod+shift+k", true),
         Shortcut.labels("mod+shift+k", false),
@@ -64,7 +64,7 @@ test("label a shortcut's keys as each platform prints them, Command platforms by
     ]);
 });
 
-test("match a press by one shortcut alone", () => {
+test("match one shortcut", () => {
     const presses = {
         backspace: press("Backspace", {}, "Backspace"),
         delete: press("Delete", {}, "Delete"),
@@ -87,7 +87,7 @@ test("match a press by one shortcut alone", () => {
     });
 });
 
-test("write plus as a key, refusing a shift beside it", () => {
+test("write plus as a key", () => {
     expect([
         Shortcut.format("mod+plus", true),
         Shortcut.format("mod+plus", false),
@@ -99,7 +99,7 @@ test("write plus as a key, refusing a shift beside it", () => {
     ]).toEqual(["⌘+", "Ctrl++", "Control+Plus", "Space", true, false, false]);
 });
 
-test("read and write strokes pressed after one another", () => {
+test("roundtrip stroke sequences", () => {
     expect({
         strokes: Shortcut.strokes("mod+k mod+s"),
         formats: [Shortcut.format("g m", true), Shortcut.format("mod+k mod+s", false)],
@@ -115,7 +115,7 @@ test("read and write strokes pressed after one another", () => {
     });
 });
 
-test("check literal strokes pressed after one another", () => {
+test("check literal strokes", () => {
     expectTypeOf<ShortcutText<"g m">>().toEqualTypeOf<"g m">();
     expectTypeOf<ShortcutText<"mod+k mod+s">>().toEqualTypeOf<"mod+k mod+s">();
     expectTypeOf<ShortcutText<"g hyper+m">>().toEqualTypeOf<never>();

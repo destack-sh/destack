@@ -60,7 +60,7 @@ const GERMAN: Catalog = {
     },
 };
 
-test("render a message in the nearest translation along the reader's chain", () => {
+test("render the nearest translation", () => {
     expect([
         Localization.of("de-AT", [GERMAN]).render(archived(1)),
         Localization.of("de", [GERMAN]).render(archived(3)),
@@ -70,7 +70,7 @@ test("render a message in the nearest translation along the reader's chain", () 
     ]);
 });
 
-test("follow a changing localization, each use reading the current one", () => {
+test("follow a changing localization", () => {
     // follow the source language, then German once its catalog arrives
     let current = Localization.of("en", []);
     const followed = Localization.follow(() => current);
@@ -84,7 +84,7 @@ test("follow a changing localization, each use reading the current one", () => {
     });
 });
 
-test("render a message no catalog translates in its source text and language", () => {
+test("render untranslated source", () => {
     expect([
         Localization.of("en-GB", [GERMAN]).render(archived(1)),
         Localization.of("fr", [GERMAN]).render(archived(2)),
@@ -96,7 +96,7 @@ test("render a message no catalog translates in its source text and language", (
     ]);
 });
 
-test("translate the same source text of two packages by each package's own catalogs", () => {
+test("translate per package", () => {
     // write "Close" in both packages, each translated differently into German
     const notes = t.withModule(NOTES)`Close`;
     const mail = t.withModule(MAIL)`Close`;
@@ -113,7 +113,7 @@ test("translate the same source text of two packages by each package's own catal
     ]);
 });
 
-test("render a message given as another's value in the reader's language, from its own package", () => {
+test("render nested messages", () => {
     // write the mail package's action title around a label the notes package translates
     const label = t.withModule(NOTES)`Priority`;
     const title = t.withModule(MAIL)`Change ${argument("field")}`;
@@ -127,7 +127,7 @@ test("render a message given as another's value in the reader's language, from i
     );
 });
 
-test("ask for the catalogs of a package whose message renders without any", () => {
+test("request missing catalogs", () => {
     // render a notes message with its catalogs, and a mail message without any
     const requested: string[] = [];
     const german = Localization.of("de", [GERMAN], {
@@ -141,7 +141,7 @@ test("ask for the catalogs of a package whose message renders without any", () =
     });
 });
 
-test("select a variant by value with the catch-all covering unlisted values", () => {
+test("select variants", () => {
     const english = Localization.of("en", []);
     expect([
         english.render(replied("woman")),
@@ -150,7 +150,7 @@ test("select a variant by value with the catch-all covering unlisted values", ()
     ]).toEqual(["She replied", "He replied", "They replied"]);
 });
 
-test("write money from minor units by each currency's digits, and custom currencies by their code", () => {
+test("format money", () => {
     const [english, german] = [Localization.of("en", []), Localization.of("de", [])];
     expect([
         english.money(1200, "EUR"),
@@ -162,7 +162,7 @@ test("write money from minor units by each currency's digits, and custom currenc
     ]).toEqual(["€12.00", "12,00 €", "¥1,200", "KWD 1.200", "1,200 credits", "$0.00"]);
 });
 
-test("write numbers, dates, date ranges and lists as each locale does", () => {
+test("format numbers and dates", () => {
     const [english, german] = [Localization.of("en", []), Localization.of("de", [])];
     expect([
         english.number(1234.5),
@@ -185,7 +185,7 @@ test("write numbers, dates, date ranges and lists as each locale does", () => {
     ]);
 });
 
-test("write an instant relative to now in its largest whole unit, past and future", () => {
+test("format relative time", () => {
     const [english, german] = [Localization.of("en", []), Localization.of("de", [])];
     expect([
         english.relative(NOW - 3 * 24 * HOUR, NOW, { style: "narrow" }),
@@ -212,7 +212,7 @@ test("write an instant relative to now in its largest whole unit, past and futur
     ]);
 });
 
-test("render a message with the arguments its reader supplies, refusing one left out", () => {
+test("require arguments", () => {
     // render the notes' shared message for ada's two notes
     const shared = t.withModule(
         NOTES,
@@ -229,7 +229,7 @@ test("render a message with the arguments its reader supplies, refusing one left
     );
 });
 
-test("isolate text that runs against the page", () => {
+test("isolate opposing text", () => {
     const rendered = ["en", "de", "ar"].map((tag) => Localization.of(tag, []).render(t`Close`));
 
     expect(rendered).toEqual(["Close", "Close", `${OPEN}Close${CLOSE}`]);

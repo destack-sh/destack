@@ -28,7 +28,7 @@ test("read numbers as languages write them", () => {
     });
 });
 
-test("read what a format writes around a number", () => {
+test("parse formatted numbers", () => {
     expect({
         euro: read("de", ["1.234,50 €", "€ 12", "12"], { style: "currency", currency: "EUR" }),
         dollar: read("en", ["$1,234.50", "-$5", "USD 3"], { style: "currency", currency: "USD" }),

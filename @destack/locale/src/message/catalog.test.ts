@@ -8,18 +8,18 @@ const NOTES = "package-01996ab0-0000-7000-8000-000000000001";
 /** Another package, whose catalogs translate only its own messages. */
 const OTHER = "package-01996ab0-0000-7000-8000-000000000002";
 
-test("refuse a catalog whose locale is not a canonical tag", () => {
+test("refuse uncanonical locales", () => {
     expect([
         Catalog.safeParse({ package: NOTES, locale: "de", messages: {} }).success,
         Catalog.safeParse({ package: NOTES, locale: "de_at", messages: {} }).success,
     ]).toEqual([true, false]);
 });
 
-test("refuse a catalog that names no package", () => {
+test("refuse catalogs without packages", () => {
     expect(Catalog.safeParse({ locale: "de", messages: {} }).success).toBe(false);
 });
 
-test("read a build's catalog at the path naming its package and locale, refusing another package's or another locale's", () => {
+test("read catalogs by path", () => {
     const german = { package: NOTES, locale: "de", messages: { a1: "Notizen" } };
     const read = (path: string, owner: string) => {
         try {
@@ -46,7 +46,7 @@ test("read a build's catalog at the path naming its package and locale, refusing
     ]);
 });
 
-test("write a catalog's build path, a dependency's below its package", () => {
+test("write catalog paths", () => {
     const german = { package: PackageId.parse(NOTES), locale: "de" };
     expect([
         Catalog.path(german, PackageId.parse(NOTES)),
