@@ -171,7 +171,7 @@ test("push a succeeded build to the registry as its space's owner, refusing its 
         asRunner: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'push' is forbidden: it is not granted",
+            "permission 'build.push' is forbidden: machine 'universe/machine-01a0f4c2-c400-7346-8d7c-612af965dc1c' cannot push build 'space-01996ab0-0000-7000-8000-000000000002/build-01a0f4c2-c400-7806-a3c3-c10000001c16'",
         ],
         pushed: { image },
         isInRegistry: true,
@@ -195,7 +195,7 @@ test("refuse ending a build's compile to anyone but its runner, and a compile wi
         asOwner: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'end' is forbidden: it is not granted",
+            "permission 'compile-step.end' is forbidden: user 'universe/user-01a0f4c2-c400-73d7-b546-6c45ec3e5a90' cannot end compile-step 'space-01996ab0-0000-7000-8000-000000000002/step-01a0f4c2-c400-7810-aa37-7c0000006a92'",
         ],
         unpushed: [
             "failed",

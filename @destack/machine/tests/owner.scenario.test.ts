@@ -32,12 +32,12 @@ test("grant a space's person and the space itself the owner role's permissions",
         reserved: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'replicate' is forbidden: it is not granted",
+            "permission 'space.replicate' is forbidden: user 'universe/user-01a0f4c2-c400-73d7-b546-6c45ec3e5a90' cannot replicate space 'account-01996ab0-0000-7000-8000-000000000001/space-01996ab0-0000-7000-8000-000000000002'",
         ],
         stranger: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'update' is forbidden: it is not granted",
+            "permission 'space.update' is forbidden: user 'universe/user-01a0f4c2-c400-780d-9412-ad7a794c2729' cannot update space 'account-01996ab0-0000-7000-8000-000000000001/space-01996ab0-0000-7000-8000-000000000002'",
         ],
     });
 });

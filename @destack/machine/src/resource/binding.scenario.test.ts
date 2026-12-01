@@ -7,7 +7,7 @@ import { Authorizer } from "@destack/access/authorizer";
 import { Identifier, present, schema } from "@destack/schema";
 import * as object from "@destack/stack/object";
 import * as accountObject from "@destack/account/object";
-import { eq } from "@destack/db";
+import { eq, Table } from "@destack/db";
 import { Transaction } from "@destack/db/database";
 import { ids, insertInstallation, TestSpace } from "../test/index.ts";
 
@@ -42,7 +42,16 @@ test("capture each binding at its target's generation or pin, and relate its res
     ];
     await database.transaction(
         async (transaction) =>
-            await transaction.insert(object.bucket.table).values([ledger, archive, spare]),
+            await transaction
+                .insert(object.bucket.table)
+                .values(
+                    [ledger, archive, spare].map((row) =>
+                        Table.completeRow(
+                            object.bucket.table,
+                            Table.values(object.bucket.table, row),
+                        ),
+                    ),
+                ),
     );
     await insertInstallation(
         database,

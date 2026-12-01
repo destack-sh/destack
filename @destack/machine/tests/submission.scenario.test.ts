@@ -1116,10 +1116,7 @@ test("refuse deploying a build needing a setting the space leaves unset", async 
     const submitted = await refusal(
         deployBuild(fixture, notes.id, await fixture.recordBuild(declaring)),
     );
-    expect([
-        submitted,
-        (await readInstalled(fixture.database, notes.id)).targetRevision?.id,
-    ]).toEqual([
+    expect([submitted, (await readInstalled(fixture.database, notes.id)).targetRevision]).toEqual([
         [
             "PRECONDITION_FAILED",
             "SETTING_BLOCKED",
