@@ -844,6 +844,14 @@ export class BuildStore<
         // open each build, a pulled one over its buffered lists
         const builds = image === undefined ? [root.digest] : BuildImage.builds(image);
         await gather(builds.map((build) => ({ kind: "manifest", digest: build })));
+
+        // read back a stored build lacking an output the runtimes run, so writing it records the outputs its files complete
+        for (const build of builds) {
+            const manifest = { kind: "manifest", digest: build } as const;
+            if (!buffers.has(build) && !(await this.isPulled(manifest, runtimes))) {
+                buffers.set(build, await this.#bytesOf(build, buffers));
+            }
+        }
         const readers = new Map<Digest, BuildReader>();
         for (const build of builds) {
             readers.set(build, await this.#pulledReader(build, buffers, readers));

@@ -17,6 +17,7 @@ import {
     BuildListCache,
 } from "@destack/package/manifest";
 import { CallError } from "@destack/object";
+import type { Runtime } from "@destack/package/runtime";
 import { Digest, found, present } from "@destack/schema";
 import {
     BuildObject,
@@ -1291,6 +1292,44 @@ test("pull one output of a served build: what its runtime loads and its maps, no
             "package.json",
         ],
     });
+});
+
+test("record a stored build's output once a later pull finds its files already here", async () => {
+    // serve two builds sharing their Bun output's files
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const directory = await temporary(environment.files);
+    await using served = await openStore(join(directory, "served"), environment);
+    await using pulled = await openStore(join(directory, "pulled"), environment);
+    const put = async (name: string) =>
+        served.store.put(
+            await written(
+                { "package.json": `{"name":"${name}"}\n`, "bun/serve.js": "export {};\n" },
+                environment.crypto,
+                bunOutputs({ "./serve": [] }, ["./serve"]),
+            ),
+        );
+    const first = await put("first");
+    const second = await put("second");
+    const pull = async (digest: Digest, runtimes: readonly Runtime[]) => {
+        const root = { kind: "manifest", digest } as const;
+        const prefix = `/packages/${BuildObject.path(root)}/`;
+        const client = new RemoteBuildStore(`https://packages.test${prefix}`, (request) =>
+            served.store.fetch(request, MOUNT, { pull: async () => {} }),
+        );
+        await pulled.store.pull(client, root, runtimes);
+    };
+
+    // record the first build's manifest without its Bun output, bring the shared files with the second, then pull the first for Bun
+    await pull(first, ["browser"]);
+    await pull(second, ["bun"]);
+    await pull(first, ["bun"]);
+
+    // hold the first build's Bun output, as its files are all here
+    expect({
+        hasOutput: await pulled.store.containsOutput(first, "bun"),
+        isPulled: await pulled.store.isPulled({ kind: "manifest", digest: first }, ["bun"]),
+    }).toEqual({ hasOutput: true, isPulled: true });
 });
 
 test("refuse an image listing a build the store lacks", async () => {
