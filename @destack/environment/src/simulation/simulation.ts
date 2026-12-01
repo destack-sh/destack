@@ -450,18 +450,21 @@ export class Simulation {
 
     /** Stop the world's loop, remove the nodes' files, and stop the telemetry's context. */
     async #dispose(): Promise<void> {
-        // describe and export what the world spent, when the run asks
-        await this.#options.world.end(this.telemetry);
+        // export what the world spent and stop the loop, then remove the files however it stopped
+        try {
+            await this.#options.world.end(this.telemetry);
+            this.#isRunning = false;
+            this.#wake?.();
+            await this.#moving;
+            this.clock.detach();
+            this.scheduler.detach();
+            this.telemetry.context.disable();
+            this.#bridge?.close();
+        } finally {
+            await rm(this.root, { recursive: true, force: true });
+        }
 
-        // stop the loop, completing operations at once from now on, then refuse a failure no wait took
-        this.#isRunning = false;
-        this.#wake?.();
-        await this.#moving;
-        this.clock.detach();
-        this.scheduler.detach();
-        this.telemetry.context.disable();
-        this.#bridge?.close();
-        await rm(this.root, { recursive: true, force: true });
+        // refuse a failure no wait took
         if (this.#failure !== undefined && !this.#failure.isTaken) {
             throw this.#failure.error;
         }
