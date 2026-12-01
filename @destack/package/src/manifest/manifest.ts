@@ -1,4 +1,4 @@
-import { canonicalize, Digest, Instant, schema, Version } from "@destack/schema";
+import { canonicalize, Digest, type DigestCrypto, Instant, schema, Version } from "@destack/schema";
 import {
     DeclarationName,
     DependencyName,
@@ -78,6 +78,16 @@ export const BuildManifest = Object.assign(manifest, {
         ]);
 
         return [...new Set(imported)];
+    },
+
+    /** Digest a build's content: its manifest without the release's version and Destack. */
+    async content(value: BuildManifest, crypto: DigestCrypto): Promise<Digest> {
+        const { destack: _destack, ...rest } = value;
+        const unversioned = BuildManifest.isPackage(value)
+            ? { ...rest, package: { id: value.package.id, name: value.package.name } }
+            : rest;
+
+        return await Digest.json(unversioned, crypto);
     },
 
     /** Read the Destack package a build builds, refusing an npm unit's build. */

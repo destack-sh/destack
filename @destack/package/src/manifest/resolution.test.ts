@@ -1,11 +1,18 @@
 import { Digest, present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
+import { BuildManifest, MANIFEST_FORMAT } from "./manifest.ts";
 import type { ImportMap } from "./output.ts";
 import { ModuleResolution } from "./resolution.ts";
 
 /** The prefixes of the builds' files and modules. */
 const PREFIXES = { builds: "/.destack/build/", modules: "/.destack/module/" };
+
+/** The library's package. */
+const LIBRARY_PACKAGE = "package-01996ab0-0000-7000-8000-0000000000b1";
+
+/** A list file of a manifest, empty. */
+const LIST = { digest: "0".repeat(64), size: 2, mediaType: "application/json" } as const;
 
 /** The image's root build. */
 const ROOT = Digest.parse("a".repeat(64));
@@ -33,6 +40,46 @@ function mapOf(dependency: Digest): ImportMap {
     };
 }
 
+/** Write the manifest of a build importing some packages in the browser. */
+function manifestOf(build: Digest, imports: readonly string[]): BuildManifest {
+    return BuildManifest.parse({
+        formatVersion: MANIFEST_FORMAT,
+        package:
+            build === LIBRARY
+                ? { id: LIBRARY_PACKAGE, name: "@example/library", version: "2026.9.0" }
+                : {
+                      name: `fixture-${build.slice(0, 4)}`,
+                      version: "1.0.0",
+                      integrity: "sha512-fixture",
+                  },
+        role: "library",
+        destack: "2026.11.0",
+        language: "typescript",
+        sideEffects: true,
+        requires: {},
+        lists: {
+            files: { ...LIST, path: "manifest/files.json" },
+            sourceMaps: { ...LIST, path: "manifest/sourceMaps.json" },
+            declarations: { ...LIST, path: "manifest/declarations.json" },
+            relationships: { ...LIST, path: "manifest/relationships.json" },
+            tables: { ...LIST, path: "manifest/tables.json" },
+            outputs: {},
+        },
+        interface: "0".repeat(64),
+        outputs: {
+            browser: {
+                runtime: "browser",
+                emit: true,
+                workloads: {},
+                views: {},
+                directory: "output",
+                exports: { ".": { path: "output/index.js", imports } },
+                peers: {},
+            },
+        },
+    });
+}
+
 /** Resolve the image, the library importing its dependency and the hoisted package. */
 function resolve(dependency: Digest): Promise<ModuleResolution> {
     const imported = new Map([[LIBRARY, ["@example/dependency", "hoisted"]]]);
@@ -41,7 +88,7 @@ function resolve(dependency: Digest): Promise<ModuleResolution> {
         mapOf(dependency),
         ROOT,
         PREFIXES,
-        async (build) => imported.get(build) ?? [],
+        async (build) => manifestOf(build, imported.get(build) ?? []),
         testHost().crypto,
     );
 }
@@ -52,16 +99,16 @@ test("place modules by digest", async () => {
     const library = resolution.url(LIBRARY, "index.js");
 
     // rewrite the library's module, its relative import left as it is
-    const code = 'import "@example/dependency";\nimport "hoisted";\nimport "./chunk.js";\n';
+    const code = `import "@example/dependency";\nimport "hoisted";\nimport "./chunk.js";\nimport "#destack/package/${LIBRARY_PACKAGE}";\n`;
     const rewritten = await resolution.rewrite(code, library);
 
-    // expect its imports at the dependency's and the hoisted package's module URLs, and its URL located back
+    // expect its imports at the dependency's, the hoisted package's and its package's module URLs, and its URL located back
     expect({
         rewritten,
         located: resolution.locate(library),
         stale: resolution.locate(`/.destack/module/${LIBRARY}.${"0".repeat(16)}/index.js`),
     }).toEqual({
-        rewritten: `import "${resolution.url(DEPENDENCY, "index.js")}";\nimport "${resolution.url(HOISTED, "index.js")}";\nimport "./chunk.js";\n`,
+        rewritten: `import "${resolution.url(DEPENDENCY, "index.js")}";\nimport "${resolution.url(HOISTED, "index.js")}";\nimport "./chunk.js";\nimport "${resolution.url(LIBRARY, "destack.package.js")}";\n`,
         located: { build: LIBRARY, path: "index.js" },
         stale: undefined,
     });

@@ -1,6 +1,9 @@
 import { Digest, type DigestCrypto, present } from "@destack/schema";
 import { DependencyName } from "../definition/index.ts";
 import { ImportMap, RELATIVE_SPECIFIER } from "./output.ts";
+import { BuildManifest } from "./manifest.ts";
+import { PackageModule } from "../definition/metadata.ts";
+import { PackageError } from "../error/index.ts";
 
 /** The hex digits of a resolution digest in a module URL: 64 bits. */
 const RESOLUTION_LENGTH = 16;
@@ -72,14 +75,14 @@ export class ModuleResolution {
         map: ImportMap,
         root: Digest,
         prefixes: ModulePrefixes,
-        dependencies: (build: Digest) => Promise<readonly string[]>,
+        read: (build: Digest) => Promise<BuildManifest>,
         crypto: DigestCrypto,
     ): Promise<ModuleResolution> {
         // read each build's scope and hoisted imports
         const scopes = new Map<Digest, Readonly<Record<string, string>>>([[root, map.imports]]);
         for (const [prefix, scope] of Object.entries(map.scopes)) {
             const digest = Digest.parse(prefix.slice(prefixes.builds.length, -1));
-            const named = new Set(await dependencies(digest));
+            const named = new Set(BuildManifest.dependencies(await read(digest), "browser"));
             const provided = Object.entries(map.imports).filter(([specifier]) =>
                 named.has(DependencyName.of(specifier)),
             );
@@ -106,11 +109,33 @@ export class ModuleResolution {
 
             return `${present(placed.get(Digest.parse(digest)), `the build of '${target}'`)}${path.join("/")}`;
         };
+        // map each Destack package's specifier to its build's package module, refusing two builds of one package
+        const packages: Record<string, string> = {};
+        for (const digest of scopes.keys()) {
+            const manifest = await read(digest);
+            const specifier = BuildManifest.isPackage(manifest)
+                ? PackageModule.specifier(manifest.package.id)
+                : undefined;
+            if (specifier !== undefined && specifier in packages) {
+                throw PackageError.of(
+                    "BUILD_INVALID",
+                    `image of '${root}' is invalid: it has two builds of package '${BuildManifest.package(manifest).id}'`,
+                );
+            } else if (specifier !== undefined) {
+                packages[specifier] =
+                    `${present(placed.get(digest), "the build's prefix")}${PackageModule.path}`;
+            }
+        }
+
+        // map each build's imports, and every package's module
         const builds = new Map<Digest, ResolvedBuild>();
         for (const [digest, scope] of scopes) {
-            const imports = Object.fromEntries(
-                Object.entries(scope).map(([specifier, target]) => [specifier, moved(target)]),
-            );
+            const imports = {
+                ...Object.fromEntries(
+                    Object.entries(scope).map(([specifier, target]) => [specifier, moved(target)]),
+                ),
+                ...packages,
+            };
             builds.set(digest, {
                 digest,
                 prefix: present(placed.get(digest), "the build's prefix"),

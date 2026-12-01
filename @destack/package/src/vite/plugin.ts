@@ -1,23 +1,74 @@
+import { join } from "node:path";
 import type { Plugin } from "vite";
 import {
     DECLARED_MODULE,
     DECLARED_PASSTHROUGH,
     type ModuleTransformer,
 } from "../transform/transform.ts";
+import { PackageModule } from "../definition/metadata.ts";
 
 /** The resolved id of the declaration recorder, a pass-through outside evaluation. */
 const DECLARED_ID = `\0${DECLARED_MODULE}`;
 
+/** The prefix of a package's module's resolved id, before the package's directory. */
+const PACKAGE_ID = "\0#destack/package:";
+
+/** How a plugin answers a module's package: from its release at load, or from the source here. */
+export type PackageResolution = "release" | "source";
+
 /** Inject module metadata while Vite loads package sources, each module stamped once per build. */
-export function modulePlugin(transformer: ModuleTransformer): Plugin {
+export function modulePlugin(
+    transformer: ModuleTransformer,
+    resolution: PackageResolution = "source",
+): Plugin {
     return {
         name: "destack-module",
         enforce: "pre",
-        resolveId(specifier) {
-            return specifier === DECLARED_MODULE ? DECLARED_ID : null;
+        async resolveId(specifier, importer) {
+            // provide the declaration recorder as its pass-through
+            if (specifier === DECLARED_MODULE) {
+                return DECLARED_ID;
+            }
+            // leave a source module's package to its release in a build's output
+            else if (
+                PackageModule.isSpecifier(specifier) &&
+                importer !== undefined &&
+                !PackageModule.isBuilt(importer) &&
+                resolution === "release"
+            ) {
+                return { id: specifier, external: true };
+            }
+            // answer a source module's package here, by the package's directory
+            else if (
+                PackageModule.isSpecifier(specifier) &&
+                importer !== undefined &&
+                !PackageModule.isBuilt(importer)
+            ) {
+                const owner = await transformer.packages.find(importer);
+                if (owner === undefined) {
+                    throw new TypeError(`module '${importer}' is in no package`);
+                }
+
+                return `${PACKAGE_ID}${owner.directory}`;
+            }
+
+            return null;
         },
-        load(id) {
-            return id === DECLARED_ID ? DECLARED_PASSTHROUGH : null;
+        async load(id) {
+            // provide the declaration recorder, and each importer's package
+            if (id === DECLARED_ID) {
+                return DECLARED_PASSTHROUGH;
+            } else if (id.startsWith(PACKAGE_ID)) {
+                const directory = id.slice(PACKAGE_ID.length);
+                const owner = await transformer.packages.find(join(directory, "package.json"));
+                if (owner === undefined) {
+                    throw new TypeError(`directory '${directory}' is no package`);
+                }
+
+                return PackageModule.source(owner.metadata.package);
+            }
+
+            return null;
         },
         transform: {
             filter: { id: /\.[cm]?tsx?$/u },

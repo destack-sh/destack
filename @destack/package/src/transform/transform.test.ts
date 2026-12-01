@@ -35,7 +35,6 @@ test("stamp the calling module", async () => {
     ].join("\n");
 
     // pad omitted options before the module and keep explicit modules
-    const metadata = JSON.stringify(owner.metadata);
     const transformed = await transformModule(
         code,
         NOTE_PATH,
@@ -46,7 +45,7 @@ test("stamp the calling module", async () => {
         throw new TypeError("the module was left unchanged");
     }
     expect(transformed.split("\n")).toEqual([
-        `const __destackModule = Object.freeze(${metadata}); import { defineNote } from "./declare.ts";`,
+        `import __destackPackage from "#destack/package/${owner.metadata.package.id}"; const __destackModule = Object.freeze({ package: __destackPackage }); import { defineNote } from "./declare.ts";`,
         'import { defineKind } from "@destack/package";',
         'import * as notes from "./declare.ts";',
         'export const note = defineNote("note", undefined, __destackModule);',
@@ -79,7 +78,6 @@ test("pass the module to imported tags", async () => {
     ].join("\n");
 
     // call bare tags with the module, and append it to calls building tags
-    const metadata = JSON.stringify(owner.metadata);
     const transformed = await transformModule(
         code,
         NOTE_PATH,
@@ -87,7 +85,7 @@ test("pass the module to imported tags", async () => {
         new PackageLocator(files, import.meta.destack.package.version),
     );
     expect(transformed?.split("\n")).toEqual([
-        `const __destackModule = Object.freeze(${metadata}); import { Note, note } from "./declare.ts";`,
+        `import __destackPackage from "#destack/package/${owner.metadata.package.id}"; const __destackModule = Object.freeze({ package: __destackPackage }); import { Note, note } from "./declare.ts";`,
         'import * as notes from "./declare.ts";',
         "export const greeting = note.withModule(__destackModule)`Hello ${name}`;",
         'export const title = Note.titled("heading", __destackModule)`Trips`;',
@@ -114,6 +112,6 @@ test("keep the hashbang first", async () => {
     // declare the binding below the hashbang, which only the first line may hold
     expect(transformed?.split("\n")).toEqual([
         "#!/usr/bin/env bun",
-        `const __destackModule = Object.freeze(${JSON.stringify(owner.metadata)}); export const id = __destackModule.package.id;`,
+        `import __destackPackage from "#destack/package/${owner.metadata.package.id}"; const __destackModule = Object.freeze({ package: __destackPackage }); export const id = __destackModule.package.id;`,
     ]);
 });

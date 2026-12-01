@@ -1,10 +1,11 @@
 import { type Crypto, type FileHandle, type FileSystem, Once } from "@destack/environment";
-import { Digest, type JsonObject, present, schema } from "@destack/schema";
+import { Digest, type JsonObject, JsonValue, present, schema } from "@destack/schema";
 import { PackageFile, PackagePath } from "../file/file.ts";
 import { SourceMapReference } from "../source/map.ts";
 import { Declaration } from "../graph/declaration.ts";
 import { Edge } from "../graph/edge.ts";
 import { PackageError } from "../error/index.ts";
+import { PackageVersion } from "../definition/package.ts";
 import { PackageLocation, BuildManifest } from "./manifest.ts";
 import type { Runtime } from "../runtime/runtime.ts";
 import { parseImports } from "./output.ts";
@@ -329,16 +330,25 @@ export class BuildReader {
         return this.read<Edge[]>(this.manifest.lists.relationships);
     }
 
-    /** Read the tables the package's object types keep in a database, by dialect. */
-    tables(): Promise<JsonObject> {
-        return this.read<JsonObject>(this.manifest.lists.tables);
+    /** Read the tables the package's object types keep, by dialect, at the release's version. */
+    async tables(): Promise<JsonObject> {
+        return JsonValue.object(await this.#stamped(this.manifest.lists.tables));
     }
 
     /** Read the declaration list once. */
     #declared(): Promise<readonly Declaration[]> {
-        return this.#declarations.get(() =>
-            this.read<Declaration[]>(this.manifest.lists.declarations),
+        return this.#declarations.get(async () =>
+            schema.array(Declaration).parse(await this.#stamped(this.manifest.lists.declarations)),
         );
+    }
+
+    /** Read a list of the build's content, its package given the release's version. */
+    async #stamped(list: PackageFile): Promise<JsonValue> {
+        const content = await this.read<JsonValue>(list);
+
+        return BuildManifest.isPackage(this.manifest)
+            ? PackageVersion.stamp(content, this.manifest.package)
+            : content;
     }
 
     /** Refuse lists without their formats, as a store checks a build it takes in from outside. */

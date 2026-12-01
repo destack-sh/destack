@@ -30,3 +30,32 @@ export const ModuleMetadata = Object.assign(moduleMetadataSchema, {
         return moduleMetadataSchema.parse(module);
     },
 });
+
+/** The prefix of the specifier a module imports its package from, before the package id. */
+const PACKAGE_SPECIFIER = "#destack/package/";
+
+/** A release's module of its package, a file beside its package.json that its build leaves out. */
+export const PackageModule = {
+    /** The module's path in a release. */
+    path: "destack.package.js",
+
+    /** Write the specifier a package's modules import it from. */
+    specifier(id: string): string {
+        return `${PACKAGE_SPECIFIER}${id}`;
+    },
+
+    /** Report whether a specifier names a package's module. */
+    isSpecifier(specifier: string): boolean {
+        return specifier.startsWith(PACKAGE_SPECIFIER);
+    },
+
+    /** Report whether a module belongs to a built dependency. */
+    isBuilt(path: string): boolean {
+        return path.split(/[\\/]/u).includes("node_modules");
+    },
+
+    /** Write the module a loader answers the specifier with, the package at its version. */
+    source(release: ModuleMetadata["package"]): string {
+        return `export default Object.freeze(${JSON.stringify(release)});\n`;
+    },
+};

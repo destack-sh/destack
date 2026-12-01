@@ -1,6 +1,17 @@
 import type { Crypto } from "@destack/environment";
-import { canonicalize, Digest, type JsonObject, type Version } from "@destack/schema";
-import type { NpmPackage, PackageVersion, PackageRole, SideEffects } from "../definition/index.ts";
+import {
+    canonicalize,
+    Digest,
+    type JsonObject,
+    type JsonValue,
+    type Version,
+} from "@destack/schema";
+import {
+    type NpmPackage,
+    PackageVersion,
+    type PackageRole,
+    type SideEffects,
+} from "../definition/index.ts";
 import type { Declaration } from "../graph/declaration.ts";
 import type { Edge } from "../graph/edge.ts";
 import { PackageError } from "../error/error.ts";
@@ -136,18 +147,21 @@ export class BuildWriter {
         const files = [...this.#files.values()].toSorted((left, right) =>
             left.path < right.path ? -1 : Number(left.path > right.path),
         );
+        // leave a Destack package's version out of its content, as the manifest carries it
+        const unstamped = (value: JsonValue) =>
+            "id" in contents.package ? PackageVersion.unstamp(value, contents.package) : value;
         const lists = {
             files: await this.#writeJson(MANIFEST_LISTS.files, files),
             sourceMaps: await this.#writeJson(MANIFEST_LISTS.sourceMaps, contents.sourceMaps ?? []),
             declarations: await this.#writeJson(
                 MANIFEST_LISTS.declarations,
-                contents.declarations ?? [],
+                unstamped(contents.declarations ?? []),
             ),
             relationships: await this.#writeJson(
                 MANIFEST_LISTS.relationships,
                 contents.relationships ?? [],
             ),
-            tables: await this.#writeJson(MANIFEST_LISTS.tables, contents.tables ?? {}),
+            tables: await this.#writeJson(MANIFEST_LISTS.tables, unstamped(contents.tables ?? {})),
         };
 
         // check each output, and list the files its runtime loads

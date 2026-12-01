@@ -4,6 +4,10 @@ import {
     DECLARED_PASSTHROUGH,
     type ModuleTransformer,
 } from "../transform/transform.ts";
+import { PackageModule } from "../definition/metadata.ts";
+
+/** The namespace a package's module loads from, by the importing module's path. */
+const PACKAGE_NAMESPACE = "destack-package";
 
 /** Inject Destack module metadata while Bun loads package sources, stamped once per text. */
 export function modulePlugin(transformer: ModuleTransformer): Bun.BunPlugin {
@@ -12,6 +16,21 @@ export function modulePlugin(transformer: ModuleTransformer): Bun.BunPlugin {
         setup(build) {
             // provide the declaration recorder as its pass-through
             build.module(DECLARED_MODULE, () => ({ contents: DECLARED_PASSTHROUGH, loader: "js" }));
+
+            // answer a source module's package, leaving a built dependency's to its release
+            build.onResolve({ filter: /^#destack\/package\//u }, ({ importer }) =>
+                PackageModule.isBuilt(importer)
+                    ? undefined
+                    : { path: importer, namespace: PACKAGE_NAMESPACE },
+            );
+            build.onLoad({ filter: /.*/u, namespace: PACKAGE_NAMESPACE }, async ({ path }) => {
+                const owner = await transformer.packages.find(path);
+                if (owner === undefined) {
+                    throw new TypeError(`module '${path}' is in no package`);
+                }
+
+                return { contents: PackageModule.source(owner.metadata.package), loader: "js" };
+            });
 
             // stamp package sources, since runtime loads need contents and bundles take the rest
             const isBundling = build.config !== undefined;

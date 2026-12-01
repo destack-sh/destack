@@ -3,7 +3,7 @@ import type MagicString from "magic-string";
 import type { ESTree } from "rolldown/utils";
 import { relative, sep } from "node:path";
 import type { DeclarationSite } from "../definition/declaration.ts";
-import { ModuleMetadata } from "../definition/metadata.ts";
+import { ModuleMetadata, PackageModule } from "../definition/metadata.ts";
 import { DeclarationName } from "../definition/package.ts";
 import type { Environment } from "@destack/environment";
 import { canonicalize, Digest, nth, schema, Version } from "@destack/schema";
@@ -12,6 +12,9 @@ import { type ModulePackage, PackageLocator, type StampedFunction } from "../loc
 
 /** The module-local binding with injected metadata. */
 const BINDING = "__destackModule";
+
+/** The module-local binding of the module's package, which its release provides. */
+const PACKAGE_BINDING = "__destackPackage";
 
 /** The module recording declarations: a pass-through, except where a build evaluates them. */
 export const DECLARED_MODULE = "virtual:destack-declared";
@@ -146,7 +149,7 @@ export class ModuleTransformer {
         );
 
         // digest them with the package and the text
-        return ModuleTransformer.#hash([canonicalize(owner.metadata), canonicalize(stamps), code]);
+        return ModuleTransformer.#hash([owner.metadata.package.id, canonicalize(stamps), code]);
     }
 
     /** Digest the code of the modules that decide every stamp. */
@@ -333,7 +336,7 @@ export async function transformModule(
     const start = code.startsWith("#!") ? code.indexOf("\n") + 1 : 0;
     source.prependLeft(
         start,
-        `const ${BINDING} = Object.freeze(${JSON.stringify(owner.metadata)}); `,
+        `import ${PACKAGE_BINDING} from ${JSON.stringify(PackageModule.specifier(owner.metadata.package.id))}; const ${BINDING} = Object.freeze({ package: ${PACKAGE_BINDING} }); `,
     );
     if (isDeclaring) {
         source.prependLeft(
