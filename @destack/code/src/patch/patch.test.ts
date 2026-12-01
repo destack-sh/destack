@@ -38,7 +38,7 @@ index 1..2 100644
 Binary files "a/caf\\303\\251.png" and "b/caf\\303\\251.png" differ
 `;
 
-test("read what git says of each file, and its lines", () => {
+test("read git diffs", () => {
     const { files } = Patch.read(GIT);
 
     expect(
@@ -95,7 +95,7 @@ test("read what git says of each file, and its lines", () => {
     ]);
 });
 
-test("write, read, apply and take back the changes between any two texts", () => {
+test("roundtrip patches", () => {
     // write random changes as git does, and read them again
     const random = new Random(3);
     const wrong = Array.from({ length: 1000 }, () => {
@@ -119,7 +119,7 @@ test("write, read, apply and take back the changes between any two texts", () =>
     expect(wrong).toEqual([]);
 });
 
-test("apply each hunk where its lines moved to, and hand back those that no longer fit", () => {
+test("apply moved hunks", () => {
     const before = Array.from({ length: 30 }, (_, line) => `${String(line)}\n`).join("");
     const changed = before.replace("5\n", "five\n").replace("25\n", "x\n");
     const file = FilePatch.between("a", Source.of(before), Source.of(changed));
@@ -134,7 +134,7 @@ test("apply each hunk where its lines moved to, and hand back those that no long
     }).toEqual({ text: true, rejected: [second], left: [second] });
 });
 
-test("refuse a hunk whose lines do not add up", () => {
+test("refuse miscounted hunks", () => {
     expect(() => Patch.read("--- a/x\n+++ b/x\n@@ -1,2 +1,2 @@\n one\n")).toThrow(
         new TypeError("patch is invalid: line '5' is outside its hunk"),
     );

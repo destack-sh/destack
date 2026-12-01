@@ -29,7 +29,7 @@ function ranges(difference: Difference): string[] {
     );
 }
 
-test("make the new text of the old one by the edits, for texts of any kind", () => {
+test("apply edits to rebuild text", () => {
     // compare random texts, some alike and some not
     const random = new Random(2);
     const wrong = Array.from({ length: 2000 }, () => {
@@ -43,7 +43,7 @@ test("make the new text of the old one by the edits, for texts of any kind", () 
     expect(wrong).toEqual([]);
 });
 
-test("tell each change of a long text apart, however many there are", () => {
+test("separate many changes", () => {
     // change every twentieth of forty thousand lines, most of them alike
     const lines = Array.from({ length: 40_000 }, (_, line) => `line ${String(line % 50)}`);
     const changed = lines.map((line, at) => (at % 20 === 7 ? `${line} changed` : line));
@@ -54,7 +54,7 @@ test("tell each change of a long text apart, however many there are", () => {
     ]);
 });
 
-test("put an added block where it starts, and compare without space when told to", () => {
+test("place blocks and ignore space", () => {
     const before = "a() {\n  one();\n}\n\nc() {\n  three();\n}\n";
     const after = "a() {\n  one();\n}\n\nb() {\n  two();\n}\n\nc() {\n  three();\n}\n";
 
@@ -66,7 +66,7 @@ test("put an added block where it starts, and compare without space when told to
     }).toEqual({ block: ["4-4:4-8"], exact: ["0-2:0-2"], trailing: [], ignored: [] });
 });
 
-test("compare the words of a change, none where little is left or too much changed", () => {
+test("compare changed words", () => {
     expect({
         word: words("const port = 1;", "const port = 3000;"),
         several: words("load(id, name)", "load(key, name, force)"),
@@ -88,7 +88,7 @@ test("compare the words of a change, none where little is left or too much chang
     });
 });
 
-test("gather changes into hunks with the lines around them, joined where those meet", () => {
+test("gather hunks", () => {
     const before = Array.from({ length: 20 }, (_, line) => `${String(line)}\n`).join("");
     const after = before.replace("3\n", "three\n").replace("6\n", "").replace("19\n", "end");
 

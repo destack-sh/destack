@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { Random } from "../test/random.ts";
 import { Source } from "./index.ts";
 
-test("count lines as text has them, and find them by number and offset", () => {
+test("index lines and offsets", () => {
     const source = Source.of("one\n\nthree\n");
 
     expect({
@@ -21,7 +21,7 @@ test("count lines as text has them, and find them by number and offset", () => {
     });
 });
 
-test("edit a text as if it was read again, refusing places outside it", () => {
+test("edit a source", () => {
     // replace random ranges of random texts
     const random = new Random(1);
     const wrong = Array.from({ length: 500 }, () => {

@@ -19,7 +19,7 @@ async function tokensOf(name: LanguageName, source: string): Promise<string[]> {
     return write((await Language.of(name).load()).parse(Source.of(source)));
 }
 
-test("tell types, functions, properties, elements and values of TSX apart", async () => {
+test("classify TSX tokens", async () => {
     expect(
         await tokensOf(
             "tsx",
@@ -46,7 +46,7 @@ test("tell types, functions, properties, elements and values of TSX apart", asyn
     ]);
 });
 
-test("read the other languages of a package, the code of a block within Markdown", async () => {
+test("read embedded languages", async () => {
     expect({
         css: await tokensOf("css", ".card > a { color: #ff0; margin: 2px }"),
         html: await tokensOf("html", '<p class="x">Hi</p><style>a { top: 0 }</style>'),
@@ -96,7 +96,7 @@ test("keep every character in every language", async () => {
     expect(changed.flat()).toEqual([]);
 });
 
-test("read the same tokens of a range, after edits and after parsing on as of the whole", async () => {
+test("read tokens incrementally", async () => {
     // type words into code of a parsed and of a streamed language
     const code = {
         tsx: "export function view(a: number) {\n    return <p title={`n ${a}`}>hi</p>;\n}\n",
