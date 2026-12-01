@@ -3,7 +3,7 @@ import { render } from "@destack/view/test";
 import { Field, FieldLabel } from "../field/index.ts";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "./index.ts";
 
-test("focus the group's input on a click on an addon, but not on a click on its button", () => {
+test("focus the input from addons", () => {
     const pressed: string[] = [];
     const { container } = render(() => (
         <InputGroup>
@@ -29,7 +29,7 @@ test("focus the group's input on a click on an addon, but not on a click on its 
     ]);
 });
 
-test("label a group's input by its field", () => {
+test("label the input by field", () => {
     const { container } = render(() => (
         <Field>
             <FieldLabel>Search</FieldLabel>
@@ -46,7 +46,7 @@ test("label a group's input by its field", () => {
     ]);
 });
 
-test("give a group's button the ghost variant and small size and stop it submitting", () => {
+test("style group buttons", () => {
     const { container } = render(() => <InputGroupButton>Clear</InputGroupButton>);
     const button = container.querySelector("button");
     expect([button?.type, button?.dataset["variant"], button?.dataset["size"]]).toEqual([

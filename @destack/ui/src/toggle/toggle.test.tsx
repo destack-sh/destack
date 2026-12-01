@@ -3,7 +3,7 @@ import { flush } from "@destack/view";
 import { Toggle } from "./index.ts";
 import { classes, markup, render } from "@destack/view/test";
 
-test("turn a toggle on and off, reporting its state", () => {
+test("toggle and report", () => {
     const changes: boolean[] = [];
     const { container } = render(() => (
         <Toggle aria-label="Bold" onPressedChange={(pressed) => changes.push(pressed)}>

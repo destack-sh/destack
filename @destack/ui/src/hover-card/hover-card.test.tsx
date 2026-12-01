@@ -19,7 +19,7 @@ function fire(element: Element, type: string): void {
     );
 }
 
-test("leave a hover card open while the pointer moves from its link onto it", async () => {
+test("keep open over the card", async () => {
     stubPopovers();
     const { container } = render(() => (
         <HoverCard delay={10} closeDelay={20}>

@@ -36,7 +36,7 @@ function key(element: Element, name: string, shiftKey = false): void {
     flush();
 }
 
-test("turn a color into a gradient fading it out, and back into its first stop", () => {
+test("convert color and gradient", () => {
     // switch a blue to a gradient, then back to one color
     const { container, given } = draw({ kind: "solid", color: "#0000ff" });
     press(container, "Gradient");
@@ -59,7 +59,7 @@ test("turn a color into a gradient fading it out, and back into its first stop",
     ]);
 });
 
-test("show a color bound to a token as it draws, and give a color of its own once edited", () => {
+test("detach a token color", () => {
     // draw a solid paint of a token where the token is set, then type a color over it
     const given: Paint[] = [];
     const { container } = render(() => (
@@ -85,7 +85,7 @@ test("show a color bound to a token as it draws, and give a color of its own onc
     expect([shown, given]).toEqual(["#fafafa", [{ kind: "solid", color: "#ff0000" }]]);
 });
 
-test("move a stop by its keys, remove one, and spread the stops round a center", () => {
+test("edit gradient stops", () => {
     // nudge the first of three stops a tenth along, remove the second, then make it conic
     const { container, given } = draw({
         kind: "gradient",
@@ -123,7 +123,7 @@ test("move a stop by its keys, remove one, and spread the stops round a center",
     });
 });
 
-test("give an image once it has an address, covering the box from its center", () => {
+test("place an image", () => {
     // show the image kind, then type an address
     const { container, given } = draw({ kind: "solid", color: "#000000" });
     press(container, "Image");
@@ -145,7 +145,7 @@ test("give an image once it has an address, covering the box from its center", (
     ]);
 });
 
-test("add a layer on top, hide one and remove one, in a fill stack's input", () => {
+test("edit fill layers", () => {
     // draw a stack of one white layer through its named input
     stubPopovers();
     const given: (JsonValue | undefined)[] = [];

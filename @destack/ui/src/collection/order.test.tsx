@@ -11,7 +11,7 @@ function listOf(names: readonly string[]): ReadonlyMap<string, Element> {
     return new Map(names.map((name) => [name, list.appendChild(document.createElement("li"))]));
 }
 
-test("order items as their elements stand, however they were ordered before", () => {
+test("order items by element", () => {
     // reverse, rotate and shuffle the items of a list, one element nested in another list
     const names = ["a", "b", "c", "d", "e", "f"];
     const elements = listOf(names);
@@ -30,7 +30,7 @@ test("order items as their elements stand, however they were ordered before", ()
     );
 });
 
-test("leave items without an element after the item before them, and items in order as they are", () => {
+test("place items without elements", () => {
     // order two items without elements among three with, then items that stand in order
     const elements = listOf(["a", "b", "c"]);
     const items = ["c", "lost", "a", "b", "late"];

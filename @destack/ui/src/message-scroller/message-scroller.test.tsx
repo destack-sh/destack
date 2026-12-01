@@ -82,7 +82,7 @@ function rows(count: number): readonly string[] {
     return Array.from({ length: count }, (_, index) => `row-${String(index)}`);
 }
 
-test("render a conversation as a log in a region, with a button out of reach at its end", () => {
+test("render a conversation log", () => {
     const { container } = render(() => (
         <MessageScroller defaultScrollPosition="start">
             <MessageScrollerViewport>
@@ -110,7 +110,7 @@ test("render a conversation as a log in a region, with a button out of reach at 
     );
 });
 
-test("go to each end by its button, out of reach there", async () => {
+test("jump to each end", async () => {
     const { container } = render(() => (
         <MessageScroller defaultScrollPosition="start">
             <MessageScrollerViewport>
@@ -144,7 +144,7 @@ test("go to each end by its button, out of reach there", async () => {
     ]);
 });
 
-test("bring a new turn near the top, keep the place of earlier rows, and count those unseen", async () => {
+test("keep place on new turns", async () => {
     // open at the start of ten rows
     const [ids, setIds] = createSignal(rows(10));
     let control: ReturnType<typeof useMessageScroller> | undefined;

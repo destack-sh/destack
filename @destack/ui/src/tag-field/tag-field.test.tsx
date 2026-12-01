@@ -45,7 +45,7 @@ function field(properties: TagFieldProperties) {
     return { container, told, input, type, tags };
 }
 
-test("render tags as a list with buttons, the text of the next, and hidden inputs", () => {
+test("render tags and inputs", () => {
     const { container } = field({ name: "tag", defaultValue: ["travel"] });
 
     expect(markup(container)).toBe(
@@ -62,7 +62,7 @@ test("render tags as a list with buttons, the text of the next, and hidden input
     );
 });
 
-test("add by Enter, a delimiter and a paste, and leave the spaces out", () => {
+test("add tags", () => {
     const tags = field({});
     tags.type(" travel ");
     press("Enter");
@@ -81,7 +81,7 @@ test("add by Enter, a delimiter and a paste, and leave the spaces out", () => {
     });
 });
 
-test("refuse a tag that is there, is not taken, or is one too many, its text kept", () => {
+test("refuse duplicate or excess tags", () => {
     const tags = field({
         defaultValue: ["a"],
         max: 2,
@@ -108,7 +108,7 @@ test("refuse a tag that is there, is not taken, or is one too many, its text kep
     });
 });
 
-test("take a tag twice and one too many where the owner allows it, then invalid", () => {
+test("allow duplicates when asked", () => {
     const tags = field({ defaultValue: ["a"], max: 1, allowOverflow: true, allowDuplicates: true });
     tags.type("a");
     press("Enter");
@@ -120,7 +120,7 @@ test("take a tag twice and one too many where the owner allows it, then invalid"
     ]);
 });
 
-test("move between the tags by the keys, change one in place and remove others", async () => {
+test("navigate and edit tags", async () => {
     const tags = field({ defaultValue: ["a", "b", "c"] });
     const path: string[] = [];
     const step = (...keys: readonly string[]): void => {
@@ -187,7 +187,7 @@ test.for([
     expect([tags.tags(), tags.input()?.value]).toEqual([expected, left]);
 });
 
-test("keep a tag whose change is refused, and tell of it", async () => {
+test("report refused changes", async () => {
     const tags = field({ defaultValue: ["a", "b"] });
     tags.input()?.focus();
     press("Backspace", "Enter");
@@ -201,7 +201,7 @@ test("keep a tag whose change is refused, and tell of it", async () => {
     expect([tags.tags(), tags.told]).toEqual([["a", "b"], ["a duplicate"]]);
 });
 
-test("remove every tag by a button, and none of a field to read", () => {
+test("clear all tags", () => {
     const tags = field({
         defaultValue: ["a", "b"],
         get children() {

@@ -11,7 +11,7 @@ import { renderPart } from "../part/index.ts";
 /** The styles of a part that draws a button. */
 const outer = style.create({ raised: { opacity: 0.5 } });
 
-test("render a native button with its variant, size and attributes", () => {
+test("render a native button", () => {
     const { container } = render(() => (
         <Button variant="outline" size="sm" type="submit" aria-label="Save note" disabled>
             Save
@@ -22,7 +22,7 @@ test("render a native button with its variant, size and attributes", () => {
     );
 });
 
-test("keep a button's styles under a styled part that draws it", () => {
+test("retain styles under a styled part", () => {
     const { container } = render(() => (
         <>
             <Button xstyle={outer.raised} />
@@ -34,7 +34,7 @@ test("keep a button's styles under a styled part that draws it", () => {
     expect(drawn?.className).toBe(plain?.className);
 });
 
-test("restyle a button when its variant changes", () => {
+test("restyle on variant change", () => {
     const [variant, setVariant] = createSignal<"default" | "destructive">("default");
     const { container } = render(() => <Button variant={variant()} />);
     const before = classes(container);
@@ -48,7 +48,7 @@ test("restyle a button when its variant changes", () => {
     );
 });
 
-test("render a link with the button's part attributes, its native button's attributes left out", () => {
+test("render a link as a button", () => {
     const { container } = render(() => (
         <Button
             variant="outline"
@@ -64,7 +64,7 @@ test("render a link with the button's part attributes, its native button's attri
     );
 });
 
-test("mark a loading button busy and refuse clicks, with a spinner once it takes a while", async () => {
+test("mark a loading button busy", async () => {
     await using simulation = testSimulation();
     const tab = new BrowserSimulation(simulation).environment("tab");
     const [isLoading, setLoading] = createSignal(true);
@@ -108,7 +108,7 @@ test("mark a loading button busy and refuse clicks, with a spinner once it takes
     });
 });
 
-test("hint an icon-only button by its label, a button's own tooltip where given, none for text", () => {
+test("hint icon-only buttons", () => {
     stubPopovers();
     const { container } = render(() => (
         <>

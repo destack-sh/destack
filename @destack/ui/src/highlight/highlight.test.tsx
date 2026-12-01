@@ -5,7 +5,7 @@ import { markup, render } from "@destack/view/test";
 import { AutocompleteContext, AutocompleteControl } from "../autocomplete/index.ts";
 import { Highlight } from "./index.ts";
 
-test("mark what its search or the nearest list's matches", () => {
+test("mark matches", () => {
     // mark by each, then as the list's search changes
     const list = new AutocompleteControl({});
     const { container } = render(() => (

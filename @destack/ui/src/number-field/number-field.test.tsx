@@ -56,7 +56,7 @@ function settle(properties: NumberFieldProperties, text: string) {
     return [blur(), committed];
 }
 
-test("step by keys, finer and coarser", () => {
+test("step by keys", () => {
     const { press } = draw({ defaultValue: 1, step: 0.1 });
 
     expect([
@@ -68,7 +68,7 @@ test("step by keys, finer and coarser", () => {
     ]).toEqual(["1.1", "1.2", "2.2", "2.19", "1.19"]);
 });
 
-test("stay within the limits and go to them", () => {
+test("clamp to limits", () => {
     const { press } = draw({ defaultValue: 4, min: 1, max: 5 });
 
     expect([
@@ -91,7 +91,7 @@ test("snap to multiples from the lowest", () => {
     ]);
 });
 
-test("take what is typed as it is typed, and settle within the limits", () => {
+test("settle typed input", () => {
     const { type, blur, changed, committed, submitted } = draw({ min: 0, max: 50 });
 
     expect([type("7"), type("7."), type("72"), blur(), submitted()]).toEqual([
@@ -104,7 +104,7 @@ test("take what is typed as it is typed, and settle within the limits", () => {
     expect({ changed, committed }).toEqual({ changed: [7, 72, 50], committed: [50] });
 });
 
-test("leave text that is no number, and ask for one", () => {
+test("ask for a number", () => {
     const { container, input, type, blur, committed } = draw({ defaultValue: 3 });
     const read = () => [
         input.value,
@@ -130,7 +130,7 @@ test("leave text that is no number, and ask for one", () => {
     ]);
 });
 
-test("read and write as the language does", () => {
+test("read and write by locale", () => {
     const german = draw(
         { defaultValue: 1234.5, format: { style: "currency", currency: "EUR" } },
         "de",
@@ -145,14 +145,14 @@ test("read and write as the language does", () => {
     ]);
 });
 
-test("leave a field that takes no input", () => {
+test("ignore a read-only field", () => {
     const { press, container, changed } = draw({ defaultValue: 2, disabled: true });
     const buttons = [...container.querySelectorAll("button")].map((button) => button.disabled);
 
     expect([press("ArrowUp"), buttons, changed]).toEqual(["2", [true, true], []]);
 });
 
-test("keep the digits it is written with, those of its steps included", () => {
+test("keep the input's digits", () => {
     expect([
         settle({ format: { style: "percent" } }, "12.5%"),
         settle({ format: { style: "percent" }, step: 0.005 }, "12.5%"),
@@ -168,7 +168,7 @@ test("keep the digits it is written with, those of its steps included", () => {
     ]);
 });
 
-test("stop stepping at the limit while the button is pressed", async () => {
+test("stop at the limit", async () => {
     await using simulation = testSimulation();
     const tab = new BrowserSimulation(simulation).environment("tab");
     const committed: (number | undefined)[] = [];
@@ -192,7 +192,7 @@ test("stop stepping at the limit while the button is pressed", async () => {
     expect([committed, button?.disabled]).toEqual([[3], true]);
 });
 
-test("change the unit with the number as a sum in another unit is typed, refusing other units", () => {
+test("convert units on input", () => {
     // record the unit and the number in the order they change
     const order: string[] = [];
     const { type, press } = draw({

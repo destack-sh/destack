@@ -147,7 +147,7 @@ function drawPress(options: PressOptions = {}): {
     return { element, press, calls };
 }
 
-test("press with a pointer: start, end and complete, swallowing the click it leaves behind", () => {
+test("press with a pointer", () => {
     // press, read the state, let go and let the browser click
     const { element, press, calls } = drawPress();
     pointer(element, "pointerdown", 10, 10);
@@ -162,7 +162,7 @@ test("press with a pointer: start, end and complete, swallowing the click it lea
     });
 });
 
-test("end a pointer press off the element, start it again back on, and complete nothing released off it", () => {
+test("leave and reenter a press", () => {
     // press, slide off, back on, off again, and let go off the element
     const { element, calls } = drawPress();
     pointer(element, "pointerdown", 10, 10);
@@ -174,7 +174,7 @@ test("end a pointer press off the element, start it again back on, and complete 
     expect(calls).toEqual(["start mouse", "end mouse", "start mouse", "end mouse"]);
 });
 
-test("count a finger's contact radius as on the element, and complete nothing the browser takes over", () => {
+test("count contact radius", () => {
     // touch just outside the edge within the finger's radius, then let the browser scroll
     const { element, calls } = drawPress();
     const finger = { pointerType: "touch", width: 40, height: 40 };
@@ -189,7 +189,7 @@ test("count a finger's contact radius as on the element, and complete nothing th
     });
 });
 
-test("press with Enter and Space on keyup, once per press however long the key repeats", () => {
+test("press by keyboard once", () => {
     // press Enter with a repeat, then Space
     const { element, calls } = drawPress();
     key(element, "keydown", "Enter");
@@ -208,14 +208,14 @@ test("press with Enter and Space on keyup, once per press however long the key r
     ]);
 });
 
-test("take a click without a pointer, such as a screen reader's, as a whole press", () => {
+test("take a pointerless click", () => {
     const { element, calls } = drawPress();
     element.click();
 
     expect(calls).toEqual(["start virtual", "end virtual", "press virtual"]);
 });
 
-test("take no press on a disabled element or from another mouse button", () => {
+test("ignore disabled and other buttons", () => {
     // press with the right button, then disable and press with the left
     let isDisabled = false;
     const { element, calls } = drawPress({ isDisabled: () => isDisabled });
@@ -229,7 +229,7 @@ test("take no press on a disabled element or from another mouse button", () => {
     expect(calls).toEqual([]);
 });
 
-test("report a pen as a pen, with the keys held and where it pressed", () => {
+test("report pen presses", () => {
     const presses: unknown[] = [];
     const press = rooted(
         () =>
@@ -252,7 +252,7 @@ test("report a pen as a pen, with the keys held and where it pressed", () => {
     expect(presses).toEqual([["pen", 12, 34, true, false]]);
 });
 
-test("leave a second pointer alone while one presses", () => {
+test("ignore a second pointer", () => {
     // land a second finger during a press, and lift it first
     const { element, calls } = drawPress();
     const finger = { pointerType: "touch" };
@@ -264,7 +264,7 @@ test("leave a second pointer alone while one presses", () => {
     expect(calls).toEqual(["start touch", "end touch", "press touch"]);
 });
 
-test("stop the page's text from being selected while a finger presses, and only then", () => {
+test("block text selection on touch", () => {
     // press with a mouse, then with a finger
     const { element } = drawPress();
     const root = document.documentElement.style;
@@ -282,7 +282,7 @@ test("stop the page's text from being selected while a finger presses, and only 
     ]);
 });
 
-test("follow a pressed link from the keyboard once, swallowing the click it sends", () => {
+test("follow keyboard links once", () => {
     // press Enter on a link and count the clicks that reach the page
     const calls: string[] = [];
     const press = rooted(
@@ -306,7 +306,7 @@ test("follow a pressed link from the keyboard once, swallowing the click it send
     expect(calls).toEqual(["press keyboard"]);
 });
 
-test("hover with a mouse or pen, never with a finger's tap", () => {
+test("hover without touch", () => {
     // move a mouse on and off, then tap
     const calls: string[] = [];
     const hover = rooted(
@@ -365,7 +365,7 @@ function drawMove(options: Omit<MoveOptions, "onMoveStart" | "onMove" | "onMoveE
     return { element, move, steps, ends, clock };
 }
 
-test("start a move once the pointer travels the distance, and report steps, offsets and the release speed", () => {
+test("start moves past a threshold", () => {
     // press, wiggle within the distance, then travel and let go
     const { element, move, steps, ends } = drawMove({ distance: 5 });
     pointer(element, "pointerdown", 10, 10);
@@ -393,7 +393,7 @@ test("start a move once the pointer travels the distance, and report steps, offs
     });
 });
 
-test("end a move whose element stops its release, and swallow the one click the release sends", () => {
+test("swallow the release click", () => {
     // move, let go on an element that stops the release, then click it twice, a task apart
     const { element, ends, clock } = drawMove({ distance: 0 });
     const clicks: string[] = [];
@@ -409,7 +409,7 @@ test("end a move whose element stops its release, and swallow the one click the 
     expect({ ends: ends.length, clicks }).toEqual({ ends: 1, clicks: ["click"] });
 });
 
-test("end a move whose release never came as the pointer presses again", () => {
+test("end a lost move", () => {
     const { element, move, ends } = drawMove({ distance: 5 });
     pointer(element, "pointerdown", 10, 10);
     pointer(element, "pointermove", 30, 10);
@@ -423,7 +423,7 @@ test("end a move whose release never came as the pointer presses again", () => {
     });
 });
 
-test("leave the click of a press that never moved, and of a move whose task has passed", () => {
+test("keep clicks of unmoved presses", () => {
     // press and let go in place, then move and let the release's task pass without a click
     const { element, clock } = drawMove({ distance: 5 });
     const clicks: string[] = [];
@@ -440,7 +440,7 @@ test("leave the click of a press that never moved, and of a move whose task has 
     expect(clicks).toEqual(["click", "click"]);
 });
 
-test("follow one axis only, and cancel a move the browser takes over", () => {
+test("follow one axis", () => {
     // move diagonally, then let the browser take the pointer
     const { element, steps, ends } = drawMove({ orientation: "horizontal", distance: 0 });
     pointer(element, "pointerdown", 10, 10);
@@ -456,7 +456,7 @@ test("follow one axis only, and cancel a move the browser takes over", () => {
     });
 });
 
-test("move one step per arrow key along the followed axis, and none on a key it leaves out", () => {
+test("move by arrow keys", () => {
     // press the arrows across both axes, then with the arrows turned off
     const { element, steps, ends } = drawMove({ orientation: "horizontal" });
     key(element, "keydown", "ArrowDown");
@@ -484,7 +484,7 @@ test("move one step per arrow key along the followed axis, and none on a key it 
     });
 });
 
-test("cancel a press on the same element as a move starts, so a drag completes no press", () => {
+test("cancel a press on move", () => {
     // press an element that also moves, travel past the distance and let go over it
     const calls: string[] = [];
     const clock = new ManualClock();
@@ -510,7 +510,7 @@ test("cancel a press on the same element as a move starts, so a drag completes n
     expect(calls).toEqual(["end true", "moved"]);
 });
 
-test("move the inner of two nested elements, cancelling nothing the outer one started", () => {
+test("move the inner element", () => {
     // press the inner element and travel past both distances
     const calls: string[] = [];
     const clock = new ManualClock();
@@ -543,7 +543,7 @@ test("move the inner of two nested elements, cancelling nothing the outer one st
     expect(calls).toEqual(["inner", "inner end"]);
 });
 
-test("start a finger's move once it held for the delay, and let go of a finger that drifts before", () => {
+test("start touch moves after a hold", () => {
     // drift before the delay, then hold still for it and move
     const { element, steps, ends, clock } = drawMove({ delay: 300 });
     const finger = { pointerType: "touch" };
@@ -563,7 +563,7 @@ test("start a finger's move once it held for the delay, and let go of a finger t
     });
 });
 
-test("zoom on a pinching trackpad's wheel and on two fingers, leaving plain wheels to scrolling", () => {
+test("zoom by pinch", () => {
     // scroll, pinch the trackpad, then spread two fingers apart
     const zooms: ZoomEvent[] = [];
     const phases: string[] = [];
@@ -614,7 +614,7 @@ test("zoom on a pinching trackpad's wheel and on two fingers, leaving plain whee
     });
 });
 
-test("report a release over the element before the end and the press, and alone where the press started elsewhere", () => {
+test("report releases over the element", () => {
     // release without a press, then press and release
     const { element, calls } = drawPress({
         onPressUp: (event) => calls.push(`up ${event.pointerType}`),
@@ -626,7 +626,7 @@ test("report a release over the element before the end and the press, and alone 
     expect(calls).toEqual(["up mouse", "start mouse", "up mouse", "end mouse", "press mouse"]);
 });
 
-test("end a press for good as its pointer leaves, where the press asks so", () => {
+test("end a press on leave", () => {
     // leave, come back and release
     const { element, press, calls } = drawPress({ shouldCancelOnPointerExit: true });
     pointer(element, "pointerdown", 10, 10);
@@ -641,7 +641,7 @@ test("end a press for good as its pointer leaves, where the press asks so", () =
     });
 });
 
-test("end a press as its pointer travels as far as a drag starts, where the press asks so", () => {
+test("end a press on drag distance", () => {
     // press, move a few pixels within the element, and release over it
     const { element, calls } = drawPress({ shouldCancelOnMove: true });
     pointer(element, "pointerdown", 10, 10);
@@ -651,7 +651,7 @@ test("end a press as its pointer travels as far as a drag starts, where the pres
     expect(calls).toEqual(["start mouse", "end mouse"]);
 });
 
-test("stop a press at its element, and let it on where a handler continues it", () => {
+test("stop or continue a press", () => {
     // press a stopping and a continuing element inside one that counts what reaches it
     const reached: string[] = [];
     const presses = rooted(() => ({
@@ -679,7 +679,7 @@ test("stop a press at its element, and let it on where a handler continues it", 
     expect(reached).toEqual(["down continuing", "up continuing"]);
 });
 
-test("report the pressed state as it changes, and show an element pressed from outside", () => {
+test("report pressed state", () => {
     // press and release, then press from outside
     const changes: boolean[] = [];
     let isOpen = false;
@@ -699,7 +699,7 @@ test("report the pressed state as it changes, and show an element pressed from o
     });
 });
 
-test("report the key that pressed, and complete no press whose key comes up off the element", () => {
+test("report the pressing key", () => {
     // press Space and release it on the element, then press Enter and release it elsewhere
     const keys: (string | undefined)[] = [];
     const { element, calls } = drawPress({ onPress: (event) => keys.push(event.key) });
@@ -714,7 +714,7 @@ test("report the key that pressed, and complete no press whose key comes up off 
     });
 });
 
-test("end a key press as command comes up, which stops other keys' releases reaching the page", () => {
+test("end key presses on command up", () => {
     const { element, press, calls } = drawPress();
     key(element, "keydown", "Enter", { metaKey: true });
     key(element, "keyup", "Meta");
@@ -725,7 +725,7 @@ test("end a key press as command comes up, which stops other keys' releases reac
     });
 });
 
-test("press a link with Enter alone, a checkbox with Space alone, and no text field at all", () => {
+test("press links checkboxes by key", () => {
     // press Space and Enter on each element
     const calls: string[] = [];
     const press = (name: string) =>
@@ -753,7 +753,7 @@ test("press a link with Enter alone, a checkbox with Space alone, and no text fi
     expect(calls).toEqual(["link Enter", "button link  ", "button link Enter", "checkbox  "]);
 });
 
-test("activate a button pressed from the keyboard once, as the browser would", () => {
+test("activate buttons once", () => {
     // press Enter on a button and count the clicks on it and on its parent
     const clicks: string[] = [];
     const press = rooted(() => new Press({ onPress: () => clicks.push("press") }));
@@ -773,7 +773,7 @@ test("activate a button pressed from the keyboard once, as the browser would", (
     expect(clicks).toEqual(["press", "button"]);
 });
 
-test("leave the focus where it is on a press that asks so, and stop a disabled element activating", () => {
+test("keep focus when asked", () => {
     // press with a mouse, then disable and click
     let isDisabled = false;
     const { element } = drawPress({ preventFocusOnPress: true, isDisabled: () => isDisabled });
@@ -786,7 +786,7 @@ test("leave the focus where it is on a press that asks so, and stop a disabled e
     expect([down.defaultPrevented, click.defaultPrevented]).toEqual([true, true]);
 });
 
-test("stop a mouse from selecting the pressed element's text, unless the press allows it", () => {
+test("block mouse text selection", () => {
     // press each element with a mouse and read its own style
     const stopping = drawPress();
     const allowing = drawPress({ allowTextSelectionOnPress: true });
@@ -831,7 +831,7 @@ function drawLongPress(options: LongPressOptions = {}): {
     return { element, calls, clock };
 }
 
-test("turn a hold past the threshold long, completing no press, and leave a quick press alone", () => {
+test("long-press past a threshold", () => {
     // hold a finger past the threshold, then tap quickly
     const { element, calls, clock } = drawLongPress();
     const finger = { pointerType: "touch" };
@@ -853,7 +853,7 @@ test("turn a hold past the threshold long, completing no press, and leave a quic
     ]);
 });
 
-test("stop the click and the menu a long press leaves behind from acting, and focus the element", () => {
+test("suppress long-press leftovers", () => {
     // hold a finger past the threshold, then let the browser send its menu and click
     const { element, clock } = drawLongPress();
     const finger = { pointerType: "touch" };
@@ -874,7 +874,7 @@ test("stop the click and the menu a long press leaves behind from acting, and fo
     }).toEqual({ prevented: [true, true, false], isFocused: true });
 });
 
-test("long-press with a pointer only, with one kind where asked, and describe it to assistive technology", () => {
+test("limit long-press to pointers", () => {
     // hold a key and a mouse on an element that long-presses by finger alone
     const { element, calls, clock } = drawLongPress({
         pointerType: "touch",
@@ -895,7 +895,7 @@ test("long-press with a pointer only, with one kind where asked, and describe it
     });
 });
 
-test("report the hovered state as it changes, and leave alone the mouse a lifted finger emulates", () => {
+test("report hover state", () => {
     // tap, let the emulated mouse enter right after, then enter with a real mouse later
     const changes: boolean[] = [];
     const hover = rooted(
@@ -918,7 +918,7 @@ test("report the hovered state as it changes, and leave alone the mouse a lifted
     expect({ afterTap, changes }).toEqual({ afterTap: [], changes: [true] });
 });
 
-test("end a hover as the pointer shows up over another element, and as the element turns disabled", () => {
+test("end hover on leave or disable", () => {
     // hover, show the pointer elsewhere, hover again and disable
     const calls: string[] = [];
     const [isDisabled, setDisabled] = createSignal(false);
@@ -943,7 +943,7 @@ test("end a hover as the pointer shows up over another element, and as the eleme
     });
 });
 
-test("place a press within its element, and leave a screen reader's pointer to its click", () => {
+test("place a press", () => {
     // press an element away from the origin, then send a pointer without a size and its click
     const places: string[] = [];
     const { element, calls } = drawPress({
@@ -965,7 +965,7 @@ test("place a press within its element, and leave a screen reader's pointer to i
     });
 });
 
-test("sweep a span out from the press in either direction, by an owner's span, handing on none when cancelled", () => {
+test("sweep a span", () => {
     // sweep right then left by a span that keeps ten at the least, then cancel one with Escape
     const swept: string[] = [];
     const sweep = rooted(
@@ -1005,7 +1005,7 @@ test("sweep a span out from the press in either direction, by an owner's span, h
     });
 });
 
-test("sweep by a finger only once it rested, leaving it to scroll until then", () => {
+test("sweep by touch after rest", () => {
     const swept: string[] = [];
     const clock = new ManualClock();
     const sweep = rooted(
@@ -1039,7 +1039,7 @@ function moveOver(element: Element, x: number, y: number): void {
     );
 }
 
-test("hold back what a pointer crosses on its way to an overlay until it turns away", () => {
+test("hold back crossings to overlays", () => {
     // a trigger 100 wide, and a taller overlay 20 to the right of it
     const trigger = document.createElement("button");
     const overlay = document.createElement("div");
@@ -1161,7 +1161,7 @@ function dragFrame(
     return bounds;
 }
 
-test("resize a frame by each side and corner, the sides across staying", () => {
+test("resize by sides and corners", () => {
     const sized = FRAME_SIDES.map((side) => {
         const { start, top, width, height } = dragFrame(side, 20, 10);
 
@@ -1180,7 +1180,7 @@ test("resize a frame by each side and corner, the sides across staying", () => {
     ]);
 });
 
-test("keep a frame in its room and at its least size, mirrored along the text", () => {
+test("constrain resizing", () => {
     expect([
         dragFrame("bar", -400, 900),
         dragFrame("bar", 30, 0, "rtl"),

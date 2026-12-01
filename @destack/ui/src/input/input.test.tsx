@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { Input } from "./index.ts";
 import { markup, render } from "@destack/view/test";
 
-test("render a native input with its attributes", () => {
+test("render a native input", () => {
     const { container } = render(() => (
         <Input type="email" name="email" placeholder="Email" required />
     ));

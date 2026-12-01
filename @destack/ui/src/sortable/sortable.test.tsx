@@ -62,7 +62,7 @@ function announced(container: HTMLElement): string {
     );
 }
 
-test("lift an item with Space, move it down and across with the arrow keys, announce each step and report the drop", () => {
+test("move an item by keyboard", () => {
     const moves: SortableMove[] = [];
     const container = drawBoard(moves);
     container.querySelector<HTMLElement>("[data-slot=sortable-handle]")?.focus();
@@ -85,7 +85,7 @@ test("lift an item with Space, move it down and across with the arrow keys, anno
     });
 });
 
-test("put a lifted item back on Escape without reporting a move", () => {
+test("cancel a lift on Escape", () => {
     const moves: SortableMove[] = [];
     const container = drawBoard(moves);
     container.querySelectorAll<HTMLElement>("[data-slot=sortable-handle]")[1]?.focus();
@@ -104,7 +104,7 @@ test("put a lifted item back on Escape without reporting a move", () => {
     });
 });
 
-test("drag an item with the pointer past the middle of another, previewed above the page, and drop it there", () => {
+test("drag past an item's middle", () => {
     stubPopovers();
     const moves: SortableMove[] = [];
     const container = drawBoard(moves);
@@ -158,7 +158,7 @@ test("drag an item with the pointer past the middle of another, previewed above 
     });
 });
 
-test("nest an item under the one before it with the right arrow, and move a nested one back out with the left", () => {
+test("nest and unnest by arrows", () => {
     const moves: SortableMove[] = [];
     const { container } = render(() => (
         <Sortable nesting onMove={(move) => moves.push(move)}>
@@ -207,7 +207,7 @@ function placeBeforeMissing(): string[] {
     return SortableMove.place(["x"], "a", move, (id) => id);
 }
 
-test("apply a move across keyed lists and within one list, refusing a neighbour the list lacks", () => {
+test("apply moves across lists", () => {
     // move b to the second list before y, move z to the start of its list, and aim at a missing one
     const lists = { first: ["a", "b"], second: ["x", "y"] };
     const across = SortableMove.apply(
@@ -223,7 +223,7 @@ test("apply a move across keyed lists and within one list, refusing a neighbour 
     expect(placeBeforeMissing).toThrow(new RangeError("sortable neighbour 'q' not found"));
 });
 
-test("refuse an item whose id is none of its virtual list's keys", () => {
+test("refuse unknown virtual ids", () => {
     layOutElements({ client: 100, scroll: 1000 });
     const { container } = render(() => (
         <Errored fallback={(error) => String(error())}>
@@ -247,7 +247,7 @@ test("refuse an item whose id is none of its virtual list's keys", () => {
     );
 });
 
-test("leave a virtual list inside an item to the item, apart from the container's items", () => {
+test("leave nested lists to items", () => {
     // render an item whose content scrolls a list inside it, then lift it by the keyboard
     layOutElements({ client: 100, scroll: 1000 });
     const { container } = render(() => (
@@ -272,7 +272,7 @@ test("leave a virtual list inside an item to the item, apart from the container'
     expect(announced(container)).toBe("Picked up Pack, position 1 of 2 in Steps.");
 });
 
-test("refuse two virtual lists in one container", () => {
+test("refuse two virtual lists", () => {
     layOutElements({ client: 100, scroll: 1000 });
     const { container } = render(() => (
         <Errored fallback={(error) => String(error())}>
@@ -350,14 +350,14 @@ function dragInRow(tag: string, indicator: "line" | "gap") {
     return { rooms, moves: moves.map(({ previous, next }) => [previous, next]) };
 }
 
-test("land between the same items in either direction of the text", () => {
+test("land alike in both directions", () => {
     expect([dragInRow("en", "line").moves, dragInRow("ar", "line").moves]).toEqual([
         [["b", "c"]],
         [["b", "c"]],
     ]);
 });
 
-test("make room for a dragged item where it lands", () => {
+test("make room while dragging", () => {
     expect([dragInRow("en", "gap").rooms, dragInRow("en", "line").rooms]).toEqual([
         ["0px 0px", "-100px 0px", "0px 0px"],
         ["none", "none", "none"],

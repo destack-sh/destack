@@ -23,7 +23,7 @@ function draw(layout: Layout, count: number) {
     return { container, opened, items, setNumbers };
 }
 
-test("show as many as fit and count the others", () => {
+test("count the overflow", () => {
     const { container, items, setNumbers } = draw(new CollageLayout({ count: 3 }), 8);
     const more = () => container.querySelector("[data-slot=gallery-more]")?.textContent;
     const many = [items().length, more(), items().at(-1)?.getAttribute("aria-label")];

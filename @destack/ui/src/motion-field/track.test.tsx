@@ -7,7 +7,7 @@ import { KeyframeTrack, TrackField } from "./index.ts";
 
 await preloadNamedInputs();
 
-test("move keyframes by arrows, further with Shift, within the track's time", () => {
+test("move keyframes by keys", () => {
     const [offsets, setOffsets] = createSignal<readonly number[]>([0, 0.5, 1]);
     const [selected, setSelected] = createSignal(0);
     const { container } = render(() => (
@@ -50,7 +50,7 @@ test("move keyframes by arrows, further with Shift, within the track's time", ()
     expect(offsets()).toEqual([1]);
 });
 
-test("follow a keyframe as it moves past another, the last one without an easing", () => {
+test("reorder passing keyframes", () => {
     stubPopovers();
     const linear: TimingFunction = [0, 0, 1, 1];
     const [track, setTrack] = createSignal<MotionTrack>({

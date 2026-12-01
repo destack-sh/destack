@@ -16,7 +16,7 @@ import { present } from "@destack/schema";
 import { createSignal, flush, Show } from "@destack/view";
 import { markup, render, stubPopovers } from "@destack/view/test";
 
-test("toggle a popover from its trigger through the platform's popover target, anchored to the trigger by name", () => {
+test("toggle via popover target", () => {
     const { container } = render(() => (
         <Popover>
             <PopoverTrigger>Share</PopoverTrigger>
@@ -29,7 +29,7 @@ test("toggle a popover from its trigger through the platform's popover target, a
     );
 });
 
-test("move the focus into a shown popover, to its first control, unless one has it", () => {
+test("focus into a shown popover", () => {
     stubPopovers();
 
     // show a popover with controls, one without, and one whose second control took the focus
@@ -68,7 +68,7 @@ test("move the focus into a shown popover, to its first control, unless one has 
     expect(focused).toEqual(["First", "Nothing to press", "Second"]);
 });
 
-test("hand the focus back to the trigger as a popover closes, unless it moved on", () => {
+test("return focus on close", () => {
     const { container } = render(() => (
         <>
             <Popover>
@@ -96,7 +96,7 @@ test("hand the focus back to the trigger as a popover closes, unless it moved on
     expect([back, toggle("closed")]).toEqual(["Share", "Elsewhere"]);
 });
 
-test("drop a popover's anchor and its rule once the popover unmounts", () => {
+test("drop the anchor on unmount", () => {
     // render a popover, read its rule, then unmount it
     const { container, unmount } = render(() => (
         <Popover>
@@ -115,7 +115,7 @@ test("drop a popover's anchor and its rule once the popover unmounts", () => {
     expect({ mounted, unmounted: rules() }).toEqual({ mounted: 1, unmounted: 0 });
 });
 
-test("open a modal popover as a modal dialog anchored by name on top of the stack, and refocus its trigger once the platform closes it", () => {
+test("open a modal popover", () => {
     const changes: boolean[] = [];
     const { container } = render(() => (
         <Popover modal onOpenChange={(open) => changes.push(open)}>
@@ -159,7 +159,7 @@ test("open a modal popover as a modal dialog anchored by name on top of the stac
     ]);
 });
 
-test("place a modal popover beside its anchor, name it by its title, and close it from its close button", () => {
+test("place and close a modal popover", () => {
     const { container } = render(() => (
         <Popover modal>
             <PopoverAnchor>Row</PopoverAnchor>
@@ -210,7 +210,7 @@ function showPopovers(): string[] {
     return shown;
 }
 
-test("keep a popover open or closed as its owner cancels, with the focus where it was", () => {
+test("cancel open or close", () => {
     // refuse the platform opening one popover and closing another, which the page shows itself
     const shown = showPopovers();
     const asked: unknown[] = [];
@@ -268,7 +268,7 @@ test("keep a popover open or closed as its owner cancels, with the focus where i
     });
 });
 
-test("close a popover another takes the place of, as no press or key lets its owner cancel", () => {
+test("close a replaced popover", () => {
     showPopovers();
     const asked: unknown[] = [];
     const { container } = render(() => (
@@ -295,7 +295,7 @@ test("close a popover another takes the place of, as no press or key lets its ow
     });
 });
 
-test("open one popover from triggers elsewhere, showing each one's payload and labelled by it", () => {
+test("open from detached triggers", () => {
     // open from one person, move to another, and close from that one
     showPopovers();
     const changes: unknown[] = [];
@@ -349,7 +349,7 @@ test("open one popover from triggers elsewhere, showing each one's payload and l
     });
 });
 
-test("close a popover as the trigger it is open from goes away", () => {
+test("close when the trigger goes", () => {
     showPopovers();
     const [isThere, setThere] = createSignal(true);
     const { container } = render(() => {
@@ -379,7 +379,7 @@ test("close a popover as the trigger it is open from goes away", () => {
     expect([was, isOpen()]).toEqual([true, false]);
 });
 
-test("place a popover beside an element or a box in place of its trigger", () => {
+test("anchor to an element", () => {
     // anchor beside an element, then where a selection is, then at the trigger again
     showPopovers();
     const heading = document.createElement("h2");
@@ -426,7 +426,7 @@ test("place a popover beside an element or a box in place of its trigger", () =>
     });
 });
 
-test("label a popover by its trigger's own id, such as a field's control", () => {
+test("label by trigger id", () => {
     // render the trigger as a button that keeps the id a field gives it
     const { container } = render(() => (
         <Popover>

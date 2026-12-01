@@ -3,7 +3,7 @@ import { createSignal, flush } from "@destack/view";
 import { render } from "@destack/view/test";
 import { Card, CardContent, CardHeader, CardTitle, type CardSize } from "./index.ts";
 
-test("pad a card and its parts by its size, following a change of size", () => {
+test("pad a card by its size", () => {
     // a card that turns small, beside one small from the start
     const [size, setSize] = createSignal<CardSize>("default");
     const { container } = render(() => (

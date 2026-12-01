@@ -43,7 +43,7 @@ function shown(container: Element): string[] {
     );
 }
 
-test("filter a command list by the search and its keywords, hiding empty groups", () => {
+test("filter by search and keywords", () => {
     const { container } = render(commandNoteCommands);
     const input = find(container, "input", HTMLInputElement);
     const all = shown(container);
@@ -76,7 +76,7 @@ function press(input: HTMLInputElement, key: string): void {
     flush();
 }
 
-test("follow a controlled search, reporting what the person types, and match by the owner's filter", () => {
+test("follow a controlled search", () => {
     const [search, setSearch] = createSignal("cal");
     const { container } = render(() => (
         <Command filter={(value, typed) => value.toLowerCase().startsWith(typed.toLowerCase())}>
@@ -99,7 +99,7 @@ test("follow a controlled search, reporting what the person types, and match by 
     ]);
 });
 
-test("start on the default highlight, jump to the ends with Home and End, and wrap in a looping list", () => {
+test("navigate the highlight", () => {
     const { container } = render(() => (
         <Command defaultValue="Two" loop>
             <CommandInput />
@@ -133,7 +133,7 @@ test("start on the default highlight, jump to the ends with Home and End, and wr
     ]);
 });
 
-test("start over each time the overlay around opens again", () => {
+test("reset on reopen", () => {
     stubPopovers();
     const [isOpen, setOpen] = createSignal(true);
     const { container } = render(() => (

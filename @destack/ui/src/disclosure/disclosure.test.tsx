@@ -26,7 +26,7 @@ function open(details: HTMLDetailsElement): void {
     details.dispatchEvent(new Event("toggle"));
 }
 
-test("take the platform's toggle into an uncontrolled disclosure's own state", () => {
+test("toggle an uncontrolled disclosure", () => {
     let isOpen = false;
     const changes: boolean[] = [];
     const details = drawDetails((event) =>
@@ -49,7 +49,7 @@ test("take the platform's toggle into an uncontrolled disclosure's own state", (
     });
 });
 
-test("report the platform's toggle to a controlled disclosure's owner and show the owner's state", () => {
+test("report toggles when controlled", () => {
     const changes: boolean[] = [];
     const details = drawDetails((event) =>
         followToggle(
@@ -64,7 +64,7 @@ test("report the platform's toggle to a controlled disclosure's owner and show t
     expect({ shown: details.open, changes }).toEqual({ shown: false, changes: [true] });
 });
 
-test("leave a disclosure as it is while its trigger is disabled", () => {
+test("ignore a disabled trigger", () => {
     // click the trigger while disabled, then while enabled
     let isDisabled = true;
     const details = drawDetails(() => undefined);

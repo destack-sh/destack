@@ -55,7 +55,7 @@ function shown(container: Element): string[] {
     );
 }
 
-test("announce toasts in a labelled polite live region, newest first", () => {
+test("announce toasts newest first", () => {
     const { container, toast } = drawToaster(1000);
     toast.show("Note saved");
     toast.error("Upload failed", { description: "The file is too large." });
@@ -71,7 +71,7 @@ test("announce toasts in a labelled polite live region, newest first", () => {
     );
 });
 
-test("dismiss a toast after its duration, or at once from its close button", async () => {
+test("dismiss by time or button", async () => {
     const dismissed: string[] = [];
     const { container, toast } = drawToaster(30);
     toast.show("Archived", { onDismiss: () => dismissed.push("Archived") });
@@ -89,7 +89,7 @@ test("dismiss a toast after its duration, or at once from its close button", asy
     ]);
 });
 
-test("show a toast while the focus rests on it after the pointer left, dismissing it once both left", async () => {
+test("keep focused toasts", async () => {
     const { container, toast } = drawToaster(1000);
     toast.show("Archived", { duration: 30, action: { label: "Undo", onClick: () => {} } });
     flush();
@@ -107,7 +107,7 @@ test("show a toast while the focus rests on it after the pointer left, dismissin
     expect([shownFirst, shown(container)]).toEqual([["default: Archived"], []]);
 });
 
-test("run a toast's action and dismiss it, and replace a toast by its id", () => {
+test("run actions and replace by id", () => {
     const undone: string[] = [];
     const { container, toast } = drawToaster(1000);
     const id = toast.show("Moved to Trips", {
@@ -127,7 +127,7 @@ test("run a toast's action and dismiss it, and replace a toast by its id", () =>
     ]);
 });
 
-test("follow a promise from a loading toast to its outcome", async () => {
+test("follow a promise", async () => {
     const { container, toast } = drawToaster(1000);
     const saving = toast.promise(Promise.resolve(3), {
         loading: "Saving",
@@ -142,7 +142,7 @@ test("follow a promise from a loading toast to its outcome", async () => {
     expect([pending, shown(container)]).toEqual([["loading: Saving"], ["success: Saved 3 notes"]]);
 });
 
-test("show the newest toasts up to the toaster's limit", () => {
+test("limit visible toasts", () => {
     const { container, toast } = drawToaster(1000);
     for (const title of ["one", "two", "three", "four"]) {
         toast.show(title);
@@ -151,7 +151,7 @@ test("show the newest toasts up to the toaster's limit", () => {
     expect(shown(container)).toEqual(["default: four", "default: three", "default: two"]);
 });
 
-test("leave the live region in the document and show the stack in the top layer only while toasts exist", async () => {
+test("show the region only with toasts", async () => {
     const { container, toast } = drawToaster(1000);
     const region = container.querySelector("section");
     const stack = container.querySelector("[data-slot=toaster-stack]");
@@ -179,7 +179,7 @@ test("leave the live region in the document and show the stack in the top layer 
     ]).toEqual([["polite", false], ["manual", true, true], true, true, false]);
 });
 
-test("move the focus to the toasts and back with F6, opening the stack, and off a toast Escape dismisses", () => {
+test("move focus by F6", () => {
     // start from a focused button on the page
     const { container, toast } = drawToaster(1000);
     const button = document.createElement("button");
@@ -234,7 +234,7 @@ test("move the focus to the toasts and back with F6, opening the stack, and off 
     ]);
 });
 
-test("show an error until dismissed, an action for longer, and others for the toaster's time", async () => {
+test("time toasts by kind", async () => {
     const { container, toast } = drawToaster(30);
     toast.error("Upload failed");
     toast.loading("Uploading");
@@ -251,7 +251,7 @@ test("show an error until dismissed, an action for longer, and others for the to
     ]);
 });
 
-test("dismiss a toast swiped off the toaster's side, leaving one swiped a little", () => {
+test("dismiss by swipe", () => {
     const { container, toast } = drawToaster(10_000);
     toast.show("Note saved", { id: "saved" });
     flush();
@@ -269,7 +269,7 @@ test("dismiss a toast swiped off the toaster's side, leaving one swiped a little
     expect([remaining, shown(container)]).toEqual([["default: Note saved"], []]);
 });
 
-test("keep a toast pushed out by newer ones to fade, and bring it back as they leave", () => {
+test("fade pushed-out toasts", () => {
     const { container, toast } = drawToaster(1000);
     const ids = Array.from({ length: 9 }, (_, index) => toast.show(`Note ${String(index)}`));
     flush();

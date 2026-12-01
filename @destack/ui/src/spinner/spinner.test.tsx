@@ -21,7 +21,7 @@ const GERMAN = Catalog.of(
     t`Loading`.package,
 );
 
-test("announce loading as a status around a hidden icon", () => {
+test("announce loading", () => {
     const { container } = render(() => <Spinner />);
     expect(markup(container)).toBe(
         '<span data-slot="spinner" role="status" aria-label="Loading">' +
@@ -29,7 +29,7 @@ test("announce loading as a status around a hidden icon", () => {
     );
 });
 
-test("announce loading in the German translation the package ships, for an Austrian reader", () => {
+test("announce in German", () => {
     const { container } = render(() => (
         <LocaleContext value={Localization.of("de-AT", [GERMAN])}>
             <Spinner />

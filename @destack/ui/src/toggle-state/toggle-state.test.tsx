@@ -3,7 +3,7 @@ import { createSignal, flush } from "@destack/view";
 import { markup, render, wait } from "@destack/view/test";
 import { isSubmitted, ToggleInput, ToggleState } from "./toggle-state.tsx";
 
-test("store an uncontrolled toggle's own state, report each change and reset to the default", () => {
+test("store uncontrolled state", () => {
     // start checked and uncheck, check and reset
     const reported: boolean[] = [];
     const toggle = new ToggleState({
@@ -22,7 +22,7 @@ test("store an uncontrolled toggle's own state, report each change and reset to 
     expect({ states, reported }).toEqual({ states: [true, false, true], reported: [false, true] });
 });
 
-test("leave a controlled toggle at its owner's state and report the change it asks for", () => {
+test("control a toggle", () => {
     // ask to check while the owner has the toggle unchecked, then let the owner check it
     const [isOwned, setOwned] = createSignal(false);
     const reported: boolean[] = [];
@@ -46,7 +46,7 @@ test("leave a controlled toggle at its owner's state and report the change it as
     });
 });
 
-test("submit through a hidden input only with a name, a requirement or a form", () => {
+test("submit through a hidden input", () => {
     expect([
         isSubmitted({}),
         isSubmitted({ value: "yes" }),
@@ -56,7 +56,7 @@ test("submit through a hidden input only with a name, a requirement or a form", 
     ]).toEqual([false, false, true, true, true]);
 });
 
-test("reflect the toggle's state in the hidden input and restore it when its own form resets", () => {
+test("reflect state and reset", () => {
     // render a checked input in one form and a radio in another
     const [isChecked, setChecked] = createSignal(true);
     const resets: string[] = [];
@@ -103,7 +103,7 @@ test("reflect the toggle's state in the hidden input and restore it when its own
     });
 });
 
-test("leave the hidden input agreeing with its control after its form resets", async () => {
+test("agree after reset", async () => {
     // leave one control at its checked default and another checked by its owner
     const own = new ToggleState({ defaultChecked: true });
     const controlled = new ToggleState({ checked: true, defaultChecked: false });

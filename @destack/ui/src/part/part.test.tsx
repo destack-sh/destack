@@ -46,7 +46,7 @@ function Nested(properties: PartProperties): JSX.Element {
     return <Plain {...properties} render={(part) => <Plain {...part} />} />;
 }
 
-test("render a part's own element with every attribute, or the caller's element with the forwarded ones", () => {
+test("render own or caller element", () => {
     const { container } = render(() => (
         <>
             {useRender({ render: undefined, defaultTagName: "button", part: PART, properties: {} })}
@@ -66,7 +66,7 @@ test("render a part's own element with every attribute, or the caller's element 
     );
 });
 
-test("run the caller's and the part's handlers on the part's own element", () => {
+test("run both handlers", () => {
     const calls: string[] = [];
     const { container } = render(() =>
         useRender({
@@ -81,7 +81,7 @@ test("run the caller's and the part's handlers on the part's own element", () =>
     expect(calls).toEqual(["caller", "part"]);
 });
 
-test("render an element part on its own tag or on the element its caller renders, with its slot and the caller's attributes", () => {
+test("render an element part", () => {
     const { container } = render(() => (
         <>
             {renderPart("div", "card-header", { id: "header", title: "Header" }, null)}
@@ -97,7 +97,7 @@ test("render an element part on its own tag or on the element its caller renders
     );
 });
 
-test("merge a part's attributes under its caller's, running both sides' handlers, the caller's first", () => {
+test("merge caller attributes", () => {
     const calls: string[] = [];
     const merged = mergeProperties(
         { id: "own", title: "Own", onClick: () => calls.push("part") },
@@ -113,7 +113,7 @@ test("merge a part's attributes under its caller's, running both sides' handlers
     });
 });
 
-test("compose an outer part's styles between a kit part's styles and its caller's, in one call", () => {
+test("compose part styles", () => {
     const { container } = render(() =>
         renderPart(
             "div",
@@ -137,7 +137,7 @@ test("compose an outer part's styles between a kit part's styles and its caller'
     );
 });
 
-test("run the handlers of an outer part on the element an inner part's caller renders", () => {
+test("run outer handlers inside", () => {
     const ran: string[] = [];
     const { container } = render(() =>
         renderPart(
@@ -181,7 +181,7 @@ test("run every reference of lists", () => {
     expect(ran).toEqual(["caller", "part one", "part two"]);
 });
 
-test("run a caller's reference on the element it renders", () => {
+test("run caller references", () => {
     const elements: Element[] = [];
     const { container } = render(() =>
         renderPart(
@@ -198,7 +198,7 @@ test("run a caller's reference on the element it renders", () => {
     expect(elements).toEqual([container.querySelector("a")]);
 });
 
-test("keep a part's content as its styles change", () => {
+test("retain content on style change", () => {
     const [isSticky, setSticky] = createSignal(false, { ownedWrite: true });
     const { container } = render(() =>
         renderPart("div", "card", {}, () => [isSticky() && styles.caller], {
@@ -217,7 +217,7 @@ test("keep a part's content as its styles change", () => {
     ]).toEqual([true, style.attributes([styles.caller]).class]);
 });
 
-test("build a part's content once, whatever writes what its styles read", () => {
+test("build content once", () => {
     // draw a part by others, its style reading what changes before or while it builds
     const draws: Record<string, Render> = {
         native: (part) => <i {...part} />,
@@ -274,7 +274,7 @@ function Standard(properties: { readonly children?: JSX.Element }): JSX.Element 
     return <i>{contentOr(properties, () => "standard")}</i>;
 }
 
-test("draw a part's own content, the caller's once, and nothing for null", () => {
+test("draw content or nothing", () => {
     let built = 0;
     const Content = (): JSX.Element => {
         built += 1;

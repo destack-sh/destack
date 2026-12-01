@@ -3,7 +3,7 @@ import { createSignal, flush } from "@destack/view";
 import { render } from "@destack/view/test";
 import { ListBox, ListBoxItem, ListBoxSection } from "./index.ts";
 
-test("expose a single selection's options with the selected one having the tab stop, and select another on click", () => {
+test("select a single option", () => {
     // render two sections of notebooks and click the third
     const chosen: (string | undefined)[] = [];
     const actions: string[] = [];
@@ -50,7 +50,7 @@ test("expose a single selection's options with the selected one having the tab s
     });
 });
 
-test("toggle the values of a multiple selection, marking the list box multiselectable", () => {
+test("toggle multiple options", () => {
     const { container } = render(() => (
         <ListBox aria-label="Tags" selection={{ multiple: true, defaultValue: ["travel"] }}>
             <ListBoxItem value="travel">travel</ListBoxItem>
@@ -72,7 +72,7 @@ test("toggle the values of a multiple selection, marking the list box multiselec
     }).toEqual({ multiselectable: "true", selected: ["false", "true"] });
 });
 
-test("follow a controlled selection as its owner changes it, filled where the choice follows the focus", () => {
+test("follow a controlled selection", () => {
     // choose from outside the list box
     const [value, setValue] = createSignal("trips", { ownedWrite: true });
     const { container } = render(() => (

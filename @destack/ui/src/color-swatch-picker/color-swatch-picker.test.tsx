@@ -10,7 +10,7 @@ function checked(container: Element): string[] {
     );
 }
 
-test("offer the given swatches as options, following a controlled choice and reporting a person's", () => {
+test("offer swatches as options", () => {
     const chosen: string[] = [];
     const { container } = render(() => (
         <ColorSwatchPicker
@@ -30,7 +30,7 @@ test("offer the given swatches as options, following a controlled choice and rep
     }).toEqual({ offered: ["cyan", "orange", "purple"], checked: ["orange"], chosen: ["purple"] });
 });
 
-test("submit the chosen swatch through a hidden input of its name, none while none is chosen", () => {
+test("submit the chosen swatch", () => {
     const { container } = render(() => (
         <form>
             <ColorSwatchPicker name="color" colors={["cyan", "purple"]} aria-label="Color" />

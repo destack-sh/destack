@@ -4,7 +4,7 @@ import { flush } from "@destack/view";
 import { render } from "@destack/view/test";
 import { SearchField } from "./index.ts";
 
-test("search by Enter and clear by Escape, once", () => {
+test("search and clear once", () => {
     const ran: string[] = [];
     const { container } = render(() => (
         <div onKeyDown={(event) => void ran.push(`outside ${event.key}`)}>

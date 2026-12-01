@@ -9,7 +9,7 @@ import {
     ActivityItem,
 } from "./index.ts";
 
-test("render what happened as a list, its break left out of it", () => {
+test("render activity as a list", () => {
     const { container } = render(() => (
         <Activity aria-label="Activity">
             <ActivityItem condensed>

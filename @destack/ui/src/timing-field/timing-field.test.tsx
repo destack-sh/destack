@@ -4,7 +4,7 @@ import { createSignal, flush } from "@destack/view";
 import { render } from "@destack/view/test";
 import { TimingField } from "./index.ts";
 
-test("switch kinds, each starting at its own first timing", () => {
+test("switch kinds", () => {
     const [timing, setTiming] = createSignal<TimingFunction>([0.25, 0.1, 0.25, 1]);
     const { container } = render(() => (
         <TimingField label="Easing" value={timing()} onValueChange={setTiming} />

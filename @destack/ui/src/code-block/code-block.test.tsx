@@ -5,7 +5,7 @@ import { createSignal, flush } from "@destack/view";
 import { markup, render } from "@destack/view/test";
 import { CodeBlock, CodeBlockContent, CodeBlockTitle } from "./index.ts";
 
-test("render code plain until its grammar is there, then in the colors of its tokens", () => {
+test("highlight code once loaded", () => {
     const [grammar, setGrammar] = createSignal<typeof typescript | undefined>(undefined);
     const { container } = render(() => (
         <CodeBlockContent code={"const port = 1;\n\n"} grammar={grammar()} />
@@ -40,7 +40,7 @@ test("render code plain until its grammar is there, then in the colors of its to
     });
 });
 
-test("render code in a labelled region its title captions", () => {
+test("caption code by its title", () => {
     const { container } = render(() => (
         <CodeBlock>
             <CodeBlockTitle>export.ts</CodeBlockTitle>
@@ -61,7 +61,7 @@ test("render code in a labelled region its title captions", () => {
     );
 });
 
-test("number lines from where they start, mark some, and select those whose numbers are pressed", () => {
+test("number mark and select lines", () => {
     const selections: string[] = [];
     const [selection, setSelection] = createSignal<LineRange | undefined>(undefined);
     const { container } = render(() => (

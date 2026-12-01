@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { render } from "@destack/view/test";
 import { Cluster } from "./index.ts";
 
-test("wrap elements in rows with a gap, justification and alignment, centered at the start by default", () => {
+test("wrap elements in rows", () => {
     const { container } = render(() => (
         <>
             <Cluster />

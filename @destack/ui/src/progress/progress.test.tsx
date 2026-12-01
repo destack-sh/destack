@@ -10,7 +10,7 @@ import {
     ProgressValue,
 } from "./index.ts";
 
-test("report a progress bar's value, state and percentage, and an indeterminate one without a value", () => {
+test("report value and state", () => {
     const { container } = render(() => (
         <>
             <Progress value={30} aria-label="Upload">
@@ -30,7 +30,7 @@ test("report a progress bar's value, state and percentage, and an indeterminate 
     );
 });
 
-test("refuse a progress bar whose maximum is not positive", () => {
+test("refuse a non-positive maximum", () => {
     const { container } = render(() => (
         <Errored fallback={(error) => String(error())}>
             <Progress value={0} max={0} aria-label="Upload" />
@@ -42,7 +42,7 @@ test("refuse a progress bar whose maximum is not positive", () => {
     );
 });
 
-test("write a value in the reader's language or a format, from any minimum, and label the bar", () => {
+test("format and label the bar", () => {
     const { container } = render(() => (
         <LocaleContext value={Localization.of(Locale.parse("de"), [])}>
             <Progress value={30}>

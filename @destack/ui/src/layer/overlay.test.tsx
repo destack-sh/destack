@@ -4,7 +4,7 @@ import { FieldContext, FieldControl, useFieldControl } from "../field/control.ts
 import { JoinContext, useJoin } from "../join/index.ts";
 import { OpenChange, Overlay } from "./index.ts";
 
-test("render an overlay's content apart from the field and the joining group around its trigger", () => {
+test("render apart from the trigger's group", () => {
     // read the field and the joining styles beside the trigger and inside the top layer
     const read: Record<string, readonly [boolean, unknown]> = {};
     const Probe = (properties: { readonly name: string }) => {
@@ -37,7 +37,7 @@ test("render an overlay's content apart from the field and the joining group aro
     }).toEqual({ trigger: [true, false], content: [false, null] });
 });
 
-test("tell a change the keyboard asks for from one a pointer does", () => {
+test("tell keyboard from pointer changes", () => {
     const changes = [
         new OpenChange("escape-key"),
         new OpenChange("input"),

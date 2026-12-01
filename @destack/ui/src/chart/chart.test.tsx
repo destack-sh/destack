@@ -26,7 +26,7 @@ function strokes(container: Element): (string | null)[] {
     );
 }
 
-test("draw a chart's series in the theme's chart colors under its name, unless its definition sets a palette", () => {
+test("draw series in chart colors", () => {
     const { container: themed } = render(() => (
         <Chart
             label="Notes written each month"
@@ -63,7 +63,7 @@ test("draw a chart's series in the theme's chart colors under its name, unless i
     ]);
 });
 
-test("read out the source rows as a table captioned by the chart's name, formatting the columns that format", () => {
+test("read data out as a table", () => {
     const { container } = render(() => (
         <Chart
             label="Notes in Work"

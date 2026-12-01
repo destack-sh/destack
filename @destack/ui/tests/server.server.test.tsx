@@ -4,10 +4,10 @@ import { afterAll, expect, test, vi } from "@destack/test";
 import { BrowserEnvironment } from "@destack/environment/browser";
 import { ActionRegistry, type JSX, PageRoot, renderToString } from "@destack/view";
 import type { Example } from "@destack/package/declare";
-import { CodeBlockContent } from "../src/code-block/index.ts";
-import { Diff } from "../src/diff/index.ts";
-import { Sidebar, SidebarContent, SidebarProvider, SidebarTrigger } from "../src/sidebar/index.ts";
-import { Toaster } from "../src/toast/index.ts";
+import { CodeBlockContent } from "@destack/ui/code-block";
+import { Diff } from "@destack/ui/diff";
+import { Sidebar, SidebarContent, SidebarProvider, SidebarTrigger } from "@destack/ui/sidebar";
+import { Toaster } from "@destack/ui/toast";
 import { DIRECTORIES } from "./fixture/components.ts";
 
 /** The class attributes StyleX writes, whose names hash the styles. */
@@ -27,7 +27,7 @@ const EXAMPLES: readonly (readonly [string, object])[] = await Promise.all(
 const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 afterAll(() => warn.mockRestore());
 
-test("render every line of long code and a long diff to a string, the last ones in color", async () => {
+test("render long code to strings", async () => {
     // render more lines than come near a screen, far past what is parsed at once
     await using simulation = testSimulation();
     const server = BrowserEnvironment.server(
@@ -60,7 +60,7 @@ test("render every line of long code and a long diff to a string, the last ones 
     }).toEqual({ lines: 200, rows: 400, marks: 600 });
 });
 
-test("render a sidebar and a toaster to a string without a browser, open and with no toasts", async () => {
+test("render sidebar and toaster", async () => {
     // render on a server's environment in a world of its own
     await using simulation = testSimulation();
     const server = BrowserEnvironment.server(
@@ -91,7 +91,7 @@ test("render a sidebar and a toaster to a string without a browser, open and wit
     );
 });
 
-test("render every exported component's examples to strings without a browser, writing no state", async () => {
+test("render every example to strings", async () => {
     // render the examples of each component the package exports on a server's environment
     await using simulation = testSimulation();
     const server = BrowserEnvironment.server(

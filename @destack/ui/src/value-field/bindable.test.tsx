@@ -40,7 +40,7 @@ function draw(start: JsonValue, definition: schema.Schema = Dimension.bindable) 
     return { container, given, click };
 }
 
-test("bind a length to a token picked from its menu, then show the token", () => {
+test("bind a length to a token", () => {
     stubPopovers();
     const { container, given, click } = draw({ value: 16, unit: "px" });
 
@@ -55,7 +55,7 @@ test("bind a length to a token picked from its menu, then show the token", () =>
     ]);
 });
 
-test("list first the tokens that draw the length a field holds, here 6px as radius.2", () => {
+test("list matching tokens first", () => {
     stubPopovers();
     const { click } = draw({ value: 6, unit: "px" });
     click("Bind to token");
@@ -66,14 +66,14 @@ test("list first the tokens that draw the length a field holds, here 6px as radi
     expect(matching).toEqual(["Matching {radius.2}"]);
 });
 
-test("detach a token into the length it draws where the field is", () => {
+test("detach a token", () => {
     const { given, click } = draw("{radius.2}");
     click("Detach from token");
 
     expect(given).toEqual([{ value: 6, unit: "px" }]);
 });
 
-test("offer to bind again once a token is detached, in every field that binds", () => {
+test("offer binding again", () => {
     // detach a length, a color, fonts and a duration, then look for each field's bind button
     stubPopovers();
     const cases = [

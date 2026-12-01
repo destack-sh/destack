@@ -117,7 +117,7 @@ function rowsOf(container: HTMLElement): string[] {
     );
 }
 
-test("nest a trace's spans under their parents, folding and unfolding with the arrow keys", () => {
+test("nest and fold spans", () => {
     // focus the request, step into it, fold the render span and unfold it again
     measureElements();
     const { container } = render(() => <Plan items={TRACE} axis="offset" />);
@@ -136,7 +136,7 @@ test("nest a trace's spans under their parents, folding and unfolding with the a
     });
 });
 
-test("draw an uncolored parent's bar as a summary, and a colored parent's in its color", () => {
+test("draw summary bars", () => {
     // render the trace with the render span colored
     measureElements();
     const items = TRACE.map((item) =>
@@ -165,7 +165,7 @@ function partsOf(view: () => JSX.Element): string[] {
     );
 }
 
-test("draw a timeline without children, and replace a row's parts by the caller's", () => {
+test("draw without children", () => {
     measureElements();
     expect({
         standard: partsOf(() => <Timeline items={TRACE} axis="offset" />),
@@ -223,7 +223,7 @@ test("draw a timeline without children, and replace a row's parts by the caller'
     });
 });
 
-test("mark a trace's axis in offsets from its start, and fill a bar the caller composes solid", () => {
+test("mark offsets and composed bars", () => {
     // compose the rows, filling the failed template's bar solid red
     measureElements();
     const { container } = render(() => (
@@ -274,7 +274,7 @@ test("mark a trace's axis in offsets from its start, and fill a bar the caller c
     });
 });
 
-test("move a plan's task from its focused row by the axis's snap with the keys, and open it with Enter", () => {
+test("move a task by keys", () => {
     // a ten-day plan in UTC, its first row focused, its task lifted with Space, stepped right and dropped
     measureElements();
     const day = 86_400_000;
@@ -336,7 +336,7 @@ function drag(element: Element | null, distance: number): void {
     }
 }
 
-test("show a moving bar where it lands, with its dates beside it, before the drop", () => {
+test("preview a moving bar", () => {
     // drag Design a hundred pixels right and hold it there
     measureElements();
     const day = 86_400_000;
@@ -377,7 +377,7 @@ function startOf(bar: HTMLElement | null): number {
     return Number.parseFloat(bar?.style.getPropertyValue("--x-insetInlineStart") ?? "");
 }
 
-test("describe a bar in its hover card by its dates and planned dates, a milestone by its date", () => {
+test("describe bars in hover cards", () => {
     // a three-day task, a milestone and a task a day behind its plan, each bar focused in turn
     measureElements();
     const day = 86_400_000;
@@ -428,7 +428,7 @@ function labelsOf(header: HTMLElement | null): number {
         : Number.parseFloat(columns);
 }
 
-test("resize the labels' column from its edge by the pointer and the arrow keys, within its bounds", () => {
+test("resize the labels column", () => {
     // an 800-pixel timeline whose corner measures the labels' column, its edge dragged and stepped
     measureElements();
     const widths: string[] = [];
@@ -464,7 +464,7 @@ test("resize the labels' column from its edge by the pointer and the arrow keys,
     });
 });
 
-test("draw an item with one date as an open bar, and set an undated item's dates by a sweep or Space", () => {
+test("date an undated item", () => {
     // a dated design, a build with its start alone, and a copy and a ship without dates
     measureElements();
     const day = 86_400_000;
@@ -518,7 +518,7 @@ test("draw an item with one date as an open bar, and set an undated item's dates
     });
 });
 
-test("pan the window by dragging empty track, following the pointer in either direction of text", () => {
+test("pan by dragging track", () => {
     // drag the empty track of Build's row eighty pixels left, a tenth of the track
     measureElements();
     const day = 86_400_000;
@@ -557,7 +557,7 @@ test("pan the window by dragging empty track, following the pointer in either di
     });
 });
 
-test("show a chip at the edge a bar lies past, which brings the bar back into view", () => {
+test("bring back offscreen bars", () => {
     // pan Design's three days out past the start by dragging the empty track most of its width
     measureElements();
     const day = 86_400_000;
@@ -591,7 +591,7 @@ test("show a chip at the edge a bar lies past, which brings the bar back into vi
     expect({ before, after: chips() }).toEqual({ before: [["start", "Design"]], after: [] });
 });
 
-test("move a bar by the pointer's travel, mirrored right to left, and stretch its end by its handle", () => {
+test("move and stretch by pointer", () => {
     // a three-day task of a ten-day plan, dragged a hundred pixels right in English and in Hebrew
     measureElements();
     const day = 86_400_000;
@@ -637,7 +637,7 @@ const PLAN: readonly TimelineItem[] = [
     { key: "launch", label: "Launch", start: 10 * DAY_MS, end: 10 * DAY_MS },
 ];
 
-test("draw a link from a bar's end onto another bar's edge by keys and by pointer, its type from the edges", () => {
+test("draw links by keys and pointer", () => {
     // draw from Design's end onto Build's start with L, the arrows and Space
     measureElements();
     const links: ScheduleLink[] = [];
@@ -678,7 +678,7 @@ test("draw a link from a bar's end onto another bar's edge by keys and by pointe
     ]);
 });
 
-test("select rows with X and Shift and the arrows, move the selected bars together, and clear with Escape", () => {
+test("select and move bars", () => {
     // select Design and Build with X, move the selection a mark right from Build, then extend and clear
     measureElements();
     const changes: TimelineItem[] = [];
@@ -715,7 +715,7 @@ test("select rows with X and Shift and the arrows, move the selected bars togeth
     });
 });
 
-test("move rows by Shift+Alt and the arrows and by their grips, into another parent, never into themselves", () => {
+test("move rows by keys and grips", () => {
     // a launch phase with two tasks, a review, and a ship; keys then a grip move rows about
     measureElements();
     const day = 86_400_000;
@@ -767,7 +767,7 @@ test("move rows by Shift+Alt and the arrows and by their grips, into another par
     ]);
 });
 
-test("nest a dragged row by the pointer's travel along the text, a level per indent, or by the inline arrows", () => {
+test("nest by drag travel", () => {
     // drag Review's grip twenty pixels along the text in English and in Hebrew, then lift it by keys
     measureElements();
     const items: readonly TimelineItem[] = [
@@ -846,7 +846,7 @@ function shift(
     };
 }
 
-test("resize the window by the minimap lens's grips, and pan it by the lens between them", () => {
+test("resize by minimap lens", () => {
     // zoom in twice, drag the lens's start grip a hundred pixels back, then the lens forty forward
     measureElements();
     const { container } = render(() => (
@@ -891,7 +891,7 @@ function pushBuild(changed: readonly TimelineItem[]): readonly TimelineItem[] {
         : [...changed, { ...build, start: design.end, end: design.end + 7 * DAY_MS }];
 }
 
-test("hand on a gesture's changes once with what the caller propagates, previewed before the drop", () => {
+test("propagate gesture changes once", () => {
     // push Build to start as Design ends, then move Design a day later by the keys
     measureElements();
     const sets: (readonly TimelineItem[])[] = [];
@@ -925,7 +925,7 @@ test("hand on a gesture's changes once with what the caller propagates, previewe
     });
 });
 
-test("leave the toolbar's keys to it, leave a pressed preset pressed, and lift nothing on a read-only timeline", () => {
+test("yield keys to the toolbar", () => {
     // press Enter on today, the week preset twice, and Space on a row of a read-only timeline
     measureElements();
     const actions: string[] = [];
@@ -964,7 +964,7 @@ test("leave the toolbar's keys to it, leave a pressed preset pressed, and lift n
     }).toEqual({ actions: [], week: "true", lifted: 0 });
 });
 
-test("open a single milestone on a day at the least, and refuse items that loop through their parents", () => {
+test("refuse looping items", () => {
     // a launch alone, and two items each under the other
     measureElements();
     const { container } = render(() => (
@@ -1008,7 +1008,7 @@ function linkEndsIn(tag: string): number[] {
     return [Math.round(numbers[0] ?? 0), Math.round(numbers.at(-1) ?? 0)];
 }
 
-test("draw links mirrored right to left, from the inline end of the track", () => {
+test("mirror links right to left", () => {
     // draw design's end to build's start, in English and in Hebrew
     measureElements();
 
@@ -1018,7 +1018,7 @@ test("draw links mirrored right to left, from the inline end of the track", () =
     });
 });
 
-test("route a link whose target starts before its source ends along the target row's top", () => {
+test("route backward links", () => {
     // review ends after build starts, so the link turns at the top of build's row
     measureElements();
     const items: readonly TimelineItem[] = [
@@ -1046,7 +1046,7 @@ test("route a link whose target starts before its source ends along the target r
     ]);
 });
 
-test("draw no link the caller refuses, the arrows stepping past its edges to the next row", () => {
+test("skip refused links", () => {
     // refuse links into Build, then draw from Design's end down to Launch's start by keys
     measureElements();
     const links: ScheduleLink[] = [];
@@ -1066,7 +1066,7 @@ test("draw no link the caller refuses, the arrows stepping past its edges to the
     expect(links).toEqual([{ from: "design", to: "launch", type: "finish-to-start", lag: 0 }]);
 });
 
-test("draw a link again once the item it lost comes back", () => {
+test("redraw restored links", () => {
     // leave out the item a link goes to, as a filter does, then show it again
     measureElements();
     const [items, setItems] = createSignal(PLAN, { ownedWrite: true });
@@ -1089,7 +1089,7 @@ test("draw a link again once the item it lost comes back", () => {
     expect([before, without, count()]).toEqual([1, 0, 1]);
 });
 
-test("highlight a focused link and its bars, remove it with Delete, and draw each type from its edges", () => {
+test("remove a focused link", () => {
     // a link of each type, each between its own pair, the finish-to-start one focused and deleted
     measureElements();
     const deleted: ScheduleLink[] = [];
@@ -1148,7 +1148,7 @@ test("highlight a focused link and its bars, remove it with Delete, and draw eac
     });
 });
 
-test("move a bar's start alone by its handle, and draw a milestone as a diamond and progress as a fill", () => {
+test("move a start and draw milestones", () => {
     // drag Design's start a hundred pixels left: 31.2 hours, snapped to a day
     measureElements();
     const changes: TimelineItem[] = [];
@@ -1177,7 +1177,7 @@ test("move a bar's start alone by its handle, and draw a milestone as a diamond 
     });
 });
 
-test("zoom to a week, a month or a quarter per column, bring today to the middle, and shade the weekends", () => {
+test("zoom and shade weekends", () => {
     // a sprint from Monday 16 November 2026 in UTC, its margins reaching into Sunday 15, with its toolbar
     measureElements();
     const monday = Date.UTC(2026, 10, 16);
@@ -1228,7 +1228,7 @@ test("zoom to a week, a month or a quarter per column, bring today to the middle
     });
 });
 
-test("shade a range down the track, mark a bar late past its deadline, and draw milestones and what is beside a bar", () => {
+test("shade ranges and deadlines", () => {
     // a cycle over the first days, a build due before it ends with a beta along it, and copy due after
     measureElements();
     const items: readonly TimelineItem[] = [
@@ -1279,7 +1279,7 @@ test("shade a range down the track, mark a bar late past its deadline, and draw 
     });
 });
 
-test("lay a column out beside the labels in the header and every row, the track and its lines after it", () => {
+test("lay out label columns", () => {
     // a lead column six rem wide, with a marker on the track
     measureElements();
     const { container } = render(() => (
@@ -1329,7 +1329,7 @@ test("lay a column out beside the labels in the header and every row, the track 
     });
 });
 
-test("draw items on the rows they name, packed into lanes where they overlap, each row as high as its lanes", () => {
+test("pack items into lanes", () => {
     // two overlapping tasks and a later one on Ada, and one task on Grace
     measureElements();
     const items: readonly TimelineItem[] = [
@@ -1366,7 +1366,7 @@ test("draw items on the rows they name, packed into lanes where they overlap, ea
     ]);
 });
 
-test("move an item drawn on another row onto the row it is dropped on, and in time", () => {
+test("move between rows", () => {
     // drag Ada's design down onto Grace's row, which starts after Ada's two lanes of 32 pixels
     measureElements();
     const changes: TimelineItem[] = [];
@@ -1410,7 +1410,7 @@ function percent(bar: HTMLElement | undefined, name: string): number {
     return Number.parseFloat(bar?.style.getPropertyValue(`--x-${name}`) ?? "");
 }
 
-test("leave non-working days out of the track on request, the work on either side meeting", () => {
+test("skip non-working days", () => {
     // a Friday and a Monday of November 2026, the weekend between them hidden, two working days shown
     measureElements();
     const friday = Date.UTC(2026, 10, 6);
@@ -1472,7 +1472,7 @@ test("leave non-working days out of the track on request, the work on either sid
     });
 });
 
-test("leave nights out of the track by the owner's working hours", () => {
+test("skip nights", () => {
     // work nine to five on Monday and nine to noon on Tuesday, over a window from Monday to Wednesday
     measureElements();
     const monday = Date.UTC(2026, 10, 9);
@@ -1502,7 +1502,7 @@ test("leave nights out of the track by the owner's working hours", () => {
     ]);
 });
 
-test("keep marks that fall on hidden days, drawn at the working day after them", () => {
+test("keep marks on hidden days", () => {
     // twelve weeks of an American plan, whose week marks fall on Sundays, its weekends hidden
     measureElements();
     const monday = Date.UTC(2026, 10, 2);
@@ -1525,7 +1525,7 @@ test("keep marks that fall on hidden days, drawn at the working day after them",
     ).toEqual(["8", "15", "22", "29", "6", "13", "20", "27", "3", "10", "17", "24"]);
 });
 
-test("count hidden days out of ends, steps, pans and moves, a task keeping its working length", () => {
+test("count working lengths", () => {
     // a Friday and a Monday task over a window of two working days, eight hundred pixels wide
     measureElements();
     const friday = Date.UTC(2026, 10, 6);
@@ -1589,7 +1589,7 @@ test("count hidden days out of ends, steps, pans and moves, a task keeping its w
     });
 });
 
-test("snap a moved bar to the axis's marks, to a unit the owner names, or to nothing", () => {
+test("snap moved bars", () => {
     // a hundred of eight hundred pixels over the 10.4 days shown, which is 31.2 hours
     measureElements();
     const plan: readonly TimelineItem[] = [
@@ -1618,7 +1618,7 @@ test("snap a moved bar to the axis's marks, to a unit the owner names, or to not
     });
 });
 
-test("zoom to the span a sweep across the axis covers, and leave a click on it alone", () => {
+test("zoom by sweep", () => {
     // sweep from a quarter of the way along the axis to half way, then click it
     measureElements();
     const windows: TimeScale[] = [];
@@ -1639,7 +1639,7 @@ test("zoom to the span a sweep across the axis covers, and leave a click on it a
     expect(windows.map((window) => [window.start / DAY_MS, window.end / DAY_MS])).toEqual([[2, 4]]);
 });
 
-test("fold every parent and unfold them again, by the tree's verbs and the asterisk, a folded parent drawing its children small", () => {
+test("fold and unfold all", () => {
     // a launch with design and build under it, folded and unfolded by the tree's verbs
     measureElements();
     const items: readonly TimelineItem[] = [
@@ -1692,7 +1692,7 @@ function Probe(properties: { readonly read: (control: TimelineControl) => void }
     return null;
 }
 
-test("draw a bar's slack after it, and set how much is done by its grip's arrow keys", () => {
+test("draw slack and progress", () => {
     // a build with two days of slack, half done, its grip stepped right, to the end and to the start
     measureElements();
     const changes: TimelineItem[] = [];
@@ -1735,7 +1735,7 @@ test("draw a bar's slack after it, and set how much is done by its grip's arrow 
     });
 });
 
-test("drag how much is done along a bar by its grip's pointer, mirrored right to left", () => {
+test("drag progress", () => {
     // a four-day build half done, its grip dragged to three quarters of the track in each direction
     measureElements();
     const items: readonly TimelineItem[] = [
@@ -1781,7 +1781,7 @@ test("drag how much is done along a bar by its grip's pointer, mirrored right to
     });
 });
 
-test("zoom around the pointer by a pinch and pan by the wheel, mirrored right to left", () => {
+test("pinch zoom and wheel pan", () => {
     // pinch at the track's left edge and wheel eighty pixels along, in English and in Hebrew
     measureElements();
     const start = 0;
@@ -1832,7 +1832,7 @@ test("zoom around the pointer by a pinch and pan by the wheel, mirrored right to
     });
 });
 
-test("open a link with Enter or a double click, and keep every option off the timeline's element", () => {
+test("open links", () => {
     // a link from design to build, opened by its key and by the pointer, with every option set
     measureElements();
     const opened: ScheduleLink[] = [];
@@ -1928,7 +1928,7 @@ function drawClips(overlap: "stack" | "cover") {
     };
 }
 
-test("count an axis by the caller's scale, and stack or cover what overlaps in rows of any height", () => {
+test("scale axes and stack rows", () => {
     measureElements();
     const marks = ["f0", "f10", "f20", "f30", "f40", "f50", "f60", "f70", "f80"];
 
@@ -1938,7 +1938,7 @@ test("count an axis by the caller's scale, and stack or cover what overlaps in r
     });
 });
 
-test("move a marker, a range and its edges by the keys, landing on the scale's marks", () => {
+test("move markers and ranges", () => {
     measureElements();
     const [at, setAt] = createSignal(20);
     const [loop, setLoop] = createSignal({ start: 20, end: 50 });
@@ -1990,7 +1990,7 @@ test("move a marker, a range and its edges by the keys, landing on the scale's m
     });
 });
 
-test("draw the caller's own content on a track beside its bars", () => {
+test("draw custom track content", () => {
     measureElements();
     const { container } = render(() => (
         <Timeline axis={FRAMES} items={CLIPS} defaultWindow={{ start: 0, end: 80 }}>
@@ -2017,7 +2017,7 @@ test("draw the caller's own content on a track beside its bars", () => {
     ).toEqual(["waveRoofsHarbour", "wave"]);
 });
 
-test("shade no days on an axis of offsets, and keep a window as long as ten however far it zooms", () => {
+test("shade nothing on offset axes", () => {
     // a trace of a Saturday, an hour long, zoomed in past its shortest window
     measureElements();
     const start = Date.UTC(2026, 10, 21);
@@ -2045,7 +2045,7 @@ test("shade no days on an axis of offsets, and keep a window as long as ten howe
     });
 });
 
-test("land an offset on the marks of its axis, counted from the first start", () => {
+test("land offsets on marks", () => {
     // a trace that starts 37 milliseconds past a round time
     measureElements();
     let control: TimelineControl | undefined;
@@ -2075,7 +2075,7 @@ function isDescribed(view: () => JSX.Element): boolean | undefined {
     return bar?.hasAttribute("aria-describedby");
 }
 
-test("describe a bar by its card, and by none where it has none", () => {
+test("describe bars by cards", () => {
     measureElements();
     expect([
         isDescribed(() => <Timeline items={TRACE} axis="offset" />),

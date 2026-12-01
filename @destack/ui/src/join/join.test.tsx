@@ -43,7 +43,7 @@ function classOf(styles: style.Styles): string {
     return style.attrs(styles).class ?? "";
 }
 
-test("join a control to its neighbours only inside a group, by the group's orientation", () => {
+test("join controls in a group", () => {
     // read the joining styles of each place twice
     const first = joinedStyles();
     const second = joinedStyles();

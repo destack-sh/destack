@@ -45,7 +45,7 @@ function text(properties: EditableProperties) {
     return { told, find, send, press, write, read };
 }
 
-test("render the text as a button with its placeholder, and a text to read", () => {
+test("render text as a button", () => {
     const { container } = render(() => (
         <>
             <Editable name="title" placeholder="Untitled" />
@@ -64,7 +64,7 @@ test("render the text as a button with its placeholder, and a text to read", () 
     );
 });
 
-test("begin by a press or Enter, keep by Enter or leaving, and leave by Escape", () => {
+test("edit commit and cancel", () => {
     const title = text({});
     const read: (string | undefined)[] = [];
 
@@ -90,7 +90,7 @@ test("begin by a press or Enter, keep by Enter or leaving, and leave by Escape",
     });
 });
 
-test("put a required text back where nothing is left", () => {
+test("restore an empty required text", () => {
     const title = text({ required: true });
     title.press("preview", "Enter");
     title.write("  ");
@@ -99,7 +99,7 @@ test("put a required text back where nothing is left", () => {
     expect([title.read(), title.told]).toEqual(["Before", ["leave Before"]]);
 });
 
-test("break a line by Enter in a text with lines, and keep it by the command key", () => {
+test("break lines in multiline text", () => {
     const note = text({ multiline: true });
     note.press("preview", "Enter");
     note.write("One\nTwo");
@@ -110,7 +110,7 @@ test("break a line by Enter in a text with lines, and keep it by the command key
     expect([open, note.read()]).toEqual(["TEXTAREA", "One\nTwo"]);
 });
 
-test("begin, keep and leave by buttons alone", () => {
+test("edit by buttons alone", () => {
     const name = text({
         activationMode: "none",
         submitMode: "none",

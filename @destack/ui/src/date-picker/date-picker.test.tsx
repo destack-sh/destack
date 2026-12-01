@@ -56,7 +56,7 @@ function labelledName(element: Element | null | undefined): string {
         .join(" ");
 }
 
-test("type a day into a date picker's field, then pick another from its calendar shown at the typed month", () => {
+test("type then pick a day", () => {
     stubPopovers();
     const changes: (PlainDate | undefined)[] = [];
     const container = drawIn("en-US", () => (
@@ -87,7 +87,7 @@ test("type a day into a date picker's field, then pick another from its calendar
     ]);
 });
 
-test("type a range's start and end, then pick a range from the calendar, with the popover open until it closes", () => {
+test("type then pick a range", () => {
     stubPopovers();
     const changes: (DateRange | undefined)[] = [];
     const container = drawIn("en-US", () => (
@@ -144,7 +144,7 @@ test("type a range's start and end, then pick a range from the calendar, with th
     ]);
 });
 
-test("choose a preset beside the calendar, closing the popover and showing the day in the field", () => {
+test("choose a preset", () => {
     stubPopovers();
     const container = drawIn("en-US", () => (
         <DatePicker
@@ -160,7 +160,7 @@ test("choose a preset beside the calendar, closing the popover and showing the d
     expect([fields(container), isOpen(container)]).toEqual([["12/25/2026"], false]);
 });
 
-test("choose several days from a multiple date picker's trigger, named by the picker's name and the count", () => {
+test("choose several days", () => {
     stubPopovers();
     const container = drawIn("en-US", () => (
         <DatePicker mode="multiple" aria-label="Off days" defaultSelected={[day("2026-10-05")]} />
@@ -176,7 +176,7 @@ test("choose several days from a multiple date picker's trigger, named by the pi
     ]);
 });
 
-test("label a date picker's group by its field's label", () => {
+test("label the picker's group", () => {
     const container = drawIn("en-US", () => (
         <Field>
             <FieldLabel>Due</FieldLabel>
@@ -191,7 +191,7 @@ test("label a date picker's group by its field's label", () => {
     ]).toEqual([true, false]);
 });
 
-test("refuse a disabled date picker's typed days and its calendar, given or from its field", () => {
+test("refuse a disabled picker", () => {
     // draw a range picker disabled itself, and a single one in a disabled field
     const container = drawIn("en-US", () => (
         <>

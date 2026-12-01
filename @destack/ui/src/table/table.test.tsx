@@ -11,7 +11,7 @@ import {
 } from "./index.ts";
 import { markup, render } from "@destack/view/test";
 
-test("render a native table inside a container that scrolls sideways", () => {
+test("render a scrolling table", () => {
     const { container } = render(() => (
         <Table>
             <TableCaption>Invoices this month</TableCaption>

@@ -30,7 +30,7 @@ function drawTabStops(isTripsExpanded: boolean, isPortugalExpanded: boolean): (s
     );
 }
 
-test("expose items with their level, expansion and selection, the first with the tab stop", () => {
+test("expose tree state", () => {
     const { container } = render(treeWorkExpanded);
     const items = [...container.querySelectorAll("[role=treeitem]")].map((item) =>
         [
@@ -51,7 +51,7 @@ test("expose items with their level, expansion and selection, the first with the
     expect(container.querySelector("[role=group]")?.hasAttribute("hidden")).toBe(true);
 });
 
-test("put the tab stop on the nearest visible ancestor of a selected item inside a collapsed parent", () => {
+test("tab stop at a visible ancestor", () => {
     // the outermost collapsed ancestor shows, and a fully expanded path shows the item itself
     expect([
         drawTabStops(true, false),
@@ -60,7 +60,7 @@ test("put the tab stop on the nearest visible ancestor of a selected item inside
     ]).toEqual([["portugal"], ["trips"], ["porto"]]);
 });
 
-test("leave a controlled item at its owner's expansion, reporting the person's toggle", () => {
+test("control expansion", () => {
     // render Trips expanded only while its owner says so
     const changes: boolean[] = [];
     const [isExpanded, setExpanded] = createSignal(false);
@@ -88,7 +88,7 @@ test("leave a controlled item at its owner's expansion, reporting the person's t
     expect([before, expansion(), changes]).toEqual(["false", "true", [true]]);
 });
 
-test("render an item from its parts, a row and a group", () => {
+test("render items from parts", () => {
     const { container } = render(() => (
         <Tree aria-label="Notebooks">
             <TreeItem value="trips" label="Trips" defaultExpanded>
@@ -118,7 +118,7 @@ test("render an item from its parts, a row and a group", () => {
     ]);
 });
 
-test("run a caller's handlers on an item beside its own", () => {
+test("run caller handlers", () => {
     const calls: string[] = [];
     const { container } = render(() => (
         <Tree aria-label="Files">
@@ -139,7 +139,7 @@ test("run a caller's handlers on an item beside its own", () => {
     expect([calls, item?.getAttribute("aria-selected")]).toEqual([["click", "key"], "true"]);
 });
 
-test("act on the item a person is on, by its menu and by keys ahead of typed letters", async () => {
+test("act on the current item", async () => {
     // ask for a nested item's menu, and delete its parent by the key
     stubPopovers();
     const removed: unknown[] = [];

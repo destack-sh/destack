@@ -3,7 +3,7 @@ import { Kbd, KbdGroup, KbdShortcut } from "./index.ts";
 import { flush } from "@destack/view";
 import { markup, render } from "@destack/view/test";
 
-test("render the keys of a shortcut as nested kbd elements", () => {
+test("nest shortcut keys", () => {
     const { container } = render(() => (
         <KbdGroup>
             <Kbd>⌘</Kbd>
@@ -15,7 +15,7 @@ test("render the keys of a shortcut as nested kbd elements", () => {
     );
 });
 
-test("render a key combination a key each, as the platform labels them once the page settles", () => {
+test("label keys by platform", () => {
     // render on the test's platform, which labels mod as Control
     const { container } = render(() => <KbdShortcut keys="mod+shift+enter" />);
     flush();
@@ -25,7 +25,7 @@ test("render a key combination a key each, as the platform labels them once the 
     );
 });
 
-test("render the strokes of a sequence with what joins them", () => {
+test("join sequence strokes", () => {
     const { container } = render(() => <KbdShortcut keys="g i" />);
     flush();
 

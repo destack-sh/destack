@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { controlOf } from "./index.ts";
 
-test("take a control given alone, make one without, and refuse one beside an open state", () => {
+test("create or take a control", () => {
     // ask with a control, without, and with each property of an open state beside it
     const given = { name: "given" };
     const made = { name: "made" };

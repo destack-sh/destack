@@ -5,7 +5,7 @@ import { flush, LocaleContext } from "@destack/view";
 import { render } from "@destack/view/test";
 import { type Constraints, ConstraintField } from "./index.ts";
 
-test("pin both sides by their edges, then unpin one and center a side pinned to neither", () => {
+test("pin and center sides", () => {
     // start at the top left, pin the right, unpin the left, unpin the right, then pin the bottom
     const given: Constraints[] = [];
     const { container } = render(() => (
@@ -28,7 +28,7 @@ test("pin both sides by their edges, then unpin one and center a side pinned to 
     ]);
 });
 
-test("name the start edge by the side it sits on, the right in right to left text", () => {
+test("name edges by text direction", () => {
     const given: Constraints[] = [];
     const { container } = render(() => (
         <LocaleContext value={Localization.of(Locale.parse("ar"), [])}>

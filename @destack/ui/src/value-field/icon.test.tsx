@@ -15,7 +15,7 @@ function drawn(icon: () => JSX.Element): string {
     return render(icon).container.innerHTML;
 }
 
-test("follow a value's type as it changes, from a number's icon to a text's", async () => {
+test("follow the value's type", async () => {
     // draw a number's icon, then change the type to text, each once its module loads
     const [type, setType] = createSignal<ValueIconProperties["type"]>({ kind: "number" });
     const { container } = render(() => <ValueIcon type={type()} />);
@@ -25,7 +25,7 @@ test("follow a value's type as it changes, from a number's icon to a text's", as
     await expect.poll(() => container.innerHTML).toBe(drawn(() => <Icon icon={textIcon} />));
 });
 
-test("show a named schema's icon in place of the JSON kind's, such as a paint's", async () => {
+test("show a schema's icon", async () => {
     // draw the icons of a paint and of a length, each once its module loads
     const named = [Paint, Dimension].map(
         (definition) =>
@@ -40,7 +40,7 @@ test("show a named schema's icon in place of the JSON kind's, such as a paint's"
     await expect.poll(() => named.map((container) => container.innerHTML)).toEqual(expected);
 });
 
-test("draw an icon given in place of the type's at once", () => {
+test("draw a given icon", () => {
     expect(drawn(() => <ValueIcon type={{ kind: "number" }} icon={rulerIcon} />)).toBe(
         drawn(() => <Icon icon={rulerIcon} />),
     );

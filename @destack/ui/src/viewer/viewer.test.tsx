@@ -137,7 +137,7 @@ test("offer what runs to the palette", () => {
     ]);
 });
 
-test("loop from the last item to the first", () => {
+test("loop to the first item", () => {
     const { press } = draw(true);
 
     expect(["End", "ArrowRight", "ArrowLeft"].map(press)).toEqual([
@@ -156,7 +156,7 @@ test("close once its item is gone", () => {
     expect(shown()).toBe("closed");
 });
 
-test("focus the thumbnail of the item shown last", async () => {
+test("focus the last thumbnail", async () => {
     const { container, press } = draw();
     press("End");
     container.querySelector<HTMLElement>("[data-slot=viewer-close]")?.click();
@@ -166,7 +166,7 @@ test("focus the thumbnail of the item shown last", async () => {
     expect(document.activeElement?.textContent).toBe("Tram");
 });
 
-test("render the items beside the one shown", () => {
+test("render neighbours", () => {
     const { container, press } = draw(true);
     const panes = () =>
         [...container.querySelectorAll("[data-slot=viewer-pane]")].map((pane) => [
@@ -218,7 +218,7 @@ test("show the item of a thumbnail", () => {
     ]);
 });
 
-test("keep the thumbnails as the item is left alone", () => {
+test("keep thumbnails", () => {
     const { container, viewer, press } = draw();
     const thumbnails = () => [...container.querySelectorAll("[data-slot=viewer-thumbnail]")];
     const before = thumbnails();
@@ -229,7 +229,7 @@ test("keep the thumbnails as the item is left alone", () => {
     expect(thumbnails().map((each, i) => each === before[i])).toEqual([true, true, true]);
 });
 
-test("leave the item alone until the pointer moves or Tab", () => {
+test("wait for pointer or Tab", () => {
     const { container, viewer, press } = draw();
     const dialog = present(container.querySelector("dialog"), "the dialog");
     const alone = [viewer.isAlone()];
@@ -247,7 +247,7 @@ test("leave the item alone until the pointer moves or Tab", () => {
     expect(alone).toEqual([false, true, false, true, true, false]);
 });
 
-test("pause what plays in the item before", async () => {
+test("pause the previous item", async () => {
     const viewer = new ViewerControl<string>({
         items: () => ["Film", "Lake"],
         key: (name) => name,

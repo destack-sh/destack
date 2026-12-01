@@ -37,7 +37,7 @@ function messageOf(container: Element): Element {
     return message;
 }
 
-test("render a message's avatar, header, body, footer and actions", () => {
+test("render message parts", () => {
     const { container } = render(() => (
         <Message align="end">
             <MessageAvatar>AL</MessageAvatar>
@@ -69,7 +69,7 @@ test("render a message's avatar, header, body, footer and actions", () => {
     );
 });
 
-test("show the actions by a finger that rests, until a press elsewhere", async () => {
+test("show actions on rest", async () => {
     const { simulation, tab } = testWorld();
     const { container } = render(
         () => (

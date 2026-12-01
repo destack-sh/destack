@@ -97,7 +97,7 @@ function draw() {
     return { container, find, title, type, submit, settle, errors, sent, setStart };
 }
 
-test("edit the values through the controls, and submit them", async () => {
+test("edit and submit", async () => {
     const { find, title, type, submit, settle, sent, container } = draw();
     const before = [title.value, find("[role=switch]").getAttribute("aria-checked")];
     type("Sea");
@@ -123,7 +123,7 @@ test("edit the values through the controls, and submit them", async () => {
     ]);
 });
 
-test("show what is refused, and focus the first control", () => {
+test("show and focus refusals", () => {
     const { type, submit, errors, sent, title } = draw();
     type("");
     const typing = errors();
@@ -138,7 +138,7 @@ test("show what is refused, and focus the first control", () => {
     ]).toEqual([[], ["Enter a value", "Check this to go on"], [], true, "true"]);
 });
 
-test("tell that a submission failed, and drop the edits on reset", async () => {
+test("report failure and reset", async () => {
     const { find, type, submit, settle, errors, title } = draw();
     type("Sea");
     find("[role=checkbox]").click();
@@ -186,7 +186,7 @@ test("keep a control its caller sets", () => {
     expect(container.querySelector("input")?.value).toBe("mine");
 });
 
-test("edit a list as it grows and shrinks", () => {
+test("edit a growing list", () => {
     const { container } = render(() => {
         const form = useForm<{ readonly names: readonly string[] }>({
             values: () => ({ names: ["Ada", "Grace"] }),
@@ -225,7 +225,7 @@ test("edit a list as it grows and shrinks", () => {
     ]);
 });
 
-test("ask for a number until there is one", async () => {
+test("require a number", async () => {
     const { container } = render(() => (
         <Field>
             <NumberField aria-label="Guests" />

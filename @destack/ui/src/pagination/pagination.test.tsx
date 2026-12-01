@@ -17,7 +17,7 @@ import { markup, render } from "@destack/view/test";
 const ICON =
     '<svg viewBox="0 0 256 256" fill="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg>';
 
-test("render a pagination marking the current page, with labelled steps", () => {
+test("mark the current page", () => {
     const { container } = render(() => (
         <Pagination>
             <PaginationContent>
@@ -47,7 +47,7 @@ test("render a pagination marking the current page, with labelled steps", () => 
     );
 });
 
-test("list the pages at either end and around the current one, with gaps between", () => {
+test("list pages with gaps", () => {
     expect([
         paginationEntries(1, 5),
         paginationEntries(6, 20),
@@ -61,7 +61,7 @@ test("list the pages at either end and around the current one, with gaps between
     ]);
 });
 
-test("page in place when the owner handles the change, marking the current page", () => {
+test("page in place", () => {
     const changes: number[] = [];
     const { container } = render(() => (
         <Pagination>

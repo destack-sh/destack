@@ -67,7 +67,7 @@ function walk(start: DateSegmentValues, kind: DateSegmentKind, keys: readonly st
     });
 }
 
-test("step a segment from now while empty and wrap it at its bounds", () => {
+test("step an empty segment from now", () => {
     expect(walk({ minute: 59 }, "hour", ["ArrowUp", "ArrowDown", "Tab"])).toEqual([
         { key: "ArrowUp", values: { minute: 59, hour: 9 }, isTyping: false, focused: "hour" },
         { key: "ArrowDown", values: { minute: 59, hour: 8 }, isTyping: false, focused: "hour" },
@@ -80,7 +80,7 @@ test("step a segment from now while empty and wrap it at its bounds", () => {
     ]);
 });
 
-test("type digits into a segment, moving on once no further digit fits and starting over past the largest value", () => {
+test("type digits into a segment", () => {
     expect(walk({}, "hour", ["1", "4", "7", "ArrowLeft", "2", "5"])).toEqual([
         { key: "1", values: { hour: 1 }, isTyping: true, focused: "hour" },
         { key: "4", values: { hour: 14 }, isTyping: false, focused: "minute" },
@@ -91,7 +91,7 @@ test("type digits into a segment, moving on once no further digit fits and start
     ]);
 });
 
-test("clear a segment on Backspace and finish typing as the focus leaves", () => {
+test("clear a segment on Backspace", () => {
     expect(walk({ hour: 9, minute: 30 }, "minute", ["Backspace", "4", "ArrowLeft"])).toEqual([
         { key: "Backspace", values: { hour: 9 }, isTyping: false, focused: "minute" },
         { key: "4", values: { hour: 9, minute: 4 }, isTyping: true, focused: "minute" },
@@ -99,7 +99,7 @@ test("clear a segment on Backspace and finish typing as the focus leaves", () =>
     ]);
 });
 
-test("show each segment's value or a placeholder and expose it as a spinbutton", () => {
+test("expose a segment as a spinbutton", () => {
     const { container } = render(() => (
         <DateSegmentGroup
             aria-label="Time"

@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { markup, render } from "@destack/view/test";
 import { Glyph } from "./index.ts";
 
-test("draw an emoji, an image and a named glyph, hiding an unnamed one from assistive technology", () => {
+test("draw glyph kinds", () => {
     const { container: emoji } = render(() => <Glyph glyph={{ emoji: "📘" }} />);
     const { container: image } = render(() => (
         <Glyph glyph={{ source: "/files/cover.webp" }} size="lg" label="Roadmap" />

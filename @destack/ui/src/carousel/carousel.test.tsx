@@ -12,7 +12,7 @@ import {
 } from "./index.ts";
 import { render, wait } from "@destack/view/test";
 
-test("move between a carousel's slides with its buttons, naming each slide by its place", () => {
+test("move between slides by buttons", () => {
     const { container } = render(() => (
         <Carousel aria-label="Photos">
             <CarouselContent>
@@ -42,7 +42,7 @@ test("move between a carousel's slides with its buttons, naming each slide by it
     expect(container.firstElementChild?.getAttribute("aria-roledescription")).toBe("carousel");
 });
 
-test("name each slide by its place as slides come and go among the others", async () => {
+test("label slides as they change", async () => {
     // show a slide before the others, then hide it again
     const [isFirst, setFirst] = createSignal(false);
     const { container } = render(() => (
@@ -82,7 +82,7 @@ test("name each slide by its place as slides come and go among the others", asyn
     ]);
 });
 
-test("name each slide by its place after the slides move without mounting", async () => {
+test("label slides after moves", async () => {
     // move the last slide first, which moves its element and mounts nothing
     const [cities, setCities] = createSignal(["Lisbon", "Porto", "Faro"]);
     const { container } = render(() => (
@@ -112,7 +112,7 @@ test("name each slide by its place after the slides move without mounting", asyn
     });
 });
 
-test("follow a controlled index, reporting each move the API, buttons or keys ask for", () => {
+test("follow a controlled index", () => {
     const [index, setIndex] = createSignal(1);
     const changes: number[] = [];
     let api: CarouselApi | undefined;
@@ -150,7 +150,7 @@ test("follow a controlled index, reporting each move the API, buttons or keys as
     ]);
 });
 
-test("wrap a looping carousel from its last slide to its first, and move to a slide by its dot", () => {
+test("loop and jump by dots", () => {
     const { container } = render(() => (
         <Carousel aria-label="Photos" loop defaultIndex={2}>
             <CarouselContent>
@@ -175,7 +175,7 @@ test("wrap a looping carousel from its last slide to its first, and move to a sl
     expect([wrapped, current()]).toEqual([["Go to slide 1", false], "Go to slide 2"]);
 });
 
-test("advance an autoplaying carousel until its play button stops it, pausing its live region while it rotates", async () => {
+test("autoplay until stopped", async () => {
     const { container } = render(() => (
         <Carousel aria-label="Photos" autoplay={20}>
             <CarouselContent>
@@ -209,7 +209,7 @@ test("advance an autoplaying carousel until its play button stops it, pausing it
     ]);
 });
 
-test("let the keyboard reach a carousel's scrolling content, which announces slides while it rests", () => {
+test("reach scrolling content by keyboard", () => {
     // a resting carousel of two slides
     const { container } = render(() => (
         <Carousel aria-label="Photos">

@@ -24,7 +24,7 @@ function matched(control: AutocompleteControl): boolean[] {
     ];
 }
 
-test("match items by their words containing the search, by the owner's filter, or all without filtering", () => {
+test("match items by search", () => {
     // search for "ma" three ways
     const words = createAutocomplete({ defaultValue: " MA " });
     const filtered = createAutocomplete({
@@ -46,7 +46,7 @@ test("match items by their words containing the search, by the owner's filter, o
     });
 });
 
-test("drive the list box inside from the search field: its id, its focused option and a new search's first match", () => {
+test("drive the list from the field", () => {
     // render a search over three fruits and move down once
     const { container } = render(() => (
         <Autocomplete>

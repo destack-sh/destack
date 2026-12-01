@@ -6,7 +6,7 @@ import { Mention } from "./index.ts";
 const TINT =
     'style="--x-backgroundColor: var(--destack-swatch-accent-tint); --x-color: var(--destack-swatch-accent-tint-text);"';
 
-test("mention a person by an at sign and a page by its icon, in a sentence", () => {
+test("mention people and pages", () => {
     const { container } = render(() => (
         <p>
             Ask <Mention choice={{ value: "ada", title: "Ada" }} /> about{" "}

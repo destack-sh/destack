@@ -83,7 +83,7 @@ function walk<Key>(
     });
 }
 
-test("move the focus through a vertical list on the vertical arrows, Home and End, past unavailable keys and wrapping", () => {
+test("move through a vertical list", () => {
     expect(
         walk(
             createToolbar("vertical"),
@@ -102,7 +102,7 @@ test("move the focus through a vertical list on the vertical arrows, Home and En
     ]);
 });
 
-test("move the focus along a horizontal list in the reading direction, mirrored in right-to-left text", () => {
+test("move along a horizontal list", () => {
     expect([
         walk(createToolbar("horizontal"), ["ArrowRight", "ArrowLeft", "ArrowDown"], "ltr"),
         walk(createToolbar("horizontal"), ["ArrowLeft", "ArrowRight", "ArrowUp"], "rtl"),
@@ -120,7 +120,7 @@ test("move the focus along a horizontal list in the reading direction, mirrored 
     ]);
 });
 
-test("move the focus through a list on every arrow when it runs both ways, stopping at the ends unless it loops", () => {
+test("move both ways", () => {
     expect([
         walk(createToolbar("both"), ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"], "ltr"),
         walk(
@@ -143,7 +143,7 @@ test("move the focus through a list on every arrow when it runs both ways, stopp
     ]);
 });
 
-test("move the focus to the next available key starting with a typed letter, wrapping around", () => {
+test("jump by typed letter", () => {
     expect(
         walk(
             createToolbar("vertical", { isTypeahead: true }),
@@ -184,7 +184,7 @@ test("move nothing in an empty list", () => {
     ]);
 });
 
-test("start on the initial key, follow a controlled key, and return to the initial key on reset", () => {
+test("start on the initial key", () => {
     // start on the initial key, then let an owner control the focus
     const [ownerKey, setOwnerKey] = createSignal<string | undefined>(undefined);
     const changes: string[] = [];
@@ -245,7 +245,7 @@ test("start on the initial key, follow a controlled key, and return to the initi
     });
 });
 
-test("move the focus on from a removed key to the one after it, else the one before", () => {
+test("move on from removed keys", () => {
     // focus the middle tool, then remove it, the one after it and the rest
     const [names, setNames] = createSignal(["Bold", "Italic", "Link", "Quote"], {
         ownedWrite: true,
@@ -278,7 +278,7 @@ test("move the focus on from a removed key to the one after it, else the one bef
     expect(places).toEqual(["Quote", "Italic", "Bold", undefined]);
 });
 
-test("rerun only the readers of the keys a move leaves and lands on", () => {
+test("rerun only moved readers", () => {
     // follow how often each tool's reader runs while the focus moves twice
     const focus = createToolbar("vertical");
     const runs: Record<string, number> = {};
@@ -299,7 +299,7 @@ test("rerun only the readers of the keys a move leaves and lands on", () => {
     expect(runs).toEqual({ Bold: 2, Italic: 3, Strike: 1, Code: 1, Link: 2 });
 });
 
-test("give the DOM focus to the focused key's element while the collection has the focus", () => {
+test("focus the element", () => {
     // render a toolbar whose buttons bind to the focus
     const focus = createToolbar("horizontal");
     const { container } = render(() => (
@@ -346,7 +346,7 @@ test("give the DOM focus to the focused key's element while the collection has t
     });
 });
 
-test("lay sections out as headed rows of a column count, skipping empty sections", () => {
+test("lay out sections as rows", () => {
     const grid = rooted(() => {
         const cells = new Collection<string>({
             sections: () => CELLS,
@@ -384,7 +384,7 @@ function createGrid(): Focus<string> {
     });
 }
 
-test("move the focus along rows, across rows in its column and to the ends of the row and the grid", () => {
+test("move through a grid", () => {
     expect(
         walk(
             createGrid(),
@@ -430,7 +430,7 @@ test("move the focus along rows, across rows in its column and to the ends of th
     ]);
 });
 
-test("mirror the arrows along a grid's row in right-to-left text", () => {
+test("mirror grid rows", () => {
     expect(walk(createGrid(), ["ArrowLeft", "ArrowLeft", "ArrowRight"], "rtl")).toEqual([
         ["ArrowLeft", "b", true],
         ["ArrowLeft", "c", true],
@@ -438,7 +438,7 @@ test("mirror the arrows along a grid's row in right-to-left text", () => {
     ]);
 });
 
-test("read the grid move of each key, mirrored in right-to-left text and to the grid's ends with Control or Command", () => {
+test("read grid moves", () => {
     // read each key in both directions
     const keys: readonly (readonly [string, KeyboardEventInit])[] = [
         ["ArrowRight", {}],
@@ -486,7 +486,7 @@ test("read the grid move of each key, mirrored in right-to-left text and to the 
     });
 });
 
-test("take printable keys for typeahead, leaving Space, named keys and shortcuts alone", () => {
+test("take printable keys for typeahead", () => {
     expect([
         isTypeaheadKey(key("a")),
         isTypeaheadKey(key("Z")),

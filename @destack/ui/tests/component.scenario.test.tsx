@@ -19,7 +19,7 @@ const DECLARING = COMPONENTS.filter(
     ([, component]) => Object.keys(component.properties).length > 0,
 );
 
-test("show every component that declares properties in an example of its own", () => {
+test("show every component", () => {
     // list each declaring component no example is of
     const shown = new Set(EXAMPLES.map(([, example]) => example.of));
     const missing = DECLARING.filter(([, component]) => !shown.has(component)).map(
@@ -29,7 +29,7 @@ test("show every component that declares properties in an example of its own", (
     expect(missing).toEqual([]);
 });
 
-test("label and describe every declared property, and title each of its choices in words", () => {
+test("label every property", () => {
     // read each property as the inspector does, where only choices in words need a title
     const problems = DECLARING.flatMap(([name, component]) =>
         Object.entries(component.properties).flatMap(([key, definition]) => {
@@ -55,7 +55,7 @@ test("label and describe every declared property, and title each of its choices 
     expect(problems).toEqual([]);
 });
 
-test("change every example by its component's properties, and every property in an example", () => {
+test("change every property", () => {
     // render each example of a declaring component with each property changed, noting what responds
     stubPopovers();
     loadImages();

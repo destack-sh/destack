@@ -65,7 +65,7 @@ function shownIds(palette: PaletteControl): string[][] {
     ];
 }
 
-test("rank a search's matches by a title's start, a word's start, then any text", () => {
+test("rank search matches", () => {
     // search for "arc", which starts one title, starts a keyword's word, and is inside neither else
     const { palette } = openPalette("rank");
     palette.command.search.type("arc");
@@ -74,7 +74,7 @@ test("rank a search's matches by a title's start, a word's start, then any text"
     expect(shownIds(palette)).toEqual([[], ["archive", "pricing"]]);
 });
 
-test("run an entry's first action, close, and list it first among the recent on the empty root", async () => {
+test("run and remember an entry", async () => {
     // run the demo entry, then read the root again with an empty search
     const { palette, ran, closes } = openPalette("recent");
     const demo = palette.results().groups[0]?.items[0];
@@ -102,7 +102,7 @@ test("run an entry's first action, close, and list it first among the recent on 
     });
 });
 
-test("open an entry's page over the root and go back, refusing an entry without one", () => {
+test("open and leave a page", () => {
     // drill into the people page, then pop it
     const { palette, ran, assign } = openPalette("pages");
     palette.drill(assign);
@@ -120,7 +120,7 @@ test("open an entry's page over the root and go back, refusing an entry without 
     );
 });
 
-test("list fifty of a long group, and the best twenty a search finds", () => {
+test("limit long groups", () => {
     // search two hundred tasks by a word the last starts with
     const ran: string[] = [];
     const tasks = Array.from({ length: 200 }, (_task, i) =>
@@ -153,7 +153,7 @@ test("list fifty of a long group, and the best twenty a search finds", () => {
     ]);
 });
 
-test("list a group's entries once per change to them, not per key", () => {
+test("list once per change", () => {
     // count the listings while a search is typed, and after the entries change
     let listings = 0;
     const [notes, setNotes] = createSignal(["Lisbon"]);

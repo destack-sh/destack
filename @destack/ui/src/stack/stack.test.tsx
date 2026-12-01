@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { render } from "@destack/view/test";
 import { Stack } from "./index.ts";
 
-test("stack elements one spacing step apart, step 4 by default, in the element a caller renders", () => {
+test("stack elements with spacing", () => {
     const { container } = render(() => (
         <>
             <Stack />
@@ -18,7 +18,7 @@ test("stack elements one spacing step apart, step 4 by default, in the element a
     ]);
 });
 
-test("mark a recursive stack and the element it splits after", () => {
+test("split a recursive stack", () => {
     const { container } = render(() => <Stack recursive splitAfter={2} />);
     const stack = container.querySelector("[data-slot=stack]");
 

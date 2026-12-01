@@ -83,7 +83,7 @@ function observeIntersections(): Watch[] {
     return watches;
 }
 
-test("load more as the element comes near the view, wait while loading, and watch again after", () => {
+test("load more near view", () => {
     // come into view, start loading, finish, and come into view again
     const watches = observeIntersections();
     const [isLoading, setLoading] = createSignal(false);

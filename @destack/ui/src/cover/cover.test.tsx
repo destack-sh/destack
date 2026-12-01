@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { render } from "@destack/view/test";
 import { Cover, CoverCenter } from "./index.ts";
 
-test("fill a cover's least height and center the element a caller marks", () => {
+test("fill and center a cover", () => {
     const { container } = render(() => (
         <Cover minHeight="32rem" space="6">
             <p>Destack</p>

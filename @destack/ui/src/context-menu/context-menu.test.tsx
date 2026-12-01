@@ -9,7 +9,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "./index.ts"
 /** Open what the person is on. */
 const open = defineAction({ name: "open", title: t`Open` });
 
-test("run an action on the element the menu opened on", () => {
+test("act on the menu's element", () => {
     // right-click the second of two rows, and its text
     stubPopovers();
     const ran: (string | null | undefined)[] = [];

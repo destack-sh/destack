@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { render } from "@destack/view/test";
 import { Center } from "./index.ts";
 
-test("center a column up to its maximum with gutters, and its elements too when intrinsic", () => {
+test("center a column with gutters", () => {
     const { container } = render(() => (
         <>
             <Center />

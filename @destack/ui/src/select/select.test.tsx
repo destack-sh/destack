@@ -12,7 +12,7 @@ import {
 } from "./index.ts";
 import { markup, render } from "@destack/view/test";
 
-test("render a native select with a button showing the chosen option, grouped options and a separator", () => {
+test("render a native select", () => {
     const { container } = render(() => (
         <Select name="sort" aria-label="Sort by">
             <SelectTrigger>
@@ -60,7 +60,7 @@ function pick(container: Element, values: readonly string[]): void {
     flush();
 }
 
-test("show a placeholder until an option is chosen, then report the choice", () => {
+test("show a placeholder", () => {
     const changes: (string | undefined)[] = [];
     const { container } = render(() => (
         <Select
@@ -78,7 +78,7 @@ test("show a placeholder until an option is chosen, then report the choice", () 
     expect([before, chosen(container), changes]).toEqual([[""], ["title"], ["title"]]);
 });
 
-test("choose several options of a multiple select as a list box", () => {
+test("choose several options", () => {
     const changes: (readonly string[])[] = [];
     const { container } = render(() => (
         <Select
@@ -102,7 +102,7 @@ test("choose several options of a multiple select as a list box", () => {
     ]);
 });
 
-test("leave a controlled select at its owner's value", () => {
+test("control a select", () => {
     const { container } = render(() => (
         <Select aria-label="Sort by" value="created">
             <SelectItem value="created">Created</SelectItem>

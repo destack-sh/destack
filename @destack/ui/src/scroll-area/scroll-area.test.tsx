@@ -4,7 +4,7 @@ import { markup, render } from "@destack/view/test";
 import { layOutElements } from "../virtualizer/test/layout.ts";
 import { ScrollArea, ScrollAreaBar } from "./index.ts";
 
-test("render a focusable scroll area that scrolls along its orientation's axes", () => {
+test("scroll along its axes", () => {
     const { container } = render(() => (
         <>
             <ScrollArea aria-label="Tags">travel</ScrollArea>
@@ -23,7 +23,7 @@ test("render a focusable scroll area that scrolls along its orientation's axes",
     expect(new Set(viewports.map((viewport) => viewport.className)).size).toBe(3);
 });
 
-test("show a bar where more is past the view, its thumb as long as the share in view", () => {
+test("size the thumb", () => {
     layOutElements({ client: 100, scroll: 400 });
     const { container } = render(() => <ScrollArea>long</ScrollArea>);
     flush();
@@ -38,7 +38,7 @@ test("show a bar where more is past the view, its thumb as long as the share in 
     }).toEqual({ hidden: false, length: "25px", sides: "bottom right" });
 });
 
-test("leave out the bars, or draw one's own", () => {
+test("hide or replace bars", () => {
     const { container } = render(() => (
         <>
             <ScrollArea bars={null}>one</ScrollArea>

@@ -57,7 +57,7 @@ function drawPage(changes: boolean[], tab: BrowserEnvironment = openTab()): HTML
     ).container;
 }
 
-test("collapse the sidebar from its trigger, reporting the change", () => {
+test("collapse by trigger", () => {
     const changes: boolean[] = [];
     const container = drawPage(changes);
     const sidebar = container.querySelector("[data-slot=sidebar]");
@@ -84,7 +84,7 @@ test("collapse the sidebar from its trigger, reporting the change", () => {
     ]);
 });
 
-test("render a menu button as a link to the current page with href, else as a button", () => {
+test("render links or buttons", () => {
     const container = drawPage([]);
     const buttons = [...container.querySelectorAll("[data-slot=sidebar-menu-button]")].map(
         (button) =>
@@ -97,7 +97,7 @@ test("render a menu button as a link to the current page with href, else as a bu
     expect(buttons).toEqual(["A page true", "BUTTON  false"]);
 });
 
-test("start as the viewer left the sidebar, remembering each change", () => {
+test("remember collapse", () => {
     const tab = openTab();
     tab.storage.setItem("destack-sidebar-open", "false");
     const container = drawPage([], tab);
@@ -108,7 +108,7 @@ test("start as the viewer left the sidebar, remembering each change", () => {
     expect([started, tab.storage.getItem("destack-sidebar-open")]).toEqual([false, "true"]);
 });
 
-test("label a menu button with a tooltip only while the sidebar shows its icons", () => {
+test("tooltip collapsed buttons", () => {
     stubPopovers();
     const container = drawPage([]);
     const link = container.querySelector<HTMLElement>("a[data-slot=sidebar-menu-button]");
@@ -131,7 +131,7 @@ test("label a menu button with a tooltip only while the sidebar shows its icons"
     ]).toEqual([[false, null], true, true, "Trips"]);
 });
 
-test("show placeholder rows through the shared skeleton while entries load", () => {
+test("show loading rows", () => {
     const { container } = render(() => (
         <SidebarProvider>
             <SidebarMenuSkeleton showIcon />
@@ -144,7 +144,7 @@ test("show placeholder rows through the shared skeleton while entries load", () 
     ).toEqual(["menu-skeleton-icon", "menu-skeleton-text"]);
 });
 
-test("leave a sidebar that cannot collapse as a column on narrow screens, where others turn into sheets", async () => {
+test("keep fixed sidebars on narrow screens", async () => {
     // render in a tab whose display matches the phone's narrow screen query
     await using simulation = testSimulation();
     const browsers = new BrowserSimulation(simulation, {

@@ -1,9 +1,12 @@
 import { expect, test } from "@destack/test";
 import { render } from "@destack/view/test";
 import { createSignal, flush } from "@destack/view";
-import { Icon } from "@destack/ui/icon";
+import { Icon, LazyIcon } from "@destack/ui/icon";
 import acorn from "@destack/icon/phosphor/acorn";
 import trash from "@destack/icon/phosphor/trash";
+import alarm from "@destack/icon/phosphor/alarm";
+import alien from "@destack/icon/phosphor/alien";
+import { IconBodies, type IconName } from "@destack/icon";
 
 /** The regular trash icon's body as Phosphor draws it. */
 const TRASH =
@@ -14,7 +17,7 @@ function svg(attributes: string, body: string): string {
     return `<svg viewBox="0 0 256 256" fill="currentColor" ${attributes} data-slot="icon" class="x2lah0s">${body}</svg>`;
 }
 
-test("draw the regular weight at 1em, hidden from assistive technology", async () => {
+test("draw at 1em hidden", async () => {
     // an unlabeled icon draws the regular body at 1em, hidden from assistive technology
     const { container } = render(() => <Icon name="trash" />);
     await expect
@@ -22,7 +25,7 @@ test("draw the regular weight at 1em, hidden from assistive technology", async (
         .toBe(svg('width="1em" height="1em" aria-hidden="true"', TRASH));
 });
 
-test("expose a labeled icon as an image named by its label", async () => {
+test("expose a labeled icon", async () => {
     // a labeled icon is an image with the label as its accessible name
     const { container } = render(() => <Icon name="trash" label="Delete" />);
     await expect
@@ -30,7 +33,7 @@ test("expose a labeled icon as an image named by its label", async () => {
         .toBe(svg('width="1em" height="1em" role="img" aria-label="Delete"', TRASH));
 });
 
-test("draw the body of the selected weight", async () => {
+test("draw the selected weight", async () => {
     // the bold weight draws its own body, which differs from the regular one
     const { container } = render(() => <Icon name="trash" weight="bold" />);
     await expect
@@ -44,7 +47,7 @@ test("draw the body of the selected weight", async () => {
     expect(trash.bold).not.toBe(trash.regular);
 });
 
-test("size both dimensions as a CSS length or in user units", async () => {
+test("size by length or units", async () => {
     // a size sets both dimensions, as a CSS length or in user units
     const { container } = render(() => (
         <>
@@ -60,7 +63,7 @@ test("size both dimensions as a CSS length or in user units", async () => {
         );
 });
 
-test("draw the bodies passed for a choice between known icons", () => {
+test("draw passed bodies", () => {
     // passed bodies draw the icon chosen at run time
     const [isAcorn, setAcorn] = createSignal(true);
     const { container } = render(() => <Icon icon={isAcorn() ? acorn : trash} size={16} />);
@@ -71,4 +74,34 @@ test("draw the bodies passed for a choice between known icons", () => {
         svg('width="16" height="16" aria-hidden="true"', acorn.regular.replace("/>", "></path>")),
         svg('width="16" height="16" aria-hidden="true"', TRASH),
     ]);
+});
+
+test("reserve size until loaded", async () => {
+    // load a module no other test draws first, so the body arrives on the next turn, then draw its frame at once
+    await IconBodies.load("alarm");
+    const { container } = render(() => <LazyIcon name="alarm" size={32} label="Alarm" />);
+    const loading = container.innerHTML;
+    await expect.poll(() => container.innerHTML).not.toBe(loading);
+    expect([loading, container.innerHTML]).toEqual([
+        svg('width="32" height="32" role="img" aria-label="Alarm"', ""),
+        svg(
+            'width="32" height="32" role="img" aria-label="Alarm"',
+            alarm.regular.replaceAll("/>", "></path>"),
+        ),
+    ]);
+});
+
+test("load each selected module", async () => {
+    // switching the name draws the newly selected icon in the selected weight
+    const [name, setName] = createSignal<IconName>("acorn");
+    const { container } = render(() => <LazyIcon name={name()} weight="bold" />);
+    setName("alien");
+    await expect
+        .poll(() => container.innerHTML)
+        .toBe(
+            svg(
+                'width="1em" height="1em" aria-hidden="true"',
+                alien.bold.replaceAll("/>", "></path>"),
+            ),
+        );
 });

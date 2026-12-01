@@ -41,7 +41,7 @@ function placed(side: string, align: string, x: number, y: number): (string | un
     return [...position, content.style.left];
 }
 
-test("place a popover beside its anchor on its side and alignment, flipped and inside the viewport, without anchor positioning", () => {
+test("place without anchor positioning", () => {
     // stand in for a browser without CSS anchor positioning
     const supports = CSS.supports.bind(CSS);
     CSS.supports = () => false;
@@ -66,7 +66,7 @@ test("place a popover beside its anchor on its side and alignment, flipped and i
     ]);
 });
 
-test("share one anchor name between the overlays of one anchor, dropping it with the last of them", () => {
+test("share anchor names", () => {
     // a tooltip and a popover on one button, detached one after the other
     const anchor = document.createElement("button");
     const tooltip = document.createElement("div");
@@ -112,7 +112,7 @@ function fitted(x: number, y: number, direction = "ltr"): string[] {
     return [...position, content.style.left];
 }
 
-test("open an overlay over the other side of its point where it would leave the screen", () => {
+test("flip at the screen edge", () => {
     // lay out a 100 by 50 overlay at points of a 400 by 300 viewport
     Object.defineProperty(document.documentElement, "clientWidth", {
         value: 400,

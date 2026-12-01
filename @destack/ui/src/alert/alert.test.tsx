@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { markup, render } from "@destack/view/test";
 import { Alert, AlertAction, AlertClose, AlertDescription, AlertTitle } from "./index.ts";
 
-test("announce an alert with its title and description", () => {
+test("announce title and description", () => {
     const { container } = render(() => (
         <Alert>
             <AlertTitle>Sync paused</AlertTitle>
@@ -16,7 +16,7 @@ test("announce an alert with its title and description", () => {
     );
 });
 
-test("mark each alert with its variant, which its colors follow", () => {
+test("mark the variant", () => {
     const { container } = render(() => (
         <>
             <Alert>
@@ -36,7 +36,7 @@ test("mark each alert with its variant, which its colors follow", () => {
     ]);
 });
 
-test("interrupt for a warning or a failure, and announce the other statuses politely", () => {
+test("interrupt for warnings and failures", () => {
     const variants = ["default", "info", "success", "warning", "destructive"] as const;
     const { container } = render(() =>
         variants.map((variant) => (
@@ -59,7 +59,7 @@ test("interrupt for a warning or a failure, and announce the other statuses poli
     ]);
 });
 
-test("end an alert with the owner's actions and a dismiss button that hands the owner the click", () => {
+test("end with actions and dismiss", () => {
     // render a failure with a retry, then dismiss it
     const dismissed: string[] = [];
     const { container } = render(() => (

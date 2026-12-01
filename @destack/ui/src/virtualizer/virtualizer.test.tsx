@@ -49,7 +49,7 @@ function range(list: Virtualizer): readonly [number | undefined, number | undefi
     return [items[0]?.index, items.at(-1)?.index];
 }
 
-test("render the visible items with eight to spare on either side as the element scrolls", () => {
+test("render visible items with overscan", () => {
     // measure the top, then scroll twenty items down
     const element = viewport();
     const list = createList(element);
@@ -67,7 +67,7 @@ test("render the visible items with eight to spare on either side as the element
     });
 });
 
-test("lay the items out again at a new estimate, as a theme change resizes them", () => {
+test("relayout on new estimates", () => {
     // estimate twenty-pixel items, then thirty
     const element = viewport();
     const [height, setHeight] = createSignal(ITEM_HEIGHT);
@@ -93,7 +93,7 @@ test("lay the items out again at a new estimate, as a theme change resizes them"
     expect([before, list.totalSize()]).toEqual([100 * ITEM_HEIGHT, 100 * 30]);
 });
 
-test("measure the rendered items again after a new estimate, the rest taking the estimate", () => {
+test("remeasure after new estimates", () => {
     // measure the first item at fifty pixels, then estimate the others at thirty
     const element = viewport();
     const [height, setHeight] = createSignal(ITEM_HEIGHT);
@@ -128,7 +128,7 @@ test("measure the rendered items again after a new estimate, the rest taking the
     expect([before, list.totalSize()]).toEqual([50 + 99 * ITEM_HEIGHT, 50 + 99 * 30]);
 });
 
-test("follow the item count and wait for the element before rendering items", () => {
+test("wait for the element", () => {
     // start without an element, then attach one and shrink the list
     const element = viewport();
     const [scroller, setScroller] = createSignal<HTMLElement | undefined>(undefined);
@@ -155,7 +155,7 @@ test("follow the item count and wait for the element before rendering items", ()
     });
 });
 
-test("leave the room of the items out of view before and after the ones it renders", () => {
+test("reserve room out of view", () => {
     // scroll twenty items down and read the room around the rendered ones
     const element = viewport();
     const list = createList(element);
@@ -170,7 +170,7 @@ test("leave the room of the items out of view before and after the ones it rende
     });
 });
 
-test("lay items out in lanes with a gap, as the rows of a grid", () => {
+test("lay out lanes", () => {
     // put a hundred items in four lanes, four pixels apart
     const element = viewport();
     const list = createList(element, { lanes: () => 4, gap: 4, overscan: 0 });
@@ -192,7 +192,7 @@ test("lay items out in lanes with a gap, as the rows of a grid", () => {
     });
 });
 
-test("run along the horizontal axis, and find the item at a position and the position of an item", () => {
+test("run horizontally", () => {
     const element = viewport();
     const list = createList(element, { orientation: "horizontal", overscan: 0 });
     flush();
@@ -204,7 +204,7 @@ test("run along the horizontal axis, and find the item at a position and the pos
     }).toEqual({ range: [0, 4], at: 3, offset: 10 * ITEM_HEIGHT });
 });
 
-test("scroll an item into view, and to the end, where it reports being", () => {
+test("scroll an item into view", () => {
     // scroll to the fiftieth item's start, then to the end
     const element = viewport();
     const list = createList(element, { overscan: 0 });
@@ -229,7 +229,7 @@ test("scroll an item into view, and to the end, where it reports being", () => {
     });
 });
 
-test("render nothing while disabled, and render again once enabled", () => {
+test("render only while enabled", () => {
     const element = viewport();
     const [isEnabled, setEnabled] = createSignal(false);
     const list = createList(element, { isEnabled, overscan: 0 });
@@ -244,7 +244,7 @@ test("render nothing while disabled, and render again once enabled", () => {
     });
 });
 
-test("reuse a measured item's size, and hand the measurements to a later virtualizer", () => {
+test("reuse measurements", () => {
     // resize the first item, then start a second virtualizer from the first one's snapshot
     const element = viewport();
     const list = createList(element, { overscan: 0 });
@@ -265,7 +265,7 @@ test("reuse a measured item's size, and hand the measurements to a later virtual
     });
 });
 
-test("render a persisted item far out of view, leaving the room around the run in view alone", () => {
+test("render persisted items", () => {
     // persist the ninetieth item, then read the rendered indexes and the room around the run
     const element = viewport();
     const list = createList(element, { overscan: 0, persisted: () => [90] });

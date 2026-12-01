@@ -66,7 +66,7 @@ function shown(container: Element): string[] {
         : [];
 }
 
-test("search people after an @, and put the one chosen by Enter in its place", () => {
+test("insert a mention by Enter", () => {
     // type an @ search, move to the second person and choose them
     const { container, input, searches, sent, text } = draw();
     type(input, "Ask @");
@@ -85,7 +85,7 @@ test("search people after an @, and put the one chosen by Enter in its place", (
     });
 });
 
-test("leave an @ inside a word, close on Escape, and send by Enter once closed", () => {
+test("leave inline at signs alone", () => {
     // type an address, then an @ search the person closes, then send
     const { container, input, searches, sent } = draw();
     type(input, "mail ada@example");
@@ -106,7 +106,7 @@ test("leave an @ inside a word, close on Escape, and send by Enter once closed",
     });
 });
 
-test("choose the first person by Tab, keeping the text after the caret", () => {
+test("choose a mention by Tab", () => {
     // type a search before a sentence's end, then put the caret back after the search
     const { input, text } = draw();
     type(input, "Hi @a, welcome");
@@ -119,7 +119,7 @@ test("choose the first person by Tab, keeping the text after the caret", () => {
     expect(text()).toBe("Hi [@Ada Lovelace](person:ada) , welcome");
 });
 
-test("write a chosen subject's Markdown mention by default, which reads back as the subject", () => {
+test("write a Markdown mention", () => {
     // choose the only person, mentioned by their subject
     stubPopovers();
     const subject = Subject.parse({

@@ -51,7 +51,7 @@ function press(element: Element | null, key: string): void {
     flush();
 }
 
-test("build a content once, however its item and its pane move", () => {
+test("build content once", () => {
     const { container, layout, change, built } = renderGroup(PaneLayout.of(["a", "b"], ["c"]));
     const input = container.querySelector<HTMLInputElement>("input[aria-label=a]");
     if (input !== null) {
@@ -70,7 +70,7 @@ test("build a content once, however its item and its pane move", () => {
     });
 });
 
-test("select, close and empty by its tabs", () => {
+test("manage tabs", () => {
     const { container, layout } = renderGroup(PaneLayout.of(["a", "b"]));
     const tab = (name: string) =>
         [...container.querySelectorAll<HTMLElement>("[role=tab]")].find(
@@ -93,7 +93,7 @@ test("select, close and empty by its tabs", () => {
     });
 });
 
-test("label a content by its tab, and nothing without tabs", () => {
+test("label content by tab", () => {
     const { container } = renderGroup(PaneLayout.of(["a"]));
     const panel = container.querySelector("[role=tabpanel]");
     const labelled = panel?.getAttribute("aria-labelledby") ?? "";
@@ -118,7 +118,7 @@ test("label a content by its tab, and nothing without tabs", () => {
     }).toEqual({ tab: "a", isControlled: true, plain: 0 });
 });
 
-test("show an empty pane's own words while it stays", () => {
+test("show empty pane text", () => {
     stubPopovers();
     const start = PaneLayout.of(["a"]);
     const kept: PaneLayout = {
@@ -144,7 +144,7 @@ test("show an empty pane's own words while it stays", () => {
     expect(container.querySelector("[data-slot=pane]")?.textContent).toBe("drop something here");
 });
 
-test("move the focus on Tab from a pane's tabs to its content, and on to the next pane", () => {
+test("move focus by Tab", () => {
     const { container } = renderGroup(PaneLayout.of(["a", "b"], ["c"]));
     const focused: (string | null)[] = [];
     container.querySelector<HTMLElement>("[role=tab]")?.focus();
@@ -180,7 +180,7 @@ function openIn(layout: PaneLayout): readonly string[] {
     return PaneLayout.panes(layout).map(({ items }) => items.map(({ value }) => value).join(" "));
 }
 
-test("split, close, reopen and move by the keys", () => {
+test("edit layout by keys", () => {
     const { container, layout } = renderGroup(PaneLayout.of(["a", "b"]));
     const tab = (name: string) =>
         [...container.querySelectorAll<HTMLElement>("[role=tab]")].find(
@@ -201,7 +201,7 @@ test("split, close, reopen and move by the keys", () => {
     expect(states).toEqual([["a b"], ["b a"], ["b"], ["b a"], ["b a", "a"]]);
 });
 
-test("make changes of the same moment one after the other", () => {
+test("apply same-moment changes in order", () => {
     let layout = PaneLayout.of(["a", "b", "c"]);
     const given: PaneLayout[] = [];
     let control: PaneGroupControl | undefined;
@@ -253,7 +253,7 @@ test("open a closed pane's tabs again", () => {
     expect(openIn(layout())).toEqual(["a c b"]);
 });
 
-test("open a tab in a window of its own, and keep it where the browser refuses", () => {
+test("pop a tab into a window", () => {
     stubPopovers();
     const opened: unknown[] = [];
     let isRefused = true;
@@ -334,7 +334,7 @@ function layOut(width: number): void {
     });
 }
 
-test("show one pane with every tab where two do not fit, and go to the pane of the tab", () => {
+test("stack narrow panes", () => {
     layOut(360);
     const { container, layout } = renderGroup(PaneLayout.of(["a"], ["b", "c"]));
     const shown = () =>
@@ -355,14 +355,14 @@ test("show one pane with every tab where two do not fit, and go to the pane of t
     }).toEqual({ states: [["a b c"], ["a b c"]], selected: ["a", "c"], active: "pane-2" });
 });
 
-test("keep many panes side by side where two fit", () => {
+test("keep wide panes side by side", () => {
     layOut(1000);
     const { container } = renderGroup(PaneLayout.of(["a"], ["b"], ["c"], ["d"], ["e"], ["f"]));
 
     expect(container.querySelectorAll("[data-slot=pane]:not([hidden])").length).toBe(6);
 });
 
-test("lock a layout nothing handles a change of", () => {
+test("lock unhandled layouts", () => {
     stubPopovers();
     const { container } = render(() => <PaneGroup layout={PaneLayout.of(["a", "b"], ["c"])} />);
     flush();
@@ -375,14 +375,14 @@ test("lock a layout nothing handles a change of", () => {
     }).toEqual({ tab: true, line: "-1" });
 });
 
-test("tell items apart whose ids differ by a space", () => {
+test("tell ids apart", () => {
     const { container } = renderGroup(PaneLayout.of(["my file", "my-file"]));
     const ids = [...container.querySelectorAll("[role=tab]")].map(({ id }) => id);
 
     expect(new Set(ids).size).toBe(2);
 });
 
-test("give a menu the actions on a tab, on a pane from its bar, and none in its content", () => {
+test("offer tab and pane menus", () => {
     const { container, actions } = renderGroup(PaneLayout.of(["a", "b"], ["c"]));
     const names = (selector: string) =>
         actions.actionsOn(container.querySelector(selector)).map(({ name }) => name);
@@ -408,7 +408,7 @@ test("give a menu the actions on a tab, on a pane from its bar, and none in its 
     });
 });
 
-test("refuse parts of a pane outside one", () => {
+test("refuse parts outside a pane", () => {
     const { container } = render(() => (
         <Errored fallback={(error) => String(error())}>
             <PaneContent />

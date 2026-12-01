@@ -53,7 +53,7 @@ const card = defineObject(
 /** A board. */
 const BOARD = schema.identifier("board").parse("board-01996ab0-0000-7000-8000-000000000001");
 
-test("list what runs where a person is, before what they open, and run it there", async () => {
+test("list actions in place first", async () => {
     // open the palette in the editor, and run its first entry
     stubPopovers();
     const ran: unknown[] = [];
@@ -114,7 +114,7 @@ function shownHeadings(): (string | null)[] {
     );
 }
 
-test("find objects as a person types, the best first, and open the one picked", async () => {
+test("find and open objects by search", async () => {
     // keep some cards on a device whose server never answers
     stubPopovers();
     const environment = testWorld().simulation.environment("view");

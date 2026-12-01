@@ -42,7 +42,7 @@ function type(container: HTMLElement, search: string): void {
     flush();
 }
 
-test("pick the emoji a search finds in the chosen skin tone, and show the empty part when nothing matches", async () => {
+test("pick an emoji by skin tone", async () => {
     // search for waving and pick it in the darkest tone
     const picked: string[] = [];
     const { container } = render(() => (
@@ -66,7 +66,7 @@ test("pick the emoji a search finds in the chosen skin tone, and show the empty 
     });
 });
 
-test("label and find emoji in the reader's language, a regional locale falling back to its language", async () => {
+test("localize emoji search", async () => {
     const { container } = render(() => (
         <LocaleContext value={Localization.of(Locale.parse("de-AT"), [])}>
             <EmojiPicker onEmojiSelect={() => undefined}>
@@ -81,7 +81,7 @@ test("label and find emoji in the reader's language, a regional locale falling b
     );
 });
 
-test("move the active emoji through the rows and columns from the search, show it in the footer and pick it on Enter", async () => {
+test("navigate emoji by keys", async () => {
     // search the faces, laid out three to a row
     const picked: string[] = [];
     const { container } = render(() => (

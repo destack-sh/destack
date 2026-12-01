@@ -63,7 +63,7 @@ function listed(): (string | undefined)[][] {
     ]);
 }
 
-test("show what can follow a typed stroke, and run what the next completes", () => {
+test("show and run stroke continuations", () => {
     // type the first stroke, then the second
     const { container, ran } = drawPage();
     const hint = () => container.querySelector("[data-slot=shortcut-hint]");
@@ -78,7 +78,7 @@ test("show what can follow a typed stroke, and run what the next completes", () 
     });
 });
 
-test("list the keys by category, and narrow them by words", async () => {
+test("list and filter keys by category", async () => {
     // open it, then search
     const { actions } = drawPage();
     await actions.run(showShortcuts, null);

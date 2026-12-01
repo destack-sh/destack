@@ -11,7 +11,7 @@ function page(key: string): void {
     );
 }
 
-test("render a feed of labelled articles that say their place, and move between them by page keys", () => {
+test("page through articles", () => {
     // render three entries of five, then page down from the first and up again
     layOutElements({ client: 100, scroll: 2000 });
     const { container } = render(() => (

@@ -24,7 +24,7 @@ function rowsOf(tree: TimelineTree): string[] {
     return tree.rows().map((row) => `${"  ".repeat(row.depth)}${row.item.key}`);
 }
 
-test("nest items under their parents, folding a parent's children away", () => {
+test("nest and fold items", () => {
     // fold the launch, then read the rows
     const tree = treeOf(PLAN);
     const open = rowsOf(tree);
@@ -38,7 +38,7 @@ test("nest items under their parents, folding a parent's children away", () => {
     });
 });
 
-test("place a moved row in a gap at a depth, under the nearest row a level up", () => {
+test("place a moved row", () => {
     // move the review into the launch's children, the build to the top, and nest the review under build
     const tree = treeOf(PLAN);
 
@@ -69,7 +69,7 @@ test("place a moved row in a gap at a depth, under the nearest row a level up", 
     });
 });
 
-test("step a row a place up or down past its children, none past the ends", () => {
+test("step a row past children", () => {
     // step the review up between design and build, the launch down past its children, and up from the top
     const tree = treeOf(PLAN);
 
@@ -80,7 +80,7 @@ test("step a row a place up or down past its children, none past the ends", () =
     ]);
 });
 
-test("step a row down into an open sibling as its first child, and up out of it again", () => {
+test("step into and out of siblings", () => {
     // a task above a phase with one open child, stepped down, then the child stepped up past the phase
     const tree = treeOf([
         { key: "task", label: "Task" },
@@ -104,7 +104,7 @@ function refusalOf(items: readonly TimelineItem[]): unknown {
     throw new TypeError("timeline tree read its rows without the refusal the test expects");
 }
 
-test("refuse an item whose parent is missing, and items that loop through their parents", () => {
+test("refuse orphans and loops", () => {
     // a task under a project the plan lacks, and two items each under the other
     const orphan = refusalOf([{ key: "task", label: "Task", parent: "project" }]);
     const looped = refusalOf([
@@ -118,7 +118,7 @@ test("refuse an item whose parent is missing, and items that loop through their 
     ]);
 });
 
-test("refuse an item drawn on a missing row, or on a row that is drawn on another", () => {
+test("refuse invalid rows", () => {
     // a task on a person the plan lacks, and a task on a task that is on a person
     const missing = refusalOf([{ key: "copy", label: "Copy", row: "ada", start: 0, end: 1 }]);
     const nested = refusalOf([
@@ -133,7 +133,7 @@ test("refuse an item drawn on a missing row, or on a row that is drawn on anothe
     ]);
 });
 
-test("roll up a folded item's dated descendants, listed in any order", () => {
+test("roll up folded dates", () => {
     // list a grandchild before its parent and grandparent, then fold the top
     const tree = treeOf([
         { key: "spec", label: "Spec", parent: "design", start: 1, end: 2 },
@@ -148,7 +148,7 @@ test("roll up a folded item's dated descendants, listed in any order", () => {
     expect(tree.rollup("launch").map((item) => item.key)).toEqual(["spec", "build"]);
 });
 
-test("pack items with one date into lanes by the length their bars draw", () => {
+test("pack single dates into lanes", () => {
     // an open task drawn past the next task's start, and two milestones at one instant
     const tree = treeOf([
         { key: "alice", label: "Alice" },
@@ -165,7 +165,7 @@ test("pack items with one date into lanes by the length their bars draw", () => 
     ]);
 });
 
-test("unfold every item over one, leaving other folds", () => {
+test("unfold everything over one", () => {
     const tree = treeOf([
         { key: "run", label: "Run", start: 0, end: 9 },
         { key: "read", label: "Read", parent: "run", start: 0, end: 4 },

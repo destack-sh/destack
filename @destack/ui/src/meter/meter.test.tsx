@@ -13,7 +13,7 @@ function read(container: Element): (string | null | undefined)[][] {
     ]);
 }
 
-test("write and read a value in its range, by its label and format", () => {
+test("format a value", () => {
     const { container } = render(() => (
         <>
             <Meter value={30} max={120}>
@@ -48,7 +48,7 @@ function level(value: number, optimum: number): string | null {
     return container.querySelector("[role=meter]")?.getAttribute("data-level") ?? null;
 }
 
-test("grade a value by the part of the range it is in, as HTML's meter does", () => {
+test("grade a value", () => {
     // used storage is best at none, a battery is best when full, and a temperature in between
     expect(
         [0, 100, 50].map((optimum) => [10, 50, 90].map((value) => level(value, optimum))),

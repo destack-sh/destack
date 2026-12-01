@@ -20,7 +20,7 @@ function anchor(href: string, text: string): string {
     return `<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>`;
 }
 
-test("draw text, lists and quotes by their elements", () => {
+test("draw blocks by element", () => {
     expect([
         drawn("## Plan\n\n**bold _both_** ~~gone~~ `code`\\\nnext"),
         drawn("- one\n- two\n  1. nested"),
@@ -32,7 +32,7 @@ test("draw text, lists and quotes by their elements", () => {
     ]);
 });
 
-test("link only addresses people open, and load no image unless allowed", () => {
+test("guard links and images", () => {
     expect([
         drawn("[web](https://example.com) [mail](mailto:a@b.c)"),
         drawn("[script](javascript:alert) <b onclick=x>html</b>"),
@@ -44,7 +44,7 @@ test("link only addresses people open, and load no image unless allowed", () => 
     ]);
 });
 
-test("leave what is shown as it is while text streams, a selection in it too", () => {
+test("keep shown text while streaming", () => {
     // draw a list and a paragraph being written, and select a word of it
     const parser = new MarkdownParser();
     parser.append("# Title\n\n- one\n- two\n\nA long **sen");
@@ -85,7 +85,7 @@ test("leave what is shown as it is while text streams, a selection in it too", (
     });
 });
 
-test("draw a block anew that turns out to be of another type", () => {
+test("redraw a retyped block", () => {
     const parser = new MarkdownParser();
     parser.append("Title");
     const [blocks, setBlocks] = createSignal(parser.blocks(true));
@@ -102,7 +102,7 @@ test("draw a block anew that turns out to be of another type", () => {
     ]);
 });
 
-test("bring text up by the line, word or character, and go on from what shows", async () => {
+test("reveal by unit", async () => {
     // write a text that another is added to once it is whole
     const { simulation } = testWorld();
     const shownBy = async (reveal: RichTextReveal) => {
@@ -154,7 +154,7 @@ test("bring text up by the line, word or character, and go on from what shows", 
     });
 });
 
-test("draw a type by its owner's component", () => {
+test("draw types by component", () => {
     const blocks = [
         {
             key: "a",
@@ -184,7 +184,7 @@ test("draw a type by its owner's component", () => {
     );
 });
 
-test("name a todo's box by its text, and check it where its owner handles that", () => {
+test("label todo boxes", () => {
     // draw todos no one handles, then those someone does
     const [todo] = Markdown.parse("- [ ] Ask the printer");
     const changes: unknown[] = [];
@@ -220,7 +220,7 @@ test("name a todo's box by its text, and check it where its owner handles that",
     });
 });
 
-test("draw a mention as its object looks now, and one the reader cannot read as no access", () => {
+test("draw mentions live", () => {
     // mention Ada and Grace, of whom the reader can read Ada alone, then rename Ada
     const [ada, grace] = ["ada", "grace"].map((id) =>
         Subject.parse({

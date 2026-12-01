@@ -10,7 +10,7 @@ function checked(container: Element): string[] {
     );
 }
 
-test("flip a switch and its thumb on click, submitting its state under its name", () => {
+test("flip and submit a switch", () => {
     const changes: boolean[] = [];
     const { container } = render(() => (
         <form>
@@ -29,7 +29,7 @@ test("flip a switch and its thumb on click, submitting its state under its name"
     expect([changes, submitted?.name, submitted?.checked]).toEqual([[true], "notifications", true]);
 });
 
-test("leave a controlled switch at its owner's state until the owner changes it", () => {
+test("control a switch", () => {
     const [isOn, setOn] = createSignal(true);
     const { container } = render(() => (
         <>
@@ -44,7 +44,7 @@ test("leave a controlled switch at its owner's state until the owner changes it"
     expect([checked(container), isOn()]).toEqual([["true", "false"], false]);
 });
 
-test("return a switch to its first state when its form resets, and ignore clicks while disabled", () => {
+test("reset and disable a switch", () => {
     const { container } = render(() => (
         <form>
             <Switch name="pinned" defaultChecked />

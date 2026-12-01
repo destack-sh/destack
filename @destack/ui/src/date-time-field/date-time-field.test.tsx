@@ -31,7 +31,7 @@ function type(tag: string, key: string): string | null | undefined {
     return day?.getAttribute("aria-valuenow");
 }
 
-test("give the instant as a segment changes, and show one set from outside", () => {
+test("report instants as segments change", () => {
     const given: (number | undefined)[] = [];
     const [value, setValue] = createSignal<number | undefined>(MORNING);
     const { container } = render(() => (
@@ -69,7 +69,7 @@ test("give the instant as a segment changes, and show one set from outside", () 
     expect(shown().slice(0, 3)).toEqual(["11", "24", "2026"]);
 });
 
-test("lay out the time where the language has it, on the clock given", () => {
+test("lay out time by locale", () => {
     expect([written("vi"), written("de"), written("de", "h12"), written("en-US", "h23")]).toEqual([
         "10:30 24/11/2026",
         "24.11.2026, 10:30",
@@ -78,7 +78,7 @@ test("lay out the time where the language has it, on the clock given", () => {
     ]);
 });
 
-test("refuse an instant outside the limits, and submit and reset with a form", () => {
+test("validate submit and reset", () => {
     const english = Localization.of(Locale.parse("en-US"), []);
     const { container } = render(() => (
         <LocaleContext value={english}>
@@ -120,7 +120,7 @@ test("refuse an instant outside the limits, and submit and reset with a form", (
     ]);
 });
 
-test("show a value alone, its segments in reach of the keys", () => {
+test("show a read-only value", () => {
     const given: unknown[] = [];
     const { container } = render(() => (
         <DateTimeField
@@ -137,7 +137,7 @@ test("show a value alone, its segments in reach of the keys", () => {
     expect([given, day?.getAttribute("aria-readonly"), day?.tabIndex]).toEqual([[], "true", 0]);
 });
 
-test("type the digits of the language, and no others", () => {
+test("type the locale's digits", () => {
     expect([type("ar-EG", "\u0667"), type("ar-EG", "7"), type("en", "\u0667")]).toEqual([
         "7",
         "7",

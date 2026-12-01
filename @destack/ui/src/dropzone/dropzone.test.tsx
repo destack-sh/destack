@@ -69,7 +69,7 @@ function open(properties: Omit<Parameters<typeof Dropzone>[0], "onFiles">) {
     return { taken, zone, give };
 }
 
-test("take files dropped, pasted and chosen, and say why it refuses one", () => {
+test("take dropped pasted and chosen files", () => {
     const { taken, give } = open({
         multiple: true,
         limits: { accept: ["image/*", "application/pdf"], size: 1000 },
@@ -92,7 +92,7 @@ test("take files dropped, pasted and chosen, and say why it refuses one", () => 
     });
 });
 
-test("take one file unless it takes several, and none while disabled", () => {
+test("limit files by mode", () => {
     const one = open({});
     const two = one.give("drop", [file("a.txt", "text/plain"), file("b.txt", "text/plain")]);
     one.give("drop", [file("c.txt", "text/plain")]);
@@ -106,7 +106,7 @@ test("take one file unless it takes several, and none while disabled", () => {
     }).toEqual({ two: "Choose one file", taken: [[["c.txt"]], []], isDisabled: true });
 });
 
-test("ask for what its limits take, in its label and for the picker", () => {
+test("describe limits", () => {
     const asked = [
         { limits: { accept: ["image/*"], size: 20_000_000 } },
         { limits: { accept: ["application/pdf", "image/*", "image/svg+xml"] } },
@@ -132,7 +132,7 @@ test("ask for what its limits take, in its label and for the picker", () => {
     ]);
 });
 
-test("take a caller's words, element and refusals in each part", () => {
+test("take caller parts", () => {
     // build a zone of its parts, as a form's section
     const refused: string[][] = [];
     const { zone, give } = open({
@@ -171,7 +171,7 @@ test("take a caller's words, element and refusals in each part", () => {
     });
 });
 
-test("ask for files and refuse one in the person's language", () => {
+test("localize requests and refusals", () => {
     const german = Localization.of("de", [CatalogSource.compile(CatalogSource.parse(de))]);
     const { container } = render(() => (
         <LocaleContext value={german}>
@@ -201,7 +201,7 @@ test("ask for files and refuse one in the person's language", () => {
     ]);
 });
 
-test("take as many files as there is room for, large enough, and those the app takes", () => {
+test("limit count size and type", () => {
     const held = [file("a.txt", "text/plain")];
     const { taken, give } = open({
         multiple: true,
@@ -224,7 +224,7 @@ test("take as many files as there is room for, large enough, and those the app t
     });
 });
 
-test("tell while files are dragged whether they fit, by their types and number", () => {
+test("show fit while dragging", () => {
     const { zone } = open({ multiple: true, limits: { accept: ["image/*"], count: 2 } });
     const drags = [
         ["image/png"],
@@ -254,7 +254,7 @@ test("tell while files are dragged whether they fit, by their types and number",
     ]);
 });
 
-test("take files dropped and pasted anywhere on the page, unless a zone inside takes them", () => {
+test("take page-wide drops", () => {
     const page: string[] = [];
     const inner: string[] = [];
     const { container } = render(() => (
@@ -276,7 +276,7 @@ test("take files dropped and pasted anywhere on the page, unless a zone inside t
     expect({ page, inner }).toEqual({ page: ["a.txt", "b.txt"], inner: ["c.txt", "d.txt"] });
 });
 
-test("tell files added and removed, and forget them as the form resets", () => {
+test("track and reset files", () => {
     const [files, setFiles] = createSignal<readonly File[]>([]);
     let resets = 0;
     const { File: PageFile } = present(document.defaultView, "the page");
@@ -310,7 +310,7 @@ test("tell files added and removed, and forget them as the form resets", () => {
     });
 });
 
-test("take the files dropped beside a folder, and say it takes no folder", () => {
+test("refuse folders", () => {
     const { taken, zone } = open({ multiple: true });
     const files = [file("trip", ""), file("a.txt", "text/plain")];
     const items = files.map(({ name }) => ({
@@ -331,7 +331,7 @@ test("take the files dropped beside a folder, and say it takes no folder", () =>
     }).toEqual({ taken: [["a.txt"]], refusal: "trip is a folder" });
 });
 
-test("take none in a disabled field, and tell none of the files it starts with", () => {
+test("ignore a disabled field", () => {
     const files = [file("a.txt", "text/plain")];
     const { container } = render(() => (
         <Field disabled>

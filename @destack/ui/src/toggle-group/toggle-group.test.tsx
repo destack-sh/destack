@@ -3,7 +3,7 @@ import { flush } from "@destack/view";
 import { ToggleGroup, ToggleGroupItem } from "./index.ts";
 import { markup, render } from "@destack/view/test";
 
-test("leave one item of a single toggle group on, exposed as radios", () => {
+test("keep one item on", () => {
     const changes: (string | undefined)[] = [];
     const { container } = render(() => (
         <ToggleGroup
@@ -27,7 +27,7 @@ test("leave one item of a single toggle group on, exposed as radios", () => {
     expect(changes).toEqual(["center"]);
 });
 
-test("report none once a single group's pressed item turns off, and follow a controlled group's value", () => {
+test("report none and follow control", () => {
     const changes: (string | undefined)[] = [];
     const { container } = render(() => (
         <>
@@ -56,7 +56,7 @@ test("report none once a single group's pressed item turns off, and follow a con
     ]);
 });
 
-test("press several items of a multiple toggle group", () => {
+test("press several items", () => {
     const { container } = render(() => (
         <ToggleGroup multiple aria-label="Style">
             <ToggleGroupItem value="bold">B</ToggleGroupItem>
@@ -74,7 +74,7 @@ test("press several items of a multiple toggle group", () => {
     ).toEqual(["true", "true"]);
 });
 
-test("make every item of a disabled toggle group unavailable and report the group as disabled", () => {
+test("disable a group", () => {
     const changes: (string | undefined)[] = [];
     const { container } = render(() => (
         <ToggleGroup disabled aria-label="Alignment" onValueChange={(value) => changes.push(value)}>

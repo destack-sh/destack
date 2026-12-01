@@ -22,7 +22,7 @@ function find(container: Element, selector: string): HTMLElement {
     return element;
 }
 
-test("check items and select radio items, reporting their state", () => {
+test("check and select menu items", () => {
     stubPopovers();
     const [isShown, setShown] = createSignal(false);
     const [sort, setSort] = createSignal("title");
@@ -49,7 +49,7 @@ test("check items and select radio items, reporting their state", () => {
     expect(states).toEqual(["true", "false", "true"]);
 });
 
-test("label each menu by the trigger that opens it", () => {
+test("label menus by trigger", () => {
     stubPopovers();
     const { container } = render(dropdownMenuItemDisabled);
     const named = [...container.querySelectorAll("[role=menu]")].map(
@@ -58,7 +58,7 @@ test("label each menu by the trigger that opens it", () => {
     expect(named).toEqual(["Note", "Move to"]);
 });
 
-test("render an item as a link with the item's role, closing the menu when followed", () => {
+test("render an item as a link", () => {
     stubPopovers();
     const { container } = render(() => (
         <DropdownMenu defaultOpen>
@@ -96,7 +96,7 @@ function point(type: string, element: Element, x: number, at: number): void {
     flush();
 }
 
-test("open on a press, choose the item a drag is let go over and close over none", () => {
+test("choose by drag release", () => {
     // a menu of one action
     stubPopovers();
     const ran: string[] = [];

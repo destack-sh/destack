@@ -18,7 +18,7 @@ function thumbs(container: Element): string[] {
     return [...container.querySelectorAll("input")].map((input) => input.value);
 }
 
-test("render a native range input per thumb over a track whose range fills up to the value", () => {
+test("render range inputs per thumb", () => {
     const { container } = render(() => (
         <Slider min={0} max={100} step={5} defaultValue={[40]} aria-label="Volume" />
     ));
@@ -31,7 +31,7 @@ test("render a native range input per thumb over a track whose range fills up to
     expect(thumbs(container)).toEqual(["40"]);
 });
 
-test("compose a range from its parts, each thumb taking its value by its place", () => {
+test("compose a range", () => {
     const { container } = render(() => (
         <Slider defaultValue={[20, 70]} aria-label="Hours">
             <SliderTrack>
@@ -50,7 +50,7 @@ test("compose a range from its parts, each thumb taking its value by its place",
     ]);
 });
 
-test("report each value a thumb moves to, and the values it settles on", () => {
+test("report moves and settles", () => {
     const moved: (readonly number[])[] = [];
     const committed: (readonly number[])[] = [];
     const { container } = render(() => (
@@ -68,7 +68,7 @@ test("report each value a thumb moves to, and the values it settles on", () => {
     expect([moved, committed, thumbs(container)]).toEqual([[[21]], [[21]], ["21"]]);
 });
 
-test("stop a range's thumbs from crossing and name them by the end they set", () => {
+test("stop crossing thumbs", () => {
     const { container } = render(() => (
         <Slider min={0} max={500} defaultValue={[100, 300]} aria-label="Price" />
     ));
@@ -82,13 +82,13 @@ test("stop a range's thumbs from crossing and name them by the end they set", ()
     ]);
 });
 
-test("leave a controlled slider at its owner's values", () => {
+test("control a slider", () => {
     const { container } = render(() => <Slider value={[50]} aria-label="Volume" />);
     drag(container, 0, 80);
     expect(thumbs(container)).toEqual(["50"]);
 });
 
-test("refuse a thumb the slider's values have none for", () => {
+test("refuse unmatched thumbs", () => {
     const { container } = render(() => (
         <Errored fallback={(error) => String(error())}>
             <Slider defaultValue={[20]} aria-label="Volume">
@@ -101,7 +101,7 @@ test("refuse a thumb the slider's values have none for", () => {
     expect(container.textContent).toBe("RangeError: a slider has no value for thumb '1'");
 });
 
-test("label a single thumb as its slider, by name or by the element it points to", () => {
+test("label a single thumb", () => {
     // one slider named by an attribute and one by its heading
     const { container } = render(() => (
         <>
@@ -129,7 +129,7 @@ function press(container: Element, index: number, key: string, shiftKey = false)
     flush();
 }
 
-test("take large steps by the keys, keep the least steps between, and write the values", () => {
+test("step and format values", () => {
     const committed: (readonly number[])[] = [];
     const { container } = render(() => (
         <Slider
@@ -181,7 +181,7 @@ function point(container: Element, type: string, x: number): void {
     flush();
 }
 
-test("drag the thumb nearest a press anywhere on the track, and put it back when cancelled", () => {
+test("drag the nearest thumb", () => {
     const committed: (readonly number[])[] = [];
     const { container } = render(() => (
         <Slider defaultValue={[20, 80]} onValueCommitted={(values) => committed.push(values)} />
@@ -211,7 +211,7 @@ test("drag the thumb nearest a press anywhere on the track, and put it back when
     ]);
 });
 
-test("let a person read a slider they cannot move", () => {
+test("read a read-only slider", () => {
     const { container } = render(() => <Slider defaultValue={[20]} readOnly />);
     drag(container, 0, 60);
     press(container, 0, "PageUp");
@@ -223,7 +223,7 @@ test("let a person read a slider they cannot move", () => {
     ]).toEqual([["20"], "true"]);
 });
 
-test("step by decimals without floating point's remainder", () => {
+test("step decimals exactly", () => {
     const { container } = render(() => <Slider max={1} step={0.1} defaultValue={[0.2]} />);
     press(container, 0, "PageUp");
     drag(container, 0, 0.3);

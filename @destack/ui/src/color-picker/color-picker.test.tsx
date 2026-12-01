@@ -25,7 +25,7 @@ function press(element: Element, ...keys: readonly (string | KeyboardEventInit)[
     }
 }
 
-test("render a color's area, hue and text, and submit it by its name", () => {
+test("render and submit a color", () => {
     const { container } = render(() => (
         <ColorPicker name="accent" defaultValue="#f76b15" aria-label="Accent">
             <ColorArea />
@@ -49,7 +49,7 @@ test("render a color's area, hue and text, and submit it by its name", () => {
     );
 });
 
-test("step an area by the keys, a tenth with Shift, and keep the hue of a gray", () => {
+test("step the area by keys", () => {
     const given: string[] = [];
     const committed: string[] = [];
     const { container } = render(() => (
@@ -82,7 +82,7 @@ test("step an area by the keys, a tenth with Shift, and keep the hue of a gray",
     });
 });
 
-test("set a channel by a slider and a number, and the whole color by text and a swatch", () => {
+test("set channels by slider and text", () => {
     const [value, setValue] = createSignal("rgb(10 20 30 / 0.5)");
     const { container } = render(() => (
         <ColorPicker value={value()} format="rgb" onValueChange={(next) => void setValue(next)}>
@@ -132,7 +132,7 @@ test("set a channel by a slider and a number, and the whole color by text and a 
     });
 });
 
-test("leave a disabled picker as it is", () => {
+test("ignore a disabled picker", () => {
     const given: string[] = [];
     const { container } = render(() => (
         <ColorPicker disabled onValueChange={(value) => void given.push(value)}>
@@ -153,7 +153,7 @@ test("leave a disabled picker as it is", () => {
     }).toEqual({ given: [], disabled: [true, true, true] });
 });
 
-test("name a swatch by how light and strong it is, its hue and how far it is see-through", () => {
+test("describe a swatch in words", () => {
     const { container } = render(() => (
         <>
             <ColorSwatch color="#000080" />

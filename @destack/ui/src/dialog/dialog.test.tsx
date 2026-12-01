@@ -42,7 +42,7 @@ const CLOSE_BUTTON =
     '<button data-variant="ghost" data-size="default" type="button" data-slot="dialog-close" aria-label="Close">' +
     '<svg viewBox="0 0 256 256" fill="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg></button>';
 
-test("open a modal dialog from its trigger, named by its title and described by its description", () => {
+test("open a modal from its trigger", () => {
     const { container } = render(() => (
         <Dialog>
             <DialogTrigger>Rename</DialogTrigger>
@@ -65,7 +65,7 @@ test("open a modal dialog from its trigger, named by its title and described by 
     );
 });
 
-test("close a dialog from a close button and report each change", () => {
+test("close and report changes", () => {
     const changes: boolean[] = [];
     const { container } = render(() => (
         <Dialog defaultOpen onOpenChange={(open) => changes.push(open)}>
@@ -85,7 +85,7 @@ test("close a dialog from a close button and report each change", () => {
     expect(dialog.hasAttribute("aria-describedby")).toBe(false);
 });
 
-test("follow the platform closing a dialog, such as on Escape or a click outside", () => {
+test("follow platform closes", () => {
     const changes: boolean[] = [];
     const { container } = render(() => (
         <Dialog defaultOpen onOpenChange={(open) => changes.push(open)}>
@@ -105,7 +105,7 @@ test("follow the platform closing a dialog, such as on Escape or a click outside
     );
 });
 
-test("open and close a controlled dialog with its open property", () => {
+test("control a dialog's open state", () => {
     const [open, setOpen] = createSignal(false);
     const { container } = render(() => (
         <Dialog open={open()}>
@@ -125,7 +125,7 @@ test("open and close a controlled dialog with its open property", () => {
     expect(states).toEqual([false, true, false]);
 });
 
-test("open a dialog from a trigger rendered as another element, with the trigger's state and behaviour", () => {
+test("open from a custom trigger", () => {
     const { container } = render(() => (
         <Dialog>
             <DialogTrigger render={(part) => <span tabindex={0} {...part} />}>Rename</DialogTrigger>
@@ -144,7 +144,7 @@ test("open a dialog from a trigger rendered as another element, with the trigger
     ]).toEqual(["SPAN", "Rename", "true", true]);
 });
 
-test("open a non-modal dialog beside the page, and a modal one over it", () => {
+test("open modal and non-modal dialogs", () => {
     // record how each dialog element opens, as the test DOM has no top layer
     const opened: string[] = [];
     const prototype = HTMLDialogElement.prototype;
@@ -180,7 +180,7 @@ test("open a non-modal dialog beside the page, and a modal one over it", () => {
     expect(opened).toEqual(["Find beside the page", "Rename note over the page"]);
 });
 
-test("keep a dialog whose owner cancels its close open, telling why it would close", () => {
+test("cancel a close", () => {
     // cancel every close, asked for by Escape, a press outside, a button and the platform itself
     const asked: unknown[] = [];
     const { container } = render(() => (
@@ -225,7 +225,7 @@ test("keep a dialog whose owner cancels its close open, telling why it would clo
     });
 });
 
-test("show a controlled dialog for as long as its owner has it open", () => {
+test("show while controlled open", () => {
     const [isOpen, setOpen] = createSignal(true);
     const { container } = render(() => (
         <Dialog open={isOpen()} onOpenChange={() => {}}>
@@ -244,7 +244,7 @@ test("show a controlled dialog for as long as its owner has it open", () => {
     expect([isLeft, dialog.open]).toEqual([true, false]);
 });
 
-test("open one dialog from triggers elsewhere, showing each one's payload", () => {
+test("open from detached triggers", () => {
     // open from the second picture, then show the third while it is open
     const { container } = render(() => {
         const viewer = new DialogControl<string>();

@@ -2,14 +2,14 @@ import { expect, test } from "@destack/test";
 import { Separator } from "./index.ts";
 import { classes, markup, render } from "@destack/view/test";
 
-test("hide a decorative separator from assistive technology", () => {
+test("hide decorative separators", () => {
     const { container } = render(() => <Separator />);
     expect(markup(container)).toBe(
         '<div data-slot="separator" data-orientation="horizontal" role="none"></div>',
     );
 });
 
-test("expose a semantic separator with its orientation", () => {
+test("expose semantic separators", () => {
     const { container } = render(() => (
         <>
             <Separator decorative={false} />
@@ -25,7 +25,7 @@ test("expose a semantic separator with its orientation", () => {
     expect(new Set(classes(container)).size).toBe(2);
 });
 
-test("render another element with the separator's attributes", () => {
+test("render another element", () => {
     const { container } = render(() => (
         <Separator decorative={false} render={(part) => <hr {...part} />} />
     ));

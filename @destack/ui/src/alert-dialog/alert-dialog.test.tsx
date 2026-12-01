@@ -29,7 +29,7 @@ function dialogOf(container: Element): HTMLDialogElement {
     return dialog;
 }
 
-test("render an alert dialog that only its buttons or a close request close", () => {
+test("close an alert dialog by button", () => {
     const { container } = render(() => (
         <AlertDialog defaultOpen>
             <AlertDialogContent>

@@ -3,7 +3,7 @@ import { flush } from "@destack/view";
 import { render, stubPopovers, wait } from "@destack/view/test";
 import { CopyButton } from "./index.ts";
 
-test("copy the text and say so for a while, or that the browser refused", async () => {
+test("copy and confirm", async () => {
     // take the first text and refuse the second
     stubPopovers();
     const taken: string[] = [];

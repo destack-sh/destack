@@ -8,7 +8,7 @@ function opened(container: Element): boolean[] {
     return [...container.querySelectorAll("details")].map((item) => item.open);
 }
 
-test("give a single accordion's items one shared name so the platform has one open", () => {
+test("share one name per accordion", () => {
     const { container } = render(() => (
         <Accordion defaultValue="styled">
             <AccordionItem value="accessible">
@@ -34,7 +34,7 @@ test("give a single accordion's items one shared name so the platform has one op
     );
 });
 
-test("leave a multiple accordion's items unnamed so several stay open", () => {
+test("leave multiple accordion items unnamed", () => {
     const { container } = render(() => (
         <Accordion multiple>
             <AccordionItem value="shipping">
@@ -45,7 +45,7 @@ test("leave a multiple accordion's items unnamed so several stay open", () => {
     expect(container.querySelector("details")?.hasAttribute("name")).toBe(false);
 });
 
-test("open the items a controlled accordion's owner names", () => {
+test("open the controlled items", () => {
     const [value, setValue] = createSignal<readonly string[]>(["shipping"]);
     const { container } = render(() => (
         <Accordion multiple value={value()} onValueChange={setValue}>
@@ -66,7 +66,7 @@ test("open the items a controlled accordion's owner names", () => {
     ]);
 });
 
-test("leave a disabled item closed when its trigger is clicked", () => {
+test("keep a disabled item closed", () => {
     const { container } = render(() => (
         <Accordion>
             <AccordionItem value="billing" disabled>

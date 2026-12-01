@@ -72,7 +72,7 @@ function Listing(properties: ContentElementProperties) {
     );
 }
 
-test("render a content tree as elements with their HTML and SVG attributes, swapping a mapped tag for its component", () => {
+test("render a content tree", () => {
     const { container } = render(() => <Content tree={PAGE} components={{ pre: Listing }} />);
 
     // name each attribute as HTML or SVG does, leave out the comment, and frame the listing with its component
@@ -84,7 +84,7 @@ test("render a content tree as elements with their HTML and SVG attributes, swap
     );
 });
 
-test("refuse raw HTML a builder left unparsed in the tree", () => {
+test("refuse raw HTML", () => {
     const raw: Root = { type: "root", children: [] };
     Reflect.set(raw, "children", [{ type: "raw", value: "<b>bold</b>" }]);
     const { container } = render(() => (

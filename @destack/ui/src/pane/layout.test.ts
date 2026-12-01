@@ -32,7 +32,7 @@ function beside(layout: PaneLayout, item: string, side: PaneSide): PanePlace {
     return pane === undefined ? { kind: "side", side } : { kind: "side", pane: pane.id, side };
 }
 
-test("split a pane by moving an item to its side, and go back as it closes", () => {
+test("split and restore a pane", () => {
     const start = PaneLayout.of(["a", "b"]);
     const split = PaneLayout.move(start, "b", beside(start, "b", "end"));
     const closed = PaneLayout.close(split, "b");
@@ -40,7 +40,7 @@ test("split a pane by moving an item to its side, and go back as it closes", () 
     expect([start, split, closed].map((each) => write(each))).toEqual(["*a b", "[*a | *b]", "*a"]);
 });
 
-test("flatten a split along the same axis, and nest one across it", () => {
+test("flatten and nest splits", () => {
     const start = PaneLayout.of(["a", "x"], ["b"]);
     const along = PaneLayout.move(start, "x", beside(start, "a", "start"));
     const across = PaneLayout.move(along, "x", beside(along, "b", "bottom"));
@@ -53,7 +53,7 @@ test("flatten a split along the same axis, and nest one across it", () => {
     ]);
 });
 
-test("open beside all panes with an even part", () => {
+test("open beside all panes", () => {
     const start = PaneLayout.of(["a"], ["b"]);
     const end = PaneLayout.open(start, "c", { kind: "side", side: "end" });
     const bottom = PaneLayout.open(start, "c", { kind: "side", side: "bottom" });
@@ -66,7 +66,7 @@ test("open beside all panes with an even part", () => {
     ]);
 });
 
-test("open an item in the active pane, once", () => {
+test("open in the active pane", () => {
     const start = PaneLayout.of(["a"], ["b"]);
     const opened = PaneLayout.open(start, "c");
     const again = PaneLayout.open(PaneLayout.select(opened, "b"), "c");
@@ -78,14 +78,14 @@ test("open an item in the active pane, once", () => {
     ]).toEqual(["[a *c | *b]", "[a *c | *b]", ["a", "c"]]);
 });
 
-test("show the same value in two places", () => {
+test("show one value twice", () => {
     const start = PaneLayout.of([{ id: "one", value: "plan" }]);
     const both = PaneLayout.open(start, { id: "two", value: "plan" }, beside(start, "one", "end"));
 
     expect(PaneLayout.panes(both).map(({ items }) => items[0]?.value)).toEqual(["plan", "plan"]);
 });
 
-test("select the item selected before a closed one", () => {
+test("select after close", () => {
     let layout = PaneLayout.of(["a", "b", "c", "d"]);
     for (const item of ["d", "b", "c"]) {
         layout = PaneLayout.select(layout, item);
@@ -95,7 +95,7 @@ test("select the item selected before a closed one", () => {
     expect([write(closed), write(PaneLayout.close(closed, "b"))]).toEqual(["a *b d", "a *d"]);
 });
 
-test("keep a pane without items where it stays", () => {
+test("keep empty panes", () => {
     const start = PaneLayout.of(["a"], ["b"]);
     const kept: PaneLayout = {
         ...start,
@@ -117,7 +117,7 @@ test("keep a pane without items where it stays", () => {
     ]).toEqual(["*a", "[*a | ]", ""]);
 });
 
-test("merge, swap and move panes", () => {
+test("merge swap and move panes", () => {
     const start = PaneLayout.of(["a", "b"], ["c"], ["d"]);
     const [one, two, three] = PaneLayout.panes(start).map(({ id }) => id);
     const ids = [one ?? "", two ?? "", three ?? ""] as const;
@@ -163,7 +163,7 @@ function where(layout: PaneLayout): readonly string[] {
 /** Where the floats of these tests are. */
 const BOUNDS = { start: 0.1, top: 0.2, width: 0.5, height: 0.4 };
 
-test("float a tab, split it there, raise it, move it and dock it again", () => {
+test("float and dock a tab", () => {
     const start = PaneLayout.of(["a", "b", "c"]);
     const floated = PaneLayout.move(start, "b", { kind: "float", bounds: BOUNDS });
     const own = PaneLayout.paneOf(floated, "b")?.id ?? "";
@@ -201,7 +201,7 @@ function shown(layout: PaneLayout): readonly string[] {
     return PaneLayout.placements(layout).map(({ pane }) => pane.id);
 }
 
-test("cover the others with a pane, and follow the person into another", () => {
+test("maximize and follow", () => {
     const start = PaneLayout.of(["a"], ["b"]);
     const [one, two] = PaneLayout.panes(start).map(({ id }) => id);
     const covered = PaneLayout.maximize(start, one ?? "");
@@ -214,7 +214,7 @@ test("cover the others with a pane, and follow the person into another", () => {
     ]);
 });
 
-test("hold every rule through any sequence of changes", () => {
+test("hold every invariant", () => {
     // step by a seeded sequence, so that a failure repeats
     let seed = 7;
     const next = (count: number): number => {

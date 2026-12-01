@@ -2,7 +2,7 @@ import { expect, test, vi } from "@destack/test";
 import { flush } from "@destack/view";
 import { accessibleName, render, stubPopovers } from "@destack/view/test";
 import { EXAMPLES } from "./fixture/examples.ts";
-import { preloadNamedInputs } from "../src/value-field/index.ts";
+import { preloadNamedInputs } from "@destack/ui/value-field";
 
 // load the kit's named inputs, so every field of a named schema renders at once
 await preloadNamedInputs();

@@ -33,8 +33,7 @@ import {
 import { expect, test } from "@destack/test";
 import { createSignal, flush } from "@destack/view";
 import { render, stubPopovers } from "@destack/view/test";
-import { MIXED, sharedValue, ValueField, ValueFieldProvider } from "./index.ts";
-import { preloadNamedInputs } from "./index.ts";
+import { MIXED, sharedValue, ValueField, ValueFieldProvider, preloadNamedInputs } from "./index.ts";
 
 // load the kit's named inputs, so every field of a named schema renders at once
 await preloadNamedInputs();
@@ -67,7 +66,7 @@ function draw(type: ActionValue, start?: JsonValue, choices: readonly Choice[] =
     return { container, given, type: write };
 }
 
-test("give text, numbers and JSON", () => {
+test("edit text numbers and JSON", () => {
     const text = draw({ kind: "text" });
     text.type("Lake");
     text.type("");
@@ -84,7 +83,7 @@ test("give text, numbers and JSON", () => {
     ]);
 });
 
-test("give a yes or no from where it starts", () => {
+test("edit a boolean", () => {
     const { container, given } = draw({ kind: "boolean" }, true);
     container.querySelector<HTMLElement>("[role=switch], input[type=checkbox]")?.click();
     flush();
@@ -119,7 +118,7 @@ test("take an input an app replaces", () => {
     expect(given).toEqual([5]);
 });
 
-test("take the input an app replaces by its schema's name, inside one it replaces further out", () => {
+test("replace inputs by schema", () => {
     // replace the paint's input, inside a provider that replaces the number's
     const given: (JsonValue | undefined)[] = [];
     const { container } = render(() => (
@@ -156,7 +155,7 @@ test("take the input an app replaces by its schema's name, inside one it replace
     });
 });
 
-test("show the title of a person, and keep them as other text is typed", () => {
+test("pick a person", () => {
     stubPopovers();
     const people = [{ value: "a", title: "Ada" }];
     const { container, given, type } = draw({ kind: "person" }, "a", people);
@@ -180,7 +179,7 @@ test("keep JSON as it is typed", () => {
     expect([before, during, shown()]).toEqual(["[\n  1\n]", "[1,  2]", "[1,"]);
 });
 
-test("give a color typed in its field, the field keeping the text", () => {
+test("edit a color", () => {
     stubPopovers();
     const { container, given } = draw({ kind: "json", schema: describe(Color.schema) }, "#f76b15");
 
@@ -196,7 +195,7 @@ test("give a color typed in its field, the field keeping the text", () => {
     expect([field.value, given.at(-1)]).toEqual(["#0090ff", "#0090ff"]);
 });
 
-test("add, move and remove the colors of a palette between the fewest and the most", () => {
+test("edit a palette", () => {
     stubPopovers();
     const { container, given } = draw({ kind: "json", schema: describe(Palette.min(2).max(3)) }, [
         "#e0eaff",
@@ -218,7 +217,7 @@ test("add, move and remove the colors of a palette between the fewest and the mo
     ]);
 });
 
-test("give a length by its number, kept in its unit", () => {
+test("edit a length", () => {
     stubPopovers();
     const { given, type } = draw(typeOf(Dimension), px(12));
     type("16");
@@ -226,7 +225,7 @@ test("give a length by its number, kept in its unit", () => {
     expect(given).toEqual([px(16)]);
 });
 
-test("round every corner by one radius, then one corner on its own", () => {
+test("edit corner radii", () => {
     // set all four, then turn each one apart and change the top left
     stubPopovers();
     const { container, given } = draw(typeOf(Corners), Corners.all(px(8)));
@@ -246,7 +245,7 @@ test("draw a stroke outside the box", () => {
     expect(given).toEqual([{ ...start, align: "outside" }]);
 });
 
-test("add a shadow on top, set it inside, and remove the one below", () => {
+test("edit shadows", () => {
     // start from one shadow, add another, turn the new one inward, then remove the old one
     stubPopovers();
     const old: Shadow = {
@@ -272,7 +271,7 @@ test("add a shadow on top, set it inside, and remove the one below", () => {
     });
 });
 
-test("pick a document's typeface after the generic fallbacks, list its weights, or use a typed one", () => {
+test("pick a typeface", () => {
     // declare two faces of one family in the document
     stubPopovers();
     const fonts = Object.getOwnPropertyDescriptor(document, "fonts");
@@ -325,7 +324,7 @@ test("pick a document's typeface after the generic fallbacks, list its weights, 
     ]);
 });
 
-test("give a transition's duration, kept in its unit", () => {
+test("edit a duration", () => {
     stubPopovers();
     const start: Transition = {
         duration: { milliseconds: 200 },
@@ -338,7 +337,7 @@ test("give a transition's duration, kept in its unit", () => {
     expect(given).toEqual([{ ...start, duration: { milliseconds: 300 } }]);
 });
 
-test("lay children out in a column, with the padding its sides input gives", () => {
+test("lay out children", () => {
     // turn the layout into a column, then pad every side
     stubPopovers();
     const start: Layout = {
@@ -359,7 +358,7 @@ test("lay children out in a column, with the padding its sides input gives", () 
     ]);
 });
 
-test("size a box across its container, then give it a least width", () => {
+test("size a box", () => {
     stubPopovers();
     const none = { kind: "none" } as const;
     const start: Size = {
@@ -404,7 +403,7 @@ test("cut text after some lines", () => {
     ]);
 });
 
-test("add a filter last, and an OpenType feature by its tag", () => {
+test("add filters and features", () => {
     stubPopovers();
     const filters = draw(typeOf(FilterStack), []);
     press(filters.container, "Add filter");
@@ -424,7 +423,7 @@ test("add a filter last, and an OpenType feature by its tag", () => {
     ]);
 });
 
-test("give a duration as Temporal holds it, a number and a unit for each of its units", () => {
+test("edit a Temporal duration", () => {
     // change the hours, add minutes below them, then remove the hours
     stubPopovers();
     const { container, given } = draw(typeOf(Duration), { hours: 1 });
@@ -447,7 +446,7 @@ test("give a duration as Temporal holds it, a number and a unit for each of its 
     ]);
 });
 
-test("carry a fraction of a unit typed into the smaller units, as 1.5 hours", () => {
+test("carry fractional units", () => {
     stubPopovers();
     const { container, given } = draw(typeOf(Duration), { hours: 1 });
     fill(container, "Amount", "1.5");
@@ -455,7 +454,7 @@ test("carry a fraction of a unit typed into the smaller units, as 1.5 hours", ()
     expect(given).toEqual([{ hours: 1, minutes: 30 }]);
 });
 
-test("repeat every other week on the weekdays pressed, every week by default", () => {
+test("repeat on weekdays", () => {
     stubPopovers();
     const { container, given } = draw(typeOf(RecurrenceRule), { frequency: "weekly" });
     fill(container, "Every", "2");
@@ -471,7 +470,7 @@ test("repeat every other week on the weekdays pressed, every week by default", (
     ]);
 });
 
-test("give money in its currency's minor unit from the amount typed in its major unit", () => {
+test("edit money", () => {
     const start: Money = { amount: 1250, currency: "EUR" };
     stubPopovers();
     const { container, given } = draw(typeOf(Money), start);
@@ -480,7 +479,7 @@ test("give money in its currency's minor unit from the amount typed in its major
     expect(given).toEqual([{ amount: 1999, currency: "EUR" }]);
 });
 
-test("rate by the star pressed, out of the most the schema allows, and clear by pressing it again", () => {
+test("rate by stars", () => {
     stubPopovers();
     const { container, given } = draw(typeOf(Rating.max(3)), 2);
     const stars = container.querySelectorAll("[data-slot=toggle-group-item], button");
@@ -490,7 +489,7 @@ test("rate by the star pressed, out of the most the schema allows, and clear by 
     expect({ stars: stars.length, given }).toEqual({ stars: 3, given: [3, 0] });
 });
 
-test("give a web address once it parses, and none once the field is cleared", () => {
+test("edit a web address", () => {
     stubPopovers();
     const { container, given } = draw(typeOf(Url), undefined);
     const input = present(
@@ -506,7 +505,7 @@ test("give a web address once it parses, and none once the field is cleared", ()
     expect(given).toEqual(["https://example.com/notes", undefined]);
 });
 
-test("show the inherited value muted until one is given, and give it back by reset", () => {
+test("reset to inherited", () => {
     // start unset, with half in force
     const { container, given, type } = drawLabelled({
         label: "Opacity",
@@ -535,7 +534,7 @@ test("show the inherited value muted until one is given, and give it back by res
     ]);
 });
 
-test("show values several objects hold apart as one mark, and give them all one from it", () => {
+test("edit mixed values", () => {
     // press the mark, which the label names and which hands the focus to the input
     const { container, given, type } = drawLabelled({
         label: "Title",
@@ -557,7 +556,7 @@ test("show values several objects hold apart as one mark, and give them all one 
     expect([before, isFocused, given]).toEqual([{ text: "Mixed", isNamed: true }, true, ["Lake"]]);
 });
 
-test("share a value all objects hold alike, whatever its key order, and mark one they hold apart", () => {
+test("share equal values", () => {
     expect(
         [
             [
@@ -571,7 +570,7 @@ test("share a value all objects hold alike, whatever its key order, and mark one
     ).toEqual([{ x: 1, y: 2 }, undefined, MIXED, MIXED]);
 });
 
-test("show no stroke as its legend and a button to add one, which starts a stroke", () => {
+test("add a stroke", () => {
     const { container, given } = drawLabelled({
         label: "Stroke",
         type: typeOf(Stroke),
@@ -587,7 +586,7 @@ test("show no stroke as its legend and a button to add one, which starts a strok
     ]);
 });
 
-test("show no bindable type as one legend, its binding and adding side by side", () => {
+test("show unbound types", () => {
     const { container } = drawLabelled({
         label: "Type",
         type: typeOf(Typography.bindable),
@@ -605,7 +604,7 @@ test("show no bindable type as one legend, its binding and adding side by side",
     ).toEqual([["Bind to token", "Add Type"]]);
 });
 
-test("show a value of another shape as unreadable, rather than a value it does not hold", () => {
+test("mark unreadable values", () => {
     // store text where an opacity belongs, as data from before a schema changed would
     const { container } = render(() => (
         <>
@@ -632,7 +631,7 @@ test("show a value of another shape as unreadable, rather than a value it does n
     ]);
 });
 
-test("reset a value of several parts from its legend", () => {
+test("reset composite values", () => {
     const { container, given } = drawLabelled({
         label: "Corners",
         type: typeOf(Corners),
@@ -745,3 +744,21 @@ function press(root: Element, label: string, popover?: string): void {
 function describe(definition: schema.Schema): JsonObject {
     return JsonValue.object(toJsonSchema(definition));
 }
+
+test("load a schema's input", async () => {
+    // draw a color's field, loading its input unless another test loaded it first
+    stubPopovers();
+    const { container } = render(() => (
+        <ValueField
+            type={{ kind: "json", schema: JsonValue.object(toJsonSchema(Color.schema)) }}
+            value="#f76b15"
+            onValueChange={() => undefined}
+        />
+    ));
+
+    await expect
+        .poll(
+            () => container.querySelector<HTMLInputElement>("input[data-slot=color-field]")?.value,
+        )
+        .toBe("#f76b15");
+});

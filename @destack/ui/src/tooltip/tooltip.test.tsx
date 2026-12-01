@@ -21,7 +21,7 @@ function fire(element: Element, type: string): void {
     );
 }
 
-test("describe a trigger by its tooltip, anchored to it while shown", () => {
+test("describe the trigger", () => {
     stubPopovers();
     const { container } = render(() => (
         <Tooltip>
@@ -45,7 +45,7 @@ test("describe a trigger by its tooltip, anchored to it while shown", () => {
     );
 });
 
-test("show a tooltip after the delay a resting pointer waits, and while the pointer rests on either", async () => {
+test("show after a delay", async () => {
     stubPopovers();
     const { container } = render(() => (
         <Tooltip delay={20}>
@@ -74,7 +74,7 @@ test("show a tooltip after the delay a resting pointer waits, and while the poin
     expect([early, late, hovered, leaving, isShown()]).toEqual([false, true, true, true, false]);
 });
 
-test("show the next tooltip of a group at once and without motion while the last one just hid", async () => {
+test("chain grouped tooltips", async () => {
     stubPopovers();
     const { container } = render(() => (
         <TooltipProvider delay={20} timeout={200}>
@@ -109,7 +109,7 @@ test("show the next tooltip of a group at once and without motion while the last
     ]);
 });
 
-test("mark its trigger hovered while a mouse rests on it, and not once it leaves", () => {
+test("mark the trigger hovered", () => {
     stubPopovers();
     const { container } = render(() => (
         <Tooltip>
@@ -128,7 +128,7 @@ test("mark its trigger hovered while a mouse rests on it, and not once it leaves
     expect([pointer("pointerenter"), pointer("pointerleave")]).toEqual([true, false]);
 });
 
-test("set a tooltip's gap from its trigger", () => {
+test("set the gap", () => {
     stubPopovers();
     render(() => (
         <Tooltip defaultOpen>
@@ -142,7 +142,7 @@ test("set a tooltip's gap from its trigger", () => {
     );
 });
 
-test("render a tooltip's content only while it is on the page", async () => {
+test("render content only while shown", async () => {
     stubPopovers();
     const { container } = render(() => (
         <Tooltip>

@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { markup, render } from "@destack/view/test";
 import { Marker, MarkerContent, MarkerDescription, MarkerIcon } from "./index.ts";
 
-test("render a note and a link of one, the icon left out of what is read", () => {
+test("render notes and links", () => {
     const { container } = render(() => (
         <>
             <Marker variant="separator" role="separator">

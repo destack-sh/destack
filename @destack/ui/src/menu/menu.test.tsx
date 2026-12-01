@@ -74,7 +74,7 @@ function walk(keys: readonly string[]): string[] {
     });
 }
 
-test("focus the first item on opening and move through the items with the arrows, Home, End and typed letters", () => {
+test("navigate items by keys", () => {
     const [container] = drawMenu(() => <Items onSelect={() => undefined} />);
     open(container);
     const first = focused();
@@ -96,7 +96,7 @@ test("focus the first item on opening and move through the items with the arrows
     ]);
 });
 
-test("open a submenu toward its arrow, close it back out and list each menu's own items", () => {
+test("open and close submenus", () => {
     const [container, menu] = drawMenu(() => <Items onSelect={() => undefined} />);
     open(container);
     const opened = walk(["End", "ArrowRight"]);
@@ -118,7 +118,7 @@ test("open a submenu toward its arrow, close it back out and list each menu's ow
     });
 });
 
-test("run a chosen item's action and close every menu, returning the focus to the trigger", () => {
+test("run an item and close", () => {
     // choose an item of the submenu
     const chosen: string[] = [];
     const [container, menu] = drawMenu(() => <Items onSelect={(name) => chosen.push(name)} />);
@@ -132,7 +132,7 @@ test("run a chosen item's action and close every menu, returning the focus to th
     });
 });
 
-test("ignore a disabled item and leave the menu open for an action that prevents the default", () => {
+test("ignore disabled items", () => {
     const chosen: string[] = [];
     const [container, menu] = drawMenu(() => (
         <>
@@ -151,7 +151,7 @@ test("ignore a disabled item and leave the menu open for an action that prevents
     expect({ chosen, isOpen: menu()?.isOpen() }).toEqual({ chosen: [], isOpen: true });
 });
 
-test("close on Escape returning the focus to the trigger, and on Tab without it", () => {
+test("close on Escape and Tab", () => {
     const [container, menu] = drawMenu(() => <Items onSelect={() => undefined} />);
     open(container);
     const escaped = [...walk(["Escape"]), menu()?.isOpen()];
@@ -165,7 +165,7 @@ test("close on Escape returning the focus to the trigger, and on Tab without it"
     });
 });
 
-test("check items and select radio items, reporting their state", () => {
+test("check and select menu items", () => {
     const [isShown, setShown] = createSignal(false);
     const [sort, setSort] = createSignal<string | undefined>("title");
     const [container] = drawMenu(() => (
@@ -205,7 +205,7 @@ test("check items and select radio items, reporting their state", () => {
     });
 });
 
-test("run a caller's click on a checkbox item beside its own", () => {
+test("run caller clicks on checkboxes", () => {
     const calls: string[] = [];
     const [container] = drawMenu(() => (
         <MenuCheckboxItem

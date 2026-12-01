@@ -140,7 +140,7 @@ function press(container: HTMLElement, key: string, options: KeyboardEventInit =
     flush();
 }
 
-test("lay out November 2026 from Monday in Austria, cutting a conference at the week's end and folding a busy day into more", () => {
+test("lay out a month by locale", () => {
     // a conference over a weekend, three more events on its first day, and a timed standup
     const { container } = drawCalendar("de-AT", "2026-11-19", [
         {
@@ -200,7 +200,7 @@ test("lay out November 2026 from Monday in Austria, cutting a conference at the 
     });
 });
 
-test("move the focused day with the arrows and a month with Page Down, the title following", () => {
+test("move the focused day", () => {
     // focus the 19th, step right and a month on
     const { container } = drawCalendar("en-US", "2026-11-19", []);
     container.querySelector<HTMLElement>('[data-slot=event-calendar-date][tabindex="0"]')?.focus();
@@ -220,7 +220,7 @@ test("move the focused day with the arrows and a month with Page Down, the title
     });
 });
 
-test("move a timed event two days across the end of summer time, at its local start and end", () => {
+test("move events across DST", () => {
     // lift the 09:00 meeting on Saturday 24 October with Space, step two days on and drop it
     const { container, changes } = drawCalendar("en-GB", "2026-10-24", [
         {
@@ -256,7 +256,7 @@ function wall(event: CalendarEvent | undefined): string {
         : `${TimeZone.date(ZONE, event.start)} ${TimeZone.time(ZONE, event.start)}-${TimeZone.time(ZONE, event.end)}`;
 }
 
-test("show a week in columns, whole days and day-long times on top, and move and resize timed events by keys", () => {
+test("move and resize in week view", () => {
     // a two-day offsite on top, and a planning meeting below
     const { container, changes } = drawCalendar(
         "en-GB",
@@ -315,7 +315,7 @@ test("show a week in columns, whole days and day-long times on top, and move and
     });
 });
 
-test("move an overnight event by its part after midnight, the part with its end alone stretching it", () => {
+test("move an overnight event", () => {
     // a release from 22:00 to 02:00 across Wednesday night
     const { container, changes } = drawCalendar(
         "en-GB",
@@ -358,12 +358,12 @@ function countHourLabels(date: string): number {
         .length;
 }
 
-test("label each wall hour once on the day summer time ends, its repeated hour at one place", () => {
+test("label repeated DST hours", () => {
     // the day summer time ends repeats two o'clock, which the wall clock shows once
     expect([countHourLabels("2026-10-25"), countHourLabels("2026-10-26")]).toEqual([23, 23]);
 });
 
-test("place a day's events on the wall clock, the day summer time ends lined up with the others", () => {
+test("align days across DST", () => {
     // a noon meeting on the Saturday and on the 25-hour Sunday after it
     const { container } = drawCalendar(
         "en-GB",
@@ -391,7 +391,7 @@ test("place a day's events on the wall clock, the day summer time ends lined up 
     expect(tops).toEqual(["50%", "50%"]);
 });
 
-test("drag a timed event by its middle an hour down, its landing showing it at the new time", () => {
+test("drag a timed event", () => {
     // lay the day out at forty-eight pixels an hour, a planning meeting from 9:00 to 10:00
     const { container, changes } = drawCalendar(
         "en-GB",
@@ -444,7 +444,7 @@ test("drag a timed event by its middle an hour down, its landing showing it at t
     });
 });
 
-test("move a timed event's start alone by its top handle, a quarter hour per arrow key", () => {
+test("move a start by its handle", () => {
     // a planning meeting from 9:00 to 10:00, its start lifted and stepped two snaps earlier
     const { container, changes } = drawCalendar(
         "en-GB",
@@ -467,7 +467,7 @@ test("move a timed event's start alone by its top handle, a quarter hour per arr
     expect(changes.map(wall)).toEqual(["2026-11-18 08:30-10:00"]);
 });
 
-test("sweep out a new event over empty time, snapped to quarter hours", () => {
+test("sweep out a new event", () => {
     // lay the day out at forty-eight pixels an hour and sweep from about 9:05 to 10:20
     const { container, created } = drawCalendar("en-GB", "2026-11-18", [], "day");
     const column = container.querySelector<HTMLElement>("[data-slot=event-calendar-column]");
@@ -500,7 +500,7 @@ test("sweep out a new event over empty time, snapped to quarter hours", () => {
     ).toEqual(["09:00-10:15"]);
 });
 
-test("list the week's days that have events, whole days first, then by start", () => {
+test("list the week's events", () => {
     const { container } = drawCalendar(
         "en-GB",
         "2026-11-18",
@@ -547,7 +547,7 @@ test("list the week's days that have events, whole days first, then by start", (
     ]);
 });
 
-test("compose the header from its parts, render events with the caller's part, and snap to its slot", () => {
+test("compose the header", () => {
     // a week with a title and a next button alone, events as plain buttons, and half-hour slots
     const changes: CalendarEvent[] = [];
     const { container } = render(() => (
@@ -623,7 +623,7 @@ function OwnHeading() {
     return <span data-slot="own-heading">{day}</span>;
 }
 
-test("compose the week and the month from their parts, each replaced or left out by the caller", () => {
+test("compose week and month", () => {
     // a week of own headings and columns without the now line, and a month of own dates
     const events = [
         {
@@ -702,7 +702,7 @@ test("compose the week and the month from their parts, each replaced or left out
     });
 });
 
-test("move an event from the part of it in a later week, each part lifting on its own", () => {
+test("move a multi-week event", () => {
     // an event from Saturday to Tuesday, cut at the week's end, lifted by its Monday part
     const { container, changes } = drawCalendar("de-AT", "2026-11-18", [
         { key: "trip", title: "Trip", start: "2026-11-14", end: "2026-11-17" },
@@ -719,7 +719,7 @@ test("move an event from the part of it in a later week, each part lifting on it
     });
 });
 
-test("hide the weekend from the week and the month, the arrows and Home and End stepping over it", () => {
+test("hide weekends", () => {
     // a trip from Friday to Monday over a weekend the calendar hides
     const trip: CalendarEvent = {
         key: "trip",
@@ -766,7 +766,7 @@ test("hide the weekend from the week and the month, the arrows and Home and End 
     });
 });
 
-test("shade background events behind the others, outside their packing and the list", () => {
+test("shade background events", () => {
     // an open slot behind a meeting, and a whole day of travel
     const events: CalendarEvent[] = [
         {
@@ -810,7 +810,7 @@ test("shade background events behind the others, outside their packing and the l
     });
 });
 
-test("mark today and the time now from the calendar's now", () => {
+test("mark today and now", () => {
     // a calendar whose now is a Thursday morning, shown on its week
     const { container } = drawCalendar("en-GB", "2026-11-19", [], "week", {
         now: vienna("2026-11-19", "10:30"),
@@ -835,7 +835,7 @@ function agendaOf(container: HTMLElement): (string | undefined)[][] {
     ]);
 }
 
-test("repeat a weekday standup at its local time across the end of summer time, leaving out and moving single repeats", () => {
+test("repeat across DST", () => {
     // a standup each weekday from Monday 19 October, Wednesday's left out and Friday's an hour later
     const standup: CalendarEvent = {
         key: "standup",
@@ -876,7 +876,7 @@ test("repeat a weekday standup at its local time across the end of summer time, 
     });
 });
 
-test("repeat a meeting at its own zone's wall time, which moves in the calendar's zone as summer times end apart", () => {
+test("repeat in the event's zone", () => {
     // a weekly 9:00 meeting in New York, shown in Vienna, whose summer time ends a week earlier
     const sync: CalendarEvent = {
         key: "sync",
@@ -897,7 +897,7 @@ test("repeat a meeting at its own zone's wall time, which moves in the calendar'
     ]);
 });
 
-test("move one repeat by the keys, handing on the repeating event with that repeat's override", () => {
+test("override one repeat by keys", () => {
     // a weekly review on Wednesdays, this week's lifted and moved a day on
     const { container, changes } = drawCalendar(
         "en-GB",
@@ -939,7 +939,7 @@ test("move one repeat by the keys, handing on the repeating event with that repe
     });
 });
 
-test("hand a moved repeat to the choice of changing it alone, it and the later ones, or all of them", () => {
+test("choose how far a move applies", () => {
     // a weekly review on Wednesdays since 4 November, this week's moved a day on by the keys
     const moves: CalendarRepeatChange[] = [];
     const { container, changes } = drawCalendar(
@@ -998,7 +998,7 @@ test("hand a moved repeat to the choice of changing it alone, it and the later o
     });
 });
 
-test("offer the views the parts compose, the days view showing four shown days and paging past hidden ones", () => {
+test("page the days view", () => {
     // four days from a Friday, the weekend hidden, then the next four
     const { container } = drawCalendar("en-US", "2026-11-20", [], "days", { weekends: false });
     const columns = () =>
@@ -1059,7 +1059,7 @@ function daysIn(view: EventCalendarView, room: number, resources: readonly strin
     return [days.length, days[0], calendar.days()[0]];
 }
 
-test("show as many days as there is room for, a column of each for every resource", () => {
+test("fit days and resources", () => {
     expect([
         daysIn("week", 7, []),
         daysIn("week", 3, []),
@@ -1088,7 +1088,7 @@ function swipe(element: Element, from: readonly [number, number], to: readonly [
     send("touchend", []);
 }
 
-test("turn the pages by swipes across, leaving scrolls and short swipes alone", () => {
+test("page by swipes", () => {
     const { container } = drawCalendar("en-US", "2026-11-18", [], "week");
     const view = present(
         container.querySelector<HTMLElement>("[data-slot=event-calendar-time]"),
@@ -1114,7 +1114,7 @@ test("turn the pages by swipes across, leaving scrolls and short swipes alone", 
     ]).toEqual(["2026-11-15", "2026-11-15", "2026-11-22", "2026-11-15"]);
 });
 
-test("show a year of months, each day marked by its events, a press opening its day", () => {
+test("show a year of months", () => {
     // a trip from Friday to Monday and a meeting on the Friday
     const events: readonly CalendarEvent[] = [
         { key: "trip", title: "Trip", start: "2026-11-20", end: "2026-11-23" },
@@ -1151,7 +1151,7 @@ test("show a year of months, each day marked by its events, a press opening its 
     });
 });
 
-test("draw a line per slot, shade the time outside working hours, and number the weeks", () => {
+test("draw slots and working hours", () => {
     // half-hour slots in a week that works nine to five on Wednesdays alone
     const options = {
         slotDuration: 30,
@@ -1188,7 +1188,7 @@ test("draw a line per slot, shade the time outside working hours, and number the
     });
 });
 
-test("color events by their calendar, hide a calendar by its box, and show a teammate's calendar as busy time", () => {
+test("color and hide calendars", () => {
     // a work calendar in green, a teammate shown busy, and a meeting on each
     const opened: string[] = [];
     const events: readonly CalendarEvent[] = [
@@ -1255,7 +1255,7 @@ test("color events by their calendar, hide a calendar by its box, and show a tea
     });
 });
 
-test("give each resource its days side by side, moving an event onto another's column", () => {
+test("show resources side by side", () => {
     // move Ada's Friday review a column on by the keys, over Ada's and Grace's work weeks
     const { container, changes } = drawCalendar(
         "en-GB",
@@ -1316,7 +1316,7 @@ test("give each resource its days side by side, moving an event onto another's c
     });
 });
 
-test("copy an event by dropping it with Alt held, and move every selected event with the one moved", () => {
+test("copy and move selections", () => {
     // a planning and a review on Wednesday, the review selected with shift beside the planning
     const events: readonly CalendarEvent[] = [
         {
@@ -1377,7 +1377,7 @@ test("copy an event by dropping it with Alt held, and move every selected event 
     });
 });
 
-test("delete and duplicate an event by its keys, a deleted repeat left out of its series", () => {
+test("delete and duplicate by keys", () => {
     // a one-off meeting and a daily standup on Wednesday
     const added: CalendarEventDraft[] = [];
     const removed: CalendarEvent[] = [];
@@ -1424,7 +1424,7 @@ test("delete and duplicate an event by its keys, a deleted repeat left out of it
     });
 });
 
-test("preview an event on focus with its times, calendar and actions, a busy event showing none", async () => {
+test("preview an event on focus", async () => {
     // a meeting on the work calendar, focused until its card opens
     const { simulation } = testWorld();
     stubPopovers();
@@ -1477,7 +1477,7 @@ test("preview an event on focus with its times, calendar and actions, a busy eve
     });
 });
 
-test("take a card of another view dropped on a day, with the day it landed on", () => {
+test("take items from other views", () => {
     // a board's card beside a month under one provider's drags, the days laid out a hundred pixels each
     const received: CalendarDrop[] = [];
     let card: HTMLElement | undefined;
@@ -1553,7 +1553,7 @@ test("take a card of another view dropped on a day, with the day it landed on", 
     expect(received).toEqual([{ item: "copy", type: "card", start: days[16]?.dataset["date"] }]);
 });
 
-test("move, switch views, create and select by the calendar's keys", () => {
+test("act by calendar keys", () => {
     // a meeting on Wednesday, the week shown, keys pressed on the calendar itself
     const { container, created } = drawCalendar(
         "en-GB",
@@ -1615,7 +1615,7 @@ test("move, switch views, create and select by the calendar's keys", () => {
     });
 });
 
-test("mark time free by sweeps that join where they meet, write it out, and take a span back", async () => {
+test("mark free time", async () => {
     // sweep nine to ten, then half past nine to eleven, in the availability mode
     const changes: (readonly { readonly start: number; readonly end: number }[])[] = [];
     const written: string[] = [];
@@ -1684,7 +1684,7 @@ test("mark time free by sweeps that join where they meet, write it out, and take
     });
 });
 
-test("write the hours in each zone beside the calendar's own, marking the pointer's time in all", () => {
+test("show other time zones", () => {
     // write New York beside Vienna, the pointer at Vienna's half past nine
     const { container } = drawCalendar("en-GB", "2026-11-18", [], "day", {
         timeZones: [{ zone: "America/New_York" }],
@@ -1725,7 +1725,7 @@ test("write the hours in each zone beside the calendar's own, marking the pointe
     });
 });
 
-test("list a week's times, leaving out an event outside it and showing a repeat moved into it", () => {
+test("list a week's times", () => {
     // a weekly meeting on Wednesdays, next week's moved to this Friday, and a one-off in December
     const events: readonly CalendarEvent[] = [
         {
@@ -1755,7 +1755,7 @@ test("list a week's times, leaving out an event outside it and showing a repeat 
     ]);
 });
 
-test("turn an event into one at a time or over whole days, keeping its calendar and resource", () => {
+test("convert timed and all-day", () => {
     // a two-day offsite on the team calendar, and a timed review of the same room
     const offsite: CalendarEvent = {
         key: "offsite",
@@ -1797,7 +1797,7 @@ test("turn an event into one at a time or over whole days, keeping its calendar 
     ]);
 });
 
-test("step a month from its last weekday to the next month's, and the days view from a hidden date's next shown day", () => {
+test("step months past hidden days", () => {
     // a month from Friday 30 January, the weekend hidden, and four days from Saturday 21 November
     const month = drawCalendar("en-GB", "2026-01-30", [], "month", { weekends: false });
     const days = drawCalendar("en-GB", "2026-11-21", [], "days", { weekends: false });
@@ -1848,7 +1848,7 @@ function drawStandups(): ReturnType<typeof drawCalendar> & {
     return { ...drawn, chips };
 }
 
-test("move two selected repeats of a series a day on, folded into one change of its overrides", () => {
+test("move two repeats at once", () => {
     // lift Monday's repeat and move it to Tuesday, which takes Tuesday's to Wednesday
     const { container, changes, chips } = drawStandups();
     chips()[0]?.focus();
@@ -1868,7 +1868,7 @@ test("move two selected repeats of a series a day on, folded into one change of 
     expect(overrides).toEqual([["2026-11-16 2026-11-17 09:00", "2026-11-17 2026-11-18 09:00"]]);
 });
 
-test("delete two selected repeats of a series in one change, and nothing by keys during a drag", () => {
+test("delete two repeats at once", () => {
     // press Delete while Monday's repeat is lifted, then drop it home and press Delete again
     const { container, changes, chips } = drawStandups();
     chips()[0]?.focus();
@@ -1885,7 +1885,7 @@ test("delete two selected repeats of a series in one change, and nothing by keys
     }).toEqual({ during: 0, changes: [["2026-11-16", "2026-11-17"]] });
 });
 
-test("write free time under each resource's label, each resource's spans joined apart", async () => {
+test("write free time per resource", async () => {
     // free mornings for Ana and Ben on Wednesday, copied by Mod+Shift+C
     const written: string[] = [];
     Object.defineProperty(navigator, "clipboard", {
@@ -1927,7 +1927,7 @@ test("write free time under each resource's label, each resource's spans joined 
     ]);
 });
 
-test("refuse a chosen view that no view part offers", () => {
+test("refuse an unoffered view", () => {
     // a calendar opening in the year view with a month part alone
     const { container } = render(() => (
         <Errored fallback={(error) => String(error())}>
@@ -1956,7 +1956,7 @@ function boxesOf(container: HTMLElement): number[][] {
     );
 }
 
-test("place times on the wall clock as summer time ends east and west of UTC, a repeated hour a snap high", () => {
+test("place times across DST zones", () => {
     // london's 00:45 to 01:15 before its clocks go back, and New York's 01:30 that happens twice
     const london = drawCalendar(
         "en-GB",
@@ -1995,7 +1995,7 @@ test("place times on the wall clock as summer time ends east and west of UTC, a 
     });
 });
 
-test("stretch an overnight event's end past midnight by its handle, into the next day's column", () => {
+test("stretch an overnight end", () => {
     // from Wednesday 22:00 to Thursday 02:00, each day's column a hundred pixels wide and 48 an hour
     const { container, changes } = drawCalendar(
         "en-GB",
@@ -2044,7 +2044,7 @@ test("stretch an overnight event's end past midnight by its handle, into the nex
     expect(changes.map(wall)).toEqual(["2026-11-18 22:00-03:00"]);
 });
 
-test("change every repeat as one moved, dropping its own override, and offer no following on the first", () => {
+test("change all repeats from a move", () => {
     // a daily meeting from Monday, Wednesday's moved to three and then dragged to four
     const series: CalendarEvent = {
         key: "sync",
@@ -2097,7 +2097,7 @@ test("change every repeat as one moved, dropping its own override, and offer no 
     });
 });
 
-test("select all but shading, and leave a hidden calendar's selected events out of a removal", () => {
+test("skip shading in select all", () => {
     // a meeting at work, a lunch at home, and shading for an offsite, everything selected
     const removed: CalendarEvent[] = [];
     const [hidden, setHidden] = createSignal<readonly string[]>([]);
@@ -2176,7 +2176,7 @@ function meetingOf(key: string): CalendarEvent {
     };
 }
 
-test("land drops in the calendar they start in when two calendars share one provider's drags", () => {
+test("land drops in their calendar", () => {
     // two weeks side by side under one provider, a meeting in each, the first one's moved a day on
     const changes: string[] = [];
     const { container } = render(() => (
@@ -2208,7 +2208,7 @@ test("land drops in the calendar they start in when two calendars share one prov
     expect(changes).toEqual(["first: 2026-11-19 09:00-10:00"]);
 });
 
-test("change every repeat of a weekday series as one moved, its rules taking the moved repeat's weekday", () => {
+test("move a weekday series", () => {
     // a Monday, Wednesday and Friday standup, Wednesday's moved to Thursday
     const series: CalendarEvent = {
         key: "standup",
@@ -2227,7 +2227,7 @@ test("change every repeat of a weekday series as one moved, its rules taking the
     ]);
 });
 
-test("go on from a moved repeat on its own zone's weekday, the calendar's zone a day behind", () => {
+test("follow a repeat across zones", () => {
     // a Monday breakfast at eight in Tokyo, shown on Sundays in Los Angeles, one moved an hour later
     const series: CalendarEvent = {
         key: "breakfast",
@@ -2262,7 +2262,7 @@ test("go on from a moved repeat on its own zone's weekday, the calendar's zone a
     });
 });
 
-test("show a far zone's daily repeats on every day of a week, those across the week's edges included", () => {
+test("show far-zone daily repeats", () => {
     // eight in the morning on Kiritimati, which is the morning before in Honolulu
     const event: CalendarEvent = {
         key: "call",
@@ -2291,7 +2291,7 @@ test("show a far zone's daily repeats on every day of a week, those across the w
     ]);
 });
 
-test("mark the month's day a keyboard drag aims at", () => {
+test("mark the keyboard drop day", () => {
     // a meeting on Wednesday lifted and moved a day on in the month
     const { container } = drawCalendar(
         "en-GB",
@@ -2317,7 +2317,7 @@ test("mark the month's day a keyboard drag aims at", () => {
     expect(targets).toEqual(["2026-11-19"]);
 });
 
-test("remove repeats by the handlers the calendar has: a lone one by its choice, several by none", () => {
+test("remove repeats by handler", () => {
     // a daily standup in a calendar that hands removed repeats to a choice alone
     const removals: CalendarRepeatRemoval[] = [];
     const { container } = render(() => (

@@ -5,7 +5,7 @@ import { tabsTriggerDisabled } from "./tabs.example.tsx";
 import { Tabs, TabsClose, TabsIndicator, TabsItem, TabsList, TabsTrigger } from "./tabs.tsx";
 import { type TabsControl, useTabs } from "./index.ts";
 
-test("connect each tab to its panel and show only the selected panel", () => {
+test("show only the selected panel", () => {
     const frame = render(tabsTriggerDisabled).container.querySelector("[data-slot=example]");
     expect(frame === null ? "" : markup(frame)).toBe(
         '<div data-slot="tabs" data-orientation="horizontal">' +
@@ -66,7 +66,7 @@ function classOf(root: Element): string | undefined {
     return root.querySelector("[role=tab]")?.className;
 }
 
-test("close a tab by its button, by the middle button and by Delete, unless it has no button", () => {
+test("close tabs", () => {
     const { container } = render(() => <Closable />);
     const tab = (name: string) =>
         [...container.querySelectorAll<HTMLElement>("[role=tab]")].find(
@@ -89,7 +89,7 @@ test("close a tab by its button, by the middle button and by Delete, unless it h
     expect(states).toEqual(["a [b] c d", "a [b] c", "a [b] c", "a [c]", "[a]"]);
 });
 
-test("select the tab after a removed one, telling the owner once", () => {
+test("select after removal", () => {
     const told: string[] = [];
     const { container } = render(() => <Closable onValueChange={(value) => told.push(value)} />);
     container.querySelectorAll<HTMLElement>("[data-slot=tabs-close]")[0]?.click();
@@ -98,7 +98,7 @@ test("select the tab after a removed one, telling the owner once", () => {
     expect({ tabs: tabsIn(container), told }).toEqual({ tabs: "a [c] d", told: ["c"] });
 });
 
-test("mark the selected tab by an indicator in place of its own mark", () => {
+test("mark by indicator", () => {
     const { container } = render(() => (
         <Tabs defaultValue="a">
             <TabsList>
@@ -131,14 +131,14 @@ function refused(view: () => JSX.Element): string {
     )).container.textContent;
 }
 
-test("refuse a tab without a value, and a close button outside an item", () => {
+test("refuse invalid tabs", () => {
     expect([refused(() => <TabsTrigger>a</TabsTrigger>), refused(() => <TabsClose />)]).toEqual([
         "TypeError: a tab is invalid: it has neither a value nor an item around it",
         "TypeError: a tab's close button needs a tab's item around it",
     ]);
 });
 
-test("close other tabs, and those after, and step among them, by the control a menu uses", () => {
+test("close and step by control", () => {
     let control: TabsControl | undefined;
     const Probe = (): JSX.Element => {
         control = useTabs();

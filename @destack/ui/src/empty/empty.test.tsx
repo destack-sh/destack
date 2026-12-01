@@ -9,7 +9,7 @@ import {
     EmptyTitle,
 } from "./index.ts";
 
-test("render what is empty with its picture, its words and what to do", () => {
+test("render an empty state", () => {
     const { container } = render(() => (
         <Empty>
             <EmptyHeader>

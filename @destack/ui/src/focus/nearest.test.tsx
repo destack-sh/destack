@@ -10,7 +10,7 @@ function at(name: string, ...[x, y, width, height]: [number, number, number, num
     return element;
 }
 
-test("find the nearest item above and below", () => {
+test("find the nearest above and below", () => {
     // two rows of unequal widths, and a short item alone
     const all = [
         at("a", 0, 0, 100, 50),
@@ -34,7 +34,7 @@ test("find the nearest item above and below", () => {
     ]);
 });
 
-test("find the nearest item of staggered columns", () => {
+test("find the nearest in staggered columns", () => {
     const left = [at("a", 0, 0, 100, 80), at("c", 0, 90, 100, 200)];
     const right = [at("b", 110, 0, 100, 150), at("d", 110, 160, 100, 60)];
     const all = [left[0], right[0], left[1], right[1]].filter((each) => each !== undefined);

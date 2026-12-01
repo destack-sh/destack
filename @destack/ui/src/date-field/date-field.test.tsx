@@ -46,7 +46,7 @@ function literal(text: string): string {
     return `<span aria-hidden="true" data-slot="segment-literal">${text}</span>`;
 }
 
-test("lay out an empty date as a group of spinbuttons in the locale's order, the literals hidden", () => {
+test("lay out segments by locale", () => {
     const american = drawIn("en-US", () => <DateField aria-label="Due" />);
     const austrian = drawIn("de-AT", () => <DateField aria-label="Due" />);
     expect([markup(american), markup(austrian)]).toEqual([
@@ -67,7 +67,7 @@ test("lay out an empty date as a group of spinbuttons in the locale's order, the
     ]);
 });
 
-test("type a date digit by digit, moving on once a segment takes no more digits, and report it once complete", () => {
+test("type a date digit by digit", () => {
     const changes: (PlainDate | undefined)[] = [];
     const container = drawIn("en-US", () => (
         <DateField aria-label="Due" onValueChange={(value) => changes.push(value)} />
@@ -90,7 +90,7 @@ test("type a date digit by digit, moving on once a segment takes no more digits,
     ]).toEqual(["month", [], ["2026-10-07"], "year", "10", "October", "10/07/2026"]);
 });
 
-test("step segments with the arrow keys, wrapping, and report undefined for an impossible date", () => {
+test("step segments with arrows", () => {
     const changes: (PlainDate | undefined)[] = [];
     const container = drawIn("en-US", () => (
         <DateField
@@ -111,7 +111,7 @@ test("step segments with the arrow keys, wrapping, and report undefined for an i
     ]);
 });
 
-test("move between segments along the writing direction, right to left in Hebrew", () => {
+test("move segments right to left", () => {
     const container = drawIn("he-IL", () => <DateField aria-label="Due" />);
     const order = [...container.querySelectorAll<HTMLElement>("[role=spinbutton]")].map(
         (segment) => segment.dataset["segment"],
@@ -123,7 +123,7 @@ test("move between segments along the writing direction, right to left in Hebrew
     expect([order, left, focusedSegment()]).toEqual([["day", "month", "year"], "month", "day"]);
 });
 
-test("label the group by its field's label and describe it by the field's description", () => {
+test("label the group by its field", () => {
     const container = drawIn("en-US", () => (
         <Field invalid>
             <FieldLabel>Due</FieldLabel>
@@ -142,7 +142,7 @@ test("label the group by its field's label and describe it by the field's descri
     ]).toEqual([true, false, true, "true"]);
 });
 
-test("finish a segment typed short of its digits once the focus leaves it", () => {
+test("finish a short segment on blur", () => {
     const changes: (PlainDate | undefined)[] = [];
     const container = drawIn("en-US", () => (
         <DateField

@@ -3,7 +3,7 @@ import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { TopLayer } from "./index.ts";
 
-test("follow the topmost modal as modals open and close in any order", () => {
+test("follow the topmost modal", () => {
     // open two modals, close the lower one first, then the top one
     const [lower, upper] = [document.createElement("dialog"), document.createElement("dialog")];
     const layer = new TopLayer();
@@ -37,7 +37,7 @@ const NEVER: Scheduler = {
     task: (start) => start(),
 };
 
-test("run a show asked for inside another after it, and none an overlay stopped wanting", () => {
+test("order nested shows", () => {
     // ask for a second and a third show while the first runs, the third no longer wanted
     const layer = new TopLayer();
     const [first, second, third] = ["first", "second", "third"].map(() =>
@@ -66,7 +66,7 @@ test("run a show asked for inside another after it, and none an overlay stopped 
     expect(ran).toEqual(["first", "first done", "second"]);
 });
 
-test("wait with shows from a popover's beforetoggle to its toggle, or a refused show", () => {
+test("wait between beforetoggle and toggle", () => {
     // watch a popover, start its show, and ask for another show meanwhile
     const layer = new TopLayer();
     const [popover, other] = [document.createElement("div"), document.createElement("div")];
@@ -87,7 +87,7 @@ test("wait with shows from a popover's beforetoggle to its toggle, or a refused 
     expect([held, ran]).toEqual([[], ["shown"]]);
 });
 
-test("end the wait at once where a popover's show is refused", async () => {
+test("end the wait on refusal", async () => {
     // refuse the show in the popover's own handler
     const layer = new TopLayer();
     const [popover, other] = [document.createElement("div"), document.createElement("div")];

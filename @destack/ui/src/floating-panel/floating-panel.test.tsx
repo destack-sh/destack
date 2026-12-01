@@ -38,7 +38,7 @@ function drawPanel() {
     return { page, changes, press };
 }
 
-test("move by the header's keys within the window, and resize by the last corner's", () => {
+test("move and resize by keys", () => {
     const { changes, press } = drawPanel();
     press("[data-slot=floating-panel-header]", "ArrowRight");
     press("[data-slot=floating-panel-header]", "ArrowUp");
@@ -57,7 +57,7 @@ test("move by the header's keys within the window, and resize by the last corner
     ]);
 });
 
-test("name the panel by its title, and leave the page in reach", () => {
+test("label the panel", () => {
     const { page } = drawPanel();
     const panel = page.querySelector("dialog");
     const title = page.querySelector("[data-slot=floating-panel-title]");

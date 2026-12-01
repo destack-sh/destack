@@ -167,7 +167,7 @@ function pressKey(target: HTMLElement, name: string): void {
     flush();
 }
 
-test("move an event across days with the keys, a week at a time up and down, announcing each day", () => {
+test("move an event by keys", () => {
     // lift, step a day right and a week down, then drop
     const { container, event, drops } = drawMonth();
     const announcements: string[] = [];
@@ -187,7 +187,7 @@ test("move an event across days with the keys, a week at a time up and down, ann
     });
 });
 
-test("lift an event under a finger held still, follow it to another day, and leave a moving finger to scrolling", async () => {
+test("lift an event by holding", async () => {
     // swipe a finger across before the delay, which scrolls instead of lifting
     const { event, drops, manager } = drawMonth();
     const { simulation } = testWorld();
@@ -213,7 +213,7 @@ test("lift an event under a finger held still, follow it to another day, and lea
     });
 });
 
-test("drop nothing outside every droppable, announcing the event back on its day", () => {
+test("cancel a drop outside targets", () => {
     // drag the event with a mouse below the grid and let go there
     const { container, event, drops } = drawMonth();
     pointer(event, "pointerdown", 350, 50);
@@ -226,7 +226,7 @@ test("drop nothing outside every droppable, announcing the event back on its day
     });
 });
 
-test("take an event by the day the pointer pressed, however far its first step goes", () => {
+test("take an event by pressed day", () => {
     // press the event's Sunday, three days after its home, and drag it a week on in one step
     const { event, manager } = drawMonth();
     pointer(event, "pointerdown", 650, 50);
@@ -303,7 +303,7 @@ function Shelf(properties: {
     );
 }
 
-test("move an item between two components that share a provider's drags, announcing once", () => {
+test("move between components", () => {
     // drag the book from the left shelf onto the right one, each shelf its own component
     const drops: string[] = [];
     const elements = new Map<string, HTMLElement>();
@@ -397,7 +397,7 @@ function drawDesk() {
     return { desk, drops, aim: () => desk.getAttribute("data-aim") };
 }
 
-test("take files from outside where a droppable accepts them, and hand them on", () => {
+test("take outside files", () => {
     const { desk, drops, aim } = drawDesk();
     const file = new File(["hello"], "hello.txt", { type: "text/plain" });
     const files = { types: ["Files"] };
@@ -436,7 +436,7 @@ test("take files from outside where a droppable accepts them, and hand them on",
     });
 });
 
-test("leave what nothing takes, text over a field, and a drag that leaves", () => {
+test("ignore unhandled drags", () => {
     const { desk, drops, aim } = drawDesk();
     const at = { x: 10, y: 10 };
     const link = send(desk, "dragover", at, { types: ["text/uri-list", "text/plain"] });

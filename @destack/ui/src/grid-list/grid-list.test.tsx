@@ -35,7 +35,7 @@ const SYMBOLS: readonly (readonly [string, string])[] = [
     ["√", "square root"],
 ];
 
-test("render every row without a viewport: headings, and cells numbered, tabbed to one at a time and opened on a press", () => {
+test("render rows without a viewport", () => {
     // render the digits three to a row and click the second
     const picked: string[] = [];
     const { container } = render(() => {
@@ -78,7 +78,7 @@ test("render every row without a viewport: headings, and cells numbered, tabbed 
     });
 });
 
-test("mark a disabled cell and refuse to open it", () => {
+test("refuse disabled cells", () => {
     // render the digits with the second disabled, and click the first two
     const picked: string[] = [];
     const { container } = render(() => {
@@ -109,7 +109,7 @@ test("mark a disabled cell and refuse to open it", () => {
     });
 });
 
-test("move the focused cell through the grid's rows and columns from a search field, and pick it on Enter", () => {
+test("navigate from a search field", () => {
     // lay the symbols a search finds out three to a row
     const picked: string[] = [];
     const { container } = render(() => {
@@ -186,7 +186,7 @@ function drawLoading(load: Load<readonly string[]>): HTMLElement {
     )).container;
 }
 
-test("fill the cell a search field is on, in a list fitted to its width", () => {
+test("fill the current cell", () => {
     const { container } = render(() => {
         const autocomplete = new AutocompleteControl({});
         const grid = new GridListControl<readonly [string, string]>({
@@ -216,7 +216,7 @@ test("fill the cell a search field is on, in a list fitted to its width", () => 
     ]);
 });
 
-test("take typing in the search while the items load, then show the loaded items", async () => {
+test("type while loading", async () => {
     // type before the load finishes, then let it finish
     const { promise, resolve } = Promise.withResolvers<readonly string[]>();
     const container = drawLoading(new Load(promise));
@@ -250,7 +250,7 @@ test("take typing in the search while the items load, then show the loaded items
     });
 });
 
-test("throw a failed load to the nearest error boundary", async () => {
+test("throw load failures", async () => {
     const failed = Promise.reject(new TypeError("the digits are offline"));
     const container = drawLoading(new Load(failed));
     await failed.catch(() => undefined);
@@ -271,7 +271,7 @@ function pressKey(key: string, options: KeyboardEventInit = {}): void {
     flush();
 }
 
-test("move through three columns of cards by row, select with Space and shift, and open with Enter", () => {
+test("select cards by row", () => {
     // seven cards in rows of three that select several, opened ones collected
     const opened: string[] = [];
     const { container } = render(() => {
@@ -334,7 +334,7 @@ function point(card: HTMLElement | undefined, type: string, options: PointerEven
     );
 }
 
-test("select a card on a press with a modifier, and open it on a plain press", () => {
+test("select with modifiers", () => {
     // press the second card with command held, then the third plainly
     const opened: string[] = [];
     const { container } = render(() => {
@@ -407,7 +407,7 @@ function drawLetters(order: "manual" | "sorted" = "manual") {
     return { container, moves, peeked, setEmpty, focus };
 }
 
-test("leave the rows alone on an insert, reading no row's height again", () => {
+test("skip remeasuring on insert", () => {
     // render three letters, one to a row, counting each row measured
     const [letters, setLetters] = createSignal(["a", "b", "c"], { ownedWrite: true });
     const measured: string[] = [];
@@ -455,7 +455,7 @@ test("leave the rows alone on an insert, reading no row's height again", () => {
     expect(measured).toEqual([]);
 });
 
-test("head sections without items where empty ones show", () => {
+test("head empty sections", () => {
     const { container, setEmpty } = drawLetters();
     const rows = () =>
         [...container.querySelectorAll("[role=row]")].map((each) => each.textContent);
@@ -469,7 +469,7 @@ test("head sections without items where empty ones show", () => {
     ]);
 });
 
-test("step through the rows by j and k, and select one by x", () => {
+test("step by j and k", () => {
     const { container, focus } = drawLetters();
     focus("c");
     pressKey("j");
@@ -485,7 +485,7 @@ test("step through the rows by j and k, and select one by x", () => {
     ]).toEqual(["d", "b", ["b"]]);
 });
 
-test("move a row past the next one, and into the next section at its near end", () => {
+test("move rows across sections", () => {
     const { moves, focus } = drawLetters();
     const keys = { altKey: true, shiftKey: true };
     for (const [letter, key] of [
@@ -507,7 +507,7 @@ test("move a row past the next one, and into the next section at its near end", 
     ]);
 });
 
-test("move the selected rows together, in their order", () => {
+test("move selected rows", () => {
     const { moves, focus } = drawLetters();
     focus("a");
     pressKey("x");
@@ -528,7 +528,7 @@ test("move sorted rows between sections alone", () => {
     expect(moves).toEqual([{ id: "a", section: "none", previous: undefined, next: undefined }]);
 });
 
-test("leave Space to an action bound to it around the rows", () => {
+test("yield Space to actions", () => {
     const { container, peeked, focus } = drawLetters();
     focus("b");
     pressKey(" ");
@@ -536,7 +536,7 @@ test("leave Space to an action bound to it around the rows", () => {
     expect([peeked, container.querySelectorAll("[aria-selected=true]").length]).toEqual([["b"], 0]);
 });
 
-test("take the focus under the pointer from a button, but not from a field or an open overlay", () => {
+test("take focus under the pointer", () => {
     // move a mouse over the first item from each
     const { container } = render(() => {
         const grid = new GridListControl({

@@ -13,7 +13,7 @@ const SORTS = [
     sortOf("state", t.context("label")`State`, { kind: "choice", choices: [] }),
 ];
 
-test("add, turn around, move and remove fields in priority order", () => {
+test("edit sort fields", () => {
     const given: [string, unknown][][] = [];
     const [order, setOrder] = createSignal<OrderBy>({ title: "asc" });
     const control = new SortControl({
@@ -66,7 +66,7 @@ test("add, turn around, move and remove fields in priority order", () => {
     ]);
 });
 
-test("show each direction in the words of its kind, and change it by its parts", () => {
+test("describe directions in words", () => {
     stubPopovers();
     const given: OrderBy[] = [];
     const { container } = render(() => (

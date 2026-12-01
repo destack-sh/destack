@@ -96,7 +96,7 @@ function shown() {
     ];
 }
 
-test("follow an upload until its file opens", () => {
+test("follow an upload", () => {
     const { upload, move, listeners } = testUpload();
     const rendered = render(() => <FileItem file={PHOTO} source="/tram.jpg" upload={upload} />);
     const before = shown();
@@ -137,7 +137,7 @@ test("follow an upload until its file opens", () => {
     });
 });
 
-test("open in place on a plain click, and leave a click for a new tab to the browser", () => {
+test("open on a plain click", () => {
     let count = 0;
     render(() => <FileItem file={PHOTO} source="/tram.jpg" onOpen={() => void (count += 1)} />);
     flush();
@@ -149,7 +149,7 @@ test("open in place on a plain click, and leave a click for a new tab to the bro
     expect({ count, isLeft }).toEqual({ count: 1, isLeft: [false, true, true] });
 });
 
-test("move the focus to the next file as one is removed, and send a failed one again", async () => {
+test("move focus on removal", async () => {
     stubPopovers();
     const [names, setNames] = createSignal(["a.txt", "b.txt", "c.txt"]);
     let retried = "";
@@ -183,7 +183,7 @@ test("move the focus to the next file as one is removed, and send a failed one a
     }).toEqual({ listed: 2, focused: "Remove c.txt", alert: "Too large", retried: "c.txt" });
 });
 
-test("show the kind of a picture the browser cannot show", () => {
+test("show the kind of unknown pictures", () => {
     render(() => <FileItem file={PHOTO} source="/broken.heic" />);
     const picture = document.querySelector("img");
     present(picture, "the picture").dispatchEvent(new Event("error"));
@@ -195,7 +195,7 @@ test("show the kind of a picture the browser cannot show", () => {
     ]).toEqual([null, 1]);
 });
 
-test("tell the kinds of files by their extensions and types", () => {
+test("read kinds by extension", () => {
     const kinds = [
         ["a.pdf", ""],
         ["a.xlsx", ""],
@@ -221,7 +221,7 @@ test("tell the kinds of files by their extensions and types", () => {
     ]);
 });
 
-test("write sizes in the largest unit they have one of once rounded", () => {
+test("format sizes", () => {
     expect(
         [0, 1, 999, 1000, 999_949, 999_950, 5_000_000_000, 2e15].map((size) =>
             FileSize.write(size, write),
@@ -229,7 +229,7 @@ test("write sizes in the largest unit they have one of once rounded", () => {
     ).toEqual(["0 bytes", "1 byte", "999 bytes", "1 kB", "999.9 kB", "1 MB", "5 GB", "2,000 TB"]);
 });
 
-test("take a caller's words, icons, handlers and element in each part", () => {
+test("take caller parts", () => {
     // build a file of its parts, as a list's cell
     const heard: string[] = [];
     const { container } = render(() => (
@@ -276,7 +276,7 @@ test("take a caller's words, icons, handlers and element in each part", () => {
     });
 });
 
-test("tell why a file was refused beside its name", () => {
+test("show refusal reasons", () => {
     const limits = { accept: ["image/*"], size: 1_000_000 };
     const file = new File([], "tram.jpg");
     const told = (["type", "size", "count"] as const).map((reason) => {
@@ -293,7 +293,7 @@ test("tell why a file was refused beside its name", () => {
     expect(told).toEqual(["Another kind of file", "Larger than 1 MB", "Choose one file"]);
 });
 
-test("move one Tab stop through a group's files, opening and removing by keys", () => {
+test("move through files by keys", () => {
     const [names, setNames] = createSignal(["a.txt", "b.txt", "c.txt"]);
     const opened: string[] = [];
     const { container } = render(() => (

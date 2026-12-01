@@ -58,7 +58,7 @@ function createNotes(
     );
 }
 
-test("number the items of every section by key and place, reading each one's text and availability", () => {
+test("number section items", () => {
     const notes = createNotes(() => SECTIONS);
 
     expect({
@@ -84,7 +84,7 @@ test("number the items of every section by key and place, reading each one's tex
     });
 });
 
-test("rerun only the readers of the keys that come or go as the sections change", () => {
+test("rerun only changed readers", () => {
     // follow how often two keys' readers run while the shown notes change
     const [search, setSearch] = createSignal("");
     const runs = { plans: 0, groceries: 0 };
@@ -121,7 +121,7 @@ test("rerun only the readers of the keys that come or go as the sections change"
     });
 });
 
-test("list no items while their load runs, then the loaded ones, and throw a failed load's error", async () => {
+test("list items after loading", async () => {
     // load one collection's notes and fail another's
     const loaded = new Load(Promise.resolve(SECTIONS));
     const failed = new Load<readonly CollectionSection<Note>[]>(
@@ -166,7 +166,7 @@ test("list no items while their load runs, then the loaded ones, and throw a fai
     });
 });
 
-test("list the items child components add in mount order, dropping each as it unmounts", () => {
+test("list items in mount order", () => {
     // add three items, the second inside a root that disposes
     const builder = rooted(() => new CollectionBuilder<string>());
     const disposeSecond = rooted(() =>
@@ -191,7 +191,7 @@ test("list the items child components add in mount order, dropping each as it un
     });
 });
 
-test("list each mount of equal items, one remounting before the items are read again", () => {
+test("remount equal items", () => {
     // mount the same name twice, unmount one, then unmount the other and mount it again unread
     const builder = rooted(() => new CollectionBuilder<string>());
     const mount = () =>
@@ -215,7 +215,7 @@ test("list each mount of equal items, one remounting before the items are read a
     expect([both, one, builder.items()]).toEqual([["Ada", "Ada"], ["Ada"], ["Ada"]]);
 });
 
-test("read no item of a child whose frame waits for a load, then read it with the frame", async () => {
+test("skip items waiting to load", async () => {
     // show a child and start a load in one change, and rerun a reader while the load runs
     const load = Promise.withResolvers<string>();
     const [isShown, setShown] = createSignal(false);
@@ -250,7 +250,7 @@ test("read no item of a child whose frame waits for a load, then read it with th
     expect([held, container.textContent]).toEqual(["1:0:none", "1:1:loaded"]);
 });
 
-test("replace an earlier item of a key with the one a move remounts before the earlier unmounts", () => {
+test("replace an item on remount", () => {
     // add a card in one column, remount it in another before the first unmounts, then unmount the first
     const builder = rooted(
         () =>
@@ -278,7 +278,7 @@ test("replace an earlier item of a key with the one a move remounts before the e
     });
 });
 
-test("read the earlier item of a key again once the newer one unmounts first", () => {
+test("read the earlier item again", () => {
     // remount a card, then unmount the newer mount while the earlier one stays
     const builder = rooted(
         () => new CollectionBuilder<{ readonly column: string }>(undefined, () => "post"),
@@ -302,7 +302,7 @@ test("read the earlier item of a key again once the newer one unmounts first", (
     ]);
 });
 
-test("order the items by their elements' places in the document once they settle", async () => {
+test("order items by document place", async () => {
     // add three items whose elements stand in the document in another order than they mounted
     const list = document.createElement("ul");
     document.body.append(list);

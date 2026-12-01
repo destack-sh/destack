@@ -14,7 +14,7 @@ import { markup, render } from "@destack/view/test";
 const ICON =
     '<svg viewBox="0 0 256 256" fill="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg>';
 
-test("render a breadcrumb trail ending at the current page", () => {
+test("end at the current page", () => {
     const { container } = render(() => (
         <Breadcrumb>
             <BreadcrumbList>

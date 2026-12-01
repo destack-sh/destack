@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { render } from "@destack/view/test";
 import { Grid } from "./index.ts";
 
-test("fit as many columns as their minimum allows, 16rem apart by step 4 by default", () => {
+test("fit columns by minimum", () => {
     const { container } = render(() => (
         <>
             <Grid />

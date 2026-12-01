@@ -36,7 +36,7 @@ function selected(container: Element): string[] {
     );
 }
 
-test("start weeks on the locale's first day and name the month in its language", () => {
+test("start weeks by locale", () => {
     const american = drawIn("en-US", () => (
         <Calendar defaultSelected={day("2026-10-04")} today={day("2026-10-04")} />
     ));
@@ -56,7 +56,7 @@ test("start weeks on the locale's first day and name the month in its language",
     ]);
 });
 
-test("mark today and the selected day, naming each day by its full date", () => {
+test("mark today and the selection", () => {
     const container = drawIn("en-US", () => (
         <Calendar defaultSelected={day("2026-10-12")} today={day("2026-10-04")} />
     ));
@@ -70,7 +70,7 @@ test("mark today and the selected day, naming each day by its full date", () => 
     ]).toEqual(["date", ["2026-10-12 selected"], "Monday, October 12, 2026", "0", true]);
 });
 
-test("select a day on click, ignoring disabled days, and report it", () => {
+test("select a day", () => {
     const changes: PlainDate[] = [];
     const container = drawIn("en-US", () => (
         <Calendar
@@ -87,7 +87,7 @@ test("select a day on click, ignoring disabled days, and report it", () => {
     ]);
 });
 
-test("select a range from its start to a later end, marking the start, middle and end", () => {
+test("select a range", () => {
     const changes: DateRange[] = [];
     const container = drawIn("en-US", () => (
         <Calendar
@@ -139,7 +139,7 @@ function captions(container: Element): string[] {
     );
 }
 
-test("show months side by side, moving them together", () => {
+test("show months side by side", () => {
     const container = drawIn("en-US", () => (
         <Calendar numberOfMonths={2} defaultMonth={day("2026-10-01")} today={day("2026-10-04")} />
     ));
@@ -152,7 +152,7 @@ test("show months side by side, moving them together", () => {
     ]);
 });
 
-test("refuse days and months outside the earliest and latest days", () => {
+test("refuse days out of range", () => {
     const container = drawIn("en-US", () => (
         <Calendar
             min={day("2026-10-10")}
@@ -174,7 +174,7 @@ test("refuse days and months outside the earliest and latest days", () => {
     ]).toEqual([true, false, true, true, true]);
 });
 
-test("number weeks by ISO 8601 and leave neighbouring months' days empty", () => {
+test("number ISO weeks", () => {
     const container = drawIn("en-GB", () => (
         <Calendar
             showWeekNumber
@@ -190,7 +190,7 @@ test("number weeks by ISO 8601 and leave neighbouring months' days empty", () =>
     ]);
 });
 
-test("move to the month and year picked from a dropdown caption", () => {
+test("pick month and year from dropdowns", () => {
     const container = drawIn("en-US", () => (
         <Calendar
             captionLayout="dropdown"

@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { markup, render } from "@destack/view/test";
 import { Quote, QuoteContent, QuoteDismiss, QuoteIcon } from "./index.ts";
 
-test("render a quote that leads to what it quotes, and one to take back", () => {
+test("link and retract a quote", () => {
     const { container } = render(() => (
         <>
             <Quote render={(attributes) => <a {...attributes} href="#noon" />}>

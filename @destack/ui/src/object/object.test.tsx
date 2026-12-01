@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { render } from "@destack/view/test";
 import { ObjectChip } from "./object.tsx";
 
-test("draw an object's chip as a link with its icon, title and accent, and as text without an address", () => {
+test("draw an object chip", () => {
     const linked = render(() => (
         <ObjectChip title="Write docs" glyph={{ emoji: "📝" }} color="cyan" href="/task/task-1" />
     ));

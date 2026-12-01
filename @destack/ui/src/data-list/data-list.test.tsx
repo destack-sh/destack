@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { markup, render } from "@destack/view/test";
 import { DataList, DataListItem, DataListLabel, DataListValue } from "./index.ts";
 
-test("list each label and its value as a description list, beside it by default or above it", () => {
+test("list labels and values", () => {
     const { container } = render(() => (
         <>
             <DataList>

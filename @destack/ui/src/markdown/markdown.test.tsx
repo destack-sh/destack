@@ -5,7 +5,7 @@ import { createSignal, flush } from "@destack/view";
 import { renderHook } from "@destack/view/test";
 import { useMarkdown } from "./index.ts";
 
-test("read text as it is written, and over where another starts", () => {
+test("read and replace text", () => {
     // write a text on, finish it, and write another
     const [text, setText] = createSignal("# One\n\nIt is **bol");
     const [isStreaming, setStreaming] = createSignal(true);

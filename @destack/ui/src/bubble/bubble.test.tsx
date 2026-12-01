@@ -3,7 +3,7 @@ import { classes, markup, render } from "@destack/view/test";
 import { Message } from "../message/index.ts";
 import { Bubble, BubbleContent, BubbleGroup, BubbleOverlay } from "./index.ts";
 
-test("render a bubble with its look and side, and a button of one", () => {
+test("render a bubble and its button", () => {
     const { container } = render(() => (
         <>
             <Bubble variant="soft" align="end">
@@ -24,7 +24,7 @@ test("render a bubble with its look and side, and a button of one", () => {
     );
 });
 
-test("stand at the side of the message around it, unless it has its own", () => {
+test("take the message's side", () => {
     const { container } = render(() => (
         <Message align="end">
             <Bubble />
@@ -39,7 +39,7 @@ test("stand at the side of the message around it, unless it has its own", () => 
     ).toEqual(["end", "start"]);
 });
 
-test("round a bubble alone, and tighten the corners of one in a group", () => {
+test("round grouped bubbles", () => {
     const { container } = render(() => (
         <>
             <Bubble>

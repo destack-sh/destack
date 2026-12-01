@@ -144,7 +144,7 @@ function step(container: Element, label: string): void {
 // stub the top layer the column menus open in, which the test DOM lacks
 beforeEach(() => stubPopovers());
 
-test("page through rows ten at a time", () => {
+test("page through rows", () => {
     const container = drawInvoices();
     flush();
     const first = shownIds(container);
@@ -159,7 +159,7 @@ test("page through rows ten at a time", () => {
     ]);
 });
 
-test("sort by a column ascending, descending and back to the rows' order as given, marking it with aria-sort", () => {
+test("sort by a column", () => {
     const container = drawInvoices();
     flush();
     const sorts: (string | null | undefined)[] = [];
@@ -175,7 +175,7 @@ test("sort by a column ascending, descending and back to the rows' order as give
     ]);
 });
 
-test("filter rows across their searchable cells, showing a message when none match", () => {
+test("filter rows", () => {
     const container = drawInvoices();
     const input = container.querySelector<HTMLInputElement>("[data-slot=search-field] input");
     if (input !== null) {
@@ -192,7 +192,7 @@ test("filter rows across their searchable cells, showing a message when none mat
     expect([matched, container.querySelector("tbody")?.textContent]).toEqual([6, "No results."]);
 });
 
-test("select rows and the whole page, the header box showing a partial selection", () => {
+test("select rows and pages", () => {
     const container = drawInvoices();
     flush();
     container.querySelector<HTMLElement>("tbody [role=checkbox]")?.click();
@@ -208,7 +208,7 @@ test("select rows and the whole page, the header box showing a partial selection
     ]).toEqual(["mixed", 10, "10 of 12 rows selected"]);
 });
 
-test("move the focus between cells with the arrow keys, with one tab stop", () => {
+test("move focus between cells", () => {
     const container = drawInvoices();
     flush();
     container.querySelector<HTMLElement>("tbody td:nth-child(2)")?.focus();
@@ -229,7 +229,7 @@ function treeRows(container: Element): (string | null)[][] {
     ]);
 }
 
-test("group rows by a column with each group's count and sum, expanding a group to its rows", () => {
+test("group rows with totals", () => {
     const { container } = render(() => dataTableGrouped.render?.());
     const collapsed = treeRows(container);
     const role = container.querySelector("table")?.getAttribute("role");
@@ -252,7 +252,7 @@ test("group rows by a column with each group's count and sum, expanding a group 
     ]);
 });
 
-test("expand a row to its sub rows and collapse it again from its button", () => {
+test("expand sub rows", () => {
     const { container } = render(() => dataTableNested.render?.());
     const expanded = treeRows(container);
     container.querySelector<HTMLElement>("[aria-label='Collapse row']")?.click();
@@ -271,7 +271,7 @@ test("expand a row to its sub rows and collapse it again from its button", () =>
     ]);
 });
 
-test("refuse a template reading a data table's state outside a data table", () => {
+test("refuse state outside a table", () => {
     const { container } = render(() => (
         <Errored fallback={(error) => String(error())}>
             <StateTemplate />
@@ -305,7 +305,7 @@ async function pressAndRead(key: string, modifiers: KeyboardEventInit = {}): Pro
     return name?.textContent ?? "";
 }
 
-test("move the focus by key onto rows a virtualized table renders only once they scroll into view", async () => {
+test("focus virtual rows by key", async () => {
     // give the scrolling table a box of five rows, which the test DOM does not lay out
     const height = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight");
     Object.defineProperty(HTMLElement.prototype, "clientHeight", {
@@ -539,7 +539,7 @@ function clipboard(type: "copy" | "paste", text = ""): string {
     return written;
 }
 
-test("edit a cell by typing over it, Enter writing it and moving down, Escape leaving it", () => {
+test("edit a cell by typing", () => {
     // type over Fern's name, then open Rose's count with F2 and leave it with Escape
     const sheet = drawSheet();
     focusCell(sheet.container, "fern", "name");
@@ -563,7 +563,7 @@ test("edit a cell by typing over it, Enter writing it and moving down, Escape le
     });
 });
 
-test("commit a number with Tab and move across, refuse text that is none, and toggle a box", () => {
+test("commit numbers and toggle boxes", () => {
     // try a word in the last plant's count, then 4 by Tab, then click the second plant's dry box
     const sheet = drawSheet();
     focusCell(sheet.container, "mint", "count");
@@ -598,7 +598,7 @@ test("commit a number with Tab and move across, refuse text that is none, and to
     });
 });
 
-test("toggle a checkbox cell with Enter from the keyboard", () => {
+test("toggle checkbox cells by Enter", () => {
     // walk to Rose's dry box and press Enter
     const sheet = drawSheet();
     focusCell(sheet.container, "rose", "isDry");
@@ -607,7 +607,7 @@ test("toggle a checkbox cell with Enter from the keyboard", () => {
     expect(sheet.changes).toEqual([[{ row: "rose", column: "isDry", value: false }]]);
 });
 
-test("copy a range of cells as tab-separated text, and paste text into editable cells", () => {
+test("copy and paste cell ranges", () => {
     // select Fern's and Rose's names and counts with shift and the arrows, copy, then paste below
     const sheet = drawSheet();
     focusCell(sheet.container, "fern", "name");
@@ -631,7 +631,7 @@ test("copy a range of cells as tab-separated text, and paste text into editable 
     });
 });
 
-test("refuse a paste with a value a cell cannot read, editing that cell's pasted text", () => {
+test("refuse unreadable pastes", () => {
     // paste a name and a word into Mint's name and count
     const sheet = drawSheet();
     focusCell(sheet.container, "mint", "name");
@@ -648,7 +648,7 @@ test("refuse a paste with a value a cell cannot read, editing that cell's pasted
     }).toEqual({ changes: [], editing: "count", text: "seven", invalid: "true", focused: true });
 });
 
-test("refuse a paste a date, select or checkbox cell cannot read, marking the cell and saying why", () => {
+test("explain refused special pastes", () => {
     // paste an impossible date, an unknown place and a maybe into Rose's cells, one at a time
     const sheet = drawSheet();
     const refuse = (column: string, text: string) => {
@@ -686,7 +686,7 @@ test("refuse a paste a date, select or checkbox cell cannot read, marking the ce
     });
 });
 
-test("sum a column across pages, count filled and checked cells, and take the earliest date", () => {
+test("sum count and find minimums", () => {
     const sheet = drawSheet({ pageSize: 2 });
 
     expect(
@@ -696,7 +696,7 @@ test("sum a column across pages, count filled and checked cells, and take the ea
     ).toEqual(["", "", "Count 3", "Sum 10", "Earliest 2026-02-20", "", "Count 1"]);
 });
 
-test("move a row by its handle with the keys, handing the owner the rows it lands between", () => {
+test("move a row by keyboard", () => {
     // lift Fern by its handle and step it below Rose
     const sheet = drawSheet();
     sheet.container.querySelector<HTMLElement>("[data-slot=data-table-row-handle]")?.focus();
@@ -707,7 +707,7 @@ test("move a row by its handle with the keys, handing the owner the rows it land
     expect(sheet.moves).toEqual([{ id: "fern", previous: "rose", next: "mint" }]);
 });
 
-test("act on a right-clicked row with its selection, and on the selection from the bulk bar", async () => {
+test("act on rows and selections", async () => {
     // select Fern and Rose, right-click Rose and water, then water from the bar
     const sheet = drawSheet();
     for (const box of [
@@ -744,7 +744,7 @@ test("act on a right-clicked row with its selection, and on the selection from t
     });
 });
 
-test("sort from a column's menu, mark each sort's place among several, and move a column right", () => {
+test("sort and move by column menu", () => {
     // sort Count descending from its menu, add Name by shift, then move Name right
     const sheet = drawSheet();
     const menuOf = (column: string) =>
@@ -794,7 +794,7 @@ test("sort from a column's menu, mark each sort's place among several, and move 
     });
 });
 
-test("hide a column and pin another from their menus, the body's cells following the headers", () => {
+test("hide and pin columns", () => {
     // hide Count and pin Name to the end
     const sheet = drawSheet();
     for (const [column, item] of [
@@ -845,7 +845,7 @@ function chooseInHeaderMenu(container: HTMLElement, column: string, item: string
     flush();
 }
 
-test("leave a press on a header's sort button to the button, lifting no column however far it moves", () => {
+test("keep sort clicks from dragging", () => {
     // press Name's sort button and drag the pointer far across the header row
     const sheet = drawSheet();
     const button = sheet.container.querySelector<HTMLElement>("th[data-column=name] button");
@@ -874,7 +874,7 @@ test("leave a press on a header's sort button to the button, lifting no column h
     expect(lifted).toEqual([false, false, false]);
 });
 
-test("focus the header that takes a hidden column's place once its menu hides it", async () => {
+test("focus the next header after hiding", async () => {
     // hide Count from its menu
     const sheet = drawSheet();
     chooseInHeaderMenu(sheet.container, "count", "Hide");
@@ -883,7 +883,7 @@ test("focus the header that takes a hidden column's place once its menu hides it
     expect(document.activeElement?.closest("th")?.dataset["column"]).toBe("planted");
 });
 
-test("stop a column's header from moving once it pins, focused, and let it move again once it unpins", async () => {
+test("stop pinned headers from moving", async () => {
     // drag Name's header before pinning it, while pinned, and after unpinning it
     const sheet = drawSheet();
     const lifts = () => {
@@ -923,7 +923,7 @@ test("stop a column's header from moving once it pins, focused, and let it move 
     expect([before, focused, stops, pinned, lifts()]).toEqual([true, "name", 1, false, true]);
 });
 
-test("end an invalid edit whose column hides, the focus moving through the grid again", () => {
+test("end edits of hidden columns", () => {
     // type a word into Rose's count, leave the table, hide Count, then focus Fern's name
     const sheet = drawSheet();
     const outside = document.createElement("button");
@@ -943,7 +943,7 @@ test("end an invalid edit whose column hides, the focus moving through the grid 
     }).toEqual({ changes: [], editing: 0, focused: true });
 });
 
-test("drop the selected cells as a sort reorders the rows, copying the focused cell alone", () => {
+test("drop the selection on sort", () => {
     // select Fern's name down to Rose's count, then sort by count from its menu
     const sheet = drawSheet();
     focusCell(sheet.container, "fern", "name");
@@ -963,7 +963,7 @@ test("drop the selected cells as a sort reorders the rows, copying the focused c
     expect({ marked, copied: clipboard("copy") }).toEqual({ marked: 0, copied: "Rose" });
 });
 
-test("leave an edit the focus moves out of, writing it without taking the focus back", () => {
+test("write edits on blur", () => {
     // open Fern's name, type, then move the focus outside the table
     const sheet = drawSheet();
     const outside = document.createElement("button");
@@ -985,7 +985,7 @@ test("leave an edit the focus moves out of, writing it without taking the focus 
     });
 });
 
-test("choose a select cell's option and commit it with Enter, the focus staying on the last row", () => {
+test("commit a select cell", () => {
     // open Mint's place, choose shade, and commit it
     const sheet = drawSheet();
     focusCell(sheet.container, "mint", "place");
@@ -1005,7 +1005,7 @@ test("choose a select cell's option and commit it with Enter, the focus staying 
     }).toEqual({ changes: [[{ row: "mint", column: "place", value: "shade" }]], focused: "place" });
 });
 
-test("leave rows in their place while a sort orders them", () => {
+test("hold rows during sort", () => {
     // sort by name, then try to lift Fern by its handle
     const sheet = drawSheet();
     [...sheet.container.querySelectorAll<HTMLElement>("th button")]
@@ -1020,7 +1020,7 @@ test("leave rows in their place while a sort orders them", () => {
     expect(sheet.moves).toEqual([]);
 });
 
-test("edit a cell whose row a sort moves, the focus stepping to the row below it before the edit", () => {
+test("follow a moved edited row", () => {
     // sort by count, Rose first, then set Rose's count below the others by typing over it
     const sheet = drawSheet();
     [...sheet.container.querySelectorAll<HTMLElement>("th button")]
@@ -1052,7 +1052,7 @@ test("edit a cell whose row a sort moves, the focus stepping to the row below it
     });
 });
 
-test("show a read-only table's yes or no as a disabled box, and edit nothing", () => {
+test("render read-only booleans", () => {
     // press Enter and Space on a read-only sheet
     const sheet = drawSheet({ isReadOnly: true });
     focusCell(sheet.container, "fern", "name");
@@ -1073,7 +1073,7 @@ test("show a read-only table's yes or no as a disabled box, and edit nothing", (
     });
 });
 
-test("drop a refused paste's marks once the focus leaves the grid, and once its column hides", () => {
+test("drop paste marks on blur", () => {
     // refuse a word in Rose's count, leave the table, then hide Count from its menu
     const sheet = drawSheet();
     const outside = document.createElement("button");
@@ -1094,7 +1094,7 @@ test("drop a refused paste's marks once the focus leaves the grid, and once its 
     });
 });
 
-test("drop a refused paste's marks once an edit fixes it, at the grid's edge too", () => {
+test("drop paste marks on fix", () => {
     // refuse a word in Mint's count, the last row, then type a number and press Enter
     const sheet = drawSheet();
     focusCell(sheet.container, "mint", "count");
@@ -1118,7 +1118,7 @@ test("drop a refused paste's marks once an edit fixes it, at the grid's edge too
     });
 });
 
-test("leave a paste of no text alone, and leave invalid text open as the focus leaves", () => {
+test("ignore empty pastes", () => {
     // paste nothing into Fern's name, then type a word into Rose's count and leave the table
     const sheet = drawSheet();
     const outside = document.createElement("button");
@@ -1143,7 +1143,7 @@ test("leave a paste of no text alone, and leave invalid text open as the focus l
     });
 });
 
-test("clear the selected cells with Delete, each to its column's empty value", () => {
+test("clear cells with Delete", () => {
     // select Fern's name and count, then delete
     const sheet = drawSheet();
     focusCell(sheet.container, "fern", "name");
@@ -1158,7 +1158,7 @@ test("clear the selected cells with Delete, each to its column's empty value", (
     ]);
 });
 
-test("open a column's menu with Alt and the down arrow, and a row's menu with Shift and F10", async () => {
+test("open menus by keyboard", async () => {
     // open Count's menu from its header, then Rose's row menu from its name
     const sheet = drawSheet();
     const head = sheet.container.querySelector<HTMLElement>("th[data-column=count]");
@@ -1177,7 +1177,7 @@ test("open a column's menu with Alt and the down arrow, and a row's menu with Sh
     expect({ columnMenu, offered }).toEqual({ columnMenu: "true", offered: ["Water"] });
 });
 
-test("open a row's menu from its grip while a sort orders the rows, the grip refusing only the drag", async () => {
+test("open a row menu while sorted", async () => {
     // sort by Name, then click Rose's grip
     const sheet = drawSheet();
     sheet.container.querySelector<HTMLElement>("th[data-column=name] [data-slot=button]")?.click();
@@ -1199,7 +1199,7 @@ test("open a row's menu from its grip while a sort orders the rows, the grip ref
     });
 });
 
-test("offer moving a column left or right only where a movable column stands that way", () => {
+test("offer only possible column moves", () => {
     // open Name's menu, the first data column, and read its move items
     const sheet = drawSheet();
     sheet.container
@@ -1215,7 +1215,7 @@ test("offer moving a column left or right only where a movable column stands tha
     expect(moves).toEqual([["Move right", null]]);
 });
 
-test("select a block of cells by sweeping the pointer across them", () => {
+test("select a block by sweeping", () => {
     // press Fern's name and sweep to Rose's count, then let go
     const sheet = drawSheet();
     const cellOf = (row: string, column: string) =>
@@ -1233,7 +1233,7 @@ test("select a block of cells by sweeping the pointer across them", () => {
     expect(marked).toEqual(["fern:name", "fern:count", "rose:name", "rose:count"]);
 });
 
-test("read and write numbers as the language does", () => {
+test("read numbers by locale", () => {
     const german = Localization.of(Locale.parse("de"), []);
     const plain = DataTableEditor.number();
     const price = DataTableEditor.number({ style: "currency", currency: "EUR" });

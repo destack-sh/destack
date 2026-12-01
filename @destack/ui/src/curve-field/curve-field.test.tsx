@@ -4,7 +4,7 @@ import { flush } from "@destack/view";
 import { render } from "@destack/view/test";
 import { CurveField } from "./index.ts";
 
-test("move a control point by arrows, further with Shift, within the curve's time", () => {
+test("move a control point by keys", () => {
     const given: CubicBezier[] = [];
     const { container } = render(() => (
         <CurveField

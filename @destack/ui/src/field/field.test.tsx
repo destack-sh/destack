@@ -25,7 +25,7 @@ function controlClasses(container: Element): string[] {
     return [...container.querySelectorAll("input, select")].map((control) => control.className);
 }
 
-test("connect the label and description to the control by id", () => {
+test("connect label and description", () => {
     const { container } = render(() => (
         <Field>
             <FieldLabel>Email</FieldLabel>
@@ -40,7 +40,7 @@ test("connect the label and description to the control by id", () => {
     );
 });
 
-test("mark an invalid field's control and describe it by its error", () => {
+test("mark an invalid control", () => {
     const [error, setError] = createSignal<string | undefined>(undefined);
     const { container } = render(() => (
         <Field invalid={error() !== undefined}>
@@ -69,7 +69,7 @@ test("mark an invalid field's control and describe it by its error", () => {
     expect(classes(container)).toEqual(validClasses);
 });
 
-test("drop a cleared error from the control's descriptions", () => {
+test("drop cleared errors", () => {
     const [error, setError] = createSignal<string | undefined>("enter a title");
     const { container } = render(() => (
         <Field invalid={error() !== undefined}>
@@ -89,7 +89,7 @@ test("drop a cleared error from the control's descriptions", () => {
     );
 });
 
-test("list several errors once each, and children before errors", () => {
+test("list errors once", () => {
     const { container } = render(() => (
         <>
             <FieldError
@@ -121,7 +121,7 @@ test("disable a disabled field's control", () => {
     );
 });
 
-test("style an invalid field's controls as controls marked invalid themselves", () => {
+test("style invalid controls", () => {
     // draw each control in an invalid field and marked invalid outside a field
     const { container: inField } = render(() => (
         <>
@@ -150,7 +150,7 @@ test("style an invalid field's controls as controls marked invalid themselves", 
     expect(controlClasses(inField)).toEqual(controlClasses(marked));
 });
 
-test("prefer a control's attributes over its field's", () => {
+test("prefer control attributes", () => {
     const { container } = render(() => (
         <Field>
             <Input id="name" aria-describedby="hint" />
@@ -162,7 +162,7 @@ test("prefer a control's attributes over its field's", () => {
     );
 });
 
-test("render a fieldset of grouped fields with a legend, title and separator", () => {
+test("render a fieldset", () => {
     const { container } = render(() => (
         <FieldSet>
             <FieldLegend variant="label">Notifications</FieldLegend>
@@ -192,7 +192,7 @@ test("render a fieldset of grouped fields with a legend, title and separator", (
     );
 });
 
-test("pass a fieldset's size to the fieldsets inside, and an action into a legend's line", () => {
+test("pass fieldset size down", () => {
     const { container } = render(() => (
         <FieldSet size="sm">
             <FieldSet>
@@ -214,7 +214,7 @@ test("pass a fieldset's size to the fieldsets inside, and an action into a legen
     );
 });
 
-test("lay a label and its action out in a header, naming the control", () => {
+test("lay out a label header", () => {
     const { container } = render(() => (
         <Field orientation="horizontal">
             <FieldHeader>

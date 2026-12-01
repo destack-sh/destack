@@ -114,7 +114,7 @@ function Probe(properties: { readonly read: (control: OverflowControl) => void }
     return null;
 }
 
-test("show what fits before the menu, all of it without one", () => {
+test("show what fits", () => {
     const letters = ["a", "b", "c", "d"];
     const shown = [2, 3, 4].map((room) => {
         measureSteps(room);
@@ -125,7 +125,7 @@ test("show what fits before the menu, all of it without one", () => {
     expect(shown).toEqual(["a …", "a b …", "a b c d"]);
 });
 
-test("hide the lowest priority first, and one of infinity never", () => {
+test("hide by priority", () => {
     measureSteps(3);
     const priorities = new Map([
         ["a", -1],
@@ -142,7 +142,7 @@ test("hide the lowest priority first, and one of infinity never", () => {
     expect(shownIn(container)).toBe("d e …");
 });
 
-test("hide onward from the menu, then back from it", () => {
+test("hide from the menu outward", () => {
     const shown = [4, 3, 2].map((room) => {
         measureSteps(room);
 
@@ -163,7 +163,7 @@ test("hide onward from the menu, then back from it", () => {
     expect(shown).toEqual(["a … d z", "a … z", "… z"]);
 });
 
-test("follow what it has, showing what fits again", () => {
+test("reflow on change", () => {
     measureSteps(3);
     const [letters, setLetters] = createSignal<readonly string[]>(["a", "b", "c"], {
         ownedWrite: true,
@@ -182,7 +182,7 @@ test("follow what it has, showing what fits again", () => {
     expect(shown).toEqual(["a b c", "a b …", "b c d"]);
 });
 
-test("show a separator between two that show", () => {
+test("separate shown items", () => {
     measureSteps(5);
     const trail = render(() => (
         <Breadcrumb>
@@ -227,7 +227,7 @@ test("show a separator between two that show", () => {
     ]);
 });
 
-test("show a tab chosen from the menu, with the focus and the selection", async () => {
+test("show a chosen tab", async () => {
     measureSteps(3);
     const { container } = render(() => (
         <Tabs defaultValue="a">
@@ -257,7 +257,7 @@ test("show a tab chosen from the menu, with the focus and the selection", async 
     }).toEqual({ before: "a b …", items: ["c", "d"], after: "a d …", focused: "d" });
 });
 
-test("tell which do not fit, without a menu", () => {
+test("report overflow without a menu", () => {
     measureSteps(2);
     let control: OverflowControl | undefined;
     const { container } = render(() => (

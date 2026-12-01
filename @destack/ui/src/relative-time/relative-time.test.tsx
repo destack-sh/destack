@@ -23,7 +23,7 @@ function written(
     return container.textContent;
 }
 
-test("write a moment by its distance, and its date past the threshold", () => {
+test("write relative or absolute", () => {
     const date = new Date(testWorld().tab.clock.now() - 90 * 24 * 60 * MINUTE);
     const medium = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
 

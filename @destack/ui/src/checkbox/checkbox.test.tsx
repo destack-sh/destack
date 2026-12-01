@@ -10,7 +10,7 @@ function checked(container: Element): string[] {
     );
 }
 
-test("toggle a checkbox and its indicator on click, report an indeterminate one as mixed, and ignore a disabled one", () => {
+test("toggle a checkbox", () => {
     const { container } = render(() => (
         <>
             <Checkbox aria-label="Terms">
@@ -32,7 +32,7 @@ test("toggle a checkbox and its indicator on click, report an indeterminate one 
     );
 });
 
-test("leave a controlled checkbox at its owner's state, submit it under its name, and restore it on a form reset", () => {
+test("control and submit a checkbox", () => {
     const [isChosen, setChosen] = createSignal(false);
     const { container } = render(() => (
         <form>

@@ -41,7 +41,7 @@ function after(control: CropperControl, change: () => void): readonly number[] {
     return read(control.area());
 }
 
-test("take the most of an image, by a ratio and without", () => {
+test("fit the largest part", () => {
     expect([
         read(cropper({}).area()),
         read(cropper({ aspectRatio: 1 }).area()),
@@ -60,7 +60,7 @@ test("take the most of an image, by a ratio and without", () => {
     ]);
 });
 
-test("move and zoom a part within the image, a point kept in its place", () => {
+test("move and zoom a part", () => {
     const control = cropper({ aspectRatio: 1 });
 
     expect([
@@ -181,7 +181,7 @@ test.for([
     },
 );
 
-test("turn and mirror the same part, and take the most again", () => {
+test("turn and mirror a part", () => {
     const control = cropper({ defaultValue: { x: 10, y: 20, width: 300, height: 200 } });
 
     expect([
@@ -199,7 +199,7 @@ test("turn and mirror the same part, and take the most again", () => {
     ]);
 });
 
-test("turn a mirrored image the way it looks, and mirror it along both axes", () => {
+test("turn a mirrored image", () => {
     const control = cropper({ defaultValue: { x: 10, y: 20, width: 300, height: 200 } });
     const state = (): readonly unknown[] => [
         control.rotation(),
@@ -227,7 +227,7 @@ test("turn a mirrored image the way it looks, and mirror it along both axes", ()
     ]);
 });
 
-test("follow how the owner turns and mirrors it, and keep the least size", () => {
+test("follow owner rotation", () => {
     const given: unknown[] = [];
     const control = cropper({
         rotation: 90,
@@ -250,7 +250,7 @@ test("follow how the owner turns and mirrors it, and keep the least size", () =>
     ]);
 });
 
-test("tell the part a person settled on as it is then", () => {
+test("report the settled part", () => {
     const committed: (readonly number[])[] = [];
     const control = cropper({
         defaultValue: { x: 10, y: 20, width: 300, height: 200 },
@@ -270,7 +270,7 @@ test("tell the part a person settled on as it is then", () => {
     ]);
 });
 
-test("place the frame over the image, or the image below a frame that stays", () => {
+test("place frame over image", () => {
     const moving = cropper({ defaultValue: { x: 400, y: 300, width: 400, height: 300 } });
     const still = cropper({ fixedCropArea: true, aspectRatio: 1 });
     expect([placed(moving), placed(still)]).toEqual([
@@ -279,7 +279,7 @@ test("place the frame over the image, or the image below a frame that stays", ()
     ]);
 });
 
-test("leave a disabled cropper as it is", () => {
+test("ignore a disabled cropper", () => {
     const given: CropArea[] = [];
     const control = cropper({ disabled: true, onValueChange: (value) => void given.push(value) });
 

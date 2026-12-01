@@ -3,7 +3,7 @@ import { expect, test } from "@destack/test";
 import { markup, render } from "@destack/view/test";
 import { Item, ItemContent, ItemGroup, ItemTitle } from "./index.ts";
 
-test("list a group's items and leave a lone item without a role", () => {
+test("list grouped items", () => {
     const { container } = render(() => (
         <>
             <ItemGroup aria-label="Recent notes">
@@ -24,7 +24,7 @@ test("list a group's items and leave a lone item without a role", () => {
     );
 });
 
-test("style a link like an item, adding a hover background", () => {
+test("style a link as an item", () => {
     const { container } = render(() => (
         <>
             <Item variant="muted" />

@@ -132,7 +132,7 @@ function find(container: HTMLElement, slot: string, label: string): HTMLElement 
     return found;
 }
 
-test("move a card into the next column with Space and the arrow keys, leaving Enter to the card", () => {
+test("move a card by keyboard", () => {
     // press Enter, which leaves the card alone, then lift, cross a column and drop
     const { container, items } = drawBoard();
     find(container, "board-item", "Record the demo").focus();
@@ -165,7 +165,7 @@ test("move a card into the next column with Space and the arrow keys, leaving En
     });
 });
 
-test("drag a card with the pointer into an empty column, and leave it where it is short of the lift distance", () => {
+test("drag a card into empty columns", () => {
     stubPopovers();
     // lay out three columns side by side, each card forty pixels high
     const { container, items } = drawBoard();
@@ -221,7 +221,7 @@ test("drag a card with the pointer into an empty column, and leave it where it i
     });
 });
 
-test("move a column along the row by its handle, reported apart from card moves", () => {
+test("move a column by its handle", () => {
     // lift Doing by its handle and move it before To do
     const { container, items, columns } = drawBoard();
     find(container, "board-column", "Doing")
@@ -243,7 +243,7 @@ test("move a column along the row by its handle, reported apart from card moves"
     });
 });
 
-test("move the focus across columns with the arrows, skipping empty ones, and open a card with Enter", () => {
+test("move focus across columns", () => {
     // focus the first card, step right twice and down, then open the focused card
     const { container, opened } = drawBoard();
     const cards = container.querySelectorAll<HTMLElement>("[data-slot=board-item]");
@@ -272,7 +272,7 @@ test("move the focus across columns with the arrows, skipping empty ones, and op
     });
 });
 
-test("select cards with x, shift and the arrows and command-click, clear them with Escape, and select all", () => {
+test("select cards by keys", () => {
     // read the selected cards after each step
     const { container, opened } = drawBoard();
     const cards = [...container.querySelectorAll<HTMLElement>("[data-slot=board-item]")];
@@ -325,7 +325,7 @@ test("select cards with x, shift and the arrows and command-click, clear them wi
     });
 });
 
-test("skip a column a card may not enter, which the drag marks as refusing it", () => {
+test("skip a refusing column", () => {
     // refuse Doing to every card, then move a card right from To do
     const { container, items } = drawBoard((_item, column) => column !== "doing");
     container.querySelector<HTMLElement>("[data-slot=board-item]")?.focus();
@@ -356,7 +356,7 @@ test("skip a column a card may not enter, which the drag marks as refusing it", 
     });
 });
 
-test("move a card into another column and on again, its card remounting in each column it lands in", () => {
+test("remount a card per column", () => {
     // render a board whose columns re-render their cards from the moves
     const [cards, setCards] = createSignal<Record<string, readonly string[]>>({
         todo: ["Write the post"],
@@ -518,7 +518,7 @@ function moveOf(move: BoardMove): string {
     return `${move.id} → ${move.lane ?? "-"}/${move.column} after ${move.previous ?? "-"} before ${move.next ?? "-"}`;
 }
 
-test("move every selected card with the one lifted, in the board's order, one after another", () => {
+test("move selected cards together", () => {
     // select a and b in To do with x, then lift b and drop it into Doing before c
     const board = drawTeam({ todo: ["a", "b"], doing: ["c"] });
     find(board.container, "board-item", "a").focus();
@@ -536,7 +536,7 @@ test("move every selected card with the one lifted, in the board's order, one af
     ]);
 });
 
-test("move the focused card a column over with Shift+Alt and the arrows, at its row, not past the edge", () => {
+test("move the focused card by Shift+Alt", () => {
     // the second card in To do, beside two cards in Doing
     const board = drawTeam({ todo: ["a", "b"], doing: ["c", "d"] });
     find(board.container, "board-item", "b").focus();
@@ -547,7 +547,7 @@ test("move the focused card a column over with Shift+Alt and the arrows, at its 
     expect(board.moves.map(moveOf)).toEqual(["b → -/doing after c before d"]);
 });
 
-test("open a card's menu with a right click: open, move, and delete", async () => {
+test("open a card's context menu", async () => {
     // right-click c in Doing, then choose to move it to Done
     const board = drawTeam({ todo: ["a"], doing: ["c"] });
     await choose(board.container, "c", "Move to…");
@@ -575,7 +575,7 @@ test("open a card's menu with a right click: open, move, and delete", async () =
     });
 });
 
-test("write cards into a column by its composer and by c, closing on Escape", () => {
+test("write cards by the composer", () => {
     // open To do's composer by its button, write two cards, then c in Doing and Escape
     const board = drawTeam({ todo: ["a"], doing: ["c"] });
     const add = board.container.querySelectorAll<HTMLElement>("[data-slot=board-composer-open]");
@@ -619,7 +619,7 @@ test("write cards into a column by its composer and by c, closing on Escape", ()
     });
 });
 
-test("count each column's cards against its limit, and list a hidden column at the row's end", () => {
+test("count cards against limits", () => {
     // three cards in Doing against a limit of two, To do hidden
     const board = drawTeam({ todo: ["a"], doing: ["b", "c", "d"] }, { limit: 2, hidden: ["todo"] });
     const counts = [...board.container.querySelectorAll("[data-slot=board-column-count]")].map(
@@ -656,7 +656,7 @@ test("count each column's cards against its limit, and list a hidden column at t
     });
 });
 
-test("walk the focus down into the next lane's cell, and move cards past the next and a lane over by Shift+Alt", () => {
+test("walk focus across lanes", () => {
     // two people's lanes, each with cards in To do
     const board = drawTeam(
         { "ada todo": ["a1", "a2"], "grace todo": ["g1"], "grace doing": ["g2"] },
@@ -679,7 +679,7 @@ test("walk the focus down into the next lane's cell, and move cards past the nex
     });
 });
 
-test("leave a sorted cell's order to its owner, reporting only moves into another cell", () => {
+test("report moves out of sorted cells", () => {
     // lift a in a sorted board and step it below b, then on into Doing
     const board = drawTeam({ todo: ["a", "b"], doing: [] }, { order: "sorted" });
     find(board.container, "board-item", "a").focus();
@@ -694,7 +694,7 @@ test("leave a sorted cell's order to its owner, reporting only moves into anothe
     expect(board.moves.map(moveOf)).toEqual(["a → -/doing after - before -"]);
 });
 
-test("take an item of another view dropped into a column, with the cards it lands between", () => {
+test("take items from other views", () => {
     // an event dragged by the pointer from beside the board into Doing, above its card
     stubPopovers();
     let element: HTMLElement | undefined;
@@ -776,7 +776,7 @@ test("take an item of another view dropped into a column, with the cards it land
     ]);
 });
 
-test("collapse a lane to its header, its cards out of the focus walk and the steps", () => {
+test("collapse a lane", () => {
     // the first person's lane collapsed above the second's
     const board = drawTeam(
         { "ada todo": ["a1"], "grace todo": ["g1"] },
@@ -796,7 +796,7 @@ test("collapse a lane to its header, its cards out of the focus walk and the ste
     }).toEqual({ collapsed: ["ada"], focused: "g1", moves: [] });
 });
 
-test("follow the hidden columns the owner controls, reporting each toggle", () => {
+test("follow controlled hidden columns", () => {
     // the owner leaves To do hidden until it hears of a toggle
     stubPopovers();
     const [hidden, setHidden] = createSignal<readonly string[]>(["todo"]);
@@ -834,7 +834,7 @@ test("follow the hidden columns the owner controls, reporting each toggle", () =
     });
 });
 
-test("refuse a board whose columns hide with no list of hidden columns", () => {
+test("refuse hidden columns without a list", () => {
     // a column menu, whose Hide needs a hidden list the columns row leaves out
     stubPopovers();
     const { container } = render(() => (
@@ -857,7 +857,7 @@ test("refuse a board whose columns hide with no list of hidden columns", () => {
     );
 });
 
-test("refuse a board whose owner hides a column once it shows, with no list of hidden columns", () => {
+test("refuse hiding a shown column uncontrolled", () => {
     // show every column, then hide To do by the owner's state
     const [hidden, setHidden] = createSignal<readonly string[]>([]);
     const { container } = render(() => (
@@ -897,7 +897,7 @@ function chooseInColumnMenu(container: HTMLElement, column: number, item: string
     flush();
 }
 
-test("open a new card at a column's top from its header's new button, focusing it again on Escape", async () => {
+test("open a card from the header", async () => {
     // press Doing's new button, type a title and press Enter, then Escape
     const board = drawTeam({ todo: ["a"], doing: ["b"] });
     board.container.querySelectorAll<HTMLElement>("[data-slot=board-column-add]")[1]?.click();
@@ -927,7 +927,7 @@ test("open a new card at a column's top from its header's new button, focusing i
     });
 });
 
-test("open a new card from a column's header in the first shown lane of a board with lanes", () => {
+test("open a card in lane one", () => {
     // collapse Ada's lane, then press Doing's new button and write a title
     stubPopovers();
     const created: BoardDraft[] = [];
@@ -974,7 +974,7 @@ test("open a new card from a column's header in the first shown lane of a board 
     expect(created).toEqual([{ column: "doing", lane: "grace", title: "c", position: "start" }]);
 });
 
-test("land a card dropped on a hidden column's row at the column's end", () => {
+test("drop on a hidden column's end", () => {
     // lift a in To do and step it right past Done onto the hidden Doing's row at the row's end
     const board = drawTeam({ todo: ["a"], doing: ["b", "c"] }, { hidden: ["doing"] });
     find(board.container, "board-item", "a").focus();
@@ -985,7 +985,7 @@ test("land a card dropped on a hidden column's row at the column's end", () => {
     expect(board.moves.map(moveOf)).toEqual(["a → -/doing after c before -"]);
 });
 
-test("land a card dropped on a hidden column's row in its lane on a board with lanes", () => {
+test("drop on a lane's hidden column", () => {
     // drag g in Grace's To do onto the hidden Doing's row, which every lane's Doing aims at
     const board = drawTeam(
         { "ada todo": ["a"], "ada doing": ["d"], "grace todo": ["g"], "grace doing": ["x"] },
@@ -1020,7 +1020,7 @@ test("land a card dropped on a hidden column's row in its lane on a board with l
     expect(board.moves.map(moveOf)).toEqual(["g → grace/doing after x before -"]);
 });
 
-test("replace a board's list of hidden columns with another in one change", () => {
+test("replace hidden columns at once", () => {
     // swap one hidden list for another, the new one mounting as the old one leaves
     const [isCompact, setCompact] = createSignal(false);
     const { container } = render(() => (
@@ -1048,7 +1048,7 @@ test("replace a board's list of hidden columns with another in one change", () =
     ).toEqual(["compact"]);
 });
 
-test("refuse a second list of hidden columns on one board", () => {
+test("refuse a second hidden column list", () => {
     // mount two hidden lists in the columns row
     const { container } = render(() => (
         <Errored fallback={(error) => String(error())}>
@@ -1070,7 +1070,7 @@ test("refuse a second list of hidden columns on one board", () => {
     );
 });
 
-test("land a card dragged by the pointer onto a hidden column's row at the column's end", () => {
+test("drag onto a hidden column's end", () => {
     // lay out To do's card and the hidden Doing's row apart, then drag the card onto the row
     const board = drawTeam({ todo: ["a"], doing: ["b", "c"] }, { hidden: ["doing"] });
     const card = find(board.container, "board-item", "a");
@@ -1102,7 +1102,7 @@ test("land a card dragged by the pointer onto a hidden column's row at the colum
     expect(board.moves.map(moveOf)).toEqual(["a → -/doing after c before -"]);
 });
 
-test("select every shown card with Mod+A and delete them, leaving a hidden column's cards out", () => {
+test("select all and delete shown cards", () => {
     // the hidden Done column, whose card stays out of the selection
     const board = drawTeam({ todo: ["a"], doing: ["b"], done: ["c"] }, { hidden: ["done"] });
     find(board.container, "board-item", "a").focus();
@@ -1116,7 +1116,7 @@ test("select every shown card with Mod+A and delete them, leaving a hidden colum
     expect(board.removed).toEqual([["a", "b"]]);
 });
 
-test("offer a selection's menu no Open, and only the columns that let every card in", async () => {
+test("limit the selection menu's moves", async () => {
     // a and b selected, Done refusing a
     stubPopovers();
     const board = drawTeam(
@@ -1244,7 +1244,7 @@ function menuTitles(): string[] {
     );
 }
 
-test("delete a card from its menu, the focus moving to the card after it, the menu closing cleanly", async () => {
+test("delete a card from its menu", async () => {
     // b deleted from its menu, between a and c
     const board = drawLive({ todo: ["a", "b", "c"] });
     await choose(board.container, "b", "Delete");
@@ -1255,7 +1255,7 @@ test("delete a card from its menu, the focus moving to the card after it, the me
     }).toEqual({ cards: { todo: ["a", "c"] }, focused: "c" });
 });
 
-test("move a card to another column from its menu, the focus following it there", async () => {
+test("move a card from its menu", async () => {
     // a moved to Done from its menu
     const board = drawLive({ todo: ["a"], done: ["d"] });
     await choose(board.container, "a", "Move to…", "done");
@@ -1266,7 +1266,7 @@ test("move a card to another column from its menu, the focus following it there"
     }).toEqual({ cards: { todo: [], done: ["d", "a"] }, focused: "a" });
 });
 
-test("confine the arrow keys of an open card menu to the menu, away from the cards", () => {
+test("confine arrow keys to the menu", () => {
     // the menu opened on a, then the right arrow pressed in it
     const board = drawLive({ todo: ["a"], doing: ["b"] });
     find(board.container, "board-item", "a").dispatchEvent(
@@ -1292,7 +1292,7 @@ test("confine the arrow keys of an open card menu to the menu, away from the car
     expect(focused).toBe("menuitem");
 });
 
-test("step a lifted card across its lane's columns by keys, never into the next lane", () => {
+test("step a lifted card in-lane", () => {
     // a1 lifted in Ada's To do and stepped right three times
     const board = drawLive(
         { "ada todo": ["a1"], "ada doing": [], "ada done": [], "grace todo": ["g1"] },
@@ -1312,7 +1312,7 @@ test("step a lifted card across its lane's columns by keys, never into the next 
     });
 });
 
-test("move the selection by Shift+Alt from the focused card, whichever card was selected first", () => {
+test("extend selection from the focused card", () => {
     // a in To do selected first, then c in Doing, focused, then Shift+Alt+Right
     const board = drawLive({ todo: ["a"], doing: ["c"], done: [] });
     find(board.container, "board-item", "a").focus();
@@ -1324,7 +1324,7 @@ test("move the selection by Shift+Alt from the focused card, whichever card was 
     expect(board.cards()).toEqual({ todo: [], doing: [], done: ["a", "c"] });
 });
 
-test("focus the composer c opens from a card, and hand the focus back to that card on Escape", async () => {
+test("return focus from the composer", async () => {
     // c pressed on b in To do
     const board = drawTeam({ todo: ["a", "b"] });
     find(board.container, "board-item", "b").focus();
@@ -1402,7 +1402,7 @@ async function closeAfterDeleting(
     return container.ownerDocument.activeElement?.textContent;
 }
 
-test("focus the card nearest a deleted opener on Escape, else the board's first card", async () => {
+test("focus the nearest card on Escape", async () => {
     // delete Doing's d beside c and e, then d and the c nearest it
     const nearest = await closeAfterDeleting({ todo: ["a"], doing: ["c", "d", "e"] }, ["d"]);
     const first = await closeAfterDeleting({ todo: ["a"], doing: ["c", "d"] }, ["d", "c"]);
@@ -1410,7 +1410,7 @@ test("focus the card nearest a deleted opener on Escape, else the board's first 
     expect([nearest, first]).toEqual(["e", "a"]);
 });
 
-test("leave fixed cards and the cards of a board without a move handler where they are", () => {
+test("leave fixed cards in place", () => {
     // a fixed card, and a board that hands no moves on
     stubPopovers();
     const { container } = render(() => (
@@ -1457,7 +1457,7 @@ test("leave fixed cards and the cards of a board without a move handler where th
     ]);
 });
 
-test("extend a selection with shift across a hidden column, leaving its cards out", () => {
+test("skip hidden columns in selection", () => {
     // a in To do, the hidden Doing's b, and c in Done
     const board = drawTeam({ todo: ["a"], doing: ["b"], done: ["c"] }, { hidden: ["doing"] });
     click(find(board.container, "board-item", "a"), { metaKey: true });
@@ -1472,7 +1472,7 @@ test("extend a selection with shift across a hidden column, leaving its cards ou
     ).toEqual(["a", "c"]);
 });
 
-test("focus the nearest shown card once a cell's last card goes", async () => {
+test("focus the nearest card after removal", async () => {
     // b, Doing's only card, deleted from its menu, a waiting in To do
     const board = drawLive({ todo: ["a"], doing: ["b"], done: [] });
     await choose(board.container, "b", "Delete");
@@ -1480,7 +1480,7 @@ test("focus the nearest shown card once a cell's last card goes", async () => {
     expect(board.container.ownerDocument.activeElement?.textContent).toBe("a");
 });
 
-test("refuse a composer on a board that takes no new cards", () => {
+test("refuse a composer without new cards", () => {
     // a composer on a board without onCreate
     stubPopovers();
     const { container } = render(() => (
@@ -1533,7 +1533,7 @@ function mountedCards(container: HTMLElement): string[] {
     );
 }
 
-test("mount a long column's cards in view, each placed among all its cards, and the focus past them", () => {
+test("mount a long column virtually", () => {
     // focus the first card, then jump to the last, which mounts as the column reveals it
     const container = drawLongBoard((card) => card);
     const before = mountedCards(container);
@@ -1554,7 +1554,7 @@ test("mount a long column's cards in view, each placed among all its cards, and 
     });
 });
 
-test("refuse a virtual list in a board column that reads no text of its cards", () => {
+test("refuse a virtual list without text", () => {
     const container = drawLongBoard();
 
     expect(container.textContent).toBe(
@@ -1562,7 +1562,7 @@ test("refuse a virtual list in a board column that reads no text of its cards", 
     );
 });
 
-test("open a card's menu on its first item, by a right click and by Shift and F10", () => {
+test("open the menu by keyboard", () => {
     // open the first card's menu by pointer, close it, then open it by key
     stubPopovers();
     const board = drawTeam({ todo: ["a"], doing: [], done: [] });

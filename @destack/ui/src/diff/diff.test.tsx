@@ -37,7 +37,7 @@ function show(view: () => JSX.Element): Element {
     return container;
 }
 
-test("show changed lines with their numbers and words, and reveal what is folded away", () => {
+test("show changes and folds", () => {
     const container = show(() => (
         <Diff
             aria-label="Lines"
@@ -77,7 +77,7 @@ test("show changed lines with their numbers and words, and reveal what is folded
     expect(rowsOf(container).slice(0, 2)).toEqual(["1|1|line 1", "2|2|line 2"]);
 });
 
-test("put each changed line beside the one in its place where it is split", () => {
+test("split changes side by side", () => {
     const container = show(() => (
         <Diff aria-label="Plans" layout="split" before={"a\nb\n"} after={"a\nc\nd\n"} />
     ));
@@ -85,7 +85,7 @@ test("put each changed line beside the one in its place where it is split", () =
     expect(rowsOf(container)).toEqual(["1|a|1|a", "2|removedb|2|addedc", "||3|addedd"]);
 });
 
-test("read a patch with its path, its counts and only the lines it has", () => {
+test("read a patch", () => {
     const { files } = Patch.read(
         [
             "diff --git a/old.ts b/new.ts",
@@ -130,7 +130,7 @@ test("read a patch with its path, its counts and only the lines it has", () => {
     });
 });
 
-test("color each text by its grammar, with changed words marked", () => {
+test("highlight by grammar", () => {
     const container = show(() => (
         <Diff
             aria-label="Port"
@@ -156,7 +156,7 @@ test("color each text by its grammar, with changed words marked", () => {
     ]);
 });
 
-test("go between changes, accept, reject and comment on them by their actions", () => {
+test("navigate and review changes", () => {
     const done: string[] = [];
     const container = show(() => (
         <Diff
@@ -181,7 +181,7 @@ test("go between changes, accept, reject and comment on them by their actions", 
     });
 });
 
-test("select a line, extend to another and leave it, and show what stands under a line", () => {
+test("select lines and peek", () => {
     const selections: (string | undefined)[] = [];
     const [annotations, setAnnotations] = createSignal<readonly DiffAnnotation[]>([]);
     const container = show(() => (
@@ -217,7 +217,7 @@ test("select a line, extend to another and leave it, and show what stands under 
     });
 });
 
-test("show lines far ahead at once, and color them as they are parsed", async () => {
+test("render far lines lazily", async () => {
     // take lines enough that the last one is many slices ahead
     const lines = Array.from(
         { length: 4000 },
@@ -250,7 +250,7 @@ test("show lines far ahead at once, and color them as they are parsed", async ()
     });
 });
 
-test("mark a last line whose break only one text has, and say why nothing else shows", () => {
+test("mark a missing last newline", () => {
     const container = show(() => <Diff aria-label="End" before={"a\nb"} after={"a\nb\nc\n"} />);
     const marked = [...container.querySelectorAll("[title]")].map((mark) => [
         mark.getAttribute("title"),

@@ -40,7 +40,7 @@ function slots(container: Element): string[] {
     );
 }
 
-test("offer one-time code autofill on a native input its field labels", () => {
+test("offer code autofill", () => {
     const container = drawCode([], []);
     const input = container.querySelector("input");
     expect([
@@ -51,7 +51,7 @@ test("offer one-time code autofill on a native input its field labels", () => {
     ]).toEqual(["one-time-code", "numeric", "4", true]);
 });
 
-test("show each digit in its slot, dropping other characters, and report the complete code", () => {
+test("fill digit slots", () => {
     const changes: string[] = [];
     const completions: string[] = [];
     const container = drawCode(changes, completions);
@@ -67,7 +67,7 @@ test("show each digit in its slot, dropping other characters, and report the com
     ]);
 });
 
-test("mark the slot with the caret while the input has the focus", () => {
+test("mark the caret slot", () => {
     const container = drawCode([], []);
     const input = container.querySelector("input");
     input?.focus();

@@ -15,7 +15,7 @@ function shares(container: Element): string[] {
     );
 }
 
-test("split a group by its panels' shares, the splitter reporting the first panel's share and limits", () => {
+test("split by panel shares", () => {
     const { container } = render(() => (
         <ResizablePanelGroup direction="horizontal">
             <ResizablePanel defaultSize={30} minSize={20} maxSize={60}>
@@ -43,7 +43,7 @@ function press(container: Element, key: string): void {
     flush();
 }
 
-test("move the panels beside a handle after a panel mounts between others", async () => {
+test("reflow after a panel mounts", async () => {
     // show the list between the notebooks and the note, then move its handle a step
     const [isListed, setListed] = createSignal(false);
     const layouts: (readonly number[])[] = [];
@@ -77,7 +77,7 @@ test("move the panels beside a handle after a panel mounts between others", asyn
     });
 });
 
-test("collapse a collapsible panel on Enter and restore it to its smallest share, reporting each layout", () => {
+test("collapse and restore by Enter", () => {
     const layouts: (readonly number[])[] = [];
     const { container } = render(() => (
         <ResizablePanelGroup onLayout={(layout) => layouts.push(layout)}>
@@ -102,7 +102,7 @@ test("collapse a collapsible panel on Enter and restore it to its smallest share
     ]);
 });
 
-test("restore the layout a group saved under its id", async () => {
+test("restore a saved layout", async () => {
     // save a layout in a tab's storage, and render the group in that tab
     await using simulation = testSimulation();
     const tab = new BrowserSimulation(simulation).environment("tab");
@@ -124,7 +124,7 @@ test("restore the layout a group saved under its id", async () => {
     ]);
 });
 
-test("keep a panel's content as its share changes", () => {
+test("retain panel content", () => {
     let built = 0;
     const Count = (): JSX.Element => {
         built += 1;

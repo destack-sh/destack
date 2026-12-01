@@ -24,7 +24,7 @@ function rendered(container: Element): string[] {
     );
 }
 
-test("render only the items in view with some to spare, and others as the list scrolls", () => {
+test("render items in view", () => {
     // render a thousand rows, then scroll fifty rows down
     layOutElements({ client: VIEWPORT, scroll: 1000 * ITEM });
     const each = Array.from({ length: 1000 }, (_, index) => `row ${String(index)}`);
@@ -62,7 +62,7 @@ test("render only the items in view with some to spare, and others as the list s
     });
 });
 
-test("follow the items as they change, reuse an item's content while its place changes, and hand out the virtualizer", () => {
+test("follow changing items", () => {
     // render three rows that count their renders, then add one in front
     layOutElements({ client: VIEWPORT, scroll: 1000 * ITEM });
     const [each, setEach] = createSignal([{ id: "a" }, { id: "b" }, { id: "c" }]);
@@ -103,7 +103,7 @@ test("follow the items as they change, reuse an item's content while its place c
     });
 });
 
-test("hand the list around its keys and places, and mount the item it persists out of view", () => {
+test("mount persisted items", () => {
     // render a thousand rows inside a list that persists the five hundredth
     layOutElements({ client: VIEWPORT, scroll: 1000 * ITEM });
     const each = Array.from({ length: 1000 }, (_, index) => `row ${String(index)}`);
@@ -135,7 +135,7 @@ test("hand the list around its keys and places, and mount the item it persists o
     });
 });
 
-test("refuse a virtual list without item keys inside a list that reads its keys", () => {
+test("refuse lists without keys", () => {
     const host: VirtualHost = { add: () => undefined, persisted: () => [] };
     const { container } = render(() => (
         <Errored fallback={(error) => String(error())}>
@@ -152,7 +152,7 @@ test("refuse a virtual list without item keys inside a list that reads its keys"
     );
 });
 
-test("reveal an item by its key, scrolling it into view, and refuse a key the list lacks", () => {
+test("reveal by key", () => {
     // render a thousand rows inside a list that reads them, then reveal the five hundredth
     layOutElements({ client: VIEWPORT, scroll: 1000 * ITEM });
     const each = Array.from({ length: 1000 }, (_, index) => `row ${String(index)}`);
@@ -178,7 +178,7 @@ test("reveal an item by its key, scrolling it into view, and refuse a key the li
     );
 });
 
-test("estimate each item with the gap after it, revealing an item past the gaps before it", () => {
+test("estimate with gaps", () => {
     // render a thousand rows apart by ten pixels, then reveal the five hundredth
     layOutElements({ client: VIEWPORT, scroll: 1000 * ITEM });
     const each = Array.from({ length: 1000 }, (_, index) => `row ${String(index)}`);
@@ -206,7 +206,7 @@ test("estimate each item with the gap after it, revealing an item past the gaps 
     expect(scroller?.scrollTop).toBe(501 * (ITEM + 10) - VIEWPORT);
 });
 
-test("read a gap given as a CSS length in pixels, estimating each item with it", () => {
+test("read CSS gaps", () => {
     // render a thousand rows apart by a length measured at ten pixels
     layOutElements({ client: VIEWPORT, scroll: 1000 * ITEM });
     Object.defineProperty(HTMLElement.prototype, "getBoundingClientRect", {

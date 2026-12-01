@@ -16,7 +16,7 @@ function click(container: Element, index: number): void {
     flush();
 }
 
-test("check values apart and all at once by the parent, leaving a disabled box as it is", () => {
+test("check values by the parent", () => {
     const given: (readonly string[])[] = [];
     const { container } = render(() => (
         <form>
@@ -56,7 +56,7 @@ test("check values apart and all at once by the parent, leaving a disabled box a
     ]);
 });
 
-test("follow the owner's values, and leave a read-only group alone", () => {
+test("follow owner values in a group", () => {
     const [values, setValues] = createSignal<readonly string[]>(["a"]);
     const { container } = render(() => (
         <>

@@ -50,7 +50,7 @@ function read(where: JsonCondition): unknown {
     return root.match === "OR" ? { OR: rulesOf(root) } : rulesOf(root);
 }
 
-test("read the conditions people and programs write", () => {
+test("read written conditions", () => {
     expect([
         read({}),
         read({ state: "open", title: { ilike: "%book%" } }),
@@ -89,7 +89,7 @@ test("read the conditions people and programs write", () => {
     ]);
 });
 
-test("write what a person adds, changes and removes, unfinished conditions left out", () => {
+test("write edited conditions", () => {
     const given: JsonCondition[] = [];
     const [where, setWhere] = createSignal<JsonCondition>({ author: { name: "Ada" } });
     const control = new FilterControl({
@@ -170,7 +170,7 @@ test("read back every comparison it writes", () => {
     expect(lost).toEqual([]);
 });
 
-test("match rows as the engine does, spans of time from a moment", () => {
+test("match rows like the engine", () => {
     const moment = { now: Date.UTC(2026, 10, 25, 12), timeZone: "UTC" };
     const control = new FilterControl({ filters: FILTERS });
     const within = present(control.comparisons("due")[0], "within");
@@ -188,7 +188,7 @@ test("match rows as the engine does, spans of time from a moment", () => {
     ]).toEqual([true, true, false, true, false, true, true]);
 });
 
-test("show conditions in words, and change them by their parts", () => {
+test("show conditions in words", () => {
     stubPopovers();
     const given: JsonCondition[] = [];
     const { container } = render(() => (
@@ -222,7 +222,7 @@ test("show conditions in words, and change them by their parts", () => {
     ]);
 });
 
-test("group conditions, and change how they combine", () => {
+test("group conditions", () => {
     stubPopovers();
     const given: JsonCondition[] = [];
     const { container } = render(() => (
@@ -252,7 +252,7 @@ test("group conditions, and change how they combine", () => {
     ]);
 });
 
-test("offer spans and choices as values to add at once", () => {
+test("offer spans and choices", () => {
     const control = new FilterControl({ filters: FILTERS });
     const id = control.add("state", ["done"]);
     flush();

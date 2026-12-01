@@ -86,7 +86,7 @@ function isBuildFailure(error: unknown): error is BuildFailure {
     return error instanceof Error && "errors" in error && Array.isArray(error.errors);
 }
 
-test("pass each literal-named icon its bodies from a static import of its module", () => {
+test("inline literal icon bodies", () => {
     // transform a module drawing two literal-named icons, one twice, and passed bodies
     const icon = iconPlugin();
     const transformed = invoke(icon.transform, [
@@ -146,7 +146,7 @@ test("pass each literal-named icon its bodies from a static import of its module
     });
 });
 
-test("refuse an icon with neither a literal name nor bodies, naming both alternatives", async () => {
+test("refuse icons without name or bodies", async () => {
     // transform a module drawing an icon whose name is computed
     const source = [
         'import { Icon, type IconName } from "@destack/ui/icon";',
@@ -162,7 +162,7 @@ test("refuse an icon with neither a literal name nor bodies, naming both alterna
     );
 });
 
-test("leave icons with passed bodies as written, with or without spread properties", () => {
+test("leave passed bodies as written", () => {
     // transform a module whose icons take their bodies from properties
     const icon = iconPlugin();
     const transformed = invoke(icon.transform, [
@@ -185,7 +185,7 @@ test("leave icons with passed bodies as written, with or without spread properti
     expect(transformed).toBeUndefined();
 });
 
-test("refuse an icon with spread properties and no bodies, whose name the build cannot read", async () => {
+test("refuse spread icons without bodies", async () => {
     // transform a module drawing an icon whose properties may include its name
     const source = [
         'import { Icon, type IconProperties } from "@destack/ui/icon";',
@@ -201,7 +201,7 @@ test("refuse an icon with spread properties and no bodies, whose name the build 
     );
 });
 
-test("refuse an icon drawn through a namespace import without bodies", async () => {
+test("refuse namespace icons without bodies", async () => {
     // transform a module drawing the icon component as a namespace member
     const source = [
         'import * as icons from "@destack/ui/icon";',

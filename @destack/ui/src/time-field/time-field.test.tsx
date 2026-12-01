@@ -30,7 +30,7 @@ function segments(container: Element): (string | null)[][] {
     ]);
 }
 
-test("type a time on a 12-hour clock, choosing the day period by its letter", () => {
+test("type a 12-hour time", () => {
     const changes: (PlainTime | undefined)[] = [];
     const container = drawIn("en-US", () => (
         <TimeField aria-label="Starts" onValueChange={(value) => changes.push(value)} />
@@ -48,7 +48,7 @@ test("type a time on a 12-hour clock, choosing the day period by its letter", ()
     ]);
 });
 
-test("type a time on a 24-hour clock without a day period, and wrap a stepped minute", () => {
+test("type a 24-hour time", () => {
     const changes: (PlainTime | undefined)[] = [];
     const container = drawIn("de-AT", () => (
         <TimeField aria-label="Beginn" onValueChange={(value) => changes.push(value)} />
@@ -65,7 +65,7 @@ test("type a time on a 24-hour clock without a day period, and wrap a stepped mi
     ]);
 });
 
-test("show a controlled time set from outside in its segments", () => {
+test("show a controlled time", () => {
     const container = drawIn("en-US", () => <TimeField aria-label="Starts" value="00:05" />);
     expect(container.textContent).toBe("12:05 AM");
 });

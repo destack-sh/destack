@@ -25,7 +25,7 @@ function enter(container: Element, held: KeyboardEventInit = {}): boolean {
     return event.defaultPrevented;
 }
 
-test("render a composer's header, addon, text and footer as a form", () => {
+test("render a composer as a form", () => {
     const { container } = render(() => (
         <Composer>
             <ComposerFrame>
@@ -79,7 +79,7 @@ test.for([
     },
 );
 
-test("stop the answer under way in place of sending, and take nothing while disabled", () => {
+test("stop an answer instead of sending", () => {
     // send, stop, then press while disabled
     const given: string[] = [];
     const [isBusy, setBusy] = createSignal(false);
@@ -127,7 +127,7 @@ test("stop the answer under way in place of sending, and take nothing while disa
     });
 });
 
-test("send and stop from any element its text renders", () => {
+test("send and stop from any element", () => {
     const given: string[] = [];
     const [isBusy, setBusy] = createSignal(false);
     const { container } = render(() => (
@@ -157,7 +157,7 @@ test("send and stop from any element its text renders", () => {
     expect(given).toEqual(["send", "stop"]);
 });
 
-test("send nothing by Enter while its button is disabled", () => {
+test("block Enter while disabled", () => {
     // press Enter with the button disabled, then enabled
     let sent = 0;
     const [isEmpty, setEmpty] = createSignal(true);

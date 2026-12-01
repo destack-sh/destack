@@ -52,7 +52,7 @@ function draw() {
     return { container, film, press, time, tell };
 }
 
-test("play, skip and mute by keys", () => {
+test("control playback by keys", () => {
     const { press } = draw();
 
     expect([" ", "l", "ArrowRight", "j", "m", "k"].map(press)).toEqual([
@@ -88,7 +88,7 @@ test("write and say the time", () => {
     ]);
 });
 
-test("tell of a film that fails, and try it again", () => {
+test("retry a failed film", () => {
     const { container, film, tell } = draw();
     const load = vi.spyOn(film, "load").mockImplementation(() => {});
     Object.defineProperty(film, "error", { get: () => ({ code: 4 }), configurable: true });
@@ -135,7 +135,7 @@ test("offer what comes before and after", () => {
     expect(ran).toEqual(["previous", "next", "ended"]);
 });
 
-test("go to a time by its action", async () => {
+test("seek by action", async () => {
     stubPopovers();
     const actions = new ActionRegistry();
     const control = new PlayerControl();
@@ -170,7 +170,7 @@ test("play by parts of its own", () => {
     ]);
 });
 
-test("take the focus once, as it starts", async () => {
+test("take focus on start", async () => {
     const { container, film, tell } = draw();
     container.querySelector<HTMLElement>("[data-slot=player-start-button]")?.click();
     await Promise.resolve();

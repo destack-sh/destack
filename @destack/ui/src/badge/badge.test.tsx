@@ -8,7 +8,7 @@ test("render a span with its variant", () => {
     expect(markup(container)).toBe('<span data-slot="badge" data-variant="outline">Draft</span>');
 });
 
-test("style a link like a badge of the same variant", () => {
+test("style a link as a badge", () => {
     const { container } = render(() => (
         <>
             <Badge variant="outline" />
@@ -21,7 +21,7 @@ test("style a link like a badge of the same variant", () => {
     expect(link).toBe(badge);
 });
 
-test("paint a badge in its hue and report the hue, apart from an accent badge", () => {
+test("paint a badge in its hue", () => {
     const { container } = render(() => (
         <>
             <Badge variant="soft" color="green">

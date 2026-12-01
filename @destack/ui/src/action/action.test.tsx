@@ -71,7 +71,7 @@ async function pressButton(container: HTMLElement, title: string): Promise<void>
     flush();
 }
 
-test("run an action from its button, with its keys told and its given values", async () => {
+test("run an action from its button", async () => {
     // press the two buttons that need nothing more
     const { container, ran } = drawNote();
     const [first] = container.querySelectorAll("button");
@@ -84,7 +84,7 @@ test("run an action from its button, with its keys told and its given values", a
     });
 });
 
-test("list the choices of the one input left, and run with the one picked", async () => {
+test("choose the last remaining input", async () => {
     // share, and pick the second person
     const { container, ran } = drawNote();
     await pressButton(container, "Share");
@@ -96,7 +96,7 @@ test("list the choices of the one input left, and run with the one picked", asyn
     expect({ titles, ran }).toEqual({ titles: ["Ada1", "Grace2"], ran: [{ person: "Grace" }] });
 });
 
-test("ask for several inputs in a form, submitting once each required one is given", async () => {
+test("ask several inputs by form", async () => {
     // give the title, then the color, whose two choices show as segments
     const { container, ran } = drawNote();
     await pressButton(container, "Rename");
@@ -125,7 +125,7 @@ test("ask for several inputs in a form, submitting once each required one is giv
     });
 });
 
-test("show the person an action that failed in the page's toasts", async () => {
+test("toast a failed action", async () => {
     // press a button whose action throws, with the page's toaster
     stubPopovers();
     const reported: unknown[] = [];
@@ -159,7 +159,7 @@ test("show the person an action that failed in the page's toasts", async () => {
     });
 });
 
-test("run nothing once the person cancels, and ask anew", async () => {
+test("run nothing after cancel", async () => {
     // cancel the form, then open it again
     const { container, ran } = drawNote();
     await pressButton(container, "Rename");
@@ -197,7 +197,7 @@ const postpone = defineAction({
     input: { days: field.integer() },
 });
 
-test("check what is on in a menu and on a button, open choices as a submenu, and say what a given value does", async () => {
+test("show checked state and submenus", async () => {
     // draw a note's menu and its pin button
     stubPopovers();
     const ran: unknown[] = [];
@@ -255,7 +255,7 @@ test("check what is on in a menu and on a button, open choices as a submenu, and
     });
 });
 
-test("enable a button that appears later where its action is handled around it", () => {
+test("enable a late handled button", () => {
     // show the button inside an element that handles the action
     const ran: string[] = [];
     const [isShown, setShown] = createSignal(false, { ownedWrite: true });
@@ -279,7 +279,7 @@ test("enable a button that appears later where its action is handled around it",
     expect([button?.getAttribute("aria-disabled"), ran]).toEqual([null, ["archive"]]);
 });
 
-test("disable a button while its action does not run, the button staying in the tab order", () => {
+test("disable a button without unfocusing it", () => {
     // enable the action, press, and disable it again
     const ran: string[] = [];
     const [isEnabled, setEnabled] = createSignal(false, { ownedWrite: true });
@@ -309,7 +309,7 @@ test("disable a button while its action does not run, the button staying in the 
     ]);
 });
 
-test("name an icon-only button by its action, or by the name its caller gives where several share it", () => {
+test("label icon-only buttons by action", () => {
     const { container } = render(
         () => {
             handleOnPage(archive, { run: () => undefined });
@@ -332,7 +332,7 @@ test("name an icon-only button by its action, or by the name its caller gives wh
     ).toEqual(["Archive", "Archive the done tasks"]);
 });
 
-test("follow a link in place of its action", () => {
+test("follow a link instead of acting", () => {
     const ran: string[] = [];
     const [isEnabled, setEnabled] = createSignal(true, { ownedWrite: true });
     const { container } = render(
@@ -362,7 +362,7 @@ test("follow a link in place of its action", () => {
     });
 });
 
-test("style a button under its tooltip as any button", () => {
+test("style a button under its tooltip", () => {
     const { container } = render(
         () => (
             <>
@@ -413,7 +413,7 @@ function drawTask() {
     return { container, status };
 }
 
-test("show the value an action sets, and pick another beside the button", async () => {
+test("show and change the set value", async () => {
     // read the value, open the choices and pick the second
     const { container, status } = drawTask();
     await wait(0);

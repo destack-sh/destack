@@ -47,7 +47,7 @@ function draw(tag = "en", loop = true) {
     return { container, focus };
 }
 
-test("move between controls by the arrow keys, through groups inside", () => {
+test("move through controls", () => {
     const { focus } = draw();
     focus("undo");
 
@@ -56,7 +56,7 @@ test("move between controls by the arrow keys, through groups inside", () => {
     ).toEqual(["redo", "bold", "italic", "find", "undo"]);
 });
 
-test("loop at the ends, or stop there", () => {
+test("loop or stop at ends", () => {
     const looping = draw();
     looping.focus("undo");
     const looped = [press("ArrowLeft")];
@@ -78,14 +78,14 @@ test("mirror the arrows in right-to-left text", () => {
     expect([press("ArrowLeft"), press("ArrowRight")]).toEqual(["redo", "undo"]);
 });
 
-test("leave by Tab from its last control", () => {
+test("leave by Tab", () => {
     const { focus } = draw();
     focus("undo");
 
     expect(press("Tab")).toBe("find");
 });
 
-test("come back by Tab to the control it was left from, and leave other focus alone", () => {
+test("return by Tab", () => {
     const { container, focus } = draw();
     const input = container.querySelector<HTMLElement>("[aria-label=find]");
     const enter = (key: string) => {
@@ -117,7 +117,7 @@ test("take no input while disabled", () => {
     ]).toEqual(["true", true, 2]);
 });
 
-test("leave a text at its ends alone", () => {
+test("leave text ends alone", () => {
     const { container, focus } = draw();
     const input = container.querySelector<HTMLInputElement>("[aria-label=find]");
     if (input !== null) {

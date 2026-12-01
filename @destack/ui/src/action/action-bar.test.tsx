@@ -4,7 +4,7 @@ import { markup, render, stubPopovers, wait } from "@destack/view/test";
 import { ActionButton, removeItems } from "./index.ts";
 import { ActionBar } from "./index.ts";
 
-test("show the count while items are selected, and clear them", () => {
+test("show and clear the selection count", () => {
     // select two, then clear them
     stubPopovers();
     const [items, setItems] = createSignal<readonly string[]>([]);

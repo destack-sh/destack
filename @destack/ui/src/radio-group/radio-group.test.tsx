@@ -17,7 +17,7 @@ function press(container: Element, key: string): void {
     flush();
 }
 
-test("check one radio at a time on click, showing its indicator and moving the tab stop", () => {
+test("check one radio", () => {
     const changes: string[] = [];
     const { container } = render(() => (
         <RadioGroup
@@ -41,7 +41,7 @@ test("check one radio at a time on click, showing its indicator and moving the t
     expect(changes).toEqual(["regular"]);
 });
 
-test("move to and check the next enabled radio on an arrow key, wrapping at the ends", () => {
+test("move by arrow keys", () => {
     const { container } = render(() => (
         <RadioGroup aria-label="Density" defaultValue="compact">
             <RadioGroupItem value="compact" aria-label="Compact" />
@@ -60,7 +60,7 @@ test("move to and check the next enabled radio on an arrow key, wrapping at the 
     ]);
 });
 
-test("leave a controlled radio group at its owner's value, and submit and reset a named one through hidden radios", () => {
+test("control submit and reset", () => {
     const { container: controlled } = render(() => (
         <RadioGroup aria-label="Density" value="compact">
             <RadioGroupItem value="compact" aria-label="Compact" />

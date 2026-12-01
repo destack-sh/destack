@@ -12,7 +12,7 @@ function createSelection(properties: SelectionProperties): Selection {
     });
 }
 
-test("store a single selection's own value as a list and report it as one value or none", () => {
+test("store a single selection", () => {
     // start with one value, replace it and clear it
     const reported: (string | undefined)[] = [];
     const selection = createSelection({
@@ -33,7 +33,7 @@ test("store a single selection's own value as a list and report it as one value 
     });
 });
 
-test("store a multiple selection's own values and report the whole list", () => {
+test("store a multiple selection", () => {
     const reported: (readonly string[])[] = [];
     const selection = createSelection({
         multiple: true,
@@ -49,7 +49,7 @@ test("store a multiple selection's own values and report the whole list", () => 
     });
 });
 
-test("leave a controlled selection at its owner's value, an undefined value selecting none", () => {
+test("control a selection", () => {
     // ask for a value while the owner has none, then let the owner select it
     const [owned, setOwned] = createSignal<string | undefined>(undefined);
     const reported: (string | undefined)[] = [];
@@ -72,7 +72,7 @@ test("leave a controlled selection at its owner's value, an undefined value sele
     });
 });
 
-test("toggle a value alone in a single selection and beside the others in a multiple one, and add without dropping", () => {
+test("toggle and add values", () => {
     // toggle and select in turn, reading the values after each
     const single = createSelection({ defaultValue: "title" });
     const multiple = createSelection({ multiple: true, defaultValue: ["bold"] });
@@ -102,7 +102,7 @@ test("toggle a value alone in a single selection and beside the others in a mult
     ]);
 });
 
-test("rerun only the readers of the values a change selects or drops", () => {
+test("rerun only changed readers", () => {
     // follow how often each value's reader runs while the selection changes
     const selection = createSelection({ multiple: true, defaultValue: ["bold"] });
     const runs: Record<string, number> = { bold: 0, italic: 0, code: 0 };
@@ -127,7 +127,7 @@ test("rerun only the readers of the values a change selects or drops", () => {
     }).toEqual({ runs: { bold: 1, italic: 2, code: 1 }, selected: [true, false] });
 });
 
-test("select by press: replace on a plain press, toggle with command, extend a range with shift", () => {
+test("select by press", () => {
     // lay out six files, the fourth unavailable, and press through them
     const files = ["a", "b", "c", "d", "e", "f"];
     const collection = createRoot((dispose) => {
@@ -171,7 +171,7 @@ test("select by press: replace on a plain press, toggle with command, extend a r
     ]);
 });
 
-test("read one value, several or none as a list", () => {
+test("read as a list", () => {
     expect([valuesOf(undefined), valuesOf("title"), valuesOf(["bold", "italic"])]).toEqual([
         [],
         ["title"],
@@ -179,7 +179,7 @@ test("read one value, several or none as a list", () => {
     ]);
 });
 
-test("start a range anew once the owner dropped the value it extended from", () => {
+test("restart a dropped range", () => {
     // press b, let the owner clear the selection, then extend to d with shift
     const [value, setValue] = createSignal<readonly string[]>([]);
     const collection = createRoot((dispose) => {
@@ -216,7 +216,7 @@ test("start a range anew once the owner dropped the value it extended from", () 
     });
 });
 
-test("extend by a step from the focused value, anchoring there when nothing anchors a range", () => {
+test("extend by a step", () => {
     // step from b to c with nothing selected, then on to d, then back to c
     const collection = createRoot((dispose) => {
         onTestFinished(dispose);
@@ -246,7 +246,7 @@ test("extend by a step from the focused value, anchoring there when nothing anch
     ]);
 });
 
-test("leave the last selected value where the selection may not be empty, as a segmented control does", () => {
+test("keep one value selected", () => {
     // press the one selected value of a single selection, and drop both values of a multiple one
     const single = createSelection({ defaultValue: "week", disallowEmptySelection: true });
     const multiple = createSelection({
@@ -266,7 +266,7 @@ test("leave the last selected value where the selection may not be empty, as a s
     });
 });
 
-test("target the selection an item is in, in the items' order, else the item alone", () => {
+test("target the selection", () => {
     // select the first and last of three
     const selection = createSelection({ multiple: true, defaultValue: ["c", "a"] });
     const collection = createRoot((dispose) => {

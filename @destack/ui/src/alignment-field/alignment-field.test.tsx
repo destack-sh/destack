@@ -4,7 +4,7 @@ import { createSignal, flush } from "@destack/view";
 import { render } from "@destack/view/test";
 import { type Alignment, AlignmentField } from "./index.ts";
 
-test("choose a place by a click, then move it by the arrow keys within the grid", () => {
+test("choose and move a place", () => {
     // start at the top start, click the center, then walk right twice and down once
     const given: Alignment[] = [];
     const [value, setValue] = createSignal<Alignment>({ x: "start", y: "start" });

@@ -24,7 +24,7 @@ function drawAvatar(statuses: AvatarImageStatus[]): HTMLElement {
     )).container;
 }
 
-test("show the fallback beside the hidden image until the image loads, then the image alone", () => {
+test("show the fallback until loaded", () => {
     const statuses: AvatarImageStatus[] = [];
     const container = drawAvatar(statuses);
     const before = markup(container);
@@ -37,7 +37,7 @@ test("show the fallback beside the hidden image until the image loads, then the 
     ]);
 });
 
-test("drop an image that fails to load and show the fallback", () => {
+test("fall back on a failed image", () => {
     const statuses: AvatarImageStatus[] = [];
     const container = drawAvatar(statuses);
     container.querySelector("img")?.dispatchEvent(new Event("error"));
@@ -48,7 +48,7 @@ test("drop an image that fails to load and show the fallback", () => {
     ]);
 });
 
-test("fill a colored avatar's fallback with its swatch, and a plain one with the muted colors", () => {
+test("fill the fallback color", () => {
     const { container } = render(() => (
         <>
             <Avatar color="cyan">
@@ -74,7 +74,7 @@ test("fill a colored avatar's fallback with its swatch, and a plain one with the
     ]);
 });
 
-test("overlap avatars inside a group and leave a lone avatar as it is", () => {
+test("overlap avatars in a group", () => {
     const { container } = render(() => (
         <>
             <Avatar>
@@ -91,7 +91,7 @@ test("overlap avatars inside a group and leave a lone avatar as it is", () => {
     expect(grouped?.className).not.toBe(classes(container)[0]);
 });
 
-test("size a group's avatars and its count alike, an avatar's own size winning", () => {
+test("size a group's avatars alike", () => {
     // a large group of one avatar at the group's size and one at its own small size
     const { container } = render(() => (
         <AvatarGroup size="lg">

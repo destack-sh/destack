@@ -3,7 +3,7 @@ import { expect, test } from "@destack/test";
 import { render } from "@destack/view/test";
 import { Value } from "./value.tsx";
 
-test("draw each kind of value as people read it, an object by the choice it points to", () => {
+test("draw each value kind", () => {
     // draw one value of each kind, and a reference with and without what it points to
     const values: readonly ObjectValue[] = [
         { kind: "absent" },

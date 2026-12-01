@@ -88,7 +88,7 @@ function listed(): (string | undefined)[] {
     );
 }
 
-test("list the actions on the item a person asks at, grouped, and run one on it", () => {
+test("run a grouped item action", () => {
     // ask at the second note
     const { container, ran } = drawNotes();
     const isTaken = askAt(container.querySelector("[data-key=b]"));
@@ -106,7 +106,7 @@ test("list the actions on the item a person asks at, grouped, and run one on it"
     });
 });
 
-test("leave the browser its menu in fields and where no action acts on anything", () => {
+test("leave the browser menu in fields", () => {
     const { container } = drawNotes();
 
     expect({
@@ -115,7 +115,7 @@ test("leave the browser its menu in fields and where no action acts on anything"
     }).toEqual({ field: false, page: false });
 });
 
-test("open under what the person is on by the action", async () => {
+test("open under the current item", async () => {
     // run the action at the first note
     const { container, actions, ran } = drawNotes();
     const first = container.querySelector("[data-key=a]");

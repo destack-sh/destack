@@ -6,7 +6,7 @@ function at(x: number, y: number): DOMRect {
     return new DOMRect(x, y, 10, 10);
 }
 
-test("slide the content of a trigger out and the next in, the way between the triggers", () => {
+test("slide between triggers", () => {
     // read the motions, which the test page does not play
     const moves: unknown[] = [];
     Object.defineProperty(HTMLElement.prototype, "animate", {
@@ -52,7 +52,7 @@ test("slide the content of a trigger out and the next in, the way between the tr
     });
 });
 
-test("leave a form's own fields as they are beside the content that leaves", () => {
+test("keep form fields in place", () => {
     Object.defineProperty(HTMLElement.prototype, "animate", {
         configurable: true,
         value: () => new EventTarget(),

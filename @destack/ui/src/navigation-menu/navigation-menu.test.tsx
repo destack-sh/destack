@@ -40,7 +40,7 @@ function expanded(container: Element): string {
     return container.querySelector("[aria-expanded=true]")?.textContent ?? "none";
 }
 
-test("render the open panel inside the viewport below the list, with the indicator shown", () => {
+test("render the open panel", () => {
     const container = drawPanels();
     container.querySelector<HTMLElement>("[data-slot=navigation-menu-trigger]")?.click();
     flush();
@@ -55,7 +55,7 @@ test("render the open panel inside the viewport below the list, with the indicat
     ]).toEqual([false, ["NotesTasks"], false]);
 });
 
-test("open a hovered trigger after the delay, and the next one at once while a panel is open", async () => {
+test("open on hover after delay", async () => {
     const container = drawPanels();
     const [products, company] = container.querySelectorAll("[data-slot=navigation-menu-trigger]");
     products?.dispatchEvent(new Event("pointerenter"));

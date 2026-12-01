@@ -3,7 +3,7 @@ import { createSignal, flush } from "@destack/view";
 import { render } from "@destack/view/test";
 import { FormInput, isFormControl } from "./index.ts";
 
-test("submit a value under its name, refuse an invalid one, and go back as the form resets", () => {
+test("submit validate and reset", () => {
     const [value, setValue] = createSignal("7");
     const [error, setError] = createSignal("");
     const { container } = render(() => (
@@ -36,7 +36,7 @@ test("submit a value under its name, refuse an invalid one, and go back as the f
     });
 });
 
-test("take part in a form with a name, a form or a needed value", () => {
+test("join a form", () => {
     expect(
         [{}, { name: "hours" }, { form: "sheet" }, { required: true }].map(isFormControl),
     ).toEqual([false, true, true, true]);

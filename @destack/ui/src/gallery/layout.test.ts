@@ -44,7 +44,7 @@ function overlaps(one: Box, other: Box): boolean {
     );
 }
 
-test("place every item once, apart and inside", () => {
+test("place every item once", () => {
     // lay out each count of items at each width, and collect what is wrong
     const wrong: unknown[] = [];
     for (const [name, layout, most] of LAYOUTS) {

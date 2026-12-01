@@ -3,7 +3,7 @@ import { flush } from "@destack/view";
 import { markup, render, wait } from "@destack/view/test";
 import { Drawer, DrawerContent, DrawerTitle } from "./index.ts";
 
-test("place a drawer against its side, with a handle above a bottom drawer's content", () => {
+test("place a drawer against its side", () => {
     const { container } = render(() => (
         <>
             <Drawer defaultOpen>
@@ -37,7 +37,7 @@ function dragDown(drawer: Element, from: number, to: number): void {
     flush();
 }
 
-test("close a drawer dragged toward its edge past a share of it, and spring back from a short drag", () => {
+test("close a drawer by dragging", () => {
     const changes: boolean[] = [];
     const { container } = render(() => (
         <Drawer defaultOpen onOpenChange={(open) => changes.push(open)}>
@@ -67,7 +67,7 @@ async function dragAndHold(drawer: Element, from: number, to: number): Promise<v
     flush();
 }
 
-test("settle a dragged drawer at the nearest snap point, follow a flick on, and close it dragged past the smallest", async () => {
+test("snap a dragged drawer", async () => {
     const points: (number | string)[] = [];
     const changes: boolean[] = [];
     const { container } = render(() => (

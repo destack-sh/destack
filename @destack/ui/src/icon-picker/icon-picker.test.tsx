@@ -17,7 +17,7 @@ async function shown(container: HTMLElement, selector: string): Promise<HTMLElem
     });
 }
 
-test("pick an icon a search finds by one of its words, under its category's heading", async () => {
+test("pick an icon by search", async () => {
     // search savings, which finds the acorn among others
     const picked: string[] = [];
     const { container } = render(() => (

@@ -22,7 +22,7 @@ const QUICK: Motion = {
     viewTransition: "none",
 };
 
-test("add a state and an animation, the stage styled by the motion", () => {
+test("add a state and animation", () => {
     stubPopovers();
     const [motion, setMotion] = createSignal<Motion | undefined>(QUICK);
     const { container } = render(() => (
@@ -44,7 +44,7 @@ test("add a state and an animation, the stage styled by the motion", () => {
     );
 });
 
-test("add a motion where none is set", () => {
+test("add a motion", () => {
     stubPopovers();
     const [motion, setMotion] = createSignal<Motion | undefined>(undefined);
     const { container } = render(() => (
@@ -55,7 +55,7 @@ test("add a motion where none is set", () => {
     expect(motion()).toEqual(QUICK);
 });
 
-test("name the view transition once the text is a CSS identifier, and clear it to none", () => {
+test("name the view transition", () => {
     stubPopovers();
     const given: Motion["viewTransition"][] = [];
     const { container } = render(() => (

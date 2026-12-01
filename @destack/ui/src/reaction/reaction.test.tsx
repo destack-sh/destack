@@ -3,7 +3,7 @@ import { flush } from "@destack/view";
 import { render, stubPopovers } from "@destack/view/test";
 import { Reaction, ReactionGroup } from "./index.ts";
 
-test("add and take back one's own reaction, read by its emoji and count", () => {
+test("toggle one's reaction", () => {
     const given: boolean[] = [];
     const { container } = render(() => (
         <ReactionGroup>
@@ -41,7 +41,7 @@ test("add and take back one's own reaction, read by its emoji and count", () => 
     });
 });
 
-test("list who reacted, and count the rest", () => {
+test("list who reacted", () => {
     stubPopovers();
     const people = Array.from({ length: 12 }, (_, index) => `Person ${String(index)}`);
     const { container } = render(() => (

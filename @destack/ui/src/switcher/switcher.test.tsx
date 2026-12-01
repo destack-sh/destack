@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { render } from "@destack/view/test";
 import { Switcher } from "./index.ts";
 
-test("hand a switcher's threshold to its elements' sizes, 30rem apart by step 4 by default", () => {
+test("pass the threshold to sizes", () => {
     const { container } = render(() => (
         <>
             <Switcher />
@@ -18,7 +18,7 @@ test("hand a switcher's threshold to its elements' sizes, 30rem apart by step 4 
     ]);
 });
 
-test("fit at most four elements in a switcher's row unless its limit says otherwise", () => {
+test("limit a row's elements", () => {
     const { container } = render(() => (
         <>
             <Switcher />

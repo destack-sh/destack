@@ -35,7 +35,7 @@ function paced(
     return out;
 }
 
-test("let out whole words, the first at once and the last once all arrived", () => {
+test("release whole words", () => {
     const out = paced(
         new TextPacer("word"),
         [
@@ -50,7 +50,7 @@ test("let out whole words, the first at once and the last once all arrived", () 
     expect(out.map(({ text }) => text)).toEqual(["The ", "order ", "form ", "goes"]);
 });
 
-test("let words out evenly that arrive in bursts, and none long after", () => {
+test("smooth bursts", () => {
     // send ten words every 400 ms
     const words = Array.from({ length: 80 }, (_, index) => `word${index} `);
     const pieces = Array.from({ length: 8 }, (_, burst): [number, string] => [
@@ -75,7 +75,7 @@ test("let words out evenly that arrive in bursts, and none long after", () => {
     });
 });
 
-test("let words out evenly where pieces end within a word", () => {
+test("smooth mid-word pieces", () => {
     // send uneven pieces of a long sentence, as a network does
     const text = Array.from({ length: 120 }, (_, index) => `word${index}`).join(" ");
     const lengths = [24, 6, 60, 15];
@@ -93,7 +93,7 @@ test("let words out evenly where pieces end within a word", () => {
     expect([out.map((each) => each.text).join("") === text, most]).toEqual([true, 1]);
 });
 
-test("keep up with text that arrives faster than anyone reads", () => {
+test("keep up with fast text", () => {
     const words = Array.from({ length: 2000 }, (_, index) => `word${index} `);
     const pieces = words.map((word, index): [number, string] => [index, word]);
     const out = paced(new TextPacer("word"), pieces, 2000);
@@ -107,7 +107,7 @@ function unitsOf(pacer: TextPacer, text: string): string[] {
     return paced(pacer, [[0, text]], 0).map((each) => each.text);
 }
 
-test("let text out by characters, lines, and words without spaces", () => {
+test("pace by unit", () => {
     expect({
         characters: unitsOf(new TextPacer("character"), "né👍🏽"),
         lines: unitsOf(new TextPacer("line"), "one\ntwo\nthree"),
@@ -119,7 +119,7 @@ test("let text out by characters, lines, and words without spaces", () => {
     });
 });
 
-test("take back what is let out as far as the text changes", () => {
+test("retract changed text", () => {
     const pacer = new TextPacer("word");
     pacer.update("one two three ");
     for (let time = 0; time < 400; time += FRAME) {

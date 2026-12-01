@@ -11,7 +11,7 @@ import {
     ComboboxItemIndicator,
 } from "./index.ts";
 
-test("show and hide every option from the trigger, the focus in the input", () => {
+test("toggle options from the trigger", () => {
     // press the trigger twice without typing
     const { container } = render(() => (
         <Combobox>
@@ -36,7 +36,7 @@ test("show and hide every option from the trigger, the focus in the input", () =
     ]);
 });
 
-test("follow a controlled input text, reporting what the person types and filtering by the owner's text", () => {
+test("follow controlled input text", () => {
     const [text, setText] = createSignal("wo");
     const { container } = render(() => (
         <Combobox inputValue={text()} onInputValueChange={setText}>
@@ -60,7 +60,7 @@ test("follow a controlled input text, reporting what the person types and filter
     expect([owned, text(), shown()]).toEqual([["wo", ["Work"]], "tr", ["Trips"]]);
 });
 
-test("drop a chosen value from the remove button of the caller's own chip", () => {
+test("remove a value by chip", () => {
     const changes: (readonly string[])[] = [];
     const { container } = render(() => (
         <Combobox
@@ -82,7 +82,7 @@ test("drop a chosen value from the remove button of the caller's own chip", () =
     expect(changes).toEqual([["travel"]]);
 });
 
-test("check the chosen item's indicator and move it as the person chooses another", () => {
+test("move the chosen indicator", () => {
     const { container } = render(() => (
         <Combobox defaultValue="Work">
             <ComboboxInput aria-label="Notebook" />
@@ -107,7 +107,7 @@ test("check the chosen item's indicator and move it as the person chooses anothe
     expect([before, checked()]).toEqual([["Work"], ["Trips"]]);
 });
 
-test("show the chosen value's text, filter by what is typed, and show it again when left", () => {
+test("filter and restore the text", () => {
     const chosen: unknown[] = [];
     const { container } = render(() => (
         <Combobox defaultValue="id-work" onValueChange={(value) => void chosen.push(value)}>
@@ -150,7 +150,7 @@ test("show the chosen value's text, filter by what is typed, and show it again w
     ]);
 });
 
-test("open by a click on the input, its text ready to be typed over", () => {
+test("open on input click", () => {
     stubPopovers();
     const { container } = render(() => (
         <Combobox defaultValue="Work">

@@ -65,7 +65,7 @@ function isDismissal(distance: number, time: number): boolean | undefined {
     return ends[0]?.isDismissal;
 }
 
-test("follow a pointer toward the side and report its travel and speed as it lets go", () => {
+test("report swipe travel and speed", () => {
     // press, move right twice and let go
     const { swipe, element, ends } = drawSwipe("right");
     pointer(element, "pointerdown", 10, 0, 0);
@@ -86,7 +86,7 @@ test("follow a pointer toward the side and report its travel and speed as it let
     });
 });
 
-test("report travel toward an upward side, negative while the pointer goes the other way", () => {
+test("report upward travel", () => {
     // swipe up past the start, then down below it
     const { swipe, element } = drawSwipe("top");
     pointer(element, "pointerdown", 0, 100);
@@ -97,7 +97,7 @@ test("report travel toward an upward side, negative while the pointer goes the o
     expect({ toward, away: swipe.offset() }).toEqual({ toward: 60, away: -30 });
 });
 
-test("spring back and dismiss nothing when the browser takes a swipe over", () => {
+test("spring back on browser takeover", () => {
     const { swipe, element, ends } = drawSwipe("right");
     pointer(element, "pointerdown", 0, 0);
     pointer(element, "pointermove", 150, 0);
@@ -109,7 +109,7 @@ test("spring back and dismiss nothing when the browser takes a swipe over", () =
     }).toEqual({ offset: undefined, ends: [[true, false]] });
 });
 
-test("start no swipe on a control inside the element or where the element refuses one", () => {
+test("skip swipes on controls", () => {
     // press on the button, then on an element that refuses swipes
     const onControl = drawSwipe("right");
     pointer(onControl.control, "pointerdown", 0, 0);
@@ -121,7 +121,7 @@ test("start no swipe on a control inside the element or where the element refuse
     expect([onControl.swipe.offset(), refused.swipe.offset()]).toEqual([undefined, undefined]);
 });
 
-test("dismiss on a release past a quarter of the element or 48 pixels, or on a fast enough flick", () => {
+test("dismiss past a threshold", () => {
     // swipe far slowly, short slowly, and short fast, on an element 200 pixels wide
     expect([
         isDismissal(60, 1000),
