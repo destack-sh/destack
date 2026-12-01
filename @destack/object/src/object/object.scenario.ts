@@ -57,7 +57,7 @@ export const runEachVerb = defineScenario({
             step: {
                 call: "note.create",
                 as: "alice",
-                input: { parentId: "$books.{n}", title: "note {n}" },
+                input: { parent: { id: "$books.{n}" }, title: "note {n}" },
             },
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 11 }],
         },

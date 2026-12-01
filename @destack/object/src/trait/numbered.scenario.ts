@@ -25,7 +25,7 @@ export const numberIssues = defineScenario({
             step: {
                 call: "issue.create",
                 as: "alice",
-                input: { teamId: "$teams.0", title: "issue {n}" },
+                input: { team: { id: "$teams.0" }, title: "issue {n}" },
                 bind: "issues",
             },
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 11 }],
@@ -37,7 +37,7 @@ export const numberIssues = defineScenario({
             step: {
                 call: "issue.update",
                 as: "alice",
-                input: { id: "$issues.{n}", teamId: "$teams.1" },
+                input: { id: "$issues.{n}", team: { id: "$teams.1" } },
             },
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 13 }],
         },

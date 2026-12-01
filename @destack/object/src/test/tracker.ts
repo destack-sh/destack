@@ -39,7 +39,7 @@ export const issue = defineObject(
         title: t`${plural(argument("count"), { one: "Issue", other: "Issues" })}`,
         scope: space,
         fields: {
-            team: field.reference(team, { delete: "restrict" }),
+            team: field.reference(team, { delete: "restrict" }).local(),
             title: field.string(schema.string().min(1)),
         },
         traits: [
