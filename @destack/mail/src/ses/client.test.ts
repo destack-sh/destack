@@ -181,7 +181,7 @@ function header(initialize: RequestInit, name: string): string | undefined {
     return new Headers(initialize.headers).get(name) ?? undefined;
 }
 
-test("post the raw message to the region's SESv2 endpoint, signed, and return the MessageId", async () => {
+test("post to SESv2", async () => {
     const ses = fakeSes(() => Response.json({ MessageId: "0102018f-message" }));
     const client = new SesClient({
         region: "eu-central-1",
@@ -242,7 +242,7 @@ test("post the raw message to the region's SESv2 endpoint, signed, and return th
     expect(header(request.initialize, "authorization")).toBe(expected["authorization"]);
 });
 
-test("leave the configuration set out when none is set, and ask the credentials on each send", async () => {
+test("omit unset configuration", async () => {
     const ses = fakeSes(() => Response.json({ MessageId: "0102018f-message" }));
     let asked = 0;
     const client = new SesClient({
@@ -303,7 +303,7 @@ test.each(REFUSALS)("map %s to its failure with the AWS code", async (_, answer,
     expect([error.reason, SesFailure.safeParse(error.data).data?.awsCode]).toEqual([code, awsCode]);
 });
 
-test("map a failed connection to a retryable failure carrying its cause", async () => {
+test("retry failed connections", async () => {
     const cause = new TypeError("fetch failed");
     const client = new SesClient({
         region: "eu-central-1",

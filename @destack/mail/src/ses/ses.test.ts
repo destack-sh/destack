@@ -66,7 +66,7 @@ function refused(status: number, awsCode: string): () => Response {
         );
 }
 
-test("send the composed message from the sender to the address, its Message-ID digesting the key", async () => {
+test("send through SES", async () => {
     const { mail, bodies } = transport(() => Response.json({ MessageId: "0102018f-message" }));
 
     await mail.send(MAIL);
@@ -110,7 +110,7 @@ test.each([
     });
 });
 
-test("fail an address the message cannot carry without asking SES", async () => {
+test("refuse invalid addresses", async () => {
     const { mail, bodies } = transport(() => Response.json({ MessageId: "0102018f-message" }));
 
     expect(await refusal(mail.send({ ...MAIL, to: "not an address" }))).toEqual({

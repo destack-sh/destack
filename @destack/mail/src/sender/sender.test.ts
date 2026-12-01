@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import { MailSender } from "./sender.ts";
 
-test("print each email a printing sender sends to the runtime's log, and refuse a sender of no known kind", async () => {
+test("print sent emails", async () => {
     // send one email through a printing sender
     const printed: string[] = [];
     const transport = MailSender.transport(MailSender.parse({ kind: "print" }), {

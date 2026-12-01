@@ -68,7 +68,7 @@ async function send(world: ReturnType<typeof simulate>, port: number, mail: Mail
     return { reason: error.reason, data: error.data, message: error.message };
 }
 
-test("submit the composed message from the sender to the address, its Message-ID digesting the key", async () => {
+test("submit over SMTP", async () => {
     const { crypto } = testSimulation().environment("message");
 
     const world = simulate();
@@ -170,7 +170,7 @@ test.each<[string, Readonly<Record<string, string>>, MailReason, SmtpReply, stri
     expect(await send(world, server.port, MAIL)).toEqual({ reason, data: reply, message });
 });
 
-test("refuse a server it cannot connect to as unreachable", async () => {
+test("refuse unreachable servers", async () => {
     const world = simulate();
     const server = await TestMailServer.listen(world.serve, {
         secureTransport: "off",
@@ -186,7 +186,7 @@ test("refuse a server it cannot connect to as unreachable", async () => {
     });
 });
 
-test("refuse an address the message cannot carry without connecting", async () => {
+test("refuse invalid addresses", async () => {
     const world = simulate();
     await using server = await TestMailServer.listen(world.serve, {
         secureTransport: "off",

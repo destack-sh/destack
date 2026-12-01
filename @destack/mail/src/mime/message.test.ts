@@ -28,7 +28,7 @@ const TEXT_PART = [
     "",
 ];
 
-test("compose a text message with its structural and extra headers", async () => {
+test("compose a text message", async () => {
     const { crypto } = testSimulation().environment("message");
 
     const message = await MimeMessage.compose(
@@ -96,7 +96,7 @@ test("compose html after text as multipart/alternative", async () => {
     );
 });
 
-test("encode non-ASCII subjects, display names and header values as RFC 2047 encoded-words", async () => {
+test("encode non-ASCII headers", async () => {
     const { crypto } = testSimulation().environment("message");
 
     const message = await MimeMessage.compose(
@@ -128,7 +128,7 @@ test("encode non-ASCII subjects, display names and header values as RFC 2047 enc
     );
 });
 
-test("fold long ASCII subjects, display names and address lists at spaces", async () => {
+test("fold long ASCII headers", async () => {
     const { crypto } = testSimulation().environment("message");
 
     const message = await MimeMessage.compose(
@@ -161,7 +161,7 @@ test("fold long ASCII subjects, display names and address lists at spaces", asyn
     );
 });
 
-test("fold long structured headers at the spaces between their items", async () => {
+test("fold structured headers", async () => {
     const { crypto } = testSimulation().environment("message");
 
     const unsubscribe = `https://destack.app/unsubscribe/${"a1b2c3d4".repeat(12)}`;
@@ -199,7 +199,7 @@ test("fold long structured headers at the spaces between their items", async () 
     );
 });
 
-test("encode bodies as quoted-printable UTF-8 with CRLF line breaks and soft breaks", async () => {
+test("encode quoted-printable bodies", async () => {
     const { crypto } = testSimulation().environment("message");
 
     const message = await MimeMessage.compose(
@@ -232,7 +232,7 @@ test("encode bodies as quoted-printable UTF-8 with CRLF line breaks and soft bre
     );
 });
 
-test("derive the Message-ID from the sender's address and the key alone", async () => {
+test("derive the Message-ID", async () => {
     const { crypto } = testSimulation().environment("message");
 
     const first = await MimeMessage.compose(DRAFT, crypto);
@@ -315,7 +315,7 @@ test("refuse structural and malformed headers", async () => {
     ]);
 });
 
-test("refuse invalid addresses, keys and dates", async () => {
+test("refuse invalid inputs", async () => {
     const { crypto } = testSimulation().environment("message");
 
     const failures = await Promise.all(
@@ -361,7 +361,7 @@ test("refuse invalid addresses, keys and dates", async () => {
     ]);
 });
 
-test("roundtrip random subjects and bodies within the line limits", async () => {
+test("roundtrip within line limits", async () => {
     const { crypto } = testSimulation().environment("message");
 
     // compose messages from seeded random text over ASCII, controls, Latin-1, CJK and emoji

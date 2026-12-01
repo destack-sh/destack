@@ -65,7 +65,7 @@ const DATA = [
     ...QUIT,
 ];
 
-test("submit a message with PLAIN, with blind copies in the envelope only", async () => {
+test("submit with PLAIN", async () => {
     const world = simulate();
     const message = await MimeMessage.compose(DRAFT, world.environment.crypto);
     await using server = await TestMailServer.listen(world.server, {
@@ -98,7 +98,7 @@ test("submit a message with PLAIN, with blind copies in the envelope only", asyn
     expect(server.messages).toEqual([message.content]);
 });
 
-test("submit with an XOAUTH2 token from the supplier", async () => {
+test("submit with XOAUTH2", async () => {
     const world = simulate();
     const message = await MimeMessage.compose(DRAFT, world.environment.crypto);
     await using server = await TestMailServer.listen(world.server, {
@@ -132,7 +132,7 @@ test("submit with an XOAUTH2 token from the supplier", async () => {
     expect(server.messages).toEqual([message.content]);
 });
 
-test("reject a refused XOAUTH2 token after answering its challenge with an empty line", async () => {
+test("reject refused XOAUTH2", async () => {
     const world = simulate();
     const message = await MimeMessage.compose(DRAFT, world.environment.crypto);
     await using server = await TestMailServer.listen(world.server, {
@@ -168,7 +168,7 @@ test("reject a refused XOAUTH2 token after answering its challenge with an empty
     ]);
 });
 
-test("refuse a server that does not list the authentication mechanism", async () => {
+test("require the mechanism", async () => {
     const world = simulate();
     const message = await MimeMessage.compose(DRAFT, world.environment.crypto);
     await using server = await TestMailServer.listen(world.server, {
@@ -195,7 +195,7 @@ test("refuse a server that does not list the authentication mechanism", async ()
     ]);
 });
 
-test("return each recipient's reply verbatim, sending data once one is accepted", async () => {
+test("return recipient replies", async () => {
     const world = simulate();
     const message = await MimeMessage.compose(DRAFT, world.environment.crypto);
     await using server = await TestMailServer.listen(world.server, {
@@ -236,7 +236,7 @@ test("return each recipient's reply verbatim, sending data once one is accepted"
     expect(server.messages).toEqual([message.content]);
 });
 
-test("read the text of replies without an enhanced code of their class", async () => {
+test("read reply text", async () => {
     const world = simulate();
     const message = await MimeMessage.compose(DRAFT, world.environment.crypto);
     await using server = await TestMailServer.listen(world.server, {
@@ -267,7 +267,7 @@ test("read the text of replies without an enhanced code of their class", async (
     });
 });
 
-test("skip data and quit when the server accepts no recipient", async () => {
+test("quit without recipients", async () => {
     const world = simulate();
     const message = await MimeMessage.compose(DRAFT, world.environment.crypto);
     await using server = await TestMailServer.listen(world.server, {
@@ -299,7 +299,7 @@ test("skip data and quit when the server accepts no recipient", async () => {
     expect(server.messages).toEqual([]);
 });
 
-test("return the reply refusing DATA or the data's end verbatim", async () => {
+test("return DATA refusals", async () => {
     const world = simulate();
     const message = await MimeMessage.compose(DRAFT, world.environment.crypto);
     await using refusing = await TestMailServer.listen(world.server, {
@@ -344,7 +344,7 @@ test("return the reply refusing DATA or the data's end verbatim", async () => {
     expect([refusing.messages, ending.messages]).toEqual([[], [message.content]]);
 });
 
-test("fail on a positive reply to DATA", async () => {
+test("fail positive DATA replies", async () => {
     const world = simulate();
     const message = await MimeMessage.compose(DRAFT, world.environment.crypto);
     await using server = await TestMailServer.listen(world.server, {
@@ -367,7 +367,7 @@ test("fail on a positive reply to DATA", async () => {
     expect(server.messages).toEqual([]);
 });
 
-test("dot-stuff content lines that start with a dot", async () => {
+test("dot-stuff lines", async () => {
     const world = simulate();
     await using server = await TestMailServer.listen(world.server, {
         secureTransport: "off",
@@ -390,7 +390,7 @@ test("dot-stuff content lines that start with a dot", async () => {
     expect(server.messages).toEqual([dotted.content]);
 });
 
-test("upgrade with STARTTLS and greet again before authenticating", async () => {
+test("upgrade with STARTTLS", async () => {
     const world = simulate();
     const message = await MimeMessage.compose(DRAFT, world.environment.crypto);
     await using server = await TestMailServer.listen(world.server, {
@@ -435,7 +435,7 @@ test("submit over implicit TLS", async () => {
     expect(server.messages).toEqual([message.content]);
 });
 
-test("refuse a server that does not support STARTTLS", async () => {
+test("require STARTTLS support", async () => {
     const world = simulate();
     const message = await MimeMessage.compose(DRAFT, world.environment.crypto);
     await using server = await TestMailServer.listen(world.server, {
@@ -457,7 +457,7 @@ test("refuse a server that does not support STARTTLS", async () => {
     expect(server.transcripts).toEqual([GREETING]);
 });
 
-test("reject a refused STARTTLS with the server's reply", async () => {
+test("reject refused STARTTLS", async () => {
     const world = simulate();
     const message = await MimeMessage.compose(DRAFT, world.environment.crypto);
     await using server = await TestMailServer.listen(world.server, {
@@ -491,7 +491,7 @@ test("reject a refused STARTTLS with the server's reply", async () => {
     ]);
 });
 
-test("refuse replies injected ahead of the TLS handshake", async () => {
+test("refuse injected replies", async () => {
     const world = simulate();
     const message = await MimeMessage.compose(DRAFT, world.environment.crypto);
     await using server = await TestMailServer.listen(world.server, {
@@ -513,14 +513,14 @@ test("refuse replies injected ahead of the TLS handshake", async () => {
     });
 });
 
-test("refuse plain text to a host beyond loopback", async () => {
+test("refuse plain text remotely", async () => {
     const world = simulate();
     expect(() => createClient(world, { port: 25 }, { host: "mail.example.com" })).toThrow(
         new TypeError("plain text requires a loopback host, not 'mail.example.com'"),
     );
 });
 
-test("refuse an EHLO host that is not a hostname or address literal", async () => {
+test("refuse invalid EHLO hosts", async () => {
     const world = simulate();
     // accept hostnames and address literals, and refuse anything that could inject a command
     const helos = [
@@ -553,7 +553,7 @@ test("refuse an EHLO host that is not a hostname or address literal", async () =
     ]);
 });
 
-test("reject a refused greeting, credentials or sender with the server's reply", async () => {
+test("reject refused greetings", async () => {
     const world = simulate();
     const message = await MimeMessage.compose(DRAFT, world.environment.crypto);
     await using greeting = await TestMailServer.listen(world.server, {
@@ -602,7 +602,7 @@ test("reject a refused greeting, credentials or sender with the server's reply",
     ]);
 });
 
-test("fail on malformed, mismatched and overlong replies", async () => {
+test("fail malformed replies", async () => {
     const world = simulate();
     const message = await MimeMessage.compose(DRAFT, world.environment.crypto);
     await using malformed = await TestMailServer.listen(world.server, {
@@ -663,7 +663,7 @@ test("fail on malformed, mismatched and overlong replies", async () => {
     ]);
 });
 
-test("fail on a greeting silent or trickling past RFC 5321's five minutes, a token stalled past five minutes and a refused connection", async () => {
+test("time out the greeting", async () => {
     const world = simulate();
     const message = await MimeMessage.compose(DRAFT, world.environment.crypto);
     await using silent = await listenRaw(world, () => undefined);
@@ -736,7 +736,7 @@ test("fail on a greeting silent or trickling past RFC 5321's five minutes, a tok
     ]);
 });
 
-test("fail on a server silent past RFC 5321's timeout for MAIL, RCPT, DATA and the data's end", async () => {
+test("time out commands", async () => {
     // stall one step per server
     const world = simulate();
     const message = await MimeMessage.compose(DRAFT, world.environment.crypto);
@@ -768,7 +768,7 @@ test("fail on a server silent past RFC 5321's timeout for MAIL, RCPT, DATA and t
     );
 });
 
-test("refuse envelope addresses that could inject commands, and empty envelopes", async () => {
+test("refuse injected envelopes", async () => {
     const world = simulate();
     const message = await MimeMessage.compose(DRAFT, world.environment.crypto);
     const client = createClient(world, { port: 25 });
