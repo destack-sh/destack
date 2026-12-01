@@ -7,11 +7,10 @@ import { PARTITION_PARAMETER } from "@destack/object/workload";
 import {
     type Bookmark,
     type ClientOptions,
-    createClient,
     ObjectConnection,
+    ObjectCollection,
 } from "@destack/object/client";
-import { type Environment, FileSystemError } from "@destack/environment";
-import { RequestId } from "@destack/sync";
+import { abortable, type Environment, FileSystemError } from "@destack/environment";
 import machinePackage from "../../package.ts";
 import { MachineError } from "../../error/index.ts";
 import { Failure } from "@destack/error";
@@ -92,7 +91,7 @@ export class Loopback {
 
     /** Create a client of a package the machine mounts on loopback, as its owner. */
     connect<Target extends Package>(target: Target) {
-        return createClient<Target["router"]>(target, this.options(target.id), this.environment);
+        return ObjectCollection.http(target, this.options(target.id), this.environment);
     }
 
     /** Read the client options of a package the machine mounts on loopback, as its owner. */
@@ -131,9 +130,10 @@ export class Loopback {
         const { machine, device } = await this.read();
         const signal = this.environment.clock.timeout(STATUS_TIMEOUT_MILLISECONDS);
 
-        return this.connect(machinePackage).computer.get(
-            { deviceId: device, id: machine },
-            { signal },
+        return abortable(
+            this.connect(machinePackage).computer.get({ scope: device, id: machine }),
+            signal,
+            () => signal.reason,
         );
     }
 
@@ -143,7 +143,6 @@ export class Loopback {
         await this.connect(machinePackage).computer.stop({
             deviceId: device,
             id: machine,
-            requestId: RequestId.create(this.environment),
         });
     }
 

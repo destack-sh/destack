@@ -10,7 +10,7 @@ import {
 import type { Controller } from "@destack/db/database";
 import type { NativeClient } from "@destack/account/native";
 import type { Session, UserIdentity } from "@destack/account/client";
-import { type ClientOf, createClient } from "@destack/object/client";
+import { type ObjectClient, type ObjectsOf, ObjectCollection } from "@destack/object/client";
 import stackPackage from "@destack/stack/package";
 import { RequestId } from "@destack/sync";
 import type { Device } from "../../device/index.ts";
@@ -464,11 +464,11 @@ export class CheckoutServer {
 
     /** Report whether an installation deploys to workerd. */
     async #isOnWorkerd(
-        stack: ClientOf<typeof stackPackage>,
+        stack: ObjectClient<ObjectsOf<typeof stackPackage>>,
         installed: CheckoutInstallation,
     ): Promise<boolean> {
-        const { items } = await stack.deployment.list({
-            spaceId: installed.space,
+        const items = await stack.deployment.findMany({
+            scope: installed.space,
             where: { installation: { id: installed.installation }, runtime: "workerd" },
             limit: 1,
         });
@@ -480,17 +480,15 @@ export class CheckoutServer {
     async #record(
         row: Checkout,
         installed: CheckoutInstallation,
-        stack: ClientOf<typeof stackPackage>,
+        stack: ObjectClient<ObjectsOf<typeof stackPackage>>,
         directory: string,
         isStandalone: boolean,
         signal: AbortSignal,
     ): Promise<void> {
         // push the image and record its build
-        const { environment } = this.machine;
         const image = await this.builder.image(directory, installed.space, isStandalone, signal);
         const created = await stack.build.create({
             spaceId: installed.space,
-            requestId: RequestId.create(environment),
             source: { kind: "checkout", machine: this.machine.id, checkout: row.id, image },
         });
 
@@ -503,7 +501,6 @@ export class CheckoutServer {
             await stack.installation.update({
                 scope: installed.space,
                 id: installed.installation,
-                requestId: RequestId.create(environment),
                 revision: current.revision,
                 selection: { ...current.selection, build: created.id },
             });
@@ -616,12 +613,14 @@ export class CheckoutServer {
     }
 
     /** Open the stack of an installation's space, as its person. */
-    async #stack(installed: CheckoutInstallation): Promise<ClientOf<typeof stackPackage>> {
+    async #stack(
+        installed: CheckoutInstallation,
+    ): Promise<ObjectClient<ObjectsOf<typeof stackPackage>>> {
         // call as the installation's person at its space
         const session = await this.session(installed.login);
         const space = session.endpoint(stackPackage.id, await this.device.locate(installed.space));
 
-        return createClient(stackPackage, space, this.machine.environment);
+        return ObjectCollection.http(stackPackage, space, this.machine.environment);
     }
 
     /** Read the name of the remote of the machine's universe in working trees: its host. */

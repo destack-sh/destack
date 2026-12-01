@@ -7,8 +7,8 @@ import type { PlatformDefinition } from "@destack/account/server";
 import type { ReleaseRegistry } from "@destack/universe";
 import { type LocalBuildStore, Workspace } from "@destack/build";
 import { BuildStore, RemoteBuildStore } from "@destack/build/store";
-import { createClient } from "@destack/object/client";
-import { RequestId, Scope } from "@destack/sync";
+import { ObjectCollection } from "@destack/object/client";
+import { Scope } from "@destack/sync";
 import { BuildLayer } from "@destack/package/manifest";
 import { testStore } from "@destack/build/test";
 import { FORGE_INSTALLATION } from "@destack/forge/package";
@@ -370,9 +370,8 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         // push its image, then publish it at the test commit
         const builds = `${url}${registryPackage.mounts.builds.path}/${parsed.handle}/`;
         await new RemoteBuildStore(builds, fetch).push(this.#store, [image]);
-        await createClient(registryPackage, { url, fetch }, environment).package.publish({
+        await ObjectCollection.http(registryPackage, { url, fetch }, environment).package.publish({
             spaceId: home,
-            requestId: RequestId.create(environment),
             account: account.reference(Scope.universe.id, account.identifier(accountId)),
             image,
             commit: TEST_COMMIT,

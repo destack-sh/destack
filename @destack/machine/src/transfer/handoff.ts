@@ -2,8 +2,8 @@ import { type Environment, Pipe } from "@destack/environment";
 import { type Row, type Table, DatabaseState, LogPosition } from "@destack/db";
 import type { BlobStore, DatabaseConnection } from "@destack/db/database";
 import { Failure } from "@destack/error";
-import { RequestId, Page, Scope } from "@destack/sync";
-import { type ObjectRemote, createClient } from "@destack/object/client";
+import { Page, Scope } from "@destack/sync";
+import { type ObjectRemote, ObjectCollection } from "@destack/object/client";
 import { AccessContext, Caller, principal } from "@destack/access";
 import { Digest, type Identifier, present, schema } from "@destack/schema";
 import type { IdentityKeystore } from "@destack/account/identity";
@@ -97,7 +97,7 @@ export const Handoff = {
         environment: Environment,
     ): Handoff {
         // call the source's stack package and its handoff mount below it
-        const stack = createClient(stackPackage, { url, fetch }, environment);
+        const stack = ObjectCollection.http(stackPackage, { url, fetch }, environment);
         const mount = `${url}${HANDOFF_PATH}`;
         const send = async (request: Request): Promise<Response> => {
             // refuse a failed answer as the source answered it
@@ -127,11 +127,10 @@ export const Handoff = {
                     .nullable()
                     .parse(await response.json());
             },
-            fence: (transfer) =>
-                stack.transfer.fence({
+            fence: async (transfer) =>
+                await stack.transfer.fence({
                     spaceId: transfer.scope,
                     id: transfer.id,
-                    requestId: RequestId.create(environment),
                 }),
             capture: async function* ({ spaceId, recipient }, options = {}) {
                 const path = `${mount}${HandoffPath.of(spaceId, "capture")}`;
@@ -148,7 +147,6 @@ export const Handoff = {
                 const requested = await stack.transfer.snapshot({
                     spaceId: transfer.scope,
                     id: transfer.id,
-                    requestId: RequestId.create(environment),
                     ...input,
                 });
                 if (requested.digest !== null) {

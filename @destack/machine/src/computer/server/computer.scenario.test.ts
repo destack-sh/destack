@@ -17,7 +17,7 @@ import type { DatabaseConnection } from "@destack/db/database";
 import { Identifier, present, schema } from "@destack/schema";
 import { CallError } from "@destack/object";
 import observabilityPackage from "@destack/observability/package";
-import { createClient } from "@destack/object/client";
+import { ObjectCollection } from "@destack/object/client";
 import { expect, refusal, test } from "@destack/test";
 import { checkout } from "../checkout/index.ts";
 import { Authenticator } from "../device/authentication/index.ts";
@@ -50,7 +50,7 @@ async function stackOf(
 ) {
     const { device } = computer;
 
-    return createClient(
+    return ObjectCollection.http(
         stackPackage,
         (await device.session(login)).endpoint(stackPackage.id, await device.locate(spaceId)),
         device.environment,
@@ -135,7 +135,6 @@ test("authorize a computer's procedures", async () => {
     const staged = await refusal(
         computer.connect(updatePackage).distribution.stage({
             deviceId: device.id,
-            requestId: RequestId.create(computer.environment),
             id: present(row, "the recorded distribution").id,
         }),
     );
@@ -155,7 +154,7 @@ test("authorize a computer's procedures", async () => {
                 expiresAt: at + TOKEN_LIFETIME_MILLISECONDS,
             },
         };
-        const client = createClient(
+        const client = ObjectCollection.http(
             machinePackage,
             {
                 url: "http://127.0.0.1/",
@@ -169,7 +168,6 @@ test("authorize a computer's procedures", async () => {
             client.computer.stop({
                 deviceId: device.id,
                 id: machineId,
-                requestId: RequestId.create(device.environment),
             }),
         );
     };
@@ -257,7 +255,7 @@ test("record each start", async () => {
     const machineId = opened.machine.id;
     const deviceId = opened.device.id;
     const device = principal.device.reference(Scope.universe.id, deviceId);
-    const read = async () => (await client.computer.get({ deviceId, id: machineId })).tunnel;
+    const read = async () => (await client.computer.get({ scope: deviceId, id: machineId })).tunnel;
     const record = async (startedAt: number) =>
         await ComputerServer.record(
             opened.computer.objects,
@@ -267,14 +265,17 @@ test("record each start", async () => {
         );
 
     // record the next start's process on the same record, as the device storing it
-    const { id: first, tunnel: unrelayed } = await client.computer.get({ deviceId, id: machineId });
+    const { id: first, tunnel: unrelayed } = await client.computer.get({
+        scope: deviceId,
+        id: machineId,
+    });
     const startedAt = opened.clock.now();
     await record(startedAt);
 
     // store one machine record in the device, written by the device's own packages in order
     const writer = device;
     const { createdAt, updatedAt, ...status } = await client.computer.get({
-        deviceId,
+        scope: deviceId,
         id: machineId,
     });
 
@@ -368,7 +369,6 @@ test("serve only while enrolled", async () => {
     const idle = await machine.isEnrolled();
     const enrolled = await client.computer.enroll({
         deviceId,
-        requestId: RequestId.create(opened.environment),
         id: machineId,
         login: created.id,
         accountId: owner.account,
@@ -377,14 +377,12 @@ test("serve only while enrolled", async () => {
     const serving = await machine.isEnrolled();
     await client.computer.revoke({
         deviceId,
-        requestId: RequestId.create(opened.environment),
         id: machineId,
     });
-    const revoked = await client.computer.get({ deviceId, id: machineId });
+    const revoked = await client.computer.get({ scope: deviceId, id: machineId });
     const again = await refusal(
         client.computer.enroll({
             deviceId,
-            requestId: RequestId.create(opened.environment),
             id: machineId,
             login: created.id,
             accountId: owner.account,
@@ -441,9 +439,8 @@ test("pause while draining", async () => {
         accounts.machine[name]({
             accountId: owner.account,
             id: machine.id,
-            requestId: RequestId.create(opened.environment),
         });
-    const list = () => refusal(service.socket.list({ spaceId: created }));
+    const list = () => refusal(service.socket.findMany({ scope: created }));
     const paused = [
         "SERVICE_UNAVAILABLE",
         "SERVER_UNAVAILABLE",
@@ -468,11 +465,10 @@ test("decide checkout permissions", async () => {
     const client = opened.connect(machinePackage);
     const registered = await client.checkout.create({
         machineId: machine.id,
-        requestId: RequestId.create(opened.environment),
         directory: stackFixture,
         source: { kind: "existing" },
     });
-    const read = await client.checkout.get({ machineId: machine.id, id: registered.id });
+    const read = await client.checkout.get({ scope: machine.id, id: registered.id });
 
     // read the roles and bindings in the machine's partition and at the universe
     const bound = async (database: DatabaseConnection) => ({
@@ -602,12 +598,11 @@ test("stage a distribution release", async () => {
             );
         await opened.waitUntil(objects.database, isStaged);
         const client = opened.connect(updatePackage);
-        const [row] = (await client.distribution.list({ deviceId: device.id })).items;
+        const [row] = await client.distribution.findMany({ scope: device.id });
 
         // activate it as the owner
         const activated = await client.distribution.activate({
             deviceId: device.id,
-            requestId: RequestId.create(opened.environment),
             id: row?.id ?? "",
         });
 

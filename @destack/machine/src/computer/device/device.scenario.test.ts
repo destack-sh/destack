@@ -29,20 +29,20 @@ test("store device settings", async () => {
     await device.set(currentSpace, work);
     await device.set(currentSpace, home);
     await device.set(currentLogin, signedIn.id);
-    const rows = await device.local.query.deviceSetting.findMany();
+    const rows = await device.local.deviceSetting.findMany();
 
     // follow the owner's settings and set the focus through that client, which the universe resolves
     const session = await device.session(signedIn.id);
     await using stack = new AsyncDisposableStack();
     const settings = await device.open(session, { scope: signedIn.subject.id }, { setting }, stack);
     const focused = { schedules: [], allowed: [], isTimeSensitiveAllowed: false };
-    await settings.mutate(setting).create({
+    await settings.setting.create({
         ...focus.reference,
         value: focused,
         release: focus.package.version,
         edition: 1,
         mode: "set",
-    }).confirmed;
+    });
 
     // expect one local value per setting, and the focus at the universe
     expect({
@@ -180,13 +180,13 @@ test("sign up through the machine", async () => {
     const { device, world } = computer;
     await using stack = new AsyncDisposableStack();
     const local = await device.objects({ signIn });
-    stack.defer(() => local.close());
+    stack.defer(() => local.$close());
     const email = "lin@example.test";
     const signUp = { name: "Lin", handle: "lin", regionId: "eu", timeZone: "UTC", locale: "en" };
-    const { id } = await local.mutate(signIn).start({ method: { kind: "signUp", email, signUp } })
+    const { id } = await local.signIn.start({ method: { kind: "signUp", email, signUp } })
         .predicted;
     const read = async () =>
-        present(await local.query.signIn.findFirst({ where: { id } }), "the sign-in").state;
+        present(await local.signIn.findFirst({ where: { id } }), "the sign-in").state;
 
     // answer the mailed code once the sign-in waits for it, then wait for the login
     const deadline = () => world.simulation.clock.now() + SIGN_IN_MILLISECONDS;
@@ -194,12 +194,12 @@ test("sign up through the machine", async () => {
     const waiting = await read();
     const codes = await world.universe.mail.codes();
     const code = codes.findLast((mailed) => mailed.email === email);
-    await local.mutate(signIn).answer({ id, code: present(code, "the mailed code").otp }).predicted;
+    await local.signIn.answer({ id, code: present(code, "the mailed code").otp }).predicted;
     await world.simulation.waitUntil(async () => (await read()).kind !== "answered", deadline());
     const signedIn = await read();
 
     // expect the wait for the mailed code, then the login the machine signed in
-    const logins = await device.local.query.login.findMany();
+    const logins = await device.local.login.findMany();
     expect({ waiting, signedIn, logins: logins.map((login) => login.id) }).toEqual({
         waiting: { kind: "waiting", email },
         signedIn: { kind: "signedIn", login: logins[0]?.id },

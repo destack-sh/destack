@@ -38,7 +38,7 @@ import {
     presentable,
     shareable,
 } from "@destack/object";
-import { createClient, ObjectFileClient, ObjectConnection } from "@destack/object/client";
+import { ObjectCollection, ObjectFileClient, ObjectConnection } from "@destack/object/client";
 import { describeObject, describePackage } from "@destack/object/inspect";
 import { OriginPath, PackageId, PackageVersion, Sandbox } from "@destack/package";
 import type { BuildReader } from "@destack/package/manifest";
@@ -448,7 +448,6 @@ async function openShared(
     const inviting = await computer.device.session(opened.login);
     const invitation = await inviting.objects().invitation.create({
         scope: computer.world.owner.account,
-        requestId: RequestId.create(computer.environment),
         object,
         relationship: {
             role: Role.OWNER,
@@ -460,7 +459,6 @@ async function openShared(
     expect(items.map((each) => each.id)).toEqual([invitation.id]);
     await accepting.objects().invitation.accept({
         scope: computer.world.owner.account,
-        requestId: RequestId.create(computer.environment),
         id: invitation.id,
     });
 
@@ -705,7 +703,7 @@ test("launch a view", async () => {
     const context = await contextOf(document);
 
     // allow the optional camera and read the document again
-    const service = createClient(
+    const service = ObjectCollection.http(
         stackPackage,
         login.endpoint(stackPackage.id, await device.locate(spaceId)),
         device.environment,
@@ -713,7 +711,6 @@ test("launch a view", async () => {
     await service.installation.update({
         scope: spaceId,
         id: installation.id,
-        requestId: RequestId.create(computer.environment),
         capabilities: ["camera"],
     });
     const allowed = await listener.fetch(new Request(page, { headers: { cookie } }));
@@ -1273,7 +1270,7 @@ test("serve the tasks board's calls", async () => {
         refusal(opened.connect(home.spaceId, { bookmark }).list(task));
     const before = await list(page);
     const accounts = page.session.accounts();
-    const objects = createClient(
+    const objects = ObjectCollection.http(
         objectPackage,
         { ...page.session.endpoint(PackageId.parse(objectPackage.id)), bookmark },
         home.computer.device.environment,
@@ -1281,7 +1278,6 @@ test("serve the tasks board's calls", async () => {
     await objects.grant.revoke({
         scope: owner.id,
         id: page.grant.id,
-        requestId: RequestId.create(environment),
     });
     await home.computer.world.simulation.wait(
         environment.clock.sleep(TOKEN_LIFETIME_MILLISECONDS + 1),
@@ -1293,7 +1289,6 @@ test("serve the tasks board's calls", async () => {
     await accounts.client.revoke({
         scope: owner.id,
         id: present(regranted.signedIn.row.client.id, "the login's client"),
-        requestId: RequestId.create(environment),
     });
     const signedOut = await list(regranted);
 
@@ -1381,7 +1376,7 @@ test("retain sessions across restarts", async () => {
     const location = new URL(header(page.traded, "location"), page.launched.url).href;
     const document = await send(new Request(location));
     await document.body?.cancel();
-    const objects = createClient(
+    const objects = ObjectCollection.http(
         stackPackage,
         {
             url: `${page.origin}${ScopePath.of(home.spaceId)}${PackageMount.path(stackPackage.id)}`,
@@ -1389,7 +1384,7 @@ test("retain sessions across restarts", async () => {
         },
         restarted.environment,
     );
-    const installations = await objects.installation.list({ scope: home.spaceId });
+    const installations = await objects.installation.findMany({ scope: home.spaceId });
 
     // launch the start page afresh after the restart from the browser keeping its cookie, as a window the desktop restores does
     const login = await restarted.device.session(home.login);
@@ -1407,7 +1402,7 @@ test("retain sessions across restarts", async () => {
     expect({
         traded: traded.status,
         document: document.status,
-        installations: installations.items.map((row) => row.name).toSorted(),
+        installations: installations.map((row) => row.name).toSorted(),
     }).toEqual({
         traded: 303,
         document: 200,
@@ -1445,14 +1440,18 @@ test("scope the start page and bind clients", async () => {
             return page.fetch(new Request(request, { headers }));
         },
     });
-    const stack = createClient(stackPackage, below(stackPackage.id), home.computer.environment);
+    const stack = ObjectCollection.http(
+        stackPackage,
+        below(stackPackage.id),
+        home.computer.environment,
+    );
 
     // list the applied and the enabled installations
-    const applied = await stack.installation.list({
+    const applied = await stack.installation.findMany({
         scope: home.spaceId,
         where: { appliedRevision: { isNotNull: true } },
     });
-    const installations = await stack.installation.list({
+    const installations = await stack.installation.findMany({
         scope: home.spaceId,
         where: { status: "enabled" },
     });
@@ -1549,15 +1548,14 @@ test("scope the start page and bind clients", async () => {
     await page.session.accounts().client.revoke({
         scope: home.computer.world.owner.id,
         id: client,
-        requestId: RequestId.create(environment),
     });
     const removed = await bind(url);
 
     // list each applied and each enabled installation, refuse the push at the universe as outside the grant, and bind the client
     expect({
         sent: [part.digest === digest, part.size],
-        installations: installations.items.map((row) => row.name).toSorted(),
-        applied: applied.items.map((row) => row.id).toSorted(),
+        installations: installations.map((row) => row.name).toSorted(),
+        applied: applied.map((row) => row.id).toSorted(),
         pushed,
         registered: [registered.status, await registered.json()],
         refused: await summary(refused),
@@ -1579,7 +1577,7 @@ test("scope the start page and bind clients", async () => {
             "stack",
             "vault",
         ],
-        applied: installations.items.map((row) => row.id).toSorted(),
+        applied: installations.map((row) => row.id).toSorted(),
         pushed: {
             defined: true,
             code: "FORBIDDEN",
@@ -2039,15 +2037,13 @@ async function verifyHostname(served: Served, name: string): Promise<void> {
         resource: "domain",
     });
     const accounts = owner.client(accountPackage);
-    const requestId = () => RequestId.create(universe.environment);
     const claimed = await accounts.domain.create({
         scope: owner.account,
-        requestId: requestId(),
         name: SITE_DOMAIN,
     });
     dns.publish({ scope: owner.account, name: SITE_DOMAIN });
-    await accounts.domain.verify({ scope: owner.account, id: claimed.id, requestId: requestId() });
-    await accounts.hostname.create({ accountId: owner.account, requestId: requestId(), name });
+    await accounts.domain.verify({ scope: owner.account, id: claimed.id });
+    await accounts.hostname.create({ accountId: owner.account, name });
     await simulation.idle();
 }
 
@@ -2060,10 +2056,13 @@ async function createRoute(
     const { device, environment } = served.computer;
     const login = await device.session(served.login);
     const place = await device.locate(served.spaceId);
-    const stacks = createClient(stackPackage, login.endpoint(stackPackage.id, place), environment);
+    const stacks = ObjectCollection.http(
+        stackPackage,
+        login.endpoint(stackPackage.id, place),
+        environment,
+    );
     await stacks.route.create({
         spaceId: served.spaceId,
-        requestId: RequestId.create(environment),
         hostname: route.hostname,
         path: "/",
         match: "prefix",

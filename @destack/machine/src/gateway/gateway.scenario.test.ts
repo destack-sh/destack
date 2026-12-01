@@ -1306,7 +1306,6 @@ test("resolve workload addresses", async () => {
     await fixture.owner.client(accountPackage).space.create({
         accountId: ids.account,
         id: example,
-        requestId: RequestId.create(fixture.machine.environment),
         name: "example",
         machine: exampleMachine.id,
     });

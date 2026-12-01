@@ -1,5 +1,5 @@
 import type { ObjectType, Fetch } from "@destack/object";
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import { RegistryError } from "@destack/registry/error";
 import registryPackage from "@destack/registry/package";
 import type { Identifier } from "@destack/schema";
@@ -26,6 +26,6 @@ export function callRegistry(
     machine: Pick<Machine, "directory" | "fetch" | "environment">,
     home: Identifier<"space">,
     fetch: Fetch = machine.fetch(registryPackage.id, { partition: home }),
-): ClientOf<typeof registryPackage> {
+): ObjectClient<ObjectsOf<typeof registryPackage>> {
     return machine.directory.client(registryPackage, home, fetch, machine.environment);
 }

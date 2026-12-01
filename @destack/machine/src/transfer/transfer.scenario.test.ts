@@ -31,8 +31,8 @@ import {
     defineInstallationBinding,
 } from "@destack/object";
 import { UniverseOrigin } from "@destack/account/address";
-import { createClient } from "@destack/object/client";
-import { RequestId, Scope } from "@destack/sync";
+import { ObjectCollection } from "@destack/object/client";
+import { Scope } from "@destack/sync";
 import { defineWorkload, type WorkloadRunnerOptions } from "@destack/object/workload";
 import { BucketError } from "@destack/bucket";
 import * as stackObject from "@destack/stack/object";
@@ -222,7 +222,7 @@ async function openEcho(world: TestWorld, name: string, relay: TestRegionRelay) 
 async function objectsOf(served: Echo) {
     const { device } = served.computer;
 
-    return createClient(
+    return ObjectCollection.http(
         stackPackage,
         (await device.session(served.login.id)).endpoint(
             stackPackage.id,
@@ -235,12 +235,11 @@ async function objectsOf(served: Echo) {
 /** Install a published echo release in a computer's space, bound to a peer, until it runs. */
 async function install(served: Echo, release: BuildReader, name: string, peer?: Peer) {
     // install the release as the owner
-    const { computer, space } = served;
+    const { space } = served;
     const released = BuildManifest.package(release.manifest);
     const service = await objectsOf(served);
     const created = await service.installation.create({
         scope: space,
-        requestId: RequestId.create(computer.environment),
         packageId: released.id,
         selection: { kind: "release", version: released.version },
         name,
@@ -402,7 +401,6 @@ test("move a space between computers", async () => {
     const target = caller.computer.machine.id;
     const stuck = await owner.transfer.create({
         spaceId: source.space,
-        requestId: RequestId.create(world.universe.environment),
         target: principal.machine.reference(Scope.universe.id, target),
     });
     const moving = (await source.computer.machine.space(source.space)).database;
@@ -412,7 +410,6 @@ test("move a space between computers", async () => {
     await owner.transfer.cancel({
         spaceId: source.space,
         id: stuck.id,
-        requestId: RequestId.create(world.universe.environment),
     });
     await serving(source, called.id);
     const [ended] = await moving
@@ -462,7 +459,6 @@ test("move a space between computers", async () => {
     // move it again once the caller can capture it
     await owner.transfer.create({
         spaceId: source.space,
-        requestId: RequestId.create(world.universe.environment),
         target: principal.machine.reference(Scope.universe.id, target),
     });
     await source.computer.waitUntil(
@@ -533,7 +529,6 @@ test("authorize a move by step-up", async () => {
         .stack(space, await user.token(stackPackage.id, { partition: space }))
         .transfer.create({
             spaceId: space,
-            requestId: RequestId.create(computer.environment),
             target: principal.machine.reference(Scope.universe.id, peer.machine.id),
         })
         .then(
@@ -550,7 +545,6 @@ test("authorize a move by step-up", async () => {
         await steppedUp(computer, space)
     ).transfer.create({
         spaceId: space,
-        requestId: RequestId.create(computer.environment),
         target: principal.machine.reference(Scope.universe.id, peer.machine.id),
     });
     expect([
@@ -586,7 +580,6 @@ test("authorize a move by step-up", async () => {
         served.computer.stack(spaceId, token).transfer.fence({
             spaceId,
             id: moving.id,
-            requestId: RequestId.create(computer.environment),
         });
     const outcomes = [
         await refusal(fence(space, unbound)),
@@ -597,7 +590,6 @@ test("authorize a move by step-up", async () => {
     await peer.connect(machinePackage).computer.revoke({
         deviceId: peer.device.id,
         id: peer.machine.id,
-        requestId: RequestId.create(computer.environment),
     });
     await computer.waitUntil(computer.machine.database, async () =>
         (await peerKeys()).every((each) => each.revokedAt !== null),
@@ -751,7 +743,6 @@ test("move a space and back", async () => {
         .transfer.create({
             spaceId: ids.space,
             id: Identifier.create("transfer", sourceMachine.machine.environment),
-            requestId: RequestId.create(sourceMachine.machine.environment),
             target: principal.machine.reference(Scope.universe.id, targetId),
         });
 
@@ -921,7 +912,6 @@ test("refuse unauthorized transfers", async () => {
             (isAuthenticatedNow ? owner.stepUp() : owner).client(stackPackage).transfer.create({
                 spaceId: ids.space,
                 id: Identifier.create("transfer", fixture.environment),
-                requestId: RequestId.create(fixture.machine.environment),
                 target: principal.machine.reference(Scope.universe.id, target),
             }),
         );
@@ -1093,7 +1083,6 @@ test("cancel a fenced transfer", async () => {
     const created = await owner.transfer.create({
         spaceId: ids.space,
         id: Identifier.create("transfer", fixture.environment),
-        requestId: RequestId.create(fixture.machine.environment),
         target: principal.machine.reference(Scope.universe.id, targetId),
     });
 
@@ -1108,7 +1097,6 @@ test("cancel a fenced transfer", async () => {
         .client(stackPackage)
         .transfer.fence({
             ...moving,
-            requestId: RequestId.create(fixture.machine.environment),
         });
 
     // let the source follow the target's receipt, then conceal the transfer from its cancellation
@@ -1116,7 +1104,6 @@ test("cancel a fenced transfer", async () => {
     const cancel = (caller: StackClient) =>
         caller.transfer.cancel({
             ...moving,
-            requestId: RequestId.create(fixture.machine.environment),
         });
     const refused = await refusal(cancel(fixture.as(targetId).client(stackPackage)));
 
@@ -1181,7 +1168,7 @@ test("move again after a cancel", async () => {
 
     // serve the space on the source as its owner
     await source.serve();
-    const owner = createClient(
+    const owner = ObjectCollection.http(
         stackPackage,
         source.as(source.owner.subject).stepUp().endpoint(stackPackage),
         source.machine.environment,
@@ -1191,7 +1178,6 @@ test("move again after a cancel", async () => {
     const created = await owner.transfer.create({
         spaceId: ids.space,
         id: Identifier.create("transfer", source.machine.environment),
-        requestId: RequestId.create(source.machine.environment),
         target: principal.machine.reference(Scope.universe.id, targetId),
     });
     const paused = target.simulation.network.pause(targetId, UNIVERSE_NODE, (sent) =>
@@ -1202,7 +1188,6 @@ test("move again after a cancel", async () => {
         await owner.transfer.cancel({
             spaceId: ids.space,
             id: created.id,
-            requestId: RequestId.create(source.machine.environment),
         });
         const seen = target.machine.directory.snapshot.database;
         await seen.log.waitUntil(
@@ -1221,7 +1206,7 @@ test("move again after a cancel", async () => {
 
     // read the installation as the owner on a store of the target, refused on the abandoned target
     const read = (space: TestSpace) =>
-        createClient(
+        ObjectCollection.http(
             stackPackage,
             space.as(source.owner.id).endpoint(stackPackage),
             source.machine.environment,
@@ -1238,7 +1223,6 @@ test("move again after a cancel", async () => {
     await owner.transfer.create({
         spaceId: ids.space,
         id: Identifier.create("transfer", source.machine.environment),
-        requestId: RequestId.create(source.machine.environment),
         target: principal.machine.reference(Scope.universe.id, targetId),
     });
     await targeted(target, targetId);
@@ -1387,7 +1371,6 @@ async function moveSpace(
         .transfer.create({
             spaceId: ids.space,
             id: Identifier.create("transfer", source.machine.environment),
-            requestId: RequestId.create(source.machine.environment),
             target: principal.machine.reference(Scope.universe.id, targetId),
         });
 

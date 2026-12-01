@@ -28,7 +28,7 @@ import journalPackage from "@example/journal/package";
 import binderPackage from "@example/binder/package";
 import { type ObjectStore, ObjectSink } from "@destack/object/server";
 import { TestDatabase } from "@destack/db/test";
-import { ObjectClient } from "@destack/object/device";
+import { ObjectReplica } from "@destack/object/device";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
 import accountPackage from "@destack/account/package";
 import { TABLE, and, eq } from "@destack/db";
@@ -40,7 +40,7 @@ import notificationPackage from "@destack/notification/package";
 import messagePackage from "@destack/message/package";
 import vaultPackage from "@destack/vault/package";
 import * as stackObject from "@destack/stack/object";
-import { createClient } from "@destack/object/client";
+import { ObjectCollection } from "@destack/object/client";
 import boardPackage from "@example/mention/package";
 
 test("follow a space's rows", async () => {
@@ -72,13 +72,13 @@ test("serve exchanged tokens", async () => {
     await fixture.serve();
     const stranger = await fixture.universe.signIn("stranger@example.test");
     const listing = (caller: ReturnType<TestSpace["person"]>) =>
-        caller.client(stackPackage).installation.list({ scope: fixture.id });
+        caller.client(stackPackage).installation.findMany({ scope: fixture.id });
     const owned = await listing(fixture.person(fixture.owner));
     const refused = await refusal(listing(fixture.person(stranger)));
 
     // list the space's stack to its owner, and conceal the space from the stranger
     const stack = await readStack(fixture.database);
-    expect([owned.items.map((item) => item.id), refused]).toEqual([
+    expect([owned.map((item) => item.id), refused]).toEqual([
         [stack.id],
         ["NOT_FOUND", "SCOPE_NOT_FOUND", `scope '${fixture.id}' not found`],
     ]);
@@ -187,17 +187,13 @@ test("write account objects at home only", async () => {
     const { home, other } = await TestPartition.open();
 
     // write an account card at the home with an account-bound token, and read the account's cards at the other space with one
-    const created = await home
-        .person(home.owner, ids.account)
-        .client(board)
-        .card.create({
-            scope: ids.account,
-            requestId: RequestId.create(home.environment),
-            title: "Plan",
-        });
+    const created = await home.person(home.owner, ids.account).client(board).card.create({
+        scope: ids.account,
+        title: "Plan",
+    });
     await home.simulation.idle();
     const refusedToken = await refusal(
-        other.person(home.owner, ids.account).client(board).card.list({ scope: ids.account }),
+        other.person(home.owner, ids.account).client(board).card.findMany({ scope: ids.account }),
     );
 
     // write an account memo at the home as its owner, and the same at the other space's store
@@ -235,12 +231,12 @@ test("follow home installations", async () => {
     const { home } = await TestPartition.open();
     const homeId = Account.home(ids.account);
     const device = home.simulation.environment("device");
-    const local = await TestDatabase.create(ObjectClient.tables({ installation }), {
+    const local = await TestDatabase.create(ObjectReplica.tables({ installation }), {
         environment: device,
         dialect: "sqlite",
     });
     onTestFinished(() => local.close());
-    const client = await ObjectClient.open({
+    const client = await ObjectReplica.open({
         environment: device,
         database: local.database,
         objects: { installation },
@@ -249,15 +245,15 @@ test("follow home installations", async () => {
         remote: home.as(home.owner.subject).connect(stackPackage, { scope: homeId }),
     });
     const stopping = new AbortController();
-    const running = client.run(stopping.signal);
+    const running = client.$run(stopping.signal);
     onTestFinished(async () => {
         stopping.abort();
         await running;
-        await client.close();
+        await client.$close();
     });
 
     // follow every installation of the home, as the server lists them
-    const installed = client.query.installation.findMany({ orderBy: { name: "asc" } }).subscribe();
+    const installed = client.installation.findMany({ orderBy: { name: "asc" } }).subscribe();
     await installed.ready;
     expect((await installed.read()).map((row) => row.name)).toEqual([
         "board",
@@ -321,7 +317,6 @@ async function serveInstallation() {
     await fixture.releaseRow(ids.package, "2026.9.0");
     const installed = await installer.installation.create({
         scope: ids.space,
-        requestId: RequestId.create(fixture.machine.environment),
         packageId: ids.package,
         selection: { kind: "release", version: "2026.9.0" },
         name: "notes",
@@ -330,7 +325,6 @@ async function serveInstallation() {
     await fixture.owner.client(accountPackage).space.create({
         accountId: ids.account,
         id: otherSpace,
-        requestId: RequestId.create(fixture.machine.environment),
         name: "other",
     });
     const notes = principal.installation.reference(ids.space, installed.id);
@@ -438,18 +432,15 @@ test("project mentions across computers", async () => {
     const recipient = principal.user.reference(Scope.universe.id, world.owner.id);
     const client = boardClient(source, stranger);
     const spaceId = source.space;
-    const now = () => RequestId.create(world.universe.environment);
-    const created = await client.card.create({ spaceId, requestId: now(), title: "Launch" });
+    const created = await client.card.create({ spaceId, title: "Launch" });
     await client.card.grant({
         spaceId,
-        requestId: now(),
         id: created.id,
         relation: "viewer",
         subject: recipient,
     });
     await client.card.remark({
         spaceId,
-        requestId: now(),
         id: created.id,
         text: "a question for you",
         mentions: [recipient],
@@ -537,7 +528,6 @@ async function grantStranger(world: TestWorld, served: Served): Promise<TestPers
     await world.owner.client(accountPackage).account.grant({
         scope: world.owner.id,
         id: accountId,
-        requestId: RequestId.create(computer.environment),
         role: Role.OWNER,
         subject: principal.user.reference(Scope.universe.id, stranger.id),
     });
@@ -568,7 +558,7 @@ function boardClient(served: Served, person: TestPerson) {
     const { computer, space } = served;
     const subject = principal.user.reference(Scope.universe.id, person.id);
 
-    return createClient(
+    return ObjectCollection.http(
         boardPackage,
         {
             url: `http://board.test${PackageMount.path(boardPackage.id)}`,

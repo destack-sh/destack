@@ -130,10 +130,12 @@ import type { CatalogueBucketHost } from "@destack/bucket/provider";
 import { ResourceContext } from "@destack/resource/context";
 import {
     Bookmark,
-    type ClientOf,
+    type ObjectClient,
+    type ObjectsOf,
     createClient,
     ObjectRemote,
     ObjectConnection,
+    ObjectCollection,
 } from "@destack/object/client";
 import { type Credential, Session } from "@destack/account/client";
 import { graph, PackageId, PackageRelease, Sandbox } from "@destack/package";
@@ -1167,8 +1169,8 @@ export class Space {
     }
 
     /** Call the account package as the machine, or as a principal of the space. */
-    accounts(subject?: Subject): ClientOf<typeof accountPackage> {
-        return createClient(
+    accounts(subject?: Subject): ObjectClient<ObjectsOf<typeof accountPackage>> {
+        return ObjectCollection.http(
             accountPackage,
             {
                 url: PackageMount.url(this.universe.origin, accountPackage.id),
@@ -2984,7 +2986,6 @@ export class Space {
         await this.accounts().placement.report({
             accountId: placement.scope,
             id: this.id,
-            requestId: RequestId.create(this.machine.environment),
             epoch: placement.epoch,
             status: "serving",
         });
@@ -3218,13 +3219,11 @@ export class Space {
         requested: GrantRequest,
     ): Promise<readonly PackageRelease[]> {
         // push the image and publish the account's packages in it, for the caller under the grant the space asks
-        const { environment } = this.machine;
         const home = Account.home(account.id);
         const fetch = this.session(this.onBehalfOf(caller, requested)).fetch(registryPackage.id);
         await this.machine.push(store, image, account.id, fetch);
         const published = await callRegistry(this.machine, home, fetch).package.publish({
             spaceId: home,
-            requestId: RequestId.create(environment),
             account,
             image,
             commit,
@@ -3303,7 +3302,7 @@ export class Space {
     }
 
     /** Call the registry in a home as the space, a peer call to the home's stack. */
-    #registry(home: Identifier<"space">): ClientOf<typeof registryPackage> {
+    #registry(home: Identifier<"space">): ObjectClient<ObjectsOf<typeof registryPackage>> {
         // sign as the space for the home's stack
         const self = principal.space.reference(Scope.universe.id, this.id);
         const fetch = this.session(this.identityOf(self)).fetch(stackPackage.id);

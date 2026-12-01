@@ -49,11 +49,11 @@ import {
 import objectPackage from "@destack/object/package";
 import { distribution } from "@destack/update/object";
 import { implementPackage, ObjectStore, type PackageImplementation } from "@destack/object/server";
-import { ObjectRemote, Bookmark, createClient } from "@destack/object/client";
-import { ObjectClient } from "@destack/object/device";
+import { ObjectRemote, Bookmark, ObjectCollection } from "@destack/object/client";
+import { ObjectReplica } from "@destack/object/device";
 import { PackageVersion, PackageId } from "@destack/package";
 import { Identifier, nth, present, schema } from "@destack/schema";
-import { RequestId, Scope, Subject } from "@destack/sync";
+import { Scope, Subject } from "@destack/sync";
 import type { Setting } from "@destack/setting";
 import { deviceSetting, setting, SettingValue } from "@destack/setting/object";
 import settingPackage from "@destack/setting/package";
@@ -130,7 +130,7 @@ export class Device<
     /** The device's database of local objects, shared by its processes. */
     readonly database: SqliteDatabase;
     /** The device's local objects: its logins, client settings and visits. */
-    readonly local: ObjectClient<DeviceObjects>;
+    readonly local: ObjectReplica<DeviceObjects>;
     /** The issuer people sign in with. */
     readonly issuer: Issuer;
     /** The people's credentials: the keychain in the machine, the machine in its clients. */
@@ -194,7 +194,7 @@ export class Device<
         // migrate the local objects' tables beside the device store's own
         const { database } = await Device.#file(options.home, options.environment);
         try {
-            await ObjectClient.migrate(database, objects, Device.#stored());
+            await ObjectReplica.migrate(database, objects, Device.#stored());
         } finally {
             await database.close();
         }
@@ -340,8 +340,8 @@ export class Device<
         database: SqliteDatabase,
         objects: Objects,
         environment: Environment,
-    ): Promise<ObjectClient<Objects>> {
-        return ObjectClient.open({
+    ): Promise<ObjectReplica<Objects>> {
+        return ObjectReplica.open({
             environment,
             database,
             objects,
@@ -371,7 +371,7 @@ export class Device<
     /** Open a client of some local object types as the device. */
     objects<const Objects extends Readonly<Record<string, ObjectType>>>(
         objects: Objects,
-    ): Promise<ObjectClient<Objects>> {
+    ): Promise<ObjectReplica<Objects>> {
         return Device.#objects(this.subject, this.database, objects, this.environment);
     }
 
@@ -462,27 +462,27 @@ export class Device<
         // start the sign-in the machine carries out, removed once read
         await using stack = new AsyncDisposableStack();
         const local = await this.objects({ signIn });
-        stack.defer(() => local.close());
-        const { id } = await local.mutate(signIn).start({ method }).predicted;
+        stack.defer(() => local.$close());
+        const { id } = await local.signIn.start({ method }).predicted;
         stack.defer(async () => {
-            await local.mutate(signIn).remove({ id }).predicted;
+            await local.signIn.remove({ id }).predicted;
         });
 
         // show each step once as the machine writes it, until it signs the person in or fails
         const watching = new AbortController();
         stack.defer(() => watching.abort());
         const answer = async (code: string) => {
-            await local.mutate(signIn).answer({ id, code }).predicted;
+            await local.signIn.answer({ id, code }).predicted;
         };
         const shown = new Set<string>();
         const until =
             signal === undefined ? watching.signal : AbortSignal.any([watching.signal, signal]);
-        for await (const row of local.query.signIn.findFirst({ where: { id } }).watch(until)) {
+        for await (const row of local.signIn.findFirst({ where: { id } }).watch(until)) {
             const { state } = present(row, `sign-in ${id}`);
 
             // read the login the machine signed in
             if (state.kind === "signedIn") {
-                const found = await this.local.query.login.findFirst({
+                const found = await this.local.login.findFirst({
                     where: { id: state.login },
                 });
 
@@ -512,7 +512,6 @@ export class Device<
         await login.session.accounts().client.revoke({
             scope: schema.identifier("user").parse(login.row.subject.id),
             id: schema.identifier("client").parse(login.row.client.id),
-            requestId: RequestId.create(this.environment),
         });
 
         // forget the person here
@@ -522,11 +521,11 @@ export class Device<
     /** Forget a person here: the login setting picking them, their session and their login. */
     async forget(row: Login["row"]): Promise<void> {
         // reset the login setting where it picked the person
-        const values = await this.local.query.deviceSetting.findMany({
+        const values = await this.local.deviceSetting.findMany({
             where: currentLogin.reference,
         });
         for (const picked of values.filter((each) => each.value === row.id)) {
-            await this.local.mutate(deviceSetting).delete({ id: picked.id }).confirmed;
+            await this.local.deviceSetting.delete({ id: picked.id });
         }
 
         // forget the session and the login
@@ -541,8 +540,8 @@ export class Device<
     /** Read the person this computer acts as. */
     async login(): Promise<Login["row"] | undefined> {
         const [signedIn, values] = await Promise.all([
-            this.local.query.login.findMany(),
-            this.local.query.deviceSetting.findMany({ where: currentLogin.reference }),
+            this.local.login.findMany(),
+            this.local.deviceSetting.findMany({ where: currentLogin.reference }),
         ]);
 
         return this.choose(signedIn, values);
@@ -605,15 +604,15 @@ export class Device<
             const settings = await this.open(session, { scope: userScope }, { setting }, stack);
 
             // wait until the follow holds them, as a query's first answer does, then resolve along the chain
-            await settings.query.setting.findMany({});
+            await settings.setting.findMany({});
 
-            return await SettingValue.resolve(settings.database.snapshot(), declared, {
+            return await SettingValue.resolve(settings.$database.snapshot(), declared, {
                 scope: userScope,
             });
         }
         // read the values this device stores
         else if (scope === "device") {
-            const stored = await this.local.query.deviceSetting.findMany({
+            const stored = await this.local.deviceSetting.findMany({
                 where: declared.reference,
             });
             const selection = { scope: this.id };
@@ -635,7 +634,7 @@ export class Device<
         // store a device setting's value in this device, over the one it stored
         const { scope } = declared.definition;
         if (scope === "device") {
-            await this.local.mutate(deviceSetting).set(declared.deviceWrite(value)).confirmed;
+            await this.local.deviceSetting.set(declared.deviceWrite(value));
 
             return;
         }
@@ -653,7 +652,7 @@ export class Device<
             throw MachineError.of("SIGN_IN_UNAUTHENTICATED", "authentication required: signed out");
         }
         const session = await this.session(signedIn.id);
-        const values = createClient(
+        const values = ObjectCollection.http(
             settingPackage,
             session.endpoint(settingPackage.id),
             this.environment,
@@ -661,7 +660,6 @@ export class Device<
         await values.setting.set({
             ...declared.write(value, {}),
             scope: signedIn.subject.id,
-            requestId: RequestId.create(this.environment),
         });
     }
 
@@ -669,7 +667,7 @@ export class Device<
     async follow<const Objects extends Readonly<Record<string, ObjectType>>>(
         objects: Objects,
         stack: AsyncDisposableStack,
-    ): Promise<ObjectClient<Objects>> {
+    ): Promise<ObjectReplica<Objects>> {
         // require one package's objects in their scope's partition
         const machineId = (await this.loopback.computer()).machine.id;
         const [first] = Object.values(objects);
@@ -679,13 +677,13 @@ export class Device<
         const isLocal = first.scopes.some((type) => type.name === device.name);
 
         // store the objects in memory, closed after the client
-        const database = await connectBunSqlite(":memory:", ObjectClient.tables(objects), {
+        const database = await connectBunSqlite(":memory:", ObjectReplica.tables(objects), {
             environment: this.environment,
         });
         stack.defer(() => database.close());
 
         // follow them as their owner until the stack closes: the device's own as the device, else as the machine in its partition
-        return ObjectClient.start(
+        return ObjectReplica.start(
             {
                 environment: this.environment,
                 database,
@@ -724,9 +722,9 @@ export class Device<
         objects: Objects,
         stack: AsyncDisposableStack,
         consent: SessionConsent = {},
-    ): Promise<ObjectClient<Objects>> {
+    ): Promise<ObjectReplica<Objects>> {
         // store the objects in memory, closed after the client
-        const database = await connectBunSqlite(":memory:", ObjectClient.tables(objects), {
+        const database = await connectBunSqlite(":memory:", ObjectReplica.tables(objects), {
             environment: this.environment,
         });
         stack.defer(() => database.close());
@@ -742,7 +740,7 @@ export class Device<
         database: DatabaseConnection,
         stack: AsyncDisposableStack,
         consent: SessionConsent = {},
-    ): Promise<ObjectClient<Objects>> {
+    ): Promise<ObjectReplica<Objects>> {
         // connect to the package serving the objects, a whole space's at its stack
         const [first] = Object.values(objects);
         if (first === undefined) {
@@ -762,7 +760,7 @@ export class Device<
         );
 
         // follow them as the person until the stack closes, the connection with it
-        return ObjectClient.start(
+        return ObjectReplica.start(
             {
                 environment: this.environment,
                 database,
@@ -964,13 +962,13 @@ export class Device<
     /** Close the device's clients and its database. */
     async [Symbol.asyncDispose](): Promise<void> {
         // close the client, then its database
-        await this.local.close();
+        await this.local.$close();
         await this.database[Symbol.asyncDispose]();
     }
 
     /** Read a signed-in person's login, refusing one signed out. */
     async #login(loginId: Identifier<"login">): Promise<Login["row"]> {
-        const signedIn = await this.local.query.login.findFirst({ where: { id: loginId } });
+        const signedIn = await this.local.login.findFirst({ where: { id: loginId } });
         if (signedIn === undefined) {
             throw MachineError.of(
                 "SIGN_IN_UNAUTHENTICATED",
@@ -990,7 +988,6 @@ export class Device<
         if (recorded.enrollment?.status !== "enrolled") {
             await this.machine().computer.enroll({
                 deviceId: recorded.scope,
-                requestId: RequestId.create(this.environment),
                 id: recorded.id,
                 login: signedIn.id,
                 accountId: personal.id,
@@ -1003,7 +1000,6 @@ export class Device<
         if (enrolled.space === null && accountId === personal.id) {
             await this.machine().computer.provision({
                 deviceId: recorded.scope,
-                requestId: RequestId.create(this.environment),
                 id: recorded.id,
                 login: signedIn.id,
             });

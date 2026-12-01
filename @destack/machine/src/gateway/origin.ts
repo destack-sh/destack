@@ -35,7 +35,7 @@ import {
 import { IdentityError, Jwt, type JwtClaims, Proof, PROOF_HEADER } from "@destack/identity";
 import { copyRequest, Forwarded, HostAddress, Pipe, WebSocketUpgrade } from "@destack/environment";
 import stackPackage from "@destack/stack/package";
-import { ObjectReference, Scope, Subject, RequestId } from "@destack/sync";
+import { ObjectReference, Scope, Subject } from "@destack/sync";
 import accountPackage from "@destack/account/package";
 import {
     type BuildReader,
@@ -46,7 +46,12 @@ import {
     ViewDescription,
 } from "@destack/package/manifest";
 import type { PackageFile } from "@destack/package/file";
-import { Bookmark, createClient, type ClientOf } from "@destack/object/client";
+import {
+    Bookmark,
+    type ObjectClient,
+    type ObjectsOf,
+    ObjectCollection,
+} from "@destack/object/client";
 import {
     BUILD_PARAMETER,
     HOST_PARAMETER,
@@ -982,7 +987,6 @@ export class InstallationOriginServer {
         }
         const accounts = this.#accounts(page, visitor);
         const userId = schema.identifier("user").parse(visitor.subject.id);
-        const requestId = RequestId.create(this.#space.machine.environment);
 
         // bind the page's session to a client by a proof of its key, which has no body
         if (url.pathname === `${OriginPath.session}/bind`) {
@@ -999,7 +1003,6 @@ export class InstallationOriginServer {
             } = InstallationOriginServer.#registration(accountObject.KeyRegistration, body);
             await accounts.key.create({
                 scope: userId,
-                requestId,
                 parent: { ...accountObject.client.typeReference, id: parent },
                 publicKey,
                 proof,
@@ -1023,7 +1026,6 @@ export class InstallationOriginServer {
         const created = await accounts.client.create({
             id,
             scope: userId,
-            requestId,
             name,
             kind: "browser",
             ...(platform === undefined ? {} : { platform }),
@@ -1036,7 +1038,7 @@ export class InstallationOriginServer {
     async #bind(
         request: Request,
         url: URL,
-        accounts: ClientOf<typeof accountPackage>,
+        accounts: ObjectClient<ObjectsOf<typeof accountPackage>>,
         userId: Identifier<"user">,
     ): Promise<Response> {
         // read the proof the client's key signed for this request
@@ -1054,7 +1056,6 @@ export class InstallationOriginServer {
             await accounts.client.prove({
                 scope: userId,
                 id: client,
-                requestId: RequestId.create(this.#space.machine.environment),
                 proof,
                 request: { method: request.method, url: url.href },
             });
@@ -1667,13 +1668,13 @@ export class InstallationOriginServer {
     }
 
     /** Connect to the account package as a page's person under their grant to the installation. */
-    #accounts(page: Page, person: PagePerson): ClientOf<typeof accountPackage> {
+    #accounts(page: Page, person: PagePerson): ObjectClient<ObjectsOf<typeof accountPackage>> {
         // address the account package at the universe
         const target = { audience: PackageId.parse(accountPackage.id) };
         const { machine } = this.#space;
         const { universe } = this.#space;
 
-        return createClient(
+        return ObjectCollection.http(
             accountPackage,
             {
                 url: PackageMount.url(universe.origin, accountPackage.id),

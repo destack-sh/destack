@@ -1,4 +1,4 @@
-import { Scope, RequestId } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import { Failure } from "@destack/error";
 import { Commit, Identifier, schema, Digest, present } from "@destack/schema";
 import { expect, Recording, test, refusal } from "@destack/test";
@@ -220,7 +220,6 @@ async function implementBuild() {
     const create = () =>
         client(fixture.owner.id).build.create({
             spaceId: ids.space,
-            requestId: RequestId.create(fixture.machine.environment),
             source: fixtureSource(),
             outputs: OUTPUTS,
         });
@@ -241,7 +240,6 @@ test("run builds on the runner", async () => {
     const again = await create();
     const workers = await owner.build.create({
         spaceId: ids.space,
-        requestId: RequestId.create(fixture.machine.environment),
         source: fixtureSource(),
         outputs: ["workerd"],
     });
@@ -254,7 +252,6 @@ test("run builds on the runner", async () => {
             spaceId: ids.space,
             id,
             account: fixture.accountReference,
-            requestId: RequestId.create(fixture.machine.environment),
         });
     const unfinished = await refusal(push(owner, created.id));
 
@@ -306,7 +303,6 @@ test("run builds on the runner", async () => {
     // fail a build of both outputs as its runner, then refuse cancelling it
     const failing = await owner.build.create({
         spaceId: ids.space,
-        requestId: RequestId.create(fixture.machine.environment),
         source: fixtureSource(),
         outputs: ["bun", "workerd"],
     });
@@ -316,7 +312,6 @@ test("run builds on the runner", async () => {
         owner.build.cancel({
             spaceId: ids.space,
             id: failing.id,
-            requestId: RequestId.create(fixture.machine.environment),
         }),
     );
 
@@ -396,7 +391,6 @@ test("refuse a space without a runner", async () => {
 
         return owner.build.create({
             spaceId: ids.space,
-            requestId: RequestId.create(fixture.machine.environment),
             source: BuildSource.parse({ ...source, commit }),
             outputs: OUTPUTS,
         });

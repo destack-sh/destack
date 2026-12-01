@@ -738,6 +738,6 @@ async function readVersion(
         const home = schema.identifier("space").parse(followed.scope);
         const id = schema.identifier("release").parse(followed.id);
 
-        return (await callRegistry(machine, home).release.get({ spaceId: home, id })).version;
+        return (await callRegistry(machine, home).release.get({ scope: home, id })).version;
     }
 }

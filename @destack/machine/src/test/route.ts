@@ -6,7 +6,6 @@ import type { Simulation } from "@destack/environment/simulation";
 import { ClaimLookup, claimTable } from "@destack/object";
 import type { StackDocument } from "@destack/stack/declare";
 import { found, type Identifier, nth, present, schema } from "@destack/schema";
-import { RequestId } from "@destack/sync";
 import { Account } from "@destack/account/object";
 import { fixtureBuild } from "./build.ts";
 import { ids, TestSpace, type AccountSpace, type TestSpaceOptions } from "./space.ts";
@@ -227,7 +226,6 @@ export class TestRoute implements AsyncDisposable {
         const space = found(this.#spaces, this.spaceIds[0]);
         const created = await space.owner.client(accountPackage).hostname.create({
             accountId,
-            requestId: RequestId.create(space.universe.environment),
             name,
         });
 
@@ -253,7 +251,6 @@ export class TestRoute implements AsyncDisposable {
         const accounts = space.owner.client(accountPackage);
         const claimed = await accounts.domain.create({
             scope: accountId,
-            requestId: RequestId.create(space.universe.environment),
             name,
         });
         dns.publish({ scope: accountId, name });
@@ -262,7 +259,6 @@ export class TestRoute implements AsyncDisposable {
         await accounts.domain.verify({
             scope: accountId,
             id: claimed.id,
-            requestId: RequestId.create(space.universe.environment),
         });
     }
 

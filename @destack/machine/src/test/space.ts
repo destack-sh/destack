@@ -100,7 +100,7 @@ import {
     UniverseWorld,
     UNIVERSE_NODE,
 } from "@destack/universe/test";
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import objectPackage from "@destack/object/package";
 import stackPackage, { PUSH_PATH } from "@destack/stack/package";
 import { fixtureBuild, FIXTURE_VERSIONS, fixtureOutputs, imageBuild, imageOf } from "./build.ts";
@@ -756,7 +756,6 @@ export class TestSpace implements AsyncDisposable, TestScope {
             await accounts.space.create({
                 accountId: account,
                 id,
-                requestId: RequestId.create(universe.environment),
                 name,
                 ...(stack === undefined ? {} : { stack }),
             });
@@ -858,7 +857,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         universe: TestUniverse,
         owner: TestPerson,
         created: { readonly id: Identifier<"account">; readonly handle: string } = FIXTURE_ACCOUNT,
-    ): Promise<ClientOf<typeof accountPackage>> {
+    ): Promise<ObjectClient<ObjectsOf<typeof accountPackage>>> {
         // create the account once, as the fixtures' forge creates the fixture's first
         const accounts = owner.client(accountPackage);
         const [existing] = await universe.storage.database
@@ -871,7 +870,6 @@ export class TestSpace implements AsyncDisposable, TestScope {
         await accounts.account.create({
             id: created.id,
             scope: owner.subject.id,
-            requestId: RequestId.create(universe.environment),
             handle: created.handle,
             name: created.handle,
             region: accountObject.Region.reference("eu"),
@@ -1488,11 +1486,10 @@ export class TestSpace implements AsyncDisposable, TestScope {
         // update the package at its current revision as its owner
         const home = await this.#openedHome();
         const registry = callRegistry(home.machine, home.id, TestSpace.#fetchAs(home));
-        const current = await registry.package.get({ spaceId: home.id, id: packageId });
+        const current = await registry.package.get({ scope: home.id, id: packageId });
         await registry.package.update({
             spaceId: home.id,
             id: packageId,
-            requestId: RequestId.create(home.machine.environment),
             revision: current.revision,
             visibility,
         });
@@ -1658,8 +1655,8 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const fetch = TestSpace.#fetchAs(home);
         const registry = callRegistry(machine, home.id, fetch);
         const released = BuildManifest.package(build.manifest);
-        const { items } = await registry.release.list({
-            spaceId: home.id,
+        const items = await registry.release.findMany({
+            scope: home.id,
             where: { parent: { id: released.id }, version: released.version },
             limit: 1,
         });
@@ -1671,7 +1668,6 @@ export class TestSpace implements AsyncDisposable, TestScope {
         await machine.push(store, image, FIXTURE_ACCOUNT.id, fetch);
         await registry.package.publish({
             spaceId: home.id,
-            requestId: RequestId.create(machine.environment),
             account: accountObject.account.reference(
                 Scope.universe.id,
                 accountObject.account.identifier(FIXTURE_ACCOUNT.id),
@@ -1886,7 +1882,6 @@ export class TestSpace implements AsyncDisposable, TestScope {
         await this.owner.client(accountPackage).space[action]({
             accountId: this.account,
             id: this.id,
-            requestId: RequestId.create(this.machine.environment),
         });
 
         // wait until the space's row arrives at the machine, then run the world idle mirroring it
@@ -2363,8 +2358,8 @@ export class TestSpace implements AsyncDisposable, TestScope {
         // read the space's stack installation and the release declaring its definition
         await this.simulation.idle();
         const installed = this.as(this.owner.subject).client(stackPackage);
-        const listed = await installed.installation.list({ scope: this.id });
-        const stack = single(listed.items.filter((entry) => entry.export !== null));
+        const listed = await installed.installation.findMany({ scope: this.id });
+        const stack = single(listed.filter((entry) => entry.export !== null));
         const { space, platform } = this.releases;
         const isPlatform = stack.packageId === BuildManifest.package(platform.manifest).id;
         const exported = present(stack.export, "the stack's export");
@@ -2384,7 +2379,6 @@ export class TestSpace implements AsyncDisposable, TestScope {
         await installed.installation.update({
             scope: this.id,
             id: stack.id,
-            requestId: RequestId.create(this.machine.environment),
             revision: stack.revision,
             selection: { kind: "build", build: recorded.build },
         });
@@ -2399,7 +2393,6 @@ export class TestSpace implements AsyncDisposable, TestScope {
             await owner.installation.approve({
                 scope: this.id,
                 id: stack.id,
-                requestId: RequestId.create(this.machine.environment),
                 plan: digest,
             });
             await this.simulation.idle();
@@ -2464,8 +2457,8 @@ export class TestSpace implements AsyncDisposable, TestScope {
         // read the installation the stack applied, refusing one its rollout refuses to deploy
         const listed = await this.as(this.owner.subject)
             .client(stackPackage)
-            .installation.list({ scope: this.id, where: { name } });
-        const { id } = single(listed.items);
+            .installation.findMany({ scope: this.id, where: { name } });
+        const { id } = single(listed);
         const [deployed] = await this.database
             .select({ conditions: installation.table.conditions })
             .from(installation.table)

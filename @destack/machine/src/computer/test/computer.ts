@@ -28,12 +28,12 @@ import type { DatabaseConnection } from "@destack/db/database";
 import { TestTemplate, type TestDatabase, TestRun } from "@destack/db/test";
 import { Simulation, SimulatedClock } from "@destack/environment/simulation";
 import { MemoryKeychain } from "@destack/identity";
-import { createClient } from "@destack/object/client";
+import { ObjectCollection } from "@destack/object/client";
 import { type Digest, Identifier, nth, schema, present } from "@destack/schema";
 import type { HostListening, HostSocketAttachment, SocketRefusal } from "@destack/object/workload";
 import { type BuildReader, BuildManifest } from "@destack/package/manifest";
 import stackPackage from "@destack/stack/package";
-import { RequestId, Scope } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import { inject, onTestFinished } from "@destack/test";
 import { Universe } from "@destack/universe";
 import { TEST_UNIVERSE, TestUniverse, UniverseWorld } from "@destack/universe/test";
@@ -762,7 +762,7 @@ export class TestComputer implements AsyncDisposable {
 
     /** Connect to one of the computer's packages below its mount as its owner. */
     connect<Target extends Package>(target: Target) {
-        return createClient<Target["router"]>(
+        return ObjectCollection.http(
             target,
             {
                 url: PackageMount.url(this.endpoint, target.id),
@@ -817,7 +817,6 @@ export class TestComputer implements AsyncDisposable {
         const { id } = this.machine;
         await this.connect(machinePackage).computer.enroll({
             deviceId: this.device.id,
-            requestId: RequestId.create(this.environment),
             id,
             login: login.id,
             accountId,
@@ -834,7 +833,6 @@ export class TestComputer implements AsyncDisposable {
         // provision its own space once it serves
         await this.connect(machinePackage).computer.provision({
             deviceId: this.device.id,
-            requestId: RequestId.create(this.environment),
             id,
             login: login.id,
         });
@@ -850,7 +848,6 @@ export class TestComputer implements AsyncDisposable {
         const session = await this.device.session(login);
         const created = await session.accounts().space.create({
             accountId,
-            requestId: RequestId.create(this.environment),
             name,
             machine: this.machine.id,
         });
@@ -943,7 +940,7 @@ export class TestComputer implements AsyncDisposable {
 
     /** Connect to the stack package of a space at this computer's endpoint with an access token. */
     stack(spaceId: Identifier<"space">, token: string) {
-        return createClient(
+        return ObjectCollection.http(
             stackPackage,
             {
                 url: `${SpaceMount.url(this.endpoint, spaceId)}${PackageMount.path(stackPackage.id)}`,
@@ -978,7 +975,6 @@ export class TestComputer implements AsyncDisposable {
         const service = await this.#objects(login, spaceId);
         const created = await service.installation.create({
             scope: spaceId,
-            requestId: RequestId.create(this.environment),
             packageId: released.id,
             selection: { kind: "release", version },
             name,
@@ -999,7 +995,7 @@ export class TestComputer implements AsyncDisposable {
         // select the release for the named installation as the person, until the space applies it
         const { version } = BuildManifest.package(build.manifest);
         const service = await this.#objects(login, spaceId);
-        const { items } = await service.installation.list({ scope: spaceId });
+        const items = await service.installation.findMany({ scope: spaceId });
         const installed = present(
             items.find((each) => each.name === name),
             `an installation ${name} in space ${spaceId}`,
@@ -1007,7 +1003,6 @@ export class TestComputer implements AsyncDisposable {
         await service.installation.update({
             scope: spaceId,
             id: installed.id,
-            requestId: RequestId.create(this.environment),
             selection: { kind: "release", version },
         });
         await this.#waitInstalled(spaceId, installed.id, name);
@@ -1019,7 +1014,7 @@ export class TestComputer implements AsyncDisposable {
     async #objects(login: Identifier<"login">, spaceId: Identifier<"space">) {
         const { device } = this;
 
-        return createClient(
+        return ObjectCollection.http(
             stackPackage,
             (await device.session(login)).endpoint(
                 stackPackage.id,

@@ -3,14 +3,13 @@ import { CLIENT_KEYS, SESSIONS } from "@destack/account/native";
 import { account, Account, endpoint } from "@destack/account/object";
 import { present, schema } from "@destack/schema";
 import registryPackage from "@destack/registry/package";
-import { RequestId } from "@destack/sync";
 import { expect, test, refusal } from "@destack/test";
 import machinePackage from "../package.ts";
 import { Computer, MACHINE_KEYS, ROOT_KEYS } from "./computer.ts";
 import { OWNER_EMAIL, TestComputer } from "./test/index.ts";
 import { installation } from "@destack/stack/object";
 import stackPackage from "@destack/stack/package";
-import { createClient } from "@destack/object/client";
+import { ObjectCollection } from "@destack/object/client";
 import { Refusal } from "../test/refusal.ts";
 import { SpaceMount } from "@destack/object";
 import { UniverseOrigin } from "@destack/account/address";
@@ -100,7 +99,6 @@ test("list checkouts across computers", async () => {
     await relayed.enroll(await relayed.signIn(OWNER_EMAIL), world.owner.account);
     const registered = await relayed.connect(machinePackage).checkout.create({
         machineId: relayed.machine.id,
-        requestId: RequestId.create(relayed.environment),
         directory: stackFixture,
         source: { kind: "existing" },
     });
@@ -122,7 +120,7 @@ test("list checkouts across computers", async () => {
     const client = session.client(machinePackage, relayed.machine.origin, {
         partition: relayed.machine.id,
     });
-    const { items } = await client.checkout.list({ machineId: relayed.machine.id });
+    const items = await client.checkout.findMany({ scope: relayed.machine.id });
     expect(items.map((item) => item.id)).toEqual([registered.id]);
 });
 
@@ -202,7 +200,7 @@ test("deliver changes after a restart", async () => {
     const space = `@${world.owner.handle}`;
     await using stack = new AsyncDisposableStack();
     const replica = await laptop.device.open(session, { space }, { installation }, stack);
-    const watched = replica.query.installation.findMany({}).watch(new AbortController().signal);
+    const watched = replica.installation.findMany({}).watch(new AbortController().signal);
     const first = await world.simulation.wait(watched.next());
     const before = present(startOf(first), "the home's start installation");
 
@@ -211,7 +209,7 @@ test("deliver changes after a restart", async () => {
     await restarted.ready(world.owner.home);
     const ready = world.simulation.clock.now();
     const owner = await restarted.device.session(login);
-    const objects = createClient(
+    const objects = ObjectCollection.http(
         stackPackage,
         owner.endpoint(stackPackage.id, await restarted.device.locate(world.owner.home)),
         restarted.environment,
@@ -219,7 +217,6 @@ test("deliver changes after a restart", async () => {
     await objects.installation.update({
         scope: world.owner.home,
         id: before.id,
-        requestId: RequestId.create(restarted.environment),
         labels: RESUMED,
     });
 

@@ -4,7 +4,6 @@ import { principal } from "@destack/access";
 import { procedureInvoke } from "@destack/object/server";
 import { eq } from "@destack/db";
 import { nth, present, Identifier } from "@destack/schema";
-import { RequestId } from "@destack/sync";
 import {
     expect,
     onTestFinished,
@@ -175,7 +174,6 @@ test("transfer by presigned URLs", async () => {
     expect(
         await client.remove({
             ...bucket,
-            requestId: RequestId.create(fixture.environment),
             keys: ["documents/readme.txt", "documents/notes/first.txt"],
         }),
     ).toEqual({});
@@ -491,7 +489,6 @@ test("conceal other spaces' buckets", async () => {
         await refusal(
             client.remove({
                 ...neighbour,
-                requestId: RequestId.create(fixture.environment),
                 keys: ["secret"],
             }),
         ),
@@ -566,7 +563,7 @@ test("refuse non-space writes", async () => {
     );
 
     // refuse every write of the editor, and a lease of the consumer
-    const writes = (requestId: () => string) => [
+    const writes = () => [
         client.open({
             mode: "write",
             ...bucket,
@@ -582,31 +579,26 @@ test("refuse non-space writes", async () => {
             partNumber: 1,
             size: 1,
         }),
-        client.remove({ ...bucket, requestId: requestId(), keys: ["builds/manifest.json"] }),
+        client.remove({ ...bucket, keys: ["builds/manifest.json"] }),
         client.createUpload({
             ...bucket,
-            requestId: requestId(),
             key: "builds/other.tar",
             httpMetadata: {},
             customMetadata: {},
         }),
         client.completeUpload({
             ...bucket,
-            requestId: requestId(),
             key: "builds/archive.tar",
             uploadId,
             parts: [{ partNumber: 1, etag: "etag" }],
         }),
         client.abortUpload({
             ...bucket,
-            requestId: requestId(),
             key: "builds/archive.tar",
             uploadId,
         }),
     ];
-    const refusals = await Promise.all(
-        writes(() => RequestId.create(fixture.environment)).map((written) => refusal(written)),
-    );
+    const refusals = await Promise.all(writes().map((written) => refusal(written)));
     fixture.authentication = fixture.authenticate(consumer, [consumer]);
     const leased = await refusal(
         client.open({
@@ -657,7 +649,6 @@ test("refuse fenced writes", async () => {
     const removed = await refusal(
         client.remove({
             ...bucket,
-            requestId: RequestId.create(fixture.environment),
             keys: ["notes/a.txt"],
         }),
     );
@@ -733,7 +724,6 @@ test("refuse over-entitlement writes", async () => {
     const multipart = await refusal(
         client.createUpload({
             ...bucket,
-            requestId: RequestId.create(fixture.environment),
             key: "b.bin",
             httpMetadata: {},
             customMetadata: {},
@@ -742,7 +732,6 @@ test("refuse over-entitlement writes", async () => {
     const listed = await client.files({ ...bucket, limit: 10 });
     const removed = await client.remove({
         ...bucket,
-        requestId: RequestId.create(fixture.environment),
         keys: ["a.txt"],
     });
 
@@ -788,7 +777,6 @@ test("complete multipart uploads", async () => {
     // create the upload with the metadata its file receives
     const created = await client.createUpload({
         ...bucket,
-        requestId: RequestId.create(fixture.environment),
         key,
         httpMetadata: { contentType: "application/octet-stream" },
         customMetadata: { source: "fixture" },
@@ -819,7 +807,6 @@ test("complete multipart uploads", async () => {
     const etag = present(response.headers.get("etag"), "etag");
     const completed = await client.completeUpload({
         ...bucket,
-        requestId: RequestId.create(fixture.environment),
         key,
         uploadId: created.uploadId,
         parts: [{ partNumber: 1, etag }],
@@ -848,7 +835,6 @@ test("abort multipart uploads", async () => {
     // abort an upload with one part
     const { uploadId } = await client.createUpload({
         ...bucket,
-        requestId: RequestId.create(fixture.environment),
         key,
         httpMetadata: {},
         customMetadata: {},
@@ -859,7 +845,6 @@ test("abort multipart uploads", async () => {
     expect(
         await client.abortUpload({
             ...bucket,
-            requestId: RequestId.create(fixture.environment),
             key,
             uploadId,
         }),
@@ -876,7 +861,6 @@ test("abort multipart uploads", async () => {
         await refusal(
             client.completeUpload({
                 ...bucket,
-                requestId: RequestId.create(fixture.environment),
                 key,
                 uploadId,
                 parts: [{ partNumber: 1, etag }],

@@ -115,20 +115,18 @@ export async function openNotes(loginId: Identifier<"login">) {
 ```ts
 import type { GitAuthor } from "@destack/git";
 import type machinePackage from "@destack/machine/package";
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { Lease } from "@destack/resource";
 import type { Identifier } from "@destack/schema";
 
 export async function pushSite(
-    client: ClientOf<typeof machinePackage>,
+    client: ObjectClient<ObjectsOf<typeof machinePackage>>,
     machineId: Identifier<"machine">,
-    requestId: string,
     lease: Lease,
     author: GitAuthor,
 ) {
     const checkout = await client.checkout.create({
         machineId,
-        requestId,
         directory: "/work/site",
         source: { kind: "existing" },
     });
@@ -136,7 +134,6 @@ export async function pushSite(
     return await client.checkout.push({
         machineId,
         id: checkout.id,
-        requestId,
         lease,
         of: "tree",
         author,

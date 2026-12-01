@@ -3,9 +3,9 @@ import { ResourceId } from "@destack/resource";
 import { type Digest, present, schema } from "@destack/schema";
 import { eq } from "@destack/db";
 import { MAIN_DATABASE } from "@destack/stack/declare";
-import { RequestId, Scope } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import { principal } from "@destack/access";
-import { createClient } from "@destack/object/client";
+import { ObjectCollection } from "@destack/object/client";
 import { expect, refusal, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import * as object from "@destack/stack/object";
@@ -21,9 +21,8 @@ test("serve referenced blobs only", async () => {
     await fixture.serve();
     await fixture.simulation.idle();
     const owner = fixture.as(fixture.owner.subject).stepUp().endpoint(stackPackage);
-    await createClient(stackPackage, owner, fixture.machine.environment).transfer.create({
+    await ObjectCollection.http(stackPackage, owner, fixture.machine.environment).transfer.create({
         spaceId: ids.space,
-        requestId: RequestId.create(fixture.machine.environment),
         target: principal.machine.reference(Scope.universe.id, target.id),
     });
 
@@ -115,9 +114,8 @@ test("list stored blobs", async () => {
     await fixture.serve();
     await fixture.simulation.idle();
     const owner = fixture.as(fixture.owner.subject).stepUp().endpoint(stackPackage);
-    await createClient(stackPackage, owner, fixture.machine.environment).transfer.create({
+    await ObjectCollection.http(stackPackage, owner, fixture.machine.environment).transfer.create({
         spaceId: ids.space,
-        requestId: RequestId.create(fixture.machine.environment),
         target: principal.machine.reference(Scope.universe.id, target.id),
     });
     await fixture.database.transaction(

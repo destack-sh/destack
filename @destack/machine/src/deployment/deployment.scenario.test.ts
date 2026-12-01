@@ -2231,7 +2231,6 @@ test("assign a compile's machine", async () => {
         // compile a directory of the fixture's commit, its step placed on the runner
         const created = await owner.build.create({
             spaceId: ids.space,
-            requestId: RequestId.create(fixture.machine.environment),
             source: fixtureSource(directory),
             outputs: ["bun"],
         });
@@ -2285,7 +2284,6 @@ test("assign a compile's machine", async () => {
     await owner.build.cancel({
         spaceId: ids.space,
         id: laptop,
-        requestId: RequestId.create(fixture.machine.environment),
     });
     await fixture.finished(laptop);
     await projection.project(ids.space, reconciliation);

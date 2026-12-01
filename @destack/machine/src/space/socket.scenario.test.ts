@@ -16,7 +16,7 @@ test("list live sockets and their sessions", async () => {
     const sockets = await fixture.sockets();
     await fixture.serve();
     const listed = async (user: string | Subject) =>
-        (await fixture.as(user).client(stackPackage).socket.list({ spaceId: ids.space })).items
+        (await fixture.as(user).client(stackPackage).socket.findMany({ scope: ids.space }))
             .toSorted((left, right) => left.kind.localeCompare(right.kind))
             .map((item) => [
                 item.kind,
@@ -105,7 +105,7 @@ test("list live sockets and their sessions", async () => {
         session: "client:9c2e",
     });
     const sessions = async (user: string | Subject) =>
-        (await fixture.as(user).client(stackPackage).socket.list({ spaceId: ids.space })).items.map(
+        (await fixture.as(user).client(stackPackage).socket.findMany({ scope: ids.space })).map(
             (item) => [item.principal, item.client?.id, item.session],
         );
 

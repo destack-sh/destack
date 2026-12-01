@@ -471,13 +471,11 @@ export class ComputerServer {
 
         // create it in the machine's account, named as the machine
         const session = await this.session(input.login);
-        const machine = await session.accounts().machine.get({
-            accountId: enrollment.accountId,
-            id: this.machine.id,
-        });
+        const machine = await session
+            .accounts()
+            .machine.get({ scope: enrollment.accountId, id: this.machine.id });
         const created = await session.accounts().space.create({
             accountId: enrollment.accountId,
-            requestId: RequestId.create(context.environment),
             name: machine.name,
             machine: this.machine.id,
         });

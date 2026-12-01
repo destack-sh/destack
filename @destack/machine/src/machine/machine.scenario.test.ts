@@ -4,8 +4,7 @@ import * as accountObject from "@destack/account/object";
 import { PackageMount } from "@destack/object";
 import { MachineOrigin } from "@destack/account/address";
 import accountPackage from "@destack/account/package";
-import { createClient } from "@destack/object/client";
-import { RequestId } from "@destack/sync";
+import { ObjectCollection } from "@destack/object/client";
 import { expect, test } from "@destack/test";
 import { TestComputer } from "../computer/test/index.ts";
 
@@ -32,7 +31,7 @@ test("keep the origin on rename", async () => {
 
     // rename the machine as itself, and wait until the relay's machine has the name
     const { machine, device } = computer;
-    const accounts = createClient(
+    const accounts = ObjectCollection.http(
         accountPackage,
         {
             url: PackageMount.url(world.universe.origin, accountPackage.id),
@@ -43,7 +42,6 @@ test("keep the origin on rename", async () => {
     await accounts.machine.rename({
         accountId: world.owner.account,
         id: machine.id,
-        requestId: RequestId.create(computer.environment),
         name: "renamed",
     });
     const { directory } = relay.computer.computer.machine;

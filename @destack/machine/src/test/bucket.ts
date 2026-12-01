@@ -16,16 +16,7 @@ import {
     Relationship,
 } from "@destack/access";
 import { STACKS, TestAccount, TestDirectory } from "@destack/account/test";
-import {
-    approval,
-    CallEvent,
-    call,
-    changeRequest,
-    journal,
-    CallError,
-    type Client,
-    type ObjectProcedures,
-} from "@destack/object";
+import { approval, CallEvent, call, changeRequest, journal, CallError } from "@destack/object";
 import {
     Health,
     Journal,
@@ -46,7 +37,7 @@ import {
 import { TestDatabase } from "@destack/db/test";
 import { ResourceContext } from "@destack/resource/context";
 import { Identifier } from "@destack/schema";
-import { createClient } from "@destack/object/client";
+import { type ObjectClient, type ObjectsOf, ObjectCollection } from "@destack/object/client";
 import { implementBucket } from "../resource/bucket.ts";
 import type { Clock, Environment } from "@destack/environment";
 
@@ -115,7 +106,9 @@ export class TestBucket implements AsyncDisposable {
     /** The object store answering the member's calls. */
     readonly server: Server;
     /** The member's client. */
-    readonly client: Client<ObjectProcedures<typeof bucket>>;
+    readonly client: ObjectClient<
+        ObjectsOf<{ readonly objects: { readonly bucket: typeof bucket } }>
+    >["bucket"];
     /** The authenticated caller with its credential, replaced by scenarios acting as others. */
     authentication: Authentication;
     /** The space's call events. */
@@ -179,15 +172,15 @@ export class TestBucket implements AsyncDisposable {
             authorizeMachine: async () => {},
             drainTimeout: 1000,
         });
-        this.client = createClient(
-            { router: bucket.procedures },
+        this.client = ObjectCollection.http(
+            { router: { bucket: bucket.procedures }, objects: { bucket } },
             {
                 url: "https://files.test",
                 headers: { authorization: `Bearer ${this.userId}` },
                 fetch: (request) => this.server.fetch(request),
             },
             environment,
-        );
+        ).bucket;
     }
 
     /** The clock the bucket's servers and records run on, its world's. */

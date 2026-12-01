@@ -9,10 +9,10 @@ import {
 } from "@destack/stack/object";
 import { InstallationDefinition } from "@destack/stack/declare";
 import type accountPackage from "@destack/account/package";
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import { Plan } from "@destack/resource";
 import { setting } from "@destack/setting/object";
-import { ObjectTypeReference, Subject } from "@destack/sync";
+import { ObjectTypeReference, Scope, Subject } from "@destack/sync";
 import { canonicalize, nth, present, schema } from "@destack/schema";
 import {
     InstallationId,
@@ -61,7 +61,7 @@ export interface InstallationOptions extends RevisionOptions, ApplicationOptions
     /** The objects of the resource kinds the machine serves. */
     readonly resources: readonly ResourceType<typeof space>[];
     /** The account package, reading the home a person opens views in. */
-    readonly accounts: Pick<ClientOf<typeof accountPackage>, "user">;
+    readonly accounts: Pick<ObjectClient<ObjectsOf<typeof accountPackage>>, "user">;
     /** The space's token issuer, signing the tokens installations are granted. */
     readonly issuer: TokenIssuer;
 }
@@ -659,6 +659,7 @@ async function requested(
         throw StackError.of("HOME_REQUIRED", `home of '${Subject.key(opener)}' is required`);
     }
     const { home: homed } = await options.accounts.user.get({
+        scope: Scope.universe.id,
         id: schema.identifier("user").parse(opener.id),
     });
 

@@ -3,7 +3,7 @@ import { AccessContext, Caller, principal } from "@destack/access";
 import { eq } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { testSimulation } from "@destack/object/test";
-import { ObjectClient } from "@destack/object/device";
+import { ObjectReplica } from "@destack/object/device";
 import { graph, PackageId } from "@destack/package";
 import { BuildReader } from "@destack/package/manifest";
 import { MemoryBuild } from "@destack/package/test";
@@ -131,12 +131,12 @@ test("serve a build's graph", async () => {
 
     // read the service's procedures in the owner's client's live query
     const browser = simulation.environment("reader");
-    const local = await TestDatabase.create(ObjectClient.tables({ module, declaration }), {
+    const local = await TestDatabase.create(ObjectReplica.tables({ module, declaration }), {
         environment: browser,
         dialect: "sqlite",
     });
     onTestFinished(() => local.close());
-    const client = await ObjectClient.open({
+    const client = await ObjectReplica.open({
         environment: browser,
         database: local.database,
         objects: { module, declaration },
@@ -145,14 +145,14 @@ test("serve a build's graph", async () => {
         remote: fixture.as(fixture.owner.subject).connect(stackPackage, { scope: buildId }),
     });
     const stopping = new AbortController();
-    const running = client.run(stopping.signal);
+    const running = client.$run(stopping.signal);
     onTestFinished(async () => {
         stopping.abort();
         await running;
-        await client.close();
+        await client.$close();
     });
     const service = `${notebookModule("src/service.ts")}#notebooksService`;
-    const procedures = client.query.declaration
+    const procedures = client.declaration
         .findMany({ where: { kind: "procedure" }, orderBy: { moniker: "asc" } })
         .subscribe();
     await procedures.ready;

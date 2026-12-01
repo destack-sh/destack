@@ -928,7 +928,6 @@ test("install and declare in one plan", async () => {
     const migrating = await owner.installation.plan(target);
     await owner.installation.approve({
         ...target,
-        requestId: RequestId.create(fixture.machine.environment),
         plan: migrating.digest,
     });
     await fixture.simulation.idle();
@@ -1235,15 +1234,11 @@ function deployBuild(
     id: Identifier<"installation">,
     built: { readonly build: Identifier<"build"> },
 ) {
-    return fixture
-        .as(fixture.owner.subject)
-        .client(stackPackage)
-        .installation.reconcile({
-            scope: ids.space,
-            id,
-            requestId: RequestId.create(fixture.machine.environment),
-            build: built.build,
-        });
+    return fixture.as(fixture.owner.subject).client(stackPackage).installation.reconcile({
+        scope: ids.space,
+        id,
+        build: built.build,
+    });
 }
 
 /** Follow another row with an installation, as the space's owner. */
@@ -1259,7 +1254,6 @@ async function refollow(
     return installer.installation.update({
         scope: ids.space,
         id,
-        requestId: RequestId.create(fixture.machine.environment),
         revision: current.revision,
         ...target,
         ...stack,
@@ -1400,7 +1394,6 @@ test("apply an earlier build again", async () => {
             await owner.installation.approve({
                 scope: ids.space,
                 id: stack.id,
-                requestId: RequestId.create(fixture.machine.environment),
                 plan: digest,
             });
             await fixture.simulation.idle();
@@ -1429,7 +1422,6 @@ test("install from a checkout", async () => {
     const installer = fixture.as(fixture.owner.subject).client(stackPackage);
     const notes = await installer.installation.create({
         scope: ids.space,
-        requestId: RequestId.create(fixture.machine.environment),
         packageId: ids.package,
         ...(await unbuilt(fixture)),
         name: "notes",
@@ -1472,10 +1464,8 @@ test("install from a checkout", async () => {
         permissions: [],
         home: fixture.owner.home,
     });
-    const declared = await owner.declaration.list({ buildId: recorded.build });
-    const sorted = declared.items.toSorted((left, right) =>
-        left.moniker.localeCompare(right.moniker),
-    );
+    const declared = await owner.declaration.findMany({ scope: recorded.build });
+    const sorted = declared.toSorted((left, right) => left.moniker.localeCompare(right.moniker));
     expect(sorted.map(({ kind, name, description }) => [kind, name, description])).toEqual([
         ["action", "archive", ARCHIVE],
         ["relation", "editor", {}],
@@ -1491,7 +1481,6 @@ test("refuse unfinished builds", async () => {
     const installer = fixture.as(fixture.owner.subject).client(stackPackage);
     const notes = await installer.installation.create({
         scope: ids.space,
-        requestId: RequestId.create(fixture.machine.environment),
         packageId: ids.package,
         ...(await unbuilt(fixture)),
         name: "notes",
@@ -1524,14 +1513,13 @@ test("refuse unfinished builds", async () => {
 
     // refuse the running build and a build of no row
     const submitRole = (id: typeof running) =>
-        owner.installation
-            .reconcile({
+        Promise.resolve(
+            owner.installation.reconcile({
                 scope: ids.space,
                 id: notes.id,
-                requestId: RequestId.create(fixture.machine.environment),
                 build: id,
-            })
-            .catch((error: unknown) => error);
+            }),
+        ).catch((error: unknown) => error);
     expect([await submitRole(running), await submitRole(missing)]).toEqual([
         new CallError("SERVICE_UNAVAILABLE", {
             reason: "BUILD_UNAVAILABLE",
@@ -1555,7 +1543,6 @@ test("wait for upgrade approval", async () => {
     const installer = fixture.as(fixture.owner.subject).client(stackPackage);
     const notes = await installer.installation.create({
         scope: ids.space,
-        requestId: RequestId.create(fixture.machine.environment),
         packageId: ids.package,
         ...(await release(fixture, "2026.9.0")),
         name: "notes",
@@ -1609,7 +1596,6 @@ test("wait for upgrade approval", async () => {
         owner.installation.approve({
             scope: ids.space,
             id: notes.id,
-            requestId: RequestId.create(fixture.machine.environment),
             plan,
         });
     const other = Digest.parse("0".repeat(64));
@@ -1642,7 +1628,6 @@ test("refuse another package's build", async () => {
     const installer = fixture.as(fixture.owner.subject).client(stackPackage);
     const notes = await installer.installation.create({
         scope: ids.space,
-        requestId: RequestId.create(fixture.machine.environment),
         packageId: ids.package,
         ...(await release(fixture, "2026.9.0")),
         name: "notes",
@@ -1693,7 +1678,7 @@ test("follow packages' latest releases", async () => {
     await fixture.serve();
     await fixture.simulation.idle();
     const registry = fixture.as(fixture.owner.subject).client(registryPackage);
-    const callRegistry = () => refusal(registry.package.list({ spaceId: ids.space }));
+    const callRegistry = () => refusal(registry.package.findMany({ scope: ids.space }));
     const settled = await callRegistry();
 
     // install the published package at its latest release, and a package nobody published
@@ -1702,7 +1687,6 @@ test("follow packages' latest releases", async () => {
     const createInstallation = (packageId: PackageId, name: string) =>
         installer.installation.create({
             scope: ids.space,
-            requestId: RequestId.create(fixture.machine.environment),
             packageId,
             selection: { kind: "release", version: "latest" },
             name,
@@ -1721,7 +1705,6 @@ test("follow packages' latest releases", async () => {
     await installer.installation.reconcile({
         scope: ids.space,
         id: notes.id,
-        requestId: RequestId.create(fixture.machine.environment),
     });
     await fixture.simulation.idle();
     const listed = async () => {
@@ -1894,7 +1877,6 @@ test("find a served installation", async () => {
     const installer = fixture.as(fixture.owner.subject).client(stackPackage);
     const notes = await installer.installation.create({
         scope: ids.space,
-        requestId: RequestId.create(fixture.machine.environment),
         packageId: ids.package,
         ...(await unbuilt(fixture)),
         name: "notes",
@@ -1902,15 +1884,11 @@ test("find a served installation", async () => {
     const recorded = await fixture.recordBuild(
         await fixtureBuild(ids.package, "2026.9.0", fixture.environment.crypto),
     );
-    await fixture
-        .as(fixture.owner.subject)
-        .client(stackPackage)
-        .installation.reconcile({
-            scope: ids.space,
-            id: notes.id,
-            requestId: RequestId.create(fixture.machine.environment),
-            build: recorded.build,
-        });
+    await fixture.as(fixture.owner.subject).client(stackPackage).installation.reconcile({
+        scope: ids.space,
+        id: notes.id,
+        build: recorded.build,
+    });
     await fixture.simulation.idle();
 
     // read it by its identifier and its name, refuse another name, and answer a space before its first stack pass to wait
@@ -1952,7 +1930,6 @@ test("find a served installation", async () => {
     await installer.installation.update({
         scope: ids.space,
         id: notes.id,
-        requestId: RequestId.create(fixture.machine.environment),
         revision: (await readInstalled(database, notes.id)).revision,
         status: "suspended",
     });
@@ -1990,7 +1967,6 @@ test("hold requests until serving", async () => {
     const installer = fixture.as(fixture.owner.subject).client(stackPackage);
     const notes = await installer.installation.create({
         scope: ids.space,
-        requestId: RequestId.create(fixture.machine.environment),
         packageId: ids.package,
         ...(await unbuilt(fixture)),
         name: "notes",
@@ -2003,15 +1979,11 @@ test("hold requests until serving", async () => {
     const recorded = await fixture.recordBuild(
         await fixtureBuild(ids.package, "2026.9.0", fixture.environment.crypto),
     );
-    await fixture
-        .as(fixture.owner.subject)
-        .client(stackPackage)
-        .installation.reconcile({
-            scope: ids.space,
-            id: notes.id,
-            requestId: RequestId.create(fixture.machine.environment),
-            build: recorded.build,
-        });
+    await fixture.as(fixture.owner.subject).client(stackPackage).installation.reconcile({
+        scope: ids.space,
+        id: notes.id,
+        build: recorded.build,
+    });
     await fixture.simulation.idle();
 
     // answer the held request with notes, and refuse an installation the space does not have without holding
@@ -2047,20 +2019,15 @@ test("find a package's installation", async () => {
         );
         const created = await installer.installation.create({
             scope: ids.space,
-            requestId: RequestId.create(fixture.machine.environment),
             packageId,
             ...(await unbuilt(fixture)),
             name,
         });
-        await fixture
-            .as(fixture.owner.subject)
-            .client(stackPackage)
-            .installation.reconcile({
-                scope: ids.space,
-                id: created.id,
-                requestId: RequestId.create(fixture.machine.environment),
-                build: recorded.build,
-            });
+        await fixture.as(fixture.owner.subject).client(stackPackage).installation.reconcile({
+            scope: ids.space,
+            id: created.id,
+            build: recorded.build,
+        });
         await fixture.simulation.idle();
 
         return created;
@@ -2143,7 +2110,6 @@ test("refuse unset settings", async () => {
     );
     const notes = await installer.installation.create({
         scope: ids.space,
-        requestId: RequestId.create(fixture.machine.environment),
         packageId: ids.package,
         ...(await unbuilt(fixture)),
         name: "notes",

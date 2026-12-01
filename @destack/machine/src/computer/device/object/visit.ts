@@ -1,5 +1,5 @@
 import { intersection, principal, relation, through } from "@destack/access";
-import type { ObjectClient } from "@destack/object/device";
+import type { ObjectReplica } from "@destack/object/device";
 import type { SelectRecord } from "@destack/db";
 import { defineObject, device, field } from "@destack/object";
 import { Identifier, schema, type Uuid } from "@destack/schema";
@@ -49,7 +49,7 @@ export type Visit = SelectRecord<typeof visit.table>;
 export const Visit = {
     /** Record that a person opened an object of a space now, one visit per person and object. */
     async record(
-        objects: ObjectClient<{ readonly visit: typeof visit }>,
+        objects: ObjectReplica<{ readonly visit: typeof visit }>,
         subject: Subject,
         spaceId: Identifier<"space">,
         object: ObjectReference,
@@ -59,15 +59,15 @@ export const Visit = {
             "visit",
             VISIT_NAMESPACE,
             `${subject.id} ${spaceId} ${ObjectReference.key(object)}`,
-            objects.environment.crypto,
+            objects.$environment.crypto,
         );
 
         // open it again, or record its first visit, which a concurrent first visit answers
-        const openedAt = objects.clock.now();
-        const [found] = await objects.query.visit.findMany({ where: { id } });
+        const openedAt = objects.$clock.now();
+        const [found] = await objects.visit.findMany({ where: { id } });
         const written =
             found === undefined
-                ? objects.mutate(visit).create({
+                ? objects.visit.create({
                       id,
                       subject: principal.user.reference(
                           subject.scope,
@@ -77,7 +77,7 @@ export const Visit = {
                       object,
                       openedAt,
                   })
-                : objects.mutate(visit).update({ id, openedAt });
-        await written.confirmed;
+                : objects.visit.update({ id, openedAt });
+        await written;
     },
 };

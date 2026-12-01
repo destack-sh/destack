@@ -17,7 +17,13 @@ import {
     type TokenBinding,
 } from "@destack/account/client";
 import { AccountError } from "@destack/account/error";
-import { Bookmark, createClient, type ClientOf, ObjectConnection } from "@destack/object/client";
+import {
+    Bookmark,
+    type ObjectClient,
+    type ObjectsOf,
+    ObjectConnection,
+    ObjectCollection,
+} from "@destack/object/client";
 import { IdentityRegistry } from "@destack/account/identity";
 import * as accountObject from "@destack/account/object";
 import { Account, Identity, Key, placement } from "@destack/account/object";
@@ -75,13 +81,7 @@ import {
     type TunnelStatus,
 } from "@destack/tunnel";
 import { Bearer, type PartitionId, SPACE_KEY, TokenVerifier } from "@destack/access/token";
-import {
-    ObjectReference,
-    ObjectTypeReference,
-    RequestId,
-    Scope,
-    type Publisher,
-} from "@destack/sync";
+import { ObjectReference, ObjectTypeReference, Scope, type Publisher } from "@destack/sync";
 import {
     type EphemeralHost,
     HibernationHost,
@@ -627,7 +627,7 @@ export class Machine {
 
         // read the package at its publisher's home
         const home = await findOwnerHome(this, packageObject, packageId);
-        const row = await callRegistry(this, home).package.get({ spaceId: home, id: packageId });
+        const row = await callRegistry(this, home).package.get({ scope: home, id: packageId });
 
         return row.latest ?? undefined;
     }
@@ -664,8 +664,8 @@ export class Machine {
         }
 
         // find the release of the version at the home
-        const { items } = await callRegistry(this, home).release.list({
-            spaceId: home,
+        const items = await callRegistry(this, home).release.findMany({
+            scope: home,
             where: { parent: { id: packageId }, version },
             limit: 1,
         });
@@ -780,10 +780,10 @@ export class Machine {
     }
 
     /** Connect to the account package of this machine's enrollment as this machine. */
-    async accounts(): Promise<ClientOf<typeof accountPackage>> {
+    async accounts(): Promise<ObjectClient<ObjectsOf<typeof accountPackage>>> {
         const enrollment = await this.enrolled("serving spaces");
 
-        return createClient(
+        return ObjectCollection.http(
             accountPackage,
             {
                 url: PackageMount.url(enrollment.universe.origin, accountPackage.id),
@@ -795,7 +795,7 @@ export class Machine {
 
     /** Open the registry of this machine's spaces' identities at the universe. */
     async identities(): Promise<IdentityRegistry> {
-        return IdentityRegistry.client(await this.accounts(), this.environment);
+        return IdentityRegistry.client(await this.accounts());
     }
 
     /** Create a fetch calling a package as this machine, in a space when given. */
@@ -894,7 +894,6 @@ export class Machine {
         ).machine.report({
             accountId: enrollment.accountId,
             id: this.id,
-            requestId: RequestId.create(this.environment),
             version: this.destack.newest,
             runtimes: this.runtimes.flatMap((runtime) =>
                 runtime.name === PROCESS_RUNTIME ? [] : [runtime.name],
@@ -905,7 +904,7 @@ export class Machine {
 
     /** Enroll this machine under an account as a self-hosted machine with a new key. */
     enroll(
-        accounts: ClientOf<typeof accountPackage>,
+        accounts: ObjectClient<ObjectsOf<typeof accountPackage>>,
         universe: UniverseOrigin,
         input: Omit<SelfEnrollment, "requestId" | "kind">,
     ): Promise<MachineEnrollment> {
@@ -926,8 +925,7 @@ export class Machine {
             // enroll through the approving person's client with a new key
             await this.identity.enroll(accounts, {
                 ...enrollment,
-                accountId,
-                requestId: RequestId.create(this.environment),
+                accountId: enrolled.accountId,
                 kind: "self",
             });
 
@@ -949,7 +947,7 @@ export class Machine {
         this.#closeConnections();
 
         // delete the machine at its universe, then forget its key
-        const accounts = createClient(
+        const accounts = ObjectCollection.http(
             accountPackage,
             {
                 url: PackageMount.url(enrollment.universe.origin, accountPackage.id),
@@ -960,7 +958,6 @@ export class Machine {
         await accounts.machine.delete({
             accountId: enrollment.accountId,
             id: this.id,
-            requestId: RequestId.create(this.environment),
         });
         await this.identity.forget();
     }
@@ -1187,12 +1184,8 @@ export class Machine {
     async connect<Handle extends Package>(
         handle: Handle,
         spaceId: Identifier<"space">,
-    ): Promise<ClientOf<Handle>> {
-        return createClient<Handle["router"]>(
-            handle,
-            await this.options(handle, spaceId),
-            this.environment,
-        );
+    ): Promise<ObjectClient<ObjectsOf<Handle>>> {
+        return ObjectCollection.http(handle, await this.options(handle, spaceId), this.environment);
     }
 
     /** Connect to a package's store at the machine serving a space, as this machine. */
@@ -1868,7 +1861,6 @@ export class Machine {
         ).machine.relay({
             accountId: enrollment.accountId,
             id: this.id,
-            requestId: RequestId.create(this.environment),
             url: relay,
             lapsesAt,
         });

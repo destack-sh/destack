@@ -4,7 +4,6 @@ import * as accountObject from "@destack/account/object";
 import { BuildStore } from "@destack/build/store";
 import { eq, isNotNull } from "@destack/db";
 import { CONNECTION_PATH } from "@destack/object";
-import { RequestId } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { fixtureBuild, ids, reconcile, TestSpace, imageOf, spaceDatabase } from "../test/index.ts";
 import { installation, build, database, installationRevision } from "@destack/stack/object";
@@ -36,7 +35,6 @@ test("delete a space", async () => {
     await accounts.space.delete({
         accountId: ids.account,
         id: ids.space,
-        requestId: RequestId.create(fixture.universe.environment),
     });
     await fixture.simulation.idle();
 
@@ -45,10 +43,10 @@ test("delete a space", async () => {
     const placed = await accountObject.Placement.find(fixture.machine.directory.snapshot, [
         ids.space,
     ]);
-    const listed = await accounts.space.list({ accountId: ids.account, limit: 10 });
+    const listed = await accounts.space.findMany({ scope: ids.account, limit: 10 });
     const isCleared = !(await fixture.machine.builds.roots()).has(`space:${ids.space}`);
     expect({
-        removed: [stored.includes(ids.space), placed, listed.items.map((item) => item.id)],
+        removed: [stored.includes(ids.space), placed, listed.map((item) => item.id)],
         builds: [isStored, isCleared],
     }).toEqual({
         removed: [false, [], [accountObject.Account.home(ids.account)]],
@@ -66,7 +64,6 @@ test("finish removing a deleted space", async () => {
     await owner.client(accountPackage).space.delete({
         accountId: ids.account,
         id: ids.space,
-        requestId: RequestId.create(fixture.universe.environment),
     });
     const replicated = async () => {
         const [row] = await fixture.database
@@ -295,7 +292,6 @@ test("resubmit a changed stack", async () => {
         await owner.installation.update({
             scope: fixture.id,
             id,
-            requestId: RequestId.create(fixture.machine.environment),
             revision: current.revision,
             selection: { kind: "release", version: next.version },
             export: "home",

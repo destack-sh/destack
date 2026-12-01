@@ -2,7 +2,7 @@ import { PLAN_PACKAGE } from "@destack/universe/test";
 import { principal } from "@destack/access";
 import { Tenancy, space } from "@destack/account/object";
 import { eq } from "@destack/db";
-import { RequestId, Scope } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { transfer } from "@destack/stack/object";
@@ -41,7 +41,6 @@ async function choose(fixture: TestSpace, chosen: Tenancy | null): Promise<void>
     await fixture.owner.client(accountPackage).space.update({
         accountId: ids.account,
         id: ids.space,
-        requestId: RequestId.create(fixture.environment),
         revision: present(row, "the space's row").revision,
         tenancy: chosen,
     });

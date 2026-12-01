@@ -5,7 +5,7 @@ import {
     installationRevision,
 } from "@destack/stack/object";
 import { Plan } from "@destack/resource";
-import { RequestId, Scope, type Subject } from "@destack/sync";
+import { Scope, type Subject } from "@destack/sync";
 import { testBuild, testIdentity } from "@destack/object/test";
 import { expect, refusal, test } from "@destack/test";
 import { eq } from "@destack/db";
@@ -42,7 +42,7 @@ import {
     TestSpace,
 } from "../test/index.ts";
 import stackPackage from "@destack/stack/package";
-import { createClient } from "@destack/object/client";
+import { ObjectCollection } from "@destack/object/client";
 import settingPackage from "@destack/setting/package";
 import * as settingObject from "@destack/setting/object";
 import { PUBLISHER, TestComputer, TestDistribution } from "../computer/test/index.ts";
@@ -155,7 +155,6 @@ test("install as the owner", async () => {
             .client(stackPackage)
             .installation.create({
                 scope: ids.space,
-                requestId: RequestId.create(fixture.machine.environment),
                 packageId: ids.package,
                 ...version,
                 name,
@@ -289,12 +288,10 @@ test("roll an installation back", async () => {
         await fixture.publish(await fixtureBuild(ids.package, version, fixture.environment.crypto));
         await fixture.releaseRow(ids.package, version);
         const row = { selection: { kind: "release", version } } as const;
-        const requestId = RequestId.create(fixture.machine.environment);
         installed =
             installed === undefined
                 ? await installer.installation.create({
                       scope: ids.space,
-                      requestId,
                       packageId: ids.package,
                       name: "notes",
                       ...row,
@@ -302,7 +299,6 @@ test("roll an installation back", async () => {
                 : await installer.installation.update({
                       scope: ids.space,
                       id: installed.id,
-                      requestId,
                       revision: (
                           await installer.installation.get({ scope: ids.space, id: installed.id })
                       ).revision,
@@ -317,7 +313,6 @@ test("roll an installation back", async () => {
             await owner.installation.approve({
                 scope: ids.space,
                 id,
-                requestId: RequestId.create(fixture.machine.environment),
                 plan: await Plan.digest(waiting.plan, fixture.environment.crypto),
             });
             await fixture.simulation.idle();
@@ -349,7 +344,6 @@ test("roll an installation back", async () => {
         await installer.installation.update({
             scope: ids.space,
             id,
-            requestId: RequestId.create(fixture.machine.environment),
             revision: current.revision,
             selection: { kind: "build", build: built },
         });
@@ -504,7 +498,6 @@ test("wait for a granted type", async () => {
         .client(stackPackage)
         .installation.create({
             scope: ids.space,
-            requestId: RequestId.create(fixture.machine.environment),
             packageId: BOARD.id,
             selection: { kind: "release", version: "distribution" },
             name: "board",
@@ -578,7 +571,7 @@ test("serve around failing installations", async () => {
     await home.publish(TestDistribution.imageOf("regional"));
     const released = BuildManifest.package(regionalBuild.manifest);
     const { device } = owned;
-    const settings = createClient(
+    const settings = ObjectCollection.http(
         settingPackage,
         (await device.session(ownerLogin.id)).endpoint(
             settingPackage.id,
@@ -594,14 +587,12 @@ test("serve around failing installations", async () => {
         value: "eu",
         release: released.version,
         edition: 1,
-        requestId: RequestId.create(owned.environment),
     });
     await owned.install(ownerLogin.id, regionalSpace, regionalBuild, "regional");
 
     // remove the region, which the installation's start then cannot read
     await settings.setting.delete({
         ...settingObject.setting.target(region),
-        requestId: RequestId.create(owned.environment),
     });
 
     // restart the computer, which starts the space, then wait until it serves the rest without the installation

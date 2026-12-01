@@ -1,6 +1,6 @@
 import { principal, StepUp, Role } from "@destack/access";
-import { createClient, ObjectConnection, type TextDocument } from "@destack/object/client";
-import { ObjectClient } from "@destack/object/device";
+import { ObjectConnection, type TextDocument, ObjectCollection } from "@destack/object/client";
+import { ObjectReplica } from "@destack/object/device";
 import { space } from "@destack/account/object";
 import type { Login } from "@destack/account/native";
 import type { Workspace } from "@destack/build";
@@ -20,7 +20,7 @@ import {
     Version,
 } from "@destack/schema";
 import stackPackage from "@destack/stack/package";
-import { RequestId, Scope } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import type { SimulatedTelemetry } from "@destack/environment/simulation";
 import type { Driver } from "@destack/test";
 import {
@@ -82,7 +82,7 @@ interface MemberDevice {
     /** The device's replica. */
     readonly database: DatabaseConnection;
     /** The client following the installed objects. */
-    readonly client: ObjectClient;
+    readonly client: ObjectReplica;
     /** Stops the client's loops. */
     readonly following: AbortController;
 }
@@ -368,10 +368,10 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         const { session, place } = await this.#session(signedIn.id, environment);
         const remote = session.connection({ id: packageId }, world.owner.home, place);
         const objects = Object.fromEntries(installed.map(({ type }) => [type.name, type]));
-        const database = await connectBunSqlite(":memory:", ObjectClient.tables(objects), {
+        const database = await connectBunSqlite(":memory:", ObjectReplica.tables(objects), {
             environment,
         });
-        const client = await ObjectClient.open({
+        const client = await ObjectReplica.open({
             environment,
             database,
             objects,
@@ -383,14 +383,12 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         // follow every object type and run the client's loops until the world ends
         const queries = new Map(
             Object.values(objects).map((type) => {
-                const query = present(client.query[type.name], `the query of ${type.name}`);
-
-                return [type.name, query.findMany({}).subscribe()] as const;
+                return [type.name, client.$collection(type).findMany({}).subscribe()] as const;
             }),
         );
         const following = new AbortController();
-        void client.follow(following.signal);
-        void client.push(following.signal);
+        void client.$follow(following.signal);
+        void client.$push(following.signal);
 
         // end once the replica has every followed query
         await Promise.all([...queries.values()].map((live) => live.ready));
@@ -434,7 +432,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         if (type.storage === "ephemeral") {
             const writer = present(this.#member(person).devices[0], `${person}'s first device`);
 
-            return (input) => writer.client.call(type, method, input).predicted;
+            return (input) => writer.client.$call(type, method, input).predicted;
         }
 
         // call other types through the package's client
@@ -454,7 +452,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         const reached = await simulation.wait(
             Promise.all(
                 devices.map(({ client }) =>
-                    client.replica.wait(client.database, position, deadline),
+                    client.$replica.wait(client.$database, position, deadline),
                 ),
             ),
         );
@@ -475,7 +473,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         const deadline = this.clock.timeout(VISIBLE_MILLISECONDS);
         const received = (await this.#holders(type, id)).map(async ({ client }) => {
             // take each event until all arrived, failing once the stream ends first
-            const events = client.broadcasts(type, id, deadline)[Symbol.asyncIterator]();
+            const events = client.$broadcasts(type, id, deadline)[Symbol.asyncIterator]();
             for (let count = 0; count < step.repeat; count += 1) {
                 if ((await events.next()).done === true) {
                     return false;
@@ -492,7 +490,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
             if (index > 0) {
                 await this.home.world.simulation.sleep(MILLISECONDS_PER_SECOND / step.rate);
             }
-            await sender.client.broadcast(type, id, step.event);
+            await sender.client.$broadcast(type, id, step.event);
         }
 
         // require every holder to have every event
@@ -527,7 +525,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
                         insert: character,
                     }),
                 );
-                await Promise.all(typed.map((submission) => submission.confirmed));
+                await Promise.all(typed);
             }),
         );
 
@@ -656,11 +654,11 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         // step the owner up, and call the space's stack package with a token proving it
         const spaceId = present(this.#spaces.get(name), `a created space ${name}`);
         const target = present(this.computers.get(computerName), `a computer ${computerName}`);
-        const { device, endpoint, environment } = this.home;
+        const { device, endpoint } = this.home;
         const elevated = await this.home.elevate(MOVE_STEP_UP);
         const { credential: user } = await device.session(elevated.id);
         const token = await user.token(stackPackage.id, { partition: spaceId }, MOVE_STEP_UP);
-        const stack = createClient(
+        const stack = ObjectCollection.http(
             stackPackage,
             {
                 url: `${SpaceMount.url(endpoint, spaceId)}${PackageMount.path(stackPackage.id)}`,
@@ -672,7 +670,6 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         // move it, until the target computer serves it
         await stack.transfer.create({
             spaceId,
-            requestId: RequestId.create(environment),
             target: principal.machine.reference(Scope.universe.id, target.machine.id),
         });
         await target.ready(spaceId);
@@ -698,7 +695,6 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         const session = await this.home.device.session(this.login);
         const invitation = await session.objects().invitation.create({
             scope: world.owner.account,
-            requestId: RequestId.create(this.home.environment),
             object: space.reference(world.owner.account, spaceId),
             relationship: {
                 role: Role.OWNER,
@@ -716,7 +712,6 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         const session = await this.home.device.session(signedIn.id);
         await session.objects().invitation.accept({
             scope: world.owner.account,
-            requestId: RequestId.create(this.home.environment),
             id: present(this.#invitations.get(member), `member ${member}'s invitation`),
         });
     }
@@ -774,7 +769,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
             return known;
         }
         const { type } = present(this.#objects.get(object), `an object type ${object}`);
-        const opened = device.client.text(type, id, field);
+        const opened = device.client.$text(type, id, field);
         this.#texts.set(key, opened);
 
         return opened;
