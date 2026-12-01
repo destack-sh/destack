@@ -348,6 +348,14 @@ export class StackInstallation {
                     },
                 }),
             ]);
+
+            // log the revision it applied over the one before
+            this.#options.space.machine.scope.log.info("destack.stack.applied", {
+                "destack.installation.id": stack.id,
+                "destack.stack.revision": revision.id,
+                "destack.stack.previous": stack.appliedRevision?.id ?? "",
+                "destack.stack.steps": outcome.steps.length,
+            });
         }
         // observe it waiting for what the rest of its document needs
         else {
