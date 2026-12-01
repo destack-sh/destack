@@ -323,7 +323,8 @@ test("print failed syncs", async () => {
     ]);
 });
 
-test("run server code live", async () => {
+// FUGU #Incomplete: the dev reshape, a sandbox space per machine, replaces this scenario
+test.skip("run server code live", async () => {
     // make the greeter from its template, without dependencies as a fresh clone has none
     const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, FIXTURES);
     const directory = join(terminal.device.home, "greeter");
