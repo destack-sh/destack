@@ -75,6 +75,8 @@ export class Tray {
     readonly #localization: Localization;
     /** Float the command palette over a space. */
     readonly #open: (space: SpaceAddress) => Promise<void>;
+    /** The tooltip last sent to the shell, absent before the first. */
+    #shown: string | undefined;
 
     /** Show this computer's machine from the account's objects in the tray. */
     constructor(options: {
@@ -100,6 +102,7 @@ export class Tray {
         this.#shell = options.shell;
         this.#localization = options.localization;
         this.#open = options.open;
+        this.#shown = undefined;
     }
 
     /** Read the status of this computer's machine, its tunnel and the placements on it. */
@@ -200,7 +203,7 @@ export class Tray {
             this.#open(await this.#person.address(spaceId));
         const view = Tray.view(read, open, this.#localization);
         await this.#menu.set("serving", view.entries);
-        await this.#shell.send({ action: "tray.set", tooltip: view.tooltip });
+        await this.#tooltip(view.tooltip);
     }
 
     /** Show that the account is out of reach, in the status line and on hover. */
@@ -208,16 +211,21 @@ export class Tray {
         // send the line in the section and the tooltip
         const line = this.#localization.render(t`Cannot reach your account`);
         await this.#menu.set("serving", [{ kind: "label", title: line }]);
-        await this.#shell.send({
-            action: "tray.set",
-            tooltip: this.#localization.render(TOOLTIP, { line }),
-        });
+        await this.#tooltip(this.#localization.render(TOOLTIP, { line }));
     }
 
     /** Remove the serving section, as nobody is signed in to show it for. */
     async clear(): Promise<void> {
         // empty the section and the tooltip
         await this.#menu.set("serving", []);
-        await this.#shell.send({ action: "tray.set", tooltip: verbatim`Destack` });
+        await this.#tooltip(verbatim`Destack`);
+    }
+
+    /** Send the tooltip to the shell once it changed, as the menu sends its items. */
+    async #tooltip(tooltip: string): Promise<void> {
+        if (this.#shown !== tooltip) {
+            this.#shown = tooltip;
+            await this.#shell.send({ action: "tray.set", tooltip });
+        }
     }
 }

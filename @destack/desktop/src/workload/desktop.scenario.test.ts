@@ -93,7 +93,7 @@ test("show a person another program signs in after the desktop started, once the
         tray: [
             { action: "tray.set", tooltip: "Destack: ⁨Offline⁩" },
             { action: "tray.set", tooltip: "Destack: ⁨Serving 0 spaces⁩" },
-            { action: "tray.set", tooltip: "Destack: ⁨Serving 0 spaces⁩" },
+            { action: "tray.set", tooltip: "Destack: ⁨Serving 1 space⁩" },
             { action: "tray.set", tooltip: "Destack" },
         ],
         actions: [
@@ -111,11 +111,12 @@ test("show a person another program signs in after the desktop started, once the
             "tray.set",
             "menu.set",
             "tray.set",
+            "menu.set",
+            "tray.set",
             "shortcut.register",
             "badge.set",
             "window.open",
             "window.open",
-            "tray.set",
             "window.close",
             "window.close",
             "badge.set",
