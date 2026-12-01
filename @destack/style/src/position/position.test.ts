@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { Position } from "./index.ts";
 
-test("place a box by its constraints: pinned to a token, centered past the middle, and scaled", () => {
+test("place by constraints", () => {
     expect([
         Position.css({
             kind: "absolute",

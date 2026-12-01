@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import type { TimingFunction, Transition } from "../transition/index.ts";
 import { Motion, MotionTrack, ViewTransitionName } from "./index.ts";
 
-test("write a motion as CSS: its frames, entry, exit, tracks, stagger and view transition", () => {
+test("write motions as CSS", () => {
     const quick: Transition = {
         duration: { milliseconds: 200 },
         delay: { milliseconds: 0 },
@@ -69,7 +69,7 @@ test("write a motion as CSS: its frames, entry, exit, tracks, stagger and view t
     ]);
 });
 
-test("write nothing for a motion that moves nothing", () => {
+test("skip static motions", () => {
     const still: Transition = {
         duration: { milliseconds: 200 },
         delay: { milliseconds: 0 },
@@ -93,7 +93,7 @@ test("write nothing for a motion that moves nothing", () => {
     ).toBe("");
 });
 
-test("stagger children from the last by a token, the last one first", () => {
+test("stagger from the last", () => {
     const still: Transition = {
         duration: { milliseconds: 200 },
         delay: { milliseconds: 0 },
@@ -126,7 +126,7 @@ test("stagger children from the last by a token, the last one first", () => {
     ]);
 });
 
-test("take a view transition name only where CSS takes it", () => {
+test("place view transition names", () => {
     expect(
         ["card", "-hero_1", "none", "auto", "1card", "two words", ""].map(
             (name) => ViewTransitionName.safeParse(name).success,
@@ -134,7 +134,7 @@ test("take a view transition name only where CSS takes it", () => {
     ).toEqual([true, true, false, false, false, false, false]);
 });
 
-test("keep a track's keyframes in order of their offsets as they move, split and go", () => {
+test("order keyframes by offset", () => {
     const linear: TimingFunction = [0, 0, 1, 1];
     const fade: MotionTrack = {
         property: "opacity",
@@ -174,7 +174,7 @@ test("keep a track's keyframes in order of their offsets as they move, split and
     );
 });
 
-test("start a track at CSS's initial value", () => {
+test("start at the initial value", () => {
     expect(MotionTrack.start("opacity").keyframes.map((keyframe) => keyframe.value)).toEqual([
         1, 1,
     ]);

@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { ShadowStack } from "./index.ts";
 
-test("write shadows as CSS's box-shadow, the first on top, and none for no shadow", () => {
+test("write box shadows", () => {
     const drop = {
         color: "#00000033",
         offsetX: { value: 0, unit: "px" },

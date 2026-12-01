@@ -18,7 +18,7 @@ const COLORS = [
     "#12345678",
 ] as const;
 
-test("read each way CSS writes a color, and refuse what is none", () => {
+test("read CSS colors", () => {
     expect(
         [
             "#F76B15",
@@ -76,7 +76,7 @@ test("write a color in each format", () => {
     ]);
 });
 
-test("change a channel in its range, keeping the hue of a color without any", () => {
+test("change channels", () => {
     const color = Color.parse("#30a46c").to("hsb");
     const gray = color.with("saturation", 0);
 
@@ -90,7 +90,7 @@ test("change a channel in its range, keeping the hue of a color without any", ()
     expect(() => color.get("chroma")).toThrow(new RangeError("color has no channel chroma"));
 });
 
-test("tell the same color from another, another alpha and another space", () => {
+test("compare colors", () => {
     const color = Color.parse("#f76b15");
 
     expect(
@@ -143,7 +143,7 @@ test("say what people call a color", () => {
     ]);
 });
 
-test("validate text as a color exactly where Color.read reads one, refusing any other", () => {
+test("validate like Color.read", () => {
     // the schema, which JSON Schema describes, agrees with the parser on every form
     const texts = [
         "#f76b15",
@@ -169,7 +169,7 @@ test("validate text as a color exactly where Color.read reads one, refusing any 
     );
 });
 
-test("write a color as the design token format does, and read it back", () => {
+test("roundtrip design tokens", () => {
     // write a translucent hex color, an OKLCH one and an HSB one
     const colors = [
         Color.parse("#ff000080"),
@@ -244,7 +244,7 @@ test("roundtrip every default hue through OKLCH", () => {
     ).toEqual([]);
 });
 
-test("write a color in every CSS Color 4 space, and read each back", () => {
+test("roundtrip every color space", () => {
     // the values CSS Color 4 gives for sRGB red
     const red = Color.parse("#ff0000");
     const formats = [
@@ -285,7 +285,7 @@ test("write a color in every CSS Color 4 space, and read each back", () => {
     });
 });
 
-test("map a wide gamut color into sRGB by its chroma, keeping it exact in its own space", () => {
+test("map wide gamuts", () => {
     const red = Color.parse("color(display-p3 1 0 0)");
 
     expect([
@@ -303,7 +303,7 @@ test("map a wide gamut color into sRGB by its chroma, keeping it exact in its ow
     ]);
 });
 
-test("write a color plainly: hexadecimal where sRGB shows it, else OKLCH", () => {
+test("write colors plainly", () => {
     expect(
         ["oklab(0.295167 -0.0296881 -0.0283 / 0.18)", "rgb(255 0 0)", "oklch(0.7 0.3 145)"].map(
             (text) => Color.parse(text).plain(),

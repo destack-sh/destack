@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { FilterStack } from "./index.ts";
 
-test("write filters in order as CSS's filter list, and none for no filter", () => {
+test("write filter lists", () => {
     expect([
         FilterStack.css([
             { kind: "blur", radius: { value: 4, unit: "px" } },

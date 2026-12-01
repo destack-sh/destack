@@ -24,7 +24,7 @@ function redToBlue(space: "oklab" | "oklch" | "srgb", hue: "shorter" | "longer" 
     });
 }
 
-test("blend the middle of a gradient in its space, round the hue wheel the way it goes", () => {
+test("blend in the gradient's space", () => {
     // each space and way gives its own middle, as the browser's color-mix() does, the ends their stops
     expect({
         start: redToBlue("srgb").at(0, unresolved).toString("hex"),
@@ -45,7 +45,7 @@ test("blend the middle of a gradient in its space, round the hue wheel the way i
     });
 });
 
-test("add a stop in the color it has there, move, recolor and remove stops by their index", () => {
+test("edit stops", () => {
     // stops keep their index as they move past each other
     const gradient = redToBlue("srgb").add(0.5, unresolved).move(0, 0.75).recolor(1, "#00ff00");
 
@@ -62,7 +62,7 @@ test("add a stop in the color it has there, move, recolor and remove stops by th
     ]);
 });
 
-test("spread the stops in another kind of shape, keeping the angle and the center", () => {
+test("change the gradient shape", () => {
     // turn a line at 45 degrees round a center, then out from it, then back along a line
     const conic = redToBlue("oklab").reshape({ kind: "linear", angle: 45 }).to("conic");
     const radial = conic
@@ -76,13 +76,13 @@ test("spread the stops in another kind of shape, keeping the angle and the cente
     ]);
 });
 
-test("refuse a gradient of fewer than two stops", () => {
+test("refuse single-stop gradients", () => {
     expect(() => redToBlue("srgb").remove(0)).toThrow(
         new TypeError("a gradient keeps at least two stops"),
     );
 });
 
-test("write a gradient as CSS in order along it, in its shape, naming its space and its way round the hues", () => {
+test("write gradients as CSS", () => {
     const gradient = redToBlue("oklch", "longer").add(0.25, unresolved).move(0, 0.5);
     const center = { x: 0.25, y: 0.5 };
 
@@ -100,7 +100,7 @@ test("write a gradient as CSS in order along it, in its shape, naming its space 
     ]);
 });
 
-test("blend a stop bound to a token in the color the token has where it is drawn", () => {
+test("blend token-bound stops", () => {
     // the first stop reads its color through the reference, the CSS through the variable
     const gradient = new Gradient({
         ...redToBlue("srgb").toJson(),

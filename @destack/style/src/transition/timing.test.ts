@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { Spring, TimingFunction } from "./index.ts";
 
-test("move a spring from 0 to 1, past its end where it bounces, and settle within its time", () => {
+test("settle springs in time", () => {
     const calm: Spring = { kind: "spring", duration: { milliseconds: 500 }, bounce: 0 };
     const bouncy: Spring = { kind: "spring", duration: { milliseconds: 500 }, bounce: 0.5 };
     const settled = Spring.settle(bouncy);
@@ -18,7 +18,7 @@ test("move a spring from 0 to 1, past its end where it bounces, and settle withi
     ]).toEqual([0, true, true, true, true]);
 });
 
-test("write curves, steps and springs as CSS easing functions, a spring timed by its settle time", () => {
+test("write easing functions", () => {
     const spring: Spring = { kind: "spring", duration: { milliseconds: 300 }, bounce: 0.2 };
     const written = TimingFunction.css(spring);
     const points = written.slice("linear(".length, -1).split(", ").map(Number);
@@ -40,7 +40,7 @@ test("write curves, steps and springs as CSS easing functions, a spring timed by
     ]);
 });
 
-test("ease a share of time by a curve, by steps as CSS jumps them, and by a spring", () => {
+test("ease by curve steps and spring", () => {
     const spring: Spring = { kind: "spring", duration: { milliseconds: 400 }, bounce: 0 };
 
     expect([

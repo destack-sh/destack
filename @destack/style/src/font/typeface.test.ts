@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { Typeface } from "./index.ts";
 
-test("group the document's faces by family, a variable one by its weight range", () => {
+test("group faces by family", () => {
     const typefaces = Typeface.document([
         { family: '"IBM Plex Mono"', weight: "700", style: "normal", stretch: "normal" },
         { family: "Inter", weight: "100 900", style: "normal", stretch: "75% 125%" },
@@ -21,7 +21,7 @@ test("group the document's faces by family, a variable one by its weight range",
     ]);
 });
 
-test("list the weights a family draws: a static one's own, a variable one's named weights", () => {
+test("list family weights", () => {
     const [mono, inter] = Typeface.document([
         { family: "Mono", weight: "600", style: "normal", stretch: "normal" },
         { family: "Mono", weight: "400", style: "normal", stretch: "normal" },
@@ -38,7 +38,7 @@ test("list the weights a family draws: a static one's own, a variable one's name
     ]).toEqual([[400, 600], [400, 600], [300, 400, 500, 600, 700], true, false, true]);
 });
 
-test("read the weight and slant of the device's fonts from the names of their styles", () => {
+test("read device font styles", () => {
     const [family] = Typeface.local([
         { family: "Avenir Next", style: "Demi Bold Italic" },
         { family: "Avenir Next", style: "Ultra Light" },

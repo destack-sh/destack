@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { Dimension } from "./index.ts";
 
-test("write a dimension as CSS writes a length, refusing a unit CSS has no length in", () => {
+test("write CSS lengths", () => {
     // write lengths and a percentage, then read a dimension in an unknown unit
     const dimensions = [
         { value: 12, unit: "px" },

@@ -3,7 +3,7 @@ import { present, toJsonSchema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { Palette } from "./index.ts";
 
-test("describe a palette sized by its user as a palette, keeping its size", () => {
+test("describe sized palettes", () => {
     // the description names the palette, so an input knows it, and keeps the size beside it
     expect(toJsonSchema(Palette.min(1).max(10))).toEqual({
         $schema: "https://json-schema.org/draft/2020-12/schema",

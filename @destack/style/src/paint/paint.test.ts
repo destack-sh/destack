@@ -25,7 +25,7 @@ const PAPER = {
     position: { x: 0, y: 0 },
 } as const;
 
-test("turn a paint into a color or a gradient, as a picker changes its kind", () => {
+test("convert paint kinds", () => {
     // turn a color, a gradient and an image into each other kind
     const solid = { kind: "solid", color: "#0000ff" } as const;
     const gradient = { kind: "gradient", gradient: SKY } as const;
@@ -63,7 +63,7 @@ test("turn a paint into a color or a gradient, as a picker changes its kind", ()
     });
 });
 
-test("make an image paint covering the box from its center", () => {
+test("make a covering image paint", () => {
     expect(Paint.image("/paper.png")).toEqual({
         kind: "image",
         source: "/paper.png",
@@ -72,7 +72,7 @@ test("make an image paint covering the box from its center", () => {
     });
 });
 
-test("draw each kind of paint as one CSS background layer", () => {
+test("draw paints as layers", () => {
     expect([
         Paint.layer({ kind: "solid", color: "#0000ff" }),
         Paint.layer({ kind: "gradient", gradient: SKY }),

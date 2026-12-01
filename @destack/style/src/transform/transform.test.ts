@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { Transform } from "./index.ts";
 
-test("move, turn and scale a box as CSS's individual transform properties", () => {
+test("write individual transforms", () => {
     const transform = {
         x: { value: 10, unit: "px" },
         y: { value: -50, unit: "%" },

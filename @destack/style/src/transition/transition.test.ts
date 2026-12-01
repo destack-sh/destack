@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { Transition } from "./index.ts";
 
-test("play out changes of some properties, refusing a negative time", () => {
+test("play property changes", () => {
     const fade = {
         duration: { milliseconds: 200 },
         delay: {},
@@ -21,7 +21,7 @@ test("play out changes of some properties, refusing a negative time", () => {
     });
 });
 
-test("start a transition partway by a negative delay, as CSS does", () => {
+test("start partway by negative delay", () => {
     const partway = {
         duration: { seconds: 1 },
         delay: { milliseconds: -250 },

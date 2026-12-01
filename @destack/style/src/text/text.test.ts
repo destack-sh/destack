@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { TextFormat, TextStroke } from "./index.ts";
 
-test("lay text out as CSS's text properties, clamping its lines where it truncates", () => {
+test("lay out text as CSS", () => {
     const format = {
         align: "center",
         case: "uppercase",

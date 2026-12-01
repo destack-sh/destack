@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { CubicBezier, Dimension, ShadowStack, Typography } from "../index.ts";
 import { Reference } from "./index.ts";
 
-test("read and write a reference to a token, as its path and its custom property", () => {
+test("roundtrip token references", () => {
     const references = ["{space.4}", "{color.mutedForeground}", "{motion.duration.short}"];
 
     expect({
@@ -28,7 +28,7 @@ test("read and write a reference to a token, as its path and its custom property
     });
 });
 
-test("write a bound value as its token's variable, and a literal as itself", () => {
+test("write bound values", () => {
     expect({
         dimensions: [Dimension.css("{radius.2}"), Dimension.css({ value: 12, unit: "px" })],
         shadows: ShadowStack.css("{shadow.raised}"),
@@ -51,7 +51,7 @@ test("write a bound value as its token's variable, and a literal as itself", () 
     });
 });
 
-test("read the values a browser computes, as detaching a token writes them", () => {
+test("read computed values", () => {
     expect({
         dimensions: ["16px", "-1.5rem", "0.25em", "12", "auto"].map((text) => Dimension.read(text)),
         curves: ["ease-out", "cubic-bezier(0.2, 0, 0, 1)", "steps(4)"].map((text) =>

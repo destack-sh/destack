@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { FontFamily, FontFeatures, FontVariations, FontWeight } from "./index.ts";
 
-test("read and write a CSS font family list, quoting names that are no identifier", () => {
+test("roundtrip font families", () => {
     const families = FontFamily.read(`"Inter Variable", Inter, , sans-serif`);
 
     expect({
@@ -15,7 +15,7 @@ test("read and write a CSS font family list, quoting names that are no identifie
     });
 });
 
-test("write OpenType features and font axes as CSS's quoted lists, normal for none", () => {
+test("write features and axes", () => {
     expect([
         FontFeatures.css({ tnum: 1, liga: 0 }),
         FontVariations.css({ wght: 650 }),

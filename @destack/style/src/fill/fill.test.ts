@@ -12,7 +12,7 @@ const SKY = {
     hue: "shorter",
 } as const;
 
-test("draw a fill's shown layers as CSS background layers, top first", () => {
+test("draw fill layers", () => {
     // stack a tinted color over a tiled image over a gradient, with a hidden layer between
     const stack: readonly Fill[] = [
         { paint: { kind: "solid", color: "#0000ff80" }, blend: "multiply", isVisible: true },
@@ -50,7 +50,7 @@ function refused(value: unknown): string[] {
     return (FillStack.safeParse(value).error?.issues ?? []).map((issue) => issue.path.join("."));
 }
 
-test("refuse a fill whose paint or blend CSS does not draw", () => {
+test("refuse undrawable fills", () => {
     // read a layer with an unknown blend, and one painting an unknown kind
     const blend = { paint: { kind: "solid", color: "#ff0000" }, blend: "glow", isVisible: true };
     const kind = { paint: { kind: "pattern" }, blend: "normal", isVisible: true };

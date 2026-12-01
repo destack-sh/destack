@@ -116,7 +116,7 @@ async function stylesheets(
     );
 }
 
-test("write every rule into the build's own stylesheet beside the entry's, leaving lazy pages' stylesheets", async () => {
+test("write rules per build", async () => {
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     expect(await stylesheets(environment, "/fixture/entry")).toEqual({
@@ -126,7 +126,7 @@ test("write every rule into the build's own stylesheet beside the entry's, leavi
     });
 });
 
-test("write every rule into one stylesheet for a chunk several entries share", async () => {
+test("share a chunk's stylesheet", async () => {
     // read the sheets whatever the bundler names the shared chunk
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -138,7 +138,7 @@ test("write every rule into one stylesheet for a chunk several entries share", a
     ]);
 });
 
-test("keep a build's rules for the builds depending on it when no module imports the sheet", async () => {
+test("keep rules for dependents", async () => {
     // read the rules file the bundle keeps
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -154,7 +154,7 @@ test("keep a build's rules for the builds depending on it when no module imports
     );
 });
 
-test("keep a build's rules sorted by module path, whatever order the modules compile in", async () => {
+test("sort rules by module", async () => {
     // read the rules file of a bundle compiling teal before plum
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -173,7 +173,7 @@ test("keep a build's rules sorted by module path, whatever order the modules com
     expect(modules).toEqual(["src/build/fixture/plum.ts", "src/build/fixture/teal.ts"]);
 });
 
-test("add the rules each dependency's build keeps to the stylesheet, ordered with the build's own", async () => {
+test("add dependency rules", async () => {
     // keep a dependency's rules as its build keeps them
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -212,7 +212,7 @@ test("add the rules each dependency's build keeps to the stylesheet, ordered wit
     });
 });
 
-test("keep only a build's own rules after an earlier build in the same process", async () => {
+test("reset between builds", async () => {
     // build a bundle using plum and teal, then one using teal alone
     await using simulation = testSimulation();
     const environment = simulation.environment("test");

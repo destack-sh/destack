@@ -9,7 +9,7 @@ function read(text: string): readonly [number, string | undefined] | undefined {
     return quantity === undefined ? undefined : [quantity.value, quantity.unit];
 }
 
-test("read what a person types: numbers, units, operators by precedence and parentheses", () => {
+test("parse typed quantities", () => {
     const texts = [
         "12",
         "12px",
@@ -53,7 +53,7 @@ test("read what a person types: numbers, units, operators by precedence and pare
     ]);
 });
 
-test("read a length in a field's unit, refusing units no length has", () => {
+test("read lengths by unit", () => {
     expect(
         ["12", "12px * 2", "50%", "3fr", "1.5"].map((text) => Dimension.read(text, "rem")),
     ).toEqual([

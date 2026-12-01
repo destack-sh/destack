@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { BoxSides } from "../box/index.ts";
 import { Layout } from "./index.ts";
 
-test("lay a box out as CSS's flexbox properties", () => {
+test("lay out as flexbox", () => {
     const layout = {
         direction: "column",
         gap: { value: 8, unit: "px" },

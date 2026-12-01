@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { Stroke } from "./index.ts";
 
-test("draw a stroke inside as a border and outside as an outline flush with the edge", () => {
+test("draw strokes inside and out", () => {
     const stroke = {
         color: "#0000ff",
         width: { value: 2, unit: "px" },

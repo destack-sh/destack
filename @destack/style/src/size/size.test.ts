@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { Size } from "./index.ts";
 
-test("size a box as CSS's width, height and limits, fit and fill as their keywords", () => {
+test("size as CSS", () => {
     expect(
         Size.css({
             width: { kind: "fill" },
