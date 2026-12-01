@@ -1,4 +1,4 @@
-import type { Given, SetStep } from "@destack/package/declare";
+import type { Scenario, SetStep } from "@destack/package/declare";
 import type { Clock } from "@destack/environment";
 import type { SimulatedTelemetry } from "@destack/environment/simulation";
 import { type JsonValue, present, schema } from "@destack/schema";
@@ -37,24 +37,25 @@ export class TerminalDriver implements Driver<TerminalStep, TerminalObservation>
         return this.#terminal.computer.world.simulation.telemetry;
     }
 
-    /** Open a terminal on the owner's home computer, given no examples. */
-    static async start(_given: Given): Promise<TerminalDriver> {
+    // TODO #Architecture: start in the given world once fixture worlds are scenarios, which images then cover
+    /** Open a terminal on the owner's home computer. */
+    static async start(_scenario: Scenario): Promise<TerminalDriver> {
         return new TerminalDriver(await TerminalFixture.open());
     }
 
     /** Run a command line until it ends, refusing one that fails. */
     async act(step: SetStep | TerminalStep): Promise<void> {
-        // refuse the set step, as a terminal world has no example properties
-        if (step.action === "set") {
-            throw new TypeError("a terminal world takes no example properties");
+        // refuse the set step, as a terminal world has no properties
+        if ("set" in step) {
+            throw new TypeError("a terminal world takes no properties");
         }
 
         // run the command line, refusing a failure with what it printed
         const input = step.input === undefined ? {} : { stdin: step.input };
-        const printed = await this.#terminal.printed(step.words, input);
+        const printed = await this.#terminal.printed(step.execute, input);
         if (printed.code !== 0) {
             throw new TypeError(
-                `'${step.words.join(" ")}' exited ${printed.code}: '${printed.error}'`,
+                `'${step.execute.join(" ")}' exited ${printed.code}: '${printed.error}'`,
             );
         }
         this.#output = printed.output;

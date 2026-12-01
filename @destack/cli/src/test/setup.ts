@@ -1,9 +1,9 @@
 import { setupRun } from "@destack/machine/computer/test/setup";
+import { FixtureWorld } from "@destack/db/test";
 import { TestComputer } from "@destack/machine/computer/test";
-import { TestRun } from "@destack/db/test/run";
 import { fileURLToPath } from "node:url";
 
-/** Set the run up with its fixtures, building the home terminals fork. */
+/** Set the run up with its fixtures, building the home world terminals copy. */
 export default setupRun(
     {
         notebooks: fileURLToPath(new URL("../../tests/fixture/notebooks/", import.meta.url)),
@@ -11,5 +11,5 @@ export default setupRun(
         viewer: fileURLToPath(new URL("../../tests/fixture/viewer/", import.meta.url)),
         greeter: fileURLToPath(new URL("../../tests/fixture/greeter/", import.meta.url)),
     },
-    [(run) => TestRun.image(TestComputer.homeTemplate([]), run)],
+    [(run) => FixtureWorld.image(TestComputer.homeFixture([]), run)],
 );

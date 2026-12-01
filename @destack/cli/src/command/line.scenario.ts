@@ -12,16 +12,10 @@ export const showWhoami = defineScenario({
     interaction: terminalInteraction,
     name: "showWhoami",
     description: t`Ask who is signed in.`,
-    given: { examples: [] },
+    
     parameters: PARAMETERS,
     when: [
-        {
-            operation: "cli.whoami",
-            times: "{runs}",
-            warmup: "{warmup}",
-            step: { action: "run", words: ["whoami", "--json"] },
-            then: [{ observe: { read: "output", field: "status" }, is: "authenticated" }],
-        },
+        { execute: ["whoami", "--json"], operation: "cli.whoami", times: "{runs}", warmup: "{warmup}", then: [{ read: "output", field: "status", is: "authenticated" }] },
     ],
 });
 
@@ -31,16 +25,10 @@ export const listSpaces = defineScenario({
     interaction: terminalInteraction,
     name: "listSpaces",
     description: t`List the owner's spaces.`,
-    given: { examples: [] },
+    
     parameters: PARAMETERS,
     when: [
-        {
-            operation: "space.list",
-            times: "{runs}",
-            warmup: "{warmup}",
-            step: { action: "run", words: ["spaces", "--json"] },
-            then: [{ observe: { read: "output", field: "name" }, is: ["home"] }],
-        },
+        { execute: ["spaces", "--json"], operation: "space.list", times: "{runs}", warmup: "{warmup}", then: [{ read: "output", field: "name", is: ["home"] }] },
     ],
 });
 
@@ -50,18 +38,11 @@ export const listInstallations = defineScenario({
     interaction: terminalInteraction,
     name: "listInstallations",
     description: t`List the home's installations.`,
-    given: { examples: [] },
+    
     parameters: PARAMETERS,
     when: [
-        {
-            operation: "installation.list",
-            times: "{runs}",
-            warmup: "{warmup}",
-            step: { action: "run", words: ["--space", "home", "installations", "--json"] },
-            then: [
-                {
-                    observe: { read: "output", field: "name" },
-                    is: [
+        { execute: ["--space", "home", "installations", "--json"], operation: "installation.list", times: "{runs}", warmup: "{warmup}", then: [
+                { read: "output", field: "name", is: [
                         "connection",
                         "forge",
                         "home",
@@ -71,10 +52,8 @@ export const listInstallations = defineScenario({
                         "social",
                         "stack",
                         "vault",
-                    ],
-                },
-            ],
-        },
+                    ] },
+            ] },
     ],
 });
 
@@ -87,14 +66,9 @@ export const answerGitCredential = defineScenario({
     interaction: terminalInteraction,
     name: "answerGitCredential",
     description: t`Answer git's credential request with the owner's token.`,
-    given: { examples: [] },
+    
     parameters: PARAMETERS,
     when: [
-        {
-            operation: "git.credential",
-            times: "{runs}",
-            warmup: "{warmup}",
-            step: { action: "run", words: ["git", "credential", "get"], input: CREDENTIAL_REQUEST },
-        },
+        { execute: ["git", "credential", "get"], input: CREDENTIAL_REQUEST, operation: "git.credential", times: "{runs}", warmup: "{warmup}" },
     ],
 });

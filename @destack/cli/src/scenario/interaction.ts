@@ -1,12 +1,10 @@
-import type { Interaction } from "@destack/package/declare";
+import { defineInteraction } from "@destack/package/declare";
 import { schema } from "@destack/schema";
 
 /** A step of a terminal world: a command line run on the owner's home computer. */
 export const TerminalStep = schema.object({
-    /** Run a command line until it ends, refusing a failed one. */
-    action: schema.literal("run"),
-    /** The command line's words, such as `["spaces", "--json"]`. */
-    words: schema.array(schema.string()).min(1),
+    /** Run a command line by its words, such as `["spaces", "--json"]`, refusing a failed one. */
+    execute: schema.array(schema.string()).min(1),
     /** The text the command line reads on its standard input, none by default. */
     input: schema.string().exactOptional(),
 });
@@ -24,11 +22,7 @@ export const TerminalObservation = schema.object({
 export type TerminalObservation = schema.Infer<typeof TerminalObservation>;
 
 /** The interaction of terminal worlds, which the command line's driver plays. */
-export const terminalInteraction: Interaction<
-    TerminalStep,
-    TerminalObservation,
-    Record<string, never>
-> = Object.freeze({
+export const terminalInteraction = defineInteraction<TerminalStep, TerminalObservation, Record<never, never>>({
     name: "terminal",
     step: TerminalStep,
     observation: TerminalObservation,

@@ -1,3 +1,4 @@
+import { testSimulationOptions } from "@destack/test/world";
 import { testHost } from "@destack/test/host";
 import { Terminal } from "../terminal/index.ts";
 import { SpaceAddress } from "@destack/account/address";
@@ -190,6 +191,7 @@ export class TerminalFixture {
                 runtime: { revision: "0".repeat(40), isStandalone: false },
             },
             scheduler,
+            testSimulationOptions().runtime,
         );
     }
 
