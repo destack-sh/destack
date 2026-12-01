@@ -6,12 +6,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { Buffer } from "node:buffer";
 import { expect } from "@destack/test";
 import type { graph } from "@destack/package";
-import { type PackageBuildOptions, Compiler } from "../src/index.ts";
-import { comparePath } from "../src/build/serialization.ts";
-import { LocalBuildStore } from "../src/store/local.ts";
-import { linkDependencies, readPackageJson } from "../src/source/index.ts";
-import { outputsOf } from "../src/build/build.ts";
-import { copySource } from "../src/test/source.ts";
+import { type PackageBuildOptions, Compiler } from "../../src/index.ts";
+import { comparePath } from "../../src/build/serialization.ts";
+import { LocalBuildStore } from "../../src/store/local.ts";
+import { linkDependencies, readPackageJson } from "../../src/source/index.ts";
+import { outputsOf } from "../../src/build/build.ts";
+import { copySource } from "../../src/test/source.ts";
 import { Toolchain } from "@destack/check/toolchain";
 
 /** The kind package's constructor, inspector and manifests, and the app declaring one thing. */

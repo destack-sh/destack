@@ -3,7 +3,7 @@ import { expect, refusal, test } from "@destack/test";
 import { join } from "node:path";
 import { BuildDirectory } from "./directory.ts";
 
-test("copy and write one path at once, keeping one file and refusing different bytes", async () => {
+test("write each path once", async () => {
     // write a source file, and a build directory that copies and writes it from two outputs at once
     await using simulation = testSimulation();
     const environment = simulation.environment("test");

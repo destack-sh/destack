@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { Toolchain } from "@destack/check/toolchain";
 import { replaceTitle, Template } from "./template.ts";
 import { PackageId } from "@destack/package";
-import { expectDirectory } from "../../tests/fixture.ts";
+import { expectDirectory } from "../../tests/fixture/fixture.ts";
 
 /** The packages the instances depend on at a released version, the others at the default tag. */
 const RELEASED = ["@destack/object", "@destack/setting"];
@@ -57,7 +57,7 @@ function refused(source: string): string {
     }
 }
 
-test("replace a definition's literal title, refusing a module without exactly one", () => {
+test("replace a definition's title", () => {
     // replace a title, escaping a backtick, and refuse a module without a literal title
     const defined = "export default definePackage({\n    title: t`Template`,\n});\n";
 

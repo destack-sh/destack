@@ -42,7 +42,7 @@ async function identify(revision: string, bundle: string, manifest: string): Pro
     return await CompilerFingerprint.of(environment).digest();
 }
 
-test("identify a release compiler by its version, runtime build and toolchain, a changed bundle alike", async () => {
+test("identify a release compiler", async () => {
     // identify one compiler twice, then change its bundle, its runtime build and its toolchain one at a time
     const runtime = "a".repeat(40);
     const manifest = "c".repeat(64);
@@ -74,7 +74,7 @@ async function writeFiles(
     }
 }
 
-test("list the npm releases an entry loads through its sources, a release's version changing them", async () => {
+test("list loaded npm releases", async () => {
     // write an application importing a module and a linked workspace library, which imports an npm release
     await using simulation = testSimulation();
     const environment = simulation.environment("test");

@@ -1,14 +1,13 @@
 import { Message } from "@destack/locale";
 import type { FileSystem } from "@destack/environment";
-import type { BuildReader } from "@destack/package/manifest";
-import { testSimulation } from "../src/test/world.ts";
+import { type BuildReader, BuildManifest } from "@destack/package/manifest";
+import { testSimulation } from "../test/world.ts";
 import { test } from "@destack/test";
 import { join } from "node:path";
 import { graph } from "@destack/package";
-import { BuildManifest } from "@destack/package/manifest";
 import { present, schema } from "@destack/schema";
-import { Fixture } from "./fixture.ts";
-import * as library from "./fixture/library/request.ts";
+import { Fixture } from "../../tests/fixture/fixture.ts";
+import * as library from "../../tests/fixture/library/request.ts";
 
 /** A card component showing a note. */
 const CARD = `import { createNote, type Note } from "./note.ts";
@@ -133,9 +132,7 @@ async function digests(build: BuildReader): Promise<Map<string, string>> {
     return new Map((await build.files()).map((file) => [file.path, file.digest]));
 }
 
-test.concurrent("keep each output module an edit leaves unchanged byte for byte", async ({
-    expect,
-}) => {
+test.concurrent("keep unchanged output modules", async ({ expect }) => {
     // build the library, then reorder a function body in one module and build again
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -164,9 +161,7 @@ test.concurrent("keep each output module an edit leaves unchanged byte for byte"
     ]).toEqual([true, false]);
 });
 
-test.concurrent("declare each test in its module's graph, and index the package symbols it calls as covered", async ({
-    expect,
-}) => {
+test.concurrent("declare tests and their coverage", async ({ expect }) => {
     // add a suite whose test calls the library's note constructor
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -183,7 +178,7 @@ test.concurrent("declare each test in its module's graph, and index the package 
         `import { describe, test } from "@destack/test";
 import { createNote } from "./note.ts";
 describe("note", () => {
-    test("starts incomplete", () => {
+    test("start incomplete", () => {
         createNote("title");
     });
 });
@@ -229,9 +224,7 @@ describe("note", () => {
     });
 });
 
-test.concurrent("declare each example showing its symbol with the properties its module evaluates from imported constants, and each scenario with its interaction and steps covering what its examples show", async ({
-    expect,
-}) => {
+test.concurrent("declare examples with their properties", async ({ expect }) => {
     // add a card component, an interaction, an example of the card and a scenario given that example
     await using simulation = testSimulation();
     const environment = simulation.environment("test");

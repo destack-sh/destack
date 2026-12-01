@@ -10,7 +10,7 @@ async function write(directory: string, manifest: Record<string, string>): Promi
     await files.writeTextFile(join(directory, "package.json"), JSON.stringify(manifest));
 }
 
-test("share a stored root's cache across builds and read the build's own anew", async () => {
+test("share stored root caches", async () => {
     // write a build's package and a dependency placed in a tree's root
     const { files } = testHost();
     const root = await files.makeTemporaryDirectory("catalog-");
@@ -44,7 +44,7 @@ test("share a stored root's cache across builds and read the build's own anew", 
     ]);
 });
 
-test("forget the entries below roots a later tree no longer places", async () => {
+test("forget dropped roots", async () => {
     // read a package below one root, then take a tree with another
     const { files } = testHost();
     const root = await files.makeTemporaryDirectory("catalog-retain-");
@@ -63,7 +63,7 @@ test("forget the entries below roots a later tree no longer places", async () =>
     expect([...cache.locations.keys()]).toEqual([second]);
 });
 
-test("read a package again after a failed reading, forgetting the failure", async () => {
+test("reread after failure", async () => {
     // locate a directory without a package, then write its package and locate it again
     const { files } = testHost();
     const root = await files.realPath(await files.makeTemporaryDirectory("catalog-retry-"));

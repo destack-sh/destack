@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { outputsOf } from "./build.ts";
 import { readPackageJson } from "../source/index.ts";
 
-test("read one module per runtime the shipped exports compile for", async () => {
+test("read one module per runtime", async () => {
     // declare packages with every runtime, with runtimes per export, with a test kit, with runtimes for it, and without runtimes
     await using simulation = testSimulation();
     const { files } = simulation.environment("test");

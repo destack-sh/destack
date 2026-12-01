@@ -1,7 +1,6 @@
 import { join, relative } from "node:path";
 import { Digest, present, schema } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
-
 import { NpmInstallation } from "./npm.ts";
 import { testSimulation } from "../test/world.ts";
 import { copy, hoisted, writeStore } from "./test/store.ts";
@@ -27,7 +26,7 @@ function attempt(tree: BuildTree, specifier: string) {
 /** The scope of a compile's tree. */
 const COMPILE = { kind: "compile" } as const;
 
-test("place npm packages of an image beside their peers, refusing a missing required peer", async () => {
+test("place npm packages with peers", async () => {
     // install a renderer
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -119,7 +118,7 @@ test("place npm packages of an image beside their peers, refusing a missing requ
     });
 });
 
-test("place a running tree's npm packages as their Bun outputs under runtime roots, listing each root", async () => {
+test("place running trees", async () => {
     // install a store package depending on a list package, each shipping its types beside its module
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -182,7 +181,7 @@ test("place a running tree's npm packages as their Bun outputs under runtime roo
     });
 });
 
-test("refuse an import of an internal export from outside its workspace, and allow it within", async () => {
+test("guard internal exports", async () => {
     // place a dependency with a public and an internal export
     await using simulation = testSimulation();
     const { files } = simulation.environment("test");

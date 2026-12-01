@@ -1,15 +1,20 @@
-import { testSimulation } from "../src/test/world.ts";
+import { testSimulation } from "../test/world.ts";
 import { expect, refusal, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BuildCopy, Compiler } from "../src/index.ts";
+import { BuildCopy, Compiler } from "../index.ts";
 import type { BuildManifest } from "@destack/package/manifest";
-import { request } from "./fixture/library/request.ts";
-import { expectFiles, importBuilt, isNoteModule, type NoteModule } from "./fixture.ts";
+import { request } from "../../tests/fixture/library/request.ts";
+import {
+    expectFiles,
+    importBuilt,
+    isNoteModule,
+    type NoteModule,
+} from "../../tests/fixture/fixture.ts";
 import { present } from "@destack/schema";
-import { LocalBuildStore } from "../src/store/local.ts";
-import { BuildStore } from "../src/store/store.ts";
+import { LocalBuildStore } from "../store/local.ts";
+import { BuildStore } from "../store/store.ts";
 import { Toolchain } from "@destack/check/toolchain";
 
 /** The real time the shutdown test's compiler waits to exit after its input ends. */
@@ -18,11 +23,11 @@ const SHUTDOWN_MILLISECONDS = 300;
 /** How long a cancelled build runs before it aborts: well inside the library's build. */
 const CANCEL_MILLISECONDS = 100;
 
-test("rebuild edited source and restore distributed output", async () => {
+test("rebuild edited source", async () => {
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
-    const fixture = new URL("./fixture/library/", import.meta.url);
+    const fixture = new URL("../../tests/fixture/library/", import.meta.url);
     const directory = await files.makeTemporaryDirectory("build-library-");
     const source = join(directory, "source");
     const destination = join(directory, "build");
@@ -128,14 +133,17 @@ test("rebuild edited source and restore distributed output", async () => {
     }
 });
 
-test("record the Destack version a release stamps the toolchain at, else the toolchain's own", async () => {
+test("record the Destack version", async () => {
     // build the library at a release version, with and without the toolchain in the release
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
     const directory = await files.makeTemporaryDirectory("build-stamp-");
     const source = join(directory, "source");
-    await files.copy(fileURLToPath(new URL("./fixture/library/source/", import.meta.url)), source);
+    await files.copy(
+        fileURLToPath(new URL("../../tests/fixture/library/source/", import.meta.url)),
+        source,
+    );
     const name = "@example/build-library";
     const toolchain = import.meta.destack.package;
     await using store = await LocalBuildStore.temporary(environment);
@@ -165,14 +173,17 @@ test("record the Destack version a release stamps the toolchain at, else the too
     }
 });
 
-test("rebuild edited source on warm bundles in development, each edit built right after it", async () => {
+test("rebuild warm in development", async () => {
     // compile the library in development, stamped at the development version
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
     const directory = await files.makeTemporaryDirectory("build-develop-");
     const source = join(directory, "source");
-    await files.copy(fileURLToPath(new URL("./fixture/library/source/", import.meta.url)), source);
+    await files.copy(
+        fileURLToPath(new URL("../../tests/fixture/library/source/", import.meta.url)),
+        source,
+    );
     const name = "@example/build-library";
     const developing = {
         ...request,
@@ -217,14 +228,17 @@ test("rebuild edited source on warm bundles in development, each edit built righ
     }
 });
 
-test("write a server's imported assets across warm rebuilds, dropping one its import leaves", async () => {
+test("write server assets", async () => {
     // compile the library for bun in development, importing an image
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
     const directory = await files.makeTemporaryDirectory("build-develop-server-assets-");
     const source = join(directory, "source");
-    await files.copy(fileURLToPath(new URL("./fixture/library/source/", import.meta.url)), source);
+    await files.copy(
+        fileURLToPath(new URL("../../tests/fixture/library/source/", import.meta.url)),
+        source,
+    );
     const name = "@example/build-library";
     const developing = {
         directory: source,
@@ -280,14 +294,17 @@ test("write a server's imported assets across warm rebuilds, dropping one its im
     }
 });
 
-test("write each warm rebuild's current stylesheets, fonts and workers in development", async () => {
+test("write warm assets", async () => {
     // compile the library for the browser in development
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
     const directory = await files.makeTemporaryDirectory("build-develop-assets-");
     const source = join(directory, "source");
-    await files.copy(fileURLToPath(new URL("./fixture/library/source/", import.meta.url)), source);
+    await files.copy(
+        fileURLToPath(new URL("../../tests/fixture/library/source/", import.meta.url)),
+        source,
+    );
     const name = "@example/build-library";
     const developing = {
         directory: source,
@@ -390,11 +407,11 @@ test("write each warm rebuild's current stylesheets, fonts and workers in develo
     }
 });
 
-test("reject invalid outputs and recover the retained compiler", async () => {
+test("recover from invalid outputs", async () => {
     // build once before any rejected request
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
-    const source = fileURLToPath(new URL("./fixture/library/source/", import.meta.url));
+    const source = fileURLToPath(new URL("../../tests/fixture/library/source/", import.meta.url));
     const library = { ...request, directory: source };
     await using store = await LocalBuildStore.temporary(environment);
     await using builder = await Compiler.start(source, {
@@ -431,10 +448,12 @@ test("reject invalid outputs and recover the retained compiler", async () => {
     expect(build.manifest).toEqual(first.manifest);
 });
 
-test("terminate compilation on cancellation and deadline, and build again with the same builder", async () => {
+test("cancel compilation", async () => {
     // run on the host, as a compiler's deadline bounds the host's time a build takes
     const environment = testHost();
-    const directory = fileURLToPath(new URL("./fixture/library/source/", import.meta.url));
+    const directory = fileURLToPath(
+        new URL("../../tests/fixture/library/source/", import.meta.url),
+    );
     const library = { ...request, directory };
     const controller = new AbortController();
     await using store = await LocalBuildStore.temporary(environment);
@@ -462,7 +481,7 @@ test("terminate compilation on cancellation and deadline, and build again with t
     expect(rebuilt.manifest.package.name).toBe("@example/build-library");
 });
 
-test("close a compiler only once it exits, reporting the status of its delayed exit", async () => {
+test("close a compiler", async () => {
     // start a compiler that fails a while after the end of its input
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -476,7 +495,7 @@ await Bun.sleep(${SHUTDOWN_MILLISECONDS});
 process.exit(3);
 `,
     );
-    const source = fileURLToPath(new URL("./fixture/library/source/", import.meta.url));
+    const source = fileURLToPath(new URL("../../tests/fixture/library/source/", import.meta.url));
     await using store = await LocalBuildStore.temporary(environment);
     const builder = await Compiler.start(source, {
         command: {
@@ -502,7 +521,7 @@ process.exit(3);
     }
 });
 
-test("compile a package with the build extension it declares", async () => {
+test("compile with an extension", async () => {
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
@@ -580,7 +599,7 @@ test("compile a package with the build extension it declares", async () => {
     }
 });
 
-test("bundle a dependency's file imported with a query through the extension that loads it", async () => {
+test("bundle query imports", async () => {
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
@@ -669,7 +688,7 @@ test("bundle a dependency's file imported with a query through the extension tha
     }
 });
 
-test("compile each command the package installs into its Bun output, keeping its hashbang", async () => {
+test("compile commands", async () => {
     // write a package installing a command beside its root export
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -725,7 +744,7 @@ test("compile each command the package installs into its Bun output, keeping its
     expect(emitted.split("\n")[0]).toBe("#!/usr/bin/env bun");
 });
 
-test("keep the declaration file a package exports for another runtime in a Bun build", async () => {
+test("retain foreign declarations", async () => {
     // write a Bun package exporting ambient declarations for browsers
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -779,7 +798,7 @@ test("keep the declaration file a package exports for another runtime in a Bun b
     );
 });
 
-test("keep the files a package imports only for types in its build", async () => {
+test("retain type-only imports", async () => {
     // write a Bun package whose entry reaches five files through type-only imports and exports alone
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -883,7 +902,7 @@ async function importNotes(destination: string, path: string): Promise<NoteModul
     return module;
 }
 
-test("bundle a module a page starts as a worker, and refuse one it references as an asset", async () => {
+test("bundle page workers", async () => {
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
@@ -899,7 +918,7 @@ test("bundle a module a page starts as a worker, and refuse one it references as
     try {
         // add an echo worker to the library
         await files.copy(
-            fileURLToPath(new URL("./fixture/library/source/", import.meta.url)),
+            fileURLToPath(new URL("../../tests/fixture/library/source/", import.meta.url)),
             source,
         );
         await files.writeTextFile(
@@ -942,7 +961,7 @@ test("bundle a module a page starts as a worker, and refuse one it references as
     }
 });
 
-test("run the browser baseline first in a worker, leaving a library's entries alone", async () => {
+test("run the browser baseline", async () => {
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
@@ -958,7 +977,7 @@ test("run the browser baseline first in a worker, leaving a library's entries al
     try {
         // start an echo worker from the library's note module
         await files.copy(
-            fileURLToPath(new URL("./fixture/library/source/", import.meta.url)),
+            fileURLToPath(new URL("../../tests/fixture/library/source/", import.meta.url)),
             source,
         );
         await files.writeTextFile(

@@ -5,7 +5,7 @@ import { testSimulation } from "../test/world.ts";
 import { testHost } from "@destack/test/host";
 import { schema } from "@destack/schema";
 
-test("refuse a frozen install of a package with dependencies and no lockfile, passing one without any", async () => {
+test("refuse frozen installs without locks", async () => {
     // write one package with a dependency and one without, neither locked
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -37,7 +37,7 @@ test("refuse a frozen install of a package with dependencies and no lockfile, pa
     });
 });
 
-test("resolve a package's own, declared and builtin scopes from the machine's registry", async () => {
+test("resolve scopes from the registry", async () => {
     // serve a registry that records what Bun asks it for and has nothing
     const asked: string[] = [];
     const server = testHost().server.http({
@@ -124,7 +124,7 @@ async function pack(
     return { bytes, integrity: `sha512-${digest.toBase64()}` };
 }
 
-test("resolve Destack scopes in the installing universe, keeping the lock's npm pins and file", async () => {
+test("resolve Destack scopes in the universe", async () => {
     // serve two universes' npm addresses, each with its own Destack releases and npm mirror
     await using simulation = testSimulation();
     const environment = simulation.environment("test");

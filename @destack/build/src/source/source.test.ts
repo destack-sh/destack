@@ -31,7 +31,7 @@ async function writePackage(overrides: readonly string[], files: FileSystem): Pr
     return directory;
 }
 
-test("override an export per runtime, refusing an export package.json lacks", async () => {
+test("override exports per runtime", async () => {
     // read an override of an export, and refuse one of a missing export
     await using simulation = testSimulation();
     const { files } = simulation.environment("test");
@@ -45,7 +45,7 @@ test("override an export per runtime, refusing an export package.json lacks", as
     expect(read.definition.exports).toEqual({ "./server": { runtimes: ["workerd"] } });
 });
 
-test("expand a pattern export into the modules it matches", async () => {
+test("expand pattern exports", async () => {
     // write a package exporting its icons by a pattern, beside a file the pattern leaves out
     await using simulation = testSimulation();
     const environment = simulation.environment("test");

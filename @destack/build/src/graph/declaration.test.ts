@@ -46,7 +46,7 @@ function declare(
 /** Name a moniker of the app. */
 const at = (path: string) => `${app.id}/${path}`;
 
-test("derive the member symbols kinds list and resolve their relationships by kind and name", () => {
+test("derive kind member symbols", () => {
     // declare an object type with two methods on a table, a database holding it that two outputs evaluate, and a view and command on it
     const declarations = DeclarationGraph.describe(app, [
         declare(app, "object", "src/note.ts", "Note", "note", [

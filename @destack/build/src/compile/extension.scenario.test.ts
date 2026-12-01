@@ -1,14 +1,14 @@
 import type { FileSystem } from "@destack/environment";
 import type { BuildReader } from "@destack/package/manifest";
-import { testSimulation } from "../src/test/world.ts";
-import { BuildTree } from "../src/dependency/index.ts";
+import { testSimulation } from "../test/world.ts";
+import { BuildTree } from "../dependency/index.ts";
 import { join } from "node:path";
 import { present, schema } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
-import { Compiler, Workspace, CompilerPool } from "../src/index.ts";
-import { loadExtensions } from "../src/compile/extension.ts";
-import { readPackageJson } from "../src/source/index.ts";
-import { LocalBuildStore } from "../src/store/local.ts";
+import { Compiler, Workspace, CompilerPool } from "../index.ts";
+import { loadExtensions } from "./extension.ts";
+import { readPackageJson } from "../source/index.ts";
+import { LocalBuildStore } from "../store/local.ts";
 import { Toolchain } from "@destack/check/toolchain";
 
 /** The schema every package definition names. */
@@ -194,7 +194,7 @@ async function listExtensions(
     await files.writeTextFile(path, JSON.stringify({ ...definition, extensions }));
 }
 
-test("apply the extensions of a package's runtime dependency closure, its dependencies' among them", async () => {
+test("apply dependency extensions", async () => {
     // load the application's extensions and build its server module while only its dependencies require the leaf
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -225,7 +225,7 @@ test("apply the extensions of a package's runtime dependency closure, its depend
     ]).toEqual([[await files.realPath(join(root, "leaf"))], { marker: "transformed" }]);
 });
 
-test("compile a package through a listed extension and leave a development dependency's out", async () => {
+test("skip development extensions", async () => {
     // write a package requiring the leaf in development only
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -295,7 +295,7 @@ test("compile a package through a listed extension and leave a development depen
     ]);
 });
 
-test("load a listed package's extension without walking its dependencies, and build a listed member as a member", async () => {
+test("load listed extensions", async () => {
     // write a tool requiring the leaf and declaring an extension, which the site requires in development
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -401,7 +401,7 @@ test("load a listed package's extension without walking its dependencies, and bu
     });
 });
 
-test("refuse what a module an extension generates imports until the package declares it", async () => {
+test("refuse undeclared generated imports", async () => {
     // let the leaf's listed extension, a development dependency, emit a generated entry importing the leaf
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -488,7 +488,7 @@ export const thingExtension = {
 };
 `;
 
-test("compile each output with its own exports' declarations alone", async () => {
+test("compile outputs separately", async () => {
     // write the thing kind's owner, whose extension emits an entry per declared thing
     await using simulation = testSimulation();
     const environment = simulation.environment("test");

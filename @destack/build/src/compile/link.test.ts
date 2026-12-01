@@ -21,7 +21,7 @@ const MODULES: ReadonlyMap<Digest, string> = new Map([
     [PURE, 'console.log("pure");\nexport const unused = 1;\n'],
 ]);
 
-test("drop unused imports of modules without side effects", async () => {
+test("drop pure unused imports", async () => {
     // resolve an image whose root imports two packages, using none of their exports
     const crypto = testHost().crypto;
     const at = (build: Digest) => `${PREFIXES.builds}${build}/index.js`;
@@ -59,7 +59,7 @@ test("drop unused imports of modules without side effects", async () => {
     }).toEqual({ logged: ["effectful"], imports: [] });
 });
 
-test("keep each hashed asset at its build's path and hash the name of any other file", async () => {
+test("place hashed assets", async () => {
     // resolve an image whose root module names a hashed font in its asset directory and a plain file
     const crypto = testHost().crypto;
     const resolution = await ModuleResolution.of(

@@ -1,7 +1,6 @@
 import { join } from "node:path";
 import { Digest, present, schema } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
-
 import { NpmInstallation } from "./npm.ts";
 import { testSimulation } from "../test/world.ts";
 import { copy, moduleFailure, writeStore } from "./test/store.ts";
@@ -66,7 +65,7 @@ async function runtimesOf(store: LocalBuildStore, manifest: Digest): Promise<str
     return Object.keys((await store.contents(manifest)).manifest.outputs);
 }
 
-test("build an npm package with an output per runtime and the side effects its package.json declares", async () => {
+test("build npm packages per runtime", async () => {
     // install a package requiring another
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -137,7 +136,7 @@ test("build an npm package with an output per runtime and the side effects its p
     });
 });
 
-test("convert a package for workerd by its conditions and browser field, failing a missing host module when run", async () => {
+test("convert for workerd conditions", async () => {
     // install a parser whose signal reader requires the constants module lazily, once replaced and once not
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -202,7 +201,7 @@ test("convert a package for workerd by its conditions and browser field, failing
     );
 });
 
-test("convert a CommonJS module with a binding named like its rolldown wrapper", async () => {
+test("convert wrapper-named bindings", async () => {
     // install a module that names its required sibling as rolldown names the module itself
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -234,7 +233,7 @@ test("convert a CommonJS module with a binding named like its rolldown wrapper",
     expect(module["answer"]).toBe(42);
 });
 
-test("convert a package publishing a tsconfig that extends an absent package", async () => {
+test("convert with absent tsconfig bases", async () => {
     // install a package whose index re-exports a module, publishing a tsconfig of an absent package
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -267,7 +266,7 @@ test("convert a package publishing a tsconfig that extends an absent package", a
     expect(call(module["lighten"], 1)).toBe(2);
 });
 
-test("fail an absent optional dependency and an absent optional peer when they load", async () => {
+test("fail absent optionals on load", async () => {
     // install a package falling back without its optional dependency, and a loader of an optional peer nobody installs
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -329,7 +328,7 @@ test("fail an absent optional dependency and an absent optional peer when they l
     ]);
 });
 
-test("require a linked required peer, leaving an optional one to dependents", async () => {
+test("require linked peers", async () => {
     // install a loader importing a required and an optional peer, both linked beside it
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -377,7 +376,7 @@ test("require a linked required peer, leaving an optional one to dependents", as
     });
 });
 
-test("build a native addon and its importer for Bun alone, and refuse a missing dependency or a cycle", async () => {
+test("build native addons for Bun", async () => {
     // install a native addon, a package importing it, a missing dependency and a cycle
     await using simulation = testSimulation();
     const environment = simulation.environment("test");

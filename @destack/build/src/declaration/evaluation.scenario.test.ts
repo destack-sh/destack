@@ -1,12 +1,12 @@
 import type { Environment, OperatingSystem } from "@destack/environment";
 import { testHost } from "@destack/test/host";
-import { testSimulation } from "../src/test/world.ts";
+import { testSimulation } from "../test/world.ts";
 import { join } from "node:path";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
-import { Workspace, CompilerPool } from "../src/index.ts";
+import { Workspace, CompilerPool } from "../index.ts";
 import type { BuildReader } from "@destack/package/manifest";
-import { LocalBuildStore } from "../src/store/local.ts";
-import { writeThing } from "./fixture.ts";
+import { LocalBuildStore } from "../store/local.ts";
+import { writeThing } from "../../tests/fixture/fixture.ts";
 import { Toolchain } from "@destack/check/toolchain";
 
 /** One Bun module output of the app. */
@@ -35,7 +35,7 @@ async function thingNames(build: BuildReader): Promise<unknown[]> {
     return declarations.map((declaration) => declaration.description["name"]);
 }
 
-test("evaluate package code without the host's environment, files or network", async () => {
+test("evaluate without the host", async () => {
     // write a host file outside the package and serve a host server
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -90,7 +90,7 @@ async function read(path: string): Promise<string> {
     ]);
 });
 
-test("declare each exported value a constructor made, whether or not an exported list sorting first holds it", async () => {
+test("declare constructed values", async () => {
     // export a list of two things beside both and a third outside the list
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -114,7 +114,7 @@ export const THINGS = [first, second];
     expect(await thingNames(build)).toEqual(["first", "second", "third"]);
 });
 
-test("reinspect edited modules a declaration imports in a retained compiler", async () => {
+test("reinspect edited modules", async () => {
     // declare a thing whose name a title module returns, and write a noisy module beside it
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -160,7 +160,7 @@ test("reinspect edited modules a declaration imports in a retained compiler", as
     });
 });
 
-test("refuse a declared kind function its module does not export, by its package export and name", async () => {
+test("refuse unexported kinds", async () => {
     // declare the thing kind's vocabulary at an export its module lacks
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -190,7 +190,7 @@ test("refuse a declared kind function its module does not export, by its package
     ]);
 });
 
-test("report a syntax error with its location", async () => {
+test("report syntax errors", async () => {
     // declare a thing in a module with a syntax error
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -315,7 +315,7 @@ export function defineThing(definition: { name: string; part?: string }, module?
     return directory;
 }
 
-test("declare a dependency's kind by the member a constructor sets, and none where it sets none", async () => {
+test("declare dependency kinds", async () => {
     // declare a thing with a part and one without
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -343,7 +343,7 @@ export const wheeled = defineThing({ name: "wheeled", part: "wheel" });
     ]);
 });
 
-test("name a declaration its module does not export by the first kind describing it", async () => {
+test("identify unexported declarations", async () => {
     // declare a thing without a part outside the module's exports
     await using simulation = testSimulation();
     const environment = simulation.environment("test");

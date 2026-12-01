@@ -94,7 +94,7 @@ const at = (module: string, name: string, member?: string) =>
         ...(member === undefined ? {} : { member }),
     });
 
-test("outline a value and a type under one name, overloads and accessors as one symbol each", async () => {
+test("outline values and types", async () => {
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { directory, outliner } = await outlined(environment.files, environment);
@@ -148,7 +148,7 @@ test("outline a value and a type under one name, overloads and accessors as one 
     ]);
 });
 
-test("resolve star and JSON re-exports and a CommonJS `export =` member, refusing an export that reaches nothing", async () => {
+test("resolve re-exports", async () => {
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { directory, outliner } = await outlined(environment.files, environment);
@@ -182,7 +182,7 @@ test("resolve star and JSON re-exports and a CommonJS `export =` member, refusin
     });
 });
 
-test("read tests through a namespace import, an extended runner and a tagged table", async () => {
+test("read tests through imports", async () => {
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { directory, outliner } = await outlined(environment.files, environment);
@@ -195,7 +195,7 @@ test("read tests through a namespace import, an extended runner and a tagged tab
     ]);
 });
 
-test("read tests through conditional runners, recording each condition, and never a runner's making", async () => {
+test("read conditional tests", async () => {
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { directory, outliner } = await outlined(environment.files, environment);
@@ -208,7 +208,7 @@ test("read tests through conditional runners, recording each condition, and neve
     ]);
 });
 
-test("refuse an example defined outside a module-level constant", async () => {
+test("refuse misplaced examples", async () => {
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { directory, outliner } = await outlined(environment.files, environment);

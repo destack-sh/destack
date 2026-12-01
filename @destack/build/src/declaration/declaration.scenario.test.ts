@@ -1,11 +1,11 @@
-import { testSimulation } from "../src/test/world.ts";
+import { testSimulation } from "../test/world.ts";
 import { expect, refusal, test } from "@destack/test";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { present } from "@destack/schema";
-import { Workspace, CompilerPool } from "../src/index.ts";
-import { LocalBuildStore } from "../src/store/local.ts";
-import { THING_FILES, writeThing } from "./fixture.ts";
+import { Workspace, CompilerPool } from "../index.ts";
+import { LocalBuildStore } from "../store/local.ts";
+import { THING_FILES, writeThing } from "../../tests/fixture/fixture.ts";
 import { Toolchain } from "@destack/check/toolchain";
 
 /** The app module declaring one thing. */
@@ -15,7 +15,7 @@ const THING_APP = present(THING_FILES["src/app.ts"], "the thing app");
 const VITEST = dirname(fileURLToPath(import.meta.resolve("vitest/package.json")));
 
 /** Evaluate export entries without declaring what test bodies or fixture extensions construct. */
-test("evaluate declarations without what test bodies and fixture extensions construct", async () => {
+test("evaluate declarations alone", async () => {
     // evaluate an app declaring one thing, with vitest installed beside its kind package
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -73,7 +73,7 @@ async function evaluateApp(app: string): Promise<readonly string[]> {
     return declarations.map((declaration) => declaration.name);
 }
 
-test("describe a factory's declaration by the exported constant its call initializes, leaving a factory of lists", async () => {
+test("describe factory declarations", async () => {
     // make a thing in a factory, and two in a factory of a list
     const app = `import { defineThing } from "@example/owner";
 
@@ -94,7 +94,7 @@ export const members = family("member");
     expect(await evaluateApp(app)).toEqual(["greeting", "made"]);
 });
 
-test("refuse a declaration its module does not export, leaving one a factory makes", async () => {
+test("refuse unexported declarations", async () => {
     const app = `import { defineThing } from "@example/owner";
 
 const hidden = defineThing({ name: "hidden" });

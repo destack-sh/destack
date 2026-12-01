@@ -102,7 +102,7 @@ function entryOf(reader: BuildReader, manifest: Digest) {
     };
 }
 
-test("keep one store in a directory, which a later open of any toolchain reads", async () => {
+test("reopen one store", async () => {
     // store a blob, then reopen the store, as a process of another toolchain does
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -129,7 +129,7 @@ test("keep one store in a directory, which a later open of any toolchain reads",
     });
 });
 
-test("place a stored file by its blob and a layered one from where its layer keeps it", async () => {
+test("place stored and layered files", async () => {
     // store a blob, and layer a build another store wrote to a distribution over the same store
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -178,7 +178,7 @@ test("place a stored file by its blob and a layered one from where its layer kee
     ]).toEqual(["stored", "export const answer = 42;"]);
 });
 
-test("keep an image copied up from the layer once the next layer drops it", async () => {
+test("keep copied-up images", async () => {
     // lay out an image and its build a store has only through its layer
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -219,7 +219,7 @@ test("keep an image copied up from the layer once the next layer drops it", asyn
     );
 });
 
-test("keep an image put over a layered build only while that layer is mounted", async () => {
+test("keep overlay images while mounted", async () => {
     // put an image whose build a store has only through its layer
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -252,7 +252,7 @@ test("keep an image put over a layered build only while that layer is mounted", 
     expect([isKept, await reopened.contains(image)]).toEqual([true, false]);
 });
 
-test("relink a linked layer's builds that point at a pool an earlier layer format kept", async () => {
+test("relink old layer formats", async () => {
     // write a linked layer, then point its build at a pool directory that no longer exists
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -279,7 +279,7 @@ test("relink a linked layer's builds that point at a pool an earlier layer forma
     );
 });
 
-test("ship a build in a layer with its output's maps, reading a map from the layer", async () => {
+test("ship builds with maps", async () => {
     // store a release whose output has a map, and write a layer of it
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -315,7 +315,7 @@ test("ship a build in a layer with its output's maps, reading a map from the lay
     }).toEqual({ module: true, map: true, read: map });
 });
 
-test("pull every file of a build its layer ships in part, when pulled for all runtimes", async () => {
+test("pull partial layers whole", async () => {
     // layer a release with a Bun output for workerd, in a store whose own blobs have none of it
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -366,7 +366,7 @@ test("pull every file of a build its layer ships in part, when pulled for all ru
     expect([shipped, await read()]).toEqual(["package file 'docs/notes.txt' not found", "kept"]);
 });
 
-test("read a packed layer's builds in assets by digest, without other runtimes' outputs", async () => {
+test("read packed layers by digest", async () => {
     // write a layer of a release for workerd alone, whose build has a Bun output too
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -424,7 +424,7 @@ test("read a packed layer's builds in assets by digest, without other runtimes' 
     });
 });
 
-test("link a running tree's build to its closure's builds alone, never reading one outside it", async () => {
+test("link closures only", async () => {
     // store an app requiring a library it runs with
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -479,7 +479,7 @@ test("link a running tree's build to its closure's builds alone, never reading o
     });
 });
 
-test("move a build's tree into place after the trees it links", async () => {
+test("move trees after links", async () => {
     // record each tree the store moves into its trees
     await using simulation = testSimulation();
     const base = simulation.environment("test");
@@ -531,7 +531,7 @@ test("move a build's tree into place after the trees it links", async () => {
     ]);
 });
 
-test("leave the builtins out of a run tree, as the runtime links them", async () => {
+test("leave builtins out of runs", async () => {
     // store an app importing a library and a builtin
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -558,7 +558,7 @@ test("leave the builtins out of a run tree, as the runtime links them", async ()
     ]);
 });
 
-test("share the store between opens, each reading what the other writes", async () => {
+test("share between opens", async () => {
     // open the store twice at once, as two test processes do
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -581,7 +581,7 @@ test("share the store between opens, each reading what the other writes", async 
     ]).toEqual([true, true]);
 });
 
-test("retain a build's files while another process opens the store twice before its manifest", async () => {
+test("retain during concurrent opens", async () => {
     // put the files of a build in flight, as a compiler stores them before the manifest
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -607,7 +607,7 @@ test("retain a build's files while another process opens the store twice before 
     expect(stored).toEqual(distributed.map(() => true));
 });
 
-test("delete an ended process's temporary directory on the next open, leaving a live process's", async () => {
+test("delete dead processes' temp dirs", async () => {
     // write in a live store's temporary directory, and leave one behind as an ended process does
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -630,7 +630,7 @@ test("delete an ended process's temporary directory on the next open, leaving a 
     }).toEqual({ isLive: true, isEnded: false, isEndedLock: false });
 });
 
-test("delete a temporary directory without an image on the next open", async () => {
+test("delete imageless temp dirs", async () => {
     // leave a directory without an image behind
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -644,7 +644,7 @@ test("delete a temporary directory without an image on the next open", async () 
     expect(await files.exists(join(temporaries, "unlocked"))).toBe(false);
 });
 
-test("remove a store's temporary directory when the store closes", async () => {
+test("remove temp dirs on close", async () => {
     // write in the temporary directory, then close the store
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -661,7 +661,7 @@ test("remove a store's temporary directory when the store closes", async () => {
     }).toEqual({ isTemporary: false, isLock: false });
 });
 
-test("collect an unrooted build and its tree on the first idle open a week after storing it", async () => {
+test("collect unrooted builds weekly", async () => {
     // store a rooted build and an unrooted one with its tree
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -702,7 +702,7 @@ test("collect an unrooted build and its tree on the first idle open a week after
     });
 });
 
-test("collect an unrooted build's layered copy and the linked layers shipping it with the build", async () => {
+test("collect layered copies", async () => {
     // store a rooted build and an unrooted one, each in a linked layer of its own
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -747,7 +747,7 @@ test("collect an unrooted build's layered copy and the linked layers shipping it
     });
 });
 
-test("retain an unrooted build a week past its last use, and collect it on the first idle open after", async () => {
+test("retain recently used builds", async () => {
     // store an unrooted build, and use it six days later
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -786,7 +786,7 @@ test("retain an unrooted build a week past its last use, and collect it on the f
     expect({ kept, dropped }).toEqual({ kept: [true, true], dropped: [false, false] });
 });
 
-test("renew a build a world's view used once the view closes, retaining it a week past that use", async () => {
+test("renew builds after views", async () => {
     // store an unrooted build, and use it six days later through a view another node opens
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -817,7 +817,7 @@ test("renew a build a world's view used once the view closes, retaining it a wee
     expect({ kept, dropped }).toEqual({ kept: true, dropped: false });
 });
 
-test("refuse an empty cache directory the environment sets for the person's store", async () => {
+test("refuse empty cache directories", async () => {
     // run in a world whose cache directory variable is empty
     const host = testHost();
     await using simulation = new Simulation({

@@ -223,7 +223,7 @@ async function blobsOf(store: BuildStore, manifests: readonly Digest[]): Promise
     return [...new Set([...manifests, ...files.flat().map((file) => file.digest)])].toSorted();
 }
 
-test("store a build's files once by digest, read it after reopening, and refuse stored corruption", async () => {
+test("store and verify builds", async () => {
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
@@ -273,7 +273,7 @@ test("store a build's files once by digest, read it after reopening, and refuse 
     ]).toEqual([corrupt, digest, corrupt]);
 });
 
-test("collect the builds no root or lease retains, the blobs only they reference, and unused cache entries", async () => {
+test("collect unretained builds", async () => {
     // store a rooted build and a dropped one sharing the index module, each cached by a key
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -323,7 +323,7 @@ test("collect the builds no root or lease retains, the blobs only they reference
     });
 });
 
-test("split a push into uploads within the write limit, counting tar headers and attachment records", () => {
+test("split pushes by write limit", () => {
     // describe 70 files of 1 MiB each and a manifest with one attachment, past the 64 MiB an upload holds
     const files = Array.from({ length: 70 }, (_, index) => ({
         kind: "file" as const,
@@ -349,7 +349,7 @@ test("split a push into uploads within the write limit, counting tar headers and
     ]);
 });
 
-test("attach a file to a build, retain it with the build, and collect it with the build", async () => {
+test("attach and collect files", async () => {
     // store two builds, each with a separate file attached, rooting the first
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -406,7 +406,7 @@ test("attach a file to a build, retain it with the build, and collect it with th
     });
 });
 
-test("read a build, its image, files and attachments through a source, reporting only its own builds as contained", async () => {
+test("read builds through a source", async () => {
     // store a build with an image and an attached index in a source, and open an empty store over it
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -447,7 +447,7 @@ test("read a build, its image, files and attachments through a source, reporting
     });
 });
 
-test("pull a build's graph from its forge on the first read, once, and refuse a build without one", async () => {
+test("pull graphs once", async () => {
     // store a build with its graph at a forge, and the build alone here, pulling attachments from the forge
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -504,7 +504,7 @@ test("pull a build's graph from its forge on the first read, once, and refuse a 
     });
 });
 
-test("open a stored build, find its manifest, and refuse a collected build or find it absent", async () => {
+test("open and refuse collected builds", async () => {
     // store a build and open it twice, each time with a reader of its own
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -537,7 +537,7 @@ test("open a stored build, find its manifest, and refuse a collected build or fi
     });
 });
 
-test("retain a leased build until its lease ends, then collect it with every blob", async () => {
+test("retain leased builds", async () => {
     // store a build and lease it for a day
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -562,7 +562,7 @@ test("retain a leased build until its lease ends, then collect it with every blo
     });
 });
 
-test("store a build once for callers putting it at once, refusing only the caller whose signal aborts", async () => {
+test("store concurrent puts once", async () => {
     // put one build three times at once, one caller aborting while the storing goes on
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -588,7 +588,7 @@ test("store a build once for callers putting it at once, refusing only the calle
     });
 });
 
-test("rescue a blob a collection listed as garbage once a writer leases it, and store it again", async () => {
+test("rescue leased garbage", async () => {
     // collect an unrooted build down to garbage rows, its blobs not deleted yet
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -618,7 +618,7 @@ test("rescue a blob a collection listed as garbage once a writer leases it, and 
     });
 });
 
-test("collect many builds sharing a module, keeping exactly the rooted ones and the files they list", async () => {
+test("collect shared modules exactly", async () => {
     // store builds sharing the index module, each with a separate answer, rooting the first half
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -649,7 +649,7 @@ test("collect many builds sharing a module, keeping exactly the rooted ones and 
     });
 });
 
-test("serve a stored build over HTTP after the host authorizes each read", async () => {
+test("serve builds over HTTP", async () => {
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
@@ -760,7 +760,7 @@ test("open a served image's root build", async () => {
     expect([reader.manifest, await reader.files()]).toEqual([build.manifest, await build.files()]);
 });
 
-test("list and read a served build's attachments below the path its reads take", async () => {
+test("serve attachments", async () => {
     // serve a stored build with a file attached to it
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -788,7 +788,7 @@ test("list and read a served build's attachments below the path its reads take",
     ]);
 });
 
-test("refuse an image whose bytes do not match its digest", async () => {
+test("refuse mismatched images", async () => {
     // serve a stored image, answering a read of another image with its bytes, as a mixed up server does
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -819,7 +819,7 @@ test("refuse an image whose bytes do not match its digest", async () => {
     ]);
 });
 
-test("pull a served build into another store in one read per round, reading nothing once stored", async () => {
+test("pull in one read per round", async () => {
     // serve a stored build, recording each path read
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -860,7 +860,7 @@ test("pull a served build into another store in one read per round, reading noth
     });
 });
 
-test("push a stored image to a store, writing only the objects it lacks", async () => {
+test("push only missing objects", async () => {
     // store a build, and serve another store that accepts uploads
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -899,7 +899,7 @@ test("push a stored image to a store, writing only the objects it lacks", async 
     });
 });
 
-test("push a file past a pack in parts, joined into its blob before its build", async () => {
+test("push large files in parts", async () => {
     // store a build with a file of 20 MiB, and serve another store that accepts uploads
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -942,7 +942,7 @@ test("push a file past a pack in parts, joined into its blob before its build", 
     });
 });
 
-test("refuse writes of a manifest lacking files, files of other bytes, missing parts, a manifest past the limit, and where nobody uploads", async () => {
+test("refuse invalid pushes", async () => {
     // store a build, and serve an empty store
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -1098,7 +1098,7 @@ async function upload(
     return [response.status, text === "" ? null : JSON.parse(text)];
 }
 
-test("stream a file past a pack into its own blob, reading back its bytes", async () => {
+test("stream large files", async () => {
     // write a file of 9 MiB, a mebibyte past a pack
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -1119,7 +1119,7 @@ test("stream a file past a pack into its own blob, reading back its bytes", asyn
     });
 });
 
-test("retain the union of every root's builds, and collect a forgotten root's builds", async () => {
+test("retain all roots' builds", async () => {
     // store two builds, each retained by a separate root, once their leases ended
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -1152,7 +1152,7 @@ test("retain the union of every root's builds, and collect a forgotten root's bu
     });
 });
 
-test("evict the least recently used builds until the store fits its size, keeping a rooted and a recently used one", async () => {
+test("evict least recently used", async () => {
     // store three builds a minute apart, rooting the oldest and using the newest
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -1181,7 +1181,7 @@ test("evict the least recently used builds until the store fits its size, keepin
     }).toEqual({ stored: [true, false, true], isFitting: true, isOlderStored: false });
 });
 
-test("retain a rooted image with every build it lists", async () => {
+test("retain rooted images", async () => {
     // store a library importing an npm package and another library
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -1229,7 +1229,7 @@ test("retain a rooted image with every build it lists", async () => {
     });
 });
 
-test("pull one output of a served build: what its runtime loads and its maps, none of its sources or types", async () => {
+test("pull one output", async () => {
     // serve a build whose Bun output has a module, a native addon, its types and a source map, beside its sources and a catalog
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -1294,7 +1294,7 @@ test("pull one output of a served build: what its runtime loads and its maps, no
     });
 });
 
-test("record a stored build's output once a later pull finds its files already here", async () => {
+test("record later outputs", async () => {
     // serve two builds sharing their Bun output's files
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -1332,7 +1332,7 @@ test("record a stored build's output once a later pull finds its files already h
     }).toEqual({ hasOutput: true, isPulled: true });
 });
 
-test("refuse an image listing a build the store lacks", async () => {
+test("refuse unknown builds in images", async () => {
     // store a build importing a library the store lacks
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -1382,7 +1382,7 @@ async function recorded(store: BuildStore): Promise<Digest[]> {
     return rows.map(({ digest }) => digest).toSorted();
 }
 
-test("list a stored build's objects from the store's rows, the same files its manifest distributes", async () => {
+test("list objects from rows", async () => {
     // store a build
     await using simulation = testSimulation();
     const environment = simulation.environment("test");

@@ -26,7 +26,7 @@ async function install(
     return directory;
 }
 
-test("convert a CommonJS package to ESM for workerd while the world's time stands still", async () => {
+test("convert CommonJS for workerd", async () => {
     // arm a timer the world would jump to were the bundler's work untracked
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -67,7 +67,7 @@ test("convert a CommonJS package to ESM for workerd while the world's time stand
     });
 });
 
-test("convert a package to the same files wherever its copy is converted, bundling emptied modules in", async () => {
+test("convert reproducibly", async () => {
     // convert a package whose browser field empties a module, in two worlds with their own temporary roots
     const files = new Map([
         [
@@ -110,7 +110,7 @@ test("convert a package to the same files wherever its copy is converted, bundli
     expect(first.map(([path]) => path)).toEqual(["lib/index.js"]);
 });
 
-test("keep the converted modules with the files they load and the license, leaving the rest", async () => {
+test("keep loaded files and license", async () => {
     // convert a package importing a stylesheet, and a module below it loading a wasm file and a worker by URL
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -167,7 +167,7 @@ test("keep the converted modules with the files they load and the license, leavi
     });
 });
 
-test("publish a package of plain ES modules as it is, leaving out its CommonJS twins", async () => {
+test("publish plain ESM as is", async () => {
     // convert a package whose pattern export matches ES modules and their CommonJS twins
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -219,7 +219,7 @@ test("publish a package of plain ES modules as it is, leaving out its CommonJS t
     });
 });
 
-test("bundle a package of ES modules whose import a URL resolves elsewhere, as khroma's './/index.js'", async () => {
+test("bundle URL-resolved imports", async () => {
     // convert a package whose module imports a sibling through an empty path segment
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -255,7 +255,7 @@ test("bundle a package of ES modules whose import a URL resolves elsewhere, as k
     ).toEqual({ "index.js": '// index.js\nconst said = "word";\nexport { said };\n' });
 });
 
-test("replace a package's reads of the mode with the conversion's mode, keeping columns", async () => {
+test("replace mode reads", async () => {
     // convert a package of ES modules reading the mode, and naming it in a string, in each mode
     await using simulation = testSimulation();
     const environment = simulation.environment("test");

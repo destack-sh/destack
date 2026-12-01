@@ -1,14 +1,14 @@
 import type { FileSystem } from "@destack/environment";
 import { Program } from "@destack/package/bun";
-import { testSimulation } from "../src/test/world.ts";
+import { testSimulation } from "../test/world.ts";
 import { join } from "node:path";
 import { createServer } from "vite";
 import { DependencyRelease } from "@destack/package";
 import { expect, refusal, test } from "@destack/test";
-import { Compiler, Workspace, CompilerPool } from "../src/index.ts";
-import { resolutionPlugin } from "../src/compile/dependency.ts";
-import { Project } from "../src/source/index.ts";
-import { LocalBuildStore } from "../src/store/local.ts";
+import { Compiler, Workspace, CompilerPool } from "../index.ts";
+import { resolutionPlugin } from "../compile/dependency.ts";
+import { Project } from "../source/index.ts";
+import { LocalBuildStore } from "../store/local.ts";
 import { Toolchain } from "@destack/check/toolchain";
 
 /** The schema every package definition names. */
@@ -83,7 +83,7 @@ async function writeApplication(files: FileSystem): Promise<string> {
     return root;
 }
 
-test("refuse an undeclared, differently selected or unsupported dependency", async () => {
+test("refuse invalid dependencies", async () => {
     // serve the application with the host selecting another release of one dependency
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -130,7 +130,7 @@ test("refuse an undeclared, differently selected or unsupported dependency", asy
     }
 });
 
-test("refuse an unsupported dependency in a build", async () => {
+test("refuse unsupported dependencies", async () => {
     // let the dependencies beside the application be the members of one checkout
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -184,7 +184,7 @@ test("refuse an unsupported dependency in a build", async () => {
     ]);
 });
 
-test("build a browser export re-exporting a sibling of a Bun-only package", async () => {
+test("build browser re-exports", async () => {
     // write a Bun package with a browser export that re-exports a sibling module
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -263,7 +263,7 @@ test("build a browser export re-exporting a sibling of a Bun-only package", asyn
     }).toEqual({ outputs: ["browser"], library: "2026.9.0" });
 });
 
-test("refuse a cycle of star exports, listing it", async () => {
+test("refuse star export cycles", async () => {
     // write a package whose modules star-export each other
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
