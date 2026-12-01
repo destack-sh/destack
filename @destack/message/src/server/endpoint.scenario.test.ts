@@ -76,56 +76,67 @@ async function readPosts(fixture: TestMessage, posts: readonly TestRequest[]) {
     );
 }
 
-test("refuse unmanaged endpoints", async () => {
-    // create an endpoint, and a member who may send messages but not manage endpoints
-    const fixture = await TestMessage.open();
-    const id = await fixture.subscribe({ ...EVENTS, secret: await fixture.secret(SECRET_VALUE) });
-    const member = await fixture.member([message.permission("send")]);
+/** Write the refusal of a header every webhook post sets itself. */
+function reservedHeader(name: string): string[] {
+    return [
+        "BAD_REQUEST",
+        "HEADER_INVALID",
+        `webhook header '${name}' is invalid: every webhook post sets it itself`,
+    ];
+}
 
-    // refuse the member's webhook message posting to the endpoint with the endpoint's secret
-    const created = fixture.space
-        .person(member)
-        .client(messagePackage)
-        .message.create({
-            ...message.target({
-                scope: fixture.space.id,
-                id: message.generateId(fixture.environment),
-            }),
-            requestId: RequestId.create(fixture.environment),
-            to: { channel: "webhook" },
-            source: endpoint.reference(fixture.space.id, id),
-            ciphertext: await fixture.seal({
-                channel: "webhook",
-                type: "x",
-                format: "event",
-                data: {},
-            }),
-        });
-    expect(await refusal(created)).toEqual([
-        "FORBIDDEN",
-        "PERMISSION_DENIED",
-        `permission 'endpoint.manage' is forbidden: user '${member.subject.scope}/${member.subject.id}' cannot manage endpoint '${fixture.space.id}/${id}'`,
-    ]);
-});
-
-test("rotate an endpoint secret", async () => {
-    // create an endpoint with a secret, a second secret, and a member managing endpoints
+test("refuse and rotate webhook endpoints", async () => {
+    // refuse subscribing with a header every webhook post sets itself
     const fixture = await TestMessage.open();
     const first = await fixture.secret(SECRET_VALUE);
-    const rotated = await fixture.secret("whsec_cm90YXRlZA==");
-    const id = await fixture.subscribe({ ...EVENTS, secret: first });
-    const person = await fixture.member([endpoint.permission("manage")]);
-    const manager = fixture.space.person(person).client(messagePackage);
-    const rotate = () =>
-        manager.endpoint.update({
-            scope: fixture.space.id,
-            id,
-            requestId: RequestId.create(fixture.environment),
-            secret: rotated,
-        });
+    const reserved = (name: string) =>
+        refusal(
+            fixture.subscribe({
+                ...EVENTS,
+                authentication: { kind: "header", name },
+                secret: first,
+            }),
+        );
+    const headers = [await reserved("Webhook-Signature"), await reserved("Content-Type")];
 
-    // refuse a manager who may not let software use the secret, then accept one who may
-    const refused = await refusal(rotate());
+    // create an endpoint, and refuse a member who may send messages but not manage endpoints posting to it
+    const id = await fixture.subscribe({ ...EVENTS, secret: first });
+    const sender = await fixture.member([message.permission("send")]);
+    const unmanaged = await refusal(
+        fixture.space
+            .person(sender)
+            .client(messagePackage)
+            .message.create({
+                ...message.target({
+                    scope: fixture.space.id,
+                    id: message.generateId(fixture.environment),
+                }),
+                requestId: RequestId.create(fixture.environment),
+                to: { channel: "webhook" },
+                source: endpoint.reference(fixture.space.id, id),
+                ciphertext: await fixture.seal({
+                    channel: "webhook",
+                    type: "x",
+                    format: "event",
+                    data: {},
+                }),
+            }),
+    );
+
+    // rotate its secret as a manager who may not let software use the secret, then as one who may
+    const rotated = await fixture.secret("whsec_cm90YXRlZA==");
+    const person = await fixture.member([endpoint.permission("manage")]);
+    const rotate = () =>
+        fixture.space
+            .person(person)
+            .client(messagePackage)
+            .endpoint.update({
+                scope: fixture.space.id,
+                id,
+                requestId: RequestId.create(fixture.environment),
+                secret: rotated,
+            });
+    const unbound = await refusal(rotate());
     await fixture.allow(person, [endpoint.permission("manage"), secret.permission("bind")]);
     await rotate();
 
@@ -135,10 +146,23 @@ test("rotate an endpoint secret", async () => {
             .as(principal.installation.reference(fixture.space.id, fixture.installation))
             .client(vaultPackage)
             .secret.read({ scope: fixture.space.id, id: secret.identifier(kept.id) });
-    expect({ refused, old: await refusal(read(first)), rotated: await read(rotated) }).toEqual({
-        refused: ["NOT_FOUND", "NOT_FOUND", `secret '${rotated.id}' not found`],
+
+    expect({
+        headers,
+        unmanaged,
+        unbound,
+        old: await refusal(read(first)),
+        current: await read(rotated),
+    }).toEqual({
+        headers: [reservedHeader("Webhook-Signature"), reservedHeader("Content-Type")],
+        unmanaged: [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            `permission 'endpoint.manage' is forbidden: user '${sender.subject.scope}/${sender.subject.id}' cannot manage endpoint '${fixture.space.id}/${id}'`,
+        ],
+        unbound: ["NOT_FOUND", "NOT_FOUND", `secret '${rotated.id}' not found`],
         old: ["NOT_FOUND", "NOT_FOUND", `secret '${first.id}' not found`],
-        rotated: { version: 1, value: { encoding: "text", value: "whsec_cm90YXRlZA==" } },
+        current: { version: 1, value: { encoding: "text", value: "whsec_cm90YXRlZA==" } },
     });
 });
 
@@ -300,29 +324,4 @@ test("fail rejected webhooks", async () => {
         posts: 3,
         marked: { messages: 1, delivered: ["false", "Failing", "MESSAGE_INVALID: answered 302"] },
     });
-});
-
-test("refuse reserved headers", async () => {
-    const fixture = await TestMessage.open();
-    const stored = await fixture.secret(SECRET_VALUE);
-    const subscribe = (name: string) =>
-        refusal(
-            fixture.subscribe({
-                ...EVENTS,
-                authentication: { kind: "header", name },
-                secret: stored,
-            }),
-        );
-    expect([await subscribe("Webhook-Signature"), await subscribe("Content-Type")]).toEqual([
-        [
-            "BAD_REQUEST",
-            "HEADER_INVALID",
-            "webhook header 'Webhook-Signature' is invalid: every webhook post sets it itself",
-        ],
-        [
-            "BAD_REQUEST",
-            "HEADER_INVALID",
-            "webhook header 'Content-Type' is invalid: every webhook post sets it itself",
-        ],
-    ]);
 });

@@ -162,7 +162,8 @@ test("unsubscribe gone browsers", async () => {
     });
 });
 
-test("show desktop messages", async () => {
+test("show desktop messages and sign pushes", async () => {
+    // send an email and show a desktop message on the owner's client, received twice alike
     const fixture = await TestMessage.open();
     const messages = fixture.owner.client(messagePackage);
     const receive = (id: string) =>
@@ -171,8 +172,6 @@ test("show desktop messages", async () => {
             id: message.identifier(id),
             requestId: RequestId.create(fixture.environment),
         });
-
-    // send an email and show a desktop message on the owner's client, received twice alike
     const email = await fixture.send(EMAIL, CONTENT);
     const desktop = await fixture.send({
         channel: "desktop",
@@ -184,11 +183,28 @@ test("show desktop messages", async () => {
 
     // refuse a receipt off a desktop or on another client, and mark the desktop one delivered
     const refused = [await refusal(receive(email)), await refusal(receive(foreign))];
-    const [row] = await fixture.space.database
+    const [shown] = await fixture.space.database
         .select({ status: message.table.status, ciphertext: message.table.ciphertext })
         .from(message.table)
         .where(eq(message.table.id, desktop));
-    expect({ refused, desktop: row }).toEqual({
+
+    // push to a subscribed browser without content, and to a client receiving no pushes
+    const { to: empty } = await fixture.browser("/1");
+    const pushes = [
+        await refusal(fixture.send(empty)),
+        await refusal(fixture.send({ ...empty, client: CLIENT })),
+    ];
+
+    // read the server key, push once to a subscribed browser, and read the key the push service's post carries
+    const { key } = await messages.message.serverKey({ scope: fixture.space.id });
+    const { to } = await fixture.browser("/subscriptions/1");
+    await fixture.send(to, { channel: "push", data: {}, urgency: "normal", ttl: 60 });
+    await fixture.simulation.idle();
+    const signed = fixture.pushes.requests.map((request) =>
+        request.headers.get("authorization")?.split(", k=").at(1),
+    );
+
+    expect({ refused, shown, pushes, signed }).toEqual({
         refused: [
             [
                 "PRECONDITION_FAILED",
@@ -201,42 +217,18 @@ test("show desktop messages", async () => {
                 `message '${foreign}' is forbidden: shows on another client`,
             ],
         ],
-        desktop: { status: "delivered", ciphertext: null },
-    });
-});
-
-test("refuse empty pushes", async () => {
-    // push to a subscribed browser without content, and to a client receiving no pushes
-    const fixture = await TestMessage.open();
-    const { to } = await fixture.browser("/1");
-    expect([
-        await refusal(fixture.send(to)),
-        await refusal(fixture.send({ ...to, client: CLIENT })),
-    ]).toEqual([
-        ["BAD_REQUEST", "CONTENT_REQUIRED", "encrypted push content is required"],
-        [
-            "NOT_FOUND",
-            "RECIPIENT_GONE_NOT_FOUND",
-            `push subscription of client '${CLIENT}' not found`,
+        shown: { status: "delivered", ciphertext: null },
+        pushes: [
+            ["BAD_REQUEST", "CONTENT_REQUIRED", "encrypted push content is required"],
+            [
+                "NOT_FOUND",
+                "RECIPIENT_GONE_NOT_FOUND",
+                `push subscription of client '${CLIENT}' not found`,
+            ],
         ],
-    ]);
-});
-
-test("sign pushes", async () => {
-    // read the server key, and push once to a subscribed browser
-    const fixture = await TestMessage.open();
-    const { key } = await fixture.owner
-        .client(messagePackage)
-        .message.serverKey({ scope: fixture.space.id });
-    const { to } = await fixture.browser("/subscriptions/1");
-    await fixture.send(to, { channel: "push", data: {}, urgency: "normal", ttl: 60 });
-    await fixture.simulation.idle();
-
-    // sign the push service's post with the same key
-    const authorization = fixture.pushes.requests.map((request) =>
-        request.headers.get("authorization")?.split(", k=").at(1),
-    );
-    expect(authorization).toEqual([key]);
+        // sign the push service's post with the server key
+        signed: [key],
+    });
 });
 
 test("require a push provider", async () => {
