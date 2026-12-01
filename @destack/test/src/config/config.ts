@@ -444,15 +444,18 @@ async function definitions(environment: Environment<"files" | "process">): Promi
         );
     }
 
-    // read the module transform's sources and its Vite plugin
+    // read the module transform's sources, its Vite plugin's, and the package module they write
     const transform = dirname(fileURLToPath(import.meta.resolve("@destack/package/transform")));
-    const entries = await files.readDirectory(transform);
-    const sources = [
-        ...entries
-            .filter((entry) => entry.kind === "file" && entry.name.endsWith(".ts"))
-            .map((entry) => join(transform, entry.name)),
-        fileURLToPath(import.meta.resolve("@destack/package/vite")),
-    ];
+    const vite = dirname(fileURLToPath(import.meta.resolve("@destack/package/vite")));
+    const sources = [join(dirname(transform), "definition", "metadata.ts")];
+    for (const directory of [transform, vite]) {
+        const entries = await files.readDirectory(directory);
+        sources.push(
+            ...entries
+                .filter((entry) => entry.kind === "file" && entry.name.endsWith(".ts"))
+                .map((entry) => join(directory, entry.name)),
+        );
+    }
     const extensions: string[] = [];
     for (const file of packages.filter((path) => basename(path) === "destack.json")) {
         extensions.push(...(await extensionSources(dirname(file), files)));
