@@ -1,4 +1,4 @@
-import { TEST_START, testSimulation, testWorldOptions } from "@destack/test/world";
+import { TEST_START, testSimulation, testSimulationOptions } from "@destack/test/world";
 import { join } from "node:path";
 import { Simulation } from "@destack/environment/simulation";
 import { expect, testOn } from "@destack/test";
@@ -22,7 +22,7 @@ onSqlite(
         // open one file from two worlds, each on its own clock
         await using first = testSimulation();
         await using second = new Simulation({
-            world: testWorldOptions(),
+            ...testSimulationOptions(),
             seed: 2,
             start: TEST_START,
         });

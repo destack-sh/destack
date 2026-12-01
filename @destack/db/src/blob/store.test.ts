@@ -8,7 +8,7 @@ import { Digest, schema } from "@destack/schema";
 import { expect, onTestFinished, test, refusal } from "@destack/test";
 import { BlobStore, gathered } from "./store.ts";
 import { BLOB_TABLES, blobTable } from "./table.ts";
-import { testWorldOptions, testSimulation } from "@destack/test/world";
+import { testSimulationOptions, testSimulation } from "@destack/test/world";
 import { asc } from "../sql/index.ts";
 
 /** When every blob store test starts: 1 October 2026, UTC. */
@@ -86,7 +86,7 @@ const note = defineTable(
 
 /** Open a blob store over memory storage and a test database with attachments and bundles. */
 async function openBlobs() {
-    const simulation = new Simulation({ world: testWorldOptions(), seed: 1, start: START });
+    const simulation = new Simulation({ ...testSimulationOptions(), seed: 1, start: START });
     const environment = simulation.environment("bucket");
     const opened = await TestDatabase.create([attachment, note, bundle, member, ...BLOB_TABLES], {
         environment,

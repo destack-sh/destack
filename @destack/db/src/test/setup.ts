@@ -1,4 +1,4 @@
-import { TestRun } from "./run.ts";
+import { TestDatabase } from "./database.ts";
 
-/** Open the run of db's tests. */
-export default TestRun.setup(new URL(import.meta.url));
+/** Set up db's test run. */
+export default TestDatabase.setup(new URL(import.meta.url));

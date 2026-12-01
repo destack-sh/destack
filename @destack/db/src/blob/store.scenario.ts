@@ -9,25 +9,24 @@ export const storeAndFetchModules = defineScenario({
     interaction: databaseInteraction,
     name: "storeAndFetchModules",
     description: t`Store blobs the size of build modules and fetch them back.`,
-    given: { examples: [] },
     parameters: { bytes: 65_536, times: 100, warmup: 1 },
     when: [
         {
+            store: { bytes: "{bytes}" },
             operation: "blob.write",
             times: "{times}",
             warmup: "{warmup}",
-            step: { action: "write", bytes: "{bytes}" },
             then: [
                 { metric: { name: "db.client.operation.duration" }, atMost: 4 },
                 { metric: { name: "destack.transaction.run.duration" }, atMost: 2 },
             ],
         },
         {
+            fetch: {},
             operation: "blob.fetch",
             times: "{times}",
-            step: { action: "fetch" },
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 1 }],
         },
     ],
-    then: [{ observe: { count: "blobs" }, is: "{warmup + times}" }],
+    then: [{ count: "blobs", is: "{warmup + times}" }],
 });

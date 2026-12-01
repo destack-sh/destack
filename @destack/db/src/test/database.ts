@@ -3,11 +3,11 @@ import { basename, join } from "node:path";
 import postgres from "postgres";
 import { testHost } from "@destack/test/host";
 import { BunFileSystem } from "@destack/environment/bun";
-import { Simulation, type SimulationOptions } from "@destack/environment/simulation";
+import type { Simulation } from "@destack/environment/simulation";
+import { finished } from "node:stream/promises";
 import type { DatabaseConnection, DatabaseEnvironment } from "../database/connection.ts";
 import type { Model } from "../query/model.ts";
 import { Dialect } from "../dialect/dialect.ts";
-import type { RunRecord } from "./run.ts";
 import { TABLE, Table } from "../table/table.ts";
 import type * as declaration from "../declare/database.ts";
 import {
@@ -26,29 +26,16 @@ import { createLog } from "../log/trigger.ts";
 import { sql } from "../sql/index.ts";
 import { channelHub } from "../channel/channel.ts";
 import { planTables, upsertPredefined } from "../migration/plan.ts";
-import { onTestFinished, type TestProject, testTarget } from "@destack/test";
-import { type DigestCrypto, type JsonValue, mapValues, present, Uuid } from "@destack/schema";
-import type {
-    ImageRecord,
-    ImageSource,
-    TestTemplate,
-    TemplateDatabases,
-    TemplateStorage,
-    TemplateDatabase,
-} from "./template.ts";
-import { testWorldOptions } from "@destack/test/world";
+import { type TestProject, testTarget } from "@destack/test";
+import { type DigestCrypto, present, Uuid } from "@destack/schema";
+import { DatabaseImage } from "./image.ts";
+import { testImages } from "@destack/test";
 
 /** The host the harness keeps files and schemas on, shared by the test processes of a run. */
 const HOST = testHost();
 
 // remove the databases of ended test processes, once per process before its first
 BunFileSystem.prune("destack-test-");
-
-/** The suffixes of the files SQLite keeps beside a database in WAL mode: its log and its index. */
-const SQLITE_WAL_SUFFIXES = ["-wal", "-shm"] as const;
-
-/** The node a template's databases run as in its world. */
-const TEMPLATE_NODE = "template";
 
 /** The cipher of every test database, a fixed key so schemas reused across test processes open. */
 export const TEST_CIPHER = new AesColumnCipher(new Uint8Array(32).fill(7), HOST.random);
@@ -72,6 +59,8 @@ export class TestDatabase<
     readonly #open: TestConnector | undefined;
     /** Remove the database. */
     readonly #remove: () => Promise<void>;
+    /** Write the database's rows into an image below a directory. */
+    readonly #image: (directory: string) => Promise<DatabaseImage>;
     /** The close once started, which every later close awaits. */
     #closed: Promise<void> | undefined;
     /** The other open connections. */
@@ -82,10 +71,61 @@ export class TestDatabase<
         database: ClosingConnection<Models>,
         open: TestConnector | undefined,
         remove: () => Promise<void>,
+        image: (directory: string) => Promise<DatabaseImage>,
     ) {
+        // keep the connection and how to open, remove and image the database
         this.database = database;
         this.#open = open;
         this.#remove = remove;
+        this.#image = image;
+    }
+
+    /** Set up a package's test run: its images, and the PostgreSQL schemas ended runs left. */
+    static setup(
+        module: URL,
+        variables: Readonly<Record<string, string>> = {},
+    ): (project: TestProject) => Promise<() => Promise<void>> {
+        return async (project) => {
+            // drop the schemas of ended runs against PostgreSQL, keyed apart per server
+            const isPostgres = TestDatabase.target(project) === "postgresql";
+            if (isPostgres) {
+                await TestDatabase.prune();
+                await TestDatabase.close();
+            }
+            const server = isPostgres ? { server: TestDatabase.address() } : {};
+
+            return testImages(module, { ...variables, ...server })(project);
+        };
+    }
+
+    /** Open a test database mounted in a world, over its image's copy or migrated. */
+    static async open<
+        Models extends Readonly<Record<string, Model>> = Readonly<Record<string, Model>>,
+    >(
+        tables: declaration.Database<Models> | readonly Table[],
+        options: TestDatabaseOptions & {
+            /** The world it is mounted in. */
+            readonly simulation: Simulation;
+            /** Its name in the world's images. */
+            readonly mount: string;
+        },
+    ): Promise<TestDatabase<Models>> {
+        // copy it from the image the world started from, else create it migrated
+        const { simulation, mount, environment } = options;
+        const restored = simulation.restored(mount);
+        const database =
+            restored === undefined
+                ? await TestDatabase.create(tables, { ...options, isMigrated: true })
+                : await environment.scheduler.waitUntil(
+                      TestDatabase.#copy(tables, DatabaseImage.parse(restored), environment),
+                  );
+
+        // write it into the world's images, keeping the world's time while the harness copies
+        simulation.mount(mount, async (directory) =>
+            environment.scheduler.waitUntil(database.#image(directory)),
+        );
+
+        return database;
     }
 
     /** Read the PostgreSQL server address the tests run against, refusing a run without one. */
@@ -156,270 +196,36 @@ export class TestDatabase<
         if (dialect === "postgresql") {
             return TestDatabase.#postgres(declared, tables, options);
         } else if (options.isMigrated !== true && (options.storage ?? "memory") === "memory") {
+            const memory = keyed(
+                await sqlite.connectBunSqlite(":memory:", tables, {
+                    environment: options.environment,
+                }),
+            );
+
             return new TestDatabase(
-                keyed(
-                    await sqlite.connectBunSqlite(":memory:", tables, {
-                        environment: options.environment,
-                    }),
-                ),
+                memory,
                 undefined,
                 async () => {},
+                async (directory) => {
+                    // write the memory's rows into a file
+                    const file = `${directory}.db`;
+                    await HOST.files.mkdir(join(directory, ".."), { recursive: true });
+                    await memory.executeScript(`VACUUM INTO '${file}'`);
+
+                    return { dialect: "sqlite", file };
+                },
             );
         }
 
         return TestDatabase.#sqliteFile(declared, tables, options);
     }
 
-    /** Fork a template's image: its world at its build's end, its databases and volumes copied. */
-    static async fork<Value extends JsonValue, Databases extends TemplateDatabases>(
-        template: TestTemplate<Value, Databases>,
-        image: ImageRecord,
-        label: string,
-        options: Pick<SimulationOptions, "isBridged"> = {},
-    ): Promise<{
-        readonly simulation: Simulation;
-        readonly databases: TemplateStorage<Databases>;
-        readonly volumes: ReadonlyMap<string, TestDatabase>;
-        readonly value: Value;
-    }> {
-        // fork the template's world by the label, its databases running as the write's node
-        const recorded = { seed: template.world.seed, start: image.end };
-        const simulation = Simulation.fork(recorded, label, {
-            ...options,
-            world: testWorldOptions(),
-        });
-        onTestFinished(() => simulation[Symbol.asyncDispose]());
-        const environment = simulation.environment(TEMPLATE_NODE);
-
-        // copy each database, keeping the fork's time while the harness copies
-        const copied = await environment.scheduler.waitUntil(
-            TestDatabase.#copyDatabases(template, image, environment),
-        );
-        const databases = mapValues<Databases, TemplateStorage<Databases>>(
-            template.databases,
-            (_, name) => present(copied.get(name), `the copy's database ${name}`),
-        );
-
-        // copy each database the write opened as it ran
-        const volumes = await environment.scheduler.waitUntil(
-            TestDatabase.#copyVolumes(template, image, environment),
-        );
-
-        return { simulation, databases, volumes, value: template.value.parse(image.value) };
-    }
-
-    /** Copy each database of a template's image into a claimed schema or a temporary file. */
-    static async #copyDatabases(
-        template: Pick<TestTemplate, "name" | "databases">,
-        image: ImageRecord,
-        environment: DatabaseEnvironment,
-    ): Promise<Map<string, TestDatabase>> {
-        const copied = await Promise.all(
-            Object.entries(template.databases).map(async ([name, tables]) => {
-                // refuse an image lacking the database
-                const source = image.sources[name];
-                if (source === undefined) {
-                    throw new TypeError(
-                        `the image of template '${template.name}' has no '${name}'`,
-                    );
-                }
-
-                return [name, await TestDatabase.#copy(tables, source, environment)] as const;
-            }),
-        );
-
-        return new Map(copied);
-    }
-
-    /** Copy each database a template's write opened as it ran, by its key. */
-    static async #copyVolumes(
-        template: Pick<TestTemplate, "name" | "volume">,
-        image: ImageRecord,
-        environment: DatabaseEnvironment,
-    ): Promise<Map<string, TestDatabase>> {
-        // refuse volumes in an image of a template without volume tables
-        const entries = Object.entries(image.volumes);
-        const { volume } = template;
-        if (volume === undefined && entries.length > 0) {
-            throw new TypeError(`the template '${template.name}' declares no volume tables`);
-        }
-
-        // copy each volume with the template's volume tables
-        const copied = await Promise.all(
-            entries.map(
-                async ([key, source]) =>
-                    [
-                        key,
-                        await TestDatabase.#copy(
-                            present(volume, "the volume tables"),
-                            source,
-                            environment,
-                        ),
-                    ] as const,
-            ),
-        );
-
-        return new Map(copied);
-    }
-
-    /** Restamp an image's PostgreSQL schemas and claim them shared until this process exits. */
-    static async claimImage(schemas: readonly string[]): Promise<boolean> {
-        // answer false when a schema is gone, which leaves the image to be built again
-        const { session } = TestServer.of(TestDatabase.address());
-        const found = await session<{ name: string }[]>`
-            SELECT nspname AS name FROM pg_namespace WHERE nspname IN ${session(schemas)}`;
-        if (found.length !== schemas.length) {
-            return false;
-        }
-
-        // restamp each, sparing it other runs' prunes for a retention, and lock it shared against them
-        for (const name of schemas) {
-            await session.unsafe(`COMMENT ON SCHEMA "${name}" IS '${HOST.clock.now()} image'`);
-            await session`SELECT pg_advisory_lock_shared(hashtext(${name}))`.values();
-        }
-
-        return true;
-    }
-
-    /** Build a template's image in a run's directory on its parent's, until a signal stops it. */
-    static async build<Value extends JsonValue, Databases extends TemplateDatabases>(
-        template: TestTemplate<Value, Databases>,
-        dialect: Dialect,
-        run: Pick<RunRecord, "id" | "directory" | "variables">,
-        parent: ImageRecord | undefined,
-        signal: AbortSignal,
-    ): Promise<ImageRecord> {
-        // open the template's world, a parent's forked at its build's end
-        await using simulation =
-            parent === undefined
-                ? new Simulation({ ...template.world, world: testWorldOptions() })
-                : Simulation.fork(
-                      { seed: template.world.seed, start: parent.end },
-                      `build ${template.name}`,
-                      { world: testWorldOptions() },
-                  );
-        const environment = simulation.environment(TEMPLATE_NODE);
-        const opened = new Map<string, ImageDatabase>();
-        const openedVolumes = new Map<string, ImageDatabase>();
-        const place = async (path: string) =>
-            (await digestOf(`${template.name}/${path}`, environment.crypto)).slice(0, 16);
-        let value: Value;
-        let end: number;
-        let files: string;
-        try {
-            // open each database migrated, with its parent's rows
-            for (const [name, tables] of Object.entries(template.databases)) {
-                const from = parent?.sources[name];
-                const key = await place(name);
-                const image = await TestDatabase.#openImage(
-                    tables,
-                    dialect,
-                    key,
-                    run,
-                    environment,
-                    from,
-                );
-                opened.set(name, image);
-            }
-
-            // open each volume the parent's build opened, with its rows
-            const volume = template.volume;
-            for (const [key, from] of Object.entries(parent?.volumes ?? {})) {
-                const tables = present(volume, `the volume tables of ${template.name}`);
-                const at = await place(`volume/${key}`);
-                const image = await TestDatabase.#openImage(
-                    tables,
-                    dialect,
-                    at,
-                    run,
-                    environment,
-                    from,
-                );
-                openedVolumes.set(key, image);
-            }
-
-            // start the files' directory from the parent's
-            files = join(run.directory, `files-${await place("files")}`);
-            const copied = parent?.files;
-            await environment.scheduler.run(async () => {
-                await HOST.files.remove(files, { recursive: true, force: true });
-                await (copied === undefined
-                    ? HOST.files.mkdir(files)
-                    : HOST.files.copy(copied, files));
-            });
-
-            // build the rows into them, opening each new volume the build asks for as it runs
-            const databases = mapValues<Databases, TemplateStorage<Databases>>(
-                template.databases,
-                (_, name) => present(opened.get(name), `the image's database ${name}`).storage,
-            );
-            const open = async (key: string): Promise<TestDatabase> => {
-                // reuse the key's database, else open it in the run migrated with the volume tables
-                const known = openedVolumes.get(key);
-                if (known !== undefined) {
-                    return known.storage;
-                }
-                const tables = present(volume, `the volume tables of ${template.name}`);
-                const at = await place(`volume/${key}`);
-                const image = await TestDatabase.#openImage(tables, dialect, at, run, environment);
-                openedVolumes.set(key, image);
-
-                return image.storage;
-            };
-            const stopped = new Promise<never>((_, reject) => {
-                signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-            });
-            const building = template.build({
-                databases,
-                variables: run.variables,
-                directory: files,
-                simulation,
-                open,
-                parent: parent?.value,
-            });
-            // stop at the deadline or at the first exception the world captures
-            value = await Promise.race([building, stopped, simulation.telemetry.failed]);
-            end = simulation.clock.now();
-        } catch (error) {
-            // close what a failed build opened, keeping the build's failure as the original
-            const failed = [...opened.values(), ...openedVolumes.values()];
-            const closed = await Promise.allSettled(failed.map((entry) => entry.storage.close()));
-            const refused = closed.flatMap((each): unknown[] =>
-                each.status === "rejected" ? [each.reason] : [],
-            );
-            if (refused.length > 0) {
-                const closing = new AggregateError(refused, "closing the build's databases failed");
-                throw new SuppressedError(closing, error);
-            }
-            throw error;
-        }
-
-        // close the built databases and volumes, then read where each keeps its rows
-        const built = [...opened.values(), ...openedVolumes.values()];
-        await Promise.all(built.map((entry) => entry.storage.close()));
-        const sources = await TestDatabase.#sources(opened);
-        const volumes = await TestDatabase.#sources(openedVolumes);
-
-        return { sources, volumes, files, value, end };
-    }
-
-    /** Read where each written database keeps its rows, by name. */
-    static async #sources(
-        databases: ReadonlyMap<string, ImageDatabase>,
-    ): Promise<Record<string, ImageSource>> {
-        const read = await Promise.all(
-            [...databases].map(async ([name, entry]) => [name, await entry.source()] as const),
-        );
-
-        return Object.fromEntries(read);
-    }
-
     /** Copy one database of an image into a claimed schema or a temporary file. */
-    static async #copy(
-        tables: TemplateDatabase,
-        source: ImageSource,
+    static async #copy<Models extends Readonly<Record<string, Model>>>(
+        tables: declaration.Database<Models> | readonly Table[],
+        source: DatabaseImage,
         environment: DatabaseEnvironment,
-    ): Promise<TestDatabase> {
+    ): Promise<TestDatabase<Models>> {
         const declared = "tables" in tables ? tables.tables : tables;
 
         return source.dialect === "postgresql"
@@ -430,99 +236,6 @@ export class TestDatabase<
                   source,
               )
             : await TestDatabase.#sqliteFile(declared, tables, { environment }, source.file);
-    }
-
-    /** Open one database of an image migrated, and read where it keeps its rows once written. */
-    static async #openImage(
-        tables: TemplateDatabase,
-        dialect: Dialect,
-        key: string,
-        run: Pick<RunRecord, "id" | "directory" | "variables">,
-        environment: DatabaseEnvironment,
-        from?: ImageSource,
-    ): Promise<ImageDatabase> {
-        // write it into a migrated schema that stays until the run's end
-        const declared = "tables" in tables ? tables.tables : tables;
-        if (dialect === "postgresql") {
-            // stamp its creation, which stops other runs' prunes dropping it until it expires
-            const server = TestServer.of(TestDatabase.address());
-            const schema = `test_t${run.id}_${key}`;
-            await server.session.unsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
-            await server.session.unsafe(`CREATE SCHEMA "${schema}"`);
-            await server.session.unsafe(
-                `COMMENT ON SCHEMA "${schema}" IS '${HOST.clock.now()} image'`,
-            );
-
-            // migrate it, then open it for the template's write
-            const open: TestConnector = (connected) =>
-                server.connect(schema, connected, environment);
-            const migrated = await open(tables);
-            await migrated.apply(
-                await migrated.plan(
-                    {
-                        declared: declareState(declared, "postgresql", {
-                            isReplica: false,
-                            replicated: replicatedOf(tables),
-                        }),
-                    },
-                    DATABASE_MANAGER,
-                ),
-                DATABASE_MANAGER,
-            );
-            await migrated.close();
-
-            // take the parent's rows
-            if (from?.dialect === "postgresql") {
-                const state = declareState(declared, "postgresql", {
-                    isReplica: false,
-                    replicated: replicatedOf(tables),
-                });
-                await TestSchema.fill(server, schema, state, environment, from);
-            }
-            const storage = new TestDatabase(await open(tables), open, async () => {});
-            const source = async (): Promise<ImageSource> => ({
-                dialect,
-                schema,
-                columns: await readColumns(server.session, schema),
-            });
-
-            return { storage, source };
-        }
-
-        // start a file in the run's directory from the parent's, else migrated, and checkpoint its WAL once built
-        const file = join(run.directory, `${key}.db`);
-        const template =
-            from?.dialect === "sqlite"
-                ? from.file
-                : await environment.scheduler.waitUntil(
-                      sqliteTemplate(declared, false, replicatedOf(tables), environment),
-                  );
-        await environment.scheduler.run(async () => {
-            // remove the log an interrupted build left beside the file, which SQLite would replay into it
-            for (const suffix of SQLITE_WAL_SUFFIXES) {
-                await HOST.files.remove(`${file}${suffix}`, { force: true });
-            }
-            await HOST.files.copyFile(template, file);
-        });
-        const source = async (): Promise<ImageSource> => {
-            // checkpoint the WAL into the file
-            const database = await sqlite.connectBunSqlite(file, tables, { environment });
-            await database.executeScript("PRAGMA wal_checkpoint(TRUNCATE)");
-            await database.close();
-
-            return { dialect, file };
-        };
-
-        // open the file the template builds into, in the template's environment, a parent's keeping its log epoch
-        const storage = await TestDatabase.#sqliteAt(
-            file,
-            tables,
-            async () => {},
-            environment,
-            from === undefined ? "renew" : "keep",
-        );
-
-        return { storage, source };
     }
 
     /** Store SQLite in the caller's file, migrated when the file is new. */
@@ -544,7 +257,7 @@ export class TestDatabase<
         return TestDatabase.#sqliteAt(file, tables, async () => {}, environment, "renew");
     }
 
-    /** Drop the expired schemas no test claims and the images of runs that ended long ago. */
+    /** Drop the expired schemas no test claims. */
     static prune(): Promise<void> {
         return TestSchema.prune(TestDatabase.address());
     }
@@ -572,7 +285,12 @@ export class TestDatabase<
             const schema = await TestSchema.claim(address, state, tables, environment, template);
             const open: TestConnector = (connected) => schema.connect(connected, environment);
 
-            return new TestDatabase(await open(tables), open, () => schema.release());
+            return new TestDatabase(
+                await open(tables),
+                open,
+                () => schema.release(),
+                (directory) => imagePostgres(schema.server, schema.name, directory),
+            );
         }
 
         // create an empty schema for no tables or no migration, dropped once the database closes
@@ -581,9 +299,14 @@ export class TestDatabase<
         await server.session.unsafe(`CREATE SCHEMA "${schema}"`);
         const open: TestConnector = (connected) => server.connect(schema, connected, environment);
 
-        return new TestDatabase(await open(tables), open, async () => {
-            await server.session.unsafe(`DROP SCHEMA "${schema}" CASCADE`);
-        });
+        return new TestDatabase(
+            await open(tables),
+            open,
+            async () => {
+                await server.session.unsafe(`DROP SCHEMA "${schema}" CASCADE`);
+            },
+            (directory) => imagePostgres(server, schema, directory),
+        );
     }
 
     /** Store SQLite in a temporary file, copied from a template's or the migrated database. */
@@ -658,7 +381,15 @@ export class TestDatabase<
             await database.log.renew();
         }
 
-        return new TestDatabase(database, open, remove);
+        return new TestDatabase(database, open, remove, async (directory) => {
+            // checkpoint the log into the file, then copy it
+            const copied = `${directory}.db`;
+            await database.executeScript("PRAGMA wal_checkpoint(TRUNCATE)");
+            await HOST.files.mkdir(join(directory, ".."), { recursive: true });
+            await HOST.files.copyFile(file, copied);
+
+            return { dialect: "sqlite", file: copied };
+        });
     }
 
     /** Open another connection to the same database. */
@@ -710,16 +441,8 @@ export interface TestDatabaseOptions {
     readonly environment: DatabaseEnvironment;
 }
 
-/** One database of an image being written: its storage and its rows' place. */
-interface ImageDatabase {
-    /** The migrated database the template writes into. */
-    readonly storage: TestDatabase;
-    /** Read where the database keeps its rows once written and closed. */
-    readonly source: () => Promise<ImageSource>;
-}
-
-/** A template image's PostgreSQL schema, whose rows claimed schemas copy. */
-type PostgresImage = Extract<ImageSource, { readonly dialect: "postgresql" }>;
+/** A PostgreSQL database's image: COPY files of its rows, its sequences and its log's identity. */
+type PostgresImage = Extract<DatabaseImage, { readonly dialect: "postgresql" }>;
 
 /** A migrated schema one test database claims, its session with the claim's lock. */
 class TestSchema {
@@ -809,27 +532,15 @@ class TestSchema {
         return schema;
     }
 
-    /** Replace a migrated schema's rows with an image's and its log identity. */
-    static async fill(
-        server: TestServer,
-        name: string,
-        state: readonly TableState[],
-        environment: DatabaseEnvironment,
-        image: PostgresImage,
-    ): Promise<void> {
-        const schema = new TestSchema(server, name, await readShape(server.session, name));
-        await schema.#reset(state, environment, image, false);
-    }
-
-    /** Drop the expired schemas no test claims and the templates of runs that ended long ago. */
+    /** Drop the expired schemas no test claims. */
     static async prune(address: string): Promise<void> {
-        // list the claimed schemas and run templates past retention
+        // list the claimed schemas past retention
         const server = TestServer.of(address);
         const { session } = server;
         const expired = HOST.clock.now() - SCHEMA_RETENTION_MILLISECONDS;
         const schemas = await session<{ name: string }[]>`
             SELECT nspname AS name FROM pg_namespace
-            WHERE (starts_with(nspname, 'test_s') OR starts_with(nspname, 'test_t'))
+            WHERE starts_with(nspname, 'test_s')
                 AND split_part(coalesce(obj_description(oid, 'pg_namespace'), '0'), ' ', 1)::bigint < ${expired}`;
 
         // drop each one no session has claimed
@@ -886,60 +597,59 @@ class TestSchema {
         ];
     }
 
-    /** Replace the rows with a template's and its log identity, or start a new epoch. */
+    /** Replace the rows with an image's and its log identity, or start a new epoch. */
     async #reset(
         state: readonly TableState[],
         environment: DatabaseEnvironment,
-        template: PostgresImage | undefined,
+        image: PostgresImage | undefined,
         isClean: boolean,
     ): Promise<void> {
         // empty the schema unless its release did
         const quoted = (name: string) => `"${this.name}"."${name}"`;
         const emptying = isClean ? [] : this.#emptying();
 
-        // empty the tables, restart sequences, then copy template or predefined rows
-        const copied =
-            template === undefined
-                ? state.flatMap((table) =>
-                      upsertPredefined(table).map((statement) => `${statement};`),
-                  )
-                : this.#copy(template);
-
-        // take the template's log and epoch, else start a new epoch
-        const epoch =
-            template === undefined
-                ? `UPDATE ${quoted(LOG_EPOCH)} SET epoch = '${Uuid.v7(environment)}' WHERE slot = 1;`
-                : `UPDATE ${quoted(LOG_EPOCH)} SET (log, epoch) = (SELECT log, epoch FROM "${template.schema}"."${LOG_EPOCH}" WHERE slot = 1) WHERE slot = 1;`;
-
-        // run the batch as one implicit transaction without triggers
-        await this.server.session.unsafe(`SET LOCAL session_replication_role = replica;
-            SET LOCAL search_path = "${this.name}";
-            ${emptying.join("\n")}
-            ${copied.join("\n")}
-            ${epoch}`);
-    }
-
-    /** Write the statements copying a template's rows and sequences into the schema. */
-    #copy(template: PostgresImage): string[] {
-        // copy the stored columns of each table but the state and the epoch
-        const quoted = (name: string) => `"${this.name}"."${name}"`;
-        const source = (name: string) => `"${template.schema}"."${name}"`;
-        const rows = Object.entries(template.columns)
-            .filter(([table]) => table !== STATE && table !== LOG_EPOCH)
-            .map(
-                ([table, columns]) =>
-                    `INSERT INTO ${quoted(table)} (${columns}) OVERRIDING SYSTEM VALUE SELECT ${columns} FROM ${source(table)};`,
+        // write the predefined rows and a new epoch without triggers
+        if (image === undefined) {
+            const predefined = state.flatMap((table) =>
+                upsertPredefined(table).map((statement) => `${statement};`),
             );
+            await this.server.session.unsafe(`SET LOCAL session_replication_role = replica;
+                SET LOCAL search_path = "${this.name}";
+                ${emptying.join("\n")}
+                ${predefined.join("\n")}
+                UPDATE ${quoted(LOG_EPOCH)} SET epoch = '${Uuid.v7(environment)}' WHERE slot = 1;`);
+        }
+        // copy the image's rows, sequences and log identity in one transaction without triggers
+        else {
+            await this.server.session.begin(async (transaction) => {
+                // empty the schema without triggers
+                await transaction.unsafe(`SET LOCAL session_replication_role = replica;
+                    ${emptying.join("\n")}`);
 
-        // copy the sequences' positions
-        const sequences = this.shape.relations
-            .filter((relation) => relation.kind === "S")
-            .map(
-                (sequence) =>
-                    `SELECT setval('${quoted(sequence.name)}', last_value, is_called) FROM ${source(sequence.name)};`,
-            );
+                // copy each table's rows from its file
+                for (const [table, columns] of Object.entries(image.columns)) {
+                    const rows = await HOST.files.readFile(join(image.directory, `${table}.copy`));
+                    const writable = await transaction
+                        .unsafe(`COPY ${quoted(table)} (${columns}) FROM STDIN`)
+                        .writable();
+                    writable.end(rows);
+                    await finished(writable);
+                }
 
-        return [...rows, ...sequences];
+                // move each sequence to its position
+                for (const [sequence, { value, isCalled }] of Object.entries(image.sequences)) {
+                    await transaction.unsafe(
+                        `SELECT setval('${quoted(sequence)}', ${value}, ${String(isCalled)})`,
+                    );
+                }
+
+                // take the log's identity
+                const { log, epoch } = image.log;
+                await transaction.unsafe(
+                    `UPDATE ${quoted(LOG_EPOCH)} SET (log, epoch) = ('${log}', '${epoch}') WHERE slot = 1`,
+                );
+            });
+        }
     }
 }
 
@@ -1075,6 +785,55 @@ async function digestOf(text: string, crypto: DigestCrypto): Promise<string> {
     const bytes = new TextEncoder().encode(text);
 
     return new Uint8Array(await crypto.digest("SHA-256", bytes)).toHex();
+}
+
+/** Write a schema's rows as COPY files below a directory, with its sequences and log identity. */
+async function imagePostgres(
+    server: TestServer,
+    schema: string,
+    directory: string,
+): Promise<PostgresImage> {
+    // copy each stored table but the state and the log's identity into its own file
+    const { session } = server;
+    await HOST.files.mkdir(directory, { recursive: true });
+    const columns = Object.fromEntries(
+        Object.entries(await readColumns(session, schema)).filter(
+            ([table]) => table !== STATE && table !== LOG_EPOCH,
+        ),
+    );
+    for (const [table, listed] of Object.entries(columns)) {
+        const chunks: Uint8Array[] = [];
+        const readable = await session
+            .unsafe(`COPY (SELECT ${listed} FROM "${schema}"."${table}") TO STDOUT`)
+            .readable();
+        for await (const chunk of readable) {
+            // keep each chunk of bytes, refusing anything else
+            if (!(chunk instanceof Uint8Array)) {
+                throw new TypeError(`copying table '${table}' gave other than bytes`);
+            }
+            chunks.push(chunk);
+        }
+        await HOST.files.writeFile(join(directory, `${table}.copy`), Buffer.concat(chunks));
+    }
+
+    // read each sequence's position and the log's identity
+    const { relations } = await readShape(session, schema);
+    const sequences: Record<string, { value: string; isCalled: boolean }> = {};
+    for (const { name } of relations.filter((relation) => relation.kind === "S")) {
+        const [position] = await session<{ value: string; isCalled: boolean }[]>`
+            SELECT last_value::text AS value, is_called AS "isCalled" FROM ${session(schema)}.${session(name)}`;
+        sequences[name] = present(position, `the position of sequence ${name}`);
+    }
+    const [log] = await session<{ log: string; epoch: string }[]>`
+        SELECT log::text AS log, epoch::text AS epoch FROM ${session(schema)}.${session(LOG_EPOCH)} WHERE slot = 1`;
+
+    return {
+        dialect: "postgresql",
+        directory,
+        columns,
+        sequences,
+        log: present(log, `the log identity of schema ${schema}`),
+    };
 }
 
 /** Read a schema's shape digest once its migration finished, absent before. */

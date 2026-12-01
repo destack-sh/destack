@@ -1,11 +1,10 @@
 import { blobTable, BLOB_TABLES } from "../blob/table.ts";
 import type { Clock } from "@destack/environment";
 import type { Simulation, SimulatedTelemetry } from "@destack/environment/simulation";
-import type { Given, SetStep } from "@destack/package/declare";
+import type { Scenario, SetStep } from "@destack/package/declare";
 import { MemoryBlobStorage } from "@destack/resource";
 import { type Digest, type JsonValue, present } from "@destack/schema";
 import type { Driver } from "@destack/test";
-import { testSimulation } from "@destack/test/world";
 import {
     type DatabaseObservation,
     type DatabaseStep,
@@ -71,14 +70,14 @@ export class DatabaseDriver implements Driver<DatabaseStep, DatabaseObservation>
         return this.#simulation.clock;
     }
 
-    /** Start a world with a database of notes and blobs on the test's dialect. */
-    static async start(_given: Given): Promise<DatabaseDriver> {
-        // open the database in a world, and its blob store over memory
-        const simulation = testSimulation();
+    /** Start a database of notes and blobs in a world, its blobs in memory. */
+    static async start(_scenario: Scenario, simulation: Simulation): Promise<DatabaseDriver> {
+        // open the database mounted in the world, and its blob store over memory
         const environment = simulation.environment("database");
-        const database = await TestDatabase.create([note, ...BLOB_TABLES], {
+        const database = await TestDatabase.open([note, ...BLOB_TABLES], {
+            simulation,
+            mount: "notes",
             environment,
-            isMigrated: true,
         });
         const memory = new MemoryBlobStorage(environment.crypto);
         const blobs = new BlobStore({
@@ -90,31 +89,30 @@ export class DatabaseDriver implements Driver<DatabaseStep, DatabaseObservation>
         return new DatabaseDriver(simulation, database, blobs);
     }
 
-    /** Close the database, then the world. */
+    /** Close the database. */
     async [Symbol.asyncDispose](): Promise<void> {
         await this.#database.close();
-        await this.#simulation[Symbol.asyncDispose]();
     }
 
     /** Take one step, then run the world until the work it started settles. */
     async act(step: SetStep | DatabaseStep): Promise<void> {
         // insert notes in one transaction
         const { database } = this.#database;
-        if (step.action === "insert") {
-            const rows = Array.from({ length: step.rows }, () => this.#next());
+        if ("insert" in step) {
+            const rows = Array.from({ length: step.insert.rows }, () => this.#next());
             await database.transaction((transaction) =>
                 transaction.insert(note).values(rows).execute(),
             );
         }
         // read the next note in turn, which no earlier read cached
-        else if (step.action === "read") {
+        else if ("read" in step) {
             this.#requireNotes("read");
             this.#noteReads += 1;
             const key = `note-${(this.#noteReads % this.#notes) + 1}`;
             await database.select().from(note).where(eq(note.id, key));
         }
         // update the note inserted last
-        else if (step.action === "update") {
+        else if ("update" in step) {
             this.#requireNotes("update");
             const body = `note ${this.#notes} updated`;
             const key = this.#latest();
@@ -123,19 +121,19 @@ export class DatabaseDriver implements Driver<DatabaseStep, DatabaseObservation>
             );
         }
         // insert a note through the log, as an object call commits
-        else if (step.action === "transact") {
+        else if ("transact" in step) {
             const row = this.#next();
             await database.commit((transaction) =>
                 transaction.write({ table: note, before: null, after: row }),
             );
         }
         // store a blob of the given bytes, filled by its number
-        else if (step.action === "write") {
-            const bytes = new Uint8Array(step.bytes).fill(this.#stored.length % BYTE_VALUES);
+        else if ("store" in step) {
+            const bytes = new Uint8Array(step.store.bytes).fill(this.#stored.length % BYTE_VALUES);
             this.#stored.push(await this.#blobs.write(chunked(bytes)));
         }
         // read the next stored blob in turn, which no earlier read cached
-        else if (step.action === "fetch") {
+        else if ("fetch" in step) {
             this.#blobReads += 1;
             const blob = this.#stored[this.#blobReads % this.#stored.length];
             await this.#blobs.bytes(present(blob, "a blob stored before the fetch"));

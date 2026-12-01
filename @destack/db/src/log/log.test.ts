@@ -9,7 +9,7 @@ import { Change } from "./change.ts";
 import { LogPosition } from "./position.ts";
 import { changeTables, first, lease, note, reading, revision } from "./test/fixture.ts";
 import { setting } from "../bun/test/setting.ts";
-import { testSimulation, testWorldOptions } from "@destack/test/world";
+import { testSimulation, testSimulationOptions } from "@destack/test/world";
 
 /** A reader of the notes. */
 function reader(name: string): LogCursor {
@@ -522,7 +522,7 @@ test("claim consumer pages", async () => {
 test("stamp changes by clock", async () => {
     // write a note at one time, and rename it later
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: Date.UTC(2026, 0, 1),
     });
@@ -548,7 +548,7 @@ test("stamp changes by clock", async () => {
 test("keep stamps through savepoints", async () => {
     // write a note, fail a nested transaction, then rename the note, the clock moving between
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: Date.UTC(2026, 0, 1),
     });

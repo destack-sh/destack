@@ -1,44 +1,74 @@
 import { expect, onTestFinished, test } from "@destack/test";
-import { asc } from "../sql/index.ts";
-import { TestRun } from "./run.ts";
-import { join } from "node:path";
-import { present } from "@destack/schema";
+import { testSimulationOptions } from "@destack/test/world";
+import { Simulation } from "@destack/environment/simulation";
 import { testHost } from "@destack/test/host";
-import {
-    grownTemplate,
-    pairTemplate,
-    SHELF_FILE,
-    shelfTemplate,
-    stackedTemplate,
-    tally,
-    tallyTemplate,
-} from "./templates.ts";
+import { integer, text } from "../table/column.ts";
+import { defineTable } from "../table/table.ts";
+import { asc } from "../sql/index.ts";
+import { TestDatabase } from "./database.ts";
 
-/** Fork the tally template's image for one test, closed when it finishes. */
-async function copy() {
-    const image = await TestRun.image(tallyTemplate);
-    const { simulation, databases, value } = await image.fork("copy");
-    onTestFinished(async () => {
-        await databases.tally.close();
-        await simulation[Symbol.asyncDispose]();
-    });
+/** The moment the worlds start at: 2026-10-01T00:00:00Z. */
+const START = Date.UTC(2026, 9, 1);
 
-    return { database: databases.tally.database, value };
+/** Counters by name. */
+const tally = defineTable("image_tally", {
+    /** The counter's name. */
+    name: text("name").primaryKey(),
+    /** The counted value. */
+    value: integer("value").notNull(),
+});
+
+/** Open a fresh world, disposed once the test finishes. */
+function world(): Simulation {
+    const simulation = new Simulation({ ...testSimulationOptions(), seed: 1, start: START });
+    onTestFinished(() => simulation[Symbol.asyncDispose]());
+
+    return simulation;
 }
 
-test("fork copies from an image", async () => {
-    // copy the template twice and write into the first copy only
-    const first = await copy();
-    await first.database.insert(tally).values({ name: "first", value: 2 });
-    const second = await copy();
+/** Restore a world from an image by a label, disposed once the test finishes. */
+function restore(image: Awaited<ReturnType<Simulation["image"]>>, label: string): Simulation {
+    const simulation = Simulation.restore(image, label, testSimulationOptions());
+    onTestFinished(() => simulation[Symbol.asyncDispose]());
 
-    // read the template's row in both copies, and the first copy's row only in it
+    return simulation;
+}
+
+/** Open a world's tally database by its mount, closed once the test finishes. */
+async function open(simulation: Simulation, mount = "tally") {
+    const opened = await TestDatabase.open([tally], {
+        simulation,
+        mount,
+        environment: simulation.environment("database"),
+    });
+    onTestFinished(() => opened.close());
+
+    return opened.database;
+}
+
+/** Image a world with one counter, below a fresh directory. */
+async function started() {
+    const simulation = world();
+    const database = await open(simulation);
+    await database.insert(tally).values({ name: "started", value: 1 });
+    const directory = await testHost().files.makeTemporaryDirectory("destack-image-");
+    onTestFinished(() => testHost().files.remove(directory, { recursive: true, force: true }));
+
+    return { image: await simulation.image(directory), directory };
+}
+
+test("restore a database as it was imaged", async () => {
+    // restore the image twice, writing into the first world only
+    const { image } = await started();
+    const first = await open(restore(image, "first"));
+    await first.insert(tally).values({ name: "first", value: 2 });
+    const second = await open(restore(image, "second"));
+
+    // read the imaged row in both, and the first world's row only in it
     expect({
-        values: [first.value, second.value],
-        first: await first.database.select().from(tally).orderBy(asc(tally.name)),
-        second: await second.database.select().from(tally).orderBy(asc(tally.name)),
+        first: await first.select().from(tally).orderBy(asc(tally.name)),
+        second: await second.select().from(tally),
     }).toEqual({
-        values: ["started", "started"],
         first: [
             { name: "first", value: 2 },
             { name: "started", value: 1 },
@@ -47,32 +77,41 @@ test("fork copies from an image", async () => {
     });
 });
 
-test("keep the log position in copies", async () => {
-    // copy the template twice, writing nothing
-    const first = await copy();
-    const second = await copy();
+test("restore the log position", async () => {
+    // restore the image twice, writing nothing
+    const { image } = await started();
+    const first = await open(restore(image, "first"));
+    const second = await open(restore(image, "second"));
 
     // read the same log, epoch and sequence in both
-    expect(await first.database.log.position()).toEqual(await second.database.log.position());
+    expect(await first.log.position()).toEqual(await second.log.position());
 });
 
-test("copy database sets", async () => {
-    // copy the pair template, whose write counts one database's rows into the other
-    const image = await TestRun.image(pairTemplate);
-    const { simulation, databases, value } = await image.fork("copy");
-    onTestFinished(async () => {
-        await databases.counted.close();
-        await databases.counting.close();
-        await simulation[Symbol.asyncDispose]();
-    });
+test("restore every mounted database", async () => {
+    // write two databases in one world, the second counting the first's rows, and image it
+    const simulation = world();
+    const counted = await open(simulation, "counted");
+    const counting = await open(simulation, "counting");
+    await counted.insert(tally).values([
+        { name: "first", value: 1 },
+        { name: "second", value: 2 },
+    ]);
+    const rows = await counted.select().from(tally);
+    await counting.insert(tally).values({ name: "counted", value: rows.length });
+    const directory = await testHost().files.makeTemporaryDirectory("destack-image-");
+    onTestFinished(() => testHost().files.remove(directory, { recursive: true, force: true }));
+    const restored = restore(await simulation.image(directory), "copy");
 
-    // read each database's rows and the shared value
+    // read each database's rows in the restored world
     expect({
-        value,
-        counted: await databases.counted.database.select().from(tally).orderBy(asc(tally.name)),
-        counting: await databases.counting.database.select().from(tally),
+        counted: await (
+            await open(restored, "counted")
+        )
+            .select()
+            .from(tally)
+            .orderBy(asc(tally.name)),
+        counting: await (await open(restored, "counting")).select().from(tally),
     }).toEqual({
-        value: 2,
         counted: [
             { name: "first", value: 1 },
             { name: "second", value: 2 },
@@ -81,74 +120,23 @@ test("copy database sets", async () => {
     });
 });
 
-test("build on a parent image", async () => {
-    // fork the template built on the tally's image, and the tally's own image
-    const grown = await (await TestRun.image(grownTemplate)).fork("grown");
-    const parent = await (await TestRun.image(tallyTemplate)).fork("parent");
-    onTestFinished(async () => {
-        await grown.databases.tally.close();
-        await parent.databases.tally.close();
-        await grown.simulation[Symbol.asyncDispose]();
-        await parent.simulation[Symbol.asyncDispose]();
-    });
+test("image a restored world on its image", async () => {
+    // restore the image, add a counter, and image the restored world in turn
+    const { image, directory } = await started();
+    const grown = restore(image, "grown");
+    await (await open(grown)).insert(tally).values({ name: "grown", value: 2 });
+    const regrown = restore(await grown.image(`${directory}/grown`), "regrown");
+    const again = restore(image, "again");
 
-    // read the parent's counter and the added one in the child, the parent's image left as it was
+    // read both counters in the second restore, the first image left as it was
     expect({
-        value: grown.value,
-        grown: await grown.databases.tally.database.select().from(tally).orderBy(asc(tally.name)),
-        parent: await parent.databases.tally.database.select().from(tally),
+        regrown: await (await open(regrown)).select().from(tally).orderBy(asc(tally.name)),
+        again: await (await open(again)).select().from(tally),
     }).toEqual({
-        value: "grown from started",
-        grown: [
+        regrown: [
             { name: "grown", value: 2 },
             { name: "started", value: 1 },
         ],
-        parent: [{ name: "started", value: 1 }],
-    });
-});
-
-test("carry parent volumes", async () => {
-    // build the image stacked on the shelf's, and fork both
-    const stacked = await TestRun.image(stackedTemplate);
-    const shelf = await TestRun.image(shelfTemplate);
-    const forks = [await stacked.fork("stacked"), await shelf.fork("shelf")];
-    onTestFinished(async () => {
-        for (const fork of forks) {
-            await Promise.all([...fork.volumes.values()].map((volume) => volume.close()));
-            await fork.simulation[Symbol.asyncDispose]();
-        }
-    });
-
-    // read each fork's volumes by key and each image's file
-    const { files } = testHost();
-    const read = await Promise.all(
-        forks.map(async (fork) =>
-            Object.fromEntries(
-                await Promise.all(
-                    [...fork.volumes].map(async ([key, volume]) => {
-                        const rows = await volume.database.select().from(tally);
-
-                        const names = rows.map((row) => row.name);
-
-                        return [
-                            key,
-                            names.toSorted((left, right) => left.localeCompare(right)),
-                        ] as const;
-                    }),
-                ),
-            ),
-        ),
-    );
-    expect({
-        volumes: read,
-        files: [
-            await files.readTextFile(join(stacked.record.files, SHELF_FILE)),
-            await files.readTextFile(join(shelf.record.files, SHELF_FILE)),
-        ],
-        hasForked: present(forks[0], "the stacked fork").volumes.size,
-    }).toEqual({
-        volumes: [{ own: ["own"], shelf: ["shelved", "stacked"] }, { shelf: ["shelved"] }],
-        files: ["first\nsecond\n", "first\n"],
-        hasForked: 2,
+        again: [{ name: "started", value: 1 }],
     });
 });
