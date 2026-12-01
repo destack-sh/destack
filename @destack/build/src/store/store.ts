@@ -304,8 +304,8 @@ export class BuildStore<
     readonly blobs: BlobStore<Storage>;
     /** The crypto and clock the store digests and expires with. */
     readonly environment: StoreEnvironment;
-    /** The parsed lists of the builds it opens, shared by their readers within a byte budget. */
-    readonly lists = new BuildListCache();
+    /** The lists its readers read, by content, shared with its first source as their content is. */
+    readonly lists: BuildListCache;
     /** The manifest of each build its users read lately, parsed once, by digest. */
     readonly #manifests: Cache<Promise<BuildManifest>>;
     /** The source keeping each build of an image read through it, which keeps the image whole. */
@@ -337,6 +337,7 @@ export class BuildStore<
         this.layer = options.layer ?? BuildLayer.empty();
         this.leaseMilliseconds = options.leaseMilliseconds ?? options.blobs.leaseMilliseconds;
         this.sources = options.sources ?? [];
+        this.lists = this.sources[0]?.lists ?? new BuildListCache();
         this.#pullRemote = options.pull;
         this.scope = TelemetryScope.of(import.meta.destack.package, options.environment.telemetry);
         this.#manifests = new Cache({
