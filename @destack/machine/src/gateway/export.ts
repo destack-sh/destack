@@ -164,18 +164,10 @@ export class StaticExport {
             await this.#copy(reader, file, url, rewrite);
         }
 
-        // write a Destack package's module beside its files
-        const { manifest } = reader;
-        if (BuildManifest.isPackage(manifest)) {
-            const path = resolution.url(digest, PackageModule.path);
-            const target = join(this.directory, path);
-            this.#paths.add(path);
-            await this.#environment.files.mkdir(dirname(target), { recursive: true });
-            await this.#environment.files.writeTextFile(
-                target,
-                PackageModule.source(manifest.package),
-            );
-            this.#types.set(extname(path), MODULE_TYPE);
+        // copy a Destack package's module, which its release has beside its files
+        if (await reader.has(PackageModule.path)) {
+            const file = await reader.file(PackageModule.path);
+            await this.#copy(reader, file, resolution.url(digest, file.path));
         }
     }
 
