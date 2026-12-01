@@ -24,73 +24,43 @@ export const commandPaletteNavigate = defineScenario({
     interaction: viewInteraction,
     name: "navigate",
     description: t`Search, drill into a page and back, open an entry's actions and close them, then run an entry.`,
-    given: { examples: [commandPaletteLaunch] },
+    from: commandPaletteLaunch,
     parameters: {},
     when: [
-        {
-            step: { action: "click", target: { role: "button", name: "Open palette" } },
-            then: [{ observe: { kind: "visible", target: dialog }, is: true }],
-        },
-        {
-            step: { action: "fill", target: search, value: "assign" },
-            then: [{ observe: { kind: "count", target: chips }, is: 0 }],
-        },
-        {
-            step: { action: "press", key: "Tab", target: search },
-            then: [
-                { observe: { kind: "count", target: chips }, is: 1 },
-                {
-                    observe: { kind: "visible", target: { role: "option", name: "Ada Lovelace" } },
-                    is: true,
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "Backspace", target: search },
-            then: [{ observe: { kind: "count", target: chips }, is: 0 }],
-        },
-        { step: { action: "fill", target: search, value: "record" } },
-        {
-            step: { action: "press", key: "ControlOrMeta+k", target: search },
-            then: [{ observe: { kind: "count", target: panel }, is: 1 }],
-        },
-        {
-            step: { action: "press", key: "Escape" },
-            then: [
-                { observe: { kind: "count", target: panel }, is: 0 },
-                { observe: { kind: "visible", target: dialog }, is: true },
-            ],
-        },
-        {
-            step: { action: "press", key: "Enter", target: search },
-            then: [
-                { observe: { kind: "visible", target: dialog }, is: false },
-                {
-                    observe: { kind: "visible", target: { text: "Opened Record the demo" } },
-                    is: true,
-                },
-            ],
-        },
+        { click: { role: "button", name: "Open palette" }, then: [{ visible: dialog, is: true }] },
+        { fill: search, value: "assign", then: [{ count: chips, is: 0 }] },
+        { press: "Tab", target: search, then: [
+                { count: chips, is: 1 },
+                { visible: { role: "option", name: "Ada Lovelace" }, is: true },
+            ] },
+        { press: "Backspace", target: search, then: [{ count: chips, is: 0 }] },
+        { fill: search, value: "record" },
+        { press: "ControlOrMeta+k", target: search, then: [{ count: panel, is: 1 }] },
+        { press: "Escape", then: [
+                { count: panel, is: 0 },
+                { visible: dialog, is: true },
+            ] },
+        { press: "Enter", target: search, then: [
+                { visible: dialog, is: false },
+                { visible: { text: "Opened Record the demo" }, is: true },
+            ] },
     ],
 });
 
 /** Run an entry's second action by the command key and Enter. */
-export const commandPaletteSecond = defineScenario({
+export const commandPaletteRunSecondAction = defineScenario({
     of: CommandPalette,
     interaction: viewInteraction,
-    name: "second",
+    name: "runSecondAction",
     description: t`Run an entry's second action by the command key and Enter.`,
-    given: { examples: [commandPaletteLaunch] },
+    from: commandPaletteLaunch,
     parameters: {},
     when: [
-        { step: { action: "click", target: { role: "button", name: "Open palette" } } },
-        { step: { action: "fill", target: search, value: "record" } },
-        {
-            step: { action: "press", key: "ControlOrMeta+Enter", target: search },
-            then: [
-                { observe: { kind: "visible", target: dialog }, is: false },
-                { observe: { kind: "visible", target: { text: "Copied LAU-14" } }, is: true },
-            ],
-        },
+        { click: { role: "button", name: "Open palette" } },
+        { fill: search, value: "record" },
+        { press: "ControlOrMeta+Enter", target: search, then: [
+                { visible: dialog, is: false },
+                { visible: { text: "Copied LAU-14" }, is: true },
+            ] },
     ],
 });

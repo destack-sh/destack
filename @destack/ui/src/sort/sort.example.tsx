@@ -1,7 +1,7 @@
 import { type Message, t } from "@destack/locale";
 import { ActionInput, type ActionValue } from "@destack/object";
 import type { OrderBy } from "@destack/db";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { createSignal } from "@destack/view";
@@ -24,7 +24,7 @@ const SORTS = [
 ];
 
 /** An order a person edits, as a query takes it. */
-export const sortTasks = defineExample({
+export const sortTasks = defineScenario({
     of: Sort,
     name: "tasks",
     description: t`An order a person edits, as a query takes it.`,
@@ -42,7 +42,7 @@ export const sortTasks = defineExample({
 });
 
 /** An order beside each other, its fields dragged. */
-export const sortRow = defineExample({
+export const sortRow = defineScenario({
     of: SortList,
     name: "row",
     description: t`An order beside each other, its fields dragged.`,

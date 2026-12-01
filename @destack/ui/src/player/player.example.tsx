@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { createSignal, For } from "@destack/view";
@@ -62,7 +62,7 @@ const SONGS: readonly Song[] = [
 ];
 
 /** A film with captions. */
-export const playerFilm = defineExample({
+export const playerFilm = defineScenario({
     of: VideoPlayer,
     name: "film",
     description: t`A film with captions.`,
@@ -83,7 +83,7 @@ export const playerFilm = defineExample({
 });
 
 /** A film that fails to play. */
-export const playerFailure = defineExample({
+export const playerFailure = defineScenario({
     of: VideoPlayer,
     name: "failure",
     description: t`A film that fails to play.`,
@@ -94,7 +94,7 @@ export const playerFailure = defineExample({
 });
 
 /** Voice messages, of which one plays at a time. */
-export const playerVoice = defineExample({
+export const playerVoice = defineScenario({
     of: AudioPlayer,
     name: "voice",
     description: t`Voice messages, of which one plays at a time.`,
@@ -109,7 +109,7 @@ export const playerVoice = defineExample({
 });
 
 /** An album, whose app keeps the list and the song that plays. */
-export const playerAlbum = defineExample({
+export const playerAlbum = defineScenario({
     of: AudioPlayer,
     name: "album",
     description: t`An album, whose app keeps the list and the song that plays.`,
@@ -146,7 +146,7 @@ function Left() {
 }
 
 /** A sound in a card, from the parts and one of its own. */
-export const playerCard = defineExample({
+export const playerCard = defineScenario({
     of: Player,
     name: "card",
     description: t`A sound in a card, from the parts and one of its own.`,

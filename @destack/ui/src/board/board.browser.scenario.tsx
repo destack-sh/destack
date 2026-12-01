@@ -25,34 +25,19 @@ export const boardDragAcrossColumns = defineScenario({
     interaction: viewInteraction,
     name: "dragAcrossColumns",
     description: t`Press a card, drag it into another column with its copy in sight, and drop it there.`,
-    given: { examples: [boardLaunch] },
+    from: boardLaunch,
     parameters: {},
     when: [
-        { step: { action: "pointerMove", target: card } },
-        {
-            step: { action: "pointerDown" },
-            then: [{ observe: { kind: "count", target: preview }, is: 0 }],
-        },
-        {
-            step: { action: "pointerMove", target: doing },
-            then: [
-                { observe: { kind: "visible", target: preview }, is: true },
-                {
-                    observe: { kind: "text", target: status },
-                    is: "⁨Write the launch post⁩ moved to position 2 of 2 in ⁨Doing⁩.",
-                },
-            ],
-        },
-        {
-            step: { action: "pointerUp" },
-            then: [
-                {
-                    observe: { kind: "texts", target: doingCards },
-                    is: ["Price the plans", "Write the launch post"],
-                },
-                { observe: { kind: "count", target: preview }, is: 0 },
-            ],
-        },
+        { pointerMove: card },
+        { pointerDown: {}, then: [{ count: preview, is: 0 }] },
+        { pointerMove: doing, then: [
+                { visible: preview, is: true },
+                { text: status, is: "⁨Write the launch post⁩ moved to position 2 of 2 in ⁨Doing⁩." },
+            ] },
+        { pointerUp: {}, then: [
+                { texts: doingCards, is: ["Price the plans", "Write the launch post"] },
+                { count: preview, is: 0 },
+            ] },
     ],
 });
 
@@ -62,34 +47,20 @@ export const boardDragAcrossColumnsByPen = defineScenario({
     interaction: viewInteraction,
     name: "dragAcrossColumnsByPen",
     description: t`Press a card with a pen, drag it into another column with its copy in sight, and drop it there.`,
-    given: { examples: [boardLaunch], globals: { pointer: "pen" } },
+    from: boardLaunch,
+    globals: { pointer: "pen" },
     parameters: {},
     when: [
-        { step: { action: "pointerMove", target: card } },
-        {
-            step: { action: "pointerDown" },
-            then: [{ observe: { kind: "count", target: preview }, is: 0 }],
-        },
-        {
-            step: { action: "pointerMove", target: doing },
-            then: [
-                { observe: { kind: "visible", target: preview }, is: true },
-                {
-                    observe: { kind: "text", target: status },
-                    is: "⁨Write the launch post⁩ moved to position 2 of 2 in ⁨Doing⁩.",
-                },
-            ],
-        },
-        {
-            step: { action: "pointerUp" },
-            then: [
-                {
-                    observe: { kind: "texts", target: doingCards },
-                    is: ["Price the plans", "Write the launch post"],
-                },
-                { observe: { kind: "count", target: preview }, is: 0 },
-            ],
-        },
+        { pointerMove: card },
+        { pointerDown: {}, then: [{ count: preview, is: 0 }] },
+        { pointerMove: doing, then: [
+                { visible: preview, is: true },
+                { text: status, is: "⁨Write the launch post⁩ moved to position 2 of 2 in ⁨Doing⁩." },
+            ] },
+        { pointerUp: {}, then: [
+                { texts: doingCards, is: ["Price the plans", "Write the launch post"] },
+                { count: preview, is: 0 },
+            ] },
     ],
 });
 
@@ -99,28 +70,17 @@ export const boardLongPressAndDragAcrossColumns = defineScenario({
     interaction: viewInteraction,
     name: "longPressAndDragAcrossColumns",
     description: t`Long-press a card until it lifts, drag it into another column and drop it there.`,
-    given: { examples: [boardLaunch], globals: { pointer: "touch" } },
+    from: boardLaunch,
+    globals: { pointer: "touch" },
     parameters: {},
     when: [
-        { step: { action: "pointerMove", target: card } },
-        {
-            step: { action: "pointerDown" },
-            then: [{ observe: { kind: "count", target: preview }, is: 0 }],
-        },
-        {
-            step: { action: "pause", milliseconds: 500 },
-            then: [{ observe: { kind: "visible", target: preview }, is: true }],
-        },
-        { step: { action: "pointerMove", target: doing } },
-        {
-            step: { action: "pointerUp" },
-            then: [
-                {
-                    observe: { kind: "texts", target: doingCards },
-                    is: ["Price the plans", "Write the launch post"],
-                },
-            ],
-        },
+        { pointerMove: card },
+        { pointerDown: {}, then: [{ count: preview, is: 0 }] },
+        { wait: 500, then: [{ visible: preview, is: true }] },
+        { pointerMove: doing },
+        { pointerUp: {}, then: [
+                { texts: doingCards, is: ["Price the plans", "Write the launch post"] },
+            ] },
     ],
 });
 
@@ -136,18 +96,12 @@ export const boardWalkLongColumn = defineScenario({
     interaction: viewInteraction,
     name: "walkLongColumn",
     description: t`Jump to the end of a backlog that mounts only the cards in view, then move its last card across.`,
-    given: { examples: [boardLongBacklog] },
+    from: boardLongBacklog,
     parameters: {},
     when: [
-        { step: { action: "focus", target: { role: "option", name: "Ticket 1" } } },
-        { step: { action: "press", key: "End" } },
-        {
-            step: { action: "pause", milliseconds: 50 },
-            then: [{ observe: { kind: "focused" }, is: "Ticket 500" }],
-        },
-        {
-            step: { action: "press", key: "Alt+Shift+ArrowRight" },
-            then: [{ observe: { kind: "texts", target: nextCards }, is: ["Ticket 500"] }],
-        },
+        { focus: { role: "option", name: "Ticket 1" } },
+        { press: "End" },
+        { wait: 50, then: [{ focused: {}, is: "Ticket 500" }] },
+        { press: "Alt+Shift+ArrowRight", then: [{ texts: nextCards, is: ["Ticket 500"] }] },
     ],
 });

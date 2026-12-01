@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import { defineAction } from "@destack/object";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
 import { createSignal, For, handleOnPage, type JSX } from "@destack/view";
@@ -91,7 +91,7 @@ function Notes(): JSX.Element {
 }
 
 /** The actions on selected notes, over their end while any are selected. */
-export const actionBarNotes = defineExample({
+export const actionBarNotes = defineScenario({
     of: ActionBar,
     name: "notes",
     description: t`The actions on selected notes, over their end while any are selected.`,

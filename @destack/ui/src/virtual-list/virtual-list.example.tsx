@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, space, stroke } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { VirtualList } from "./virtual-list.tsx";
 
 /** The styles of the examples' lists and rows. */
@@ -60,14 +60,10 @@ const LINES = Array.from({ length: 10_000 }, (_, index) => ({
 }));
 
 /** A log of ten thousand lines of two heights. */
-export const virtualListLog = defineExample({
+export const virtualListLog = defineScenario({
     of: VirtualList,
     name: "log",
     description: t`A log of ten thousand lines of two heights, only the ones in view in the document.`,
-    properties: {
-        gap: 0,
-        "aria-label": "Log",
-    },
     render: (properties) => (
         <VirtualList
             each={LINES}
@@ -84,10 +80,14 @@ export const virtualListLog = defineExample({
             )}
         </VirtualList>
     ),
+    when: [{ set: {
+        gap: 0,
+        "aria-label": "Log",
+    } }],
 });
 
 /** A thousand days side by side. */
-export const virtualListDays = defineExample({
+export const virtualListDays = defineScenario({
     of: VirtualList,
     name: "days",
     description: t`A thousand days side by side, scrolled along the inline axis.`,
@@ -104,7 +104,7 @@ export const virtualListDays = defineExample({
 });
 
 /** Ten thousand cells in four columns. */
-export const virtualListGrid = defineExample({
+export const virtualListGrid = defineScenario({
     of: VirtualList,
     name: "grid",
     description: t`Ten thousand cells in four lanes with a gap.`,

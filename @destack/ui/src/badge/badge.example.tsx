@@ -1,17 +1,13 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { Cluster } from "../cluster/index.ts";
 import { Badge } from "./badge.tsx";
 
 /** A note's state and its number of comments. */
-export const badgeNoteState = defineExample({
+export const badgeNoteState = defineScenario({
     of: Badge,
     name: "noteState",
     description: t`A note's state and its number of comments.`,
-    properties: {
-        variant: "soft",
-        color: "gray",
-    },
     render: (properties) => (
         <Cluster>
             Groceries
@@ -19,17 +15,17 @@ export const badgeNoteState = defineExample({
             <Badge>3 comments</Badge>
         </Cluster>
     ),
+    when: [{ set: {
+        variant: "soft",
+        color: "gray",
+    } }],
 });
 
 /** The tags of a task, each in its hue's tint. */
-export const badgeTaskTags = defineExample({
+export const badgeTaskTags = defineScenario({
     of: Badge,
     name: "taskTags",
     description: t`The tags of a task, each in its hue's tint.`,
-    properties: {
-        variant: "soft",
-        color: "green",
-    },
     render: (properties) => (
         <Cluster>
             <Badge {...properties}>Site</Badge>
@@ -44,4 +40,8 @@ export const badgeTaskTags = defineExample({
             </Badge>
         </Cluster>
     ),
+    when: [{ set: {
+        variant: "soft",
+        color: "green",
+    } }],
 });

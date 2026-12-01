@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
@@ -33,14 +33,11 @@ const styles = style.create({
 });
 
 /** A notebook list beside the open note, the person choosing the split. */
-export const resizablePanelGroupNotebookSplit = defineExample({
+export const resizablePanelGroupNotebookSplit = defineScenario({
     of: ResizablePanelGroup,
     name: "notebookSplit",
     description: t`A notebook list beside the open note, the person choosing the split.`,
     layout: "padded",
-    properties: {
-        direction: "horizontal",
-    },
     render: (properties) => (
         <ResizablePanelGroup {...properties} xstyle={styles.split}>
             <ResizablePanel defaultSize={30} minSize={20} maxSize={50}>
@@ -54,18 +51,17 @@ export const resizablePanelGroupNotebookSplit = defineExample({
             </ResizablePanel>
         </ResizablePanelGroup>
     ),
+    when: [{ set: {
+        direction: "horizontal",
+    } }],
 });
 
 /** A notebook list collapsed beside the open note, its split saved for the next visit. */
-export const resizablePanelGroupNotebookCollapsed = defineExample({
+export const resizablePanelGroupNotebookCollapsed = defineScenario({
     of: ResizablePanelGroup,
     name: "notebookCollapsed",
     description: t`A notebook list collapsed beside the open note, its split saved for the next visit.`,
     layout: "padded",
-    properties: {
-        direction: "horizontal",
-        autoSaveId: "notebook-split",
-    },
     render: (properties) => (
         <ResizablePanelGroup {...properties} xstyle={styles.split}>
             <ResizablePanel defaultSize={0} minSize={20} maxSize={50} collapsible>
@@ -79,17 +75,18 @@ export const resizablePanelGroupNotebookCollapsed = defineExample({
             </ResizablePanel>
         </ResizablePanelGroup>
     ),
+    when: [{ set: {
+        direction: "horizontal",
+        autoSaveId: "notebook-split",
+    } }],
 });
 
 /** An inbox beside the open message in an 800px split, its list between 240 and 480 pixels. */
-export const resizablePanelGroupInboxSplit = defineExample({
+export const resizablePanelGroupInboxSplit = defineScenario({
     of: ResizablePanelGroup,
     name: "inboxSplit",
     description: t`An inbox beside the open message, its list between 240 and 480 pixels.`,
     layout: "padded",
-    properties: {
-        direction: "horizontal",
-    },
     render: (properties) => (
         <ResizablePanelGroup {...properties} xstyle={[styles.split, styles.fixed]}>
             <ResizablePanel defaultSize={40} minSize="240px" maxSize="480px">
@@ -103,10 +100,13 @@ export const resizablePanelGroupInboxSplit = defineExample({
             </ResizablePanel>
         </ResizablePanelGroup>
     ),
+    when: [{ set: {
+        direction: "horizontal",
+    } }],
 });
 
 /** A notebook list beside the open note, the divider between them set on its own. */
-export const resizableHandleDefault = defineExample({
+export const resizableHandleDefault = defineScenario({
     of: ResizableHandle,
     name: "default",
     description: t`A notebook list beside the open note, the divider between them set on its own.`,

@@ -10,16 +10,10 @@ export const tooltipShowOnFocus = defineScenario({
     interaction: viewInteraction,
     name: "showOnFocus",
     description: t`Show a tooltip at once while its trigger has the focus and hide it on Escape.`,
-    given: { examples: [tooltipArchiveButton] },
+    from: tooltipArchiveButton,
     parameters: {},
     when: [
-        {
-            step: { action: "focus", target: { role: "button", name: "Archive" } },
-            then: [{ observe: { kind: "visible", target: { role: "tooltip" } }, is: true }],
-        },
-        {
-            step: { action: "press", key: "Escape" },
-            then: [{ observe: { kind: "visible", target: { role: "tooltip" } }, is: false }],
-        },
+        { focus: { role: "button", name: "Archive" }, then: [{ visible: { role: "tooltip" }, is: true }] },
+        { press: "Escape", then: [{ visible: { role: "tooltip" }, is: false }] },
     ],
 });

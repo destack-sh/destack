@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { For, useEnvironment } from "@destack/view";
 import { Stack } from "../stack/index.ts";
 import { RelativeTime } from "./relative-time.tsx";
@@ -11,7 +11,7 @@ const MINUTE = 60_000;
 const MOMENTS = [0, -4, -90, -60 * 26, -60 * 24 * 9, 60 * 3, -60 * 24 * 60];
 
 /** Moments near now, and one far off written as a date. */
-export const relativeTimeMoments = defineExample({
+export const relativeTimeMoments = defineScenario({
     of: RelativeTime,
     name: "moments",
     description: t`Moments near now, and one far off written as a date.`,

@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { createSignal } from "@destack/view";
 import {
     Viewer,
@@ -121,7 +121,7 @@ function Photos(properties: {
 }
 
 /** A trip's photos in rows that fill the page. */
-export const galleryRows = defineExample({
+export const galleryRows = defineScenario({
     of: Gallery,
     name: "rows",
     description: t`A trip's photos in rows that fill the page.`,
@@ -130,7 +130,7 @@ export const galleryRows = defineExample({
 });
 
 /** A trip's photos as squares. */
-export const galleryGrid = defineExample({
+export const galleryGrid = defineScenario({
     of: Gallery,
     name: "grid",
     description: t`A trip's photos as squares.`,
@@ -139,7 +139,7 @@ export const galleryGrid = defineExample({
 });
 
 /** A trip's photos in columns, each under the shortest. */
-export const galleryMasonry = defineExample({
+export const galleryMasonry = defineScenario({
     of: Gallery,
     name: "masonry",
     description: t`A trip's photos in columns, each under the shortest.`,
@@ -148,7 +148,7 @@ export const galleryMasonry = defineExample({
 });
 
 /** The photos of a message: one to four of them, and the first five of many. */
-export const galleryCollage = defineExample({
+export const galleryCollage = defineScenario({
     of: Gallery,
     name: "collage",
     description: t`The photos of a message: one to four of them, and the first five of many.`,

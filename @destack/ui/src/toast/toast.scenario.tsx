@@ -10,16 +10,10 @@ export const toasterFocusWithShortcut = defineScenario({
     interaction: viewInteraction,
     name: "focusWithShortcut",
     description: t`Move the focus to the toasts with F6.`,
-    given: { examples: [toasterDefault] },
+    from: toasterDefault,
     parameters: {},
     when: [
-        {
-            step: { action: "click", target: { role: "button", name: "Archive" } },
-            then: [{ observe: { kind: "focused" }, is: "Archive" }],
-        },
-        {
-            step: { action: "press", key: "F6" },
-            then: [{ observe: { kind: "focused" }, is: "Notifications" }],
-        },
+        { click: { role: "button", name: "Archive" }, then: [{ focused: {}, is: "Archive" }] },
+        { press: "F6", then: [{ focused: {}, is: "Notifications" }] },
     ],
 });

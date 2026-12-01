@@ -16,36 +16,18 @@ export const resizablePanelGroupMoveToPixelLimits = defineScenario({
     interaction: viewInteraction,
     name: "moveToPixelLimits",
     description: t`Move a splitter with Home and End to its panel's limits in pixels.`,
-    given: { examples: [resizablePanelGroupInboxSplit] },
+    from: resizablePanelGroupInboxSplit,
     parameters: {},
     when: [
-        {
-            step: { action: "focus", target: splitter },
-            then: [
-                {
-                    observe: { kind: "attribute", target: splitter, name: "aria-valuemin" },
-                    is: "30",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "Home" },
-            then: [
-                {
-                    observe: { kind: "attribute", target: splitter, name: "aria-valuenow" },
-                    is: "30",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "End" },
-            then: [
-                {
-                    observe: { kind: "attribute", target: splitter, name: "aria-valuenow" },
-                    is: "60",
-                },
-            ],
-        },
+        { focus: splitter, then: [
+                { attribute: "aria-valuemin", of: splitter, is: "30" },
+            ] },
+        { press: "Home", then: [
+                { attribute: "aria-valuenow", of: splitter, is: "30" },
+            ] },
+        { press: "End", then: [
+                { attribute: "aria-valuenow", of: splitter, is: "60" },
+            ] },
     ],
 });
 
@@ -55,21 +37,16 @@ export const resizablePanelGroupDragBeside = defineScenario({
     interaction: viewInteraction,
     name: "dragBeside",
     description: t`Drag a splitter from a few pixels beside its line.`,
-    given: { examples: [resizablePanelGroupInboxSplit], globals: { locale: "en-US" } },
+    from: resizablePanelGroupInboxSplit,
+    globals: { locale: "en-US" },
     parameters: {},
     when: [
-        { step: { action: "pointerMove", target: group, position: { x: 324, y: 100 } } },
-        { step: { action: "pointerDown" } },
-        { step: { action: "pointerMove", target: group, position: { x: 404, y: 100 } } },
-        {
-            step: { action: "pointerUp" },
-            then: [
-                {
-                    observe: { kind: "attribute", target: splitter, name: "aria-valuenow" },
-                    is: "50",
-                },
-            ],
-        },
+        { pointerMove: group, position: { x: 324, y: 100 } },
+        { pointerDown: {} },
+        { pointerMove: group, position: { x: 404, y: 100 } },
+        { pointerUp: {}, then: [
+                { attribute: "aria-valuenow", of: splitter, is: "50" },
+            ] },
     ],
 });
 
@@ -79,20 +56,15 @@ export const resizablePanelGroupDragRightToLeft = defineScenario({
     interaction: viewInteraction,
     name: "dragRightToLeft",
     description: t`Drag a splitter to the left to widen the panel at the right.`,
-    given: { examples: [resizablePanelGroupInboxSplit], globals: { locale: "ar-EG" } },
+    from: resizablePanelGroupInboxSplit,
+    globals: { locale: "ar-EG" },
     parameters: {},
     when: [
-        { step: { action: "pointerMove", target: group, position: { x: 476, y: 100 } } },
-        { step: { action: "pointerDown" } },
-        { step: { action: "pointerMove", target: group, position: { x: 396, y: 100 } } },
-        {
-            step: { action: "pointerUp" },
-            then: [
-                {
-                    observe: { kind: "attribute", target: splitter, name: "aria-valuenow" },
-                    is: "50",
-                },
-            ],
-        },
+        { pointerMove: group, position: { x: 476, y: 100 } },
+        { pointerDown: {} },
+        { pointerMove: group, position: { x: 396, y: 100 } },
+        { pointerUp: {}, then: [
+                { attribute: "aria-valuenow", of: splitter, is: "50" },
+            ] },
     ],
 });

@@ -5,7 +5,7 @@ import house from "@destack/icon/phosphor/house";
 import lockSimple from "@destack/icon/phosphor/lock-simple";
 import warningCircle from "@destack/icon/phosphor/warning-circle";
 import wifiSlash from "@destack/icon/phosphor/wifi-slash";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, font, space, weight } from "@destack/theme/tokens.stylex";
@@ -49,14 +49,11 @@ const styles = style.create({
 });
 
 /** A welcome screen with its heading centered and its actions at the bottom. */
-export const coverWelcome = defineExample({
+export const coverWelcome = defineScenario({
     of: Cover,
     name: "welcome",
     description: t`A welcome screen with its heading centered and its actions at the bottom.`,
     layout: "fullscreen",
-    properties: {
-        minHeight: "32rem",
-    },
     render: (properties) => (
         <Cover {...properties}>
             <p {...style.attrs(text.sm, styles.brand)}>Destack</p>
@@ -71,17 +68,17 @@ export const coverWelcome = defineExample({
             </div>
         </Cover>
     ),
+    when: [{ set: {
+            minHeight: "32rem",
+        } }],
 });
 
 /** A page that was not found, with the way back home. */
-export const coverNotFound = defineExample({
+export const coverNotFound = defineScenario({
     of: Cover,
     name: "notFound",
     description: t`A page that was not found, with the way back home.`,
     layout: "fullscreen",
-    properties: {
-        minHeight: "28rem",
-    },
     render: (properties) => (
         <Cover {...properties}>
             <CoverCenter>
@@ -105,17 +102,17 @@ export const coverNotFound = defineExample({
             </CoverCenter>
         </Cover>
     ),
+    when: [{ set: {
+            minHeight: "28rem",
+        } }],
 });
 
 /** A page the person may not open, with a way to sign in as someone else. */
-export const coverForbidden = defineExample({
+export const coverForbidden = defineScenario({
     of: Cover,
     name: "forbidden",
     description: t`A page the person may not open, with a way to sign in as someone else.`,
     layout: "fullscreen",
-    properties: {
-        minHeight: "28rem",
-    },
     render: (properties) => (
         <Cover {...properties}>
             <CoverCenter>
@@ -139,17 +136,17 @@ export const coverForbidden = defineExample({
             </CoverCenter>
         </Cover>
     ),
+    when: [{ set: {
+            minHeight: "28rem",
+        } }],
 });
 
 /** A page that failed, with its code and request id to report and a way to try again. */
-export const coverError = defineExample({
+export const coverError = defineScenario({
     of: Cover,
     name: "error",
     description: t`A page that failed, with its code and request id to report and a way to try again.`,
     layout: "fullscreen",
-    properties: {
-        minHeight: "32rem",
-    },
     render: (properties) => (
         <Cover {...properties}>
             <CoverCenter>
@@ -186,17 +183,17 @@ export const coverError = defineExample({
             </CoverCenter>
         </Cover>
     ),
+    when: [{ set: {
+            minHeight: "32rem",
+        } }],
 });
 
 /** A page that cannot load while the device is offline, retrying once it reconnects. */
-export const coverOffline = defineExample({
+export const coverOffline = defineScenario({
     of: Cover,
     name: "offline",
     description: t`A page that cannot load while the device is offline, retrying once it reconnects.`,
     layout: "fullscreen",
-    properties: {
-        minHeight: "28rem",
-    },
     render: (properties) => (
         <Cover {...properties}>
             <CoverCenter>
@@ -220,4 +217,7 @@ export const coverOffline = defineExample({
             </CoverCenter>
         </Cover>
     ),
+    when: [{ set: {
+            minHeight: "28rem",
+        } }],
 });

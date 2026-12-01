@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { radius, space } from "@destack/theme/tokens.stylex";
 import { For } from "@destack/view";
@@ -41,13 +41,10 @@ const styles = style.create({
 });
 
 /** The photos of a note one at a time. */
-export const carouselTripPhotos = defineExample({
+export const carouselTripPhotos = defineScenario({
     of: Carousel,
     name: "tripPhotos",
     description: t`The photos of a note one at a time.`,
-    properties: {
-        "aria-label": "Photos",
-    },
     render: (properties) => (
         <Carousel {...properties} xstyle={styles.carousel}>
             <CarouselContent>
@@ -67,18 +64,16 @@ export const carouselTripPhotos = defineExample({
             <CarouselNext />
         </Carousel>
     ),
+    when: [{ set: {
+        "aria-label": "Photos",
+    } }],
 });
 
 /** Trip photos that rotate on their own, with a button that stops them and a dot per photo. */
-export const carouselTripPhotosRotating = defineExample({
+export const carouselTripPhotosRotating = defineScenario({
     of: Carousel,
     name: "tripPhotosRotating",
     description: t`Trip photos that rotate on their own, with a button that stops them and a dot per photo.`,
-    properties: {
-        "aria-label": "Trip photos",
-        loop: true,
-        autoplay: 5000,
-    },
     render: (properties) => (
         <Carousel {...properties} xstyle={styles.carousel}>
             <CarouselContent>
@@ -100,4 +95,9 @@ export const carouselTripPhotosRotating = defineExample({
             </Cluster>
         </Carousel>
     ),
+    when: [{ set: {
+        "aria-label": "Trip photos",
+        loop: true,
+        autoplay: 5000,
+    } }],
 });

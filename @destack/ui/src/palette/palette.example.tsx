@@ -6,7 +6,7 @@ import gear from "@destack/icon/phosphor/gear";
 import kanban from "@destack/icon/phosphor/kanban";
 import link from "@destack/icon/phosphor/link";
 import userPlus from "@destack/icon/phosphor/user-plus";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
 import { createSignal } from "@destack/view";
@@ -170,7 +170,7 @@ function rootOf(report: (summary: string) => void): PalettePage {
 }
 
 /** A workspace's palette: tasks with their actions and detail, a page to assign from, and views. */
-export const commandPaletteLaunch = defineExample({
+export const commandPaletteLaunch = defineScenario({
     of: CommandPalette,
     name: "launch",
     description: t`A workspace's palette: tasks with their actions and detail, assigning, and views.`,

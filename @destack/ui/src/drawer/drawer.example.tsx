@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { Button } from "../button/index.ts";
 import {
     Drawer,
@@ -13,7 +13,7 @@ import {
 } from "./drawer.tsx";
 
 /** The sharing options of a note in a drawer from the bottom. */
-export const drawerShareNote = defineExample({
+export const drawerShareNote = defineScenario({
     of: Drawer,
     name: "shareNote",
     description: t`The sharing options of a note in a drawer from the bottom.`,
@@ -43,11 +43,10 @@ export const drawerShareNote = defineExample({
 });
 
 /** The sharing drawer of a note open from the bottom. */
-export const drawerContentDefault = defineExample({
+export const drawerContentDefault = defineScenario({
     of: DrawerContent,
     name: "default",
     description: t`The sharing drawer of a note open from the bottom.`,
-    properties: { showHandle: true },
     render: (properties) => (
         <Drawer defaultOpen>
             <DrawerTrigger render={(attributes) => <Button {...attributes} variant="outline" />}>
@@ -71,10 +70,11 @@ export const drawerContentDefault = defineExample({
             </DrawerContent>
         </Drawer>
     ),
+    when: [{ set: { showHandle: true } }],
 });
 
 /** The comments of a note in a drawer that rests at half the screen or all of it. */
-export const drawerNoteComments = defineExample({
+export const drawerNoteComments = defineScenario({
     of: Drawer,
     name: "noteComments",
     description: t`The comments of a note in a drawer that rests at half the screen or all of it.`,
@@ -94,7 +94,7 @@ export const drawerNoteComments = defineExample({
 });
 
 /** A drawer that shares a note, and opens another one over it to pick a person. */
-export const drawerPickPerson = defineExample({
+export const drawerPickPerson = defineScenario({
     of: Drawer,
     name: "pickPerson",
     description: t`A drawer that shares a note, and opens another one over it to pick a person.`,

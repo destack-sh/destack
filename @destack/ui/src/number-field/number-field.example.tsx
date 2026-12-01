@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { createSignal } from "@destack/view";
@@ -32,7 +32,7 @@ const styles = style.create({
 });
 
 /** Numbers as amounts, shares, measures and counts. */
-export const numberFieldFormats = defineExample({
+export const numberFieldFormats = defineScenario({
     of: NumberField,
     name: "formats",
     description: t`Numbers as amounts, shares, measures and counts.`,
@@ -78,7 +78,7 @@ export const numberFieldFormats = defineExample({
 });
 
 /** A number between its buttons, from the parts. */
-export const numberFieldParts = defineExample({
+export const numberFieldParts = defineScenario({
     of: NumberField,
     name: "parts",
     description: t`A number between its buttons, from the parts.`,
@@ -102,7 +102,7 @@ export const numberFieldParts = defineExample({
 });
 
 /** A number its label scrubs, with what it settled on. */
-export const numberFieldScrub = defineExample({
+export const numberFieldScrub = defineScenario({
     of: NumberField,
     name: "scrub",
     description: t`A number its label scrubs, with what it settled on.`,
@@ -130,7 +130,7 @@ export const numberFieldScrub = defineExample({
 });
 
 /** A width in pixels, rem or percent, typed as a sum or scrubbed by its mark. */
-export const numberFieldUnits = defineExample({
+export const numberFieldUnits = defineScenario({
     of: NumberField,
     name: "units",
     description: t`A width in pixels, rem or percent, typed as a sum or scrubbed by its mark.`,

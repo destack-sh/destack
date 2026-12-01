@@ -16,28 +16,19 @@ export const tagFieldType = defineScenario({
     interaction: viewInteraction,
     name: "type",
     description: t`Add a tag by Enter, go to it by Backspace, and remove it by another.`,
-    given: { examples: [tagFieldNote] },
+    from: tagFieldNote,
     parameters: {},
     when: [
-        { step: { action: "click", target: input } },
-        { step: { action: "fill", target: input, value: "food" } },
-        {
-            step: { action: "press", key: "Enter" },
-            then: [
-                {
-                    observe: { kind: "texts", target: tags },
-                    is: ["travel", "lisbon", "spring", "food"],
-                },
-                { observe: { kind: "value", target: input }, is: "" },
-            ],
-        },
-        { step: { action: "press", key: "Backspace" } },
-        {
-            step: { action: "press", key: "Backspace" },
-            then: [
-                { observe: { kind: "texts", target: tags }, is: ["travel", "lisbon", "spring"] },
-                { observe: { kind: "text", target: { role: "status" } }, is: "Removed ⁨food⁩" },
-            ],
-        },
+        { click: input },
+        { fill: input, value: "food" },
+        { press: "Enter", then: [
+                { texts: tags, is: ["travel", "lisbon", "spring", "food"] },
+                { value: input, is: "" },
+            ] },
+        { press: "Backspace" },
+        { press: "Backspace", then: [
+                { texts: tags, is: ["travel", "lisbon", "spring"] },
+                { text: { role: "status" }, is: "Removed ⁨food⁩" },
+            ] },
     ],
 });

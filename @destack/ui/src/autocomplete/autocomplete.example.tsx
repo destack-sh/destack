@@ -1,11 +1,11 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { createSignal } from "@destack/view";
 import { ListBox, ListBoxEmpty, ListBoxItem } from "../list-box/index.ts";
 import { Autocomplete, AutocompleteInput } from "./autocomplete.tsx";
 
 /** A search over a list box of fruits, reporting the fruit chosen with Enter or a click. */
-export const autocompleteFruit = defineExample({
+export const autocompleteFruit = defineScenario({
     of: Autocomplete,
     name: "fruit",
     description: t`A search over a list box of fruits, reporting the fruit chosen with Enter or a click.`,
@@ -30,13 +30,10 @@ export const autocompleteFruit = defineExample({
 });
 
 /** A search that finds no fruit, showing the list box's empty note. */
-export const autocompleteNoFruit = defineExample({
+export const autocompleteNoFruit = defineScenario({
     of: Autocomplete,
     name: "noFruit",
     description: t`A search that finds no fruit, showing the list box's empty note.`,
-    properties: {
-        defaultValue: "kiwi",
-    },
     render: (properties) => (
         <Autocomplete {...properties}>
             <AutocompleteInput aria-label="Fruit" />
@@ -46,4 +43,7 @@ export const autocompleteNoFruit = defineExample({
             </ListBox>
         </Autocomplete>
     ),
+    when: [{ set: {
+        defaultValue: "kiwi",
+    } }],
 });

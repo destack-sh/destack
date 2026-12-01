@@ -1,11 +1,11 @@
 import { t } from "@destack/locale";
 import { Button } from "../button/index.ts";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { Icon } from "@destack/ui/icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip.tsx";
 
 /** What an icon-only archive button does. */
-export const tooltipArchiveButton = defineExample({
+export const tooltipArchiveButton = defineScenario({
     of: Tooltip,
     name: "archiveButton",
     description: t`What an icon-only archive button does.`,
@@ -23,7 +23,7 @@ export const tooltipArchiveButton = defineExample({
 });
 
 /** The archive button's tooltip shown above it. */
-export const tooltipContentDefault = defineExample({
+export const tooltipContentDefault = defineScenario({
     of: TooltipContent,
     name: "default",
     description: t`The archive button's tooltip shown above it.`,

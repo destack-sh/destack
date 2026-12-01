@@ -10,60 +10,33 @@ export const tabsSelectWithArrowKeys = defineScenario({
     interaction: viewInteraction,
     name: "selectWithArrowKeys",
     description: t`Select tabs as the arrow keys move the focus, skipping disabled tabs and wrapping.`,
-    given: { examples: [tabsTriggerDisabled] },
+    from: tabsTriggerDisabled,
     parameters: {},
     when: [
-        {
-            step: { action: "focus", target: { role: "tab", name: "Edit" } },
-            then: [
-                { observe: { kind: "focused" }, is: "Edit" },
-                { observe: { kind: "name", target: { role: "tab", selected: true } }, is: "Edit" },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowRight" },
-            then: [
-                { observe: { kind: "focused" }, is: "Preview" },
-                {
-                    observe: { kind: "name", target: { role: "tab", selected: true } },
-                    is: "Preview",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowRight" },
-            then: [
-                { observe: { kind: "focused" }, is: "Edit" },
-                { observe: { kind: "name", target: { role: "tab", selected: true } }, is: "Edit" },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowLeft" },
-            then: [
-                { observe: { kind: "focused" }, is: "Preview" },
-                {
-                    observe: { kind: "name", target: { role: "tab", selected: true } },
-                    is: "Preview",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "End" },
-            then: [
-                { observe: { kind: "focused" }, is: "Preview" },
-                {
-                    observe: { kind: "name", target: { role: "tab", selected: true } },
-                    is: "Preview",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "Home" },
-            then: [
-                { observe: { kind: "focused" }, is: "Edit" },
-                { observe: { kind: "name", target: { role: "tab", selected: true } }, is: "Edit" },
-            ],
-        },
+        { focus: { role: "tab", name: "Edit" }, then: [
+                { focused: {}, is: "Edit" },
+                { name: { role: "tab", selected: true }, is: "Edit" },
+            ] },
+        { press: "ArrowRight", then: [
+                { focused: {}, is: "Preview" },
+                { name: { role: "tab", selected: true }, is: "Preview" },
+            ] },
+        { press: "ArrowRight", then: [
+                { focused: {}, is: "Edit" },
+                { name: { role: "tab", selected: true }, is: "Edit" },
+            ] },
+        { press: "ArrowLeft", then: [
+                { focused: {}, is: "Preview" },
+                { name: { role: "tab", selected: true }, is: "Preview" },
+            ] },
+        { press: "End", then: [
+                { focused: {}, is: "Preview" },
+                { name: { role: "tab", selected: true }, is: "Preview" },
+            ] },
+        { press: "Home", then: [
+                { focused: {}, is: "Edit" },
+                { name: { role: "tab", selected: true }, is: "Edit" },
+            ] },
     ],
 });
 
@@ -73,35 +46,23 @@ export const tabsMoveWithoutSelecting = defineScenario({
     interaction: viewInteraction,
     name: "moveWithoutSelecting",
     description: t`Move the focus without selecting in manual activation, selecting on click.`,
-    given: { examples: [tabsManual] },
+    from: tabsManual,
     parameters: {},
     when: [
-        {
-            step: { action: "focus", target: { role: "tab", name: "Edit" } },
-            then: [
-                { observe: { kind: "focused" }, is: "Edit" },
-                { observe: { kind: "name", target: { role: "tab", selected: true } }, is: "Edit" },
-                { observe: { kind: "text", target: { role: "tabpanel" } }, is: "Editor" },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowRight" },
-            then: [
-                { observe: { kind: "focused" }, is: "Preview" },
-                { observe: { kind: "name", target: { role: "tab", selected: true } }, is: "Edit" },
-                { observe: { kind: "text", target: { role: "tabpanel" } }, is: "Editor" },
-            ],
-        },
-        {
-            step: { action: "click", target: { role: "tab", name: "Preview" } },
-            then: [
-                { observe: { kind: "focused" }, is: "Preview" },
-                {
-                    observe: { kind: "name", target: { role: "tab", selected: true } },
-                    is: "Preview",
-                },
-                { observe: { kind: "text", target: { role: "tabpanel" } }, is: "Rendered" },
-            ],
-        },
+        { focus: { role: "tab", name: "Edit" }, then: [
+                { focused: {}, is: "Edit" },
+                { name: { role: "tab", selected: true }, is: "Edit" },
+                { text: { role: "tabpanel" }, is: "Editor" },
+            ] },
+        { press: "ArrowRight", then: [
+                { focused: {}, is: "Preview" },
+                { name: { role: "tab", selected: true }, is: "Edit" },
+                { text: { role: "tabpanel" }, is: "Editor" },
+            ] },
+        { click: { role: "tab", name: "Preview" }, then: [
+                { focused: {}, is: "Preview" },
+                { name: { role: "tab", selected: true }, is: "Preview" },
+                { text: { role: "tabpanel" }, is: "Rendered" },
+            ] },
     ],
 });

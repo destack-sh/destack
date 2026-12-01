@@ -1,10 +1,10 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { PICTURES } from "../example/picture.ts";
 import { Glyph } from "./glyph.tsx";
 
 /** The icons of three pages: an emoji, a named icon and an uploaded image. */
-export const glyphPageIcons = defineExample({
+export const glyphPageIcons = defineScenario({
     of: Glyph,
     name: "pageIcons",
     description: t`The icons of three pages: an emoji, a named icon and an uploaded image.`,

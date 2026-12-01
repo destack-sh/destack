@@ -8,7 +8,7 @@ import { Cropper } from "./cropper.tsx";
 const frame = { css: "[data-slot=cropper-selection]" };
 
 /** Read the size of the part. */
-const size = { kind: "attribute", target: frame, name: "aria-description" } as const;
+const size = { attribute: "aria-description", of: frame } as const;
 
 /** Resize a part by the keys, and turn the image. */
 export const cropperResize = defineScenario({
@@ -16,21 +16,12 @@ export const cropperResize = defineScenario({
     interaction: viewInteraction,
     name: "resize",
     description: t`Resize a part by the keys, and turn the image.`,
-    given: { examples: [cropperPhoto] },
+    from: cropperPhoto,
     parameters: {},
     when: [
-        {
-            step: { action: "focus", target: frame },
-            then: [{ observe: size, is: "⁨200⁩ by ⁨120⁩ pixels" }],
-        },
-        {
-            step: { action: "press", key: "Alt+Shift+ArrowRight" },
-            then: [{ observe: size, is: "⁨236⁩ by ⁨120⁩ pixels" }],
-        },
-        {
-            step: { action: "click", target: { role: "button", name: "Rotate right" } },
-            then: [{ observe: size, is: "⁨120⁩ by ⁨236⁩ pixels" }],
-        },
+        { focus: frame, then: [{ ...size, is: "⁨200⁩ by ⁨120⁩ pixels" }] },
+        { press: "Alt+Shift+ArrowRight", then: [{ ...size, is: "⁨236⁩ by ⁨120⁩ pixels" }] },
+        { click: { role: "button", name: "Rotate right" }, then: [{ ...size, is: "⁨120⁩ by ⁨236⁩ pixels" }] },
     ],
 });
 
@@ -40,21 +31,12 @@ export const cropperZoom = defineScenario({
     interaction: viewInteraction,
     name: "zoom",
     description: t`Zoom a picture below its frame by the keys, as far as it goes.`,
-    given: { examples: [cropperProfile] },
+    from: cropperProfile,
     parameters: {},
     when: [
-        {
-            step: { action: "focus", target: frame },
-            then: [{ observe: size, is: "⁨360⁩ by ⁨360⁩ pixels" }],
-        },
-        {
-            step: { action: "press", key: "+" },
-            then: [{ observe: size, is: "⁨327⁩ by ⁨327⁩ pixels" }],
-        },
-        { step: { action: "press", key: "-" } },
-        {
-            step: { action: "press", key: "-" },
-            then: [{ observe: size, is: "⁨360⁩ by ⁨360⁩ pixels" }],
-        },
+        { focus: frame, then: [{ ...size, is: "⁨360⁩ by ⁨360⁩ pixels" }] },
+        { press: "+", then: [{ ...size, is: "⁨327⁩ by ⁨327⁩ pixels" }] },
+        { press: "-" },
+        { press: "-", then: [{ ...size, is: "⁨360⁩ by ⁨360⁩ pixels" }] },
     ],
 });

@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import arrowBendUpLeftIcon from "@destack/icon/phosphor/arrow-bend-up-left";
 import dotsThreeIcon from "@destack/icon/phosphor/dots-three";
 import smileyIcon from "@destack/icon/phosphor/smiley";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { useEnvironment } from "@destack/view";
 import { Avatar, AvatarFallback, AvatarImage } from "../avatar/index.ts";
 import { Bubble, BubbleContent, BubbleGroup } from "../bubble/index.ts";
@@ -27,7 +27,7 @@ import {
 const MINUTE = 60_000;
 
 /** Two messages of a team's channel, with actions over the one pointed at. */
-export const messageChannel = defineExample({
+export const messageChannel = defineScenario({
     of: Message,
     name: "channel",
     description: t`Two messages of a team's channel, with actions over the one pointed at.`,
@@ -95,7 +95,7 @@ export const messageChannel = defineExample({
 });
 
 /** A conversation in bubbles, one's own at the end. */
-export const messageDirect = defineExample({
+export const messageDirect = defineScenario({
     of: Message,
     name: "direct",
     description: t`A conversation in bubbles, one's own at the end, with whether it was read.`,
@@ -135,7 +135,7 @@ export const messageDirect = defineExample({
 });
 
 /** Grace's picture beside a long bubble, at its top or its tail. */
-export const messageAvatarBeside = defineExample({
+export const messageAvatarBeside = defineScenario({
     of: MessageAvatar,
     name: "beside",
     description: t`Grace's picture beside a long bubble, at its top or its tail.`,
@@ -161,15 +161,11 @@ export const messageAvatarBeside = defineExample({
 });
 
 /** Ada's message with its actions in view. */
-export const messageToolbarActions = defineExample({
+export const messageToolbarActions = defineScenario({
     of: MessageToolbar,
     name: "actions",
     description: t`Ada's message with its actions in view.`,
     layout: "padded",
-    properties: {
-        autohide: "never",
-        "aria-label": "Actions",
-    },
     render: (properties) => (
         <Message>
             <MessageContent>
@@ -190,4 +186,8 @@ export const messageToolbarActions = defineExample({
             </MessageContent>
         </Message>
     ),
+    when: [{ set: {
+        autohide: "never",
+        "aria-label": "Actions",
+    } }],
 });

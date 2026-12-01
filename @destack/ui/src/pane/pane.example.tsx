@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import fileIcon from "@destack/icon/phosphor/file";
 import plusIcon from "@destack/icon/phosphor/plus";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
@@ -56,7 +56,7 @@ const styles = style.create({
 });
 
 /** Files in panes, which split, merge and keep what is typed in them. */
-export const paneEditor = defineExample({
+export const paneEditor = defineScenario({
     of: PaneGroup,
     name: "editor",
     description: t`Files in panes, which split, merge and keep what is typed in them.`,
@@ -94,7 +94,7 @@ function Editor(): JSX.Element {
 }
 
 /** Files in panes, which take more from the desktop. */
-export const paneFiles = defineExample({
+export const paneFiles = defineScenario({
     of: PaneGroup,
     name: "files",
     description: t`Files in panes, which open and split with files from the desktop.`,
@@ -148,7 +148,7 @@ function Files(): JSX.Element {
 }
 
 /** The views of a dashboard in panes without tabs. */
-export const paneTiles = defineExample({
+export const paneTiles = defineScenario({
     of: PaneGroup,
     name: "tiles",
     description: t`A dashboard's views in panes without tabs, which move by their bars.`,
@@ -184,7 +184,7 @@ function Tiles(): JSX.Element {
 }
 
 /** Panes with tabs of one's own. */
-export const paneCustom = defineExample({
+export const paneCustom = defineScenario({
     of: PaneGroup,
     name: "custom",
     description: t`Panes with tabs, a look and a button of one's own.`,

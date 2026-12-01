@@ -13,21 +13,12 @@ export const colorPickerPick = defineScenario({
     interaction: viewInteraction,
     name: "pick",
     description: t`Press the middle of the area, step by the keys, and type a color.`,
-    given: { examples: [colorPickerAccent] },
+    from: colorPickerAccent,
     parameters: {},
     when: [
-        {
-            step: { action: "click", target: { css: "[data-slot=color-area-paint]" } },
-            then: [{ observe: { kind: "value", target: field }, is: "#7f5840" }],
-        },
-        {
-            step: { action: "press", key: "ArrowRight" },
-            then: [{ observe: { kind: "value", target: field }, is: "#7f573e" }],
-        },
-        { step: { action: "fill", target: field, value: "30a46c" } },
-        {
-            step: { action: "press", key: "Enter" },
-            then: [{ observe: { kind: "value", target: field }, is: "#30a46c" }],
-        },
+        { click: { css: "[data-slot=color-area-paint]" }, then: [{ value: field, is: "#7f5840" }] },
+        { press: "ArrowRight", then: [{ value: field, is: "#7f573e" }] },
+        { fill: field, value: "30a46c" },
+        { press: "Enter", then: [{ value: field, is: "#30a46c" }] },
     ],
 });

@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import type { LineRange } from "@destack/code";
 import tsx from "@destack/code/grammar/tsx";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { CopyButton } from "../copy-button/index.ts";
 import { createSignal } from "@destack/view";
 import { CodeBlock, CodeBlockContent, CodeBlockHeader, CodeBlockTitle } from "./code-block.tsx";
@@ -32,7 +32,7 @@ export default defineView({ type: note }, (properties: { readonly id: string }) 
 `;
 
 /** A note's view, numbered under its file name. */
-export const codeBlockView = defineExample({
+export const codeBlockView = defineScenario({
     of: CodeBlock,
     name: "view",
     description: t`A note's view, numbered under its file name.`,
@@ -48,7 +48,7 @@ export const codeBlockView = defineExample({
 });
 
 /** A note's view without a grammar or line numbers. */
-export const codeBlockViewPlain = defineExample({
+export const codeBlockViewPlain = defineScenario({
     of: CodeBlock,
     name: "viewPlain",
     description: t`A note's view without a grammar or line numbers.`,
@@ -63,11 +63,10 @@ export const codeBlockViewPlain = defineExample({
 });
 
 /** Some lines of a file whose selected lines stand out, long ones wrapped. */
-export const codeBlockLines = defineExample({
+export const codeBlockLines = defineScenario({
     of: CodeBlockContent,
     name: "lines",
     description: t`Some lines of a file, with a marked one and those a person selects by their numbers.`,
-    properties: { isNumbered: true, overflow: "wrap" },
     render: (properties) => {
         const [selection, setSelection] = createSignal<LineRange | undefined>({
             start: 7,
@@ -93,4 +92,5 @@ export const codeBlockLines = defineExample({
             </CodeBlock>
         );
     },
+    when: [{ set: { isNumbered: true, overflow: "wrap" } }],
 });

@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import warningCircleIcon from "@destack/icon/phosphor/warning-circle";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { Duration, Schedule, ScheduleLink, ScheduleLinkType, TimeZone } from "@destack/schema";
 import { createMemo, createSignal, Show, useLocale } from "@destack/view";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
@@ -80,14 +80,11 @@ const WIDE = 560;
 const TRACE: readonly TimelineItem[] = RUN.map((each) => Step.item(each));
 
 /** An agent's run: what each step is, how long it took, its tokens, and the one that failed. */
-export const timelineTrace = defineExample({
+export const timelineTrace = defineScenario({
     of: Timeline,
     name: "trace",
     description: t`An agent's run: each step's kind, time and tokens, and the one that failed.`,
     layout: "padded",
-    properties: {
-        axis: "offset",
-    },
     render: (properties) => {
         // leave the figures out where they would take the bars' room
         const locale = useLocale();
@@ -168,6 +165,9 @@ export const timelineTrace = defineExample({
             </Timeline>
         );
     },
+    when: [{ set: {
+        axis: "offset",
+    } }],
 });
 
 /** The start of the request, an instant in launch week. */
@@ -203,15 +203,15 @@ const SPANS: readonly TimelineItem[] = [
 ];
 
 /** A request's spans as the timeline draws them alone. */
-export const timelineRequest = defineExample({
+export const timelineRequest = defineScenario({
     of: Timeline,
     name: "request",
     description: t`A request's spans as the timeline draws them without children.`,
     layout: "padded",
-    properties: {
-        axis: "offset",
-    },
     render: (properties) => <Timeline {...properties} items={SPANS} />,
+    when: [{ set: {
+        axis: "offset",
+    } }],
 });
 
 /** Read the instant of a day's start in Vienna. */
@@ -293,7 +293,7 @@ function placed(items: readonly TimelineItem[], move: TimelineRowMove): Timeline
 }
 
 /** A launch plan whose moves push the tasks waiting on them, its critical path drawn solid. */
-export const timelinePlan = defineExample({
+export const timelinePlan = defineScenario({
     of: Timeline,
     name: "plan",
     description: t`A launch plan of linked tasks that move and stretch along the days.`,
@@ -525,7 +525,7 @@ const TEAM: readonly TimelineItem[] = [
 ];
 
 /** A team's week, each person a row, tasks moved in time and between people. */
-export const timelineTeam = defineExample({
+export const timelineTeam = defineScenario({
     of: Timeline,
     name: "team",
     description: t`A team's week, each person a row, tasks moved in time and between people.`,
@@ -555,7 +555,7 @@ export const timelineTeam = defineExample({
 });
 
 /** An agent's run, each step's time beside its bar. */
-export const timelineBarAddonTime = defineExample({
+export const timelineBarAddonTime = defineScenario({
     of: TimelineBarAddon,
     name: "time",
     description: t`An agent's run, each step's time beside its bar.`,

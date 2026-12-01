@@ -10,191 +10,61 @@ export const treeMoveThroughItems = defineScenario({
     interaction: viewInteraction,
     name: "moveThroughItems",
     description: t`Move through visible items, expand and enter parents, and return to them.`,
-    given: { examples: [treeWorkExpanded] },
+    from: treeWorkExpanded,
     parameters: {},
     when: [
-        {
-            step: { action: "focus", target: { role: "treeitem", name: "Trips" } },
-            then: [
-                { observe: { kind: "focused" }, is: "Trips" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "treeitem", name: "Trips" },
-                        state: "expanded",
-                    },
-                    is: false,
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowDown" },
-            then: [
-                { observe: { kind: "focused" }, is: "Work" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "treeitem", name: "Trips" },
-                        state: "expanded",
-                    },
-                    is: false,
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowDown" },
-            then: [
-                { observe: { kind: "focused" }, is: "Plans" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "treeitem", name: "Trips" },
-                        state: "expanded",
-                    },
-                    is: false,
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowUp" },
-            then: [
-                { observe: { kind: "focused" }, is: "Work" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "treeitem", name: "Trips" },
-                        state: "expanded",
-                    },
-                    is: false,
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowUp" },
-            then: [
-                { observe: { kind: "focused" }, is: "Trips" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "treeitem", name: "Trips" },
-                        state: "expanded",
-                    },
-                    is: false,
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowRight" },
-            then: [
-                { observe: { kind: "focused" }, is: "Trips" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "treeitem", name: "Trips" },
-                        state: "expanded",
-                    },
-                    is: true,
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowRight" },
-            then: [
-                { observe: { kind: "focused" }, is: "Lisbon" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "treeitem", name: "Trips" },
-                        state: "expanded",
-                    },
-                    is: true,
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowDown" },
-            then: [
-                { observe: { kind: "focused" }, is: "Porto" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "treeitem", name: "Trips" },
-                        state: "expanded",
-                    },
-                    is: true,
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowLeft" },
-            then: [
-                { observe: { kind: "focused" }, is: "Trips" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "treeitem", name: "Trips" },
-                        state: "expanded",
-                    },
-                    is: true,
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowLeft" },
-            then: [
-                { observe: { kind: "focused" }, is: "Trips" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "treeitem", name: "Trips" },
-                        state: "expanded",
-                    },
-                    is: false,
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "End" },
-            then: [
-                { observe: { kind: "focused" }, is: "Recipes" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "treeitem", name: "Trips" },
-                        state: "expanded",
-                    },
-                    is: false,
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "Home" },
-            then: [
-                { observe: { kind: "focused" }, is: "Trips" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "treeitem", name: "Trips" },
-                        state: "expanded",
-                    },
-                    is: false,
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "r" },
-            then: [
-                { observe: { kind: "focused" }, is: "Recipes" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "treeitem", name: "Trips" },
-                        state: "expanded",
-                    },
-                    is: false,
-                },
-            ],
-        },
+        { focus: { role: "treeitem", name: "Trips" }, then: [
+                { focused: {}, is: "Trips" },
+                { state: "expanded", of: { role: "treeitem", name: "Trips" }, is: false },
+            ] },
+        { press: "ArrowDown", then: [
+                { focused: {}, is: "Work" },
+                { state: "expanded", of: { role: "treeitem", name: "Trips" }, is: false },
+            ] },
+        { press: "ArrowDown", then: [
+                { focused: {}, is: "Plans" },
+                { state: "expanded", of: { role: "treeitem", name: "Trips" }, is: false },
+            ] },
+        { press: "ArrowUp", then: [
+                { focused: {}, is: "Work" },
+                { state: "expanded", of: { role: "treeitem", name: "Trips" }, is: false },
+            ] },
+        { press: "ArrowUp", then: [
+                { focused: {}, is: "Trips" },
+                { state: "expanded", of: { role: "treeitem", name: "Trips" }, is: false },
+            ] },
+        { press: "ArrowRight", then: [
+                { focused: {}, is: "Trips" },
+                { state: "expanded", of: { role: "treeitem", name: "Trips" }, is: true },
+            ] },
+        { press: "ArrowRight", then: [
+                { focused: {}, is: "Lisbon" },
+                { state: "expanded", of: { role: "treeitem", name: "Trips" }, is: true },
+            ] },
+        { press: "ArrowDown", then: [
+                { focused: {}, is: "Porto" },
+                { state: "expanded", of: { role: "treeitem", name: "Trips" }, is: true },
+            ] },
+        { press: "ArrowLeft", then: [
+                { focused: {}, is: "Trips" },
+                { state: "expanded", of: { role: "treeitem", name: "Trips" }, is: true },
+            ] },
+        { press: "ArrowLeft", then: [
+                { focused: {}, is: "Trips" },
+                { state: "expanded", of: { role: "treeitem", name: "Trips" }, is: false },
+            ] },
+        { press: "End", then: [
+                { focused: {}, is: "Recipes" },
+                { state: "expanded", of: { role: "treeitem", name: "Trips" }, is: false },
+            ] },
+        { press: "Home", then: [
+                { focused: {}, is: "Trips" },
+                { state: "expanded", of: { role: "treeitem", name: "Trips" }, is: false },
+            ] },
+        { press: "r", then: [
+                { focused: {}, is: "Recipes" },
+                { state: "expanded", of: { role: "treeitem", name: "Trips" }, is: false },
+            ] },
     ],
 });
 
@@ -204,29 +74,17 @@ export const treeSelectWithEnterAndClick = defineScenario({
     interaction: viewInteraction,
     name: "selectWithEnterAndClick",
     description: t`Select the focused item with Enter and a clicked item, reporting each.`,
-    given: { examples: [treeWorkExpanded] },
+    from: treeWorkExpanded,
     parameters: {},
     when: [
-        {
-            step: { action: "press", key: "Enter", target: { role: "treeitem", name: "Recipes" } },
-            then: [
-                {
-                    observe: { kind: "texts", target: { role: "treeitem", selected: true } },
-                    is: ["Recipes"],
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "recipes" },
-            ],
-        },
-        {
-            step: { action: "click", target: { role: "treeitem", name: "Plans" } },
-            then: [
-                {
-                    observe: { kind: "texts", target: { role: "treeitem", selected: true } },
-                    is: ["Plans"],
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "plans" },
-            ],
-        },
+        { press: "Enter", target: { role: "treeitem", name: "Recipes" }, then: [
+                { texts: { role: "treeitem", selected: true }, is: ["Recipes"] },
+                { text: { role: "status" }, is: "recipes" },
+            ] },
+        { click: { role: "treeitem", name: "Plans" }, then: [
+                { texts: { role: "treeitem", selected: true }, is: ["Plans"] },
+                { text: { role: "status" }, is: "plans" },
+            ] },
     ],
 });
 
@@ -236,13 +94,13 @@ export const treeIgnoreShortcutLetters = defineScenario({
     interaction: viewInteraction,
     name: "ignoreShortcutLetters",
     description: t`Leave the focus in place on a letter typed with a shortcut modifier.`,
-    given: { examples: [treeWorkExpanded] },
+    from: treeWorkExpanded,
     parameters: {},
     when: [
-        { action: "focus", target: { role: "treeitem", name: "Trips" } },
-        { action: "press", key: "Control+r" },
-        { action: "press", key: "Meta+r" },
-        { action: "press", key: "Alt+r" },
+        { focus: { role: "treeitem", name: "Trips" } },
+        { press: "Control+r" },
+        { press: "Meta+r" },
+        { press: "Alt+r" },
     ],
-    then: [{ observe: { kind: "focused" }, is: "Trips" }],
+    then: [{ focused: {}, is: "Trips" }],
 });

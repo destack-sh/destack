@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, space, swatch, weight, width } from "@destack/theme/tokens.stylex";
@@ -68,7 +68,7 @@ const READINGS = Array.from({ length: 10_000 }, (_, at) => ({
 }));
 
 /** A line per notebook of the notes written each month, with a tooltip and a legend. */
-export const chartLine = defineExample({
+export const chartLine = defineScenario({
     of: Chart,
     name: "line",
     description: t`A line per notebook of the notes written each month, with a tooltip and a legend.`,
@@ -98,7 +98,7 @@ export const chartLine = defineExample({
 });
 
 /** Ten thousand readings drawn as dots on a canvas, as large datasets draw. */
-export const chartCanvas = defineExample({
+export const chartCanvas = defineScenario({
     of: Chart,
     name: "canvas",
     description: t`Ten thousand readings drawn as dots on a canvas, as large datasets draw.`,
@@ -119,7 +119,7 @@ export const chartCanvas = defineExample({
 });
 
 /** The notes written each month in the work notebook as a filled area. */
-export const chartArea = defineExample({
+export const chartArea = defineScenario({
     of: Chart,
     name: "area",
     description: t`The notes written each month in the work notebook as a filled area.`,
@@ -145,14 +145,11 @@ export const chartArea = defineExample({
 });
 
 /** A bar per notebook of the notes in it. */
-export const chartBar = defineExample({
+export const chartBar = defineScenario({
     of: Chart,
     name: "bar",
     description: t`A bar per notebook of the notes in it.`,
     layout: "padded",
-    properties: {
-        height: 240,
-    },
     render: (properties) => (
         <Chart
             {...properties}
@@ -168,10 +165,13 @@ export const chartBar = defineExample({
             })}
         />
     ),
+    when: [{ set: {
+        height: 240,
+    } }],
 });
 
 /** A dot per note of its length against its edits. */
-export const chartScatter = defineExample({
+export const chartScatter = defineScenario({
     of: Chart,
     name: "scatter",
     description: t`A dot per note of its length against its edits.`,
@@ -193,7 +193,7 @@ export const chartScatter = defineExample({
 });
 
 /** A donut of the share of notes in each notebook. */
-export const chartPie = defineExample({
+export const chartPie = defineScenario({
     of: Chart,
     name: "pie",
     description: t`A donut of the share of notes in each notebook.`,
@@ -265,7 +265,7 @@ const card = style.create({
 });
 
 /** A card of the notes written this month: the figure, its change and the months before it. */
-export const chartCard = defineExample({
+export const chartCard = defineScenario({
     of: Chart,
     name: "card",
     description: t`A card of the notes written this month: the figure, its change and the months before.`,
@@ -307,7 +307,7 @@ export const chartCard = defineExample({
 });
 
 /** The notes written each month, stacked by notebook, with a legend. */
-export const chartStackedBar = defineExample({
+export const chartStackedBar = defineScenario({
     of: Chart,
     name: "stackedBar",
     description: t`The notes written each month, stacked by notebook, with a legend.`,
@@ -341,7 +341,7 @@ export const chartStackedBar = defineExample({
 const TOTAL = NOTEBOOKS.reduce((sum, notebook) => sum + notebook.notes, 0);
 
 /** A donut of the share of each notebook, its total of notes in the middle. */
-export const chartDonutTotal = defineExample({
+export const chartDonutTotal = defineScenario({
     of: Chart,
     name: "donutTotal",
     description: t`A donut of the share of each notebook, its total of notes in the middle.`,

@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { RowLayout } from "../gallery/layout.ts";
 import * as style from "@destack/style";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { color, radius, shadow, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { createSignal, omit } from "@destack/view";
@@ -86,7 +86,7 @@ function SymbolGrid(properties: {
 }
 
 /** Math symbols by section in a grid of three columns. */
-export const gridListSymbols = defineExample({
+export const gridListSymbols = defineScenario({
     of: GridList,
     name: "symbols",
     description: t`Math symbols by section in a grid of three columns, which the arrow keys move through and Enter picks from.`,
@@ -94,7 +94,7 @@ export const gridListSymbols = defineExample({
 });
 
 /** The symbol grid with two symbols unavailable, which the arrow keys pass over. */
-export const gridListSymbolsDisabled = defineExample({
+export const gridListSymbolsDisabled = defineScenario({
     of: GridList,
     name: "symbolsDisabled",
     description: t`The symbol grid with two symbols unavailable, which the arrow keys pass over.`,
@@ -102,7 +102,7 @@ export const gridListSymbolsDisabled = defineExample({
 });
 
 /** A grid list without symbols, showing its empty note. */
-export const gridListEmpty = defineExample({
+export const gridListEmpty = defineScenario({
     of: GridList,
     name: "empty",
     description: t`A grid list without symbols, showing its empty note.`,
@@ -179,7 +179,7 @@ const cards = style.create({
 });
 
 /** A launch's press kit as a gallery of cards, as many to a row as fit. */
-export const gridListGallery = defineExample({
+export const gridListGallery = defineScenario({
     of: GridList,
     name: "gallery",
     layout: "padded",
@@ -246,7 +246,7 @@ const people = style.create({
 });
 
 /** Five thousand people in one column under a search field, with only the rows in view rendered. */
-export const gridListPeople = defineExample({
+export const gridListPeople = defineScenario({
     of: GridList,
     name: "people",
     layout: "padded",
@@ -337,7 +337,7 @@ const reading = style.create({
 });
 
 /** Books in sections that stay in view, moved between them by a drag or Alt, Shift and arrows. */
-export const gridListReading = defineExample({
+export const gridListReading = defineScenario({
     of: GridList,
     name: "reading",
     layout: "padded",
@@ -425,7 +425,7 @@ const library = style.create({
 });
 
 /** Ten thousand photos in rows that fill the page, only those in view in the document. */
-export const gridListPhotos = defineExample({
+export const gridListPhotos = defineScenario({
     of: GridList,
     name: "photos",
     layout: "padded",

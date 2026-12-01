@@ -10,63 +10,33 @@ export const autocompleteFilterMoveAndChoose = defineScenario({
     interaction: viewInteraction,
     name: "filterMoveAndChoose",
     description: t`Filter a list box by the typed text and its keywords, move its focus from the search with the arrow keys, and choose with Enter.`,
-    given: { examples: [autocompleteFruit] },
+    from: autocompleteFruit,
     parameters: {},
     when: [
-        {
-            step: { action: "fill", target: { role: "combobox", name: "Fruit" }, value: "an" },
-            then: [
-                { observe: { kind: "texts", target: { role: "option" } }, is: ["Banana", "Mango"] },
-                {
-                    observe: { kind: "texts", target: { role: "option", selected: true } },
-                    is: ["Banana"],
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "" },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowDown" },
-            then: [
-                { observe: { kind: "texts", target: { role: "option" } }, is: ["Banana", "Mango"] },
-                {
-                    observe: { kind: "texts", target: { role: "option", selected: true } },
-                    is: ["Mango"],
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "" },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowDown" },
-            then: [
-                { observe: { kind: "texts", target: { role: "option" } }, is: ["Banana", "Mango"] },
-                {
-                    observe: { kind: "texts", target: { role: "option", selected: true } },
-                    is: ["Mango"],
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "" },
-            ],
-        },
-        {
-            step: { action: "fill", target: { role: "combobox", name: "Fruit" }, value: "trop" },
-            then: [
-                { observe: { kind: "texts", target: { role: "option" } }, is: ["Mango"] },
-                {
-                    observe: { kind: "texts", target: { role: "option", selected: true } },
-                    is: ["Mango"],
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "" },
-            ],
-        },
-        {
-            step: { action: "press", key: "Enter" },
-            then: [
-                { observe: { kind: "texts", target: { role: "option" } }, is: ["Mango"] },
-                {
-                    observe: { kind: "texts", target: { role: "option", selected: true } },
-                    is: ["Mango"],
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "Mango" },
-            ],
-        },
+        { fill: { role: "combobox", name: "Fruit" }, value: "an", then: [
+                { texts: { role: "option" }, is: ["Banana", "Mango"] },
+                { texts: { role: "option", selected: true }, is: ["Banana"] },
+                { text: { role: "status" }, is: "" },
+            ] },
+        { press: "ArrowDown", then: [
+                { texts: { role: "option" }, is: ["Banana", "Mango"] },
+                { texts: { role: "option", selected: true }, is: ["Mango"] },
+                { text: { role: "status" }, is: "" },
+            ] },
+        { press: "ArrowDown", then: [
+                { texts: { role: "option" }, is: ["Banana", "Mango"] },
+                { texts: { role: "option", selected: true }, is: ["Mango"] },
+                { text: { role: "status" }, is: "" },
+            ] },
+        { fill: { role: "combobox", name: "Fruit" }, value: "trop", then: [
+                { texts: { role: "option" }, is: ["Mango"] },
+                { texts: { role: "option", selected: true }, is: ["Mango"] },
+                { text: { role: "status" }, is: "" },
+            ] },
+        { press: "Enter", then: [
+                { texts: { role: "option" }, is: ["Mango"] },
+                { texts: { role: "option", selected: true }, is: ["Mango"] },
+                { text: { role: "status" }, is: "Mango" },
+            ] },
     ],
 });

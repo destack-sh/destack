@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import paperclip from "@destack/icon/phosphor/paperclip";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { createSignal, For } from "@destack/view";
 import { Button } from "../button/index.ts";
 import { Cluster } from "../cluster/index.ts";
@@ -17,7 +17,7 @@ import { Stack } from "../stack/index.ts";
 import { Dropzone, DropzoneOverlay, DropzoneRefusal, DropzoneTrigger } from "./dropzone.tsx";
 
 /** A trip's photos, dropped or chosen and shown at once. */
-export const dropzonePhotos = defineExample({
+export const dropzonePhotos = defineScenario({
     of: Dropzone,
     name: "photos",
     description: t`A trip's photos, dropped or chosen and shown at once.`,
@@ -52,14 +52,11 @@ export const dropzonePhotos = defineExample({
 });
 
 /** A message's text that takes files dropped anywhere on it, pasted into it or chosen beside it. */
-export const dropzoneMessage = defineExample({
+export const dropzoneMessage = defineScenario({
     of: Dropzone,
     name: "message",
     description: t`A message's text that takes files dropped anywhere on it, pasted into it or chosen beside it.`,
     layout: "padded",
-    properties: {
-        variant: "plain",
-    },
     render: (properties) => {
         const [files, setFiles] = createSignal<readonly File[]>([]);
 
@@ -99,17 +96,17 @@ export const dropzoneMessage = defineExample({
             </Dropzone>
         );
     },
+    when: [{ set: {
+        variant: "plain",
+    } }],
 });
 
 /** A ticket in one row, which takes a PDF or a picture. */
-export const dropzoneTicket = defineExample({
+export const dropzoneTicket = defineScenario({
     of: Dropzone,
     name: "ticket",
     description: t`A ticket in one row, which takes a PDF or a picture.`,
     layout: "padded",
-    properties: {
-        size: "sm",
-    },
     render: (properties) => (
         <Dropzone
             {...properties}
@@ -118,10 +115,13 @@ export const dropzoneTicket = defineExample({
             onFiles={() => {}}
         />
     ),
+    when: [{ set: {
+        size: "sm",
+    } }],
 });
 
 /** Files of any kind, and a zone that takes none now. */
-export const dropzoneFiles = defineExample({
+export const dropzoneFiles = defineScenario({
     of: Dropzone,
     name: "files",
     description: t`Files of any kind, and a zone that takes none now.`,
@@ -135,7 +135,7 @@ export const dropzoneFiles = defineExample({
 });
 
 /** An application's documents, two to four of them, which its form submits. */
-export const dropzoneForm = defineExample({
+export const dropzoneForm = defineScenario({
     of: Dropzone,
     name: "form",
     description: t`An application's documents, two to four of them, which its form submits.`,
@@ -199,14 +199,11 @@ export const dropzoneForm = defineExample({
 });
 
 /** A page that takes a folder dropped anywhere on it. */
-export const dropzonePage = defineExample({
+export const dropzonePage = defineScenario({
     of: Dropzone,
     name: "page",
     description: t`A page that takes a folder dropped anywhere on it.`,
     layout: "padded",
-    properties: {
-        variant: "plain",
-    },
     render: (properties) => {
         const [paths, setPaths] = createSignal<readonly string[]>([]);
 
@@ -236,4 +233,7 @@ export const dropzonePage = defineExample({
             </Dropzone>
         );
     },
+    when: [{ set: {
+        variant: "plain",
+    } }],
 });

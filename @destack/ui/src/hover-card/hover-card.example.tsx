@@ -1,9 +1,9 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "./hover-card.tsx";
 
 /** A person's profile while the pointer rests on a mention. */
-export const hoverCardMention = defineExample({
+export const hoverCardMention = defineScenario({
     of: HoverCard,
     name: "mention",
     description: t`A person's profile while the pointer rests on a mention.`,
@@ -19,7 +19,7 @@ export const hoverCardMention = defineExample({
 });
 
 /** The mention's profile card open below the mention. */
-export const hoverCardContentDefault = defineExample({
+export const hoverCardContentDefault = defineScenario({
     of: HoverCardContent,
     name: "default",
     description: t`The mention's profile card open below the mention.`,

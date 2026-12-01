@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { Stack } from "../stack/index.ts";
@@ -11,13 +11,10 @@ const styles = style.create({
 });
 
 /** A footer whose links a vertical line divides. */
-export const separatorFooterLinks = defineExample({
+export const separatorFooterLinks = defineScenario({
     of: Separator,
     name: "footerLinks",
     description: t`A footer whose links a vertical line divides.`,
-    properties: {
-        orientation: "vertical",
-    },
     render: (properties) => (
         <nav aria-label="Footer" {...style.attrs(styles.footer)}>
             <a href="/privacy">Privacy</a>
@@ -25,16 +22,16 @@ export const separatorFooterLinks = defineExample({
             <a href="/terms">Terms</a>
         </nav>
     ),
+    when: [{ set: {
+        orientation: "vertical",
+    } }],
 });
 
 /** Two sections of a settings page that a horizontal line divides. */
-export const separatorSections = defineExample({
+export const separatorSections = defineScenario({
     of: Separator,
     name: "sections",
     description: t`Two sections of a settings page that a horizontal line divides.`,
-    properties: {
-        orientation: "horizontal",
-    },
     render: (properties) => (
         <Stack>
             <p>Account</p>
@@ -42,4 +39,7 @@ export const separatorSections = defineExample({
             <p>Notifications</p>
         </Stack>
     ),
+    when: [{ set: {
+        orientation: "horizontal",
+    } }],
 });

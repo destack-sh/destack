@@ -1,16 +1,13 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { Card, CardDescription, CardHeader, CardTitle } from "../card/index.ts";
 import { Grid } from "./grid.tsx";
 
 /** A space's apps as cards in as many columns as fit. */
-export const gridApps = defineExample({
+export const gridApps = defineScenario({
     of: Grid,
     name: "apps",
     description: t`A space's apps as cards in as many columns as fit.`,
-    properties: {
-        min: "12rem",
-    },
     render: (properties) => (
         <Grid {...properties}>
             {[
@@ -28,16 +25,16 @@ export const gridApps = defineExample({
             ))}
         </Grid>
     ),
+    when: [{ set: {
+        min: "12rem",
+    } }],
 });
 
 /** A space's apps in wider columns. */
-export const gridAppsWide = defineExample({
+export const gridAppsWide = defineScenario({
     of: Grid,
     name: "appsWide",
     description: t`A space's apps in wider columns.`,
-    properties: {
-        min: "16rem",
-    },
     render: (properties) => (
         <Grid {...properties}>
             {[
@@ -55,4 +52,7 @@ export const gridAppsWide = defineExample({
             ))}
         </Grid>
     ),
+    when: [{ set: {
+        min: "16rem",
+    } }],
 });

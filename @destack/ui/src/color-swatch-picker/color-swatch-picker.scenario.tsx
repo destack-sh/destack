@@ -10,48 +10,24 @@ export const colorSwatchPickerChooseWithArrowKeys = defineScenario({
     interaction: viewInteraction,
     name: "chooseWithArrowKeys",
     description: t`Move the focus between swatches with the arrow keys, choosing each, and stop at the ends.`,
-    given: { examples: [colorSwatchPickerLabelColor] },
+    from: colorSwatchPickerLabelColor,
     parameters: {},
     when: [
-        {
-            step: { action: "focus", target: { role: "option", name: "purple" } },
-            then: [
-                { observe: { kind: "focused" }, is: "purple" },
-                {
-                    observe: { kind: "name", target: { role: "option", selected: true } },
-                    is: "purple",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowLeft" },
-            then: [
-                { observe: { kind: "focused" }, is: "orange" },
-                {
-                    observe: { kind: "name", target: { role: "option", selected: true } },
-                    is: "orange",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "Home" },
-            then: [
-                { observe: { kind: "focused" }, is: "cyan" },
-                {
-                    observe: { kind: "name", target: { role: "option", selected: true } },
-                    is: "cyan",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowLeft" },
-            then: [
-                { observe: { kind: "focused" }, is: "cyan" },
-                {
-                    observe: { kind: "name", target: { role: "option", selected: true } },
-                    is: "cyan",
-                },
-            ],
-        },
+        { focus: { role: "option", name: "purple" }, then: [
+                { focused: {}, is: "purple" },
+                { name: { role: "option", selected: true }, is: "purple" },
+            ] },
+        { press: "ArrowLeft", then: [
+                { focused: {}, is: "orange" },
+                { name: { role: "option", selected: true }, is: "orange" },
+            ] },
+        { press: "Home", then: [
+                { focused: {}, is: "cyan" },
+                { name: { role: "option", selected: true }, is: "cyan" },
+            ] },
+        { press: "ArrowLeft", then: [
+                { focused: {}, is: "cyan" },
+                { name: { role: "option", selected: true }, is: "cyan" },
+            ] },
     ],
 });

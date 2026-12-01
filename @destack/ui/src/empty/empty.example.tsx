@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { Icon } from "@destack/ui/icon";
 import { Button } from "../button/index.ts";
 import {
@@ -12,11 +12,10 @@ import {
 } from "./empty.tsx";
 
 /** A notebook list with no notebooks yet and the action that creates the first. */
-export const emptyNoNotebooks = defineExample({
+export const emptyNoNotebooks = defineScenario({
     of: EmptyMedia,
     name: "noNotebooks",
     description: t`A notebook list with no notebooks yet and the action that creates the first.`,
-    properties: { variant: "icon" },
     render: (properties) => (
         <Empty>
             <EmptyHeader>
@@ -31,10 +30,11 @@ export const emptyNoNotebooks = defineExample({
             </EmptyContent>
         </Empty>
     ),
+    when: [{ set: { variant: "icon" } }],
 });
 
 /** A search that found nothing, with the action that clears it. */
-export const emptySearchNoResults = defineExample({
+export const emptySearchNoResults = defineScenario({
     of: Empty,
     name: "searchNoResults",
     description: t`A search that found nothing, with the action that clears it.`,

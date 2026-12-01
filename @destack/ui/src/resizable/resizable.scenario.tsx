@@ -13,90 +13,27 @@ export const resizablePanelGroupMoveWithKeys = defineScenario({
     interaction: viewInteraction,
     name: "moveWithKeys",
     description: t`Move a splitter by a step with the arrow keys and to its limits with Home and End.`,
-    given: { examples: [resizablePanelGroupNotebookSplit] },
+    from: resizablePanelGroupNotebookSplit,
     parameters: {},
     when: [
-        {
-            step: {
-                action: "focus",
-                target: { role: "separator", name: "Resize the notebook list" },
-            },
-            then: [
-                {
-                    observe: {
-                        kind: "attribute",
-                        target: { role: "separator", name: "Resize the notebook list" },
-                        name: "aria-valuenow",
-                    },
-                    is: "30",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowRight" },
-            then: [
-                {
-                    observe: {
-                        kind: "attribute",
-                        target: { role: "separator", name: "Resize the notebook list" },
-                        name: "aria-valuenow",
-                    },
-                    is: "40",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowRight" },
-            then: [
-                {
-                    observe: {
-                        kind: "attribute",
-                        target: { role: "separator", name: "Resize the notebook list" },
-                        name: "aria-valuenow",
-                    },
-                    is: "50",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowRight" },
-            then: [
-                {
-                    observe: {
-                        kind: "attribute",
-                        target: { role: "separator", name: "Resize the notebook list" },
-                        name: "aria-valuenow",
-                    },
-                    is: "50",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "Home" },
-            then: [
-                {
-                    observe: {
-                        kind: "attribute",
-                        target: { role: "separator", name: "Resize the notebook list" },
-                        name: "aria-valuenow",
-                    },
-                    is: "20",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "End" },
-            then: [
-                {
-                    observe: {
-                        kind: "attribute",
-                        target: { role: "separator", name: "Resize the notebook list" },
-                        name: "aria-valuenow",
-                    },
-                    is: "50",
-                },
-            ],
-        },
+        { focus: { role: "separator", name: "Resize the notebook list" }, then: [
+                { attribute: "aria-valuenow", of: { role: "separator", name: "Resize the notebook list" }, is: "30" },
+            ] },
+        { press: "ArrowRight", then: [
+                { attribute: "aria-valuenow", of: { role: "separator", name: "Resize the notebook list" }, is: "40" },
+            ] },
+        { press: "ArrowRight", then: [
+                { attribute: "aria-valuenow", of: { role: "separator", name: "Resize the notebook list" }, is: "50" },
+            ] },
+        { press: "ArrowRight", then: [
+                { attribute: "aria-valuenow", of: { role: "separator", name: "Resize the notebook list" }, is: "50" },
+            ] },
+        { press: "Home", then: [
+                { attribute: "aria-valuenow", of: { role: "separator", name: "Resize the notebook list" }, is: "20" },
+            ] },
+        { press: "End", then: [
+                { attribute: "aria-valuenow", of: { role: "separator", name: "Resize the notebook list" }, is: "50" },
+            ] },
     ],
 });
 
@@ -106,50 +43,17 @@ export const resizablePanelGroupCollapseWithEnter = defineScenario({
     interaction: viewInteraction,
     name: "collapseWithEnter",
     description: t`Collapse a collapsible panel with Enter on its splitter and restore it to its smallest share.`,
-    given: { examples: [resizablePanelGroupNotebookCollapsed] },
+    from: resizablePanelGroupNotebookCollapsed,
     parameters: {},
     when: [
-        {
-            step: {
-                action: "focus",
-                target: { role: "separator", name: "Resize the notebook list" },
-            },
-            then: [
-                {
-                    observe: {
-                        kind: "attribute",
-                        target: { role: "separator", name: "Resize the notebook list" },
-                        name: "aria-valuenow",
-                    },
-                    is: "0",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "Enter" },
-            then: [
-                {
-                    observe: {
-                        kind: "attribute",
-                        target: { role: "separator", name: "Resize the notebook list" },
-                        name: "aria-valuenow",
-                    },
-                    is: "20",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "Enter" },
-            then: [
-                {
-                    observe: {
-                        kind: "attribute",
-                        target: { role: "separator", name: "Resize the notebook list" },
-                        name: "aria-valuenow",
-                    },
-                    is: "0",
-                },
-            ],
-        },
+        { focus: { role: "separator", name: "Resize the notebook list" }, then: [
+                { attribute: "aria-valuenow", of: { role: "separator", name: "Resize the notebook list" }, is: "0" },
+            ] },
+        { press: "Enter", then: [
+                { attribute: "aria-valuenow", of: { role: "separator", name: "Resize the notebook list" }, is: "20" },
+            ] },
+        { press: "Enter", then: [
+                { attribute: "aria-valuenow", of: { role: "separator", name: "Resize the notebook list" }, is: "0" },
+            ] },
     ],
 });

@@ -1,9 +1,9 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { CurveField } from "./curve-field.tsx";
 
 /** CSS's ease out, its control points to drag or move by arrows. */
-export const curveFieldDefault = defineExample({
+export const curveFieldDefault = defineScenario({
     of: CurveField,
     name: "default",
     description: t`CSS's ease out, its control points to drag or move by arrows.`,
@@ -13,7 +13,7 @@ export const curveFieldDefault = defineExample({
 });
 
 /** A curve that overshoots its end and comes back, as a playful ease does. */
-export const curveFieldOvershoot = defineExample({
+export const curveFieldOvershoot = defineScenario({
     of: CurveField,
     name: "overshoot",
     description: t`A curve that overshoots its end and comes back, as a playful ease does.`,

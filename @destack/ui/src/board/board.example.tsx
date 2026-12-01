@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { ActionMenu } from "../action/index.ts";
 import * as style from "@destack/style";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { createSignal, For, omit } from "@destack/view";
 import { present } from "@destack/schema";
 import { SortableMove } from "../sortable/index.ts";
@@ -230,18 +230,18 @@ function TeamBoard() {
 }
 
 /** A launch board whose cards and columns move by pointer, touch and keys. */
-export const boardLaunch = defineExample({
+export const boardLaunch = defineScenario({
     of: Board,
     name: "launch",
     description: t`A launch plan in three columns, cards and columns moving by pointer, touch and keys.`,
-    properties: {
-        label: "Launch",
-    },
     render: (properties) => <LaunchBoard {...properties} isFixed={false} />,
+    when: [{ set: {
+        label: "Launch",
+    } }],
 });
 
 /** A launch plan whose cards stay where they are. */
-export const boardLaunchFixedCards = defineExample({
+export const boardLaunchFixedCards = defineScenario({
     of: Board,
     name: "launchFixedCards",
     description: t`A launch plan whose cards stay where they are.`,
@@ -249,7 +249,7 @@ export const boardLaunchFixedCards = defineExample({
 });
 
 /** A team's board, a lane per person under the columns. */
-export const boardTeam = defineExample({
+export const boardTeam = defineScenario({
     of: Board,
     name: "team",
     description: t`A team's board, a lane per person under the shared columns.`,
@@ -311,7 +311,7 @@ function LongBoard() {
 }
 
 /** A backlog of five hundred cards that mounts only the cards in view. */
-export const boardLongBacklog = defineExample({
+export const boardLongBacklog = defineScenario({
     of: Board,
     name: "longBacklog",
     description: t`A backlog of five hundred cards that mounts only the cards in view.`,

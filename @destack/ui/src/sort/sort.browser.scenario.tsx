@@ -8,35 +8,20 @@ import { Sort } from "./sort.tsx";
 const items = { css: "[data-slot=sort-item]" };
 
 /** Turn a field around, then remove each, which closes the panel. */
-export const sortInPanel = defineScenario({
+export const sortReverseAndRemove = defineScenario({
     of: Sort,
     interaction: viewInteraction,
-    name: "panel",
+    name: "reverseAndRemove",
     description: t`Turn a field around, then remove each, which closes the panel.`,
-    given: { examples: [sortTasks] },
+    from: sortTasks,
     parameters: {},
     when: [
-        {
-            step: { action: "click", target: { role: "button", name: "2 sorts" } },
-            then: [{ observe: { kind: "count", target: items }, is: 2 }],
-        },
-        {
-            step: { action: "click", target: { role: "button", name: "Newest first" } },
-            then: [{ observe: { kind: "focused" }, is: "Oldest first" }],
-        },
-        {
-            step: {
-                action: "click",
-                target: { css: "[data-slot=sort-item][aria-label=Due] [data-slot=sort-remove]" },
-            },
-            then: [{ observe: { kind: "focused" }, is: "Remove sort" }],
-        },
-        {
-            step: { action: "press", key: "Enter" },
-            then: [
-                { observe: { kind: "focused" }, is: "Sort" },
-                { observe: { kind: "count", target: items }, is: 0 },
-            ],
-        },
+        { click: { role: "button", name: "2 sorts" }, then: [{ count: items, is: 2 }] },
+        { click: { role: "button", name: "Newest first" }, then: [{ focused: {}, is: "Oldest first" }] },
+        { click: { css: "[data-slot=sort-item][aria-label=Due] [data-slot=sort-remove]" }, then: [{ focused: {}, is: "Remove sort" }] },
+        { press: "Enter", then: [
+                { focused: {}, is: "Sort" },
+                { count: items, is: 0 },
+            ] },
     ],
 });

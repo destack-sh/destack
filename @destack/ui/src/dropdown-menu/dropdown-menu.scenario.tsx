@@ -10,207 +10,54 @@ export const dropdownMenuMoveThroughItems = defineScenario({
     interaction: viewInteraction,
     name: "moveThroughItems",
     description: t`Open a dropdown menu from its trigger onto its first item and move through it.`,
-    given: { examples: [dropdownMenuItemDisabled] },
+    from: dropdownMenuItemDisabled,
     parameters: {},
     when: [
-        {
-            step: { action: "click", target: { role: "button", name: "Note" } },
-            then: [
-                { observe: { kind: "focused" }, is: "Rename" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "button", name: "Note" },
-                        state: "expanded",
-                    },
-                    is: true,
-                },
-                {
-                    observe: {
-                        kind: "attribute",
-                        target: { css: "[data-slot=dropdown-menu-content]" },
-                        name: "data-popover-open",
-                    },
-                    is: "dropdown-menu-trigger",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowDown" },
-            then: [
-                { observe: { kind: "focused" }, is: "Move to" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "button", name: "Note" },
-                        state: "expanded",
-                    },
-                    is: true,
-                },
-                {
-                    observe: {
-                        kind: "attribute",
-                        target: { css: "[data-slot=dropdown-menu-content]" },
-                        name: "data-popover-open",
-                    },
-                    is: "dropdown-menu-trigger",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowDown" },
-            then: [
-                { observe: { kind: "focused" }, is: "Delete" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "button", name: "Note" },
-                        state: "expanded",
-                    },
-                    is: true,
-                },
-                {
-                    observe: {
-                        kind: "attribute",
-                        target: { css: "[data-slot=dropdown-menu-content]" },
-                        name: "data-popover-open",
-                    },
-                    is: "dropdown-menu-trigger",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowDown" },
-            then: [
-                { observe: { kind: "focused" }, is: "Rename" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "button", name: "Note" },
-                        state: "expanded",
-                    },
-                    is: true,
-                },
-                {
-                    observe: {
-                        kind: "attribute",
-                        target: { css: "[data-slot=dropdown-menu-content]" },
-                        name: "data-popover-open",
-                    },
-                    is: "dropdown-menu-trigger",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowUp" },
-            then: [
-                { observe: { kind: "focused" }, is: "Delete" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "button", name: "Note" },
-                        state: "expanded",
-                    },
-                    is: true,
-                },
-                {
-                    observe: {
-                        kind: "attribute",
-                        target: { css: "[data-slot=dropdown-menu-content]" },
-                        name: "data-popover-open",
-                    },
-                    is: "dropdown-menu-trigger",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "End" },
-            then: [
-                { observe: { kind: "focused" }, is: "Delete" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "button", name: "Note" },
-                        state: "expanded",
-                    },
-                    is: true,
-                },
-                {
-                    observe: {
-                        kind: "attribute",
-                        target: { css: "[data-slot=dropdown-menu-content]" },
-                        name: "data-popover-open",
-                    },
-                    is: "dropdown-menu-trigger",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "Home" },
-            then: [
-                { observe: { kind: "focused" }, is: "Rename" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "button", name: "Note" },
-                        state: "expanded",
-                    },
-                    is: true,
-                },
-                {
-                    observe: {
-                        kind: "attribute",
-                        target: { css: "[data-slot=dropdown-menu-content]" },
-                        name: "data-popover-open",
-                    },
-                    is: "dropdown-menu-trigger",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "d" },
-            then: [
-                { observe: { kind: "focused" }, is: "Delete" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "button", name: "Note" },
-                        state: "expanded",
-                    },
-                    is: true,
-                },
-                {
-                    observe: {
-                        kind: "attribute",
-                        target: { css: "[data-slot=dropdown-menu-content]" },
-                        name: "data-popover-open",
-                    },
-                    is: "dropdown-menu-trigger",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "m" },
-            then: [
-                { observe: { kind: "focused" }, is: "Move to" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "button", name: "Note" },
-                        state: "expanded",
-                    },
-                    is: true,
-                },
-                {
-                    observe: {
-                        kind: "attribute",
-                        target: { css: "[data-slot=dropdown-menu-content]" },
-                        name: "data-popover-open",
-                    },
-                    is: "dropdown-menu-trigger",
-                },
-            ],
-        },
+        { click: { role: "button", name: "Note" }, then: [
+                { focused: {}, is: "Rename" },
+                { state: "expanded", of: { role: "button", name: "Note" }, is: true },
+                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: "dropdown-menu-trigger" },
+            ] },
+        { press: "ArrowDown", then: [
+                { focused: {}, is: "Move to" },
+                { state: "expanded", of: { role: "button", name: "Note" }, is: true },
+                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: "dropdown-menu-trigger" },
+            ] },
+        { press: "ArrowDown", then: [
+                { focused: {}, is: "Delete" },
+                { state: "expanded", of: { role: "button", name: "Note" }, is: true },
+                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: "dropdown-menu-trigger" },
+            ] },
+        { press: "ArrowDown", then: [
+                { focused: {}, is: "Rename" },
+                { state: "expanded", of: { role: "button", name: "Note" }, is: true },
+                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: "dropdown-menu-trigger" },
+            ] },
+        { press: "ArrowUp", then: [
+                { focused: {}, is: "Delete" },
+                { state: "expanded", of: { role: "button", name: "Note" }, is: true },
+                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: "dropdown-menu-trigger" },
+            ] },
+        { press: "End", then: [
+                { focused: {}, is: "Delete" },
+                { state: "expanded", of: { role: "button", name: "Note" }, is: true },
+                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: "dropdown-menu-trigger" },
+            ] },
+        { press: "Home", then: [
+                { focused: {}, is: "Rename" },
+                { state: "expanded", of: { role: "button", name: "Note" }, is: true },
+                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: "dropdown-menu-trigger" },
+            ] },
+        { press: "d", then: [
+                { focused: {}, is: "Delete" },
+                { state: "expanded", of: { role: "button", name: "Note" }, is: true },
+                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: "dropdown-menu-trigger" },
+            ] },
+        { press: "m", then: [
+                { focused: {}, is: "Move to" },
+                { state: "expanded", of: { role: "button", name: "Note" }, is: true },
+                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: "dropdown-menu-trigger" },
+            ] },
     ],
 });
 
@@ -220,75 +67,24 @@ export const dropdownMenuCloseOnEscape = defineScenario({
     interaction: viewInteraction,
     name: "closeOnEscape",
     description: t`Close a dropdown menu on Escape and return the focus to its trigger.`,
-    given: { examples: [dropdownMenuItemDisabled] },
+    from: dropdownMenuItemDisabled,
     parameters: {},
     when: [
-        {
-            step: { action: "focus", target: { role: "button", name: "Note" } },
-            then: [
-                { observe: { kind: "focused" }, is: "Note" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "button", name: "Note" },
-                        state: "expanded",
-                    },
-                    is: false,
-                },
-                {
-                    observe: {
-                        kind: "attribute",
-                        target: { css: "[data-slot=dropdown-menu-content]" },
-                        name: "data-popover-open",
-                    },
-                    is: null,
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowUp" },
-            then: [
-                { observe: { kind: "focused" }, is: "Delete" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "button", name: "Note" },
-                        state: "expanded",
-                    },
-                    is: true,
-                },
-                {
-                    observe: {
-                        kind: "attribute",
-                        target: { css: "[data-slot=dropdown-menu-content]" },
-                        name: "data-popover-open",
-                    },
-                    is: "dropdown-menu-trigger",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "Escape" },
-            then: [
-                { observe: { kind: "focused" }, is: "Note" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "button", name: "Note" },
-                        state: "expanded",
-                    },
-                    is: false,
-                },
-                {
-                    observe: {
-                        kind: "attribute",
-                        target: { css: "[data-slot=dropdown-menu-content]" },
-                        name: "data-popover-open",
-                    },
-                    is: null,
-                },
-            ],
-        },
+        { focus: { role: "button", name: "Note" }, then: [
+                { focused: {}, is: "Note" },
+                { state: "expanded", of: { role: "button", name: "Note" }, is: false },
+                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: null },
+            ] },
+        { press: "ArrowUp", then: [
+                { focused: {}, is: "Delete" },
+                { state: "expanded", of: { role: "button", name: "Note" }, is: true },
+                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: "dropdown-menu-trigger" },
+            ] },
+        { press: "Escape", then: [
+                { focused: {}, is: "Note" },
+                { state: "expanded", of: { role: "button", name: "Note" }, is: false },
+                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: null },
+            ] },
     ],
 });
 
@@ -298,39 +94,19 @@ export const dropdownMenuChooseWithEnter = defineScenario({
     interaction: viewInteraction,
     name: "chooseWithEnter",
     description: t`Choose an item with Enter, running its action and closing the menu.`,
-    given: { examples: [dropdownMenuItemDisabled] },
+    from: dropdownMenuItemDisabled,
     parameters: {},
     when: [
-        {
-            step: { action: "click", target: { role: "button", name: "Note" } },
-            then: [
-                { observe: { kind: "focused" }, is: "Rename" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "button", name: "Note" },
-                        state: "expanded",
-                    },
-                    is: true,
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "" },
-            ],
-        },
-        {
-            step: { action: "press", key: "Enter" },
-            then: [
-                { observe: { kind: "focused" }, is: "Note" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "button", name: "Note" },
-                        state: "expanded",
-                    },
-                    is: false,
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "rename" },
-            ],
-        },
+        { click: { role: "button", name: "Note" }, then: [
+                { focused: {}, is: "Rename" },
+                { state: "expanded", of: { role: "button", name: "Note" }, is: true },
+                { text: { role: "status" }, is: "" },
+            ] },
+        { press: "Enter", then: [
+                { focused: {}, is: "Note" },
+                { state: "expanded", of: { role: "button", name: "Note" }, is: false },
+                { text: { role: "status" }, is: "rename" },
+            ] },
     ],
 });
 
@@ -340,99 +116,39 @@ export const dropdownMenuEnterAndLeaveSubmenu = defineScenario({
     interaction: viewInteraction,
     name: "enterAndLeaveSubmenu",
     description: t`Open a submenu with the arrow key toward it and leave it with the arrow key back.`,
-    given: { examples: [dropdownMenuItemDisabled] },
+    from: dropdownMenuItemDisabled,
     parameters: {},
     when: [
-        {
-            step: { action: "click", target: { role: "button", name: "Note" } },
-            then: [
-                { observe: { kind: "focused" }, is: "Rename" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { css: "[data-slot=dropdown-menu-sub-trigger]" },
-                        state: "expanded",
-                    },
-                    is: false,
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "" },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowDown" },
-            then: [
-                { observe: { kind: "focused" }, is: "Move to" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { css: "[data-slot=dropdown-menu-sub-trigger]" },
-                        state: "expanded",
-                    },
-                    is: false,
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "" },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowRight" },
-            then: [
-                { observe: { kind: "focused" }, is: "Trips" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { css: "[data-slot=dropdown-menu-sub-trigger]" },
-                        state: "expanded",
-                    },
-                    is: true,
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "" },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowLeft" },
-            then: [
-                { observe: { kind: "focused" }, is: "Move to" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { css: "[data-slot=dropdown-menu-sub-trigger]" },
-                        state: "expanded",
-                    },
-                    is: false,
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "" },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowRight" },
-            then: [
-                { observe: { kind: "focused" }, is: "Trips" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { css: "[data-slot=dropdown-menu-sub-trigger]" },
-                        state: "expanded",
-                    },
-                    is: true,
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "" },
-            ],
-        },
-        {
-            step: { action: "press", key: " " },
-            then: [
-                { observe: { kind: "focused" }, is: "Note" },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { css: "[data-slot=dropdown-menu-sub-trigger]" },
-                        state: "expanded",
-                    },
-                    is: false,
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "trips" },
-            ],
-        },
+        { click: { role: "button", name: "Note" }, then: [
+                { focused: {}, is: "Rename" },
+                { state: "expanded", of: { css: "[data-slot=dropdown-menu-sub-trigger]" }, is: false },
+                { text: { role: "status" }, is: "" },
+            ] },
+        { press: "ArrowDown", then: [
+                { focused: {}, is: "Move to" },
+                { state: "expanded", of: { css: "[data-slot=dropdown-menu-sub-trigger]" }, is: false },
+                { text: { role: "status" }, is: "" },
+            ] },
+        { press: "ArrowRight", then: [
+                { focused: {}, is: "Trips" },
+                { state: "expanded", of: { css: "[data-slot=dropdown-menu-sub-trigger]" }, is: true },
+                { text: { role: "status" }, is: "" },
+            ] },
+        { press: "ArrowLeft", then: [
+                { focused: {}, is: "Move to" },
+                { state: "expanded", of: { css: "[data-slot=dropdown-menu-sub-trigger]" }, is: false },
+                { text: { role: "status" }, is: "" },
+            ] },
+        { press: "ArrowRight", then: [
+                { focused: {}, is: "Trips" },
+                { state: "expanded", of: { css: "[data-slot=dropdown-menu-sub-trigger]" }, is: true },
+                { text: { role: "status" }, is: "" },
+            ] },
+        { press: " ", then: [
+                { focused: {}, is: "Note" },
+                { state: "expanded", of: { css: "[data-slot=dropdown-menu-sub-trigger]" }, is: false },
+                { text: { role: "status" }, is: "trips" },
+            ] },
     ],
 });
 
@@ -442,22 +158,15 @@ export const dropdownMenuLeaveUnavailableOptions = defineScenario({
     interaction: viewInteraction,
     name: "leaveUnavailableOptions",
     description: t`Leave an unavailable item without running it, keeping the menu open.`,
-    given: { examples: [dropdownMenuItemDisabled] },
+    from: dropdownMenuItemDisabled,
     parameters: {},
     when: [
-        { action: "click", target: { role: "button", name: "Note" } },
-        { action: "click", target: { role: "menuitem", name: "Duplicate" } },
+        { click: { role: "button", name: "Note" } },
+        { click: { role: "menuitem", name: "Duplicate" } },
     ],
     then: [
-        {
-            observe: {
-                kind: "state",
-                target: { role: "button", name: "Note" },
-                state: "expanded",
-            },
-            is: true,
-        },
-        { observe: { kind: "text", target: { role: "status", name: "Action" } }, is: "" },
+        { state: "expanded", of: { role: "button", name: "Note" }, is: true },
+        { text: { role: "status", name: "Action" }, is: "" },
     ],
 });
 
@@ -467,19 +176,12 @@ export const dropdownMenuOpenByOwner = defineScenario({
     interaction: viewInteraction,
     name: "openByOwner",
     description: t`Open a controlled dropdown menu by its open property onto its first item.`,
-    given: { examples: [dropdownMenuControlled] },
+    from: dropdownMenuControlled,
     parameters: {},
-    when: [{ action: "set", properties: { open: true } }],
+    when: [{ set: { open: true } }],
     then: [
-        {
-            observe: {
-                kind: "attribute",
-                target: { css: "[data-slot=dropdown-menu-content]" },
-                name: "data-popover-open",
-            },
-            is: "dropdown-menu-trigger",
-        },
-        { observe: { kind: "focused" }, is: "Rename" },
+        { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: "dropdown-menu-trigger" },
+        { focused: {}, is: "Rename" },
     ],
 });
 
@@ -489,62 +191,23 @@ export const dropdownMenuStayOpenUntilOwnerCloses = defineScenario({
     interaction: viewInteraction,
     name: "stayOpenUntilOwnerCloses",
     description: t`Ask to close a controlled dropdown menu on Escape, with the focus inside until its owner closes it.`,
-    given: { examples: [dropdownMenuControlled] },
+    from: dropdownMenuControlled,
     parameters: {},
     when: [
-        {
-            step: { action: "set", properties: { open: true } },
-            then: [
-                {
-                    observe: {
-                        kind: "attribute",
-                        target: { css: "[data-slot=dropdown-menu-content]" },
-                        name: "data-popover-open",
-                    },
-                    is: "dropdown-menu-trigger",
-                },
-                {
-                    observe: { kind: "text", target: { role: "status", name: "Requested" } },
-                    is: "",
-                },
-                { observe: { kind: "focused" }, is: "Rename" },
-            ],
-        },
-        {
-            step: { action: "press", key: "Escape" },
-            then: [
-                {
-                    observe: {
-                        kind: "attribute",
-                        target: { css: "[data-slot=dropdown-menu-content]" },
-                        name: "data-popover-open",
-                    },
-                    is: "dropdown-menu-trigger",
-                },
-                {
-                    observe: { kind: "text", target: { role: "status", name: "Requested" } },
-                    is: "false",
-                },
-                { observe: { kind: "focused" }, is: "Rename" },
-            ],
-        },
-        {
-            step: { action: "set", properties: { open: false } },
-            then: [
-                {
-                    observe: {
-                        kind: "attribute",
-                        target: { css: "[data-slot=dropdown-menu-content]" },
-                        name: "data-popover-open",
-                    },
-                    is: null,
-                },
-                {
-                    observe: { kind: "text", target: { role: "status", name: "Requested" } },
-                    is: "false",
-                },
-                { observe: { kind: "focused" }, is: "Note" },
-            ],
-        },
+        { set: { open: true }, then: [
+                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: "dropdown-menu-trigger" },
+                { text: { role: "status", name: "Requested" }, is: "" },
+                { focused: {}, is: "Rename" },
+            ] },
+        { press: "Escape", then: [
+                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: "dropdown-menu-trigger" },
+                { text: { role: "status", name: "Requested" }, is: "false" },
+                { focused: {}, is: "Rename" },
+            ] },
+        { set: { open: false }, then: [
+                { attribute: "data-popover-open", of: { css: "[data-slot=dropdown-menu-content]" }, is: null },
+                { text: { role: "status", name: "Requested" }, is: "false" },
+                { focused: {}, is: "Note" },
+            ] },
     ],
 });

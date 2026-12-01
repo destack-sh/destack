@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import {
     Menubar,
     MenubarCheckboxItem,
@@ -14,13 +14,10 @@ import {
 } from "./menubar.tsx";
 
 /** An editor's File and Edit menus. */
-export const menubarEditorMenus = defineExample({
+export const menubarEditorMenus = defineScenario({
     of: Menubar,
     name: "editorMenus",
     description: t`An editor's File and Edit menus.`,
-    properties: {
-        "aria-label": "Editor",
-    },
     render: (properties) => (
         <Menubar {...properties}>
             <MenubarMenu>
@@ -45,16 +42,16 @@ export const menubarEditorMenus = defineExample({
             </MenubarMenu>
         </Menubar>
     ),
+    when: [{ set: {
+        "aria-label": "Editor",
+    } }],
 });
 
 /** The editor's File menu open below its trigger. */
-export const menubarEditorMenusOpen = defineExample({
+export const menubarEditorMenusOpen = defineScenario({
     of: Menubar,
     name: "editorMenusOpen",
     description: t`The editor's File menu open below its trigger.`,
-    properties: {
-        "aria-label": "Editor",
-    },
     render: (properties) => (
         <Menubar {...properties}>
             <MenubarMenu defaultOpen>
@@ -77,10 +74,13 @@ export const menubarEditorMenusOpen = defineExample({
             </MenubarMenu>
         </Menubar>
     ),
+    when: [{ set: {
+        "aria-label": "Editor",
+    } }],
 });
 
 /** The editor's File menu open, laid out by its side and alignment. */
-export const menubarContentDefault = defineExample({
+export const menubarContentDefault = defineScenario({
     of: MenubarContent,
     name: "default",
     description: t`The editor's File menu open, laid out by its side and alignment.`,
@@ -98,7 +98,7 @@ export const menubarContentDefault = defineExample({
 });
 
 /** The editor's File menu, exporting set on its own. */
-export const menubarItemDefault = defineExample({
+export const menubarItemDefault = defineScenario({
     of: MenubarItem,
     name: "default",
     description: t`The editor's File menu, exporting set on its own.`,
@@ -116,7 +116,7 @@ export const menubarItemDefault = defineExample({
 });
 
 /** The editor's View menu, the ruler set on its own. */
-export const menubarCheckboxItemDefault = defineExample({
+export const menubarCheckboxItemDefault = defineScenario({
     of: MenubarCheckboxItem,
     name: "default",
     description: t`The editor's View menu, the ruler set on its own.`,
@@ -135,7 +135,7 @@ export const menubarCheckboxItemDefault = defineExample({
 });
 
 /** The editor's zoom levels, the largest set on its own. */
-export const menubarRadioItemDefault = defineExample({
+export const menubarRadioItemDefault = defineScenario({
     of: MenubarRadioItem,
     name: "default",
     description: t`The editor's zoom levels, the largest set on its own.`,

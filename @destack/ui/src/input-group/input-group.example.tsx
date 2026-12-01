@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { Icon } from "@destack/ui/icon";
 import { Kbd } from "../kbd/index.ts";
 import {
@@ -11,7 +11,7 @@ import {
 } from "./input-group.tsx";
 
 /** A note search with a leading icon, its shortcut and a clear button. */
-export const inputGroupNoteSearch = defineExample({
+export const inputGroupNoteSearch = defineScenario({
     of: InputGroup,
     name: "noteSearch",
     description: t`A note search with a leading icon, its shortcut and a clear button.`,
@@ -34,7 +34,7 @@ export const inputGroupNoteSearch = defineExample({
 });
 
 /** The note search marked invalid. */
-export const inputGroupNoteSearchInvalid = defineExample({
+export const inputGroupNoteSearchInvalid = defineScenario({
     of: InputGroup,
     name: "noteSearchInvalid",
     description: t`The note search marked invalid.`,
@@ -56,7 +56,7 @@ export const inputGroupNoteSearchInvalid = defineExample({
 });
 
 /** A note's link with its address beside the field. */
-export const inputGroupAddonDefault = defineExample({
+export const inputGroupAddonDefault = defineScenario({
     of: InputGroupAddon,
     name: "default",
     description: t`A note's link with its address beside the field.`,
@@ -71,11 +71,10 @@ export const inputGroupAddonDefault = defineExample({
 });
 
 /** A note's title typed into its group, beside its character limit. */
-export const inputGroupInputDefault = defineExample({
+export const inputGroupInputDefault = defineScenario({
     of: InputGroupInput,
     name: "default",
     description: t`A note's title typed into its group, beside its character limit.`,
-    properties: { placeholder: "Untitled" },
     render: (properties) => (
         <InputGroup>
             <InputGroupInput aria-label="Title" {...properties} />
@@ -84,4 +83,5 @@ export const inputGroupInputDefault = defineExample({
             </InputGroupAddon>
         </InputGroup>
     ),
+    when: [{ set: { placeholder: "Untitled" } }],
 });

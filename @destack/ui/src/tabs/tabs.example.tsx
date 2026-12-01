@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import fileIcon from "@destack/icon/phosphor/file";
-import { defineExample, type PropertiesOf } from "@destack/package/declare";
+import { defineScenario, type PropertiesOf } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { width } from "@destack/theme/tokens.stylex";
 import { createSignal, For, type JSX, omit } from "@destack/view";
@@ -41,16 +41,16 @@ const MONTHS = Array.from({ length: 12 }, (_, month) =>
 );
 
 /** A note's tabs as their defaults show them. */
-export const tabsDefault = defineExample({
+export const tabsDefault = defineScenario({
     of: Tabs,
     name: "default",
     description: t`A note's edit, preview and history tabs.`,
-    properties: { defaultValue: "edit" },
     render: (properties) => <NoteTabs {...properties} />,
+    when: [{ set: { defaultValue: "edit" } }],
 });
 
 /** A note's tabs in a narrow row, laid out by their list's variant and sizing. */
-export const tabsListDefault = defineExample({
+export const tabsListDefault = defineScenario({
     of: TabsList,
     name: "default",
     description: t`A note's tabs in a narrow row, laid out by their list's variant and sizing.`,
@@ -58,30 +58,30 @@ export const tabsListDefault = defineExample({
 });
 
 /** A note's tabs that select on Enter, Space or a click. */
-export const tabsManual = defineExample({
+export const tabsManual = defineScenario({
     of: Tabs,
     name: "manual",
     description: t`A note's tabs that select on Enter, Space or a click, not as the focus moves.`,
-    properties: { defaultValue: "edit", activationMode: "manual" },
     render: (properties) => <NoteTabs {...properties} />,
+    when: [{ set: { defaultValue: "edit", activationMode: "manual" } }],
 });
 
 /** A note's tabs, its history tab unavailable. */
-export const tabsTriggerDisabled = defineExample({
+export const tabsTriggerDisabled = defineScenario({
     of: TabsTrigger,
     name: "disabled",
     description: t`A note's tabs, its history tab unavailable.`,
-    properties: { disabled: true },
     render: (properties) => <NoteTabs defaultValue="edit" history={properties} />,
+    when: [{ set: { disabled: true } }],
 });
 
 /** A note's tabs with a mark sliding to the selected one. */
-export const tabsIndicator = defineExample({
+export const tabsIndicator = defineScenario({
     of: Tabs,
     name: "indicator",
     description: t`A note's tabs, a mark sliding to the selected one.`,
-    properties: { defaultValue: "edit" },
     render: (properties) => <NoteTabs {...properties} hasIndicator />,
+    when: [{ set: { defaultValue: "edit" } }],
 });
 
 /** Render a note's edit, preview and history tabs, varying the tabs, the list or a tab. */
@@ -117,7 +117,7 @@ function NoteTabs(
 }
 
 /** The files an editor has open, which close, reorder and end in a menu. */
-export const tabsFiles = defineExample({
+export const tabsFiles = defineScenario({
     of: Tabs,
     name: "files",
     description: t`The files an editor has open, which close, reorder and end in a menu.`,
@@ -184,11 +184,10 @@ function Files(properties: TabsProperties): JSX.Element {
 }
 
 /** More tabs than fit, which scroll. */
-export const tabsOverflowing = defineExample({
+export const tabsOverflowing = defineScenario({
     of: Tabs,
     name: "overflowing",
     description: t`More tabs than fit, which scroll with the sides that have more faded.`,
-    properties: { defaultValue: "March" },
     render: (properties) => (
         <Tabs {...properties}>
             <TabsList aria-label="Month">
@@ -199,14 +198,14 @@ export const tabsOverflowing = defineExample({
             <For each={MONTHS}>{(month) => <TabsContent value={month}>{month}</TabsContent>}</For>
         </Tabs>
     ),
+    when: [{ set: { defaultValue: "March" } }],
 });
 
 /** Tabs with names longer than they have room for. */
-export const tabsLong = defineExample({
+export const tabsLong = defineScenario({
     of: Tabs,
     name: "long",
     description: t`Notes as tabs whose names are longer than their room, which fade at their end.`,
-    properties: { defaultValue: "fair" },
     render: (properties) => (
         <Tabs {...properties} xstyle={styles.card}>
             <TabsList aria-label="Notes" sizing="shrink">
@@ -223,4 +222,5 @@ export const tabsLong = defineExample({
             </For>
         </Tabs>
     ),
+    when: [{ set: { defaultValue: "fair" } }],
 });

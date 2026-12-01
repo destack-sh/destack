@@ -1,11 +1,11 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { createSignal, Show } from "@destack/view";
 import { Field, FieldLabel } from "../field/index.ts";
 import { OtpField, OtpFieldGroup, OtpFieldSeparator, OtpFieldSlot } from "./otp-field.tsx";
 
 /** The six-digit code a sign-in sends, confirmed once all digits are in. */
-export const otpFieldSignInCode = defineExample({
+export const otpFieldSignInCode = defineScenario({
     of: OtpField,
     name: "signInCode",
     description: t`The six-digit code a sign-in sends, confirmed once all digits are in.`,
@@ -35,13 +35,10 @@ export const otpFieldSignInCode = defineExample({
 });
 
 /** The six-digit sign-in code marked invalid. */
-export const otpFieldSignInCodeInvalid = defineExample({
+export const otpFieldSignInCodeInvalid = defineScenario({
     of: OtpField,
     name: "signInCodeInvalid",
     description: t`The six-digit sign-in code marked invalid.`,
-    properties: {
-        "aria-invalid": "true",
-    },
     render: (properties) => (
         <Field>
             <FieldLabel>Sign-in code</FieldLabel>
@@ -60,16 +57,16 @@ export const otpFieldSignInCodeInvalid = defineExample({
             </OtpField>
         </Field>
     ),
+    when: [{ set: {
+        "aria-invalid": "true",
+    } }],
 });
 
 /** The six-digit sign-in code unavailable. */
-export const otpFieldSignInCodeDisabled = defineExample({
+export const otpFieldSignInCodeDisabled = defineScenario({
     of: OtpField,
     name: "signInCodeDisabled",
     description: t`The six-digit sign-in code unavailable.`,
-    properties: {
-        disabled: true,
-    },
     render: (properties) => (
         <Field>
             <FieldLabel>Sign-in code</FieldLabel>
@@ -88,4 +85,7 @@ export const otpFieldSignInCodeDisabled = defineExample({
             </OtpField>
         </Field>
     ),
+    when: [{ set: {
+        disabled: true,
+    } }],
 });

@@ -13,27 +13,12 @@ export const hoverCardRestAndLeave = defineScenario({
     interaction: viewInteraction,
     name: "restAndLeave",
     description: t`Open a hover card once the pointer rests on its link past the delay, and close it after.`,
-    given: { examples: [hoverCardMention] },
+    from: hoverCardMention,
     parameters: {},
     when: [
-        {
-            step: { action: "pointerMove", target: { role: "link", name: "@ada" } },
-            then: [{ observe: { kind: "visible", target: profile }, is: false }],
-        },
-        {
-            step: { action: "pause", milliseconds: 900 },
-            then: [{ observe: { kind: "visible", target: profile }, is: true }],
-        },
-        {
-            step: {
-                action: "pointerMove",
-                target: { role: "link", name: "@ada" },
-                position: { x: 400, y: -40 },
-            },
-        },
-        {
-            step: { action: "pause", milliseconds: 600 },
-            then: [{ observe: { kind: "visible", target: profile }, is: false }],
-        },
+        { pointerMove: { role: "link", name: "@ada" }, then: [{ visible: profile, is: false }] },
+        { wait: 900, then: [{ visible: profile, is: true }] },
+        { pointerMove: { role: "link", name: "@ada" }, position: { x: 400, y: -40 } },
+        { wait: 600, then: [{ visible: profile, is: false }] },
     ],
 });

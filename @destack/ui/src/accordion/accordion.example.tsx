@@ -1,15 +1,12 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./accordion.tsx";
 
 /** A help page's questions, one answer open at a time. */
-export const accordionHelpQuestions = defineExample({
+export const accordionHelpQuestions = defineScenario({
     of: Accordion,
     name: "helpQuestions",
     description: t`A help page's questions, one answer open at a time.`,
-    properties: {
-        defaultValue: "sharing",
-    },
     render: (properties) => (
         <Accordion {...properties}>
             <AccordionItem value="sharing">
@@ -22,10 +19,13 @@ export const accordionHelpQuestions = defineExample({
             </AccordionItem>
         </Accordion>
     ),
+    when: [{ set: {
+        defaultValue: "sharing",
+    } }],
 });
 
 /** A help page's questions with every answer open. */
-export const accordionHelpQuestionsExpanded = defineExample({
+export const accordionHelpQuestionsExpanded = defineScenario({
     of: Accordion,
     name: "helpQuestionsExpanded",
     description: t`A help page's questions with every answer open.`,
@@ -49,11 +49,10 @@ export const accordionHelpQuestionsExpanded = defineExample({
 });
 
 /** A help page's questions, the billing question set on its own. */
-export const accordionItemDefault = defineExample({
+export const accordionItemDefault = defineScenario({
     of: AccordionItem,
     name: "default",
     description: t`A help page's questions, the billing question set on its own.`,
-    properties: { disabled: true },
     render: (properties) => (
         <Accordion>
             <AccordionItem value="sharing">
@@ -70,4 +69,5 @@ export const accordionItemDefault = defineExample({
             </AccordionItem>
         </Accordion>
     ),
+    when: [{ set: { disabled: true } }],
 });

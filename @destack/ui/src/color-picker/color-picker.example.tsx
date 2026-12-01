@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import { HUES } from "@destack/style";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { createSignal } from "@destack/view";
@@ -28,16 +28,16 @@ const styles = style.create({
 });
 
 /** A color's area, hue and text. */
-export const colorPickerAccent = defineExample({
+export const colorPickerAccent = defineScenario({
     of: ColorPicker,
     name: "accent",
     description: t`A color's area, hue and text.`,
-    properties: { defaultValue: "#f76b15" },
     render: (properties) => <ColorPicker {...properties} />,
+    when: [{ set: { defaultValue: "#f76b15" } }],
 });
 
 /** A label's color in a popover, with presets and the screen's colors. */
-export const colorPickerLabel = defineExample({
+export const colorPickerLabel = defineScenario({
     of: ColorPicker,
     name: "label",
     description: t`A label's color in a popover, with its opacity, presets and the screen's colors.`,
@@ -80,7 +80,7 @@ export const colorPickerLabel = defineExample({
 });
 
 /** A color as people see it, by its lightness, chroma and hue. */
-export const colorPickerPerceived = defineExample({
+export const colorPickerPerceived = defineScenario({
     of: ColorPicker,
     name: "perceived",
     description: t`A color as people see it: lightness and chroma, the hue, and each as a number.`,
@@ -99,7 +99,7 @@ export const colorPickerPerceived = defineExample({
 });
 
 /** The channels of a color as sliders. */
-export const colorPickerChannels = defineExample({
+export const colorPickerChannels = defineScenario({
     of: ColorPicker,
     name: "channels",
     description: t`Red, green and blue as sliders.`,
@@ -113,7 +113,7 @@ export const colorPickerChannels = defineExample({
 });
 
 /** An accent's saturation and brightness, its hue kept. */
-export const colorAreaDefault = defineExample({
+export const colorAreaDefault = defineScenario({
     of: ColorArea,
     name: "default",
     description: t`An accent's saturation and brightness, its hue kept.`,
@@ -125,7 +125,7 @@ export const colorAreaDefault = defineExample({
 });
 
 /** An accent's hue as a slider. */
-export const colorSliderDefault = defineExample({
+export const colorSliderDefault = defineScenario({
     of: ColorSlider,
     name: "default",
     description: t`An accent's hue as a slider.`,
@@ -137,7 +137,7 @@ export const colorSliderDefault = defineExample({
 });
 
 /** An accent written out to edit. */
-export const colorFieldDefault = defineExample({
+export const colorFieldDefault = defineScenario({
     of: ColorField,
     name: "default",
     description: t`An accent written out to edit.`,
@@ -149,10 +149,10 @@ export const colorFieldDefault = defineExample({
 });
 
 /** A label's color, over squares where it is see-through. */
-export const colorSwatchDefault = defineExample({
+export const colorSwatchDefault = defineScenario({
     of: ColorSwatch,
     name: "default",
     description: t`A label's color, over squares where it is see-through.`,
-    properties: { color: "rgb(0 144 255 / 60%)" },
     render: (properties) => <ColorSwatch {...properties} />,
+    when: [{ set: { color: "rgb(0 144 255 / 60%)" } }],
 });

@@ -10,57 +10,36 @@ export const toggleGroupMoveWithArrowKeys = defineScenario({
     interaction: viewInteraction,
     name: "moveWithArrowKeys",
     description: t`Move the focus between a toggle group's items with arrow keys, Home and End, wrapping.`,
-    given: { examples: [toggleGroupUnaligned] },
+    from: toggleGroupUnaligned,
     parameters: {},
     when: [
-        {
-            step: { action: "focus", target: { role: "radio", name: "Left" } },
-            then: [
-                { observe: { kind: "focused" }, is: "Left" },
-                { observe: { kind: "name", target: { css: "[tabindex='0']" } }, is: "Left" },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowRight" },
-            then: [
-                { observe: { kind: "focused" }, is: "Center" },
-                { observe: { kind: "name", target: { css: "[tabindex='0']" } }, is: "Center" },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowRight" },
-            then: [
-                { observe: { kind: "focused" }, is: "Justify" },
-                { observe: { kind: "name", target: { css: "[tabindex='0']" } }, is: "Justify" },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowRight" },
-            then: [
-                { observe: { kind: "focused" }, is: "Left" },
-                { observe: { kind: "name", target: { css: "[tabindex='0']" } }, is: "Left" },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowLeft" },
-            then: [
-                { observe: { kind: "focused" }, is: "Justify" },
-                { observe: { kind: "name", target: { css: "[tabindex='0']" } }, is: "Justify" },
-            ],
-        },
-        {
-            step: { action: "press", key: "End" },
-            then: [
-                { observe: { kind: "focused" }, is: "Justify" },
-                { observe: { kind: "name", target: { css: "[tabindex='0']" } }, is: "Justify" },
-            ],
-        },
-        {
-            step: { action: "press", key: "Home" },
-            then: [
-                { observe: { kind: "focused" }, is: "Left" },
-                { observe: { kind: "name", target: { css: "[tabindex='0']" } }, is: "Left" },
-            ],
-        },
+        { focus: { role: "radio", name: "Left" }, then: [
+                { focused: {}, is: "Left" },
+                { name: { css: "[tabindex='0']" }, is: "Left" },
+            ] },
+        { press: "ArrowRight", then: [
+                { focused: {}, is: "Center" },
+                { name: { css: "[tabindex='0']" }, is: "Center" },
+            ] },
+        { press: "ArrowRight", then: [
+                { focused: {}, is: "Justify" },
+                { name: { css: "[tabindex='0']" }, is: "Justify" },
+            ] },
+        { press: "ArrowRight", then: [
+                { focused: {}, is: "Left" },
+                { name: { css: "[tabindex='0']" }, is: "Left" },
+            ] },
+        { press: "ArrowLeft", then: [
+                { focused: {}, is: "Justify" },
+                { name: { css: "[tabindex='0']" }, is: "Justify" },
+            ] },
+        { press: "End", then: [
+                { focused: {}, is: "Justify" },
+                { name: { css: "[tabindex='0']" }, is: "Justify" },
+            ] },
+        { press: "Home", then: [
+                { focused: {}, is: "Left" },
+                { name: { css: "[tabindex='0']" }, is: "Left" },
+            ] },
     ],
 });

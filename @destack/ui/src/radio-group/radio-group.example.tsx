@@ -1,18 +1,13 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { Label } from "../label/index.ts";
 import { RadioGroup, RadioGroupIndicator, RadioGroupItem } from "./radio-group.tsx";
 
 /** The density choices of a list. */
-export const radioGroupListDensity = defineExample({
+export const radioGroupListDensity = defineScenario({
     of: RadioGroup,
     name: "listDensity",
     description: t`The density choices of a list.`,
-    properties: {
-        name: "density",
-        "aria-label": "Density",
-        defaultValue: "regular",
-    },
     render: (properties) => (
         <RadioGroup {...properties}>
             <Label>
@@ -23,14 +18,18 @@ export const radioGroupListDensity = defineExample({
             </Label>
         </RadioGroup>
     ),
+    when: [{ set: {
+        name: "density",
+        "aria-label": "Density",
+        defaultValue: "regular",
+    } }],
 });
 
 /** The density choices of a list, the spacious radio set on its own. */
-export const radioGroupItemDefault = defineExample({
+export const radioGroupItemDefault = defineScenario({
     of: RadioGroupItem,
     name: "default",
     description: t`The density choices of a list, the spacious radio set on its own.`,
-    properties: { disabled: true },
     render: (properties) => (
         <RadioGroup name="density" aria-label="Density" defaultValue="regular">
             <Label>
@@ -41,18 +40,14 @@ export const radioGroupItemDefault = defineExample({
             </Label>
         </RadioGroup>
     ),
+    when: [{ set: { disabled: true } }],
 });
 
 /** The density choices composed from each radio and its indicator. */
-export const radioGroupListDensityComposed = defineExample({
+export const radioGroupListDensityComposed = defineScenario({
     of: RadioGroup,
     name: "listDensityComposed",
     description: t`The density choices composed from each radio and its indicator.`,
-    properties: {
-        name: "density",
-        "aria-label": "Density",
-        defaultValue: "regular",
-    },
     render: (properties) => (
         <RadioGroup {...properties}>
             <Label>
@@ -69,4 +64,9 @@ export const radioGroupListDensityComposed = defineExample({
             </Label>
         </RadioGroup>
     ),
+    when: [{ set: {
+        name: "density",
+        "aria-label": "Density",
+        defaultValue: "regular",
+    } }],
 });

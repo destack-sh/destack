@@ -10,28 +10,16 @@ export const tabsPressDraggable = defineScenario({
     interaction: viewInteraction,
     name: "pressDraggable",
     description: t`Select a tab that drags by pressing it, and go on by the keys.`,
-    given: { examples: [tabsFiles] },
+    from: tabsFiles,
     parameters: {},
     when: [
-        {
-            step: { action: "click", target: { role: "tab", name: "plan.md" } },
-            then: [
-                {
-                    observe: { kind: "name", target: { role: "tab", selected: true } },
-                    is: "plan.md",
-                },
-                { observe: { kind: "text", target: { role: "tabpanel" } }, is: "plan.md" },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowRight" },
-            then: [
-                { observe: { kind: "focused" }, is: "timeline.tsx" },
-                {
-                    observe: { kind: "name", target: { role: "tab", selected: true } },
-                    is: "timeline.tsx",
-                },
-            ],
-        },
+        { click: { role: "tab", name: "plan.md" }, then: [
+                { name: { role: "tab", selected: true }, is: "plan.md" },
+                { text: { role: "tabpanel" }, is: "plan.md" },
+            ] },
+        { press: "ArrowRight", then: [
+                { focused: {}, is: "timeline.tsx" },
+                { name: { role: "tab", selected: true }, is: "timeline.tsx" },
+            ] },
     ],
 });

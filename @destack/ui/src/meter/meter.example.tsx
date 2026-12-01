@@ -1,10 +1,10 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { Stack } from "../stack/index.ts";
 import { Meter, MeterLabel, MeterTrack, MeterValue } from "./meter.tsx";
 
 /** Storage used in a plan, getting full and nearly full. */
-export const meterStorage = defineExample({
+export const meterStorage = defineScenario({
     of: Meter,
     name: "storage",
     description: t`Storage used in a plan, getting full and nearly full.`,
@@ -30,7 +30,7 @@ export const meterStorage = defineExample({
 });
 
 /** A battery's charge, good when high, its bar alone. */
-export const meterBattery = defineExample({
+export const meterBattery = defineScenario({
     of: MeterTrack,
     name: "battery",
     description: t`A battery's charge, good when high, its bar alone.`,

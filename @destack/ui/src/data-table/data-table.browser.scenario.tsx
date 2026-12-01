@@ -13,45 +13,18 @@ export const dataTableFilterAndRename = defineScenario({
     interaction: viewInteraction,
     name: "filterAndRename",
     description: t`Narrow the tasks to one status, then rename a task in place.`,
-    given: { examples: [dataTableTasks] },
+    from: dataTableTasks,
     parameters: {},
     when: [
-        {
-            step: { action: "click", target: { role: "button", name: "Filter" } },
-            then: [{ observe: { kind: "focused" }, is: "Filter by…" }],
-        },
-        {
-            step: { action: "click", target: { role: "option", name: "Status" } },
-            then: [{ observe: { kind: "count", target: rows }, is: 4 }],
-        },
-        {
-            step: { action: "click", target: { role: "option", name: "Doing 2" } },
-            then: [{ observe: { kind: "count", target: rows }, is: 2 }],
-        },
-        { step: { action: "press", key: "Escape" } },
-        { step: { action: "click", target: { text: "Record the demo" } } },
-        {
-            step: { action: "press", key: "Enter" },
-            then: [{ observe: { kind: "focused" }, is: "Title" }],
-        },
-        {
-            step: {
-                action: "fill",
-                target: { role: "textbox", name: "Title" },
-                value: "Record the launch demo",
-            },
-        },
-        {
-            step: { action: "press", key: "Enter" },
-            then: [
-                {
-                    observe: {
-                        kind: "visible",
-                        target: { text: "Record the launch demo" },
-                    },
-                    is: true,
-                },
-            ],
-        },
+        { click: { role: "button", name: "Filter" }, then: [{ focused: {}, is: "Filter by…" }] },
+        { click: { role: "option", name: "Status" }, then: [{ count: rows, is: 4 }] },
+        { click: { role: "option", name: "Doing 2" }, then: [{ count: rows, is: 2 }] },
+        { press: "Escape" },
+        { click: { text: "Record the demo" } },
+        { press: "Enter", then: [{ focused: {}, is: "Title" }] },
+        { fill: { role: "textbox", name: "Title" }, value: "Record the launch demo" },
+        { press: "Enter", then: [
+                { visible: { text: "Record the launch demo" }, is: true },
+            ] },
     ],
 });

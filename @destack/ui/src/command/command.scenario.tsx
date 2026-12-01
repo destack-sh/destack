@@ -15,69 +15,33 @@ export const commandMoveHighlightWithArrowKeys = defineScenario({
     interaction: viewInteraction,
     name: "moveHighlightWithArrowKeys",
     description: t`Move the highlight with the arrow keys past disabled options, stopping at the ends, and choose with Enter.`,
-    given: { examples: [commandNoteCommands] },
+    from: commandNoteCommands,
     parameters: {},
     when: [
-        {
-            step: { action: "focus", target: { role: "combobox" } },
-            then: [
-                {
-                    observe: { kind: "name", target: { role: "option", selected: true } },
-                    is: "New note",
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "" },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowDown" },
-            then: [
-                {
-                    observe: { kind: "name", target: { role: "option", selected: true } },
-                    is: "Delete note",
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "" },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowDown" },
-            then: [
-                {
-                    observe: { kind: "name", target: { role: "option", selected: true } },
-                    is: "Appearance",
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "" },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowDown" },
-            then: [
-                {
-                    observe: { kind: "name", target: { role: "option", selected: true } },
-                    is: "Appearance",
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "" },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowUp" },
-            then: [
-                {
-                    observe: { kind: "name", target: { role: "option", selected: true } },
-                    is: "Delete note",
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "" },
-            ],
-        },
-        {
-            step: { action: "press", key: "Enter" },
-            then: [
-                {
-                    observe: { kind: "name", target: { role: "option", selected: true } },
-                    is: "Delete note",
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "Delete note" },
-            ],
-        },
+        { focus: { role: "combobox" }, then: [
+                { name: { role: "option", selected: true }, is: "New note" },
+                { text: { role: "status" }, is: "" },
+            ] },
+        { press: "ArrowDown", then: [
+                { name: { role: "option", selected: true }, is: "Delete note" },
+                { text: { role: "status" }, is: "" },
+            ] },
+        { press: "ArrowDown", then: [
+                { name: { role: "option", selected: true }, is: "Appearance" },
+                { text: { role: "status" }, is: "" },
+            ] },
+        { press: "ArrowDown", then: [
+                { name: { role: "option", selected: true }, is: "Appearance" },
+                { text: { role: "status" }, is: "" },
+            ] },
+        { press: "ArrowUp", then: [
+                { name: { role: "option", selected: true }, is: "Delete note" },
+                { text: { role: "status" }, is: "" },
+            ] },
+        { press: "Enter", then: [
+                { name: { role: "option", selected: true }, is: "Delete note" },
+                { text: { role: "status" }, is: "Delete note" },
+            ] },
     ],
 });
 
@@ -87,29 +51,17 @@ export const commandFollowControlledHighlight = defineScenario({
     interaction: viewInteraction,
     name: "followControlledHighlight",
     description: t`Follow a controlled highlight and report the value the arrow keys move to.`,
-    given: { examples: [commandControlledHighlight] },
+    from: commandControlledHighlight,
     parameters: {},
     when: [
-        {
-            step: { action: "press", key: "ArrowUp", target: { role: "combobox" } },
-            then: [
-                {
-                    observe: { kind: "name", target: { role: "option", selected: true } },
-                    is: "Appearance",
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "New note" },
-            ],
-        },
-        {
-            step: { action: "set", properties: { value: "New note" } },
-            then: [
-                {
-                    observe: { kind: "name", target: { role: "option", selected: true } },
-                    is: "New note",
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "New note" },
-            ],
-        },
+        { press: "ArrowUp", target: { role: "combobox" }, then: [
+                { name: { role: "option", selected: true }, is: "Appearance" },
+                { text: { role: "status" }, is: "New note" },
+            ] },
+        { set: { value: "New note" }, then: [
+                { name: { role: "option", selected: true }, is: "New note" },
+                { text: { role: "status" }, is: "New note" },
+            ] },
     ],
 });
 
@@ -119,36 +71,18 @@ export const commandJumpToEnds = defineScenario({
     interaction: viewInteraction,
     name: "jumpToEnds",
     description: t`Move the highlight to the last enabled option with End and back to the first with Home.`,
-    given: { examples: [commandNoteCommands] },
+    from: commandNoteCommands,
     parameters: {},
     when: [
-        {
-            step: { action: "focus", target: { role: "combobox" } },
-            then: [
-                {
-                    observe: { kind: "name", target: { role: "option", selected: true } },
-                    is: "New note",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "End" },
-            then: [
-                {
-                    observe: { kind: "name", target: { role: "option", selected: true } },
-                    is: "Appearance",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "Home" },
-            then: [
-                {
-                    observe: { kind: "name", target: { role: "option", selected: true } },
-                    is: "New note",
-                },
-            ],
-        },
+        { focus: { role: "combobox" }, then: [
+                { name: { role: "option", selected: true }, is: "New note" },
+            ] },
+        { press: "End", then: [
+                { name: { role: "option", selected: true }, is: "Appearance" },
+            ] },
+        { press: "Home", then: [
+                { name: { role: "option", selected: true }, is: "New note" },
+            ] },
     ],
 });
 
@@ -156,50 +90,29 @@ export const commandJumpToEnds = defineScenario({
 const pageChip = { css: "[data-slot=command-page-chip]" };
 
 /** Open a page from an option, leave it with Backspace, and run a choice on another. */
-export const commandPages = defineScenario({
+export const commandOpenAndLeavePage = defineScenario({
     of: Command,
     interaction: viewInteraction,
-    name: "pages",
+    name: "openAndLeavePage",
     description: t`Open a page from an option, leave it with Backspace, and run a choice on it.`,
-    given: { examples: [commandTaskActions] },
+    from: commandTaskActions,
     parameters: {},
     when: [
-        {
-            step: { action: "focus", target: { role: "combobox" } },
-            then: [{ observe: { kind: "count", target: pageChip }, is: 0 }],
-        },
-        {
-            step: { action: "press", key: "Enter" },
-            then: [
-                { observe: { kind: "count", target: pageChip }, is: 1 },
-                {
-                    observe: { kind: "visible", target: { role: "option", name: "Ada Lovelace" } },
-                    is: true,
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "Backspace" },
-            then: [
-                { observe: { kind: "count", target: pageChip }, is: 0 },
-                {
-                    observe: { kind: "visible", target: { role: "option", name: "Ada Lovelace" } },
-                    is: false,
-                },
-            ],
-        },
-        { step: { action: "press", key: "Enter" } },
-        { step: { action: "press", key: "ArrowDown" } },
-        {
-            step: { action: "press", key: "Enter" },
-            then: [
-                { observe: { kind: "count", target: pageChip }, is: 0 },
-                {
-                    observe: { kind: "visible", target: { text: "Assigned to Jonas Weber" } },
-                    is: true,
-                },
-            ],
-        },
+        { focus: { role: "combobox" }, then: [{ count: pageChip, is: 0 }] },
+        { press: "Enter", then: [
+                { count: pageChip, is: 1 },
+                { visible: { role: "option", name: "Ada Lovelace" }, is: true },
+            ] },
+        { press: "Backspace", then: [
+                { count: pageChip, is: 0 },
+                { visible: { role: "option", name: "Ada Lovelace" }, is: false },
+            ] },
+        { press: "Enter" },
+        { press: "ArrowDown" },
+        { press: "Enter", then: [
+                { count: pageChip, is: 0 },
+                { visible: { text: "Assigned to Jonas Weber" }, is: true },
+            ] },
     ],
 });
 
@@ -212,16 +125,10 @@ export const commandDetailFollowsHighlight = defineScenario({
     interaction: viewInteraction,
     name: "detailFollowsHighlight",
     description: t`Show the highlighted entry's detail beside the search's entries as the highlight moves.`,
-    given: { examples: [commandSearchDetail] },
+    from: commandSearchDetail,
     parameters: {},
     when: [
-        {
-            step: { action: "focus", target: { role: "combobox" } },
-            then: [{ observe: { kind: "name", target: detail }, is: "Trip to Lisbon" }],
-        },
-        {
-            step: { action: "press", key: "ArrowDown" },
-            then: [{ observe: { kind: "name", target: detail }, is: "Launch" }],
-        },
+        { focus: { role: "combobox" }, then: [{ name: detail, is: "Trip to Lisbon" }] },
+        { press: "ArrowDown", then: [{ name: detail, is: "Launch" }] },
     ],
 });

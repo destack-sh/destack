@@ -1,12 +1,12 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { Icon } from "@destack/ui/icon";
 import { Badge } from "../badge/index.ts";
 import { Button } from "../button/index.ts";
 import { VisuallyHidden } from "./visually-hidden.tsx";
 
 /** An icon button named by text only assistive technology reads. */
-export const visuallyHiddenIconButton = defineExample({
+export const visuallyHiddenIconButton = defineScenario({
     of: VisuallyHidden,
     name: "iconButton",
     description: t`An icon button named by text only assistive technology reads.`,
@@ -19,7 +19,7 @@ export const visuallyHiddenIconButton = defineExample({
 });
 
 /** An unread count whose unit only assistive technology reads. */
-export const visuallyHiddenUnreadCount = defineExample({
+export const visuallyHiddenUnreadCount = defineScenario({
     of: VisuallyHidden,
     name: "unreadCount",
     description: t`An unread count whose unit only assistive technology reads.`,

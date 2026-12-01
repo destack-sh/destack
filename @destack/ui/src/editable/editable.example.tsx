@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { weight } from "@destack/theme/tokens.stylex";
@@ -22,7 +22,7 @@ const styles = style.create({
 });
 
 /** A page's title and what it is about. */
-export const editablePage = defineExample({
+export const editablePage = defineScenario({
     of: Editable,
     name: "page",
     description: t`A page's title, put back where nothing is left, and what it is about, in lines.`,
@@ -47,7 +47,7 @@ export const editablePage = defineExample({
 });
 
 /** A name with buttons that change, keep and leave it. */
-export const editableButtons = defineExample({
+export const editableButtons = defineScenario({
     of: Editable,
     name: "buttons",
     description: t`A name with buttons that change, keep and leave it, and an empty one.`,

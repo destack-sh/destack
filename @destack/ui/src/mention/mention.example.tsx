@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import type { Choice } from "@destack/object";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { Mention } from "./mention.tsx";
 
 /** A person, an at sign before their name. */
@@ -15,7 +15,7 @@ const LAUNCH: Choice = {
 };
 
 /** A person and a page mentioned in a sentence. */
-export const mentionDefault = defineExample({
+export const mentionDefault = defineScenario({
     of: Mention,
     name: "default",
     description: t`A person and a page mentioned in a sentence.`,

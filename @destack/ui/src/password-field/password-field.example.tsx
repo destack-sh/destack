@@ -1,10 +1,10 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { Field, FieldError, FieldLabel } from "../field/index.ts";
 import { PasswordField } from "./password-field.tsx";
 
 /** A password a person gives. */
-export const passwordFieldSignIn = defineExample({
+export const passwordFieldSignIn = defineScenario({
     of: PasswordField,
     name: "signIn",
     description: t`A password a person gives.`,
@@ -17,7 +17,7 @@ export const passwordFieldSignIn = defineExample({
 });
 
 /** A secret that is refused. */
-export const passwordFieldInvalid = defineExample({
+export const passwordFieldInvalid = defineScenario({
     of: PasswordField,
     name: "invalid",
     description: t`A secret that is refused.`,

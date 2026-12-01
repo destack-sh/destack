@@ -10,86 +10,32 @@ export const menubarMoveAcrossMenus = defineScenario({
     interaction: viewInteraction,
     name: "moveAcrossMenus",
     description: t`Move between a menubar's triggers and cross from one open menu to the next.`,
-    given: { examples: [menubarEditorMenus] },
+    from: menubarEditorMenus,
     parameters: {},
     when: [
-        {
-            step: { action: "focus", target: { role: "menuitem", name: "File" } },
-            then: [
-                { observe: { kind: "focused" }, is: "File" },
-                {
-                    observe: {
-                        kind: "name",
-                        target: { css: "[data-slot=menubar-trigger][tabindex='0']" },
-                    },
-                    is: "File",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowRight" },
-            then: [
-                { observe: { kind: "focused" }, is: "Edit" },
-                {
-                    observe: {
-                        kind: "name",
-                        target: { css: "[data-slot=menubar-trigger][tabindex='0']" },
-                    },
-                    is: "Edit",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowRight" },
-            then: [
-                { observe: { kind: "focused" }, is: "File" },
-                {
-                    observe: {
-                        kind: "name",
-                        target: { css: "[data-slot=menubar-trigger][tabindex='0']" },
-                    },
-                    is: "File",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowDown" },
-            then: [
-                { observe: { kind: "focused" }, is: "New note" },
-                {
-                    observe: {
-                        kind: "name",
-                        target: { css: "[data-slot=menubar-trigger][tabindex='0']" },
-                    },
-                    is: "File",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowRight" },
-            then: [
-                { observe: { kind: "focused" }, is: "Undo" },
-                {
-                    observe: {
-                        kind: "name",
-                        target: { css: "[data-slot=menubar-trigger][tabindex='0']" },
-                    },
-                    is: "Edit",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "Escape" },
-            then: [
-                { observe: { kind: "focused" }, is: "Edit" },
-                {
-                    observe: {
-                        kind: "name",
-                        target: { css: "[data-slot=menubar-trigger][tabindex='0']" },
-                    },
-                    is: "Edit",
-                },
-            ],
-        },
+        { focus: { role: "menuitem", name: "File" }, then: [
+                { focused: {}, is: "File" },
+                { name: { css: "[data-slot=menubar-trigger][tabindex='0']" }, is: "File" },
+            ] },
+        { press: "ArrowRight", then: [
+                { focused: {}, is: "Edit" },
+                { name: { css: "[data-slot=menubar-trigger][tabindex='0']" }, is: "Edit" },
+            ] },
+        { press: "ArrowRight", then: [
+                { focused: {}, is: "File" },
+                { name: { css: "[data-slot=menubar-trigger][tabindex='0']" }, is: "File" },
+            ] },
+        { press: "ArrowDown", then: [
+                { focused: {}, is: "New note" },
+                { name: { css: "[data-slot=menubar-trigger][tabindex='0']" }, is: "File" },
+            ] },
+        { press: "ArrowRight", then: [
+                { focused: {}, is: "Undo" },
+                { name: { css: "[data-slot=menubar-trigger][tabindex='0']" }, is: "Edit" },
+            ] },
+        { press: "Escape", then: [
+                { focused: {}, is: "Edit" },
+                { name: { css: "[data-slot=menubar-trigger][tabindex='0']" }, is: "Edit" },
+            ] },
     ],
 });

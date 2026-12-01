@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import type { Root } from "hast";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { Badge } from "../badge/index.ts";
 import { Prose } from "../prose/index.ts";
 import { Content, type ContentElementProperties } from "./content.tsx";
@@ -45,7 +45,7 @@ function Strong(properties: ContentElementProperties) {
 }
 
 /** A release note rendered from its tree, its strong words swapped for badges. */
-export const contentNote = defineExample({
+export const contentNote = defineScenario({
     of: Content,
     name: "note",
     description: t`A release note rendered from its tree, its strong words swapped for badges.`,
@@ -83,7 +83,7 @@ const STEPS: Root = {
 };
 
 /** A setup guide rendered from its tree with the elements the tree has. */
-export const contentSetupSteps = defineExample({
+export const contentSetupSteps = defineScenario({
     of: Content,
     name: "setupSteps",
     description: t`A setup guide rendered from its tree with the elements the tree has.`,

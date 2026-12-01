@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import type { PlainTime } from "@destack/schema";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
@@ -14,7 +14,7 @@ const styles = style.create({
 });
 
 /** A time field that sets the hour a daily reminder rings. */
-export const timeFieldReminder = defineExample({
+export const timeFieldReminder = defineScenario({
     of: TimeField,
     name: "reminder",
     description: t`A time field that sets the hour a daily reminder rings.`,
@@ -31,18 +31,18 @@ export const timeFieldReminder = defineExample({
 });
 
 /** A date picker beside a time field that schedule a note's reminder at a day and time. */
-export const timeFieldBesideDatePicker = defineExample({
+export const timeFieldBesideDatePicker = defineScenario({
     of: TimeField,
     name: "besideDatePicker",
     description: t`A date picker beside a time field that schedule a note's reminder at a day and time.`,
-    properties: {
-        "aria-label": "Remind at",
-        defaultValue: "09:00",
-    },
     render: (properties) => (
         <div {...style.attrs(styles.row)}>
             <DatePicker aria-label="Remind on" defaultSelected={"2026-10-09"} />
             <TimeField {...properties} />
         </div>
     ),
+    when: [{ set: {
+        "aria-label": "Remind at",
+        defaultValue: "09:00",
+    } }],
 });

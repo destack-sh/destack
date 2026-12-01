@@ -16,41 +16,23 @@ export const sidebarResizeWithRail = defineScenario({
     interaction: viewInteraction,
     name: "resizeWithRail",
     description: t`Drag the rail to widen the sidebar, drag it past its narrowest to collapse it, and click it open.`,
-    given: { examples: [sidebarNotebooks] },
+    from: sidebarNotebooks,
     parameters: {},
     when: [
-        { step: { action: "pointerMove", target: rail, position: { x: 8, y: 200 } } },
-        { step: { action: "pointerDown" } },
-        { step: { action: "pointerMove", target: rail, position: { x: 108, y: 200 } } },
-        {
-            step: { action: "pointerUp" },
-            then: [
-                {
-                    observe: { kind: "attribute", target: sidebar, name: "data-open" },
-                    is: "",
-                },
-            ],
-        },
-        { step: { action: "pointerMove", target: rail, position: { x: 8, y: 200 } } },
-        { step: { action: "pointerDown" } },
-        { step: { action: "pointerMove", target: rail, position: { x: -400, y: 200 } } },
-        {
-            step: { action: "pointerUp" },
-            then: [
-                {
-                    observe: { kind: "attribute", target: sidebar, name: "data-closed" },
-                    is: "",
-                },
-            ],
-        },
-        {
-            step: { action: "click", target: rail },
-            then: [
-                {
-                    observe: { kind: "attribute", target: sidebar, name: "data-open" },
-                    is: "",
-                },
-            ],
-        },
+        { pointerMove: rail, position: { x: 8, y: 200 } },
+        { pointerDown: {} },
+        { pointerMove: rail, position: { x: 108, y: 200 } },
+        { pointerUp: {}, then: [
+                { attribute: "data-open", of: sidebar, is: "" },
+            ] },
+        { pointerMove: rail, position: { x: 8, y: 200 } },
+        { pointerDown: {} },
+        { pointerMove: rail, position: { x: -400, y: 200 } },
+        { pointerUp: {}, then: [
+                { attribute: "data-closed", of: sidebar, is: "" },
+            ] },
+        { click: rail, then: [
+                { attribute: "data-open", of: sidebar, is: "" },
+            ] },
     ],
 });

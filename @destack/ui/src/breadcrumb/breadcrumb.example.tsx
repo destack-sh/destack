@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import {
     Breadcrumb,
     BreadcrumbEllipsis,
@@ -11,7 +11,7 @@ import {
 } from "./breadcrumb.tsx";
 
 /** The trail from a notebook to one of its notes. */
-export const breadcrumbNoteTrail = defineExample({
+export const breadcrumbNoteTrail = defineScenario({
     of: Breadcrumb,
     name: "noteTrail",
     description: t`The trail from a notebook to one of its notes.`,
@@ -35,7 +35,7 @@ export const breadcrumbNoteTrail = defineExample({
 });
 
 /** A long trail with its middle steps left out. */
-export const breadcrumbLongTrail = defineExample({
+export const breadcrumbLongTrail = defineScenario({
     of: Breadcrumb,
     name: "longTrail",
     description: t`A long trail with its middle steps left out.`,

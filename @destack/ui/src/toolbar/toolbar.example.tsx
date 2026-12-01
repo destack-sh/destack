@@ -3,7 +3,7 @@ import boldIcon from "@destack/icon/phosphor/text-b";
 import italicIcon from "@destack/icon/phosphor/text-italic";
 import undoIcon from "@destack/icon/phosphor/arrow-counter-clockwise";
 import redoIcon from "@destack/icon/phosphor/arrow-clockwise";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { Icon } from "../icon/index.ts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select/index.ts";
 import { Input } from "../input/index.ts";
@@ -11,7 +11,7 @@ import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 import { Toolbar, ToolbarButton, ToolbarGroup, ToolbarSeparator } from "./toolbar.tsx";
 
 /** The controls of a text. */
-export const toolbarText = defineExample({
+export const toolbarText = defineScenario({
     of: Toolbar,
     name: "text",
     description: t`The controls of a text.`,

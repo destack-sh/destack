@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import type { GradientJson, Paint } from "@destack/style";
 import { GradientPicker, PaintPicker, PaintSwatch } from "./paint-picker.tsx";
 
@@ -30,53 +30,53 @@ const GLOW: Paint = {
 };
 
 /** A card's background: a sunset sky. */
-export const paintPickerDefault = defineExample({
+export const paintPickerDefault = defineScenario({
     of: PaintPicker,
     name: "default",
     description: t`A card's background: a sunset sky, its kind, shape, stops and blend.`,
-    properties: { defaultValue: { kind: "gradient", gradient: SUNSET } },
     render: (properties) => <PaintPicker {...properties} />,
+    when: [{ set: { defaultValue: { kind: "gradient", gradient: SUNSET } } }],
 });
 
 /** A label's color, one color with its opacity. */
-export const paintPickerSolid = defineExample({
+export const paintPickerSolid = defineScenario({
     of: PaintPicker,
     name: "solid",
     description: t`A label's color, one color with its opacity.`,
-    properties: { defaultValue: { kind: "solid", color: "#0090ff99" } },
     render: (properties) => <PaintPicker {...properties} />,
+    when: [{ set: { defaultValue: { kind: "solid", color: "#0090ff99" } } }],
 });
 
 /** A page's paper, an image tiled from the top. */
-export const paintPickerImage = defineExample({
+export const paintPickerImage = defineScenario({
     of: PaintPicker,
     name: "image",
     description: t`A page's paper, an image tiled from the top.`,
-    properties: {
+    render: (properties) => <PaintPicker {...properties} />,
+    when: [{ set: {
         defaultValue: {
             kind: "image",
             source: "https://images.example.com/paper.png",
             fit: "tile",
             position: { x: 0.5, y: 0 },
         },
-    },
-    render: (properties) => <PaintPicker {...properties} />,
+    } }],
 });
 
 /** A sunset sky's stops on their own. */
-export const gradientPickerDefault = defineExample({
+export const gradientPickerDefault = defineScenario({
     of: GradientPicker,
     name: "default",
     description: t`A sunset sky's shape, stops and blend.`,
-    properties: { defaultValue: SUNSET },
     render: (properties) => <GradientPicker {...properties} />,
+    when: [{ set: { defaultValue: SUNSET } }],
 });
 
 /** A glow, over squares where it is see-through. */
-export const paintSwatchDefault = defineExample({
+export const paintSwatchDefault = defineScenario({
     of: PaintSwatch,
     name: "default",
     description: t`A glow from the top left, over squares where it is see-through.`,
-    properties: { paint: GLOW },
     render: (properties) => <PaintSwatch {...properties} />,
+    when: [{ set: { paint: GLOW } }],
 });

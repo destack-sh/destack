@@ -1,12 +1,12 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { Checkbox } from "../checkbox/index.ts";
 import { Input } from "../input/index.ts";
 import { Stack } from "../stack/index.ts";
 import { Label } from "./label.tsx";
 
 /** A label next to the checkbox it names. */
-export const labelTermsCheckbox = defineExample({
+export const labelTermsCheckbox = defineScenario({
     of: Label,
     name: "termsCheckbox",
     description: t`A label next to the checkbox it names.`,
@@ -19,7 +19,7 @@ export const labelTermsCheckbox = defineExample({
 });
 
 /** A label above the field it names. */
-export const labelNameField = defineExample({
+export const labelNameField = defineScenario({
     of: Label,
     name: "nameField",
     description: t`A label above the field it names.`,

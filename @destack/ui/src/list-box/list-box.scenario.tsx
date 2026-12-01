@@ -10,75 +10,39 @@ export const listBoxMoveAndChoose = defineScenario({
     interaction: viewInteraction,
     name: "moveAndChoose",
     description: t`Move the focus with the arrow keys past an unavailable option, stopping at the end, choose with Space, and jump with Home and a typed letter.`,
-    given: { examples: [listBoxNotebook] },
+    from: listBoxNotebook,
     parameters: {},
     when: [
-        {
-            step: { action: "focus", target: { role: "option", name: "Work" } },
-            then: [
-                { observe: { kind: "focused" }, is: "Work" },
-                {
-                    observe: { kind: "name", target: { role: "option", selected: true } },
-                    is: "Work",
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "" },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowDown" },
-            then: [
-                { observe: { kind: "focused" }, is: "Recipes" },
-                {
-                    observe: { kind: "name", target: { role: "option", selected: true } },
-                    is: "Work",
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "" },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowDown" },
-            then: [
-                { observe: { kind: "focused" }, is: "Recipes" },
-                {
-                    observe: { kind: "name", target: { role: "option", selected: true } },
-                    is: "Work",
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "" },
-            ],
-        },
-        {
-            step: { action: "press", key: " " },
-            then: [
-                { observe: { kind: "focused" }, is: "Recipes" },
-                {
-                    observe: { kind: "name", target: { role: "option", selected: true } },
-                    is: "Recipes",
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "recipes" },
-            ],
-        },
-        {
-            step: { action: "press", key: "Home" },
-            then: [
-                { observe: { kind: "focused" }, is: "Trips" },
-                {
-                    observe: { kind: "name", target: { role: "option", selected: true } },
-                    is: "Recipes",
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "recipes" },
-            ],
-        },
-        {
-            step: { action: "press", key: "r" },
-            then: [
-                { observe: { kind: "focused" }, is: "Recipes" },
-                {
-                    observe: { kind: "name", target: { role: "option", selected: true } },
-                    is: "Recipes",
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "recipes" },
-            ],
-        },
+        { focus: { role: "option", name: "Work" }, then: [
+                { focused: {}, is: "Work" },
+                { name: { role: "option", selected: true }, is: "Work" },
+                { text: { role: "status" }, is: "" },
+            ] },
+        { press: "ArrowDown", then: [
+                { focused: {}, is: "Recipes" },
+                { name: { role: "option", selected: true }, is: "Work" },
+                { text: { role: "status" }, is: "" },
+            ] },
+        { press: "ArrowDown", then: [
+                { focused: {}, is: "Recipes" },
+                { name: { role: "option", selected: true }, is: "Work" },
+                { text: { role: "status" }, is: "" },
+            ] },
+        { press: " ", then: [
+                { focused: {}, is: "Recipes" },
+                { name: { role: "option", selected: true }, is: "Recipes" },
+                { text: { role: "status" }, is: "recipes" },
+            ] },
+        { press: "Home", then: [
+                { focused: {}, is: "Trips" },
+                { name: { role: "option", selected: true }, is: "Recipes" },
+                { text: { role: "status" }, is: "recipes" },
+            ] },
+        { press: "r", then: [
+                { focused: {}, is: "Recipes" },
+                { name: { role: "option", selected: true }, is: "Recipes" },
+                { text: { role: "status" }, is: "recipes" },
+            ] },
     ],
 });
 
@@ -88,58 +52,28 @@ export const listBoxMoveThroughGrid = defineScenario({
     interaction: viewInteraction,
     name: "moveThroughGrid",
     description: t`Move the focus along a row and down a column of a grid layout, to the row's end and the grid's start, each option it lands on selected.`,
-    given: { examples: [listBoxLabelGrid] },
+    from: listBoxLabelGrid,
     parameters: {},
     when: [
-        {
-            step: { action: "focus", target: { role: "option", name: "Urgent" } },
-            then: [
-                { observe: { kind: "focused" }, is: "Urgent" },
-                {
-                    observe: { kind: "name", target: { role: "option", selected: true } },
-                    is: "Urgent",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowRight" },
-            then: [
-                { observe: { kind: "focused" }, is: "Later" },
-                {
-                    observe: { kind: "name", target: { role: "option", selected: true } },
-                    is: "Later",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowDown" },
-            then: [
-                { observe: { kind: "focused" }, is: "Done" },
-                {
-                    observe: { kind: "name", target: { role: "option", selected: true } },
-                    is: "Done",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "End" },
-            then: [
-                { observe: { kind: "focused" }, is: "Someday" },
-                {
-                    observe: { kind: "name", target: { role: "option", selected: true } },
-                    is: "Someday",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "Control+Home" },
-            then: [
-                { observe: { kind: "focused" }, is: "Urgent" },
-                {
-                    observe: { kind: "name", target: { role: "option", selected: true } },
-                    is: "Urgent",
-                },
-            ],
-        },
+        { focus: { role: "option", name: "Urgent" }, then: [
+                { focused: {}, is: "Urgent" },
+                { name: { role: "option", selected: true }, is: "Urgent" },
+            ] },
+        { press: "ArrowRight", then: [
+                { focused: {}, is: "Later" },
+                { name: { role: "option", selected: true }, is: "Later" },
+            ] },
+        { press: "ArrowDown", then: [
+                { focused: {}, is: "Done" },
+                { name: { role: "option", selected: true }, is: "Done" },
+            ] },
+        { press: "End", then: [
+                { focused: {}, is: "Someday" },
+                { name: { role: "option", selected: true }, is: "Someday" },
+            ] },
+        { press: "Control+Home", then: [
+                { focused: {}, is: "Urgent" },
+                { name: { role: "option", selected: true }, is: "Urgent" },
+            ] },
     ],
 });

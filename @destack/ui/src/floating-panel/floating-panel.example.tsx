@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import xIcon from "@destack/icon/phosphor/x";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
 import {
@@ -14,7 +14,7 @@ import {
 } from "./index.ts";
 
 /** A panel of notes beside the page. */
-export const floatingPanelNotes = defineExample({
+export const floatingPanelNotes = defineScenario({
     of: FloatingPanel,
     name: "notes",
     description: t`A panel of notes, which moves by its header and resizes by its sides.`,

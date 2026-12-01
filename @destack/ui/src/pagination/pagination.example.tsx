@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import {
     Pagination,
     PaginationContent,
@@ -12,7 +12,7 @@ import {
 } from "./pagination.tsx";
 
 /** The pages of a long note list, on its second page. */
-export const paginationSecondPage = defineExample({
+export const paginationSecondPage = defineScenario({
     of: Pagination,
     name: "secondPage",
     description: t`The pages of a long note list, on its second page.`,
@@ -42,7 +42,7 @@ export const paginationSecondPage = defineExample({
 });
 
 /** The pages of a long search, the sixth current. */
-export const paginationSearchPages = defineExample({
+export const paginationSearchPages = defineScenario({
     of: PaginationRange,
     name: "searchPages",
     description: t`The pages of a long search, the sixth current.`,
@@ -54,7 +54,7 @@ export const paginationSearchPages = defineExample({
 });
 
 /** The first page of a search, with no way back. */
-export const paginationFirstPageDisabled = defineExample({
+export const paginationFirstPageDisabled = defineScenario({
     of: Pagination,
     name: "firstPageDisabled",
     description: t`The first page of a search, with no way back.`,
@@ -66,7 +66,7 @@ export const paginationFirstPageDisabled = defineExample({
 });
 
 /** A note list's pages, the third set on its own. */
-export const paginationLinkDefault = defineExample({
+export const paginationLinkDefault = defineScenario({
     of: PaginationLink,
     name: "default",
     description: t`A note list's pages, the third set on its own.`,

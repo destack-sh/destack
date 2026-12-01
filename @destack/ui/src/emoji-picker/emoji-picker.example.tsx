@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { createSignal } from "@destack/view";
 import {
     EmojiPicker,
@@ -11,13 +11,10 @@ import {
 } from "./emoji-picker.tsx";
 
 /** A reaction picked from every emoji by category. */
-export const emojiPickerReaction = defineExample({
+export const emojiPickerReaction = defineScenario({
     of: EmojiPicker,
     name: "reaction",
     description: t`A reaction picked from every emoji by category, with a search, the skin tones and a note while nothing matches.`,
-    properties: {
-        columns: 9,
-    },
     render: (properties) => (
         <EmojiPicker {...properties} onEmojiSelect={() => undefined}>
             <EmojiPickerSearch />
@@ -25,16 +22,16 @@ export const emojiPickerReaction = defineExample({
             <EmojiPickerContent />
         </EmojiPicker>
     ),
+    when: [{ set: {
+        columns: 9,
+    } }],
 });
 
 /** A compact picker whose footer shows the active emoji beside a button cycling the skin tone. */
-export const emojiPickerCompact = defineExample({
+export const emojiPickerCompact = defineScenario({
     of: EmojiPicker,
     name: "compact",
     description: t`A compact picker whose footer shows the active emoji beside a button cycling the skin tone.`,
-    properties: {
-        columns: 7,
-    },
     render: (properties) => (
         <EmojiPicker {...properties} onEmojiSelect={() => undefined}>
             <EmojiPickerSearch />
@@ -44,10 +41,13 @@ export const emojiPickerCompact = defineExample({
             </EmojiPickerFooter>
         </EmojiPicker>
     ),
+    when: [{ set: {
+        columns: 7,
+    } }],
 });
 
 /** A picker composed of its search, content and footer, reporting the emoji it picks. */
-export const emojiPickerParts = defineExample({
+export const emojiPickerParts = defineScenario({
     of: EmojiPicker,
     name: "parts",
     description: t`A picker composed of its search, content and footer, reporting the emoji it picks.`,
@@ -68,7 +68,7 @@ export const emojiPickerParts = defineExample({
 });
 
 /** A picker whose search finds no emoji, showing its note. */
-export const emojiPickerEmpty = defineExample({
+export const emojiPickerEmpty = defineScenario({
     of: EmojiPicker,
     name: "empty",
     description: t`A picker whose search finds no emoji, showing its note.`,

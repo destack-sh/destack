@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { createSignal } from "@destack/view";
@@ -32,23 +32,23 @@ const styles = style.create({
 });
 
 /** A slider that sets the font size of a note. */
-export const sliderFontSize = defineExample({
+export const sliderFontSize = defineScenario({
     of: Slider,
     name: "fontSize",
     description: t`A slider that sets the font size of a note.`,
-    properties: {
+    render: (properties) => <Slider {...properties} />,
+    when: [{ set: {
         name: "size",
         min: 12,
         max: 24,
         step: 1,
         defaultValue: [16],
         "aria-label": "Font size",
-    },
-    render: (properties) => <Slider {...properties} />,
+    } }],
 });
 
 /** A price range filter with marks at every hundred. */
-export const sliderPriceRange = defineExample({
+export const sliderPriceRange = defineScenario({
     of: Slider,
     name: "priceRange",
     description: t`A price range filter with marks at every hundred.`,
@@ -67,7 +67,7 @@ export const sliderPriceRange = defineExample({
 });
 
 /** A working-hours range composed from the slider's track, range and thumbs. */
-export const sliderWorkingHours = defineExample({
+export const sliderWorkingHours = defineScenario({
     of: Slider,
     name: "workingHours",
     description: t`A working-hours range composed from the slider's track, range and thumbs.`,
@@ -90,7 +90,7 @@ export const sliderWorkingHours = defineExample({
 });
 
 /** A budget with its value written beside its label, and one a person only reads. */
-export const sliderBudget = defineExample({
+export const sliderBudget = defineScenario({
     of: SliderValue,
     name: "budget",
     description: t`A budget with its values written out, and one a person only reads.`,
@@ -131,7 +131,7 @@ export const sliderBudget = defineExample({
 });
 
 /** A rating on labelled marks, in halves. */
-export const sliderRating = defineExample({
+export const sliderRating = defineScenario({
     of: SliderMarks,
     name: "rating",
     description: t`A rating on labelled marks, in halves.`,

@@ -1,10 +1,10 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { Stack } from "../stack/index.ts";
 import { Kbd, KbdGroup, KbdShortcut } from "./kbd.tsx";
 
 /** The shortcut that opens the command menu. */
-export const kbdCommandShortcut = defineExample({
+export const kbdCommandShortcut = defineScenario({
     of: Kbd,
     name: "commandShortcut",
     description: t`The shortcut that opens the command menu.`,
@@ -20,7 +20,7 @@ export const kbdCommandShortcut = defineExample({
 });
 
 /** The shortcuts of a note's actions, one per row, labelled for the viewer's platform. */
-export const kbdNoteShortcuts = defineExample({
+export const kbdNoteShortcuts = defineScenario({
     of: KbdShortcut,
     name: "noteShortcuts",
     description: t`The shortcuts of a note's actions, one per row, labelled for the viewer's platform.`,

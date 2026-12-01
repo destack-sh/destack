@@ -1,7 +1,7 @@
 import { type Message, t } from "@destack/locale";
 import { ActionInput, type ActionValue, ObjectFilter } from "@destack/object";
 import { Condition, type JsonCondition, now } from "@destack/db";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { createSignal, For, useEnvironment } from "@destack/view";
@@ -96,7 +96,7 @@ function tasksAround(today: number) {
 }
 
 /** Tasks narrowed by what a person filters by, as a query would be. */
-export const filterTasks = defineExample({
+export const filterTasks = defineScenario({
     of: Filter,
     name: "tasks",
     description: t`Tasks narrowed by what a person filters by, as a query would be.`,
@@ -135,7 +135,7 @@ export const filterTasks = defineExample({
 });
 
 /** Conditions of every kind, with a set of which any holds. */
-export const filterSets = defineExample({
+export const filterSets = defineScenario({
     of: FilterList,
     name: "sets",
     description: t`Conditions of every kind, with a set of which any holds.`,
@@ -163,7 +163,7 @@ export const filterSets = defineExample({
 });
 
 /** Conditions below each other with how they combine, and all of them under one button. */
-export const filterBuilder = defineExample({
+export const filterBuilder = defineScenario({
     of: FilterGroup,
     name: "builder",
     description: t`Conditions below each other with how they combine, and all under one button.`,
@@ -181,7 +181,7 @@ export const filterBuilder = defineExample({
 });
 
 /** Conditions laid out by an app, without their comparison. */
-export const filterParts = defineExample({
+export const filterParts = defineScenario({
     of: FilterItem,
     name: "parts",
     description: t`Conditions laid out by an app, without their comparison.`,

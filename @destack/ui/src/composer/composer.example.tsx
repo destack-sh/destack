@@ -3,7 +3,7 @@ import type { Choice } from "@destack/object";
 import { Button } from "../button/index.ts";
 import plusIcon from "@destack/icon/phosphor/plus";
 import arrowElbowUpLeftIcon from "@destack/icon/phosphor/arrow-elbow-up-left";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { createSignal, For, Show, useEnvironment } from "@destack/view";
 import { Dropzone, DropzoneOverlay, DropzoneTrigger } from "../dropzone/index.ts";
 import { FileItem, FileItemGroup } from "../file-item/index.ts";
@@ -48,7 +48,7 @@ const MENTIONABLE: readonly Choice[] = [
 const ANSWER = 4_000;
 
 /** A question for an assistant, which a press stops answering. */
-export const composerAssistant = defineExample({
+export const composerAssistant = defineScenario({
     of: Composer,
     name: "assistant",
     description: t`A question for an assistant, which a press stops answering.`,
@@ -88,7 +88,7 @@ export const composerAssistant = defineExample({
 });
 
 /** An answer to a message, with files dropped on it. */
-export const composerReply = defineExample({
+export const composerReply = defineScenario({
     of: Composer,
     name: "reply",
     description: t`An answer to a message, which takes files dropped on it or chosen.`,
@@ -168,14 +168,11 @@ export const composerReply = defineExample({
 });
 
 /** A composer that is off, and one that waits for the command key. */
-export const composerDisabled = defineExample({
+export const composerDisabled = defineScenario({
     of: Composer,
     name: "disabled",
     description: t`A composer that takes nothing, and one that sends by the command key with Enter.`,
     layout: "padded",
-    properties: {
-        disabled: true,
-    },
     render: (properties) => (
         <Stack space="4">
             <Composer {...properties}>
@@ -196,10 +193,13 @@ export const composerDisabled = defineExample({
             </Composer>
         </Stack>
     ),
+    when: [{ set: {
+        disabled: true,
+    } }],
 });
 
 /** A question for an assistant in its frame. */
-export const composerFrameQuestion = defineExample({
+export const composerFrameQuestion = defineScenario({
     of: ComposerFrame,
     name: "question",
     description: t`A question for an assistant in its frame, with its send button below.`,
@@ -217,14 +217,11 @@ export const composerFrameQuestion = defineExample({
 });
 
 /** One row with a button to add files beside the text. */
-export const composerAddonFiles = defineExample({
+export const composerAddonFiles = defineScenario({
     of: ComposerAddon,
     name: "files",
     description: t`One row with a button to add files beside the text.`,
     layout: "padded",
-    properties: {
-        align: "inline-start",
-    },
     render: (properties) => (
         <Composer onSubmit={() => {}}>
             <ComposerFrame>
@@ -237,10 +234,13 @@ export const composerAddonFiles = defineExample({
             </ComposerFrame>
         </Composer>
     ),
+    when: [{ set: {
+        align: "inline-start",
+    } }],
 });
 
 /** A message to a team, whose @ finds people and pages to mention. */
-export const composerMention = defineExample({
+export const composerMention = defineScenario({
     of: Composer,
     name: "mention",
     description: t`A message to a team, whose @ finds people and pages to mention.`,

@@ -19,35 +19,17 @@ export const timelineZoomAndPan = defineScenario({
     interaction: viewInteraction,
     name: "zoomAndPan",
     description: t`Zoom a plan in with the plus key, pan it with a horizontal wheel, and fit every task again with zero.`,
-    given: { examples: [timelinePlan] },
+    from: timelinePlan,
     parameters: {},
     when: [
-        {
-            step: { action: "focus", target: row },
-            then: [{ observe: { kind: "texts", target: marks }, is: FIT }],
-        },
-        {
-            step: { action: "press", key: "+" },
-            then: [
-                {
-                    observe: { kind: "texts", target: marks },
-                    is: ["5", "6", "7", "8", "9", "10", "11", "12", "13"],
-                },
-            ],
-        },
-        { step: { action: "pointerMove", target: { css: "[data-slot=timeline-body]" } } },
-        {
-            step: { action: "wheel", deltaX: 300 },
-            then: [
-                {
-                    observe: { kind: "texts", target: marks },
-                    is: ["8", "9", "10", "11", "12", "13", "14", "15", "16", "17"],
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "0", target: row },
-            then: [{ observe: { kind: "texts", target: marks }, is: FIT }],
-        },
+        { focus: row, then: [{ texts: marks, is: FIT }] },
+        { press: "+", then: [
+                { texts: marks, is: ["5", "6", "7", "8", "9", "10", "11", "12", "13"] },
+            ] },
+        { pointerMove: { css: "[data-slot=timeline-body]" } },
+        { wheel: { deltaX: 300 }, then: [
+                { texts: marks, is: ["8", "9", "10", "11", "12", "13", "14", "15", "16", "17"] },
+            ] },
+        { press: "0", target: row, then: [{ texts: marks, is: FIT }] },
     ],
 });

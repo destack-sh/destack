@@ -13,26 +13,17 @@ export const switchToggleWithSpaceAndPress = defineScenario({
     interaction: viewInteraction,
     name: "toggleWithSpaceAndPress",
     description: t`Turn a switch off with Space and back on with a press.`,
-    given: { examples: [switchNotifications] },
+    from: switchNotifications,
     parameters: {},
     when: [
-        {
-            step: { action: "focus", target: notifications },
-            then: [
-                { observe: { kind: "state", target: notifications, state: "checked" }, is: true },
-            ],
-        },
-        {
-            step: { action: "press", key: " " },
-            then: [
-                { observe: { kind: "state", target: notifications, state: "checked" }, is: false },
-            ],
-        },
-        {
-            step: { action: "click", target: notifications },
-            then: [
-                { observe: { kind: "state", target: notifications, state: "checked" }, is: true },
-            ],
-        },
+        { focus: notifications, then: [
+                { state: "checked", of: notifications, is: true },
+            ] },
+        { press: " ", then: [
+                { state: "checked", of: notifications, is: false },
+            ] },
+        { click: notifications, then: [
+                { state: "checked", of: notifications, is: true },
+            ] },
     ],
 });

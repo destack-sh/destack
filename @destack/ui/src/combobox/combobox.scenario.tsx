@@ -10,64 +10,21 @@ export const comboboxTypeAndChooseOption = defineScenario({
     interaction: viewInteraction,
     name: "typeAndChooseOption",
     description: t`Open a combobox's list as the person types, choose an option and close it.`,
-    given: { examples: [comboboxMoveNote] },
+    from: comboboxMoveNote,
     parameters: {},
     when: [
-        {
-            step: { action: "fill", target: { role: "combobox", name: "Notebook" }, value: "wo" },
-            then: [
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "combobox", name: "Notebook" },
-                        state: "expanded",
-                    },
-                    is: true,
-                },
-                {
-                    observe: {
-                        kind: "attribute",
-                        target: { css: "[role=listbox]" },
-                        name: "data-popover-open",
-                    },
-                    is: "combobox-input",
-                },
-                {
-                    observe: { kind: "texts", target: { role: "option", selected: true } },
-                    is: ["Work"],
-                },
-                {
-                    observe: { kind: "value", target: { role: "combobox", name: "Notebook" } },
-                    is: "wo",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "Enter" },
-            then: [
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "combobox", name: "Notebook" },
-                        state: "expanded",
-                    },
-                    is: false,
-                },
-                {
-                    observe: {
-                        kind: "attribute",
-                        target: { css: "[role=listbox]" },
-                        name: "data-popover-open",
-                    },
-                    is: null,
-                },
-                { observe: { kind: "texts", target: { role: "option", selected: true } }, is: [] },
-                {
-                    observe: { kind: "value", target: { role: "combobox", name: "Notebook" } },
-                    is: "Work",
-                },
-            ],
-        },
+        { fill: { role: "combobox", name: "Notebook" }, value: "wo", then: [
+                { state: "expanded", of: { role: "combobox", name: "Notebook" }, is: true },
+                { attribute: "data-popover-open", of: { css: "[role=listbox]" }, is: "combobox-input" },
+                { texts: { role: "option", selected: true }, is: ["Work"] },
+                { value: { role: "combobox", name: "Notebook" }, is: "wo" },
+            ] },
+        { press: "Enter", then: [
+                { state: "expanded", of: { role: "combobox", name: "Notebook" }, is: false },
+                { attribute: "data-popover-open", of: { css: "[role=listbox]" }, is: null },
+                { texts: { role: "option", selected: true }, is: [] },
+                { value: { role: "combobox", name: "Notebook" }, is: "Work" },
+            ] },
     ],
 });
 
@@ -77,94 +34,29 @@ export const comboboxCloseAndClearOnEscape = defineScenario({
     interaction: viewInteraction,
     name: "closeAndClearOnEscape",
     description: t`Open a combobox's list with the down arrow key and close it with Escape, then clear the input.`,
-    given: { examples: [comboboxMoveNote] },
+    from: comboboxMoveNote,
     parameters: {},
     when: [
-        {
-            step: { action: "fill", target: { role: "combobox", name: "Notebook" }, value: "tr" },
-            then: [
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "combobox", name: "Notebook" },
-                        state: "expanded",
-                    },
-                    is: true,
-                },
-                {
-                    observe: { kind: "value", target: { role: "combobox", name: "Notebook" } },
-                    is: "tr",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "Escape" },
-            then: [
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "combobox", name: "Notebook" },
-                        state: "expanded",
-                    },
-                    is: false,
-                },
-                {
-                    observe: { kind: "value", target: { role: "combobox", name: "Notebook" } },
-                    is: "tr",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowDown" },
-            then: [
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "combobox", name: "Notebook" },
-                        state: "expanded",
-                    },
-                    is: true,
-                },
-                {
-                    observe: { kind: "value", target: { role: "combobox", name: "Notebook" } },
-                    is: "tr",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "Escape" },
-            then: [
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "combobox", name: "Notebook" },
-                        state: "expanded",
-                    },
-                    is: false,
-                },
-                {
-                    observe: { kind: "value", target: { role: "combobox", name: "Notebook" } },
-                    is: "tr",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "Escape" },
-            then: [
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "combobox", name: "Notebook" },
-                        state: "expanded",
-                    },
-                    is: false,
-                },
-                {
-                    observe: { kind: "value", target: { role: "combobox", name: "Notebook" } },
-                    is: "",
-                },
-            ],
-        },
+        { fill: { role: "combobox", name: "Notebook" }, value: "tr", then: [
+                { state: "expanded", of: { role: "combobox", name: "Notebook" }, is: true },
+                { value: { role: "combobox", name: "Notebook" }, is: "tr" },
+            ] },
+        { press: "Escape", then: [
+                { state: "expanded", of: { role: "combobox", name: "Notebook" }, is: false },
+                { value: { role: "combobox", name: "Notebook" }, is: "tr" },
+            ] },
+        { press: "ArrowDown", then: [
+                { state: "expanded", of: { role: "combobox", name: "Notebook" }, is: true },
+                { value: { role: "combobox", name: "Notebook" }, is: "tr" },
+            ] },
+        { press: "Escape", then: [
+                { state: "expanded", of: { role: "combobox", name: "Notebook" }, is: false },
+                { value: { role: "combobox", name: "Notebook" }, is: "tr" },
+            ] },
+        { press: "Escape", then: [
+                { state: "expanded", of: { role: "combobox", name: "Notebook" }, is: false },
+                { value: { role: "combobox", name: "Notebook" }, is: "" },
+            ] },
     ],
 });
 
@@ -174,60 +66,21 @@ export const comboboxChooseSeveralAndDropLast = defineScenario({
     interaction: viewInteraction,
     name: "chooseSeveralAndDropLast",
     description: t`Add tags to a multiple combobox with Enter, its list open, and drop the last chip with Backspace from the empty input.`,
-    given: { examples: [comboboxTagNote] },
+    from: comboboxTagNote,
     parameters: {},
     when: [
-        {
-            step: { action: "fill", target: { role: "combobox", name: "Tags" }, value: "fo" },
-            then: [
-                {
-                    observe: { kind: "texts", target: { css: "[data-slot=combobox-chip]" } },
-                    is: ["travel"],
-                },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "combobox", name: "Tags" },
-                        state: "expanded",
-                    },
-                    is: true,
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "Enter" },
-            then: [
-                {
-                    observe: { kind: "texts", target: { css: "[data-slot=combobox-chip]" } },
-                    is: ["travel", "food"],
-                },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "combobox", name: "Tags" },
-                        state: "expanded",
-                    },
-                    is: true,
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "Backspace" },
-            then: [
-                {
-                    observe: { kind: "texts", target: { css: "[data-slot=combobox-chip]" } },
-                    is: ["travel"],
-                },
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "combobox", name: "Tags" },
-                        state: "expanded",
-                    },
-                    is: true,
-                },
-            ],
-        },
+        { fill: { role: "combobox", name: "Tags" }, value: "fo", then: [
+                { texts: { css: "[data-slot=combobox-chip]" }, is: ["travel"] },
+                { state: "expanded", of: { role: "combobox", name: "Tags" }, is: true },
+            ] },
+        { press: "Enter", then: [
+                { texts: { css: "[data-slot=combobox-chip]" }, is: ["travel", "food"] },
+                { state: "expanded", of: { role: "combobox", name: "Tags" }, is: true },
+            ] },
+        { press: "Backspace", then: [
+                { texts: { css: "[data-slot=combobox-chip]" }, is: ["travel"] },
+                { state: "expanded", of: { role: "combobox", name: "Tags" }, is: true },
+            ] },
     ],
 });
 
@@ -237,34 +90,16 @@ export const comboboxCreateFromText = defineScenario({
     interaction: viewInteraction,
     name: "createFromText",
     description: t`Offer to create an option from text no option has, and choose it with Enter.`,
-    given: { examples: [comboboxTagNote] },
+    from: comboboxTagNote,
     parameters: {},
     when: [
-        {
-            step: { action: "fill", target: { role: "combobox", name: "Tags" }, value: "summer" },
-            then: [
-                {
-                    observe: { kind: "texts", target: { role: "option" } },
-                    is: ['Create "\u2068summer\u2069"'],
-                },
-                {
-                    observe: { kind: "texts", target: { css: "[data-slot=combobox-chip]" } },
-                    is: ["travel"],
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "Enter" },
-            then: [
-                {
-                    observe: { kind: "texts", target: { role: "option" } },
-                    is: ["travel", "food", "family"],
-                },
-                {
-                    observe: { kind: "texts", target: { css: "[data-slot=combobox-chip]" } },
-                    is: ["travel", "summer"],
-                },
-            ],
-        },
+        { fill: { role: "combobox", name: "Tags" }, value: "summer", then: [
+                { texts: { role: "option" }, is: ['Create "\u2068summer\u2069"'] },
+                { texts: { css: "[data-slot=combobox-chip]" }, is: ["travel"] },
+            ] },
+        { press: "Enter", then: [
+                { texts: { role: "option" }, is: ["travel", "food", "family"] },
+                { texts: { css: "[data-slot=combobox-chip]" }, is: ["travel", "summer"] },
+            ] },
     ],
 });

@@ -1,3 +1,4 @@
+import { Scenario } from "@destack/package/declare";
 import { Locale, Localization } from "@destack/locale";
 import { t } from "@destack/locale";
 import { defineAction } from "@destack/object";
@@ -230,7 +231,7 @@ function treeRows(container: Element): (string | null)[][] {
 }
 
 test("group rows with totals", () => {
-    const { container } = render(() => dataTableGrouped.render?.());
+    const { container } = render(() => dataTableGrouped.render?.(Scenario.properties(dataTableGrouped)));
     const collapsed = treeRows(container);
     const role = container.querySelector("table")?.getAttribute("role");
     container.querySelector<HTMLElement>("[aria-label='Expand row']")?.click();
@@ -253,7 +254,7 @@ test("group rows with totals", () => {
 });
 
 test("expand sub rows", () => {
-    const { container } = render(() => dataTableNested.render?.());
+    const { container } = render(() => dataTableNested.render?.(Scenario.properties(dataTableNested)));
     const expanded = treeRows(container);
     container.querySelector<HTMLElement>("[aria-label='Collapse row']")?.click();
     flush();

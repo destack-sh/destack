@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { createSignal, For, type JSX, onSettled } from "@destack/view";
 import { Button } from "../button/index.ts";
 import { Cluster } from "../cluster/index.ts";
@@ -17,22 +17,22 @@ import { Toaster, useToast } from "./toast.tsx";
 const MEMBERS = ["Ada Lovelace", "Jonas Weber", "Mia Sørensen"] as const;
 
 /** A button that archives a note with an undo action. */
-export const toasterDefault = defineExample({
+export const toasterDefault = defineScenario({
     of: Toaster,
     name: "default",
     description: t`A button that archives a note with an undo action.`,
-    properties: {
-        position: "bottom-right",
-    },
     render: (properties) => (
         <Toaster {...properties}>
             <Archive />
         </Toaster>
     ),
+    when: [{ set: {
+        position: "bottom-right",
+    } }],
 });
 
 /** Buttons that save, fail and warn, a toast of each kind. */
-export const toasterKinds = defineExample({
+export const toasterKinds = defineScenario({
     of: Toaster,
     name: "kinds",
     description: t`Buttons that save, fail and warn, a toast of each kind.`,
@@ -44,7 +44,7 @@ export const toasterKinds = defineExample({
 });
 
 /** A lost connection's toast that stays while it retries, then turns into one that it is back. */
-export const toasterLoading = defineExample({
+export const toasterLoading = defineScenario({
     of: Toaster,
     name: "loading",
     description: t`A lost connection's toast that stays while it retries, then turns into one that it is back.`,
@@ -56,7 +56,7 @@ export const toasterLoading = defineExample({
 });
 
 /** A toast shown with its undo action until someone dismisses it. */
-export const toasterOpen = defineExample({
+export const toasterOpen = defineScenario({
     of: Toaster,
     name: "open",
     description: t`A toast shown with its undo action until someone dismisses it.`,
@@ -68,7 +68,7 @@ export const toasterOpen = defineExample({
 });
 
 /** Three toasts in a stack, with a long error in front. */
-export const toasterStacked = defineExample({
+export const toasterStacked = defineScenario({
     of: Toaster,
     name: "stacked",
     description: t`Three toasts in a stack, with a long error in front.`,
@@ -80,7 +80,7 @@ export const toasterStacked = defineExample({
 });
 
 /** A members dialog whose removals toast an undo that works while the dialog stays open. */
-export const toasterInDialog = defineExample({
+export const toasterInDialog = defineScenario({
     of: Toaster,
     name: "inDialog",
     description: t`A members dialog whose removals toast an undo that works while it stays open.`,

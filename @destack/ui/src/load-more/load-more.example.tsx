@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, space, stroke } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { createSignal, For, useEnvironment } from "@destack/view";
 import { Spinner } from "../spinner/index.ts";
 import { LoadMore } from "./load-more.tsx";
@@ -30,13 +30,10 @@ const styles = style.create({
 });
 
 /** A list of notes that loads the next page as its end scrolls near. */
-export const loadMoreNotes = defineExample({
+export const loadMoreNotes = defineScenario({
     of: LoadMore,
     name: "notes",
     description: t`A list of notes that loads the next page as its end scrolls near.`,
-    properties: {
-        scrollOffset: 1,
-    },
     render: (properties) => {
         // add a page a moment after each request, five pages in all
         const { clock } = useEnvironment();
@@ -74,16 +71,16 @@ export const loadMoreNotes = defineExample({
             </div>
         );
     },
+    when: [{ set: {
+        scrollOffset: 1,
+    } }],
 });
 
 /** A list of notes while its next page loads. */
-export const loadMoreNotesLoading = defineExample({
+export const loadMoreNotesLoading = defineScenario({
     of: LoadMore,
     name: "notesLoading",
     description: t`A list of notes while its next page loads.`,
-    properties: {
-        isLoading: true,
-    },
     render: (properties) => (
         <div tabindex="0" {...style.attrs(text.sm, styles.list)}>
             <div role="list" aria-label="Notes">
@@ -104,4 +101,7 @@ export const loadMoreNotesLoading = defineExample({
             </LoadMore>
         </div>
     ),
+    when: [{ set: {
+        isLoading: true,
+    } }],
 });

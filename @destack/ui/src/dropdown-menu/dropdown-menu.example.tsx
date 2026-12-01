@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample, type PropertiesOf } from "@destack/package/declare";
+import { defineScenario, type PropertiesOf } from "@destack/package/declare";
 import { Button } from "../button/index.ts";
 import { createSignal, type JSX, omit } from "@destack/view";
 import {
@@ -19,7 +19,7 @@ import {
 } from "./dropdown-menu.tsx";
 
 /** A note's actions behind a button. */
-export const dropdownMenuDefault = defineExample({
+export const dropdownMenuDefault = defineScenario({
     of: DropdownMenu,
     name: "default",
     description: t`A note's actions behind a button, reporting the action it runs.`,
@@ -27,25 +27,25 @@ export const dropdownMenuDefault = defineExample({
 });
 
 /** A note's actions open below their button. */
-export const dropdownMenuOpen = defineExample({
+export const dropdownMenuOpen = defineScenario({
     of: DropdownMenu,
     name: "open",
     description: t`A note's actions open below their button.`,
-    properties: { defaultOpen: true },
     render: (properties) => <NoteMenu {...properties} />,
+    when: [{ set: { defaultOpen: true } }],
 });
 
 /** A note's actions, duplicating it unavailable. */
-export const dropdownMenuItemDisabled = defineExample({
+export const dropdownMenuItemDisabled = defineScenario({
     of: DropdownMenuItem,
     name: "disabled",
     description: t`A note's actions, duplicating it unavailable.`,
-    properties: { disabled: true },
     render: (properties) => <NoteMenu duplicate={properties} />,
+    when: [{ set: { disabled: true } }],
 });
 
 /** A note's actions with options that check. */
-export const dropdownMenuCheckable = defineExample({
+export const dropdownMenuCheckable = defineScenario({
     of: DropdownMenu,
     name: "checkable",
     description: t`A note's actions with a box that pins it and the order its list sorts by.`,
@@ -53,7 +53,7 @@ export const dropdownMenuCheckable = defineExample({
 });
 
 /** A note's actions open beside their button, laid out by the menu's side and alignment. */
-export const dropdownMenuContentDefault = defineExample({
+export const dropdownMenuContentDefault = defineScenario({
     of: DropdownMenuContent,
     name: "default",
     description: t`A note's actions open beside their button, laid out by the menu's side and alignment.`,
@@ -61,11 +61,10 @@ export const dropdownMenuContentDefault = defineExample({
 });
 
 /** A note's menu its owner opens and closes, reporting each request to change it. */
-export const dropdownMenuControlled = defineExample({
+export const dropdownMenuControlled = defineScenario({
     of: DropdownMenu,
     name: "controlled",
     description: t`A note's actions its owner opens and closes, reporting each request to change it.`,
-    properties: { open: false },
     render: (properties) => {
         const [requested, setRequested] = createSignal("");
 
@@ -76,10 +75,11 @@ export const dropdownMenuControlled = defineExample({
             </>
         );
     },
+    when: [{ set: { open: false } }],
 });
 
 /** A note's options, pinning it set on its own. */
-export const dropdownMenuCheckboxItemDefault = defineExample({
+export const dropdownMenuCheckboxItemDefault = defineScenario({
     of: DropdownMenuCheckboxItem,
     name: "default",
     description: t`A note's options, pinning it set on its own.`,
@@ -87,7 +87,7 @@ export const dropdownMenuCheckboxItemDefault = defineExample({
 });
 
 /** A note's options, ordering by title set on its own. */
-export const dropdownMenuRadioItemDefault = defineExample({
+export const dropdownMenuRadioItemDefault = defineScenario({
     of: DropdownMenuRadioItem,
     name: "default",
     description: t`A note's options, ordering by title set on its own.`,

@@ -1,30 +1,30 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { Textarea } from "./textarea.tsx";
 
 /** A comment box that grows with what the person writes. */
-export const textareaComment = defineExample({
+export const textareaComment = defineScenario({
     of: Textarea,
     name: "comment",
     description: t`A comment box that grows with what the person writes.`,
-    properties: {
+    render: (properties) => <Textarea {...properties} />,
+    when: [{ set: {
         name: "comment",
         placeholder: "Add a comment",
         "aria-label": "Comment",
-    },
-    render: (properties) => <Textarea {...properties} />,
+    } }],
 });
 
 /** The comment box marked invalid. */
-export const textareaCommentInvalid = defineExample({
+export const textareaCommentInvalid = defineScenario({
     of: Textarea,
     name: "commentInvalid",
     description: t`The comment box marked invalid.`,
-    properties: {
+    render: (properties) => <Textarea {...properties} />,
+    when: [{ set: {
         name: "comment",
         placeholder: "Add a comment",
         "aria-label": "Comment",
         "aria-invalid": "true",
-    },
-    render: (properties) => <Textarea {...properties} />,
+    } }],
 });

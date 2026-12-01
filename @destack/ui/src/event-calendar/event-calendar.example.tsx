@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { TimeZone } from "@destack/schema";
 import { createSignal, omit, Show } from "@destack/view";
 import { Button } from "../button/index.ts";
@@ -166,27 +166,27 @@ function LaunchCalendar(
 }
 
 /** A team's launch week, events moved, resized and created by pointer, touch and keys. */
-export const eventCalendarLaunch = defineExample({
+export const eventCalendarLaunch = defineScenario({
     of: EventCalendar,
     name: "launch",
     description: t`A team's launch week in a month, week, day and agenda view, events moved and created.`,
     layout: "padded",
-    properties: {
-        dayMaxEvents: 3,
-    },
     render: (properties) => <LaunchCalendar {...properties} view="week" />,
+    when: [{ set: {
+        dayMaxEvents: 3,
+    } }],
 });
 
 /** A team's launch month, each day with its events. */
-export const eventCalendarLaunchMonth = defineExample({
+export const eventCalendarLaunchMonth = defineScenario({
     of: EventCalendar,
     name: "launchMonth",
     description: t`A team's launch month, each day with its events.`,
     layout: "padded",
-    properties: {
-        dayMaxEvents: 3,
-    },
     render: (properties) => <LaunchCalendar {...properties} view="month" />,
+    when: [{ set: {
+        dayMaxEvents: 3,
+    } }],
 });
 
 /** The open slots a booking page offers in a work week, shaded behind the meetings. */
@@ -203,14 +203,11 @@ const SLOTS: readonly CalendarEvent[] = [
 ];
 
 /** A work week with the open slots of a booking page shaded behind the meetings. */
-export const eventCalendarWorkWeek = defineExample({
+export const eventCalendarWorkWeek = defineScenario({
     of: EventCalendar,
     name: "workWeek",
     description: t`A work week with the open slots of a booking page shaded behind the meetings.`,
     layout: "padded",
-    properties: {
-        weekends: false,
-    },
     render: (properties) => (
         <EventCalendar
             {...properties}
@@ -227,6 +224,9 @@ export const eventCalendarWorkWeek = defineExample({
             </EventCalendarBody>
         </EventCalendar>
     ),
+    when: [{ set: {
+        weekends: false,
+    } }],
 });
 
 /** The layout of the team's calendar: a sidebar beside the views. */
@@ -297,12 +297,11 @@ const TEAM: readonly CalendarEvent[] = [
 ];
 
 /** A team's week: people side by side, calendars listed, two zones, and free time shared. */
-export const eventCalendarTeam = defineExample({
+export const eventCalendarTeam = defineScenario({
     of: EventCalendar,
     name: "team",
     description: t`A team's week with people side by side, calendars listed, two zones and shared free time.`,
     layout: "padded",
-    properties: {},
     render: (properties) => <TeamCalendar {...properties} />,
 });
 

@@ -1,9 +1,9 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { ConstraintField } from "./constraint-field.tsx";
 
 /** A layer pinned to its container's top left, as design tools start one. */
-export const constraintFieldDefault = defineExample({
+export const constraintFieldDefault = defineScenario({
     of: ConstraintField,
     name: "default",
     description: t`A layer pinned to its container's top left, as design tools start one.`,
@@ -11,7 +11,7 @@ export const constraintFieldDefault = defineExample({
 });
 
 /** A layer pinned to both sides, growing with its container, kept at its middle down. */
-export const constraintFieldStretched = defineExample({
+export const constraintFieldStretched = defineScenario({
     of: ConstraintField,
     name: "stretched",
     description: t`A layer pinned to both sides, growing with its container, kept at its middle down.`,
@@ -25,10 +25,10 @@ export const constraintFieldStretched = defineExample({
 });
 
 /** Constraints that take no change now. */
-export const constraintFieldDisabled = defineExample({
+export const constraintFieldDisabled = defineScenario({
     of: ConstraintField,
     name: "disabled",
     description: t`Constraints that take no change now.`,
-    properties: { disabled: true },
     render: (properties) => <ConstraintField {...properties} aria-label="Constraints" />,
+    when: [{ set: { disabled: true } }],
 });

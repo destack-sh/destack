@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample, type PropertiesOf } from "@destack/package/declare";
+import { defineScenario, type PropertiesOf } from "@destack/package/declare";
 import type { JSX } from "@destack/view";
 import {
     Avatar,
@@ -12,7 +12,7 @@ import {
 import { PICTURES } from "../example/picture.ts";
 
 /** A person's picture. */
-export const avatarDefault = defineExample({
+export const avatarDefault = defineScenario({
     of: Avatar,
     name: "default",
     description: t`Ada's picture, her initials standing in while it loads.`,
@@ -20,7 +20,7 @@ export const avatarDefault = defineExample({
 });
 
 /** A person without a picture, by their initials. */
-export const avatarInitials = defineExample({
+export const avatarInitials = defineScenario({
     of: Avatar,
     name: "initials",
     description: t`A person without a picture, by their initials.`,
@@ -32,7 +32,7 @@ export const avatarInitials = defineExample({
 });
 
 /** A person's initials with a mark on their corner. */
-export const avatarBadge = defineExample({
+export const avatarBadge = defineScenario({
     of: Avatar,
     name: "badge",
     description: t`Ada's initials with a mark on their corner, as for someone online.`,
@@ -45,7 +45,7 @@ export const avatarBadge = defineExample({
 });
 
 /** The people sharing a notebook. */
-export const avatarGroupDefault = defineExample({
+export const avatarGroupDefault = defineScenario({
     of: AvatarGroup,
     name: "default",
     description: t`The people sharing a notebook: two pictures, initials for one without, and the rest as a count.`,

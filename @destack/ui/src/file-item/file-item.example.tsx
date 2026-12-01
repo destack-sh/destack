@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import downloadSimple from "@destack/icon/phosphor/download-simple";
 import play from "@destack/icon/phosphor/play";
 import waveform from "@destack/icon/phosphor/waveform";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { createSignal, For } from "@destack/view";
 import * as style from "@destack/style";
 import { PICTURES } from "../example/picture.ts";
@@ -75,7 +75,7 @@ const REFUSED = {
 } as const;
 
 /** A trip's files in rows, which open and download. */
-export const fileItemRows = defineExample({
+export const fileItemRows = defineScenario({
     of: FileItem,
     name: "rows",
     description: t`A trip's files in rows, which open and download.`,
@@ -104,14 +104,11 @@ export const fileItemRows = defineExample({
 });
 
 /** A trip's photos as cards, which a person opens and removes. */
-export const fileItemGroupCards = defineExample({
+export const fileItemGroupCards = defineScenario({
     of: FileItemGroup,
     name: "cards",
     description: t`A trip's photos as cards, which a person opens and removes.`,
     layout: "padded",
-    properties: {
-        layout: "card",
-    },
     render: (properties) => {
         const [photos, setPhotos] = createSignal<readonly (typeof PHOTOS)[number][]>(PHOTOS);
         const viewer = new ViewerControl({ items: photos, key: (photo) => photo.name });
@@ -165,10 +162,13 @@ export const fileItemGroupCards = defineExample({
             </>
         );
     },
+    when: [{ set: {
+        layout: "card",
+    } }],
 });
 
 /** A trip's recordings of other parts: a drawn wave, who sent it and when. */
-export const fileItemParts = defineExample({
+export const fileItemParts = defineScenario({
     of: FileItem,
     name: "parts",
     description: t`A trip's recordings of other parts: a drawn wave, who sent it and when.`,
@@ -196,7 +196,7 @@ export const fileItemParts = defineExample({
 });
 
 /** A message's files on their way: sent, paused and failed, in rows and as cards. */
-export const fileItemSending = defineExample({
+export const fileItemSending = defineScenario({
     of: FileItem,
     name: "sending",
     description: t`A message's files on their way: sent, paused and failed, in rows and as cards.`,

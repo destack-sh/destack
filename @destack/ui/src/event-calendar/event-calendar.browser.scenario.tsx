@@ -13,27 +13,15 @@ export const eventCalendarMoveDaysWithKeys = defineScenario({
     interaction: viewInteraction,
     name: "moveDaysWithKeys",
     description: t`Move through a month's days with the arrows, and a month on with Page Down.`,
-    given: { examples: [eventCalendarLaunchMonth] },
+    from: eventCalendarLaunchMonth,
     parameters: {},
     when: [
-        {
-            step: {
-                action: "focus",
-                target: { role: "button", name: "Wednesday, November 18, 2026" },
-            },
-            then: [{ observe: { kind: "text", target: title }, is: "November 2026" }],
-        },
-        {
-            step: { action: "press", key: "ArrowRight" },
-            then: [{ observe: { kind: "focused" }, is: "Thursday, November 19, 2026" }],
-        },
-        {
-            step: { action: "press", key: "PageDown" },
-            then: [
-                { observe: { kind: "focused" }, is: "Saturday, December 19, 2026" },
-                { observe: { kind: "text", target: title }, is: "December 2026" },
-            ],
-        },
+        { focus: { role: "button", name: "Wednesday, November 18, 2026" }, then: [{ text: title, is: "November 2026" }] },
+        { press: "ArrowRight", then: [{ focused: {}, is: "Thursday, November 19, 2026" }] },
+        { press: "PageDown", then: [
+                { focused: {}, is: "Saturday, December 19, 2026" },
+                { text: title, is: "December 2026" },
+            ] },
     ],
 });
 
@@ -43,25 +31,13 @@ export const eventCalendarPageWorkWeeks = defineScenario({
     interaction: viewInteraction,
     name: "pageWorkWeeks",
     description: t`Page a work week to the next, its weekend left out of the title and the columns.`,
-    given: { examples: [eventCalendarWorkWeek] },
+    from: eventCalendarWorkWeek,
     parameters: {},
     when: [
-        {
-            step: { action: "focus", target: { role: "button", name: "Next" } },
-            then: [
-                { observe: { kind: "text", target: title }, is: "Nov 16 – 20, 2026" },
-                {
-                    observe: {
-                        kind: "count",
-                        target: { css: "[data-slot=event-calendar-column]" },
-                    },
-                    is: 5,
-                },
-            ],
-        },
-        {
-            step: { action: "click", target: { role: "button", name: "Next" } },
-            then: [{ observe: { kind: "text", target: title }, is: "Nov 23 – 27, 2026" }],
-        },
+        { focus: { role: "button", name: "Next" }, then: [
+                { text: title, is: "Nov 16 – 20, 2026" },
+                { count: { css: "[data-slot=event-calendar-column]" }, is: 5 },
+            ] },
+        { click: { role: "button", name: "Next" }, then: [{ text: title, is: "Nov 23 – 27, 2026" }] },
     ],
 });

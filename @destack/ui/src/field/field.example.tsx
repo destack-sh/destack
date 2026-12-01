@@ -1,6 +1,6 @@
 import { Icon } from "../icon/index.ts";
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { createSignal } from "@destack/view";
@@ -46,7 +46,7 @@ const styles = style.create({
 });
 
 /** A notebook form whose name field reports an error until it has a value. */
-export const fieldNotebookForm = defineExample({
+export const fieldNotebookForm = defineScenario({
     of: Field,
     layout: "padded",
     name: "notebookForm",
@@ -81,7 +81,7 @@ export const fieldNotebookForm = defineExample({
 });
 
 /** An event's settings: every control with its label, its help and its error. */
-export const fieldEventForm = defineExample({
+export const fieldEventForm = defineScenario({
     of: Field,
     name: "eventForm",
     description: t`An event's settings: every control with its label, its help and its error.`,
@@ -165,7 +165,7 @@ export const fieldEventForm = defineExample({
 });
 
 /** The channels a person is told by, under their legend. */
-export const fieldLegendDefault = defineExample({
+export const fieldLegendDefault = defineScenario({
     of: FieldLegend,
     name: "default",
     description: t`The channels a person is told by, under their legend.`,
@@ -185,11 +185,10 @@ export const fieldLegendDefault = defineExample({
 });
 
 /** A dense panel: a legend with its action, measures in two columns, then rows. */
-export const fieldPanel = defineExample({
+export const fieldPanel = defineScenario({
     of: Field,
     name: "panel",
     description: t`A dense panel: a legend with its action, measures in two columns, then rows.`,
-    properties: { orientation: "horizontal" },
     render: (properties) => {
         // hold the box's measures and whether it clips its content
         const [width, setWidth] = createSignal<number | undefined>(320);
@@ -231,4 +230,5 @@ export const fieldPanel = defineExample({
             </FieldSet>
         );
     },
+    when: [{ set: { orientation: "horizontal" } }],
 });

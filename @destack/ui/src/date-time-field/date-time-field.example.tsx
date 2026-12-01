@@ -1,11 +1,11 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { Button } from "../button/index.ts";
 import { Field, FieldLabel } from "../field/index.ts";
 import { DateTimeField } from "./date-time-field.tsx";
 
 /** When a note reminds, in a zone. */
-export const dateTimeFieldReminder = defineExample({
+export const dateTimeFieldReminder = defineScenario({
     of: DateTimeField,
     name: "reminder",
     description: t`When a note reminds, in a zone.`,
@@ -22,7 +22,7 @@ export const dateTimeFieldReminder = defineExample({
 });
 
 /** When a booking starts, within its season, in a form that needs it. */
-export const dateTimeFieldBooking = defineExample({
+export const dateTimeFieldBooking = defineScenario({
     of: DateTimeField,
     name: "booking",
     description: t`When a booking starts, within its season, in a form that needs it.`,

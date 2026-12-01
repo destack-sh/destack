@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { Button } from "../button/index.ts";
 import { createSignal, Show } from "@destack/view";
 import {
@@ -15,7 +15,7 @@ import {
 } from "./alert-dialog.tsx";
 
 /** A confirmation before a notebook and its notes are deleted. */
-export const alertDialogDeleteNotebook = defineExample({
+export const alertDialogDeleteNotebook = defineScenario({
     of: AlertDialog,
     name: "deleteNotebook",
     description: t`A confirmation before a notebook and its notes are deleted.`,
@@ -54,13 +54,10 @@ export const alertDialogDeleteNotebook = defineExample({
 });
 
 /** The confirmation to delete a notebook open over the page. */
-export const alertDialogDeleteNotebookOpen = defineExample({
+export const alertDialogDeleteNotebookOpen = defineScenario({
     of: AlertDialog,
     name: "deleteNotebookOpen",
     description: t`The confirmation to delete a notebook open over the page.`,
-    properties: {
-        defaultOpen: true,
-    },
     render: (properties) => (
         <AlertDialog {...properties}>
             <AlertDialogTrigger
@@ -82,4 +79,7 @@ export const alertDialogDeleteNotebookOpen = defineExample({
             </AlertDialogContent>
         </AlertDialog>
     ),
+    when: [{ set: {
+        defaultOpen: true,
+    } }],
 });

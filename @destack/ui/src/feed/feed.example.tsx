@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, space, stroke } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { createSignal, useEnvironment } from "@destack/view";
 import { Button } from "../button/index.ts";
 import { Spinner } from "../spinner/index.ts";
@@ -59,14 +59,11 @@ function entries(from: number, write: (id: number) => string): readonly Entry[] 
 }
 
 /** A space's activity that loads later entries as its end scrolls near. */
-export const feedActivity = defineExample({
+export const feedActivity = defineScenario({
     of: Feed,
     layout: "padded",
     name: "activity",
     description: t`A space's activity that loads later entries as its end scrolls near.`,
-    properties: {
-        "aria-label": "Activity",
-    },
     render: (properties) => {
         // add a page a moment after each request
         const { clock } = useEnvironment();
@@ -96,10 +93,13 @@ export const feedActivity = defineExample({
             </Feed>
         );
     },
+    when: [{ set: {
+        "aria-label": "Activity",
+    } }],
 });
 
 /** A conversation that starts at its newest message and loads older ones above. */
-export const feedConversation = defineExample({
+export const feedConversation = defineScenario({
     of: Feed,
     layout: "padded",
     name: "conversation",

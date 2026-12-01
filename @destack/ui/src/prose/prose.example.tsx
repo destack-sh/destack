@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { Prose } from "./prose.tsx";
 import "./prose.css";
 
@@ -19,7 +19,7 @@ const NOTES = `<p>Sync runs over your space's own database.<sup><a href="#fn-1" 
 <section data-footnotes><ol><li id="fn-1"><p>One SQLite database per space. <a href="#fnref-1" data-footnote-backref>↩</a></p></li></ol></section>`;
 
 /** An article with headings, a list, a quotation, code and a table. */
-export const proseArticle = defineExample({
+export const proseArticle = defineScenario({
     of: Prose,
     name: "article",
     description: t`An article with headings, a list, a quotation, code and a table.`,
@@ -27,7 +27,7 @@ export const proseArticle = defineExample({
 });
 
 /** A paragraph with a footnote and a warning alert. */
-export const proseNotes = defineExample({
+export const proseNotes = defineScenario({
     of: Prose,
     name: "notes",
     description: t`A paragraph with a footnote and a warning alert.`,

@@ -1,39 +1,39 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { Icon } from "@destack/ui/icon";
 import { Toggle } from "./toggle.tsx";
 
 /** A toggle that turns bold text on and off. */
-export const toggleBold = defineExample({
+export const toggleBold = defineScenario({
     of: Toggle,
     name: "bold",
     description: t`A toggle that turns bold text on and off.`,
-    properties: {
-        variant: "outline",
-        isIconOnly: true,
-        "aria-label": "Bold",
-    },
     render: (properties) => (
         <Toggle {...properties}>
             <Icon name="text-b" />
         </Toggle>
     ),
+    when: [{ set: {
+        variant: "outline",
+        isIconOnly: true,
+        "aria-label": "Bold",
+    } }],
 });
 
 /** The bold toggle turned on. */
-export const toggleBoldPressed = defineExample({
+export const toggleBoldPressed = defineScenario({
     of: Toggle,
     name: "boldPressed",
     description: t`The bold toggle turned on.`,
-    properties: {
+    render: (properties) => (
+        <Toggle {...properties}>
+            <Icon name="text-b" />
+        </Toggle>
+    ),
+    when: [{ set: {
         variant: "outline",
         isIconOnly: true,
         "aria-label": "Bold",
         defaultPressed: true,
-    },
-    render: (properties) => (
-        <Toggle {...properties}>
-            <Icon name="text-b" />
-        </Toggle>
-    ),
+    } }],
 });

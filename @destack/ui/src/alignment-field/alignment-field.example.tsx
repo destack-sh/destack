@@ -1,9 +1,9 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { AlignmentField } from "./alignment-field.tsx";
 
 /** A grid that places a box's children at its top start. */
-export const alignmentFieldDefault = defineExample({
+export const alignmentFieldDefault = defineScenario({
     of: AlignmentField,
     name: "default",
     description: t`A grid that places a box's children at its top start.`,
@@ -17,7 +17,7 @@ export const alignmentFieldDefault = defineExample({
 });
 
 /** A grid with none of its places chosen, as for children spaced apart. */
-export const alignmentFieldNone = defineExample({
+export const alignmentFieldNone = defineScenario({
     of: AlignmentField,
     name: "none",
     description: t`A grid with none of its places chosen, as for children spaced apart.`,
@@ -25,11 +25,10 @@ export const alignmentFieldNone = defineExample({
 });
 
 /** A grid that takes no choice now, its center chosen. */
-export const alignmentFieldDisabled = defineExample({
+export const alignmentFieldDisabled = defineScenario({
     of: AlignmentField,
     name: "disabled",
     description: t`A grid that takes no choice now, its center chosen.`,
-    properties: { disabled: true },
     render: (properties) => (
         <AlignmentField
             {...properties}
@@ -37,4 +36,5 @@ export const alignmentFieldDisabled = defineExample({
             defaultValue={{ x: "center", y: "center" }}
         />
     ),
+    when: [{ set: { disabled: true } }],
 });

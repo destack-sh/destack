@@ -1,61 +1,61 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { Label } from "../label/index.ts";
 import { Checkbox } from "./checkbox.tsx";
 import { CheckboxGroup } from "./group.tsx";
 
 /** A checkbox that accepts the terms. */
-export const checkboxDefault = defineExample({
+export const checkboxDefault = defineScenario({
     of: Checkbox,
     name: "default",
     description: t`The box that accepts the terms.`,
-    properties: {
-        name: "terms",
-        required: true,
-    },
     render: (properties) => (
         <Label>
             <Checkbox {...properties} /> Accept the terms
         </Label>
     ),
+    when: [{ set: {
+        name: "terms",
+        required: true,
+    } }],
 });
 
 /** The terms checkbox checked. */
-export const checkboxChecked = defineExample({
+export const checkboxChecked = defineScenario({
     of: Checkbox,
     name: "checked",
     description: t`The terms checkbox checked.`,
-    properties: {
+    render: (properties) => (
+        <Label>
+            <Checkbox {...properties} /> Accept the terms
+        </Label>
+    ),
+    when: [{ set: {
         name: "terms",
         required: true,
         checked: true,
-    },
-    render: (properties) => (
-        <Label>
-            <Checkbox {...properties} /> Accept the terms
-        </Label>
-    ),
+    } }],
 });
 
 /** The terms checkbox marked invalid, as a form shows it before the terms are accepted. */
-export const checkboxInvalid = defineExample({
+export const checkboxInvalid = defineScenario({
     of: Checkbox,
     name: "invalid",
     description: t`The terms checkbox marked invalid, as a form shows it before the terms are accepted.`,
-    properties: {
-        name: "terms",
-        required: true,
-        "aria-invalid": "true",
-    },
     render: (properties) => (
         <Label>
             <Checkbox {...properties} /> Accept the terms
         </Label>
     ),
+    when: [{ set: {
+        name: "terms",
+        required: true,
+        "aria-invalid": "true",
+    } }],
 });
 
 /** Channels a person is told by, with a box for them all and one that stays. */
-export const checkboxGroupDefault = defineExample({
+export const checkboxGroupDefault = defineScenario({
     of: CheckboxGroup,
     name: "default",
     description: t`Channels a person is told by, with a box for them all and one that stays.`,

@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { For, useLocale } from "@destack/view";
 import {
     Table,
@@ -20,7 +20,7 @@ const INVOICES = [
 ];
 
 /** This month's invoices with amounts in the reader's locale. */
-export const tableInvoices = defineExample({
+export const tableInvoices = defineScenario({
     of: Table,
     name: "invoices",
     description: t`This month's invoices with amounts in the reader's locale.`,
@@ -53,7 +53,7 @@ export const tableInvoices = defineExample({
 });
 
 /** The invoices with their total in the table's footer. */
-export const tableInvoiceTotal = defineExample({
+export const tableInvoiceTotal = defineScenario({
     of: Table,
     name: "invoiceTotal",
     description: t`The invoices with their total in the table's footer.`,

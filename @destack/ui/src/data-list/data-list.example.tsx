@@ -1,15 +1,12 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { DataList, DataListItem, DataListLabel, DataListValue } from "./data-list.tsx";
 
 /** An error's details beside their labels, to read out to support. */
-export const dataListErrorDetails = defineExample({
+export const dataListErrorDetails = defineScenario({
     of: DataList,
     name: "errorDetails",
     description: t`An error's details beside their labels, to read out to support.`,
-    properties: {
-        orientation: "horizontal",
-    },
     render: (properties) => (
         <DataList {...properties}>
             <DataListItem>
@@ -26,16 +23,16 @@ export const dataListErrorDetails = defineExample({
             </DataListItem>
         </DataList>
     ),
+    when: [{ set: {
+        orientation: "horizontal",
+    } }],
 });
 
 /** A note's properties, each label above its value. */
-export const dataListNoteProperties = defineExample({
+export const dataListNoteProperties = defineScenario({
     of: DataList,
     name: "noteProperties",
     description: t`A note's properties, each label above its value.`,
-    properties: {
-        orientation: "vertical",
-    },
     render: (properties) => (
         <DataList {...properties}>
             <DataListItem>
@@ -48,10 +45,13 @@ export const dataListNoteProperties = defineExample({
             </DataListItem>
         </DataList>
     ),
+    when: [{ set: {
+        orientation: "vertical",
+    } }],
 });
 
 /** A note's properties, its tags lined up on their own. */
-export const dataListItemDefault = defineExample({
+export const dataListItemDefault = defineScenario({
     of: DataListItem,
     name: "default",
     description: t`A note's properties, its tags lined up on their own.`,

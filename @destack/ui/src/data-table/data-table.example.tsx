@@ -1,6 +1,6 @@
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import {
     aggregationFn_sum,
     cellSelectionFeature,
@@ -169,7 +169,7 @@ function NotesTable(properties: {
 }
 
 /** Notes in a table that sorts, filters, selects, hides columns and pages. */
-export const dataTableDefault = defineExample({
+export const dataTableDefault = defineScenario({
     of: DataTable,
     name: "default",
     description: t`Notes in a table that sorts, filters, selects, hides columns and pages.`,
@@ -178,7 +178,7 @@ export const dataTableDefault = defineExample({
 });
 
 /** Notes in a table whose shared notes cannot be selected. */
-export const dataTableDisabled = defineExample({
+export const dataTableDisabled = defineScenario({
     of: DataTable,
     name: "disabled",
     description: t`Notes in a table whose shared notes cannot be selected, the others selected.`,
@@ -193,7 +193,7 @@ export const dataTableDisabled = defineExample({
 });
 
 /** A notes table with no notes. */
-export const dataTableEmpty = defineExample({
+export const dataTableEmpty = defineScenario({
     of: DataTable,
     name: "empty",
     description: t`A notes table with no notes.`,
@@ -202,7 +202,7 @@ export const dataTableEmpty = defineExample({
 });
 
 /** A thousand notes in a scrolling table that renders only the rows in view. */
-export const dataTableVirtual = defineExample({
+export const dataTableVirtual = defineScenario({
     of: DataTable,
     name: "virtual",
     description: t`A thousand notes in a scrolling table that renders only the rows in view.`,
@@ -282,7 +282,7 @@ function GroupedNotes(properties: {
 }
 
 /** Notes grouped by notebook, each group collapsed to its words sum. */
-export const dataTableGrouped = defineExample({
+export const dataTableGrouped = defineScenario({
     of: DataTable,
     name: "grouped",
     description: t`Notes grouped by notebook, each group collapsed to its words sum.`,
@@ -291,7 +291,7 @@ export const dataTableGrouped = defineExample({
 });
 
 /** Notes grouped by notebook with every group expanded to its notes. */
-export const dataTableGroupedExpanded = defineExample({
+export const dataTableGroupedExpanded = defineScenario({
     of: DataTable,
     name: "groupedExpanded",
     description: t`Notes grouped by notebook with every group expanded to its notes.`,
@@ -319,7 +319,7 @@ const TASK_FEATURES = tableFeatures({
 const TASK_COLUMN = createColumnHelper<typeof TASK_FEATURES, TaskRow>();
 
 /** Tasks with subtasks in a table that expands each task to its subtasks. */
-export const dataTableNested = defineExample({
+export const dataTableNested = defineScenario({
     of: DataTable,
     name: "nested",
     description: t`Tasks with subtasks in a table that expands each task to its subtasks.`,
@@ -582,7 +582,7 @@ function LaunchTasksTable(): JSX.Element {
 }
 
 /** A launch's tasks with a filter, sized and pinned columns, editable titles and actions. */
-export const dataTableTasks = defineExample({
+export const dataTableTasks = defineScenario({
     of: DataTable,
     name: "tasks",
     description: t`A launch's tasks with a filter, resizable pinned columns, editable titles and row actions.`,

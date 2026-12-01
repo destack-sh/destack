@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, space } from "@destack/theme/tokens.stylex";
@@ -16,7 +16,7 @@ const styles = style.create({
 });
 
 /** The first tags of a note and the rest on request. */
-export const collapsibleNoteTags = defineExample({
+export const collapsibleNoteTags = defineScenario({
     of: Collapsible,
     name: "noteTags",
     description: t`The first tags of a note and the rest on request.`,
@@ -35,7 +35,7 @@ export const collapsibleNoteTags = defineExample({
 });
 
 /** Every tag of a note shown after the request. */
-export const collapsibleContentDefault = defineExample({
+export const collapsibleContentDefault = defineScenario({
     of: CollapsibleContent,
     name: "default",
     description: t`Every tag of a note shown after the request.`,

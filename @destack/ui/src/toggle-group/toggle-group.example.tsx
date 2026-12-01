@@ -1,17 +1,12 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { ToggleGroup, ToggleGroupItem } from "./toggle-group.tsx";
 
 /** The alignment of a paragraph as a single toggle group. */
-export const toggleGroupParagraphAlignment = defineExample({
+export const toggleGroupParagraphAlignment = defineScenario({
     of: ToggleGroup,
     name: "paragraphAlignment",
     description: t`The alignment of a paragraph as a single toggle group.`,
-    properties: {
-        defaultValue: "left",
-        variant: "outline",
-        "aria-label": "Alignment",
-    },
     render: (properties) => (
         <ToggleGroup {...properties}>
             <ToggleGroupItem value="left">Left</ToggleGroupItem>
@@ -19,16 +14,18 @@ export const toggleGroupParagraphAlignment = defineExample({
             <ToggleGroupItem value="right">Right</ToggleGroupItem>
         </ToggleGroup>
     ),
+    when: [{ set: {
+        defaultValue: "left",
+        variant: "outline",
+        "aria-label": "Alignment",
+    } }],
 });
 
 /** The alignment of a paragraph with none chosen yet and right alignment unavailable. */
-export const toggleGroupUnaligned = defineExample({
+export const toggleGroupUnaligned = defineScenario({
     of: ToggleGroup,
     name: "unaligned",
     description: t`The alignment of a paragraph with none chosen yet and right alignment unavailable.`,
-    properties: {
-        "aria-label": "Alignment",
-    },
     render: (properties) => (
         <ToggleGroup {...properties}>
             <ToggleGroupItem value="left">Left</ToggleGroupItem>
@@ -39,18 +36,16 @@ export const toggleGroupUnaligned = defineExample({
             <ToggleGroupItem value="justify">Justify</ToggleGroupItem>
         </ToggleGroup>
     ),
+    when: [{ set: {
+        "aria-label": "Alignment",
+    } }],
 });
 
 /** A size picker as a segmented track, its chosen segment raised. */
-export const toggleGroupSegmented = defineExample({
+export const toggleGroupSegmented = defineScenario({
     of: ToggleGroup,
     name: "segmented",
     description: t`A size picker as a segmented track, its chosen segment raised.`,
-    properties: {
-        defaultValue: "default",
-        variant: "segmented",
-        "aria-label": "Size",
-    },
     render: (properties) => (
         <ToggleGroup {...properties}>
             <ToggleGroupItem value="sm">Small</ToggleGroupItem>
@@ -58,4 +53,9 @@ export const toggleGroupSegmented = defineExample({
             <ToggleGroupItem value="lg">Large</ToggleGroupItem>
         </ToggleGroup>
     ),
+    when: [{ set: {
+        defaultValue: "default",
+        variant: "segmented",
+        "aria-label": "Size",
+    } }],
 });

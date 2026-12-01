@@ -10,28 +10,13 @@ export const dataTableMoveBetweenCells = defineScenario({
     interaction: viewInteraction,
     name: "moveBetweenCells",
     description: t`Move the focus between a data table's cells with the arrow keys, Home and End, onto a cell's single control.`,
-    given: { examples: [dataTableDefault] },
+    from: dataTableDefault,
     parameters: {},
     when: [
-        {
-            step: {
-                action: "focus",
-                target: { css: "tbody tr:first-child td[data-column=title]" },
-            },
-            then: [{ observe: { kind: "focused" }, is: "Groceries" }],
-        },
-        {
-            step: { action: "press", key: "ArrowDown" },
-            then: [{ observe: { kind: "focused" }, is: "Trip to Lisbon" }],
-        },
-        {
-            step: { action: "press", key: "ArrowRight" },
-            then: [{ observe: { kind: "focused" }, is: "940" }],
-        },
-        {
-            step: { action: "press", key: "Home" },
-            then: [{ observe: { kind: "focused" }, is: "Select row" }],
-        },
+        { focus: { css: "tbody tr:first-child td[data-column=title]" }, then: [{ focused: {}, is: "Groceries" }] },
+        { press: "ArrowDown", then: [{ focused: {}, is: "Trip to Lisbon" }] },
+        { press: "ArrowRight", then: [{ focused: {}, is: "940" }] },
+        { press: "Home", then: [{ focused: {}, is: "Select row" }] },
     ],
 });
 
@@ -41,35 +26,14 @@ export const dataTableJumpToEnds = defineScenario({
     interaction: viewInteraction,
     name: "jumpToEnds",
     description: t`Move the focus to a row's last cell with End, a page of rows down with Page Down, and to the grid's last and first cells with Control and End or Home.`,
-    given: { examples: [dataTableDefault] },
+    from: dataTableDefault,
     parameters: {},
     when: [
-        {
-            step: {
-                action: "focus",
-                target: { css: "tbody tr:first-child td[data-column=title]" },
-            },
-            then: [{ observe: { kind: "focused" }, is: "Groceries" }],
-        },
-        {
-            step: { action: "press", key: "End" },
-            then: [{ observe: { kind: "focused" }, is: "18" }],
-        },
-        {
-            step: { action: "press", key: "PageDown" },
-            then: [{ observe: { kind: "focused" }, is: "455" }],
-        },
-        {
-            step: { action: "press", key: "PageUp" },
-            then: [{ observe: { kind: "focused" }, is: "Words" }],
-        },
-        {
-            step: { action: "press", key: "Control+End" },
-            then: [{ observe: { kind: "focused" }, is: "455" }],
-        },
-        {
-            step: { action: "press", key: "Control+Home" },
-            then: [{ observe: { kind: "focused" }, is: "Select all" }],
-        },
+        { focus: { css: "tbody tr:first-child td[data-column=title]" }, then: [{ focused: {}, is: "Groceries" }] },
+        { press: "End", then: [{ focused: {}, is: "18" }] },
+        { press: "PageDown", then: [{ focused: {}, is: "455" }] },
+        { press: "PageUp", then: [{ focused: {}, is: "Words" }] },
+        { press: "Control+End", then: [{ focused: {}, is: "455" }] },
+        { press: "Control+Home", then: [{ focused: {}, is: "Select all" }] },
     ],
 });

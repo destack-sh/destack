@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { createMemo, createSignal, For, type JSX, Show, useEnvironment } from "@destack/view";
 import { Bubble, BubbleContent } from "../bubble/index.ts";
 import { Button } from "../button/index.ts";
@@ -160,7 +160,7 @@ function createAssistant(initial: readonly Line[]) {
 }
 
 /** A conversation with an assistant, whose answers are written out. */
-export const messageScrollerAssistant = defineExample({
+export const messageScrollerAssistant = defineScenario({
     of: MessageScroller,
     name: "assistant",
     description: t`A conversation with an assistant: a question comes near the top, and its answer grows below it.`,
@@ -271,7 +271,7 @@ function VirtualRows(properties: { readonly lines: readonly Line[] }): JSX.Eleme
 }
 
 /** Ten thousand messages, only those in view in the document. */
-export const messageScrollerVirtual = defineExample({
+export const messageScrollerVirtual = defineScenario({
     of: MessageScroller,
     name: "virtual",
     description: t`Ten thousand messages, only those in view in the document.`,
@@ -309,7 +309,7 @@ export const messageScrollerVirtual = defineExample({
 });
 
 /** A conversation with an outline beside it, which loads what came before. */
-export const messageScrollerOutline = defineExample({
+export const messageScrollerOutline = defineScenario({
     of: MessageScroller,
     name: "outline",
     description: t`A conversation with buttons outside its frame, and a row that loads what came before.`,
@@ -361,14 +361,11 @@ export const messageScrollerOutline = defineExample({
 });
 
 /** A long conversation with its button to one end. */
-export const messageScrollerButtonJump = defineExample({
+export const messageScrollerButtonJump = defineScenario({
     of: MessageScrollerButton,
     name: "jump",
     description: t`A long conversation with its button to one end, its first or its latest message.`,
     layout: "padded",
-    properties: {
-        direction: "start",
-    },
     render: (properties) => (
         <div {...style.attrs(styles.frame)}>
             <MessageScroller defaultScrollPosition="last-anchor">
@@ -383,4 +380,7 @@ export const messageScrollerButtonJump = defineExample({
             </MessageScroller>
         </div>
     ),
+    when: [{ set: {
+        direction: "start",
+    } }],
 });

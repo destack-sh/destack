@@ -13,50 +13,24 @@ export const overflowChooseHidden = defineScenario({
     interaction: viewInteraction,
     name: "chooseHidden",
     description: t`Hide what does not fit, and show what is chosen from the menu in its place.`,
-    given: { examples: [overflowNarrow] },
+    from: overflowNarrow,
     parameters: {},
     when: [
-        {
-            step: { action: "focus", target: { role: "tab", name: "Overview" } },
-            then: [
-                {
-                    observe: { kind: "visible", target: { role: "tab", name: "Roadmap" } },
-                    is: true,
-                },
-                { observe: { kind: "visible", target: more }, is: true },
-                {
-                    observe: { kind: "count", target: { css: "[role=tab]:not([hidden])" } },
-                    is: 3,
-                },
-            ],
-        },
-        {
-            step: { action: "click", target: more },
-            then: [
-                {
-                    observe: { kind: "texts", target: { css: "[role=menuitem]" } },
-                    is: ["Releases", "Members", "Billing", "Settings"],
-                },
-            ],
-        },
-        {
-            step: { action: "click", target: { role: "menuitem", name: "Billing" } },
-        },
-        {
-            step: { action: "pause", milliseconds: 200 },
-            then: [
-                { observe: { kind: "focused" }, is: "Billing" },
-                {
-                    observe: { kind: "name", target: { role: "tab", selected: true } },
-                    is: "Billing",
-                },
-                { observe: { kind: "text", target: { role: "tabpanel" } }, is: "Billing" },
-                {
-                    observe: { kind: "visible", target: { role: "tab", name: "Billing" } },
-                    is: true,
-                },
-            ],
-        },
+        { focus: { role: "tab", name: "Overview" }, then: [
+                { visible: { role: "tab", name: "Roadmap" }, is: true },
+                { visible: more, is: true },
+                { count: { css: "[role=tab]:not([hidden])" }, is: 3 },
+            ] },
+        { click: more, then: [
+                { texts: { css: "[role=menuitem]" }, is: ["Releases", "Members", "Billing", "Settings"] },
+            ] },
+        { click: { role: "menuitem", name: "Billing" } },
+        { wait: 200, then: [
+                { focused: {}, is: "Billing" },
+                { name: { role: "tab", selected: true }, is: "Billing" },
+                { text: { role: "tabpanel" }, is: "Billing" },
+                { visible: { role: "tab", name: "Billing" }, is: true },
+            ] },
     ],
 });
 
@@ -66,15 +40,12 @@ export const overflowShowAll = defineScenario({
     interaction: viewInteraction,
     name: "showAll",
     description: t`Show no menu where everything fits.`,
-    given: { examples: [overflowTabs] },
+    from: overflowTabs,
     parameters: {},
     when: [
-        {
-            step: { action: "focus", target: { role: "tab", name: "Overview" } },
-            then: [
-                { observe: { kind: "count", target: { css: "[role=tab]:not([hidden])" } }, is: 7 },
-                { observe: { kind: "visible", target: more }, is: false },
-            ],
-        },
+        { focus: { role: "tab", name: "Overview" }, then: [
+                { count: { css: "[role=tab]:not([hidden])" }, is: 7 },
+                { visible: more, is: false },
+            ] },
     ],
 });

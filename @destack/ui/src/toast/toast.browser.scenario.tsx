@@ -13,23 +13,15 @@ export const toasterSwipeAway = defineScenario({
     interaction: viewInteraction,
     name: "swipeAway",
     description: t`Show a toast, swipe it toward its edge with a finger and see it dismissed.`,
-    given: { examples: [toasterDefault], globals: { pointer: "touch" } },
+    from: toasterDefault,
+    globals: { pointer: "touch" },
     parameters: {},
     when: [
-        {
-            step: { action: "click", target: { role: "button", name: "Archive" } },
-            then: [{ observe: { kind: "count", target: toast }, is: 1 }],
-        },
-        { step: { action: "pointerMove", target: toast, position: { x: 40, y: 20 } } },
-        { step: { action: "pointerDown" } },
-        {
-            step: { action: "pointerMove", target: toast, position: { x: 240, y: 20 } },
-            then: [{ observe: { kind: "attribute", target: toast, name: "data-swiping" }, is: "" }],
-        },
-        {
-            step: { action: "pointerUp" },
-            then: [{ observe: { kind: "count", target: toast }, is: 0 }],
-        },
+        { click: { role: "button", name: "Archive" }, then: [{ count: toast, is: 1 }] },
+        { pointerMove: toast, position: { x: 40, y: 20 } },
+        { pointerDown: {} },
+        { pointerMove: toast, position: { x: 240, y: 20 }, then: [{ attribute: "data-swiping", of: toast, is: "" }] },
+        { pointerUp: {}, then: [{ count: toast, is: 0 }] },
     ],
 });
 
@@ -39,29 +31,17 @@ export const toasterUndoInDialog = defineScenario({
     interaction: viewInteraction,
     name: "undoInDialog",
     description: t`Remove a member in an open dialog, then undo it from the toast above the dialog.`,
-    given: { examples: [toasterInDialog] },
+    from: toasterInDialog,
     parameters: {},
     when: [
-        {
-            step: { action: "click", target: { role: "button", name: "Members" } },
-            then: [{ observe: { kind: "count", target: { css: "[data-slot=member]" } }, is: 3 }],
-        },
-        {
-            step: { action: "click", target: { css: "[data-slot=member]:first-child button" } },
-            then: [
-                { observe: { kind: "count", target: { css: "[data-slot=member]" } }, is: 2 },
-                { observe: { kind: "count", target: toast }, is: 1 },
-            ],
-        },
-        {
-            step: { action: "click", target: { role: "button", name: "Undo" } },
-            then: [
-                { observe: { kind: "count", target: { css: "[data-slot=member]" } }, is: 3 },
-                {
-                    observe: { kind: "visible", target: { role: "dialog", name: "Members" } },
-                    is: true,
-                },
-            ],
-        },
+        { click: { role: "button", name: "Members" }, then: [{ count: { css: "[data-slot=member]" }, is: 3 }] },
+        { click: { css: "[data-slot=member]:first-child button" }, then: [
+                { count: { css: "[data-slot=member]" }, is: 2 },
+                { count: toast, is: 1 },
+            ] },
+        { click: { role: "button", name: "Undo" }, then: [
+                { count: { css: "[data-slot=member]" }, is: 3 },
+                { visible: { role: "dialog", name: "Members" }, is: true },
+            ] },
     ],
 });

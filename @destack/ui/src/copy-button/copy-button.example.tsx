@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../input-group/index.ts";
 import { Stack } from "../stack/index.ts";
 import { CopyButton } from "./copy-button.tsx";
@@ -8,7 +8,7 @@ import { CopyButton } from "./copy-button.tsx";
 const LINK = "https://notes.example/trip-to-lisbon";
 
 /** A note's link with the button that copies it, alone and in its field. */
-export const copyButtonLink = defineExample({
+export const copyButtonLink = defineScenario({
     of: CopyButton,
     name: "link",
     description: t`A note's link with the button that copies it, alone and in its field.`,

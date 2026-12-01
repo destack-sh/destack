@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import { Search } from "@destack/db";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { createSignal, For } from "@destack/view";
 import { SearchField } from "../search-field/index.ts";
 import { Stack } from "../stack/index.ts";
@@ -10,7 +10,7 @@ import { Highlight } from "./highlight.tsx";
 const TITLES = ["Order form", "The order book", "Reorder the shelves", "Le Café des Orchidées"];
 
 /** The notes a search finds, the best first, with what it matches marked. */
-export const highlightNotes = defineExample({
+export const highlightNotes = defineScenario({
     of: Highlight,
     name: "notes",
     description: t`The notes a search finds, the best first, with what it matches marked.`,

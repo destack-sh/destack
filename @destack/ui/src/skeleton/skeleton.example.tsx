@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { size, space } from "@destack/theme/tokens.stylex";
 import { Skeleton } from "./skeleton.tsx";
@@ -16,7 +16,7 @@ const styles = style.create({
 });
 
 /** A list row's avatar and title while the row loads. */
-export const skeletonLoadingRow = defineExample({
+export const skeletonLoadingRow = defineScenario({
     of: Skeleton,
     name: "loadingRow",
     description: t`A list row's avatar and title while the row loads.`,
@@ -29,7 +29,7 @@ export const skeletonLoadingRow = defineExample({
 });
 
 /** A card's title and three lines of text while the card loads. */
-export const skeletonLoadingCard = defineExample({
+export const skeletonLoadingCard = defineScenario({
     of: Skeleton,
     name: "loadingCard",
     description: t`A card's title and three lines of text while the card loads.`,

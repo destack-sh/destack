@@ -3,7 +3,7 @@ import { testSimulation } from "@destack/test/world";
 import { afterAll, expect, test, vi } from "@destack/test";
 import { BrowserEnvironment } from "@destack/environment/browser";
 import { ActionRegistry, type JSX, PageRoot, renderToString } from "@destack/view";
-import type { Example } from "@destack/package/declare";
+import { Scenario } from "@destack/package/declare";
 import { CodeBlockContent } from "@destack/ui/code-block";
 import { Diff } from "@destack/ui/diff";
 import { Sidebar, SidebarContent, SidebarProvider, SidebarTrigger } from "@destack/ui/sidebar";
@@ -111,7 +111,7 @@ test("render every example to strings", async () => {
             try {
                 const html = renderToString(() => (
                     <PageRoot environment={server} actions={new ActionRegistry()}>
-                        {example.render?.()}
+                        {example.render?.(Scenario.properties(example))}
                     </PageRoot>
                 ));
                 if (html === "") {
@@ -129,6 +129,6 @@ test("render every example to strings", async () => {
 });
 
 /** Report whether an export is an example, which renders an element. */
-function isExample(value: unknown): value is Example<object, JSX.Element> {
-    return typeof value === "object" && value !== null && "render" in value && "of" in value;
+function isExample(value: unknown): value is Scenario<unknown, unknown, unknown, unknown, JSX.Element> {
+    return typeof value === "object" && value !== null && "kind" in value && value.kind === "scenario" && "render" in value;
 }

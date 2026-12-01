@@ -1,10 +1,10 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { createSignal } from "@destack/view";
 import { Tree, TreeItem } from "./tree.tsx";
 
 /** Notebooks and their notes as a tree, opening a note on selection. */
-export const treeNotebooks = defineExample({
+export const treeNotebooks = defineScenario({
     of: Tree,
     name: "notebooks",
     description: t`Notebooks and their notes as a tree, opening a note on selection.`,
@@ -24,7 +24,7 @@ export const treeNotebooks = defineExample({
 });
 
 /** Notebooks as a tree with trips collapsed and work expanded. */
-export const treeWorkExpanded = defineExample({
+export const treeWorkExpanded = defineScenario({
     of: Tree,
     name: "workExpanded",
     description: t`Notebooks as a tree with trips collapsed and work expanded, reporting the item a person selects.`,
@@ -50,14 +50,10 @@ export const treeWorkExpanded = defineExample({
 });
 
 /** Notebooks as a tree with the Lisbon note selected inside its expanded notebook. */
-export const treeLisbonSelected = defineExample({
+export const treeLisbonSelected = defineScenario({
     of: Tree,
     name: "lisbonSelected",
     description: t`Notebooks as a tree with the Lisbon note selected inside its expanded notebook.`,
-    properties: {
-        "aria-label": "Notebooks",
-        defaultValue: "lisbon",
-    },
     render: (properties) => (
         <Tree {...properties}>
             <TreeItem value="trips" label="Trips" defaultExpanded>
@@ -67,4 +63,8 @@ export const treeLisbonSelected = defineExample({
             <TreeItem value="recipes" label="Recipes" />
         </Tree>
     ),
+    when: [{ set: {
+        "aria-label": "Notebooks",
+        defaultValue: "lisbon",
+    } }],
 });

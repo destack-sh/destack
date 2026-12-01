@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { createSignal } from "@destack/view";
 import { Field, FieldDescription, FieldError, FieldLabel } from "../field/index.ts";
 import {
@@ -18,12 +18,11 @@ const REFUSALS: Readonly<Record<TagRefusal, string>> = {
 };
 
 /** A note's tags. */
-export const tagFieldNote = defineExample({
+export const tagFieldNote = defineScenario({
     of: TagField,
     name: "note",
     description: t`A note's tags: type, paste, change in place and remove.`,
     layout: "padded",
-    properties: { defaultValue: ["travel", "lisbon", "spring"] },
     render: (properties) => (
         <TagField {...properties}>
             <TagFieldList />
@@ -31,10 +30,11 @@ export const tagFieldNote = defineExample({
             <TagFieldClear />
         </TagField>
     ),
+    when: [{ set: { defaultValue: ["travel", "lisbon", "spring"] } }],
 });
 
 /** The people of an invitation, whose addresses are checked. */
-export const tagFieldInvite = defineExample({
+export const tagFieldInvite = defineScenario({
     of: TagField,
     name: "invite",
     description: t`The people of an invitation, whose addresses are checked, three at most.`,

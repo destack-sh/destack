@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { createSignal } from "@destack/view";
 import {
@@ -19,7 +19,7 @@ const styles = style.create({
 });
 
 /** The notebook a note files into, one chosen at a time, with an archived one unavailable. */
-export const listBoxNotebook = defineExample({
+export const listBoxNotebook = defineScenario({
     of: ListBox,
     name: "notebook",
     layout: "padded",
@@ -54,7 +54,7 @@ export const listBoxNotebook = defineExample({
 });
 
 /** A note's tags, several chosen at a time. */
-export const listBoxTags = defineExample({
+export const listBoxTags = defineScenario({
     of: ListBox,
     name: "tags",
     layout: "padded",
@@ -74,11 +74,10 @@ export const listBoxTags = defineExample({
 });
 
 /** Six labels in a grid of three columns, which every arrow key moves through. */
-export const listBoxLabelGrid = defineExample({
+export const listBoxLabelGrid = defineScenario({
     of: ListBox,
     name: "labelGrid",
     description: t`Six labels in a grid of three columns, which every arrow key moves through.`,
-    properties: { layout: "grid" },
     render: (properties) => (
         <ListBox
             {...properties}
@@ -95,29 +94,29 @@ export const listBoxLabelGrid = defineExample({
             <ListBoxItem value="someday">Someday</ListBoxItem>
         </ListBox>
     ),
+    when: [{ set: { layout: "grid" } }],
 });
 
 /** A list box without options, showing its empty note. */
-export const listBoxEmpty = defineExample({
+export const listBoxEmpty = defineScenario({
     of: ListBox,
     name: "empty",
     description: t`A list box without options, showing its empty note.`,
-    properties: {
-        "aria-label": "Notebook",
-    },
     render: (properties) => (
         <ListBox {...properties}>
             <ListBoxEmpty>No notebooks</ListBoxEmpty>
         </ListBox>
     ),
+    when: [{ set: {
+        "aria-label": "Notebook",
+    } }],
 });
 
 /** A note's notebooks, the archived one set on its own. */
-export const listBoxItemDefault = defineExample({
+export const listBoxItemDefault = defineScenario({
     of: ListBoxItem,
     name: "default",
     description: t`A note's notebooks, the archived one set on its own.`,
-    properties: { disabled: true },
     render: (properties) => (
         <ListBox aria-label="Notebook" selection={{ defaultValue: "trips" }}>
             <ListBoxItem value="trips">Trips</ListBoxItem>
@@ -126,4 +125,5 @@ export const listBoxItemDefault = defineExample({
             </ListBoxItem>
         </ListBox>
     ),
+    when: [{ set: { disabled: true } }],
 });

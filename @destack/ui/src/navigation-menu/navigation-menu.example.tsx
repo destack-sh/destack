@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, weight } from "@destack/theme/tokens.stylex";
@@ -41,13 +41,10 @@ function Products(): JSX.Element {
 }
 
 /** A site's main navigation with a products panel, on its pricing page. */
-export const navigationMenuSiteNavigation = defineExample({
+export const navigationMenuSiteNavigation = defineScenario({
     of: NavigationMenu,
     name: "siteNavigation",
     description: t`A site's main navigation with a products panel, on its pricing page.`,
-    properties: {
-        "aria-label": "Main",
-    },
     render: (properties) => (
         <NavigationMenu {...properties}>
             <NavigationMenuList>
@@ -69,16 +66,16 @@ export const navigationMenuSiteNavigation = defineExample({
             </NavigationMenuList>
         </NavigationMenu>
     ),
+    when: [{ set: {
+        "aria-label": "Main",
+    } }],
 });
 
 /** A site's main navigation with a products panel and a company panel. */
-export const navigationMenuTwoPanels = defineExample({
+export const navigationMenuTwoPanels = defineScenario({
     of: NavigationMenu,
     name: "twoPanels",
     description: t`A site's main navigation with a products panel and a company panel.`,
-    properties: {
-        "aria-label": "Main",
-    },
     render: (properties) => (
         <NavigationMenu {...properties}>
             <NavigationMenuList>
@@ -98,17 +95,16 @@ export const navigationMenuTwoPanels = defineExample({
             </NavigationMenuList>
         </NavigationMenu>
     ),
+    when: [{ set: {
+        "aria-label": "Main",
+    } }],
 });
 
 /** The site's main navigation with its products panel open. */
-export const navigationMenuProductsOpen = defineExample({
+export const navigationMenuProductsOpen = defineScenario({
     of: NavigationMenu,
     name: "productsOpen",
     description: t`The site's main navigation with its products panel open.`,
-    properties: {
-        "aria-label": "Main",
-        defaultValue: "products",
-    },
     render: (properties) => (
         <NavigationMenu {...properties}>
             <NavigationMenuList>
@@ -128,10 +124,14 @@ export const navigationMenuProductsOpen = defineExample({
             </NavigationMenuList>
         </NavigationMenu>
     ),
+    when: [{ set: {
+        "aria-label": "Main",
+        defaultValue: "products",
+    } }],
 });
 
 /** A site's company link, set on its own. */
-export const navigationMenuLinkDefault = defineExample({
+export const navigationMenuLinkDefault = defineScenario({
     of: NavigationMenuLink,
     name: "default",
     description: t`A site's company link, set on its own.`,

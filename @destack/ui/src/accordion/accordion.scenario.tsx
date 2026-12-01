@@ -10,27 +10,12 @@ export const accordionMoveBetweenTriggers = defineScenario({
     interaction: viewInteraction,
     name: "moveBetweenTriggers",
     description: t`Move the focus between an accordion's triggers with the arrow keys, Home and End, skipping a disabled one and wrapping.`,
-    given: { examples: [accordionItemDefault] },
+    from: accordionItemDefault,
     parameters: {},
     when: [
-        {
-            step: {
-                action: "focus",
-                target: { css: "details:first-child > [data-slot=accordion-trigger]" },
-            },
-            then: [{ observe: { kind: "focused" }, is: "Who can see my notes?" }],
-        },
-        {
-            step: { action: "press", key: "ArrowDown" },
-            then: [{ observe: { kind: "focused" }, is: "Can I work offline?" }],
-        },
-        {
-            step: { action: "press", key: "End" },
-            then: [{ observe: { kind: "focused" }, is: "Can I work offline?" }],
-        },
-        {
-            step: { action: "press", key: "Home" },
-            then: [{ observe: { kind: "focused" }, is: "Who can see my notes?" }],
-        },
+        { focus: { css: "details:first-child > [data-slot=accordion-trigger]" }, then: [{ focused: {}, is: "Who can see my notes?" }] },
+        { press: "ArrowDown", then: [{ focused: {}, is: "Can I work offline?" }] },
+        { press: "End", then: [{ focused: {}, is: "Can I work offline?" }] },
+        { press: "Home", then: [{ focused: {}, is: "Who can see my notes?" }] },
     ],
 });

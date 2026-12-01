@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { createSignal, For } from "@destack/view";
 import { SearchField } from "./search-field.tsx";
 
@@ -7,11 +7,10 @@ import { SearchField } from "./search-field.tsx";
 const NOTEBOOKS = ["Trips", "Work", "Recipes", "Garden"];
 
 /** A list narrowed by what a person types. */
-export const searchFieldNotebooks = defineExample({
+export const searchFieldNotebooks = defineScenario({
     of: SearchField,
     name: "notebooks",
     description: t`A list narrowed by what a person types.`,
-    properties: { placeholder: "Find a notebook" },
     render: (properties) => {
         const [text, setText] = createSignal("");
         const found = () =>
@@ -26,4 +25,5 @@ export const searchFieldNotebooks = defineExample({
             </div>
         );
     },
+    when: [{ set: { placeholder: "Find a notebook" } }],
 });

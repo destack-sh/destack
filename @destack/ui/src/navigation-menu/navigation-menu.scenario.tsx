@@ -13,75 +13,24 @@ export const navigationMenuClosePanelOnEscape = defineScenario({
     interaction: viewInteraction,
     name: "closePanelOnEscape",
     description: t`Disclose a navigation menu's panel from its trigger and close it on Escape.`,
-    given: { examples: [navigationMenuSiteNavigation] },
+    from: navigationMenuSiteNavigation,
     parameters: {},
     when: [
-        {
-            step: { action: "click", target: { role: "button", name: "Products" } },
-            then: [
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "button", name: "Products" },
-                        state: "expanded",
-                    },
-                    is: true,
-                },
-                {
-                    observe: {
-                        kind: "visible",
-                        target: { role: "link", name: "Tasks Plan the work with your team" },
-                    },
-                    is: true,
-                },
-                { observe: { kind: "focused" }, is: "Products" },
-            ],
-        },
-        {
-            step: {
-                action: "focus",
-                target: { role: "link", name: "Tasks Plan the work with your team" },
-            },
-            then: [
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "button", name: "Products" },
-                        state: "expanded",
-                    },
-                    is: true,
-                },
-                {
-                    observe: {
-                        kind: "visible",
-                        target: { role: "link", name: "Tasks Plan the work with your team" },
-                    },
-                    is: true,
-                },
-                { observe: { kind: "focused" }, is: "Tasks Plan the work with your team" },
-            ],
-        },
-        {
-            step: { action: "press", key: "Escape" },
-            then: [
-                {
-                    observe: {
-                        kind: "state",
-                        target: { role: "button", name: "Products" },
-                        state: "expanded",
-                    },
-                    is: false,
-                },
-                {
-                    observe: {
-                        kind: "visible",
-                        target: { role: "link", name: "Tasks Plan the work with your team" },
-                    },
-                    is: false,
-                },
-                { observe: { kind: "focused" }, is: "Products" },
-            ],
-        },
+        { click: { role: "button", name: "Products" }, then: [
+                { state: "expanded", of: { role: "button", name: "Products" }, is: true },
+                { visible: { role: "link", name: "Tasks Plan the work with your team" }, is: true },
+                { focused: {}, is: "Products" },
+            ] },
+        { focus: { role: "link", name: "Tasks Plan the work with your team" }, then: [
+                { state: "expanded", of: { role: "button", name: "Products" }, is: true },
+                { visible: { role: "link", name: "Tasks Plan the work with your team" }, is: true },
+                { focused: {}, is: "Tasks Plan the work with your team" },
+            ] },
+        { press: "Escape", then: [
+                { state: "expanded", of: { role: "button", name: "Products" }, is: false },
+                { visible: { role: "link", name: "Tasks Plan the work with your team" }, is: false },
+                { focused: {}, is: "Products" },
+            ] },
     ],
 });
 
@@ -91,49 +40,25 @@ export const navigationMenuMoveBetweenEntries = defineScenario({
     interaction: viewInteraction,
     name: "moveBetweenEntries",
     description: t`Move between a navigation menu's top-level entries with left and right, leaving the panel's links out.`,
-    given: { examples: [navigationMenuSiteNavigation] },
+    from: navigationMenuSiteNavigation,
     parameters: {},
     when: [
-        {
-            step: { action: "focus", target: { role: "button", name: "Products" } },
-            then: [
-                { observe: { kind: "focused" }, is: "Products" },
-                {
-                    observe: { kind: "name", target: { css: "[aria-current=page]" } },
-                    is: "Pricing",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowRight" },
-            then: [
-                { observe: { kind: "focused" }, is: "Pricing" },
-                {
-                    observe: { kind: "name", target: { css: "[aria-current=page]" } },
-                    is: "Pricing",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowRight" },
-            then: [
-                { observe: { kind: "focused" }, is: "Products" },
-                {
-                    observe: { kind: "name", target: { css: "[aria-current=page]" } },
-                    is: "Pricing",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowLeft" },
-            then: [
-                { observe: { kind: "focused" }, is: "Pricing" },
-                {
-                    observe: { kind: "name", target: { css: "[aria-current=page]" } },
-                    is: "Pricing",
-                },
-            ],
-        },
+        { focus: { role: "button", name: "Products" }, then: [
+                { focused: {}, is: "Products" },
+                { name: { css: "[aria-current=page]" }, is: "Pricing" },
+            ] },
+        { press: "ArrowRight", then: [
+                { focused: {}, is: "Pricing" },
+                { name: { css: "[aria-current=page]" }, is: "Pricing" },
+            ] },
+        { press: "ArrowRight", then: [
+                { focused: {}, is: "Products" },
+                { name: { css: "[aria-current=page]" }, is: "Pricing" },
+            ] },
+        { press: "ArrowLeft", then: [
+                { focused: {}, is: "Pricing" },
+                { name: { css: "[aria-current=page]" }, is: "Pricing" },
+            ] },
     ],
 });
 
@@ -143,29 +68,14 @@ export const navigationMenuTabThroughPanel = defineScenario({
     interaction: viewInteraction,
     name: "tabThroughPanel",
     description: t`Move Tab from an open trigger into its panel and from the panel's last link on to the next trigger.`,
-    given: { examples: [navigationMenuTwoPanels] },
+    from: navigationMenuTwoPanels,
     parameters: {},
     when: [
-        {
-            step: { action: "click", target: { role: "button", name: "Products" } },
-            then: [{ observe: { kind: "focused" }, is: "Products" }],
-        },
-        {
-            step: { action: "press", key: "Tab" },
-            then: [
-                { observe: { kind: "focused" }, is: "Notes Write things down and find them again" },
-            ],
-        },
-        {
-            step: {
-                action: "focus",
-                target: { role: "link", name: "Tasks Plan the work with your team" },
-            },
-            then: [{ observe: { kind: "focused" }, is: "Tasks Plan the work with your team" }],
-        },
-        {
-            step: { action: "press", key: "Tab" },
-            then: [{ observe: { kind: "focused" }, is: "Company" }],
-        },
+        { click: { role: "button", name: "Products" }, then: [{ focused: {}, is: "Products" }] },
+        { press: "Tab", then: [
+                { focused: {}, is: "Notes Write things down and find them again" },
+            ] },
+        { focus: { role: "link", name: "Tasks Plan the work with your team" }, then: [{ focused: {}, is: "Tasks Plan the work with your team" }] },
+        { press: "Tab", then: [{ focused: {}, is: "Company" }] },
     ],
 });

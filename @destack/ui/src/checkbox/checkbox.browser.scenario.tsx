@@ -13,20 +13,11 @@ export const checkboxCheckWithSpaceAndLabel = defineScenario({
     interaction: viewInteraction,
     name: "checkWithSpaceAndLabel",
     description: t`Check a checkbox with Space and uncheck it by pressing its label.`,
-    given: { examples: [checkboxDefault] },
+    from: checkboxDefault,
     parameters: {},
     when: [
-        {
-            step: { action: "focus", target: terms },
-            then: [{ observe: { kind: "state", target: terms, state: "checked" }, is: false }],
-        },
-        {
-            step: { action: "press", key: " " },
-            then: [{ observe: { kind: "state", target: terms, state: "checked" }, is: true }],
-        },
-        {
-            step: { action: "click", target: { text: "Accept the terms" } },
-            then: [{ observe: { kind: "state", target: terms, state: "checked" }, is: false }],
-        },
+        { focus: terms, then: [{ state: "checked", of: terms, is: false }] },
+        { press: " ", then: [{ state: "checked", of: terms, is: true }] },
+        { click: { text: "Accept the terms" }, then: [{ state: "checked", of: terms, is: false }] },
     ],
 });

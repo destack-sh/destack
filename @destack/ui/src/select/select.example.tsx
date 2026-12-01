@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { omit } from "@destack/view";
 import {
     Select,
@@ -13,14 +13,10 @@ import {
 } from "./select.tsx";
 
 /** The sort order of a note list. */
-export const selectDefault = defineExample({
+export const selectDefault = defineScenario({
     of: Select,
     name: "default",
     description: t`The sort order of a note list.`,
-    properties: {
-        name: "sort",
-        "aria-label": "Sort by",
-    },
     render: (properties) => (
         <Select {...properties}>
             <SelectTrigger>
@@ -37,18 +33,17 @@ export const selectDefault = defineExample({
             </SelectContent>
         </Select>
     ),
+    when: [{ set: {
+        name: "sort",
+        "aria-label": "Sort by",
+    } }],
 });
 
 /** The sort order of a note list before one is chosen. */
-export const selectEmpty = defineExample({
+export const selectEmpty = defineScenario({
     of: Select,
     name: "empty",
     description: t`The sort order of a note list before one is chosen.`,
-    properties: {
-        name: "sort",
-        "aria-label": "Sort by",
-        placeholder: "Sort by…",
-    },
     render: (properties) => (
         <Select {...properties}>
             <SelectTrigger>
@@ -60,10 +55,15 @@ export const selectEmpty = defineExample({
             </SelectContent>
         </Select>
     ),
+    when: [{ set: {
+        name: "sort",
+        "aria-label": "Sort by",
+        placeholder: "Sort by…",
+    } }],
 });
 
 /** The tags of a note, several chosen at once. */
-export const selectMultiple = defineExample({
+export const selectMultiple = defineScenario({
     of: Select,
     name: "multiple",
     description: t`The tags of a note, several chosen at once.`,
@@ -83,16 +83,10 @@ export const selectMultiple = defineExample({
 });
 
 /** The sort order of a note list marked invalid. */
-export const selectInvalid = defineExample({
+export const selectInvalid = defineScenario({
     of: Select,
     name: "invalid",
     description: t`The sort order of a note list marked invalid.`,
-    properties: {
-        name: "sort",
-        "aria-label": "Sort by",
-        placeholder: "Sort by…",
-        "aria-invalid": "true",
-    },
     render: (properties) => (
         <Select {...properties}>
             <SelectTrigger>
@@ -104,4 +98,10 @@ export const selectInvalid = defineExample({
             </SelectContent>
         </Select>
     ),
+    when: [{ set: {
+        name: "sort",
+        "aria-label": "Sort by",
+        placeholder: "Sort by…",
+        "aria-invalid": "true",
+    } }],
 });

@@ -1,19 +1,16 @@
 import { t } from "@destack/locale";
 import warningCircle from "@destack/icon/phosphor/warning-circle";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { Icon } from "@destack/ui/icon";
 import { createSignal, Show } from "@destack/view";
 import { Button } from "../button/index.ts";
 import { Alert, AlertAction, AlertClose, AlertDescription, AlertTitle } from "./alert.tsx";
 
 /** A failed sync with what to do about it. */
-export const alertFailedSync = defineExample({
+export const alertFailedSync = defineScenario({
     of: Alert,
     name: "failedSync",
     description: t`A failed sync with what to do about it.`,
-    properties: {
-        variant: "destructive",
-    },
     render: (properties) => (
         <Alert {...properties}>
             <Icon icon={warningCircle} />
@@ -23,16 +20,16 @@ export const alertFailedSync = defineExample({
             </AlertDescription>
         </Alert>
     ),
+    when: [{ set: {
+            variant: "destructive",
+        } }],
 });
 
 /** The same notice at its default look. */
-export const alertSyncNotice = defineExample({
+export const alertSyncNotice = defineScenario({
     of: Alert,
     name: "syncNotice",
     description: t`The same notice at its default look.`,
-    properties: {
-        variant: "default",
-    },
     render: (properties) => (
         <Alert {...properties}>
             <Icon icon={warningCircle} />
@@ -42,16 +39,16 @@ export const alertSyncNotice = defineExample({
             </AlertDescription>
         </Alert>
     ),
+    when: [{ set: {
+            variant: "default",
+        } }],
 });
 
 /** A failed call with a retry, which a person may dismiss. */
-export const alertRetry = defineExample({
+export const alertRetry = defineScenario({
     of: Alert,
     name: "retry",
     description: t`A failed call with a retry, which a person may dismiss.`,
-    properties: {
-        variant: "destructive",
-    },
     render: (properties) => {
         const [isShown, setShown] = createSignal(true);
 
@@ -73,4 +70,7 @@ export const alertRetry = defineExample({
             </Show>
         );
     },
+    when: [{ set: {
+            variant: "destructive",
+        } }],
 });

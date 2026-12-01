@@ -1,11 +1,11 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import type { TimingFunction } from "@destack/style";
 import { createSignal } from "@destack/view";
 import { TimingField } from "./timing-field.tsx";
 
 /** A spring that bounces a little, its duration and bounce set apart from a curve. */
-export const timingFieldSpring = defineExample({
+export const timingFieldSpring = defineScenario({
     of: TimingField,
     name: "spring",
     description: t`A spring that bounces a little, its duration and bounce set apart from a curve.`,
@@ -28,7 +28,7 @@ export const timingFieldSpring = defineExample({
 });
 
 /** CSS's ease out as a curve, edited on its plot. */
-export const timingFieldCurve = defineExample({
+export const timingFieldCurve = defineScenario({
     of: TimingField,
     name: "curve",
     description: t`CSS's ease out as a curve, edited on its plot.`,
@@ -47,7 +47,7 @@ export const timingFieldCurve = defineExample({
 });
 
 /** Four steps jumping at their ends, as a ticking clock moves. */
-export const timingFieldSteps = defineExample({
+export const timingFieldSteps = defineScenario({
     of: TimingField,
     name: "steps",
     description: t`Four steps jumping at their ends, as a ticking clock moves.`,

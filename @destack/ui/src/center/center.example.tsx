@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color } from "@destack/theme/tokens.stylex";
@@ -21,7 +21,7 @@ const styles = style.create({
 });
 
 /** An article centered at a readable line length. */
-export const centerArticle = defineExample({
+export const centerArticle = defineScenario({
     of: Center,
     name: "article",
     description: t`An article centered at a readable line length.`,
@@ -38,14 +38,10 @@ export const centerArticle = defineExample({
 });
 
 /** A sign-in form centered at its own width. */
-export const centerForm = defineExample({
+export const centerForm = defineScenario({
     of: Center,
     name: "form",
     description: t`A sign-in form centered at its own width.`,
-    properties: {
-        intrinsic: true,
-        max: "24rem",
-    },
     render: (properties) => (
         <Center {...properties}>
             <Stack>
@@ -59,4 +55,8 @@ export const centerForm = defineExample({
             </Stack>
         </Center>
     ),
+    when: [{ set: {
+        intrinsic: true,
+        max: "24rem",
+    } }],
 });

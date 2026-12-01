@@ -1,11 +1,11 @@
 import { t } from "@destack/locale";
-import { defineExample, type PropertiesOf } from "@destack/package/declare";
+import { defineScenario, type PropertiesOf } from "@destack/package/declare";
 import { Icon } from "@destack/ui/icon";
 import type { JSX } from "@destack/view";
 import { Button } from "./button.tsx";
 
 /** A save button as its defaults show it. */
-export const buttonDefault = defineExample({
+export const buttonDefault = defineScenario({
     of: Button,
     name: "default",
     description: t`A note's save button.`,
@@ -13,12 +13,12 @@ export const buttonDefault = defineExample({
 });
 
 /** A note's delete button: its icon beside its words, destructive. */
-export const buttonDelete = defineExample({
+export const buttonDelete = defineScenario({
     of: Button,
     name: "delete",
     description: t`A button that deletes a note.`,
-    properties: { variant: "destructive" },
     render: renderDelete,
+    when: [{ set: { variant: "destructive" } }],
 });
 
 /** Render a note's save button. */
@@ -37,14 +37,14 @@ function renderDelete(properties: PropertiesOf<typeof Button>): JSX.Element {
 }
 
 /** A note's delete button showing only its icon. */
-export const buttonIconOnly = defineExample({
+export const buttonIconOnly = defineScenario({
     of: Button,
     name: "iconOnly",
     description: t`A note's delete button showing only its icon, named for assistive technology.`,
-    properties: { isIconOnly: true },
     render: (properties) => (
         <Button aria-label="Delete note" {...properties}>
             <Icon name="trash" />
         </Button>
     ),
+    when: [{ set: { isIconOnly: true } }],
 });

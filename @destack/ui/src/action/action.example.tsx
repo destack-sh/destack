@@ -3,7 +3,7 @@ import starIcon from "@destack/icon/phosphor/star";
 import trash from "@destack/icon/phosphor/trash";
 import { argument, plural, t } from "@destack/locale";
 import { defineAction, field, ObjectError } from "@destack/object";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { schema } from "@destack/schema";
 import { createSignal, handleOnPage, type JSX } from "@destack/view";
 import { Button } from "../button/index.ts";
@@ -121,7 +121,7 @@ function TaskProperties(): JSX.Element {
 }
 
 /** A task's status and person, each shown on the button that picks another. */
-export const actionSelectTask = defineExample({
+export const actionSelectTask = defineScenario({
     of: ActionSelect,
     name: "select",
     description: t`A task's status and person, each shown on the button that picks another.`,
@@ -189,7 +189,7 @@ function TaskActions(): JSX.Element {
 }
 
 /** A task's actions as buttons with their keys, asking for a person or a plan. */
-export const actionButtonTask = defineExample({
+export const actionButtonTask = defineScenario({
     of: ActionButton,
     name: "task",
     description: t`A task's actions as buttons with their keys, asking for a person or a plan.`,

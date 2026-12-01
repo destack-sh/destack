@@ -11,73 +11,40 @@ const viewport = { css: "[data-slot=message-scroller-viewport]" };
 const latest = { css: "[data-slot=message-scroller-button][data-direction=end]" };
 
 /** Read the ends the conversation scrolls toward. */
-const scrollable = { kind: "attribute", target: viewport, name: "data-scrollable" } as const;
+const scrollable = { attribute: "data-scrollable", of: viewport } as const;
 
 /** Ask, read the answer grow below the question, go up while it is written, and come back. */
-export const messageScrollerStream = defineScenario({
+export const messageScrollerFollowStreamingAnswer = defineScenario({
     of: MessageScroller,
     interaction: viewInteraction,
-    name: "stream",
+    name: "followStreamingAnswer",
     description: t`Ask, read the answer grow below the question, go up while it is written, and come back.`,
-    given: { examples: [messageScrollerAssistant] },
+    from: messageScrollerAssistant,
     parameters: {},
     when: [
-        {
-            step: { action: "click", target: { role: "button", name: "Send" } },
-            then: [
-                {
-                    observe: {
-                        kind: "visible",
-                        target: { text: "What should we see on Saturday?" },
-                    },
-                    is: true,
-                },
-                { observe: scrollable, is: "start" },
-            ],
-        },
+        { click: { role: "button", name: "Send" }, then: [
+                { visible: { text: "What should we see on Saturday?" }, is: true },
+                { ...scrollable, is: "start" },
+            ] },
         // hold the question in view while the answer has room below it
-        {
-            step: { action: "pause", milliseconds: 1500 },
-            then: [
-                {
-                    observe: {
-                        kind: "visible",
-                        target: { text: "What should we see on Saturday?" },
-                    },
-                    is: true,
-                },
-                { observe: scrollable, is: "start" },
-            ],
-        },
+        { wait: 1500, then: [
+                { visible: { text: "What should we see on Saturday?" }, is: true },
+                { ...scrollable, is: "start" },
+            ] },
         // go up, and stay there
-        { step: { action: "pause", milliseconds: 2500 } },
-        { step: { action: "pointerMove", target: viewport } },
-        {
-            step: { action: "wheel", deltaY: -200 },
-            then: [
-                { observe: scrollable, is: "start end" },
-                {
-                    observe: { kind: "attribute", target: latest, name: "data-active" },
-                    is: "true",
-                },
-            ],
-        },
-        {
-            step: { action: "pause", milliseconds: 1000 },
-            then: [{ observe: scrollable, is: "start end" }],
-        },
+        { wait: 2500 },
+        { pointerMove: viewport },
+        { wheel: { deltaY: -200 }, then: [
+                { ...scrollable, is: "start end" },
+                { attribute: "data-active", of: latest, is: "true" },
+            ] },
+        { wait: 1000, then: [{ ...scrollable, is: "start end" }] },
         // come back, and follow to the end
-        { step: { action: "wheel", deltaY: 9000 } },
-        {
-            step: { action: "pause", milliseconds: 1500 },
-            then: [
-                { observe: scrollable, is: "start" },
-                {
-                    observe: { kind: "attribute", target: latest, name: "data-active" },
-                    is: "false",
-                },
-            ],
-        },
+        { wheel: { deltaY: 9000 } },
+        { wait: 1500, then: [
+                { ...scrollable, is: "start" },
+                { attribute: "data-active", of: latest, is: "false" },
+            ] },
     ],
 });
 
@@ -87,53 +54,25 @@ export const messageScrollerNavigate = defineScenario({
     interaction: viewInteraction,
     name: "navigate",
     description: t`Jump to a question from outside, go to the start, show earlier messages in place, and step.`,
-    given: { examples: [messageScrollerOutline] },
+    from: messageScrollerOutline,
     parameters: {},
     when: [
-        { step: { action: "click", target: { role: "button", name: "Question 5" } } },
-        {
-            step: { action: "pause", milliseconds: 1200 },
-            then: [
-                {
-                    observe: { kind: "text", target: { css: "[data-slot=current]" } },
-                    is: "line-8",
-                },
-                { observe: scrollable, is: "start end" },
-            ],
-        },
-        { step: { action: "click", target: { role: "button", name: "First" } } },
-        {
-            step: { action: "pause", milliseconds: 1200 },
-            then: [{ observe: scrollable, is: "end" }],
-        },
+        { click: { role: "button", name: "Question 5" } },
+        { wait: 1200, then: [
+                { text: { css: "[data-slot=current]" }, is: "line-8" },
+                { ...scrollable, is: "start end" },
+            ] },
+        { click: { role: "button", name: "First" } },
+        { wait: 1200, then: [{ ...scrollable, is: "end" }] },
         // show what came before, the first message still in view
-        {
-            step: { action: "click", target: { role: "button", name: "Show earlier messages" } },
-            then: [
-                {
-                    observe: { kind: "visible", target: { css: "[data-message-id=line-0]" } },
-                    is: true,
-                },
-                { observe: scrollable, is: "start end" },
-            ],
-        },
-        { step: { action: "focus", target: { css: "[data-message-id=line-4]" } } },
-        {
-            step: { action: "press", key: "ArrowDown" },
-            then: [
-                {
-                    observe: {
-                        kind: "attribute",
-                        target: { css: "[data-message-id][tabindex='0']" },
-                        name: "data-message-id",
-                    },
-                    is: "line-5",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "End" },
-            then: [{ observe: scrollable, is: "start" }],
-        },
+        { click: { role: "button", name: "Show earlier messages" }, then: [
+                { visible: { css: "[data-message-id=line-0]" }, is: true },
+                { ...scrollable, is: "start end" },
+            ] },
+        { focus: { css: "[data-message-id=line-4]" } },
+        { press: "ArrowDown", then: [
+                { attribute: "data-message-id", of: { css: "[data-message-id][tabindex='0']" }, is: "line-5" },
+            ] },
+        { press: "End", then: [{ ...scrollable, is: "start" }] },
     ],
 });

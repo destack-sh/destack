@@ -1,5 +1,5 @@
 import { Shortcut, t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { color, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import type { IconBodies } from "@destack/icon";
@@ -39,7 +39,7 @@ const PEOPLE = ["Ada Lovelace", "Jonas Weber", "Mia Sørensen"] as const;
 const STATUSES = ["Backlog", "Doing", "Review", "Done"] as const;
 
 /** A command palette that opens with ⌘K and runs note actions. */
-export const commandDialogNoteActions = defineExample({
+export const commandDialogNoteActions = defineScenario({
     of: CommandDialog,
     name: "noteActions",
     description: t`A command palette that opens with ⌘K and runs note actions.`,
@@ -78,13 +78,10 @@ export const commandDialogNoteActions = defineExample({
 });
 
 /** A list of note and settings commands with an unavailable one, reporting the command it runs. */
-export const commandNoteCommands = defineExample({
+export const commandNoteCommands = defineScenario({
     of: Command,
     name: "noteCommands",
     description: t`A list of note and settings commands with an unavailable one, reporting the command it runs.`,
-    properties: {
-        "aria-label": "Commands",
-    },
     render: (properties) => {
         const [chosen, setChosen] = createSignal("");
 
@@ -113,14 +110,16 @@ export const commandNoteCommands = defineExample({
             </>
         );
     },
+    when: [{ set: {
+        "aria-label": "Commands",
+    } }],
 });
 
 /** A command list whose owner sets the highlight, reporting the option the arrow keys ask for. */
-export const commandControlledHighlight = defineExample({
+export const commandControlledHighlight = defineScenario({
     of: Command,
     name: "controlledHighlight",
     description: t`A command list whose owner controls the highlight, reporting the option the arrow keys ask for.`,
-    properties: { value: "Appearance" },
     render: (properties) => {
         const [requested, setRequested] = createSignal("");
 
@@ -137,16 +136,14 @@ export const commandControlledHighlight = defineExample({
             </>
         );
     },
+    when: [{ set: { value: "Appearance" } }],
 });
 
 /** The note and settings commands whose search finds none, showing the empty note. */
-export const commandNoteCommandsNoResults = defineExample({
+export const commandNoteCommandsNoResults = defineScenario({
     of: Command,
     name: "noteCommandsNoResults",
     description: t`The note and settings commands whose search finds none, showing the empty note.`,
-    properties: {
-        "aria-label": "Commands",
-    },
     render: (properties) => (
         <Command {...properties}>
             <CommandInput placeholder="Type a command" defaultValue="export" />
@@ -159,17 +156,16 @@ export const commandNoteCommandsNoResults = defineExample({
             </CommandList>
         </Command>
     ),
+    when: [{ set: {
+        "aria-label": "Commands",
+    } }],
 });
 
 /** A command list whose owner loads the matching commands, showing their loading. */
-export const commandPeopleLoading = defineExample({
+export const commandPeopleLoading = defineScenario({
     of: Command,
     name: "peopleLoading",
     description: t`A command list whose owner loads the matching commands, showing their loading.`,
-    properties: {
-        "aria-label": "People",
-        shouldFilter: false,
-    },
     render: (properties) => (
         <Command {...properties}>
             <CommandInput placeholder="Find a person" defaultValue="ada" />
@@ -178,16 +174,17 @@ export const commandPeopleLoading = defineExample({
             </CommandList>
         </Command>
     ),
+    when: [{ set: {
+        "aria-label": "People",
+        shouldFilter: false,
+    } }],
 });
 
 /** The command palette open over the page, its first command highlighted. */
-export const commandDialogNoteActionsOpen = defineExample({
+export const commandDialogNoteActionsOpen = defineScenario({
     of: CommandDialog,
     name: "noteActionsOpen",
     description: t`The command palette open over the page, its first command highlighted.`,
-    properties: {
-        defaultOpen: true,
-    },
     render: (properties) => (
         <CommandDialog {...properties}>
             <CommandInput placeholder="Type a command" />
@@ -207,6 +204,9 @@ export const commandDialogNoteActionsOpen = defineExample({
             </CommandList>
         </CommandDialog>
     ),
+    when: [{ set: {
+        defaultOpen: true,
+    } }],
 });
 
 /** The actions on a task: assign it and move it from pages, or archive it by its key. */
@@ -265,13 +265,10 @@ function TaskActions(properties: { readonly onRun: (summary: string) => void }):
 }
 
 /** The actions on a task, assigning it and moving it on pages that Backspace leaves. */
-export const commandTaskActions = defineExample({
+export const commandTaskActions = defineScenario({
     of: Command,
     name: "taskActions",
     description: t`The actions on a task, assigning it and moving it on pages that Backspace leaves.`,
-    properties: {
-        "aria-label": "Task actions",
-    },
     render: (properties) => {
         const [summary, setSummary] = createSignal("");
 
@@ -288,6 +285,9 @@ export const commandTaskActions = defineExample({
             </>
         );
     },
+    when: [{ set: {
+        "aria-label": "Task actions",
+    } }],
 });
 
 /** An entry of the space's search: what it opens or runs, where it lives and what it says. */
@@ -397,13 +397,10 @@ const searchStyles = style.create({
 });
 
 /** A space's search: groups, the highlighted entry's detail and keys. */
-export const commandSearchDetail = defineExample({
+export const commandSearchDetail = defineScenario({
     of: Command,
     name: "searchDetail",
     description: t`A space's search: recent, actions and views, the highlighted entry's detail and keys.`,
-    properties: {
-        "aria-label": "Search",
-    },
     render: (properties) => {
         const rows = SEARCH.flatMap((group) => group.rows);
 
@@ -470,14 +467,16 @@ export const commandSearchDetail = defineExample({
             </Command>
         );
     },
+    when: [{ set: {
+        "aria-label": "Search",
+    } }],
 });
 
 /** A note's commands, deleting it set on its own. */
-export const commandItemDefault = defineExample({
+export const commandItemDefault = defineScenario({
     of: CommandItem,
     name: "default",
     description: t`A note's commands, deleting it set on its own.`,
-    properties: { disabled: true },
     render: (properties) => (
         <Command aria-label="Commands">
             <CommandList>
@@ -486,4 +485,5 @@ export const commandItemDefault = defineExample({
             </CommandList>
         </Command>
     ),
+    when: [{ set: { disabled: true } }],
 });

@@ -1,12 +1,12 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import type { PlainDate } from "@destack/schema";
 import { createSignal } from "@destack/view";
 import { Field, FieldDescription, FieldLabel } from "../field/index.ts";
 import { DateField } from "./date-field.tsx";
 
 /** A date field that types a person's birthday, labelled and described by its field. */
-export const dateFieldBirthday = defineExample({
+export const dateFieldBirthday = defineScenario({
     of: DateField,
     name: "birthday",
     description: t`A date field that types a person's birthday, labelled and described by its field.`,
@@ -24,7 +24,7 @@ export const dateFieldBirthday = defineExample({
 });
 
 /** A date field with the day a note was archived. */
-export const dateFieldArchived = defineExample({
+export const dateFieldArchived = defineScenario({
     of: DateField,
     name: "archived",
     description: t`A date field with the day a note was archived.`,
@@ -34,7 +34,7 @@ export const dateFieldArchived = defineExample({
 });
 
 /** The archive date marked invalid. */
-export const dateFieldArchivedInvalid = defineExample({
+export const dateFieldArchivedInvalid = defineScenario({
     of: DateField,
     name: "archivedInvalid",
     description: t`The archive date marked invalid.`,

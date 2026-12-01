@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import { defineAction, field } from "@destack/object";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, space } from "@destack/theme/tokens.stylex";
@@ -174,7 +174,7 @@ function Notes(): JSX.Element {
 }
 
 /** Notes whose actions show in menus, a bar, a palette, a list of keys and a hint. */
-export const actionMenuNotes = defineExample({
+export const actionMenuNotes = defineScenario({
     of: ActionMenu,
     name: "notes",
     layout: "padded",

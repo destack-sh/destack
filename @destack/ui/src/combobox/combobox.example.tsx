@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import {
     Combobox,
     ComboboxChips,
@@ -12,7 +12,7 @@ import {
 } from "./combobox.tsx";
 
 /** A combobox that picks the notebook a note moves to. */
-export const comboboxMoveNote = defineExample({
+export const comboboxMoveNote = defineScenario({
     of: Combobox,
     name: "moveNote",
     description: t`A combobox that picks the notebook a note moves to.`,
@@ -30,13 +30,10 @@ export const comboboxMoveNote = defineExample({
 });
 
 /** The notebook combobox with its list of options open. */
-export const comboboxMoveNoteOpen = defineExample({
+export const comboboxMoveNoteOpen = defineScenario({
     of: Combobox,
     name: "moveNoteOpen",
     description: t`The notebook combobox with its list of options open.`,
-    properties: {
-        defaultOpen: true,
-    },
     render: (properties) => (
         <Combobox {...properties}>
             <ComboboxInput aria-label="Notebook" placeholder="Move to notebook" />
@@ -48,10 +45,13 @@ export const comboboxMoveNoteOpen = defineExample({
             </ComboboxContent>
         </Combobox>
     ),
+    when: [{ set: {
+        defaultOpen: true,
+    } }],
 });
 
 /** A combobox that tags a note, several tags at once and new ones from the typed text. */
-export const comboboxTagNote = defineExample({
+export const comboboxTagNote = defineScenario({
     of: Combobox,
     name: "tagNote",
     description: t`A combobox that tags a note, several tags at once and new ones from the typed text.`,
@@ -70,14 +70,10 @@ export const comboboxTagNote = defineExample({
 });
 
 /** A combobox that searches people while their matches load. */
-export const comboboxFindPersonLoading = defineExample({
+export const comboboxFindPersonLoading = defineScenario({
     of: Combobox,
     name: "findPersonLoading",
     description: t`A combobox that searches people while their matches load.`,
-    properties: {
-        filter: null,
-        defaultOpen: true,
-    },
     render: (properties) => (
         <Combobox {...properties}>
             <ComboboxInput aria-label="Person" placeholder="Find a person" />
@@ -86,10 +82,14 @@ export const comboboxFindPersonLoading = defineExample({
             </ComboboxContent>
         </Combobox>
     ),
+    when: [{ set: {
+        filter: null,
+        defaultOpen: true,
+    } }],
 });
 
 /** The notebook combobox marked invalid. */
-export const comboboxMoveNoteInvalid = defineExample({
+export const comboboxMoveNoteInvalid = defineScenario({
     of: Combobox,
     name: "moveNoteInvalid",
     description: t`The notebook combobox marked invalid.`,
@@ -109,7 +109,7 @@ export const comboboxMoveNoteInvalid = defineExample({
 });
 
 /** The notebook combobox unavailable. */
-export const comboboxMoveNoteDisabled = defineExample({
+export const comboboxMoveNoteDisabled = defineScenario({
     of: Combobox,
     name: "moveNoteDisabled",
     description: t`The notebook combobox unavailable.`,
@@ -124,11 +124,10 @@ export const comboboxMoveNoteDisabled = defineExample({
 });
 
 /** The notebooks a note moves to, the archive set on its own. */
-export const comboboxItemDefault = defineExample({
+export const comboboxItemDefault = defineScenario({
     of: ComboboxItem,
     name: "default",
     description: t`The notebooks a note moves to, the archive set on its own.`,
-    properties: { disabled: true },
     render: (properties) => (
         <Combobox defaultOpen>
             <ComboboxInput aria-label="Notebook" placeholder="Move to notebook" />
@@ -140,4 +139,5 @@ export const comboboxItemDefault = defineExample({
             </ComboboxContent>
         </Combobox>
     ),
+    when: [{ set: { disabled: true } }],
 });

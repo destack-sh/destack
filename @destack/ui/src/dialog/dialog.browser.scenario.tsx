@@ -13,19 +13,13 @@ export const dialogOpenAndEscape = defineScenario({
     interaction: viewInteraction,
     name: "openAndEscape",
     description: t`Open a dialog from its trigger, dismiss it with Escape and focus the trigger again.`,
-    given: { examples: [dialogDefault] },
+    from: dialogDefault,
     parameters: {},
     when: [
-        {
-            step: { action: "click", target: { role: "button", name: "Rename" } },
-            then: [{ observe: { kind: "visible", target: dialog }, is: true }],
-        },
-        {
-            step: { action: "press", key: "Escape" },
-            then: [
-                { observe: { kind: "visible", target: dialog }, is: false },
-                { observe: { kind: "focused" }, is: "Rename" },
-            ],
-        },
+        { click: { role: "button", name: "Rename" }, then: [{ visible: dialog, is: true }] },
+        { press: "Escape", then: [
+                { visible: dialog, is: false },
+                { focused: {}, is: "Rename" },
+            ] },
     ],
 });

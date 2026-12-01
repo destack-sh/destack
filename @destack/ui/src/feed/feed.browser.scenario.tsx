@@ -13,70 +13,31 @@ export const feedReadConversation = defineScenario({
     interaction: viewInteraction,
     name: "readConversation",
     description: t`Open a conversation at its newest message, load older ones without losing the place, and follow a new message only from the end.`,
-    given: { examples: [feedConversation] },
+    from: feedConversation,
     parameters: {},
     when: [
-        {
-            step: { action: "pause", milliseconds: 50 },
-            then: [
-                {
-                    observe: { kind: "visible", target: { role: "article", name: "Message 1029" } },
-                    is: true,
-                },
-            ],
-        },
-        { step: { action: "pointerMove", target: feed } },
-        {
-            step: { action: "wheel", deltaY: -3000 },
-            then: [
-                {
-                    observe: { kind: "visible", target: { role: "article", name: "Message 1000" } },
-                    is: true,
-                },
-                { observe: { kind: "attribute", target: feed, name: "aria-busy" }, is: "true" },
-            ],
-        },
-        {
-            step: { action: "pause", milliseconds: 700 },
-            then: [
-                { observe: { kind: "attribute", target: feed, name: "aria-busy" }, is: "false" },
-                {
-                    observe: { kind: "visible", target: { role: "article", name: "Message 1000" } },
-                    is: true,
-                },
-                {
-                    observe: { kind: "count", target: { role: "article", name: "Message 999" } },
-                    is: 1,
-                },
-            ],
-        },
-        {
-            step: { action: "click", target: { role: "button", name: "Send a message" } },
-            then: [
-                {
-                    observe: { kind: "visible", target: { role: "article", name: "Message 1000" } },
-                    is: true,
-                },
-            ],
-        },
-        { step: { action: "pointerMove", target: feed } },
-        {
-            step: { action: "wheel", deltaY: 9000 },
-            then: [
-                {
-                    observe: { kind: "visible", target: { role: "article", name: "Message 1030" } },
-                    is: true,
-                },
-            ],
-        },
-        {
-            step: { action: "click", target: { role: "button", name: "Send a message" } },
-            then: [
-                {
-                    observe: { kind: "visible", target: { role: "article", name: "Message 1031" } },
-                    is: true,
-                },
-            ],
-        },
+        { wait: 50, then: [
+                { visible: { role: "article", name: "Message 1029" }, is: true },
+            ] },
+        { pointerMove: feed },
+        { wheel: { deltaY: -3000 }, then: [
+                { visible: { role: "article", name: "Message 1000" }, is: true },
+                { attribute: "aria-busy", of: feed, is: "true" },
+            ] },
+        { wait: 700, then: [
+                { attribute: "aria-busy", of: feed, is: "false" },
+                { visible: { role: "article", name: "Message 1000" }, is: true },
+                { count: { role: "article", name: "Message 999" }, is: 1 },
+            ] },
+        { click: { role: "button", name: "Send a message" }, then: [
+                { visible: { role: "article", name: "Message 1000" }, is: true },
+            ] },
+        { pointerMove: feed },
+        { wheel: { deltaY: 9000 }, then: [
+                { visible: { role: "article", name: "Message 1030" }, is: true },
+            ] },
+        { click: { role: "button", name: "Send a message" }, then: [
+                { visible: { role: "article", name: "Message 1031" }, is: true },
+            ] },
     ],
 });

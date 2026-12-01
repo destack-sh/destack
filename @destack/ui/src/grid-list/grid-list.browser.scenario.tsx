@@ -16,21 +16,14 @@ export const gridListDragBetweenSections = defineScenario({
     interaction: viewInteraction,
     name: "dragBetweenSections",
     description: t`Press a row, drag it onto another section's heading, and drop it there.`,
-    given: { examples: [gridListReading] },
+    from: gridListReading,
     parameters: {},
     when: [
-        { step: { action: "pointerMove", target: { text: "A Pattern Language" } } },
-        { step: { action: "pointerDown" } },
-        {
-            step: { action: "pointerMove", target: { text: "Done" } },
-            then: [{ observe: { kind: "visible", target: preview }, is: true }],
-        },
-        {
-            step: { action: "pointerUp" },
-            then: [
-                {
-                    observe: { kind: "texts", target: rows },
-                    is: [
+        { pointerMove: { text: "A Pattern Language" } },
+        { pointerDown: {} },
+        { pointerMove: { text: "Done" }, then: [{ visible: preview, is: true }] },
+        { pointerUp: {}, then: [
+                { texts: rows, is: [
                         "Read next",
                         "The Soul of a New Machine",
                         "Reading",
@@ -39,10 +32,8 @@ export const gridListDragBetweenSections = defineScenario({
                         "Done",
                         "A Pattern Language",
                         "Thinking Forth",
-                    ],
-                },
-                { observe: { kind: "count", target: preview }, is: 0 },
-            ],
-        },
+                    ] },
+                { count: preview, is: 0 },
+            ] },
     ],
 });

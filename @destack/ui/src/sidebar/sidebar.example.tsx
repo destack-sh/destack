@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
@@ -50,14 +50,11 @@ const styles = style.create({
     },
 });
 /** An app's sidebar of notebooks beside its main content. */
-export const sidebarNotebooks = defineExample({
+export const sidebarNotebooks = defineScenario({
     of: Sidebar,
     name: "notebooks",
     description: t`An app's sidebar of notebooks beside its main content.`,
     layout: "fullscreen",
-    properties: {
-        collapsible: "icon",
-    },
     render: (properties) => (
         <SidebarProvider>
             <Sidebar {...properties}>
@@ -91,17 +88,17 @@ export const sidebarNotebooks = defineExample({
             </SidebarInset>
         </SidebarProvider>
     ),
+    when: [{ set: {
+        collapsible: "icon",
+    } }],
 });
 
 /** An app's sidebar of notebooks collapsed to its icons beside its main content. */
-export const sidebarNotebooksCollapsed = defineExample({
+export const sidebarNotebooksCollapsed = defineScenario({
     of: Sidebar,
     name: "notebooksCollapsed",
     description: t`An app's sidebar of notebooks collapsed to its icons beside its main content.`,
     layout: "fullscreen",
-    properties: {
-        collapsible: "icon",
-    },
     render: (properties) => (
         <SidebarProvider defaultOpen={false}>
             <Sidebar {...properties}>
@@ -135,10 +132,13 @@ export const sidebarNotebooksCollapsed = defineExample({
             </SidebarInset>
         </SidebarProvider>
     ),
+    when: [{ set: {
+        collapsible: "icon",
+    } }],
 });
 
 /** A sidebar's notebook entry, set on its own. */
-export const sidebarMenuButtonDefault = defineExample({
+export const sidebarMenuButtonDefault = defineScenario({
     of: SidebarMenuButton,
     name: "default",
     description: t`A sidebar's notebook entry, set on its own.`,
@@ -162,7 +162,7 @@ export const sidebarMenuButtonDefault = defineExample({
 });
 
 /** A notebook's nested section entry, set on its own. */
-export const sidebarMenuSubButtonDefault = defineExample({
+export const sidebarMenuSubButtonDefault = defineScenario({
     of: SidebarMenuSubButton,
     name: "default",
     description: t`A notebook's nested section entry, set on its own.`,

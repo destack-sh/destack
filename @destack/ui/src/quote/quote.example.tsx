@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import arrowElbowUpLeftIcon from "@destack/icon/phosphor/arrow-elbow-up-left";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { createSignal, Show } from "@destack/view";
 import { Bubble, BubbleContent } from "../bubble/index.ts";
 import {
@@ -17,7 +17,7 @@ import { Stack } from "../stack/index.ts";
 import { Quote, QuoteContent, QuoteDismiss, QuoteIcon } from "./quote.tsx";
 
 /** What a sent message answers, over its words, which leads there. */
-export const quoteMessage = defineExample({
+export const quoteMessage = defineScenario({
     of: Quote,
     name: "message",
     description: t`What sent messages answer, over their words, which leads there.`,
@@ -60,7 +60,7 @@ export const quoteMessage = defineExample({
 });
 
 /** What a message being written answers, which can be taken back. */
-export const quoteComposer = defineExample({
+export const quoteComposer = defineScenario({
     of: Quote,
     name: "composer",
     description: t`What a message being written answers, which can be taken back.`,

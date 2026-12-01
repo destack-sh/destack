@@ -9,7 +9,7 @@ import magnifyingGlassIcon from "@destack/icon/phosphor/magnifying-glass";
 import robotIcon from "@destack/icon/phosphor/robot";
 import terminalWindowIcon from "@destack/icon/phosphor/terminal-window";
 import warningCircleIcon from "@destack/icon/phosphor/warning-circle";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { motion, space } from "@destack/theme/tokens.stylex";
 import {
@@ -104,7 +104,7 @@ function Step(properties: {
 }
 
 /** What an assistant did for an answer, and does now. */
-export const markerSteps = defineExample({
+export const markerSteps = defineScenario({
     of: Marker,
     name: "steps",
     description: t`What an assistant did for an answer, the last step under way.`,
@@ -134,7 +134,7 @@ export const markerSteps = defineExample({
 });
 
 /** What an agent thought, ran and used, each with its detail. */
-export const markerAgent = defineExample({
+export const markerAgent = defineScenario({
     of: Marker,
     name: "agent",
     description: t`What an agent thought, ran, failed to run and used, each with its detail.`,
@@ -218,7 +218,7 @@ export const markerAgent = defineExample({
 });
 
 /** The steps an agent plans, and how far it has come. */
-export const markerPlan = defineExample({
+export const markerPlan = defineScenario({
     of: Marker,
     name: "plan",
     description: t`The steps an agent plans, and how far it has come.`,
@@ -251,7 +251,7 @@ export const markerPlan = defineExample({
 });
 
 /** An agent's turn as it happens: open while it works, closed to a summary once done. */
-export const markerLive = defineExample({
+export const markerLive = defineScenario({
     of: Marker,
     name: "live",
     description: t`An agent's turn as it happens: open while it works, and a summary once done.`,

@@ -1,6 +1,6 @@
 import { ActionInput } from "@destack/object";
-import type { Example } from "@destack/package/declare";
-import type { JsonValue } from "@destack/schema";
+import { Scenario } from "@destack/package/declare";
+import type { JsonObject, JsonValue } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
 import { flush, type JSX } from "@destack/view";
 import type { Component } from "@destack/view/declare";
@@ -68,7 +68,7 @@ test("change every property", () => {
             continue;
         }
         const [name, declared] = component;
-        const base = { ...declared.defaults, ...example.properties };
+        const base = { ...declared.defaults, ...Scenario.properties(example) };
         const before = drawn(example, base);
         const changed = Object.keys(declared.properties).filter((key) =>
             otherValuesOf(declared, key, base[key]).some(
@@ -97,9 +97,11 @@ test("change every property", () => {
 });
 
 /** Render an example with some properties, reading its markup and classes, popovers included. */
-function drawn(example: Example<object, JSX.Element>, properties: Record<string, unknown>): string {
+function drawn(example: Scenario<unknown, unknown, unknown, unknown, JSX.Element>, properties: Record<string, unknown>): string {
     // render the example, then read the whole document, where popovers and dialogs portal to
-    const { container, unmount } = render(() => example.render?.(properties));
+    // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a component takes its declared properties, some of them not JSON
+    const given = properties as JsonObject;
+    const { container, unmount } = render(() => example.render?.(given));
     flush();
     const page = container.ownerDocument.body;
     const styled = [...page.querySelectorAll("*")].map((element) => element.getAttribute("class"));

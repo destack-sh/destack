@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, radius, size, space, stroke, width } from "@destack/theme/tokens.stylex";
@@ -45,30 +45,26 @@ const styles = style.create({
 const TAGS = Array.from({ length: 40 }, (_, index) => `tag-${index + 1}`);
 
 /** A long list of tags in a scrolling region. */
-export const scrollAreaNotebookTags = defineExample({
+export const scrollAreaNotebookTags = defineScenario({
     of: ScrollArea,
     name: "notebookTags",
     description: t`A long list of tags in a scrolling region.`,
-    properties: {
-        orientation: "vertical",
-        "aria-label": "Tags",
-    },
     render: (properties) => (
         <ScrollArea {...properties} xstyle={styles.tags}>
             <For each={TAGS}>{(tag) => <p {...style.attrs(text.sm, styles.tag)}>{tag}</p>}</For>
         </ScrollArea>
     ),
+    when: [{ set: {
+        orientation: "vertical",
+        "aria-label": "Tags",
+    } }],
 });
 
 /** A row of labels wider than its region, scrolling sideways. */
-export const scrollAreaLabelStrip = defineExample({
+export const scrollAreaLabelStrip = defineScenario({
     of: ScrollArea,
     name: "labelStrip",
     description: t`A row of labels wider than its region, scrolling sideways.`,
-    properties: {
-        orientation: "horizontal",
-        "aria-label": "Labels",
-    },
     render: (properties) => (
         <ScrollArea {...properties} xstyle={styles.strip}>
             <div {...style.attrs(styles.labels)}>
@@ -82,10 +78,14 @@ export const scrollAreaLabelStrip = defineExample({
             </div>
         </ScrollArea>
     ),
+    when: [{ set: {
+        orientation: "horizontal",
+        "aria-label": "Labels",
+    } }],
 });
 
 /** A long list of tags with its one bar set on its own. */
-export const scrollAreaBarDefault = defineExample({
+export const scrollAreaBarDefault = defineScenario({
     of: ScrollAreaBar,
     name: "default",
     description: t`A long list of tags with its one bar set on its own.`,

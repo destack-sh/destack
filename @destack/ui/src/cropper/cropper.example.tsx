@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { radius, space } from "@destack/theme/tokens.stylex";
 import { createSignal, type JSX, Show } from "@destack/view";
@@ -57,7 +57,7 @@ function Save(): JSX.Element {
 }
 
 /** A profile picture, which moves below a round frame. */
-export const cropperProfile = defineExample({
+export const cropperProfile = defineScenario({
     of: Cropper,
     name: "profile",
     layout: "padded",
@@ -79,7 +79,7 @@ export const cropperProfile = defineExample({
 });
 
 /** A part of a photo, its sides moved by handles. */
-export const cropperPhoto = defineExample({
+export const cropperPhoto = defineScenario({
     of: Cropper,
     name: "photo",
     layout: "padded",
@@ -101,7 +101,7 @@ export const cropperPhoto = defineExample({
 });
 
 /** A page's cover, wide and not tall. */
-export const cropperCover = defineExample({
+export const cropperCover = defineScenario({
     of: Cropper,
     name: "cover",
     layout: "padded",
@@ -117,14 +117,11 @@ export const cropperCover = defineExample({
 });
 
 /** A profile picture below its frame. */
-export const cropperSelectionProfile = defineExample({
+export const cropperSelectionProfile = defineScenario({
     of: CropperSelection,
     name: "profile",
     description: t`A profile picture below its frame, round as an avatar shows it.`,
     layout: "padded",
-    properties: {
-        cropShape: "circle",
-    },
     render: (properties) => (
         <Cropper fixedCropArea aspectRatio={1} xstyle={styles.cropper}>
             <CropperViewport>
@@ -133,17 +130,17 @@ export const cropperSelectionProfile = defineExample({
             </CropperViewport>
         </Cropper>
     ),
+    when: [{ set: {
+        cropShape: "circle",
+    } }],
 });
 
 /** A photo's thirds over its frame, to line up a horizon. */
-export const cropperGridThirds = defineExample({
+export const cropperGridThirds = defineScenario({
     of: CropperGrid,
     name: "thirds",
     description: t`A photo's thirds over its frame, to line up a horizon.`,
     layout: "padded",
-    properties: {
-        keepShown: true,
-    },
     render: (properties) => (
         <Cropper aspectRatio={16 / 9} xstyle={styles.cropper}>
             <CropperViewport>
@@ -154,4 +151,7 @@ export const cropperGridThirds = defineExample({
             </CropperViewport>
         </Cropper>
     ),
+    when: [{ set: {
+        keepShown: true,
+    } }],
 });

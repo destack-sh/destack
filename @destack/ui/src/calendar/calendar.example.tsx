@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { PlainDate } from "@destack/schema";
 import { createSignal, omit } from "@destack/view";
 import { Calendar } from "./calendar.tsx";
@@ -14,14 +14,10 @@ function isPast(day: PlainDate): boolean {
 }
 
 /** A calendar that picks the days of a trip, past days disabled. */
-export const calendarTripDays = defineExample({
+export const calendarTripDays = defineScenario({
     of: Calendar,
     name: "tripDays",
     description: t`A calendar that picks the days of a trip, past days disabled.`,
-    properties: {
-        numberOfMonths: 1,
-        showWeekNumber: false,
-    },
     render: (properties) => {
         const [trip, setTrip] = createSignal<DateRange | undefined>(undefined);
 
@@ -36,10 +32,14 @@ export const calendarTripDays = defineExample({
             />
         );
     },
+    when: [{ set: {
+        numberOfMonths: 1,
+        showWeekNumber: false,
+    } }],
 });
 
 /** A calendar at the end of October with the thirtieth selected and the fourth as today. */
-export const calendarLateOctober = defineExample({
+export const calendarLateOctober = defineScenario({
     of: Calendar,
     name: "lateOctober",
     description: t`A calendar at the end of October with the thirtieth selected and the fourth as today.`,
@@ -55,11 +55,10 @@ export const calendarLateOctober = defineExample({
 });
 
 /** A calendar that picks a stay across two months shown side by side. */
-export const calendarStayTwoMonths = defineExample({
+export const calendarStayTwoMonths = defineScenario({
     of: Calendar,
     name: "stayTwoMonths",
     description: t`A calendar that picks a stay across two months shown side by side.`,
-    properties: { numberOfMonths: 2 },
     render: (properties) => (
         <Calendar
             numberOfMonths={properties.numberOfMonths}
@@ -73,14 +72,14 @@ export const calendarStayTwoMonths = defineExample({
             today={"2026-10-04"}
         />
     ),
+    when: [{ set: { numberOfMonths: 2 } }],
 });
 
 /** A birthday calendar with month and year pickers, numbered weeks and no later day than today. */
-export const calendarBirthday = defineExample({
+export const calendarBirthday = defineScenario({
     of: Calendar,
     name: "birthday",
     description: t`A birthday calendar with month and year pickers, numbered weeks and no later day than today.`,
-    properties: { captionLayout: "dropdown", showWeekNumber: true },
     render: (properties) => (
         <Calendar
             numberOfMonths={properties.numberOfMonths}
@@ -92,4 +91,5 @@ export const calendarBirthday = defineExample({
             defaultMonth={"1990-06-01"}
         />
     ),
+    when: [{ set: { captionLayout: "dropdown", showWeekNumber: true } }],
 });

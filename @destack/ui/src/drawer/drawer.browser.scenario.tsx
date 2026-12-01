@@ -13,23 +13,15 @@ export const drawerSwipeClosed = defineScenario({
     interaction: viewInteraction,
     name: "swipeClosed",
     description: t`Swipe an open drawer toward its edge with a finger and see it closed.`,
-    given: { examples: [drawerContentDefault], globals: { pointer: "touch" } },
+    from: drawerContentDefault,
+    globals: { pointer: "touch" },
     parameters: {},
     when: [
-        {
-            step: { action: "pointerMove", target: content, position: { x: 200, y: 16 } },
-            then: [{ observe: { kind: "visible", target: content }, is: true }],
-        },
-        { step: { action: "pointerDown" } },
-        {
-            step: { action: "pointerMove", target: content, position: { x: 200, y: 140 } },
-            then: [
-                { observe: { kind: "attribute", target: content, name: "data-swiping" }, is: "" },
-            ],
-        },
-        {
-            step: { action: "pointerUp" },
-            then: [{ observe: { kind: "visible", target: content }, is: false }],
-        },
+        { pointerMove: content, position: { x: 200, y: 16 }, then: [{ visible: content, is: true }] },
+        { pointerDown: {} },
+        { pointerMove: content, position: { x: 200, y: 140 }, then: [
+                { attribute: "data-swiping", of: content, is: "" },
+            ] },
+        { pointerUp: {}, then: [{ visible: content, is: false }] },
     ],
 });

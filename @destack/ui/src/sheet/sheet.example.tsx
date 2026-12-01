@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { Button } from "../button/index.ts";
 import { Checkbox } from "../checkbox/index.ts";
 import { Label } from "../label/index.ts";
@@ -15,7 +15,7 @@ import {
 } from "./sheet.tsx";
 
 /** The filters of a note list in a panel from the right. */
-export const sheetListFilters = defineExample({
+export const sheetListFilters = defineScenario({
     of: Sheet,
     name: "listFilters",
     description: t`The filters of a note list in a panel from the right.`,
@@ -43,7 +43,7 @@ export const sheetListFilters = defineExample({
 });
 
 /** The filters panel of a note list open from the right. */
-export const sheetContentDefault = defineExample({
+export const sheetContentDefault = defineScenario({
     of: SheetContent,
     name: "default",
     description: t`The filters panel of a note list open from the right.`,

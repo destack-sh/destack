@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import { Patch } from "@destack/code";
 import tsx from "@destack/code/grammar/tsx";
 import typescript from "@destack/code/grammar/typescript";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { createSignal, Show } from "@destack/view";
 import { Stack } from "../stack/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
@@ -44,7 +44,7 @@ Invoices on request.
 `;
 
 /** A pricing page's changes, in one column or side by side. */
-export const diffPlans = defineExample({
+export const diffPlans = defineScenario({
     of: Diff,
     name: "plans",
     description: t`A pricing page's changes, in one column or side by side.`,
@@ -98,7 +98,7 @@ export function priceOf(plan: Plan, people: number): number {
 `;
 
 /** A function's changes in its language's colors. */
-export const diffCode = defineExample({
+export const diffCode = defineScenario({
     of: Diff,
     name: "code",
     description: t`A function's changes in its language's colors.`,
@@ -197,7 +197,7 @@ export function byTitle(one: Note, other: Note): number {
     );
 
 /** A file under review: select lines, comment on them, and accept or reject each change. */
-export const diffReview = defineExample({
+export const diffReview = defineScenario({
     of: Diff,
     name: "review",
     description: t`A file under review, whose changes are accepted, rejected and commented on.`,
@@ -282,7 +282,7 @@ rename to src/note/name.ts
 `;
 
 /** A moved file's patch, which has only the lines it changes. */
-export const diffPatch = defineExample({
+export const diffPatch = defineScenario({
     of: Diff,
     name: "patch",
     description: t`A moved file's patch, which has only the lines it changes.`,

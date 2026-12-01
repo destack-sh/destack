@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { Icon } from "@destack/ui/icon";
@@ -21,7 +21,7 @@ const styles = style.create({
 });
 
 /** A notebook's recent notes, one archivable and one opened by a link. */
-export const itemRecentNotes = defineExample({
+export const itemRecentNotes = defineScenario({
     of: Item,
     name: "recentNotes",
     description: t`A notebook's recent notes, one archivable and one opened by a link.`,
@@ -52,13 +52,10 @@ export const itemRecentNotes = defineExample({
 });
 
 /** Recent notes as outlined items. */
-export const itemRecentNotesOutlined = defineExample({
+export const itemRecentNotesOutlined = defineScenario({
     of: Item,
     name: "recentNotesOutlined",
     description: t`Recent notes as outlined items.`,
-    properties: {
-        variant: "outline",
-    },
     render: (properties) => (
         <ItemGroup aria-label="Recent notes" xstyle={styles.apart}>
             <Item {...properties}>
@@ -85,14 +82,16 @@ export const itemRecentNotesOutlined = defineExample({
             </div>
         </ItemGroup>
     ),
+    when: [{ set: {
+        variant: "outline",
+    } }],
 });
 
 /** A note's row, its picture framed on its own. */
-export const itemMediaDefault = defineExample({
+export const itemMediaDefault = defineScenario({
     of: ItemMedia,
     name: "default",
     description: t`A note's row, its picture framed on its own.`,
-    properties: { variant: "icon" },
     render: (properties) => (
         <Item variant="outline">
             <ItemMedia {...properties}>
@@ -104,4 +103,5 @@ export const itemMediaDefault = defineExample({
             </ItemContent>
         </Item>
     ),
+    when: [{ set: { variant: "icon" } }],
 });

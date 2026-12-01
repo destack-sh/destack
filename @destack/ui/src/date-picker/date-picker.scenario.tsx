@@ -10,12 +10,10 @@ export const datePickerFocusDayOnOpen = defineScenario({
     interaction: viewInteraction,
     name: "focusDayOnOpen",
     description: t`Move the focus onto the calendar's focused day, the range's start, as the calendar opens.`,
-    given: { examples: [datePickerTrip], globals: { locale: "en-US" } },
+    from: datePickerTrip,
+    globals: { locale: "en-US" },
     parameters: {},
     when: [
-        {
-            step: { action: "click", target: { role: "button", name: "Pick a date" } },
-            then: [{ observe: { kind: "focused" }, is: "Monday, October 12, 2026" }],
-        },
+        { click: { role: "button", name: "Pick a date" }, then: [{ focused: {}, is: "Monday, October 12, 2026" }] },
     ],
 });

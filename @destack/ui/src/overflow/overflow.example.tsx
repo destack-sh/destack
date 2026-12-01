@@ -7,7 +7,7 @@ import listNumbers from "@destack/icon/phosphor/list-numbers";
 import link from "@destack/icon/phosphor/link";
 import image from "@destack/icon/phosphor/image";
 import code from "@destack/icon/phosphor/code";
-import { defineExample, type PropertiesOf } from "@destack/package/declare";
+import { defineScenario, type PropertiesOf } from "@destack/package/declare";
 import { For, type JSX } from "@destack/view";
 import {
     Breadcrumb,
@@ -42,7 +42,7 @@ import {
 const VIEWS = ["Overview", "Roadmap", "Issues", "Releases", "Members", "Billing", "Settings"];
 
 /** A project's views, the ones that do not fit in a menu. */
-export const overflowTabs = defineExample({
+export const overflowTabs = defineScenario({
     of: Overflow,
     name: "tabs",
     description: t`A project's views as tabs, the ones that do not fit in a menu.`,
@@ -62,7 +62,7 @@ export const overflowTabs = defineExample({
 });
 
 /** A project's views in a narrow column. */
-export const overflowNarrow = defineExample({
+export const overflowNarrow = defineScenario({
     of: Overflow,
     name: "narrow",
     description: t`A project's views in a column too narrow for them.`,
@@ -84,7 +84,7 @@ export const overflowNarrow = defineExample({
 });
 
 /** The pages above a page, the middle ones in a menu where they do not fit. */
-export const overflowBreadcrumb = defineExample({
+export const overflowBreadcrumb = defineScenario({
     of: Overflow,
     name: "breadcrumb",
     description: t`The pages above a page, the ones after the first in a menu.`,
@@ -141,7 +141,7 @@ const COMMANDS = [
 ] as const;
 
 /** A toolbar whose buttons hide by their priority. */
-export const overflowToolbar = defineExample({
+export const overflowToolbar = defineScenario({
     of: Overflow,
     name: "toolbar",
     description: t`A toolbar whose buttons hide where they do not fit, its send button never.`,
@@ -172,7 +172,7 @@ export const overflowToolbar = defineExample({
 });
 
 /** An app's menus, the ones that do not fit in one more. */
-export const overflowMenubar = defineExample({
+export const overflowMenubar = defineScenario({
     of: Overflow,
     name: "menubar",
     description: t`An app's menus, the ones that do not fit opening from one more.`,
@@ -197,11 +197,10 @@ export const overflowMenubar = defineExample({
 });
 
 /** Anything in a row, with a trigger and a menu of its own. */
-export const overflowCustom = defineExample({
+export const overflowCustom = defineScenario({
     of: Overflow,
     name: "custom",
     description: t`Badges in a row, with a trigger that counts and a menu of its own.`,
-    properties: {},
     render: (properties) => <Labels {...properties} />,
 });
 

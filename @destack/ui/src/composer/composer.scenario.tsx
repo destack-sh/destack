@@ -10,26 +10,14 @@ export const composerTakeBack = defineScenario({
     interaction: viewInteraction,
     name: "takeBack",
     description: t`Take back what a reply answers and the file it brings.`,
-    given: { examples: [composerReply] },
+    from: composerReply,
     parameters: {},
     when: [
-        {
-            step: { action: "click", target: { role: "button", name: "Remove quote" } },
-            then: [
-                {
-                    observe: { kind: "count", target: { css: "[data-slot=quote]" } },
-                    is: 0,
-                },
-            ],
-        },
-        {
-            step: { action: "click", target: { css: "[data-slot=file-item-remove]" } },
-            then: [
-                {
-                    observe: { kind: "count", target: { css: "[data-slot=file-item]" } },
-                    is: 0,
-                },
-            ],
-        },
+        { click: { role: "button", name: "Remove quote" }, then: [
+                { count: { css: "[data-slot=quote]" }, is: 0 },
+            ] },
+        { click: { css: "[data-slot=file-item-remove]" }, then: [
+                { count: { css: "[data-slot=file-item]" }, is: 0 },
+            ] },
     ],
 });

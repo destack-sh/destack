@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample, type PropertiesOf } from "@destack/package/declare";
+import { defineScenario, type PropertiesOf } from "@destack/package/declare";
 import { type JSX, omit } from "@destack/view";
 import { Button } from "../button/index.ts";
 import { Field, FieldLabel } from "../field/index.ts";
@@ -16,7 +16,7 @@ import {
 } from "./dialog.tsx";
 
 /** A dialog that renames a note from a form. */
-export const dialogDefault = defineExample({
+export const dialogDefault = defineScenario({
     of: Dialog,
     name: "default",
     description: t`A dialog that renames a note from a form.`,
@@ -24,7 +24,7 @@ export const dialogDefault = defineExample({
 });
 
 /** The rename dialog open over the page. */
-export const dialogContentDefault = defineExample({
+export const dialogContentDefault = defineScenario({
     of: DialogContent,
     name: "default",
     description: t`The rename dialog open over the page.`,

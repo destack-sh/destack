@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, radius, space, swatch, width } from "@destack/theme/tokens.stylex";
@@ -61,7 +61,7 @@ const storage = style.create({
 });
 
 /** A storage plan's usage bar, what uses the space, an upgrade and a way to manage it. */
-export const cardStoragePlan = defineExample({
+export const cardStoragePlan = defineScenario({
     of: Card,
     name: "storagePlan",
     description: t`A storage plan's usage bar, what uses the space, an upgrade and a way to manage it.`,
@@ -98,7 +98,7 @@ export const cardStoragePlan = defineExample({
 });
 
 /** A note's card with its text and two actions in the footer. */
-export const cardNotePreview = defineExample({
+export const cardNotePreview = defineScenario({
     of: Card,
     name: "notePreview",
     description: t`A note's card with its text and two actions in the footer.`,
@@ -128,14 +128,11 @@ const styles = style.create({
 });
 
 /** A space's usage as three small cards, each a figure and its label. */
-export const cardUsageFigures = defineExample({
+export const cardUsageFigures = defineScenario({
     of: Card,
     name: "usageFigures",
     description: t`A space's usage as three small cards, each a figure and its label.`,
     layout: "padded",
-    properties: {
-        size: "sm",
-    },
     render: (properties) => (
         <div {...style.attrs(styles.figures)}>
             <Card {...properties}>
@@ -158,4 +155,7 @@ export const cardUsageFigures = defineExample({
             </Card>
         </div>
     ),
+    when: [{ set: {
+        size: "sm",
+    } }],
 });

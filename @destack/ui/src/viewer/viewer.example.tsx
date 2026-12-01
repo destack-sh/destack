@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { Match, Show, Switch } from "@destack/view";
 import fileIcon from "@destack/icon/phosphor/file-zip";
@@ -69,7 +69,7 @@ const FILES: readonly TripFile[] = [
 ];
 
 /** A trip's files, opened large over the page. */
-export const viewerTrip = defineExample({
+export const viewerTrip = defineScenario({
     of: Viewer,
     name: "trip",
     description: t`A trip's files, opened large over the page.`,

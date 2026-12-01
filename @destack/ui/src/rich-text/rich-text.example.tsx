@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import typescript from "@destack/code/grammar/typescript";
 import { Markdown } from "@destack/object/markdown";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { createSignal, For, type JSX, onCleanup, onSettled, useEnvironment } from "@destack/view";
 import * as style from "@destack/style";
 import { Bubble, BubbleContent } from "../bubble/index.ts";
@@ -78,7 +78,7 @@ function grammarOf(language: string) {
 }
 
 /** An answer with every block, read from Markdown. */
-export const richTextAnswer = defineExample({
+export const richTextAnswer = defineScenario({
     of: RichText,
     name: "answer",
     description: t`An answer with every block, read from Markdown.`,
@@ -153,7 +153,7 @@ function Streamed(): JSX.Element {
 }
 
 /** An answer as an agent writes it, its finished blocks staying as they are. */
-export const richTextStreamed = defineExample({
+export const richTextStreamed = defineScenario({
     of: RichText,
     name: "streamed",
     description: t`An answer as an agent writes it, its finished blocks staying as they are.`,
@@ -213,7 +213,7 @@ function Conversation(): JSX.Element {
 }
 
 /** A long answer in a conversation, which follows it to its end. */
-export const richTextConversation = defineExample({
+export const richTextConversation = defineScenario({
     of: RichText,
     name: "conversation",
     description: t`A long answer in a conversation, which follows it to its end.`,

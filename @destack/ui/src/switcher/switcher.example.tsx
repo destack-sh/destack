@@ -1,17 +1,14 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { Card, CardDescription, CardHeader, CardTitle } from "../card/index.ts";
 import { Switcher } from "./switcher.tsx";
 import "./switcher.css";
 
 /** Three plans side by side, stacked once the container is narrower than 40rem. */
-export const switcherPlans = defineExample({
+export const switcherPlans = defineScenario({
     of: Switcher,
     name: "plans",
     description: t`Three plans side by side, stacked once the container is narrower than 40rem.`,
-    properties: {
-        threshold: "40rem",
-    },
     render: (properties) => (
         <Switcher {...properties}>
             {[
@@ -28,16 +25,16 @@ export const switcherPlans = defineExample({
             ))}
         </Switcher>
     ),
+    when: [{ set: {
+        threshold: "40rem",
+    } }],
 });
 
 /** The plans stacked below a wider threshold. */
-export const switcherPlansStacked = defineExample({
+export const switcherPlansStacked = defineScenario({
     of: Switcher,
     name: "plansStacked",
     description: t`The plans stacked below a wider threshold.`,
-    properties: {
-        threshold: "60rem",
-    },
     render: (properties) => (
         <Switcher {...properties}>
             {[
@@ -54,4 +51,7 @@ export const switcherPlansStacked = defineExample({
             ))}
         </Switcher>
     ),
+    when: [{ set: {
+        threshold: "60rem",
+    } }],
 });

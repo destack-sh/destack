@@ -13,20 +13,11 @@ export const togglePressWithKeys = defineScenario({
     interaction: viewInteraction,
     name: "pressWithKeys",
     description: t`Press a toggle on with Space and off again with Enter.`,
-    given: { examples: [toggleBold] },
+    from: toggleBold,
     parameters: {},
     when: [
-        {
-            step: { action: "focus", target: bold },
-            then: [{ observe: { kind: "state", target: bold, state: "pressed" }, is: false }],
-        },
-        {
-            step: { action: "press", key: " " },
-            then: [{ observe: { kind: "state", target: bold, state: "pressed" }, is: true }],
-        },
-        {
-            step: { action: "press", key: "Enter" },
-            then: [{ observe: { kind: "state", target: bold, state: "pressed" }, is: false }],
-        },
+        { focus: bold, then: [{ state: "pressed", of: bold, is: false }] },
+        { press: " ", then: [{ state: "pressed", of: bold, is: true }] },
+        { press: "Enter", then: [{ state: "pressed", of: bold, is: false }] },
     ],
 });

@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { createSignal, For } from "@destack/view";
@@ -36,13 +36,10 @@ const styles = style.create({
 const TASKS = Array.from({ length: 1000 }, (_, index) => `Task ${String(index + 1)}`);
 
 /** A checklist whose steps a drag or the keyboard reorders. */
-export const sortableChecklist = defineExample({
+export const sortableChecklist = defineScenario({
     of: Sortable,
     name: "checklist",
     description: t`A checklist whose steps a drag or the keyboard reorders, the owner placing each moved step between its new neighbours.`,
-    properties: {
-        nesting: false,
-    },
     render: (properties) => {
         const [steps, setSteps] = createSignal(["Pack", "Check in", "Board"]);
 
@@ -68,10 +65,13 @@ export const sortableChecklist = defineExample({
             </Sortable>
         );
     },
+    when: [{ set: {
+        nesting: false,
+    } }],
 });
 
 /** A checklist whose steps stay in their order. */
-export const sortableChecklistFixed = defineExample({
+export const sortableChecklistFixed = defineScenario({
     of: Sortable,
     name: "checklistFixed",
     description: t`A checklist whose steps stay in their order.`,
@@ -102,7 +102,7 @@ export const sortableChecklistFixed = defineExample({
 });
 
 /** A board of two columns whose cards move within and between the columns. */
-export const sortableBoard = defineExample({
+export const sortableBoard = defineScenario({
     of: Sortable,
     name: "board",
     description: t`A board of two columns whose cards move within and between the columns.`,
@@ -126,7 +126,7 @@ export const sortableBoard = defineExample({
 });
 
 /** A thousand tasks in a virtual list that mounts only those in view, ordered by drags and keys. */
-export const sortableLongList = defineExample({
+export const sortableLongList = defineScenario({
     of: Sortable,
     name: "longList",
     description: t`A thousand tasks in a virtual list whose rows mount only in view, reordered by drags and keys.`,
@@ -170,7 +170,7 @@ export const sortableLongList = defineExample({
 });
 
 /** A trip's steps, their list laid out on its own. */
-export const sortableContainerDefault = defineExample({
+export const sortableContainerDefault = defineScenario({
     of: SortableContainer,
     name: "default",
     description: t`A trip's steps, their list laid out on its own.`,

@@ -12,7 +12,7 @@ import {
     toJsonSchema,
     Url,
 } from "@destack/schema";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { createSignal, For } from "@destack/view";
@@ -33,7 +33,7 @@ const styles = style.create({
 const PEOPLE = ["Ada", "Grace", "Barbara"].map((name) => ({ value: name, title: name }));
 
 /** The input of each kind of value, with what it gives. */
-export const valueFieldKinds = defineExample({
+export const valueFieldKinds = defineScenario({
     of: ValueField,
     name: "kinds",
     description: t`The input of each kind of value, with what it gives.`,
@@ -157,7 +157,7 @@ export const valueFieldKinds = defineExample({
 });
 
 /** The inputs of a project's plan, from its dates to its budget. */
-export const valueFieldPlan = defineExample({
+export const valueFieldPlan = defineScenario({
     of: ValueField,
     name: "plan",
     description: t`The inputs of a project's plan, with what they give.`,
@@ -211,7 +211,7 @@ export const valueFieldPlan = defineExample({
 });
 
 /** A number an app takes by an input of its own. */
-export const valueFieldReplaced = defineExample({
+export const valueFieldReplaced = defineScenario({
     of: ValueFieldProvider,
     name: "replaced",
     description: t`A number an app takes by an input of its own.`,

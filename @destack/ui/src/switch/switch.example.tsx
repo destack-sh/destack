@@ -1,32 +1,29 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { Label } from "../label/index.ts";
 import { Switch, SwitchThumb } from "./switch.tsx";
 
 /** A switch that turns notifications on and off. */
-export const switchNotifications = defineExample({
+export const switchNotifications = defineScenario({
     of: Switch,
     name: "notifications",
     description: t`A switch that turns notifications on and off.`,
-    properties: {
-        name: "notifications",
-        defaultChecked: true,
-    },
     render: (properties) => (
         <Label>
             <Switch {...properties} /> Notifications
         </Label>
     ),
+    when: [{ set: {
+        name: "notifications",
+        defaultChecked: true,
+    } }],
 });
 
 /** A switch composed from its root and thumb parts. */
-export const switchComposed = defineExample({
+export const switchComposed = defineScenario({
     of: Switch,
     name: "composed",
     description: t`A switch composed from its root and thumb parts.`,
-    properties: {
-        name: "airplane-mode",
-    },
     render: (properties) => (
         <Label>
             <Switch {...properties}>
@@ -35,4 +32,7 @@ export const switchComposed = defineExample({
             Airplane mode
         </Label>
     ),
+    when: [{ set: {
+        name: "airplane-mode",
+    } }],
 });

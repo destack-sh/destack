@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
@@ -32,7 +32,7 @@ const styles = style.create({
 });
 
 /** The actions of a note card on right click. */
-export const contextMenuNoteCardActions = defineExample({
+export const contextMenuNoteCardActions = defineScenario({
     of: ContextMenu,
     name: "noteCardActions",
     description: t`The actions of a note card on right click.`,
@@ -55,7 +55,7 @@ export const contextMenuNoteCardActions = defineExample({
 });
 
 /** The view options of a notebook on right click: a pin and one sort order. */
-export const contextMenuNotebookView = defineExample({
+export const contextMenuNotebookView = defineScenario({
     of: ContextMenu,
     name: "notebookView",
     description: t`The view options of a notebook on right click: a pin and one sort order.`,
@@ -85,7 +85,7 @@ export const contextMenuNotebookView = defineExample({
 });
 
 /** A note card's actions, duplicating it set on its own. */
-export const contextMenuItemDefault = defineExample({
+export const contextMenuItemDefault = defineScenario({
     of: ContextMenuItem,
     name: "default",
     description: t`A note card's actions, duplicating it set on its own.`,
@@ -103,7 +103,7 @@ export const contextMenuItemDefault = defineExample({
 });
 
 /** A notebook's pin, set on its own. */
-export const contextMenuCheckboxItemDefault = defineExample({
+export const contextMenuCheckboxItemDefault = defineScenario({
     of: ContextMenuCheckboxItem,
     name: "default",
     description: t`A notebook's pin, set on its own.`,
@@ -120,7 +120,7 @@ export const contextMenuCheckboxItemDefault = defineExample({
 });
 
 /** A notebook's sort orders, by title set on its own. */
-export const contextMenuRadioItemDefault = defineExample({
+export const contextMenuRadioItemDefault = defineScenario({
     of: ContextMenuRadioItem,
     name: "default",
     description: t`A notebook's sort orders, by title set on its own.`,

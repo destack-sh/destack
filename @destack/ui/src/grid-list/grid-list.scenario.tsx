@@ -10,68 +10,32 @@ export const gridListMoveAndPick = defineScenario({
     interaction: viewInteraction,
     name: "moveAndPick",
     description: t`Focus a cell and move along its row, down a column across a section's heading and to the row's end, and pick it with Enter.`,
-    given: { examples: [gridListSymbols] },
+    from: gridListSymbols,
     parameters: {},
     when: [
-        {
-            step: { action: "focus", target: { role: "gridcell", name: "plus-minus" } },
-            then: [
-                {
-                    observe: { kind: "focused" },
-                    is: "plus-minus",
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "" },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowRight" },
-            then: [
-                {
-                    observe: { kind: "focused" },
-                    is: "multiplication",
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "" },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowDown" },
-            then: [
-                {
-                    observe: { kind: "focused" },
-                    is: "almost equal",
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "" },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowDown" },
-            then: [
-                {
-                    observe: { kind: "focused" },
-                    is: "summation",
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "" },
-            ],
-        },
-        {
-            step: { action: "press", key: "End" },
-            then: [
-                {
-                    observe: { kind: "focused" },
-                    is: "square root",
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "" },
-            ],
-        },
-        {
-            step: { action: "press", key: "Enter" },
-            then: [
-                {
-                    observe: { kind: "focused" },
-                    is: "square root",
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "square root" },
-            ],
-        },
+        { focus: { role: "gridcell", name: "plus-minus" }, then: [
+                { focused: {}, is: "plus-minus" },
+                { text: { role: "status" }, is: "" },
+            ] },
+        { press: "ArrowRight", then: [
+                { focused: {}, is: "multiplication" },
+                { text: { role: "status" }, is: "" },
+            ] },
+        { press: "ArrowDown", then: [
+                { focused: {}, is: "almost equal" },
+                { text: { role: "status" }, is: "" },
+            ] },
+        { press: "ArrowDown", then: [
+                { focused: {}, is: "summation" },
+                { text: { role: "status" }, is: "" },
+            ] },
+        { press: "End", then: [
+                { focused: {}, is: "square root" },
+                { text: { role: "status" }, is: "" },
+            ] },
+        { press: "Enter", then: [
+                { focused: {}, is: "square root" },
+                { text: { role: "status" }, is: "square root" },
+            ] },
     ],
 });

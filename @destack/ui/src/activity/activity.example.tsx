@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import checkCircleIcon from "@destack/icon/phosphor/check-circle";
 import tagIcon from "@destack/icon/phosphor/tag";
 import userPlusIcon from "@destack/icon/phosphor/user-plus";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { useEnvironment } from "@destack/view";
 import { Avatar, AvatarFallback, AvatarImage } from "../avatar/index.ts";
 import { Badge } from "../badge/index.ts";
@@ -16,7 +16,7 @@ import { Activity, ActivityBadge, ActivityBody, ActivityItem } from "./activity.
 const HOUR = 3_600_000;
 
 /** What happened to a task, from its first owner to its end. */
-export const activityTask = defineExample({
+export const activityTask = defineScenario({
     of: Activity,
     name: "task",
     description: t`What happened to a task: small changes, a comment as a card, and its end.`,
@@ -83,14 +83,11 @@ export const activityTask = defineExample({
 });
 
 /** Ada handing a task to Grace, a small change in the activity. */
-export const activityItemHandover = defineExample({
+export const activityItemHandover = defineScenario({
     of: ActivityItem,
     name: "handover",
     description: t`Ada handing a task to Grace, a small change in the activity.`,
     layout: "padded",
-    properties: {
-        condensed: true,
-    },
     render: (properties) => {
         const { clock } = useEnvironment();
 
@@ -110,4 +107,7 @@ export const activityItemHandover = defineExample({
             </Activity>
         );
     },
+    when: [{ set: {
+        condensed: true,
+    } }],
 });

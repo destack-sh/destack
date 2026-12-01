@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import type { Motion, Transition } from "@destack/style";
 import { createSignal } from "@destack/view";
 import { MotionField } from "./motion-field.tsx";
@@ -64,7 +64,7 @@ const CARD: Motion = {
 };
 
 /** A card's motion: its stage, transition, hover, entry, exit and a scroll-driven fade. */
-export const motionField = defineExample({
+export const motionField = defineScenario({
     of: MotionField,
     name: "field",
     description: t`A card's motion: its stage, transition, hover, entry, exit and a scroll-driven fade.`,
@@ -83,7 +83,7 @@ export const motionField = defineExample({
 });
 
 /** The keyframes of an opacity track along its time, the middle one selected. */
-export const motionKeyframeTrack = defineExample({
+export const motionKeyframeTrack = defineScenario({
     of: KeyframeTrack,
     name: "keyframeTrack",
     description: t`The keyframes of an opacity track along its time, the middle one selected.`,

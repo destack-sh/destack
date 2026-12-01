@@ -1,6 +1,6 @@
 import { type Message, t } from "@destack/locale";
 import { ActionInput, type ActionValue } from "@destack/object";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { type JsonObject, JsonValue, type schema, toJsonSchema } from "@destack/schema";
 import {
     BoxSides,
@@ -80,7 +80,7 @@ const SECTIONS: readonly (
 ];
 
 /** A button's properties, each in a row of its name and its field. */
-export const inspectorDefault = defineExample({
+export const inspectorDefault = defineScenario({
     of: Inspector,
     name: "default",
     description: t`A button's properties, each in a row of its name and its field.`,
@@ -89,7 +89,7 @@ export const inspectorDefault = defineExample({
 });
 
 /** A card's design in sections, from its position to its motion, as a design tool's panel. */
-export const inspectorDesign = defineExample({
+export const inspectorDesign = defineScenario({
     of: Inspector,
     name: "design",
     description: t`A card's design in sections, from its position to its motion, as a design tool's panel.`,
@@ -98,7 +98,7 @@ export const inspectorDesign = defineExample({
 });
 
 /** A card and a popover edited at once, the values they hold apart shown as mixed. */
-export const inspectorSelection = defineExample({
+export const inspectorSelection = defineScenario({
     of: Inspector,
     name: "selection",
     description: t`A card and a popover edited at once, the values they hold apart shown as mixed.`,

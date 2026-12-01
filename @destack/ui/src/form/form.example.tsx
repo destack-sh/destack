@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
@@ -68,7 +68,7 @@ interface TripDraft {
 }
 
 /** A trip checked by a schema, whose save fails the first time. */
-export const formTrip = defineExample({
+export const formTrip = defineScenario({
     of: Form,
     name: "trip",
     description: t`A trip checked by a schema, whose save fails the first time.`,
@@ -167,7 +167,7 @@ export const formTrip = defineExample({
 });
 
 /** A list of guests, each a field of its own. */
-export const formGuests = defineExample({
+export const formGuests = defineScenario({
     of: Form,
     name: "guests",
     description: t`A list of guests, each a field of its own.`,
@@ -221,7 +221,7 @@ export const formGuests = defineExample({
 });
 
 /** A title someone else changes while a person edits it. */
-export const formConflict = defineExample({
+export const formConflict = defineScenario({
     of: FieldConflict,
     name: "conflict",
     description: t`A title someone else changes while a person edits it.`,
@@ -260,7 +260,7 @@ export const formConflict = defineExample({
 });
 
 /** A form without a draft, whose fields show what the browser says. */
-export const formNative = defineExample({
+export const formNative = defineScenario({
     of: Field,
     name: "native",
     description: t`A form without a draft, whose fields show what the browser says.`,
@@ -290,7 +290,7 @@ export const formNative = defineExample({
 });
 
 /** A note whose edits outlive the page, and which asks before it is left. */
-export const formDraft = defineExample({
+export const formDraft = defineScenario({
     of: FormGuard,
     name: "draft",
     description: t`A note whose edits outlive the page, and which asks before it is left.`,

@@ -1,18 +1,14 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { Stack } from "../stack/index.ts";
 import { Bubble, BubbleContent, BubbleGroup, BubbleOverlay } from "./bubble.tsx";
 
 /** A conversation between two people, each person's bubbles in a row. */
-export const bubbleConversation = defineExample({
+export const bubbleConversation = defineScenario({
     of: Bubble,
     name: "conversation",
     description: t`A conversation between two people, each person's bubbles tight where they meet.`,
     layout: "padded",
-    properties: {
-        variant: "soft",
-        color: "gray",
-    },
     render: (properties) => (
         <Stack space="4">
             <BubbleGroup>
@@ -39,17 +35,18 @@ export const bubbleConversation = defineExample({
             </BubbleGroup>
         </Stack>
     ),
+    when: [{ set: {
+            variant: "soft",
+            color: "gray",
+        } }],
 });
 
 /** A booked ferry, confirmed in a soft bubble. */
-export const bubbleBooking = defineExample({
+export const bubbleBooking = defineScenario({
     of: Bubble,
     name: "booking",
     description: t`A booked ferry, confirmed in a soft bubble.`,
     layout: "padded",
-    properties: {
-        variant: "soft",
-    },
     render: (properties) => (
         <Bubble {...properties}>
             <BubbleContent>
@@ -57,18 +54,17 @@ export const bubbleBooking = defineExample({
             </BubbleContent>
         </Bubble>
     ),
+    when: [{ set: {
+            variant: "soft",
+        } }],
 });
 
 /** Two reactions over the edge of a bubble. */
-export const bubbleOverlayReactions = defineExample({
+export const bubbleOverlayReactions = defineScenario({
     of: BubbleOverlay,
     name: "reactions",
     description: t`Two reactions over the edge of a bubble.`,
     layout: "padded",
-    properties: {
-        role: "img",
-        "aria-label": "Reactions: heart, thumbs up",
-    },
     render: (properties) => (
         <Bubble variant="soft" color="gray">
             <BubbleContent>
@@ -82,4 +78,8 @@ export const bubbleOverlayReactions = defineExample({
             </BubbleOverlay>
         </Bubble>
     ),
+    when: [{ set: {
+            role: "img",
+            "aria-label": "Reactions: heart, thumbs up",
+        } }],
 });

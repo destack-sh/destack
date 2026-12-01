@@ -10,71 +10,29 @@ export const sortableReorderWithKeys = defineScenario({
     interaction: viewInteraction,
     name: "reorderWithKeys",
     description: t`Lift an item from its handle with Space, move it down with the arrow keys and drop it with Space, announcing each step.`,
-    given: { examples: [sortableChecklist] },
+    from: sortableChecklist,
     parameters: {},
     when: [
-        {
-            step: { action: "focus", target: { role: "button", name: "Move", nth: 0 } },
-            then: [
-                {
-                    observe: { kind: "texts", target: { css: "[data-slot=sortable-item]" } },
-                    is: ["Pack", "Check in", "Board"],
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "" },
-            ],
-        },
-        {
-            step: { action: "press", key: " " },
-            then: [
-                {
-                    observe: { kind: "texts", target: { css: "[data-slot=sortable-item]" } },
-                    is: ["Pack", "Check in", "Board"],
-                },
-                {
-                    observe: { kind: "text", target: { role: "status" } },
-                    is: "Picked up \u2068Pack\u2069, position 1 of 3 in \u2068Steps\u2069.",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowDown" },
-            then: [
-                {
-                    observe: { kind: "texts", target: { css: "[data-slot=sortable-item]" } },
-                    is: ["Pack", "Check in", "Board"],
-                },
-                {
-                    observe: { kind: "text", target: { role: "status" } },
-                    is: "\u2068Pack\u2069 moved to position 2 of 3 in \u2068Steps\u2069.",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowDown" },
-            then: [
-                {
-                    observe: { kind: "texts", target: { css: "[data-slot=sortable-item]" } },
-                    is: ["Pack", "Check in", "Board"],
-                },
-                {
-                    observe: { kind: "text", target: { role: "status" } },
-                    is: "\u2068Pack\u2069 moved to position 3 of 3 in \u2068Steps\u2069.",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: " " },
-            then: [
-                {
-                    observe: { kind: "texts", target: { css: "[data-slot=sortable-item]" } },
-                    is: ["Check in", "Board", "Pack"],
-                },
-                {
-                    observe: { kind: "text", target: { role: "status" } },
-                    is: "\u2068Pack\u2069 dropped at position 3 of 3 in \u2068Steps\u2069.",
-                },
-            ],
-        },
+        { focus: { role: "button", name: "Move", nth: 0 }, then: [
+                { texts: { css: "[data-slot=sortable-item]" }, is: ["Pack", "Check in", "Board"] },
+                { text: { role: "status" }, is: "" },
+            ] },
+        { press: " ", then: [
+                { texts: { css: "[data-slot=sortable-item]" }, is: ["Pack", "Check in", "Board"] },
+                { text: { role: "status" }, is: "Picked up \u2068Pack\u2069, position 1 of 3 in \u2068Steps\u2069." },
+            ] },
+        { press: "ArrowDown", then: [
+                { texts: { css: "[data-slot=sortable-item]" }, is: ["Pack", "Check in", "Board"] },
+                { text: { role: "status" }, is: "\u2068Pack\u2069 moved to position 2 of 3 in \u2068Steps\u2069." },
+            ] },
+        { press: "ArrowDown", then: [
+                { texts: { css: "[data-slot=sortable-item]" }, is: ["Pack", "Check in", "Board"] },
+                { text: { role: "status" }, is: "\u2068Pack\u2069 moved to position 3 of 3 in \u2068Steps\u2069." },
+            ] },
+        { press: " ", then: [
+                { texts: { css: "[data-slot=sortable-item]" }, is: ["Check in", "Board", "Pack"] },
+                { text: { role: "status" }, is: "\u2068Pack\u2069 dropped at position 3 of 3 in \u2068Steps\u2069." },
+            ] },
     ],
 });
 
@@ -84,86 +42,29 @@ export const sortableCancelWithEscape = defineScenario({
     interaction: viewInteraction,
     name: "cancelWithEscape",
     description: t`Lift an item with Enter, move it up and put it back where it was with Escape.`,
-    given: { examples: [sortableChecklist] },
+    from: sortableChecklist,
     parameters: {},
     when: [
-        {
-            step: { action: "focus", target: { role: "button", name: "Move", nth: 1 } },
-            then: [
-                {
-                    observe: { kind: "texts", target: { css: "[data-slot=sortable-item]" } },
-                    is: ["Pack", "Check in", "Board"],
-                },
-                {
-                    observe: {
-                        kind: "count",
-                        target: { css: "[data-slot=sortable-item][data-dragging]" },
-                    },
-                    is: 0,
-                },
-                { observe: { kind: "text", target: { role: "status" } }, is: "" },
-            ],
-        },
-        {
-            step: { action: "press", key: "Enter" },
-            then: [
-                {
-                    observe: { kind: "texts", target: { css: "[data-slot=sortable-item]" } },
-                    is: ["Pack", "Check in", "Board"],
-                },
-                {
-                    observe: {
-                        kind: "count",
-                        target: { css: "[data-slot=sortable-item][data-dragging]" },
-                    },
-                    is: 1,
-                },
-                {
-                    observe: { kind: "text", target: { role: "status" } },
-                    is: "Picked up \u2068Check in\u2069, position 2 of 3 in \u2068Steps\u2069.",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowUp" },
-            then: [
-                {
-                    observe: { kind: "texts", target: { css: "[data-slot=sortable-item]" } },
-                    is: ["Pack", "Check in", "Board"],
-                },
-                {
-                    observe: {
-                        kind: "count",
-                        target: { css: "[data-slot=sortable-item][data-dragging]" },
-                    },
-                    is: 1,
-                },
-                {
-                    observe: { kind: "text", target: { role: "status" } },
-                    is: "\u2068Check in\u2069 moved to position 1 of 3 in \u2068Steps\u2069.",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "Escape" },
-            then: [
-                {
-                    observe: { kind: "texts", target: { css: "[data-slot=sortable-item]" } },
-                    is: ["Pack", "Check in", "Board"],
-                },
-                {
-                    observe: {
-                        kind: "count",
-                        target: { css: "[data-slot=sortable-item][data-dragging]" },
-                    },
-                    is: 0,
-                },
-                {
-                    observe: { kind: "text", target: { role: "status" } },
-                    is: "Moving \u2068Check in\u2069 was cancelled. It returned to position 2 of 3 in \u2068Steps\u2069.",
-                },
-            ],
-        },
+        { focus: { role: "button", name: "Move", nth: 1 }, then: [
+                { texts: { css: "[data-slot=sortable-item]" }, is: ["Pack", "Check in", "Board"] },
+                { count: { css: "[data-slot=sortable-item][data-dragging]" }, is: 0 },
+                { text: { role: "status" }, is: "" },
+            ] },
+        { press: "Enter", then: [
+                { texts: { css: "[data-slot=sortable-item]" }, is: ["Pack", "Check in", "Board"] },
+                { count: { css: "[data-slot=sortable-item][data-dragging]" }, is: 1 },
+                { text: { role: "status" }, is: "Picked up \u2068Check in\u2069, position 2 of 3 in \u2068Steps\u2069." },
+            ] },
+        { press: "ArrowUp", then: [
+                { texts: { css: "[data-slot=sortable-item]" }, is: ["Pack", "Check in", "Board"] },
+                { count: { css: "[data-slot=sortable-item][data-dragging]" }, is: 1 },
+                { text: { role: "status" }, is: "\u2068Check in\u2069 moved to position 1 of 3 in \u2068Steps\u2069." },
+            ] },
+        { press: "Escape", then: [
+                { texts: { css: "[data-slot=sortable-item]" }, is: ["Pack", "Check in", "Board"] },
+                { count: { css: "[data-slot=sortable-item][data-dragging]" }, is: 0 },
+                { text: { role: "status" }, is: "Moving \u2068Check in\u2069 was cancelled. It returned to position 2 of 3 in \u2068Steps\u2069." },
+            ] },
     ],
 });
 
@@ -173,30 +74,15 @@ export const sortableMoveAcrossColumns = defineScenario({
     interaction: viewInteraction,
     name: "moveAcrossColumns",
     description: t`Move a lifted card into the column beside its own with the cross arrow key.`,
-    given: { examples: [sortableBoard] },
+    from: sortableBoard,
     parameters: {},
     when: [
-        {
-            step: { action: "focus", target: { role: "button", name: "Move", nth: 1 } },
-            then: [{ observe: { kind: "text", target: { role: "status" } }, is: "" }],
-        },
-        {
-            step: { action: "press", key: " " },
-            then: [
-                {
-                    observe: { kind: "text", target: { role: "status" } },
-                    is: "Picked up \u2068Review the post\u2069, position 2 of 2 in \u2068To do\u2069.",
-                },
-            ],
-        },
-        {
-            step: { action: "press", key: "ArrowRight" },
-            then: [
-                {
-                    observe: { kind: "text", target: { role: "status" } },
-                    is: "\u2068Review the post\u2069 moved to position 2 of 2 in \u2068Done\u2069.",
-                },
-            ],
-        },
+        { focus: { role: "button", name: "Move", nth: 1 }, then: [{ text: { role: "status" }, is: "" }] },
+        { press: " ", then: [
+                { text: { role: "status" }, is: "Picked up \u2068Review the post\u2069, position 2 of 2 in \u2068To do\u2069." },
+            ] },
+        { press: "ArrowRight", then: [
+                { text: { role: "status" }, is: "\u2068Review the post\u2069 moved to position 2 of 2 in \u2068Done\u2069." },
+            ] },
     ],
 });
