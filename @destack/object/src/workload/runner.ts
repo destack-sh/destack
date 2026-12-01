@@ -46,6 +46,8 @@ const STACK_ADDRESS = "@destack/stack";
 export interface WorkloadRunnerOptions {
     /** The workload, its packages each served at its mount, and the name for its telemetry. */
     readonly workload: Workload;
+    /** The signal shutting the workload down once aborted, also while it starts. */
+    readonly signal?: AbortSignal;
     /** The package's resource declarations by name. */
     readonly resources: Readonly<Record<string, ResourceDeclaration<unknown>>>;
     /** Reach the remote publishing an installation's replicas. */
@@ -224,6 +226,7 @@ export class WorkloadRunner implements AsyncDisposable {
             callKey: () => callKey,
             environment,
             ...(runner.alarm === undefined ? {} : { alarm: runner.alarm }),
+            ...(runner.signal === undefined ? {} : { signal: runner.signal }),
             ephemeral: runner.ephemeral,
             hibernation,
             serverOptions: () => WorkloadRunner.#serve(runner, start),

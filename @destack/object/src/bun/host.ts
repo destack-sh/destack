@@ -65,13 +65,18 @@ export class BunWorkload {
         start: WorkloadStart,
         build: BuildReader,
         report: (error: unknown) => void,
+        signal?: AbortSignal,
     ): Promise<
         Pick<WorkloadRunner, "fetch" | "signal" | "shutdown" | "close" | typeof Symbol.asyncDispose>
     > {
         // run this build's workload outside development
         const { development } = start;
         if (development === null) {
-            const options = { ...this.runner(environment), environment };
+            const options = {
+                ...this.runner(environment),
+                environment,
+                ...(signal === undefined ? {} : { signal }),
+            };
 
             return await startWorkload(options, start, build, report);
         }
@@ -89,7 +94,7 @@ export class BunWorkload {
             // start the copy, ending once a workload ends outside a swap
             const hosted = BunWorkload.#of(await modules.import(entry), entry);
             const built = { ...start, development: null };
-            const running = await hosted.start(environment, built, build, report);
+            const running = await hosted.start(environment, built, build, report, signal);
             running.signal.addEventListener("abort", () => isSwapping || stopped.abort(), {
                 once: true,
             });

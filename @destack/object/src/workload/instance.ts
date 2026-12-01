@@ -76,6 +76,10 @@ export class WorkloadInstance implements AsyncDisposable {
                 ? undefined
                 : new AlarmClock(options.alarm, AlarmStorage.memory());
         const controller = new AbortController();
+        options.signal?.addEventListener("abort", () => controller.abort(), { once: true });
+        if (options.signal?.aborted === true) {
+            controller.abort();
+        }
         let instance: WorkloadInstance | undefined;
         const first = await WorkloadStart.start(
             workload,
@@ -579,6 +583,8 @@ class WorkloadStart {
 export interface WorkloadInstanceOptions {
     /** The installation's resources. */
     readonly resources: ResourceContext;
+    /** The signal shutting the workload down once aborted, also while it starts. */
+    readonly signal?: AbortSignal;
     /** The server context of the installation the workload runs as, absent outside a space. */
     readonly server?: ServerContext;
     /** Read the key the workload's journals fingerprint sensitive inputs under. */

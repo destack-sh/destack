@@ -3327,8 +3327,14 @@ export class ObjectStore {
                 : `replica '${late.name}' of '${scope}' is unavailable: missing position yet and the call needs sequence ${sequence}`;
         }
 
-        // report where the late replica is
-        return `replica '${late.name}' of '${scope}' is unavailable: at sequence ${late.home.sequence} and the call needs sequence ${sequence}`;
+        // report the late replica's position and its last page
+        const marked = new sync.ReplicaSet(this.database).marked(late.name, late.scope);
+        const silence =
+            marked === undefined
+                ? "no page since this process started"
+                : `its last page ${this.clock.now() - marked.receivedAt} ms ago`;
+
+        return `replica '${late.name}' of '${scope}' is unavailable: at sequence ${late.home.sequence}, ${silence}, and the call needs sequence ${sequence}`;
     }
 
     /** Read the position of the latest change in a scope's chain, which its readers see. */
