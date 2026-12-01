@@ -6,7 +6,7 @@ import { Proof } from "./proof.ts";
 /** The request a request proof binds. */
 const REQUEST = { method: "POST", url: "https://destack.test/machines/token" };
 
-test("verify a request proof for its subject, key, time and request, refusing every other one", async () => {
+test("verify request proofs", async () => {
     // sign a proof of one request with a machine's key
     const world = testSimulation().environment("test");
     const pair = await world.crypto.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
@@ -49,7 +49,7 @@ test("verify a request proof for its subject, key, time and request, refusing ev
     ]);
 });
 
-test("refuse reading anything but a key proof", async () => {
+test("refuse non-proofs", async () => {
     expect(await refusal(() => Proof.read("not.a.proof"))).toEqual([
         "BAD_REQUEST",
         "PROOF_INVALID",
@@ -57,7 +57,7 @@ test("refuse reading anything but a key proof", async () => {
     ]);
 });
 
-test("tell a key proof from other tokens by its declared type", async () => {
+test("detect proofs by type", async () => {
     // sign a proof, and build an unsigned token of another type
     const world = testSimulation().environment("test");
     const pair = await world.crypto.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [

@@ -3,7 +3,7 @@ import { expect, onTestFinished, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { BunKeychain } from "./keychain.ts";
 
-test("store a service's secrets in a private file, compare before replacing or forgetting one, and read them back", async () => {
+test("store secrets privately", async () => {
     // open a file keychain in a fresh directory
     const { files } = testHost();
     const directory = await files.makeTemporaryDirectory("destack-keychain-");

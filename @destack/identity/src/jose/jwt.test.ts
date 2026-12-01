@@ -31,7 +31,7 @@ const ED25519_KEY = {
 const ED25519_JWS =
     "eyJhbGciOiJFZERTQSJ9.RXhhbXBsZSBvZiBFZDI1NTE5IHNpZ25pbmc.hgyY0il_MGCjP0JzlnLWG1PPOt7-09PGcvMg3AIbQR6dWbhijcNR4ki4iylGjg5BhVsPt9g7sVvpAr_MuM0KAg";
 
-test("verify the ES256 JWS of RFC 7515 A.3 and sign and verify the Ed25519 JWS of RFC 8037 A.4 exactly", async () => {
+test("verify RFC JWS examples", async () => {
     // verify the ES256 example with its public key
     const world = testSimulation().environment("test");
     const es256 = await Jws.importJwk(ES256_KEY, "ES256", world.crypto);
@@ -60,7 +60,7 @@ test("verify the ES256 JWS of RFC 7515 A.3 and sign and verify the Ed25519 JWS o
     });
 });
 
-test("refuse an unsigned token, an algorithm other than the key's, a key of another identifier and a forged signature", async () => {
+test("refuse invalid tokens", async () => {
     // sign a token with a P-256 key named in a key set
     const world = testSimulation().environment("test");
     const pair = await world.crypto.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
@@ -115,7 +115,7 @@ test("refuse an unsigned token, an algorithm other than the key's, a key of anot
     });
 });
 
-test("check a token's expiry, start, issuer and audience at the time of the check, within the clock tolerance", async () => {
+test("check claims at check time", async () => {
     // sign claims valid from a minute after the start for an hour
     const world = testSimulation().environment("test");
     const secret = new Uint8Array(32).fill(1);
@@ -161,7 +161,7 @@ test("check a token's expiry, start, issuer and audience at the time of the chec
     });
 });
 
-test("encrypt to an AES-GCM key and to an ECDH key, opening each with its key alone", async () => {
+test("encrypt to keys", async () => {
     // encrypt one plaintext to a wrapping key and to a recipient's key pair
     const world = testSimulation().environment("test");
     const plaintext = new Uint8Array([1, 2, 3]);
@@ -205,7 +205,7 @@ test("encrypt to an AES-GCM key and to an ECDH key, opening each with its key al
     });
 });
 
-test("fetch a remote key set over HTTPS, or over plain HTTP from loopback only", async () => {
+test("fetch key sets securely", async () => {
     // open a key set at each address, noting its refusal
     await using simulation = testSimulation();
     const world = simulation.environment("verifier");
@@ -232,7 +232,7 @@ test("fetch a remote key set over HTTPS, or over plain HTTP from loopback only",
     });
 });
 
-test("fetch a remote key set once while it is fresh, again once it is stale, and again for an unknown key after the cooldown", async () => {
+test("cache remote key sets", async () => {
     // serve a key set that starts with one key and later gains another
     await using simulation = testSimulation();
     const world = simulation.environment("verifier");
@@ -324,7 +324,7 @@ const RS256_KEY = {
 /** The JWS of RFC 7515 Appendix A.2, signed with RS256. */
 const RS256_JWS = `eyJhbGciOiJSUzI1NiJ9.${EXAMPLE_PAYLOAD}.cC4hiUPoj9Eetdgtv3hF80EGrhuB__dzERat0XF9g2VtQgr9PJbu3XOiZj5RZmh7AAuHIm4Bh-0Qc_lF5YKt_O8W2Fp5jujGbds9uJdbF9CUAr7t1dnZcAcQjbKBYNX4BAynRFdiuB--f_nZLgrnbyTyWzO75vRK5h6xBArLIARNPvkSjtQBMHlb1L07Qe7K0GarZRmB_eSN9383LcOLn6_dO--xi12jzDwusC-eOkHWEsqtFZESc6BfI7noOPqvhJ1phCnvWh6IeYI2w9QOYEUipUTI8np6LbgGY9Fs98rqVt5AXLIhWkWywlVmtVrBp0igcN_IoypGlUPQGe77Rw`;
 
-test("verify the HS256 JWS of RFC 7515 A.1, sign the RS256 JWS of A.2 exactly, and verify both with their keys", async () => {
+test("verify and sign RFC examples", async () => {
     // sign the RS256 example's header and payload again with its key
     const world = testSimulation().environment("test");
     const payload = Base64Url.decode(EXAMPLE_PAYLOAD);
@@ -349,7 +349,7 @@ test("verify the HS256 JWS of RFC 7515 A.1, sign the RS256 JWS of A.2 exactly, a
     });
 });
 
-test("sign with an ES384 key and an RS256 key a PKCS #8 PEM holds, and verify each with its public half", async () => {
+test("sign with PEM keys", async () => {
     // generate an ES384 pair, and export the RS256 key of RFC 7515 A.2 as a PEM
     const world = testSimulation().environment("test");
     const es384 = await world.crypto.generateKey({ name: "ECDSA", namedCurve: "P-384" }, true, [
@@ -396,7 +396,7 @@ test("sign with an ES384 key and an RS256 key a PKCS #8 PEM holds, and verify ea
     });
 });
 
-test("refuse weak and unfitting keys, a JWS marking an extension critical, and a thumbprint without a required member", async () => {
+test("refuse weak keys", async () => {
     // generate a short RSA key and a P-384 key, and sign one HS256 token
     const world = testSimulation().environment("test");
     const rsa = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
@@ -469,7 +469,7 @@ test("refuse weak and unfitting keys, a JWS marking an extension critical, and a
     });
 });
 
-test("refuse a JWE header with crit, zip, apu or apv, a tag of another length, and a key of another management", async () => {
+test("refuse invalid JWE headers", async () => {
     // encrypt one plaintext to a wrapping key
     const world = testSimulation().environment("test");
     const wrapping = await world.crypto.generateKey({ name: "AES-GCM", length: 256 }, false, [
@@ -524,7 +524,7 @@ test("refuse a JWE header with crit, zip, apu or apv, a tag of another length, a
     });
 });
 
-test("refuse a token older than its maximum age, issued in the future, of another type, or without a required claim", async () => {
+test("refuse stale or untyped tokens", async () => {
     // sign a token issued at the start, typed as an access token
     const world = testSimulation().environment("test");
     const secret = Base64Url.decode(HS256_KEY.k);

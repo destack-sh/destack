@@ -3,7 +3,7 @@ import { expect, test, refusal } from "@destack/test";
 import { PublicKey } from "../key/key.ts";
 import { IdentityOperation } from "./identity.ts";
 
-test("verify an operation signed by a P-256 or an Ed25519 rotation key at its priority, and none signed by another key", async () => {
+test("verify rotation key operations", async () => {
     // generate P-256, Ed25519 and unlisted rotation keys
     const world = testSimulation().environment("test");
     const [p256, ed25519, stranger] = await Promise.all([
@@ -37,7 +37,7 @@ test("verify an operation signed by a P-256 or an Ed25519 rotation key at its pr
     ]);
 });
 
-test("refuse reading a token that is no identity operation", async () => {
+test("refuse non-operations", async () => {
     expect(await refusal(() => IdentityOperation.read("eyJhbGciOiJub25lIn0.e30."))).toEqual([
         "BAD_REQUEST",
         "OPERATION_INVALID",

@@ -4,7 +4,7 @@ import { expect, test, refusal } from "@destack/test";
 import { MemoryKeychain } from "../keychain/index.ts";
 import { LocalKeyring } from "./index.ts";
 
-test("open root keys a keychain stores, refuse another context, rotate them, and retire the old key once reencrypted, refusing the active and unknown keys", async () => {
+test("rotate root keys", async () => {
     const world = testSimulation().environment("test");
     const keychain = new MemoryKeychain();
     const name = "keys/host-1";
@@ -51,7 +51,7 @@ test("open root keys a keychain stores, refuse another context, rotate them, and
     expect([...(await retired.decrypt(reencrypted, context))]).toEqual([...plaintext]);
 });
 
-test("open one keyset from concurrent opens of an empty keychain, and store both of two concurrent rotations", async () => {
+test("open one keyset concurrently", async () => {
     const world = testSimulation().environment("test");
     const keychain = new MemoryKeychain();
     const name = "keys/host-1";
@@ -84,7 +84,7 @@ test("open one keyset from concurrent opens of an empty keychain, and store both
     ]);
 });
 
-test("derive the same secrets and private key from a keyset's text on every opening, apart by label and by keyset", async () => {
+test("derive deterministically", async () => {
     // open one keyset twice beside another
     const world = testSimulation().environment("test");
     const text = LocalKeyring.generate(world);
@@ -116,7 +116,7 @@ test("derive the same secrets and private key from a keyset's text on every open
     ]).toEqual([true, false, false, true, false, "private"]);
 });
 
-test("derive one keyset per label with every root key version, the same on every opening and apart by label", async () => {
+test("derive per label", async () => {
     // rotate a keyset to two versions, and derive two labels' keysets from it twice
     const world = testSimulation().environment("test");
     const keychain = new MemoryKeychain();

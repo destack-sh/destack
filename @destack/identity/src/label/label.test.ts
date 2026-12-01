@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { Label } from "./index.ts";
 
-test("encode a label as its prefixed label and context, and a derivation's info with its output length first", () => {
+test("encode labels", () => {
     // encode a namespaced label bound to an installation
     const label = { label: "@destack/db/column", context: "installation-1" };
     const prefixed = new TextEncoder().encode("destack 1.0 @destack/db/column").toHex();

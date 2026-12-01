@@ -38,7 +38,7 @@ function suiteRequest(method: string, url: string, headers: Record<string, strin
     } satisfies SignableRequest;
 }
 
-test("sign the suite's get-vanilla and get-vanilla-query-order-key-case requests", async () => {
+test("sign vanilla requests", async () => {
     const world = testSimulation().environment("test");
     const vanilla = await suiteSigner(world.crypto).authorize(
         suiteRequest("GET", "https://example.amazonaws.com/"),
@@ -59,7 +59,7 @@ test("sign the suite's get-vanilla and get-vanilla-query-order-key-case requests
     ]);
 });
 
-test("sign the suite's post-x-www-form-urlencoded request over its content type and body", async () => {
+test("sign form posts", async () => {
     const world = testSimulation().environment("test");
     const request = {
         ...suiteRequest("POST", "https://example.amazonaws.com/", {
@@ -74,7 +74,7 @@ test("sign the suite's post-x-www-form-urlencoded request over its content type 
     );
 });
 
-test("sign the suite's post-sts-header-after request with the session token as a signed header", async () => {
+test("sign with session tokens", async () => {
     const world = testSimulation().environment("test");
     const temporary = suiteSigner(world.crypto, { ...CREDENTIALS, sessionToken: SESSION_TOKEN });
     const headers = await temporary.authorize(
@@ -88,7 +88,7 @@ test("sign the suite's post-sts-header-after request with the session token as a
     ]);
 });
 
-test("encode each path segment again or once as S3 reads it, each query pair, and collapse header whitespace", async () => {
+test("encode canonical requests", async () => {
     const world = testSimulation().environment("test");
     const signed = await suiteSigner(world.crypto).sign(
         {

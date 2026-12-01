@@ -19,7 +19,7 @@ class RecordingKeychain extends MemoryKeychain {
     }
 }
 
-test("apply both of two racing changes by retrying the loser over the winner's secret, and adopt the stored secret without writing", async () => {
+test("retry racing changes", async () => {
     // append to one secret from two racing writers
     const keychain = new RecordingKeychain();
     const raced = await Promise.all([
@@ -37,7 +37,7 @@ test("apply both of two racing changes by retrying the loser over the winner's s
     ]);
 });
 
-test("lock a name exclusively, letting the next lock in once the first disposes, and other names at once", async () => {
+test("lock names exclusively", async () => {
     // lock a name, then ask for it again and for another name
     const keychain = new MemoryKeychain();
     const order: string[] = [];

@@ -5,7 +5,7 @@ import { KeyPair, PublicKey } from "./key.ts";
 /** The signing algorithm of key pairs. */
 const SIGNING = { name: "ECDSA", hash: "SHA-256" } as const;
 
-test("read a generated key pair back from what a keychain stores, signing as the generated one", async () => {
+test("reload a key pair", async () => {
     // generate a pair and read it back from its stored private half
     const world = testSimulation().environment("test");
     const { pair, secret } = await KeyPair.generate(world.crypto);

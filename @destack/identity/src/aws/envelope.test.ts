@@ -26,7 +26,7 @@ function awsSeal(kms: TestKms, owner: string): Envelope {
     );
 }
 
-test("open a keyring and a secret through a KMS envelope for their owner, and the same in the clear through a local envelope", async () => {
+test("open keyrings by envelope", async () => {
     // seal a keyset and a secret for the owner
     const kms = new TestKms(node);
     const keyset = await kms.client().seal(TEST_KMS_KEY_ID, OWNER);
@@ -51,7 +51,7 @@ test("open a keyring and a secret through a KMS envelope for their owner, and th
     }).toEqual({ keyring: true, secret: "key", local: [true, "key"] });
 });
 
-test("refuse a secret sealed for another owner, and a KMS envelope without credentials", async () => {
+test("refuse foreign envelopes", async () => {
     const kms = new TestKms(node);
     const secret = await kms
         .client()

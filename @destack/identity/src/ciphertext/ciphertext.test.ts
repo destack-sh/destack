@@ -28,7 +28,7 @@ const RECIPIENT = {
 const AGREED =
     "eyJhbGciOiJFQ0RILUVTK0EyNTZLVyIsImVuYyI6IkEyNTZHQ00iLCJjdHgiOiJUbmxZVm9uZ3RuU2pPZlBkQmduRndjVnFSd0pLSzI5NFNxWllMTEo1bUtJIiwiZXBrIjp7IngiOiJDdDBDaUZqbUM4b1JGUURVT2JZY1psUjR2LUE4S1h2bFN3VWRUeFl3ZUFnIiwiY3J2IjoiUC0yNTYiLCJrdHkiOiJFQyIsInkiOiJQSFc4R0xoejJNRklTVzhPQ000Y0l3MG1UYU8yMW5HdElCd3RwTVpkTUd3In19.On9mli3It7K2_a7eWUUqYx2MYoQw0IOKQnTjt46r8mFfffdQrn9gvg.9NRKYp2gBsRiUHbE.Vm9L1yxoZwsgIHuBfZ6t0vg.BL9mVZdc9_9UlqD4YnlECA";
 
-test("decrypt the ciphertexts the jose library wrote, under a wrapped key and an agreed one, refusing another context", async () => {
+test("decrypt jose ciphertexts", async () => {
     // import the wrapping key and the recipient's private key in a world
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("identity");

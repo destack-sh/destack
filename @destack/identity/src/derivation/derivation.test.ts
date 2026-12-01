@@ -3,7 +3,7 @@ import { expect, test } from "@destack/test";
 import { Label } from "../label/index.ts";
 import { Derivation } from "./index.ts";
 
-test("derive apart by label, by context and by where the label ends, and refuse an overlong label", async () => {
+test("derive apart by label", async () => {
     // derive under labels that share their characters but split them differently
     const world = testSimulation().environment("test");
     const root = await Derivation.root(world.random.bytes(32), world.crypto);

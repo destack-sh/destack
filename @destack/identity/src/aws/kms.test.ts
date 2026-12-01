@@ -12,7 +12,7 @@ const Sealed = schema.looseObject({ keys: schema.record(schema.string(), schema.
 /** The label the tests derive a secret under. */
 const LABEL = { label: "@destack/identity/test", context: "" };
 
-test("seal a root key inside KMS, unseal the same secrets on every opening, and rotate beside the first version", async () => {
+test("seal root keys in KMS", async () => {
     // seal a first version, then a second beside it
     const kms = new TestKms(node);
     const first = await kms.client().seal(TEST_KMS_KEY_ID, "machine eu-1");
@@ -47,7 +47,7 @@ test("seal a root key inside KMS, unseal the same secrets on every opening, and 
     });
 });
 
-test("refuse unsealing for another owner, under a denied key, and continuing a keyset under another key", async () => {
+test("refuse invalid unseals", async () => {
     // seal for one owner and a keyset naming the denied key
     const kms = new TestKms(node);
     const sealed = await kms.client().seal(TEST_KMS_KEY_ID, "machine eu-1");

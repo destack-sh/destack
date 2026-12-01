@@ -4,7 +4,7 @@ import { Derivation } from "../derivation/derivation.ts";
 import { Jwe } from "../jose/jwe.ts";
 import { Recipient } from "./recipient.ts";
 
-test("seal bytes to a recipient, which alone opens them under the same context", async () => {
+test("seal to a recipient", async () => {
     const world = testSimulation().environment("test");
     const recipient = await Recipient.generate(world);
     const context = { label: "@destack/identity/test", context: "vault/secret-1/1" };
@@ -28,7 +28,7 @@ test("seal bytes to a recipient, which alone opens them under the same context",
     );
 });
 
-test("derive the same recipient of a root under a label, another under another label or root, and seal to it by its public key", async () => {
+test("derive recipients by label", async () => {
     // derive under two roots and two labels
     const world = testSimulation().environment("test");
     const root = Derivation.of(
