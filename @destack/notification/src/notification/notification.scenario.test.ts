@@ -12,7 +12,7 @@ import { TestNotification, type Person } from "../test/notification.ts";
 import { eq, Table } from "@destack/db";
 import { message } from "@destack/message/object";
 import { focus, preferences } from "../setting/index.ts";
-import { Subject, type Page, RequestId, Scope } from "@destack/sync";
+import { Subject, type Page, Scope } from "@destack/sync";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
 import { journal, QueriesParameters, Shape } from "@destack/object";
 import objectPackage from "@destack/object/package";
