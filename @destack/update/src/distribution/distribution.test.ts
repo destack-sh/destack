@@ -9,7 +9,7 @@ import { Manifest } from "../manifest/manifest.ts";
 import { Distribution, type DistributionEnvironment } from "./distribution.ts";
 import { Simulation } from "@destack/environment/simulation";
 import { testSimulation } from "@destack/object/test";
-import { testWorldOptions } from "@destack/test/world";
+import { testSimulationOptions } from "@destack/test/world";
 
 /** Offline signers shared as immutable key material. */
 let rootKeys: SigningKey[];
@@ -164,7 +164,7 @@ test("link desktop entries", async () => {
     onTestFinished(() => files.remove(directory, { recursive: true, force: true }));
     const data = join(directory, "share");
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: 0,
         host: {

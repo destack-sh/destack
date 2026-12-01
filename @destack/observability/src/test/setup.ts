@@ -1,4 +1,4 @@
-import { TestRun } from "@destack/db/test/run";
+import { TestDatabase } from "@destack/db/test";
 
-/** Open the run of observability's tests. */
-export default TestRun.setup(new URL(import.meta.url));
+/** Set up observability's test run. */
+export default TestDatabase.setup(new URL(import.meta.url));

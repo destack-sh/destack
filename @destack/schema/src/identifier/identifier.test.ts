@@ -1,4 +1,4 @@
-import { TEST_START, testSimulation, testWorldOptions } from "@destack/test/world";
+import { TEST_START, testSimulation, testSimulationOptions } from "@destack/test/world";
 import { Simulation } from "@destack/environment/simulation";
 import { expect, test } from "@destack/test";
 import { schema } from "../index.ts";
@@ -11,7 +11,7 @@ const UUID = "01996ab0-0000-7000-8000-000000000001";
 async function createNotes(seed: number): Promise<string[]> {
     // create two identifiers, advance the clock, and create a third
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed,
         start: TEST_START,
     });

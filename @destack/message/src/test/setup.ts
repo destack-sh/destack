@@ -1,4 +1,4 @@
-import { TestRun } from "@destack/db/test/run";
+import { TestDatabase } from "@destack/db/test";
 
-/** Open the run of message's tests. */
-export default TestRun.setup(new URL(import.meta.url));
+/** Set up message's test run. */
+export default TestDatabase.setup(new URL(import.meta.url));

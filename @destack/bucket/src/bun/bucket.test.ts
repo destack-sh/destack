@@ -1,5 +1,5 @@
 import { blobTable, sql } from "@destack/db";
-import { testSimulation, testWorldOptions } from "@destack/test/world";
+import { testSimulation, testSimulationOptions } from "@destack/test/world";
 import { present, Uuid, nth } from "@destack/schema";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -874,7 +874,7 @@ test("list and copy parts", async () => {
 test("expire uploads after a week", async () => {
     // start an upload with a part
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: Date.parse("2026-10-01T00:00:00Z"),
     });

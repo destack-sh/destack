@@ -65,7 +65,7 @@ import { type Environment, WebSocketUpgrade } from "@destack/environment";
 import { Simulation } from "@destack/environment/simulation";
 import objectPackage from "@destack/object/package";
 import { argument, plural, t } from "@destack/locale";
-import { testWorldOptions } from "@destack/test/world";
+import { testSimulationOptions } from "@destack/test/world";
 
 /** The issuer of the test authorization server. */
 export const ISSUER = "https://auth.test";
@@ -468,7 +468,7 @@ export class TestConnection {
         // take the test's world, else open one paused at a fixed start, and serve driven through it
         const simulation =
             options.simulation ??
-            new Simulation({ world: testWorldOptions(), seed: WORLD_SEED, start: WORLD_START });
+            new Simulation({ ...testSimulationOptions(), seed: WORLD_SEED, start: WORLD_START });
 
         return TestConnection.#open(options, simulation);
     }
