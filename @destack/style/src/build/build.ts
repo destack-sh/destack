@@ -156,7 +156,7 @@ function stylePlugin(
             const holder = chunks.find((chunk) => chunk.moduleIds.includes(RESOLVED_SHEET_ID));
             if (holder !== undefined && holder.viteMetadata === undefined) {
                 throw new TypeError(
-                    `chunk '${holder.fileName}' is invalid: it imports the sheet module without the stylesheets it imports`,
+                    `chunk '${holder.fileName}' is invalid: imports the sheet module without the stylesheets it imports`,
                 );
             }
             const imported = holder?.viteMetadata?.importedCss;
