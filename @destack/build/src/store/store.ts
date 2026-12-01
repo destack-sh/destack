@@ -117,12 +117,11 @@ export const BuildObject = {
             }
         }
 
-        // take every file each build references, from its index
+        // take every file each build references, from its index, read at once
+        const references = await Promise.all([...builds].map((build) => store.references(build)));
         const files = new Map<Digest, BuildObject>();
-        for (const build of builds) {
-            for (const file of await store.references(build)) {
-                files.set(file.digest, file);
-            }
+        for (const file of references.flat()) {
+            files.set(file.digest, file);
         }
 
         return [...files.values(), ...(await describeRecords(store, roots, builds))];
@@ -472,16 +471,16 @@ export class BuildStore<
     async storeOf(
         root: Pick<BuildObject, "kind" | "digest">,
         runtimes: readonly Runtime[] | "all" = "all",
-        provided: ReadonlySet<string> = new Set(),
+        host: ReadonlySet<string> = new Set(),
     ): Promise<BuildStore | undefined> {
         // take this store when the root is pulled into it
-        if (await this.isPulled(root, runtimes, provided)) {
+        if (await this.isPulled(root, runtimes, host)) {
             return this;
         }
 
         // ask each source in order
         for (const source of this.sources) {
-            const keeper = await source.storeOf(root, runtimes, provided);
+            const keeper = await source.storeOf(root, runtimes, host);
             if (keeper !== undefined) {
                 return keeper;
             }
@@ -494,7 +493,7 @@ export class BuildStore<
     async isPulled(
         root: Pick<BuildObject, "kind" | "digest">,
         runtimes: readonly Runtime[] | "all",
-        provided: ReadonlySet<string> = new Set(),
+        host: ReadonlySet<string> = new Set(),
     ): Promise<boolean> {
         // take a whole root, and refuse a root the store lacks or one asked whole
         if (await this.contains(root.digest)) {
@@ -506,7 +505,7 @@ export class BuildStore<
         // require each build it runs past what the host provides, with its manifest and its outputs for the runtimes
         const builds =
             root.kind === "image"
-                ? BuildImage.runs(await this.image(root.digest), provided)
+                ? BuildImage.runs(await this.image(root.digest), host)
                 : [root.digest];
         const held = await Promise.all(
             builds.map(async (build) => {
@@ -1253,14 +1252,16 @@ export class BuildStore<
                 return await source.requirements(image);
             }
 
-            // read the manifest of each build the image holds
-            const requirements: BuildRequirements[] = [];
-            for (const build of BuildImage.builds(await this.image(image))) {
-                const { package: built, requires } = await this.get(build);
-                requirements.push({ package: built, requires });
-            }
+            // read the manifest of each build the image holds, at once
+            const builds = BuildImage.builds(await this.image(image));
 
-            return requirements;
+            return await Promise.all(
+                builds.map(async (build) => {
+                    const { package: built, requires } = await this.get(build);
+
+                    return { package: built, requires };
+                }),
+            );
         })();
         this.#requirements.set(image, reading);
         reading.catch(() => this.#requirements.delete(image));

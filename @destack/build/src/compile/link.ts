@@ -455,9 +455,11 @@ export class BuildLink {
                 .flatMap((chunk) => bundle.externals(chunk.path))
                 .map((specifier) => DependencyName.of(specifier)),
         );
+        const manifests = await Promise.all(
+            BuildImage.builds(value).map((digest) => store.get(digest)),
+        );
         const ranges: Record<string, string> = {};
-        for (const digest of BuildImage.builds(value)) {
-            const { requires } = await store.get(digest);
+        for (const { requires } of manifests) {
             for (const name of names) {
                 const range = requires[name];
                 if (range !== undefined) {

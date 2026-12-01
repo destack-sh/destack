@@ -727,18 +727,18 @@ export class LocalBuildStore
         // resolve a package the host provides to the host's build, which its apps share, else a name through its image
         const hosts = [...builtins.values()];
         const images = [image, ...hosts];
-        const provided = await BuildImage.provided(builtins, find, runtime);
+        const host = await BuildImage.host(builtins, find, runtime);
         const resolve = (build: Digest, name: string) => {
             // read a build's names through the host's images, else through the image
             const listing = [...hosts, image].find((each) => BuildImage.lists(each, build));
             const pinned =
                 listing === undefined ? undefined : BuildImage.resolve(listing, build, name);
 
-            return provided.get(name) ?? pinned;
+            return host.get(name) ?? pinned;
         };
 
         // take what the image loads with every provided name at the host's build, a build's other edges as its image lists them
-        const hosted = Object.fromEntries(provided);
+        const hosted = Object.fromEntries(host);
         const edges: Record<string, Record<string, Digest>> = {};
         for (const each of [...hosts, image]) {
             for (const [build, links] of Object.entries(each.builds)) {
