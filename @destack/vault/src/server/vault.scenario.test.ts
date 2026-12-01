@@ -65,7 +65,7 @@ function put(
     );
 }
 
-test("read a vault's secret by name, never a secret of the same name in another vault", async () => {
+test("read secrets by vault", async () => {
     // keep a secret of the same name in the credentials vault and another one
     const fixture = await TestVault.open({
         vaults: [TestVault.declare(CREDENTIALS), TestVault.declare("other")],
@@ -102,7 +102,7 @@ test("read a vault's secret by name, never a secret of the same name in another 
     });
 });
 
-test("read a bound vault's secret by name, concealing it from a stranger", async () => {
+test("conceal bound secrets", async () => {
     // bind the consumer to the application's vault, and install a stranger binding nothing
     const fixture = await TestVault.open();
     await fixture.createSecret(fixture.owner);
@@ -124,7 +124,7 @@ test("read a bound vault's secret by name, concealing it from a stranger", async
     ]);
 });
 
-test("put a consumer's secret as its one live version", async () => {
+test("put a consumer secret", async () => {
     // put twice through the vault as the application binding it, and install a stranger
     const fixture = await TestVault.open();
     const stranger = await fixture.space.install(
@@ -159,7 +159,7 @@ test("put a consumer's secret as its one live version", async () => {
     });
 });
 
-test("refuse a put under another consumer's name", async () => {
+test("refuse foreign puts", async () => {
     // put through the vault as the application binding it
     const fixture = await TestVault.open();
     const target = { vault: await fixture.vault(), secret: secret.generateId(fixture.environment) };
@@ -184,7 +184,7 @@ test("refuse a put under another consumer's name", async () => {
     ]);
 });
 
-test("remove a put secret at once", async () => {
+test("remove a put secret", async () => {
     // put through the vault as the application binding it, at a paused time
     const fixture = await TestVault.open();
     const target = { vault: await fixture.vault(), secret: secret.generateId(fixture.environment) };
@@ -209,7 +209,7 @@ test("remove a put secret at once", async () => {
     expect(removed).toEqual([{ name: "token", deletedAt: time, purgedAt: time }]);
 });
 
-test("refuse another consumer replacing a put secret", async () => {
+test("refuse foreign replacements", async () => {
     // bind the consumer to the application's vault, and put twice as the application
     const fixture = await TestVault.open();
     const credentials = await fixture.vault();
@@ -246,7 +246,7 @@ test("refuse another consumer replacing a put secret", async () => {
     });
 });
 
-test("refuse a put from an installation bound to one secret", async () => {
+test("refuse puts from bound installations", async () => {
     // bind a stranger's installation to one secret of the application's vault
     const fixture = await TestVault.open();
     const credentials = await fixture.vault();
@@ -279,7 +279,7 @@ test("refuse a put from an installation bound to one secret", async () => {
     expect(planted).toEqual(["NOT_FOUND", "NOT_FOUND", `vault '${credentials}' not found`]);
 });
 
-test("destroy a vault's secrets with their records on its removal from the stack", async () => {
+test("destroy removed vaults", async () => {
     // keep a secret in a vault the space's stack declares, deleted at once on removal
     const fixture = await TestVault.open({ vaults: [] });
     await fixture.space.apply([vaultPackage], {
@@ -311,7 +311,7 @@ test("destroy a vault's secrets with their records on its removal from the stack
     expect(remaining).toEqual([[], [], []]);
 });
 
-test("refuse removing a vault while an installation binds one of its secrets", async () => {
+test("refuse removing bound secrets", async () => {
     // keep a secret in a vault the space's stack declares, bound by the consumer's installation
     const fixture = await TestVault.open({ vaults: [] });
     await fixture.space.apply([vaultPackage], {
@@ -350,7 +350,7 @@ test("refuse removing a vault while an installation binds one of its secrets", a
     });
 });
 
-test("refuse removing a vault while an installation binds the vault itself", async () => {
+test("refuse removing bound vaults", async () => {
     // bind the consumer to a vault the space's stack declares
     const fixture = await TestVault.open({ vaults: [] });
     await fixture.space.apply([vaultPackage], {
@@ -378,7 +378,7 @@ test("refuse removing a vault while an installation binds the vault itself", asy
     });
 });
 
-test("trash a vault's secrets with it once its installation goes", async () => {
+test("trash vaults with installations", async () => {
     // install the application with a key in its vault, then remove the installation at a paused time
     const fixture = await TestVault.open({
         secrets: [
@@ -399,7 +399,7 @@ test("trash a vault's secrets with it once its installation goes", async () => {
     ]).toEqual([[{ deletedAt: removedAt }], [{ deletedAt: removedAt }]]);
 });
 
-test("store a vault the account's home declares in the enclosing scope in the account", async () => {
+test("store home vaults in the account", async () => {
     // serve the account's home with the vault package, and declare a vault in its account
     const home = await TestSpace.open({
         id: Account.home(ids.account),

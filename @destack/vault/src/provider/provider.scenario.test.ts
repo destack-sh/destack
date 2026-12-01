@@ -6,7 +6,7 @@ import { CONSUMER, CREDENTIAL, CREDENTIALS, TestVault } from "../test/index.ts";
 import { defineVault, VAULT_PROVIDER } from "../declare/index.ts";
 import { VAULT_REFERENCE, vaultProvider } from "./provider.ts";
 
-test("provision the vault an installed build declares at the vault package's address", async () => {
+test("provision a declared vault", async () => {
     // install an application declaring its credentials vault
     const fixture = await TestVault.open();
 
@@ -19,7 +19,7 @@ test("provision the vault an installed build declares at the vault package's add
     expect(provisioned).toEqual({ provider: VAULT_PROVIDER, reference: VAULT_REFERENCE });
 });
 
-test("read a bound vault's secret in process as its installation, and refuse another installation's vault", async () => {
+test("read a bound vault", async () => {
     // install the application with a secret in its vault, and another application with its own vault
     const fixture = await TestVault.open();
     await fixture.createSecret(fixture.installed(fixture.installation));

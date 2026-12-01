@@ -44,7 +44,7 @@ const KEY = defineSecret(
     { package: APPLICATION },
 );
 
-test("roundtrip bounded text and binary values without committing rejected writes", async () => {
+test("roundtrip secret values", async () => {
     const fixture = await TestVault.open();
     const caller = await fixture.elevated();
     const client = caller.client(vaultPackage);
@@ -95,7 +95,7 @@ test("roundtrip bounded text and binary values without committing rejected write
     });
 });
 
-test("point the current alias at a version across destroy and restore", async () => {
+test("track the current alias", async () => {
     const fixture = await TestVault.open();
     const caller = await fixture.elevated();
     const client = caller.client(vaultPackage);
@@ -206,7 +206,7 @@ test("point the current alias at a version across destroy and restore", async ()
     ]);
 });
 
-test("refuse writing a version with a past expiry and reading an expired version", async () => {
+test("refuse expired versions", async () => {
     const fixture = await TestVault.open();
     const caller = await fixture.elevated();
     const client = caller.client(vaultPackage);
@@ -246,7 +246,7 @@ test("refuse writing a version with a past expiry and reading an expired version
     ]);
 });
 
-test("keep the rotated-out version live through its overlap", async () => {
+test("overlap rotated versions", async () => {
     const fixture = await TestVault.open();
     const caller = await fixture.elevated();
     const client = caller.client(vaultPackage);
@@ -291,7 +291,7 @@ test("keep the rotated-out version live through its overlap", async () => {
     });
 });
 
-test("rotate a generated secret to a new key of its algorithm", async () => {
+test("rotate generated secrets", async () => {
     // install the application with a key the space generates, then rotate it as the owner
     const fixture = await TestVault.open({ secrets: [KEY] });
     const { database } = fixture.space;
@@ -340,7 +340,7 @@ test("rotate a generated secret to a new key of its algorithm", async () => {
     });
 });
 
-test("refuse restoring a secret whose name another took", async () => {
+test("refuse taken restores", async () => {
     const fixture = await TestVault.open();
     const client = fixture.owner.client(vaultPackage);
     const vaultId = await fixture.vault();
@@ -377,7 +377,7 @@ test("refuse restoring a secret whose name another took", async () => {
     expect([taken, second.name, restored]).toEqual([conflict, "token", conflict]);
 });
 
-test("purge a deleted secret at once or after its recovery window", async () => {
+test("purge deleted secrets", async () => {
     const fixture = await TestVault.open();
     const client = fixture.owner.client(vaultPackage);
     const { database } = fixture.space;
@@ -462,7 +462,7 @@ test("purge a deleted secret at once or after its recovery window", async () => 
     });
 });
 
-test("refuse deleting a secret its installation's declaration manages", async () => {
+test("refuse deleting managed secrets", async () => {
     // install the application with a key generated in its vault, bound to the installation
     const fixture = await TestVault.open({ secrets: [KEY] });
     const client = fixture.owner.client(vaultPackage);
@@ -485,7 +485,7 @@ test("refuse deleting a secret its installation's declaration manages", async ()
     ]);
 });
 
-test("refuse reading a version whose stored value was copied from another version", async () => {
+test("refuse copied values", async () => {
     // write two versions of a secret, the second current
     const fixture = await TestVault.open();
     const caller = await fixture.elevated();
@@ -553,7 +553,7 @@ test("refuse reading a version whose stored value was copied from another versio
     ]);
 });
 
-test("refuse revealing a secret while its space is suspended", async () => {
+test("refuse reveals while suspended", async () => {
     const fixture = await TestVault.open();
     const caller = await fixture.elevated();
     const client = caller.client(vaultPackage);
@@ -577,7 +577,7 @@ test("refuse revealing a secret while its space is suspended", async () => {
     ]);
 });
 
-test("refuse revealing a secret to a member without reveal", async () => {
+test("refuse reveals without permission", async () => {
     const fixture = await TestVault.open();
     const { key } = await fixture.createSecret(fixture.owner);
     const member = await fixture.elevated(await fixture.member(CONCEALING));
@@ -594,7 +594,7 @@ test("refuse revealing a secret to a member without reveal", async () => {
     ]);
 });
 
-test("conceal a missing version from a stranger", async () => {
+test("conceal missing versions", async () => {
     const fixture = await TestVault.open();
     const { key } = await fixture.createSecret(fixture.owner);
     const missing = { ...key, version: 2 };
@@ -615,7 +615,7 @@ test("conceal a missing version from a stranger", async () => {
     ]);
 });
 
-test("challenge a person's reveal for a step-up, and reveal once they authenticated again", async () => {
+test("step up to reveal", async () => {
     const fixture = await TestVault.open();
     const { key } = await fixture.createSecret(fixture.owner);
 
@@ -632,7 +632,7 @@ test("challenge a person's reveal for a step-up, and reveal once they authentica
     ]);
 });
 
-test("generate a declared key in the vault its installation binds", async () => {
+test("generate declared keys", async () => {
     // install the application declaring its credentials vault and a key generated in it
     const fixture = await TestVault.open({ secrets: [KEY] });
     const { database } = fixture.space;
@@ -671,7 +671,7 @@ test("generate a declared key in the vault its installation binds", async () => 
     });
 });
 
-test("read a bound secret in process as its installation, and refuse another installation's secret", async () => {
+test("read a bound secret", async () => {
     // install the application with a generated key, and another application with its own
     const fixture = await TestVault.open({ secrets: [KEY] });
     const other = CONSUMER;
@@ -724,7 +724,7 @@ test("read a bound secret in process as its installation, and refuse another ins
     });
 });
 
-test("fail installing a key generated in a vault the installation declares nowhere", async () => {
+test("refuse undeclared vaults", async () => {
     // install the application declaring a key generated in a vault it lacks, and read the installation's failures
     const lost = defineSecret(
         { name: "key", generated: { vault: "mail", algorithm: "ES256" } },
@@ -736,7 +736,7 @@ test("fail installing a key generated in a vault the installation declares nowhe
     ]);
 });
 
-test("bind a declared secret at a fixed version until the stack drops it", async () => {
+test("pin declared secrets", async () => {
     // declare a vault and a secret in it through the space's stack, with two versions
     const fixture = await TestVault.open({ vaults: [] });
     await fixture.space.apply([vaultPackage], {
@@ -798,7 +798,7 @@ test("bind a declared secret at a fixed version until the stack drops it", async
     });
 });
 
-test("keep a declared secret's current version across a stack apply", async () => {
+test("retain versions across applies", async () => {
     // declare a vault and a secret in it through the space's stack, and write a version
     const fixture = await TestVault.open({ vaults: [] });
     const stack = {
