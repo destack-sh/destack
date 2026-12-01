@@ -1,11 +1,12 @@
 import { testHost } from "@destack/test/host";
 import { NpmMirror } from "./npm.ts";
-import { installation, Installation } from "@destack/stack/object";
+import { bucket, installation, Installation } from "@destack/stack/object";
 import {
     type InstanceOf,
     type ObjectType,
     type Package,
     PackageMount,
+    SpaceMount,
     Status,
 } from "@destack/object";
 import {
@@ -18,7 +19,9 @@ import { type CapturedRecord, TestTelemetry } from "@destack/telemetry/test";
 import { Refusal } from "../../test/refusal.ts";
 import { basename, dirname, join } from "node:path";
 import { Account, type RegionCode } from "@destack/account/object";
-import type { StepUp } from "@destack/access";
+import { principal, type StepUp } from "@destack/access";
+import { eq, Table } from "@destack/db";
+import { PackageVersion } from "@destack/package";
 import type { Login } from "@destack/account/native";
 import { freshHandle, type TestPerson } from "@destack/account/test";
 import type { DatabaseConnection } from "@destack/db/database";
@@ -856,6 +859,98 @@ export class TestComputer implements AsyncDisposable {
         await this.ready(created.id);
 
         return created.id;
+    }
+
+    /** Start a computer, enroll it in an account as the owner and serve a new space on it. */
+    static async serve(
+        world: TestWorld,
+        accountId: Identifier<"account">,
+        name: string,
+        options: TestComputerOptions = {},
+    ) {
+        // start the computer and sign the owner in on its device
+        const computer = await TestComputer.open({ ...options, world });
+        const login = await computer.signIn(OWNER_EMAIL);
+
+        // enroll it in the account and create the space on it
+        await computer.enroll(login, accountId);
+        const space = await computer.space(login.id, accountId, name);
+
+        return { computer, login, space };
+    }
+
+    /** Provision a bucket of a definition in a space on this computer, waiting until it exists. */
+    async provision(
+        spaceId: Identifier<"space">,
+        definition: {
+            readonly name: string;
+            readonly spec: Record<string, never>;
+            readonly package: Pick<PackageVersion, "id" | "version">;
+        },
+    ): Promise<Identifier<"bucket">> {
+        // request the bucket in the space, as the space's stack declares it
+        const database = (await this.machine.space(spaceId)).database;
+        const id = Identifier.create("bucket", this.environment);
+        const now = this.clock.now();
+        await database.transaction(async (transaction) => {
+            await transaction.insert(bucket.table).values(
+                Table.completeRow(
+                    bucket.table,
+                    Table.values(bucket.table, {
+                        id,
+                        scope: spaceId,
+                        owner: principal.space.reference(Scope.universe.id, spaceId),
+                        name: definition.name,
+                        definitionPackageId: definition.package.id,
+                        definitionVersion: definition.package.version,
+                        definitionName: definition.name,
+                        spec: definition.spec,
+                        createdAt: now,
+                        updatedAt: now,
+                    }),
+                ),
+            );
+        });
+
+        // wait for the machine to provision it
+        await this.waitUntil(database, async () => {
+            const [row] = await database
+                .select({ reference: bucket.table.reference })
+                .from(bucket.table)
+                .where(eq(bucket.table.id, id));
+
+            return row !== undefined && row.reference !== null;
+        });
+
+        return id;
+    }
+
+    /** Read the buckets this computer stores for a space. */
+    async buckets(spaceId: Identifier<"space">) {
+        return (await this.machine.space(spaceId)).buckets;
+    }
+
+    /** Issue a login's token for the stack package of a space, stepped up when asked. */
+    async token(
+        login: Identifier<"login">,
+        spaceId: Identifier<"space">,
+        stepUp?: StepUp,
+    ): Promise<string> {
+        const { credential } = await this.device.session(login);
+
+        return await credential.token(stackPackage.id, { partition: spaceId }, stepUp);
+    }
+
+    /** Connect to the stack package of a space at this computer's endpoint with an access token. */
+    stack(spaceId: Identifier<"space">, token: string) {
+        return createClient(
+            stackPackage,
+            {
+                url: `${SpaceMount.url(this.endpoint, spaceId)}${PackageMount.path(stackPackage.id)}`,
+                headers: { authorization: `Bearer ${token}` },
+            },
+            this.device.environment,
+        );
     }
 
     /** Publish an image in the run's store on the computer's machine, the owner's by default. */
