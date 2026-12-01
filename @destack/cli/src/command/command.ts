@@ -278,7 +278,7 @@ export class CommandTree {
         ) {
             throw CliError.of(
                 "USAGE_INVALID",
-                `command '${[...path, rest[0]].join(" ")}' is invalid: it is unknown`,
+                `command '${[...path, rest[0]].join(" ")}' is invalid: unknown`,
             );
         }
         // show help without running anything
@@ -289,7 +289,7 @@ export class CommandTree {
         else if (isJson && command.isJson !== true) {
             throw CliError.of(
                 "USAGE_INVALID",
-                `command '${path.join(" ")}' is invalid: it does not support '--json'`,
+                `command '${path.join(" ")}' is invalid: does not support '--json'`,
             );
         }
         // run the command with its arguments and options
@@ -410,7 +410,7 @@ export class CommandTree {
             if (name === undefined || !Object.hasOwn(declared, name)) {
                 throw CliError.of(
                     "USAGE_INVALID",
-                    `command '${path.join(" ")}' is invalid: it does not support '${word.split("=")[0]}'`,
+                    `command '${path.join(" ")}' is invalid: does not support '${word.split("=")[0]}'`,
                 );
             }
             // refuse a string option whose next word starts with a dash, standard input aside
@@ -422,7 +422,7 @@ export class CommandTree {
             ) {
                 throw CliError.of(
                     "USAGE_INVALID",
-                    `option '${word}' is invalid: it takes a value, so write '${word}'=<value> when the value starts with a dash`,
+                    `option '${word}' is invalid: takes a value, so write '${word}'=<value> when the value starts with a dash`,
                 );
             }
         }
@@ -587,7 +587,7 @@ export const CommandOption = {
                 if (FileSystemError.is(error, "FILE_NOT_FOUND")) {
                     throw CliError.of(
                         "USAGE_INVALID",
-                        `--'${option}' file '${file}' is invalid: it does not exist`,
+                        `--'${option}' file '${file}' is invalid: does not exist`,
                     );
                 }
                 throw error;
@@ -602,15 +602,12 @@ export const CommandOption = {
             const reason = error instanceof Error ? error.message : String(error);
             throw CliError.of(
                 "USAGE_INVALID",
-                `--'${option}' is invalid: it must be a JSON object ('${reason}')`,
+                `--'${option}' is invalid: must be a JSON object ('${reason}')`,
             );
         }
         const fields = schema.jsonObject().safeParse(parsed);
         if (!fields.success) {
-            throw CliError.of(
-                "USAGE_INVALID",
-                `--'${option}' is invalid: it must be a JSON object`,
-            );
+            throw CliError.of("USAGE_INVALID", `--'${option}' is invalid: must be a JSON object`);
         }
 
         return fields.data;
@@ -627,7 +624,7 @@ export const CommandOption = {
         if (!Number.isSafeInteger(count) || count < 1) {
             throw CliError.of(
                 "USAGE_INVALID",
-                `--'${option}' is invalid: it takes a positive whole number`,
+                `--'${option}' is invalid: takes a positive whole number`,
             );
         }
 
@@ -637,7 +634,7 @@ export const CommandOption = {
     /** Read a string option, absent when not given, refusing a flag without its value. */
     string(value: string | boolean | undefined, option: string): string | undefined {
         if (typeof value === "boolean") {
-            throw CliError.of("USAGE_INVALID", `--'${option}' is invalid: it takes a value`);
+            throw CliError.of("USAGE_INVALID", `--'${option}' is invalid: takes a value`);
         }
 
         return value;

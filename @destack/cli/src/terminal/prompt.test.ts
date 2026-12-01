@@ -12,7 +12,7 @@ const SILENT = {
 
 /** Refuse raw mode on a pipe, as a real process does. */
 function refuseRawMode(): never {
-    throw new TypeError("standard input is invalid: it is no terminal");
+    throw new TypeError("standard input is invalid: not a terminal");
 }
 
 test("read piped answers", async () => {
@@ -54,7 +54,7 @@ test("cancel on dispose", async () => {
     expect(await asking).toEqual([
         "BAD_REQUEST",
         "USAGE_INVALID",
-        "standard input is invalid: it ended before the answer to 'Code'",
+        "standard input is invalid: ended before the answer to 'Code'",
     ]);
 });
 

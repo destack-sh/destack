@@ -313,7 +313,7 @@ test("print failed syncs", async () => {
     await job.printed;
 
     // expect the failure naming the file and position, then the recovery
-    const failure = `declaration evaluation of '${name}' is invalid: it failed with 'src/view/view.ts:12:23: Unexpected token'`;
+    const failure = `declaration evaluation of '${name}' is invalid: failed with 'src/view/view.ts:12:23: Unexpected token'`;
     expect(syncsOf(job.output())).toEqual([
         {
             status: "false",

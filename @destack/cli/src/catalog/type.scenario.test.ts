@@ -224,12 +224,12 @@ test("offer installed nouns", async () => {
             [
                 2,
                 "",
-                "error  noun 'cards' is invalid: it is ambiguous, so use one of 'archive:cards, work:cards'",
+                "error  noun 'cards' is invalid: ambiguous, so use one of 'archive:cards, work:cards'",
             ],
             [
                 2,
                 "",
-                "error  noun 'card' is invalid: it is ambiguous, so use one of 'archive:card, work:card'",
+                "error  noun 'card' is invalid: ambiguous, so use one of 'archive:card, work:card'",
             ],
             [0, "[]", ""],
         ],
@@ -248,10 +248,10 @@ test("refuse invalid flags", async () => {
         await refused(["cards", "--limit", "0"]),
         await refused(["cards", "--sort", "-title"]),
     ]).toEqual([
-        [2, "error  --'limit' is invalid: it takes a positive whole number"],
+        [2, "error  --'limit' is invalid: takes a positive whole number"],
         [
             2,
-            "error  option '--sort' is invalid: it takes a value, so write '--sort'=<value> when the value starts with a dash",
+            "error  option '--sort' is invalid: takes a value, so write '--sort'=<value> when the value starts with a dash",
         ],
     ]);
 });
@@ -263,7 +263,7 @@ test("refuse words for identifiers", async () => {
 
     expect([code, error.trim()]).toEqual([
         2,
-        "error  identifier 'list' is invalid: 'cards' have no key, so give an identifier, or list them with 'cards'",
+        "error  identifier 'list' is invalid: missing key, so give an identifier, or list them with 'cards'",
     ]);
 });
 
@@ -461,7 +461,7 @@ test("run an action", async () => {
             output: "",
             error: failure(
                 "PRECONDITION_FAILED",
-                `cannot run 'retitle-ideas' on card '${id}': it does not apply`,
+                `cannot run 'retitle-ideas' on card '${id}': does not apply`,
             ),
         },
     });
@@ -507,7 +507,7 @@ test("create a repository", async () => {
         listed: [["site", "platform"]],
         refused: [
             2,
-            "error  identifier 'owner' is invalid: 'accounts' have no key, so give an identifier, or list them with 'accounts'",
+            "error  identifier 'owner' is invalid: missing key, so give an identifier, or list them with 'accounts'",
         ],
     });
 });
@@ -621,15 +621,12 @@ test("upload and download files", async () => {
         isSame: true,
         unknown: failure("BAD_REQUEST", "file 'photo' is invalid: 'card' has 'cover'"),
         cleared: null,
-        without: failure("BAD_REQUEST", `card '${made.id}' is invalid: its 'cover' has no file`),
-        missing: failure("BAD_REQUEST", "--'cover' file '/none.png' is invalid: it does not exist"),
-        folder: failure(
-            "BAD_REQUEST",
-            `--'cover' file '${directory}' is invalid: it is not a file`,
-        ),
+        without: failure("BAD_REQUEST", `card '${made.id}' is invalid: missing file for 'cover'`),
+        missing: failure("BAD_REQUEST", "--'cover' file '/none.png' is invalid: does not exist"),
+        folder: failure("BAD_REQUEST", `--'cover' file '${directory}' is invalid: not a file`),
         wrong: failure(
             "BAD_REQUEST",
-            `--'cover' file '${text}' is invalid: it takes no file of type text/plain`,
+            `--'cover' file '${text}' is invalid: wrong file type text/plain`,
         ),
     });
 });

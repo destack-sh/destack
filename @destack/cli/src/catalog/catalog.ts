@@ -424,7 +424,7 @@ export class Catalog {
                 .toSorted();
             throw CliError.of(
                 "USAGE_INVALID",
-                `noun '${word}' is invalid: it is ambiguous, so use one of '${qualified.join(", ")}'`,
+                `noun '${word}' is invalid: ambiguous, so use one of '${qualified.join(", ")}'`,
             );
         }
 

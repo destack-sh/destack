@@ -279,7 +279,7 @@ export class InstallationWatch {
             if (resources.length > STATUS_RESOURCES) {
                 throw CliError.of(
                     "RESOURCE_LIMIT_INVALID",
-                    `installation '${id}' is invalid: it has more than ${STATUS_RESOURCES} resources`,
+                    `installation '${id}' is invalid: has more than ${STATUS_RESOURCES} resources`,
                 );
             } else if (installed === undefined) {
                 throw CliError.of(
@@ -361,7 +361,7 @@ export class InstallationWatch {
             else if (progress === "failed") {
                 throw CliError.of(
                     "INSTALLATION_BLOCKED",
-                    `cannot follow '${name}': it failed with ${status.message}`,
+                    `cannot follow '${name}': failed with ${status.message}`,
                 );
             }
             // approve a waiting plan once, when approving or once the person types yes on a terminal
@@ -370,7 +370,7 @@ export class InstallationWatch {
                 if (!(await context.isConfirmed(isApproving, "Approve this plan?"))) {
                     throw CliError.of(
                         "APPROVAL_BLOCKED",
-                        `cannot install '${name}': it waits on plan '${waiting.digest}', so approve it with --yes or run '${InstallationStatus.approval(status.installation, waiting.digest)}'`,
+                        `cannot install '${name}': waits on plan '${waiting.digest}', so approve it with --yes or run '${InstallationStatus.approval(status.installation, waiting.digest)}'`,
                     );
                 }
                 const device = await context.device();

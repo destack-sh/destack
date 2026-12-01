@@ -195,7 +195,7 @@ test("publish a checkout", async () => {
         refused: [
             1,
             "",
-            `error  cannot push the HEAD of '${uncommitted.directory}': it has uncommitted changes, so commit them first\n`,
+            `error  cannot push the HEAD of '${uncommitted.directory}': has uncommitted changes, so commit them first\n`,
         ],
     });
 });

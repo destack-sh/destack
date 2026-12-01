@@ -102,7 +102,7 @@ class SettingScope {
         if (found === undefined) {
             throw CliError.of(
                 "SPACE_REQUIRED",
-                `space is required: '${this.name}' has no settings here, so pick a space with --space`,
+                `space is required: missing settings here, so pick a space with --space`,
             );
         }
 
@@ -371,7 +371,7 @@ function parse(declared: Setting, text: string): JsonValue {
     if (accepted === undefined) {
         throw CliError.of(
             "USAGE_INVALID",
-            `value '${text}' is invalid: '${declared.name}' does not accept it`,
+            `value '${text}' is invalid: rejected by '${declared.name}'`,
         );
     }
 
@@ -491,7 +491,7 @@ class DeviceSettingValues implements SettingValues {
         if (!declared.isDeviceStored()) {
             throw CliError.of(
                 "USAGE_INVALID",
-                `'${declared.name}' is invalid: it does not accept a device value`,
+                `'${declared.name}' is invalid: does not accept a device value`,
             );
         }
 

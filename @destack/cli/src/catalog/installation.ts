@@ -214,8 +214,8 @@ export const uninstallCommand: CommandBody = {
             throw CliError.of(
                 "COMMAND_BLOCKED",
                 isPurging
-                    ? `cannot uninstall '${name}': it deletes its resources and its data, so confirm it with --yes`
-                    : `cannot uninstall '${name}': it deletes its resources, so confirm it with --yes`,
+                    ? `cannot uninstall '${name}': deletes its resources and its data, so confirm it with --yes`
+                    : `cannot uninstall '${name}': deletes its resources, so confirm it with --yes`,
             );
         }
 
@@ -256,7 +256,7 @@ export const purgeCommand: CommandBody = {
         if (!(await context.isConfirmed(options["yes"] === true, question))) {
             throw CliError.of(
                 "COMMAND_BLOCKED",
-                `cannot purge '${asked}': it cannot be undone, so confirm it with --yes`,
+                `cannot purge '${asked}': cannot be undone, so confirm it with --yes`,
             );
         }
 
@@ -333,7 +333,7 @@ function decideCommand(decision: "approve" | "reject"): CommandBody {
             if (waiting.digest !== plan || waiting.approval === null) {
                 throw CliError.of(
                     "PLAN_BLOCKED",
-                    `cannot apply plan '${plan}': '${name}' waits on no change request for it`,
+                    `cannot apply plan '${plan}': missing change request for '${name}'`,
                 );
             }
 

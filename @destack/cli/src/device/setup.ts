@@ -165,7 +165,7 @@ export class Setup {
         if (row === undefined) {
             throw CliError.of(
                 "DISTRIBUTION_BLOCKED",
-                "cannot find the Destack distribution: no installed Destack distribution was found",
+                "cannot find the Destack distribution: not installed",
             );
         } else if (other !== undefined) {
             throw CliError.of(
@@ -325,7 +325,7 @@ export class Setup {
         if (installed === undefined && application === undefined && !isNative) {
             throw CliError.of(
                 "DISTRIBUTION_BLOCKED",
-                "cannot find the Destack distribution: no installed Destack distribution was found",
+                "cannot find the Destack distribution: not installed",
             );
         }
         if (application !== undefined) {

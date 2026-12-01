@@ -93,7 +93,7 @@ test("report a refused sign-in", async () => {
         output: "",
         error: [
             `Sent  a code to '${OWNER_EMAIL}'`,
-            "error  the token endpoint refused the request: invalid_grant: code is invalid: it is wrong or expired",
+            "error  the token endpoint refused the request: invalid_grant: code is invalid: wrong or expired",
             "",
         ].join("\n"),
     });

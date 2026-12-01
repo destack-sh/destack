@@ -176,7 +176,7 @@ export class CommandContext implements AsyncDisposable {
             }
             throw CliError.of(
                 "USAGE_INVALID",
-                `space '${name}' is invalid: it addresses a ${object.type}`,
+                `space '${name}' is invalid: addresses a ${object.type}`,
             );
         }
 
@@ -245,10 +245,7 @@ export class CommandContext implements AsyncDisposable {
             const { object } = await (await this.lookup()).resolve(Address.parse(named), undefined);
             const person = schema.identifier("user").safeParse(object.scope);
             if (object.type !== "account" || !person.success) {
-                throw CliError.of(
-                    "USAGE_INVALID",
-                    `person '${named}' is invalid: it names no person`,
-                );
+                throw CliError.of("USAGE_INVALID", `person '${named}' is invalid: not a person`);
             }
 
             return principal.user.reference(Scope.universe.id, person.data);
@@ -378,7 +375,7 @@ export class CommandContext implements AsyncDisposable {
         if (answer === "unanswered") {
             throw CliError.of(
                 "COMMAND_BLOCKED",
-                `cannot grant what '${request.package}' asks: nothing answered, so confirm it with --yes`,
+                `cannot grant what '${request.package}' asks: unconfirmed, so confirm it with --yes`,
             );
         }
 
@@ -396,7 +393,7 @@ export class CommandContext implements AsyncDisposable {
             } catch {
                 throw CliError.of(
                     "PACKAGE_INVALID",
-                    `package '${absolute}' is invalid: it pins no toolchain, so add @destack/check as a devDependency`,
+                    `package '${absolute}' is invalid: missing toolchain, so add @destack/check as a devDependency`,
                 );
             }
         })();
@@ -406,7 +403,7 @@ export class CommandContext implements AsyncDisposable {
         if (!isToolchain(toolchain)) {
             throw CliError.of(
                 "PACKAGE_INVALID",
-                `package '${absolute}' is invalid: its @destack/check exports no Project`,
+                `package '${absolute}' is invalid: missing Project export in its @destack/check`,
             );
         }
 
@@ -447,7 +444,7 @@ export class CommandContext implements AsyncDisposable {
             const qualified = packages.map((entry) => `${entry}/${latest.name}`);
             throw CliError.of(
                 "SETTING_INVALID",
-                `setting '${name}' is invalid: it is ambiguous, so use one of '${qualified.join(", ")}'`,
+                `setting '${name}' is invalid: ambiguous, so use one of '${qualified.join(", ")}'`,
             );
         }
 

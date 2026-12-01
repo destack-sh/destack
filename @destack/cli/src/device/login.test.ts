@@ -54,11 +54,7 @@ test("refuse invalid sign-ups", async () => {
             "USAGE_INVALID",
             "region 'mars' is invalid: choose one of 'eu (Europe)'",
         ],
-        name: [
-            "BAD_REQUEST",
-            "USAGE_INVALID",
-            "name is invalid: it has 0 characters, not 1 to 200",
-        ],
+        name: ["BAD_REQUEST", "USAGE_INVALID", "name is invalid: has 0 characters, not 1 to 200"],
         asked: ["Name"],
     });
 });

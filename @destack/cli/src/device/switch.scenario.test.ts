@@ -92,7 +92,7 @@ test("switch spaces", async () => {
             { code: 1, output: "", error: "error  space 'notes' of yours not found" },
             { code: 0, output: whoami(terminal, deskAddress), error: "" },
             { code: 0, output: whoami(terminal, homeAddress), error: "" },
-            { code: 2, output: "", error: "error  --space is invalid: it takes a value" },
+            { code: 2, output: "", error: "error  --space is invalid: takes a value" },
         ],
         listed: [0, "", ["inbox", "message", "observability", "social", "stack", "vault"]],
         setting: desk,
@@ -218,7 +218,7 @@ test("delete a space", async () => {
         // refuse the delete without --yes, as a controller removes the space for good
         unconfirmed: [
             1,
-            `{"error":{"code":"PRECONDITION_FAILED","message":"cannot run 'delete' on '${desk}': it cannot be undone, so confirm it with --yes","causes":[]}}\n`,
+            `{"error":{"code":"PRECONDITION_FAILED","message":"cannot run 'delete' on '${desk}': cannot be undone, so confirm it with --yes","causes":[]}}\n`,
         ],
         deleted: [0, "{}\n", `Waiting  for you to confirm it is you\nOpening  ${page ?? ""}\n`],
         opened: 1,

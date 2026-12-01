@@ -82,7 +82,7 @@ export class SignInPrompt {
         if (!DisplayName.safeParse(name).success) {
             throw CliError.of(
                 "USAGE_INVALID",
-                `name is invalid: it has ${name.length} characters, not 1 to ${NAME_LENGTH}`,
+                `name is invalid: has ${name.length} characters, not 1 to ${NAME_LENGTH}`,
             );
         }
 

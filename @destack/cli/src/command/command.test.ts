@@ -45,7 +45,7 @@ test("print version and usage errors", async () => {
                     error: {
                         code: "BAD_REQUEST",
                         message:
-                            "command 'destack self update' is invalid: it does not support '--check'",
+                            "command 'destack self update' is invalid: does not support '--check'",
                         causes: [],
                     },
                 }),
@@ -59,8 +59,7 @@ test("print version and usage errors", async () => {
                 JSON.stringify({
                     error: {
                         code: "BAD_REQUEST",
-                        message:
-                            "command 'destack apply' is invalid: it does not support '--archive'",
+                        message: "command 'destack apply' is invalid: does not support '--archive'",
                         causes: [],
                     },
                 }),
@@ -77,7 +76,7 @@ test("print version and usage errors", async () => {
             code: 2,
             output: [],
             error: [
-                "error  shell 'powershell' is invalid: it has no completion, so use bash, zsh or fish",
+                "error  shell 'powershell' is invalid: missing completion, so use bash, zsh or fish",
             ],
         },
         {
@@ -241,12 +240,12 @@ test("exit on interrupt", async () => {
             terminal,
         ),
         await new CommandFailure(
-            CliError.of("USAGE_INVALID", "answer is invalid: it must be yes"),
+            CliError.of("USAGE_INVALID", "answer is invalid: must be yes"),
         ).report(false, terminal),
     ];
     const written = running.stderr.chunks.map((chunk) => new TextDecoder().decode(chunk));
     expect({ codes, written }).toEqual({
         codes: [130, 2],
-        written: ["error  answer is invalid: it must be yes\n"],
+        written: ["error  answer is invalid: must be yes\n"],
     });
 });

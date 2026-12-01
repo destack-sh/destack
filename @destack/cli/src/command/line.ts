@@ -58,7 +58,7 @@ export class CommandLine {
                 space = words[index + 1];
                 index++;
                 if (space === undefined) {
-                    throw CliError.of("USAGE_INVALID", "--space is invalid: it takes a value");
+                    throw CliError.of("USAGE_INVALID", "--space is invalid: takes a value");
                 }
             }
             // read the space as an attached value

@@ -124,12 +124,12 @@ test("refuse ambiguous nouns", async () => {
         [
             "BAD_REQUEST",
             "USAGE_INVALID",
-            "noun 'task' is invalid: it is ambiguous, so use one of 'home:task, work:task'",
+            "noun 'task' is invalid: ambiguous, so use one of 'home:task, work:task'",
         ],
         [
             "BAD_REQUEST",
             "USAGE_INVALID",
-            "noun 'machines' is invalid: it is ambiguous, so use one of 'account:machines, notes:machines'",
+            "noun 'machines' is invalid: ambiguous, so use one of 'account:machines, notes:machines'",
         ],
     ]);
 });

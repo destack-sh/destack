@@ -254,15 +254,15 @@ test("uninstall and purge", async () => {
     }).toEqual({
         deleting: [
             1,
-            "error  cannot run 'delete' on 'notebooks': it cannot be undone, so confirm it with --yes\n",
+            "error  cannot run 'delete' on 'notebooks': cannot be undone, so confirm it with --yes\n",
         ],
         unconfirmed: [
             1,
-            "error  cannot uninstall 'notebooks': it deletes its resources, so confirm it with --yes\n",
+            "error  cannot uninstall 'notebooks': deletes its resources, so confirm it with --yes\n",
         ],
         unpurged: [
             1,
-            "error  cannot uninstall 'notebooks': it deletes its resources and its data, so confirm it with --yes\n",
+            "error  cannot uninstall 'notebooks': deletes its resources and its data, so confirm it with --yes\n",
         ],
         uninstalling: [0, "Uninstalled  installation 'notebooks'\n", ""],
         removed: ["notebooks"],
@@ -274,7 +274,7 @@ test("uninstall and purge", async () => {
         ],
         refused: [
             1,
-            "error  cannot purge '@example/notebooks': it cannot be undone, so confirm it with --yes\n",
+            "error  cannot purge '@example/notebooks': cannot be undone, so confirm it with --yes\n",
         ],
         repurged: [0, "Purged  the data of '@example/notebooks'\n", ""],
     });

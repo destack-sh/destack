@@ -170,7 +170,7 @@ export class Flag {
             if (named === undefined) {
                 throw CliError.of(
                     "USAGE_INVALID",
-                    `--'${this.name}' value '${text}' is invalid: it is unknown`,
+                    `--'${this.name}' value '${text}' is invalid: unknown`,
                 );
             }
             value = named;
@@ -189,7 +189,7 @@ export class Flag {
             if (this.values !== undefined && !this.values.includes(text)) {
                 throw CliError.of(
                     "USAGE_INVALID",
-                    `--'${this.name}' is invalid: it takes one of '${this.values.join(", ")}'`,
+                    `--'${this.name}' is invalid: takes one of '${this.values.join(", ")}'`,
                 );
             }
             value = text;
@@ -247,12 +247,12 @@ export class FileFlag extends Flag {
         if (!isAccepted(type, this.limits)) {
             throw CliError.of(
                 "USAGE_INVALID",
-                `--'${this.name}' file '${path}' is invalid: it takes no file of type ${type}`,
+                `--'${this.name}' file '${path}' is invalid: wrong file type ${type}`,
             );
         } else if (most !== undefined && size > most) {
             throw CliError.of(
                 "USAGE_INVALID",
-                `--'${this.name}' file '${path}' is invalid: it takes at most ${most} bytes`,
+                `--'${this.name}' file '${path}' is invalid: takes at most ${most} bytes`,
             );
         }
     }
@@ -325,7 +325,7 @@ export class FlagSet {
         if (input === undefined) {
             throw CliError.of(
                 "USAGE_INVALID",
-                `method '${method}' is invalid: '${Casing.kebab(type.plural)}' have no such method`,
+                `method '${method}' is invalid: unknown to '${Casing.kebab(type.plural)}'`,
             );
         }
         const properties = FlagSet.#properties([input]);
@@ -487,7 +487,7 @@ export class FlagSet {
         if (unknown !== undefined) {
             throw CliError.of(
                 "USAGE_INVALID",
-                `field '${unknown}' is invalid: '${this.type.plural}' have no such field`,
+                `field '${unknown}' is invalid: unknown to '${this.type.plural}'`,
             );
         }
 
@@ -579,7 +579,7 @@ export class FlagSet {
             if (Number.isNaN(instant)) {
                 throw CliError.of(
                     "USAGE_INVALID",
-                    `'${path.join(".")}' is invalid: it takes a date, such as 2026-10-09 or @friday`,
+                    `'${path.join(".")}' is invalid: takes a date, such as 2026-10-09 or @friday`,
                 );
             }
 
@@ -742,10 +742,7 @@ export class FlagSet {
         }
         // refuse a field --input gives as anything but the object the flag sets a field of
         else if (given !== undefined && !schema.jsonObject().safeParse(given).success) {
-            throw CliError.of(
-                "USAGE_INVALID",
-                `--input field '${head}' is invalid: it is not an object`,
-            );
+            throw CliError.of("USAGE_INVALID", `--input field '${head}' is invalid: not an object`);
         }
         // set a field of the object at the head, starting one where none is given
         else {

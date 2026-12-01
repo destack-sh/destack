@@ -31,7 +31,7 @@ export const shareCommand: CommandBody = {
         if (!role.success) {
             throw CliError.of(
                 "USAGE_INVALID",
-                `role '${asked}' is invalid: it must be one of '${Shareable.roles.join("', '")}'`,
+                `role '${asked}' is invalid: must be one of '${Shareable.roles.join("', '")}'`,
             );
         }
         const device = await context.device();

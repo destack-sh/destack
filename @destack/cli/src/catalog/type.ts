@@ -153,7 +153,7 @@ export class CatalogType {
         if (!this.type.identifies(key) && this.type.keyed === undefined) {
             throw CliError.of(
                 "USAGE_INVALID",
-                `identifier '${key}' is invalid: '${this.plural}' have no key, so give an identifier, or list them with '${this.plural}'`,
+                `identifier '${key}' is invalid: missing key, so give an identifier, or list them with '${this.plural}'`,
             );
         }
     }
@@ -646,7 +646,7 @@ function downloadCommand(noun: CatalogType, id: string): Command {
             if (found === undefined) {
                 throw CliError.of(
                     "USAGE_INVALID",
-                    `${noun.name} '${id}' is invalid: its '${named}' has no file`,
+                    `${noun.name} '${id}' is invalid: missing file for '${named}'`,
                 );
             }
 
@@ -679,7 +679,7 @@ async function saveFile(
         await body.cancel();
         throw CliError.of(
             "USAGE_INVALID",
-            `file '${path}' is invalid: it exists already, so give another --output`,
+            `file '${path}' is invalid: exists already, so give another --output`,
         );
     }
 
@@ -782,7 +782,7 @@ async function requireConfirmation(
     if (!(await context.isConfirmed(options["yes"] === true, question))) {
         throw CliError.of(
             "COMMAND_BLOCKED",
-            `cannot run '${verb}' on '${target}': it cannot be undone, so confirm it with --yes`,
+            `cannot run '${verb}' on '${target}': cannot be undone, so confirm it with --yes`,
         );
     }
 }
@@ -814,7 +814,7 @@ function actionCommand(noun: CatalogType, action: Action, id: string | undefined
                 if (applies === undefined) {
                     throw CliError.of(
                         "COMMAND_BLOCKED",
-                        `cannot run '${action.verb}' on ${noun.name} '${id}': it does not apply`,
+                        `cannot run '${action.verb}' on ${noun.name} '${id}': does not apply`,
                     );
                 }
             }
@@ -835,7 +835,7 @@ function actionCommand(noun: CatalogType, action: Action, id: string | undefined
             if (missing !== undefined) {
                 throw CliError.of(
                     "USAGE_INVALID",
-                    `input '${missing.name}' of action '${action.verb}' is invalid: it must be given`,
+                    `input '${missing.name}' of action '${action.verb}' is invalid: must be given`,
                 );
             }
 
@@ -862,7 +862,7 @@ async function identifyFlags(
         if (noun === undefined) {
             throw CliError.of(
                 "USAGE_INVALID",
-                `'${value}' is invalid: nothing lists '${identity}'s here, so give its identifier`,
+                `'${value}' is invalid: unknown '${identity}' here, so give its identifier`,
             );
         }
 
@@ -930,8 +930,8 @@ async function sendFile(
         throw CliError.of(
             "USAGE_INVALID",
             status === undefined
-                ? `--'${flag.name}' file '${path}' is invalid: it does not exist`
-                : `--'${flag.name}' file '${path}' is invalid: it is not a file`,
+                ? `--'${flag.name}' file '${path}' is invalid: does not exist`
+                : `--'${flag.name}' file '${path}' is invalid: not a file`,
         );
     }
 
@@ -964,7 +964,7 @@ async function readRange(
     for (let read = 0; read < bytes.byteLength;) {
         const count = await file.read(bytes.subarray(read));
         if (count === null) {
-            throw CliError.of("USAGE_INVALID", `file '${path}' is invalid: it became shorter`);
+            throw CliError.of("USAGE_INVALID", `file '${path}' is invalid: became shorter`);
         }
         read += count;
     }

@@ -32,7 +32,7 @@ export const openCommand: CommandBody = {
         if (address === undefined) {
             throw CliError.of(
                 "USAGE_INVALID",
-                `'${target}' is invalid: it is not a view or object link under '${links.scheme}'://`,
+                `'${target}' is invalid: not a view or object link under '${links.scheme}'://`,
             );
         }
 

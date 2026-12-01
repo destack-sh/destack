@@ -254,7 +254,7 @@ export const completionCommand: CommandBody = {
         if (found === undefined) {
             throw CliError.of(
                 "USAGE_INVALID",
-                `shell '${shell}' is invalid: it has no completion, so use bash, zsh or fish`,
+                `shell '${shell}' is invalid: missing completion, so use bash, zsh or fish`,
             );
         }
 
