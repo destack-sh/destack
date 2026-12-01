@@ -267,12 +267,12 @@ export class Setting<
         if (ordinary.length === 0 && enforced.length === 0 && invalid.length === 0) {
             throw SettingError.of(
                 "SETTING_BLOCKED",
-                `cannot read setting '${key}': it has no default and is not set`,
+                `cannot read setting '${key}': missing default and value`,
             );
         } else if (ordinary.length === 0 && enforced.length === 0) {
             throw SettingError.of(
                 "SETTING_BLOCKED",
-                `cannot read setting '${key}': it has no default and no valid value`,
+                `cannot read setting '${key}': missing default and valid value`,
             );
         }
 
@@ -313,7 +313,7 @@ export class Setting<
         if (!isSelectable) {
             throw SettingError.of(
                 "PLACEMENT_INVALID",
-                "setting scope is invalid: it must match the selected scope",
+                "setting scope is invalid: must match the selected scope",
             );
         }
     }
@@ -517,7 +517,7 @@ export class Setting<
         if (value.installation !== undefined && value.space !== undefined) {
             throw SettingError.of(
                 "PLACEMENT_INVALID",
-                "setting value is invalid: it must have either an installation or its space",
+                "setting value is invalid: must have either an installation or its space",
             );
         }
 

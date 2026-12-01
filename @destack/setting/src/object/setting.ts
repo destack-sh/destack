@@ -142,7 +142,7 @@ export const SettingValue = {
             if (declaredDefault === undefined) {
                 throw SettingError.of(
                     "DEFAULT_BLOCKED",
-                    `cannot apply retention setting '${String(metadata["name"])}' of '${owner.name}': it has no default`,
+                    `cannot apply retention setting '${String(metadata["name"])}' of '${owner.name}': missing default`,
                 );
             }
             const defaultDays = schema.number().int().positive().parse(declaredDefault);

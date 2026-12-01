@@ -131,7 +131,7 @@ test("refuse invalid placements", async () => {
         [
             "BAD_REQUEST",
             "PLACEMENT_INVALID",
-            "setting scope is invalid: it must match the selected scope",
+            "setting scope is invalid: must match the selected scope",
         ],
     ]);
 });
@@ -388,7 +388,7 @@ test("refuse disallowed writes", async () => {
         [
             "BAD_REQUEST",
             "PLACEMENT_INVALID",
-            "setting value is invalid: it must have either an installation or its space",
+            "setting value is invalid: must have either an installation or its space",
         ],
     ]);
 
@@ -715,12 +715,12 @@ test("require a set value", async () => {
         [
             "PRECONDITION_FAILED",
             "SETTING_BLOCKED",
-            `cannot read setting '${key}': it has no default and is not set`,
+            `cannot read setting '${key}': missing default and value`,
         ],
         [
             "PRECONDITION_FAILED",
             "SETTING_BLOCKED",
-            `cannot read setting '${key}': it has no default and no valid value`,
+            `cannot read setting '${key}': missing default and valid value`,
         ],
         "Alice",
     ]);

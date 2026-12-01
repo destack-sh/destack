@@ -261,7 +261,7 @@ test("refuse defaultless retention", async () => {
     ).toEqual([
         "PRECONDITION_FAILED",
         "DEFAULT_BLOCKED",
-        `cannot apply retention setting '${history.definition.name}' of '${history.package.name}': it has no default`,
+        `cannot apply retention setting '${history.definition.name}' of '${history.package.name}': missing default`,
     ]);
 });
 
