@@ -4,7 +4,7 @@ import { testSimulation } from "@destack/test/world";
 import { SpanRunner } from "@destack/environment";
 import { Git } from "./git.ts";
 
-test("send the active trace after a caller's headers", async () => {
+test("send the active trace", async () => {
     // make a repository on the host's processes, on a simulated telemetry
     await using simulation = testSimulation();
     const host = testHost();

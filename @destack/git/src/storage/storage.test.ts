@@ -28,7 +28,7 @@ function ask(service: string): Request {
     return new Request(`https://forge.test/info/refs?service=${service}`);
 }
 
-test("create a local repository, push a branch and a tag into it, list them and delete it, each step again as well", async () => {
+test("manage a local repository", async () => {
     const storage = new LocalGitStorage(await temporary("destack-storage-"), host);
     const id = "repository-site";
 
@@ -68,7 +68,7 @@ test("create a local repository, push a branch and a tag into it, list them and 
     expect(await host.files.readDirectory(storage.directory)).toEqual([]);
 });
 
-test("serve a local repository's smart HTTP advertisement through git http-backend, refusing a push through a read lease", async () => {
+test("serve smart HTTP", async () => {
     const storage = new LocalGitStorage(await temporary("destack-storage-"), host);
     const id = "repository-served";
 
@@ -99,7 +99,7 @@ test("serve a local repository's smart HTTP advertisement through git http-backe
     ]);
 });
 
-test("parse the reference advertisement git upload-pack serves, peeling annotated tags and tags of tags", async () => {
+test("parse reference advertisements", async () => {
     // write a branch, an annotated tag and a tag of that tag into a local repository
     const storage = new LocalGitStorage(await temporary("destack-storage-"), host);
     const repository = fileURLToPath(await storage.create("repository-advertised"));
@@ -122,7 +122,7 @@ test("parse the reference advertisement git upload-pack serves, peeling annotate
     expect(await storage.references("repository-advertised")).toEqual(listing);
 });
 
-test("create, list, lease and delete an Artifacts repository through its namespace binding, leaving it on a second create", async () => {
+test("manage Artifacts repositories", async () => {
     // store one repository's history for the remote to advertise
     const history = new History();
     history.commit("main", "README.md", "# Site\n");
@@ -191,7 +191,7 @@ test("create, list, lease and delete an Artifacts repository through its namespa
     ]);
 });
 
-test("refuse a repository Artifacts created under another name, and a token with an unreadable expiry", async () => {
+test("refuse mismatched repositories", async () => {
     // rename created repositories in one namespace, and issue tokens without a date in another
     const renaming = new TestArtifactsNamespace({ rename: true });
     const undated = new TestArtifactsNamespace({ expiresAt: "soon" });
@@ -220,7 +220,7 @@ test("refuse a repository Artifacts created under another name, and a token with
     ]);
 });
 
-test("provision a Git storage below its resource in the bound namespace, connect to it and destroy only its repositories across pages", async () => {
+test("provision Git storage", async () => {
     // provision two resources in one namespace, each named by its identifier
     const namespace = new TestArtifactsNamespace();
     const provider = artifactsProvider(namespace, "git", unreachable, host.telemetry);
@@ -261,7 +261,7 @@ test("provision a Git storage below its resource in the bound namespace, connect
     ]);
 });
 
-test("check one commit of a leased repository out into a new working tree without its history", async () => {
+test("check out one commit", async () => {
     // write two commits on main into a local repository
     const storage = new LocalGitStorage(await temporary("destack-storage-"), host);
     const remote = await storage.create("repository-leased");
@@ -282,7 +282,7 @@ test("check one commit of a leased repository out into a new working tree withou
     ]).toEqual(["# Site\n", first, "1"]);
 });
 
-test("point a checkout's reference at a commit through a write lease, again at an earlier one, and list it beside the branch", async () => {
+test("point checkout references", async () => {
     // push two commits on main into a local repository
     const storage = new LocalGitStorage(await temporary("destack-storage-"), host);
     await storage.create("repository-checkout");
@@ -308,7 +308,7 @@ test("point a checkout's reference at a commit through a write lease, again at a
     });
 });
 
-test("read the machine of a checkout's reference, and none of a malformed one, a branch's or a tag's", () => {
+test("read checkout machines", () => {
     expect([
         GitReference.machine(GitReference.checkout("machine-1", "checkout-1")),
         GitReference.machine("refs/checkouts/checkout-1"),
