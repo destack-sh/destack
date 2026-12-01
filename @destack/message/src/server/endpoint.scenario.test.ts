@@ -2,7 +2,6 @@ import { principal } from "@destack/access";
 import { eq } from "@destack/db";
 import { StandardWebhook } from "@destack/object";
 import { schema } from "@destack/schema";
-import { RequestId } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { secret } from "@destack/vault/object";
 import vaultPackage from "@destack/vault/package";
@@ -31,13 +30,11 @@ const BatchRecord = schema.object({
 function documents(fixture: TestMessage) {
     const client = fixture.owner.client(documentsPackage);
     const spaceId = fixture.space.id;
-    const requestId = () => RequestId.create(fixture.environment);
 
     return {
-        create: (name: string) => client.document.create({ spaceId, requestId: requestId(), name }),
-        rename: (id: string, name: string) =>
-            client.document.update({ spaceId, id, requestId: requestId(), name }),
-        delete: (id: string) => client.document.delete({ spaceId, id, requestId: requestId() }),
+        create: (name: string) => client.document.create({ spaceId, name }),
+        rename: (id: string, name: string) => client.document.update({ spaceId, id, name }),
+        delete: (id: string) => client.document.delete({ spaceId, id }),
     };
 }
 
@@ -111,7 +108,6 @@ test("refuse and rotate webhook endpoints", async () => {
                     scope: fixture.space.id,
                     id: message.generateId(fixture.environment),
                 }),
-                requestId: RequestId.create(fixture.environment),
                 to: { channel: "webhook" },
                 source: endpoint.reference(fixture.space.id, id),
                 ciphertext: await fixture.seal({
@@ -127,15 +123,11 @@ test("refuse and rotate webhook endpoints", async () => {
     const rotated = await fixture.secret("whsec_cm90YXRlZA==");
     const person = await fixture.member([endpoint.permission("manage")]);
     const rotate = () =>
-        fixture.space
-            .person(person)
-            .client(messagePackage)
-            .endpoint.update({
-                scope: fixture.space.id,
-                id,
-                requestId: RequestId.create(fixture.environment),
-                secret: rotated,
-            });
+        fixture.space.person(person).client(messagePackage).endpoint.update({
+            scope: fixture.space.id,
+            id,
+            secret: rotated,
+        });
     const unbound = await refusal(rotate());
     await fixture.allow(person, [endpoint.permission("manage"), secret.permission("bind")]);
     await rotate();
@@ -244,7 +236,6 @@ test("deliver after re-enabling", async () => {
         client.endpoint.update({
             scope: fixture.space.id,
             id,
-            requestId: RequestId.create(fixture.environment),
             status,
         });
     await update("disabled");
@@ -279,7 +270,6 @@ test("fail rejected webhooks", async () => {
     const target = (id: string) => ({
         scope: fixture.space.id,
         id,
-        requestId: RequestId.create(fixture.environment),
     });
     const sentTo = async (id: string) => {
         const [row] = await fixture.space.database

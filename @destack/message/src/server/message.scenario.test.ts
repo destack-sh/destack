@@ -3,7 +3,7 @@ import { client } from "@destack/account/object";
 import { eq, Table } from "@destack/db";
 import { implementPackage } from "@destack/object/server";
 import { schema } from "@destack/schema";
-import { RequestId, Scope } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { emailProvider } from "../email/index.ts";
 import { MailError } from "@destack/mail/error";
@@ -170,7 +170,6 @@ test("show desktop messages and sign pushes", async () => {
         messages.message.receive({
             scope: fixture.space.id,
             id: message.identifier(id),
-            requestId: RequestId.create(fixture.environment),
         });
     const email = await fixture.send(EMAIL, CONTENT);
     const desktop = await fixture.send({

@@ -30,14 +30,13 @@ Encrypt an email's content, then send it:
 import { BunEnvironment } from "@destack/environment/bun";
 import { MessageKey } from "@destack/message/client";
 import type messagePackage from "@destack/message/package";
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { ObjectReference } from "@destack/sync";
 
 /** Email a person that an issue was resolved. */
 export async function emailResolved(
-    client: ClientOf<typeof messagePackage>,
+    client: ObjectClient<ObjectsOf<typeof messagePackage>>,
     issue: ObjectReference,
-    requestId: string,
 ) {
     // encrypt the content for the scope
     const scope = issue.scope;
@@ -52,7 +51,6 @@ export async function emailResolved(
     // send it
     await client.message.create({
         scope,
-        requestId,
         to: { channel: "email", address: "dana@example.com" },
         source: issue,
         ciphertext,
@@ -97,16 +95,15 @@ A push goes to one browser client of a person, with a payload, an urgency, a tim
 import { BunEnvironment } from "@destack/environment/bun";
 import { MessageKey } from "@destack/message/client";
 import type messagePackage from "@destack/message/package";
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { Identifier } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 
 /** Push a new comment to a person's browser, replacing an unread one about the same issue. */
 export async function pushComment(
-    client: ClientOf<typeof messagePackage>,
+    client: ObjectClient<ObjectsOf<typeof messagePackage>>,
     issue: ObjectReference,
     browser: { readonly client: Identifier<"client">; readonly user: Identifier<"user"> },
-    requestId: string,
 ) {
     // encrypt the payload for the scope
     const scope = issue.scope;
@@ -123,7 +120,6 @@ export async function pushComment(
     // send it to the browser
     await client.message.create({
         scope,
-        requestId,
         to: { channel: "push", ...browser },
         source: issue,
         ciphertext,
@@ -137,19 +133,17 @@ An endpoint receives a scope's member changes as signed events.
 
 ```ts
 import type messagePackage from "@destack/message/package";
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { ObjectReference } from "@destack/sync";
 
 /** Send a scope's member changes to a team's hook, signed with a vault secret. */
 export async function subscribeMembers(
-    client: ClientOf<typeof messagePackage>,
+    client: ObjectClient<ObjectsOf<typeof messagePackage>>,
     scope: string,
     secret: ObjectReference,
-    requestId: string,
 ) {
     await client.endpoint.create({
         scope,
-        requestId,
         url: "https://hooks.example.com/destack",
         events: ["member.create", "member.delete"],
         format: "event",

@@ -18,7 +18,7 @@ import {
 } from "@destack/machine/test";
 import { testHost } from "@destack/test/host";
 import { HOOK_WORKLOAD } from "@destack/stack/workload";
-import { ObjectReference, RequestId } from "@destack/sync";
+import { ObjectReference } from "@destack/sync";
 import { defineVault } from "@destack/vault/declare";
 import { secret, vault } from "@destack/vault/object";
 import vaultPackage from "@destack/vault/package";
@@ -318,7 +318,6 @@ export class TestMessage {
         const id = message.generateId(this.environment);
         await this.owner.client(messagePackage).message.create({
             ...message.target({ scope: this.space.id, id }),
-            requestId: RequestId.create(this.environment),
             to,
             source: space.reference(this.space.account, this.space.id),
             ...(content === undefined ? {} : { ciphertext: await this.seal(content) }),
@@ -377,15 +376,13 @@ export class TestMessage {
         const browser = await subscribeBrowser(this.environment);
         const { owner } = this.space;
         const clients = owner.client(accountPackage).client;
-        const requestId = () => RequestId.create(this.environment);
         const created = await clients.create({
             scope: owner.id,
-            requestId: requestId(),
             name: "Firefox",
             kind: "browser",
         });
         const push = { url: `${PUSH_ORIGIN}${path}`, keys: browser.keys };
-        await clients.subscribe({ scope: owner.id, id: created.id, requestId: requestId(), push });
+        await clients.subscribe({ scope: owner.id, id: created.id, push });
 
         return { to: { channel: "push", client: created.id, user: owner.id }, browser };
     }
@@ -406,18 +403,15 @@ export class TestMessage {
             scope: this.space.id,
             parent: { id: present(declared, "the space's vault").id },
             name: `secret-${++this.#secrets}`,
-            requestId: RequestId.create(this.environment),
         });
         const version = await client.version.create({
             scope: this.space.id,
             parent: { id: created.id },
-            requestId: RequestId.create(this.environment),
             value: { encoding: "text", value },
         });
         await client.secret.update({
             scope: this.space.id,
             id: created.id,
-            requestId: RequestId.create(this.environment),
             currentVersion: version.number,
         });
 
@@ -431,7 +425,6 @@ export class TestMessage {
     ): Promise<Identifier<"endpoint">> {
         const created = await caller.client(messagePackage).endpoint.create({
             scope: this.space.id,
-            requestId: RequestId.create(this.environment),
             url: `${HOOKS_ORIGIN}/destack`,
             ...fields,
         });
