@@ -345,12 +345,26 @@ const permissionReference = schema.object({
 /** A stable reference to a declared permission, independent of a package version. */
 export type PermissionReference = schema.Infer<typeof permissionReference>;
 
+/** What a refusal names: a stored object, a new one, or a type's objects in a scope. */
+export type RefusedTarget =
+    | Pick<ObjectReference, "type" | "scope" | "id">
+    | {
+          /** The type's name. */
+          readonly type: string;
+          /** The type's plural, naming its objects in a scope. */
+          readonly plural: string;
+          /** The scope the call acts in. */
+          readonly scope: string;
+          /** A new object a creation writes, or the objects a scoped call acts on. */
+          readonly state: "new" | "scope";
+      };
+
 /** A permission of an object type, and its key. */
 export const PermissionReference = Object.assign(permissionReference, {
-    /** Write the refusal of a caller without a permission on an object. */
+    /** Write the refusal of a caller without a permission on an object, a new one, or a scope's. */
     forbidden(
         permission: Pick<PermissionReference, "type" | "name">,
-        object: Pick<ObjectReference, "type" | "scope" | "id">,
+        object: RefusedTarget,
         caller: Pick<Subject, "type" | "scope" | "id"> | undefined,
     ): string {
         // name the permission, the caller and the object, quoting each value
@@ -359,7 +373,12 @@ export const PermissionReference = Object.assign(permissionReference, {
             caller === undefined
                 ? "an anonymous caller"
                 : `${caller.type} '${caller.scope}/${caller.id}'`;
-        const on = `${object.type} '${object.scope}/${object.id}'`;
+        const on =
+            "id" in object
+                ? `${object.type} '${object.scope}/${object.id}'`
+                : object.state === "new"
+                  ? `a new ${object.type} in '${object.scope}'`
+                  : `${object.plural} in '${object.scope}'`;
 
         return `permission '${denied}' is forbidden: ${who} cannot ${permission.name} ${on}`;
     },
@@ -367,12 +386,15 @@ export const PermissionReference = Object.assign(permissionReference, {
     /** Describe a refusal for its data: the permission, the object and the caller refused. */
     denial(
         permission: Pick<PermissionReference, "type" | "name">,
-        object: Pick<ObjectReference, "type" | "scope" | "id">,
+        object: RefusedTarget,
         caller: Pick<Subject, "type" | "scope" | "id"> | undefined,
     ): Denial {
         return {
             permission: `${permission.type}.${permission.name}`,
-            object: `${object.type} ${object.scope}/${object.id}`,
+            object:
+                "id" in object
+                    ? `${object.type} ${object.scope}/${object.id}`
+                    : `${object.type} ${object.scope}`,
             caller:
                 caller === undefined ? "anonymous" : `${caller.type} ${caller.scope}/${caller.id}`,
         };
