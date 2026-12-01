@@ -250,7 +250,7 @@ test("let an agent act once approved", async () => {
         [
             "FORBIDDEN",
             "APPROVAL_DENIED",
-            `'publish' on note '${id}' is forbidden: it needs the approval of the grant's delegator`,
+            `'publish' on note '${id}' is forbidden: needs the approval of the grant's delegator`,
         ],
         ["applied", null],
         "Final",
@@ -437,7 +437,7 @@ test("count only others' approvals", async () => {
         [
             "FORBIDDEN",
             "APPROVAL_DENIED",
-            `'publish' on note '${id}' is forbidden: it needs '2 approvals'`,
+            `'publish' on note '${id}' is forbidden: needs '2 approvals'`,
         ],
         ["failed", "APPROVAL_DENIED"],
         ["applied", null],

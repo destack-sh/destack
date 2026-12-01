@@ -1494,7 +1494,7 @@ test("perform an action as one", async () => {
         refused: [
             "PRECONDITION_FAILED",
             "CALL_BLOCKED",
-            `cannot call 'job.update': it does not apply to job '${ids[0]}'`,
+            `cannot call 'job.update': does not apply to job '${ids[0]}'`,
         ],
         // the third taken by the same action on the store
         stored: [

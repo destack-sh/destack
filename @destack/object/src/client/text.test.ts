@@ -301,7 +301,7 @@ test("edit through chunk splits", async () => {
     ).toEqual([
         "BAD_REQUEST",
         "ELEMENT_INVALID",
-        "element 'nobody.1' at offset 0 is invalid: no chunk has it",
+        "element 'nobody.1' at offset 0 is invalid: missing chunk",
     ]);
 
     // refuse a run the text already contains anywhere
@@ -700,7 +700,7 @@ test("continue runs as one piece", async () => {
         gap: [
             "BAD_REQUEST",
             "RUN_INVALID",
-            "run 'alice.1' is invalid: it continues at 7, where none of its elements ends",
+            "run 'alice.1' is invalid: continues at 7, inside an element",
         ],
         repeat: [
             "BAD_REQUEST",

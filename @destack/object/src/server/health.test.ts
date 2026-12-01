@@ -91,7 +91,7 @@ test("wait for serving", async () => {
         refused: [
             "SERVICE_UNAVAILABLE",
             "SERVER_UNAVAILABLE",
-            "server 'files' is unavailable: it is down: the files' database is missing",
+            "server 'files' is unavailable: down: the files' database is missing",
         ],
         probe: [503, "down: the files' database is missing\n"],
     });

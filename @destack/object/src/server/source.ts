@@ -423,7 +423,7 @@ export class ObjectSource {
         if (!Object.hasOwn(policy.definition.permissions, FOLLOW)) {
             throw ObjectError.of(
                 "FOLLOWERS_DENIED",
-                `follower of a ${subject.type} is forbidden: a ${subject.type} has no followers`,
+                `follower of a ${subject.type} is forbidden: unsupported for ${subject.type}s`,
             );
         }
 
@@ -495,7 +495,7 @@ export class ObjectSource {
         if (first === undefined) {
             throw ObjectError.of(
                 "CHAIN_REPLICAS_DENIED",
-                `chain replica of a ${scope.type} is forbidden: a ${scope.type} has no replicas of its chain`,
+                `chain replica of a ${scope.type} is forbidden: unsupported for ${scope.type}s`,
             );
         }
         await authorization.require(first.permission, first.target);
@@ -1190,7 +1190,7 @@ export class ObjectSource {
         if (new TextEncoder().encode(JSON.stringify(event)).length > BROADCAST_BYTES) {
             throw ObjectError.of(
                 "BROADCAST_INVALID",
-                `broadcast is invalid: it must take at most ${BROADCAST_BYTES} bytes`,
+                `broadcast is invalid: must take at most ${BROADCAST_BYTES} bytes`,
             );
         }
         const reference = { ...target, scope };
@@ -1748,7 +1748,7 @@ export class ObjectSource {
         if (!Object.hasOwn(policy.definition.permissions, REPLICATE)) {
             throw ObjectError.of(
                 "CHAIN_REPLICAS_DENIED",
-                `chain replica of a ${scope.type} is forbidden: a ${scope.type} has no replicas of its chain`,
+                `chain replica of a ${scope.type} is forbidden: unsupported for ${scope.type}s`,
             );
         }
 

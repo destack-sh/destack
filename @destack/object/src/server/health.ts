@@ -94,7 +94,7 @@ export class Health {
     #refusal(status: Exclude<HealthStatus, "up">, detail: string): Error {
         return ObjectError.of(
             "SERVER_UNAVAILABLE",
-            `server '${this.name}' is unavailable: it is ${status}: ${detail}`,
+            `server '${this.name}' is unavailable: ${status}: ${detail}`,
             { data: status === "starting" ? { retryAfter: STARTING_RETRY_MILLISECONDS } : {} },
         );
     }

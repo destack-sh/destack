@@ -129,14 +129,14 @@ export const ObjectFile = Object.assign(objectFile, {
         if (!(await ObjectFile.verify(file, key))) {
             throw ObjectError.of(
                 "FILE_INVALID",
-                `file '${file.name}' is invalid: the store did not make it`,
+                `file '${file.name}' is invalid: unknown to the store`,
             );
         }
         // refuse another media type
         else if (!isAccepted(file.type, limits)) {
             throw ObjectError.of(
                 "FILE_INVALID",
-                `file '${file.name}' is invalid: '${field}' takes no file of type ${file.type}`,
+                `file '${file.name}' is invalid: wrong file type ${file.type} for '${field}'`,
             );
         }
         // refuse a larger one

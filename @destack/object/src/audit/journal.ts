@@ -153,7 +153,7 @@ export class Journal {
             if (isLarge) {
                 throw ObjectError.of(
                     "CALL_INVALID",
-                    `call is invalid: it must take at most ${MAX_EXECUTION_BYTES} bytes`,
+                    `call is invalid: must take at most ${MAX_EXECUTION_BYTES} bytes`,
                 );
             }
         }
@@ -327,7 +327,7 @@ export class Journal {
         if (existing === undefined || canonicalize(existing.call) !== canonicalize(entry)) {
             throw ObjectError.of(
                 "CALL_BLOCKED",
-                `cannot record call '${entry.execution.id}': it has conflicting contents`,
+                `cannot record call '${entry.execution.id}': has conflicting contents`,
             );
         }
     }

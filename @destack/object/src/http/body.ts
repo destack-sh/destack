@@ -19,7 +19,7 @@ export const RequestBody = {
         // refuse a body with a declared length over the limit before reading it
         const tooLarge = ObjectError.of(
             "BODY_INVALID",
-            `'${name}' is invalid: it exceeds ${limit} bytes`,
+            `'${name}' is invalid: exceeds ${limit} bytes`,
         );
         if (Number(request.headers.get("content-length") ?? 0) > limit) {
             throw tooLarge;
@@ -58,7 +58,7 @@ export const RequestBody = {
         try {
             return JSON.parse(text);
         } catch (error) {
-            throw ObjectError.of("BODY_INVALID", `'${name}' is invalid: it is not JSON`, {
+            throw ObjectError.of("BODY_INVALID", `'${name}' is invalid: not JSON`, {
                 cause: error,
             });
         }

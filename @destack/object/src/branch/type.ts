@@ -58,10 +58,7 @@ export class BranchType {
     /** Require a branch to be open, refusing one merged or discarded for good. */
     requireOpen<Target extends { readonly state: string }>(target: Target): Target {
         if (target.state !== "open") {
-            throw ObjectError.of(
-                "BRANCH_BLOCKED",
-                `cannot change the branch: it is '${target.state}'`,
-            );
+            throw ObjectError.of("BRANCH_BLOCKED", `cannot change the branch: '${target.state}'`);
         }
 
         return target;
@@ -83,7 +80,7 @@ export class BranchType {
         if (named !== undefined && named !== scope) {
             throw ObjectError.of(
                 "CALL_OUTSIDE_BRANCH_INVALID",
-                `call '${sync.Call.label(entry)}' is invalid: it is in a different scope from its branch`,
+                `call '${sync.Call.label(entry)}' is invalid: in a different scope from its branch`,
             );
         }
         const input = field === undefined ? entry.input : { ...entry.input, [field]: scope };

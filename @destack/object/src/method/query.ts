@@ -65,7 +65,7 @@ export class ViewSubscriber implements Subscriber {
     results(): never {
         throw ObjectError.of(
             "READ_INVALID",
-            "method read is invalid: a method's reads measure no aggregates",
+            "method read is invalid: aggregates unsupported in method reads",
         );
     }
 
@@ -84,12 +84,12 @@ export class ViewSubscriber implements Subscriber {
         if (query.extras !== undefined && Object.keys(query.extras).length > 0) {
             throw ObjectError.of(
                 "READ_INVALID",
-                "method read is invalid: a method's reads compute no extras",
+                "method read is invalid: extras unsupported in method reads",
             );
         } else if (query.aggregate !== undefined) {
             throw ObjectError.of(
                 "READ_INVALID",
-                "method read is invalid: a method's reads measure no aggregates",
+                "method read is invalid: aggregates unsupported in method reads",
             );
         }
 
@@ -162,7 +162,7 @@ export class ViewSubscriber implements Subscriber {
         else {
             throw ObjectError.of(
                 "READ_INVALID",
-                `tree relation '${name}' is invalid: a method's reads cannot follow it`,
+                `tree relation '${name}' is invalid: unsupported in method reads`,
             );
         }
     }

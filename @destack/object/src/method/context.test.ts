@@ -345,7 +345,7 @@ test("invoke as the space", async () => {
                         code: "BAD_REQUEST",
                         reason: "METHOD_INVALID",
                         domain: "@destack/object",
-                        message: "'mutating' method 'slip.issue' is invalid: it is unknown",
+                        message: "'mutating' method 'slip.issue' is invalid: unknown",
                     },
                 },
             },

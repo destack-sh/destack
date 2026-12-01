@@ -205,7 +205,7 @@ test("share page trees", async () => {
     ).toEqual([
         "BAD_REQUEST",
         "MOVE_INVALID",
-        "move of page is invalid: it must stay outside its own subtree",
+        "move of page is invalid: must stay outside its own subtree",
     ]);
 
     // publish the tree through a link anyone presenting its secret may read, signed in or not
@@ -345,12 +345,12 @@ test("build trees offline", async () => {
     expect(await refusal(cycle.predicted)).toEqual([
         "BAD_REQUEST",
         "MOVE_INVALID",
-        "move of page is invalid: it must stay outside its own subtree",
+        "move of page is invalid: must stay outside its own subtree",
     ]);
     expect(await refusal(cycle.confirmed)).toEqual([
         "BAD_REQUEST",
         "MOVE_INVALID",
-        "move of page is invalid: it must stay outside its own subtree",
+        "move of page is invalid: must stay outside its own subtree",
     ]);
     expect(await device.client.prediction.pending(device.client.database)).toEqual([]);
 

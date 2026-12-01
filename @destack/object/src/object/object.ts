@@ -1313,21 +1313,18 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
         // refuse other methods on a trashed object
         if (isTrashed && !isOwn && !TRASH_METHODS.has(method.kind)) {
-            throw ObjectError.of("OBJECT_BLOCKED", `cannot change ${kind}: it is in the trash`);
+            throw ObjectError.of("OBJECT_BLOCKED", `cannot change ${kind}: in the trash`);
         }
         // refuse changing an archived object, but by archiving, deleting or sharing it
         else if (isArchived && !isOwn && method.mutates && !ARCHIVE_METHODS.has(method.kind)) {
-            throw ObjectError.of("OBJECT_BLOCKED", `cannot change ${kind}: it is archived`);
+            throw ObjectError.of("OBJECT_BLOCKED", `cannot change ${kind}: archived`);
         }
     }
 
     /** Refuse writing one of the type's predefined rows. */
     refusePredefined(id: string): void {
         if (Key.isPredefined(this.table, { id })) {
-            throw ObjectError.of(
-                "OBJECT_BLOCKED",
-                `cannot write ${this.name} '${id}': it is predefined`,
-            );
+            throw ObjectError.of("OBJECT_BLOCKED", `cannot write ${this.name} '${id}': predefined`);
         }
     }
 
@@ -1658,7 +1655,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         if (field === undefined || !field.isGrouping) {
             throw ObjectError.of(
                 "DECLARATION_BROKEN",
-                `view '${view.name}' groups by '${by}', which is no enum, state, integer with choices, subject or reference to ordered objects`,
+                `view '${view.name}' groups by '${by}', which is not an enum, state, integer with choices, subject or reference to ordered objects`,
             );
         }
 
@@ -2127,7 +2124,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         if (!Object.hasOwn(this.methods, name)) {
             throw ObjectError.of(
                 "METHOD_INVALID",
-                `method '${name}' is invalid: object '${this.name}' has no such method`,
+                `method '${name}' is invalid: unknown to object '${this.name}'`,
             );
         }
 
@@ -2323,7 +2320,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         if (declared === undefined || !Method.isRouted(declared) || procedure === undefined) {
             throw ObjectError.of(
                 "METHOD_INVALID",
-                `method '${name}' is invalid: '${this.name}' has no such method`,
+                `method '${name}' is invalid: unknown to '${this.name}'`,
             );
         }
 
@@ -2886,12 +2883,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         ) {
             throw ObjectError.of(
                 "METHOD_INVALID",
-                `'${mutates ? "mutating" : "any"}' method '${Call.label(entry)}' is invalid: it is unknown`,
+                `'${mutates ? "mutating" : "any"}' method '${Call.label(entry)}' is invalid: unknown`,
             );
         } else if (!mutates && method.mutates) {
             throw ObjectError.of(
                 "PUSH_REQUIRED",
-                `client push of '${Call.label(entry)}' is required: it changes objects`,
+                `client push of '${Call.label(entry)}' is required: changes objects`,
             );
         }
 
@@ -4715,7 +4712,7 @@ export const ObjectOptions = {
             if (Object.hasOwn(declared, use.key)) {
                 throw ObjectError.of(
                     "OBJECT_INVALID",
-                    `object '${options.name}' is invalid: it takes trait '${use.key}' twice`,
+                    `object '${options.name}' is invalid: takes trait '${use.key}' twice`,
                 );
             }
             setTrait(declared, use);

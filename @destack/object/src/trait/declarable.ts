@@ -29,7 +29,7 @@ export const Declarable = {
             if (target.managerInstallationId === null) {
                 throw AccessError.of(
                     "DECLARATION_BLOCKED",
-                    `cannot detach ${context.object.name} '${target.id}': it has no declaration`,
+                    `cannot detach ${context.object.name} '${target.id}': missing declaration`,
                 );
             } else if (!Manager.isManaged(target)) {
                 return target;
@@ -41,7 +41,7 @@ export const Declarable = {
                 if (undeclared !== undefined) {
                     throw AccessError.of(
                         "DECLARATION_BLOCKED",
-                        `cannot detach '${undeclared}' of ${context.object.name} '${target.id}': its declaration does not set it`,
+                        `cannot detach '${undeclared}' of ${context.object.name} '${target.id}': not set by its declaration`,
                     );
                 }
                 const detached = [...new Set([...target.detachedFields, ...fields])].toSorted();
@@ -62,7 +62,7 @@ export const Declarable = {
             if (target.managerInstallationId === null) {
                 throw AccessError.of(
                     "DECLARATION_BLOCKED",
-                    `cannot attach ${context.object.name} '${target.id}': it has no declaration`,
+                    `cannot attach ${context.object.name} '${target.id}': missing declaration`,
                 );
             }
             // attach detached fields

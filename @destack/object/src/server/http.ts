@@ -555,7 +555,7 @@ export class Server implements AsyncDisposable {
             if (!isDeclared) {
                 throw ObjectError.of(
                     "CALLER_KIND_DENIED",
-                    `'${context.path.join(".")}' is forbidden: ${sender.type} callers cannot call it`,
+                    `'${context.path.join(".")}' is forbidden: ${sender.type} callers excluded`,
                 );
             }
             Caller.requireChain(caller);

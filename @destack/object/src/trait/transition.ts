@@ -126,7 +126,7 @@ export const Transitions = {
         if (name === undefined) {
             throw ObjectError.of(
                 "TRANSITION_BLOCKED",
-                `cannot move ${context.object.name} '${field}' from '${from}' to '${to}': no transition leads there`,
+                `cannot move ${context.object.name} '${field}' from '${from}' to '${to}': missing transition`,
             );
         }
 

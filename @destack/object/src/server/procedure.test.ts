@@ -88,23 +88,19 @@ test("convert earlier release inputs", async () => {
         [
             "BAD_REQUEST",
             "VERSION_INVALID",
-            "Destack-Edition '3' is invalid: it must be an edition up to '2'",
+            "Destack-Edition '3' is invalid: must be an edition up to '2'",
         ],
         [
             "PRECONDITION_FAILED",
             "VERSION_BLOCKED",
-            "cannot call package '@destack/fixture': it no longer serves releases before '2026.8.0'",
+            "cannot call package '@destack/fixture': retired releases before '2026.8.0'",
         ],
         [
             "BAD_REQUEST",
             "VERSION_REQUIRED",
             "'Destack-Version' for package '@destack/fixture' is required",
         ],
-        [
-            "BAD_REQUEST",
-            "VERSION_INVALID",
-            "Destack-Version 'next' is invalid: it must be a version",
-        ],
+        ["BAD_REQUEST", "VERSION_INVALID", "Destack-Version 'next' is invalid: must be a version"],
     ]);
 });
 

@@ -84,7 +84,7 @@ test("refuse unreachable states", async () => {
 
     await expect(canceled).rejects.toMatchObject({
         reason: "TRANSITION_BLOCKED",
-        message: "cannot move task 'status' from 'done' to 'canceled': no transition leads there",
+        message: "cannot move task 'status' from 'done' to 'canceled': missing transition",
     });
 });
 

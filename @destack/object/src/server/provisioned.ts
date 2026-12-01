@@ -254,7 +254,7 @@ export class ResourceController {
         if (provider === undefined) {
             throw ResourceError.of(
                 "PROVIDER_BLOCKED",
-                `cannot provision ${object.name} '${row.name}': it has no provider`,
+                `cannot provision ${object.name} '${row.name}': missing provider`,
             );
         }
         // refuse a provider provisioning nothing
@@ -294,7 +294,7 @@ export class ResourceController {
         if (provider === undefined) {
             throw ResourceError.of(
                 "PROVIDER_BLOCKED",
-                `cannot provision ${object.name} '${row.name}': it has no provider`,
+                `cannot provision ${object.name} '${row.name}': missing provider`,
             );
         }
 

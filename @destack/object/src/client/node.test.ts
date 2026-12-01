@@ -1058,7 +1058,7 @@ test("share move and sync notes", async () => {
     ).toEqual([
         "BAD_REQUEST",
         "CALL_INVALID",
-        "grant is invalid: it must have exactly one relation or role",
+        "grant is invalid: must have exactly one relation or role",
     ]);
 
     // share the notebook: its notes follow, loose notes stay private
@@ -1140,7 +1140,7 @@ test("share move and sync notes", async () => {
                 text: "Late",
             }),
         ),
-    ).toEqual(["PRECONDITION_FAILED", "OBJECT_BLOCKED", "cannot change note: it is in the trash"]);
+    ).toEqual(["PRECONDITION_FAILED", "OBJECT_BLOCKED", "cannot change note: in the trash"]);
     expect(
         await refusal(
             alice.note.grant({
@@ -1151,7 +1151,7 @@ test("share move and sync notes", async () => {
                 subject: principal.user.reference("universe", users.bob),
             }),
         ),
-    ).toEqual(["PRECONDITION_FAILED", "OBJECT_BLOCKED", "cannot change note: it is in the trash"]);
+    ).toEqual(["PRECONDITION_FAILED", "OBJECT_BLOCKED", "cannot change note: in the trash"]);
 
     // list the trashed note's relationships
     expect(await alice.note.relationships({ spaceId, id: loose.id })).toEqual({
@@ -1618,7 +1618,7 @@ test("reject a refused queued write", async () => {
     expect(await refusal(renamed.confirmed)).toEqual([
         "PRECONDITION_FAILED",
         "OBJECT_BLOCKED",
-        "cannot change notebook: it is archived",
+        "cannot change notebook: archived",
     ]);
 });
 
@@ -2120,7 +2120,7 @@ test("refuse archived changes on the device", async () => {
     expect(await refusal(renamed.predicted)).toEqual([
         "PRECONDITION_FAILED",
         "OBJECT_BLOCKED",
-        "cannot change notebook: it is archived",
+        "cannot change notebook: archived",
     ]);
 });
 

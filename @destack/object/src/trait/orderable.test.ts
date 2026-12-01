@@ -177,11 +177,7 @@ test("append and move under parents", async () => {
             "MOVE_INVALID",
             `move of item is invalid: '${gamma.id}' is not its sibling`,
         ],
-        [
-            "BAD_REQUEST",
-            "MOVE_INVALID",
-            "move of item is invalid: it takes either after or position",
-        ],
+        ["BAD_REQUEST", "MOVE_INVALID", "move of item is invalid: takes either after or position"],
     ]);
 });
 

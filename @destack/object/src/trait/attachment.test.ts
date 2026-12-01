@@ -292,7 +292,7 @@ test("attach and count remarks", async () => {
     ).toEqual([
         "BAD_REQUEST",
         "PARENT_TYPE_INVALID",
-        "parent task is invalid: it cannot have 'remarks'",
+        "parent task is invalid: cannot have 'remarks'",
     ]);
     expect(
         await refusal(call(remark, "create", { ...host(article, missing), text: "Nope" })),

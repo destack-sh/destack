@@ -113,7 +113,7 @@ export const branch = defineObject(
                 if (expansion !== undefined && (await opened.count()) !== expansion.length) {
                     throw ObjectError.of(
                         "MERGE_BLOCKED",
-                        "cannot merge the branch: it has calls the merge did not run",
+                        "cannot merge the branch: has calls the merge did not run",
                     );
                 }
 

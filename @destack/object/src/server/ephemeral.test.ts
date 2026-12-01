@@ -470,7 +470,7 @@ test("count live viewers", async () => {
         }
         expect(refused).toMatchObject({
             code: "BAD_REQUEST",
-            message: "relation 'presences' of object board is invalid: it has another storage",
+            message: "relation 'presences' of object board is invalid: has another storage",
         });
     })();
 });

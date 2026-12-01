@@ -211,7 +211,7 @@ export const Text = {
                     if (!decision.isAllowed) {
                         throw ObjectError.of(
                             "FIELD_DENIED",
-                            `field '${field}' is forbidden: it is not writable`,
+                            `field '${field}' is forbidden: not writable`,
                         );
                     }
                 }

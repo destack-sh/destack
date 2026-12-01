@@ -270,7 +270,7 @@ test("keep imported numbers", async () => {
             "OBJECT_EXISTS",
             "'issue' with the same 'team and number' already exists",
         ],
-        assigned: ["FORBIDDEN", "FIELD_DENIED", "field 'number' is forbidden: it is not writable"],
+        assigned: ["FORBIDDEN", "FIELD_DENIED", "field 'number' is forbidden: not writable"],
         bob: 217,
     });
 });

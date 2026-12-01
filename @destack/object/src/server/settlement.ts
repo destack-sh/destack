@@ -188,7 +188,7 @@ export const Settlement = {
     refuseOutlasted(context: MethodContext): never {
         throw ObjectError.of(
             "SETTLEMENT_UNAVAILABLE",
-            `settlement of '${context.object.name}.${context.name}' is unavailable: it exceeded its settlement grace period`,
+            `settlement of '${context.object.name}.${context.name}' is unavailable: exceeded its settlement grace period`,
         );
     },
 };

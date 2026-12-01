@@ -1185,7 +1185,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         const types = declared.map((each) => {
             if (each instanceof Policy) {
                 throw new TypeError(
-                    `object input of '${each.name}' is invalid: it has no object type`,
+                    `object input of '${each.name}' is invalid: missing object type`,
                 );
             }
 

@@ -183,7 +183,7 @@ test("merge by approved change request", async () => {
         [
             "FORBIDDEN",
             "APPROVAL_DENIED",
-            `'merge' on branch '${id}' is forbidden: it needs '1 approval'`,
+            `'merge' on branch '${id}' is forbidden: needs '1 approval'`,
         ],
         "merged",
         "applied",

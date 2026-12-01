@@ -55,7 +55,7 @@ export function describePackage(handle: Package & PackageIdentity): PackageDescr
     if (shadowing !== undefined) {
         throw PackageError.of(
             "DEFINITION_INVALID",
-            `mount path '${shadowing}' is invalid: it overlaps an object's routes`,
+            `mount path '${shadowing}' is invalid: overlaps an object's routes`,
         );
     }
 

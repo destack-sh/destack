@@ -12,7 +12,7 @@ test("set Retry-After", () => {
         telemetry,
     );
     const missing = refusal(
-        ObjectError.of("DATABASE_UNAVAILABLE", "database is unavailable: it is restarting"),
+        ObjectError.of("DATABASE_UNAVAILABLE", "database is unavailable: restarting"),
         telemetry,
     );
 

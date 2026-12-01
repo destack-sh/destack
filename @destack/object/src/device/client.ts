@@ -1547,7 +1547,7 @@ export class ObjectClient<
         if (joined.on.kind !== "key") {
             throw ObjectError.of(
                 "RELATION_BY_KEY_INVALID",
-                `relation '${relation}' of object ${object.name} is invalid: it can only relate another storage by key`,
+                `relation '${relation}' of object ${object.name} is invalid: can only relate another storage by key`,
             );
         }
 
@@ -1570,7 +1570,7 @@ export class ObjectClient<
             if (this.relations.related(object, via).object.storage !== object.storage) {
                 throw ObjectError.of(
                     "RELATION_ACROSS_STORAGE_INVALID",
-                    `relation '${via}' of object ${object.name} is invalid: it has another storage`,
+                    `relation '${via}' of object ${object.name} is invalid: has another storage`,
                 );
             }
         }

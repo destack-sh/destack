@@ -1438,7 +1438,7 @@ export class ObjectStore {
 
             throw ObjectError.of(
                 "REPLICA_UNAVAILABLE",
-                `replica '${shape.name}' of '${scope}' is unavailable: it is still syncing`,
+                `replica '${shape.name}' of '${scope}' is unavailable: still syncing`,
                 { data: { retryAfter: REPLICA_RETRY_MILLISECONDS } },
             );
         }
@@ -2143,7 +2143,7 @@ export class ObjectStore {
         } else if (ephemeral > 0) {
             throw ObjectError.of(
                 "STORAGE_INVALID",
-                "mutation is invalid: it cannot write both durable and ephemeral objects",
+                "mutation is invalid: cannot write both durable and ephemeral objects",
             );
         }
 
@@ -2641,7 +2641,7 @@ export class ObjectStore {
                 if (first.object.readScope(first.name, first.input) !== scope) {
                     throw ObjectError.of(
                         "SCOPE_INVALID",
-                        `mutation pushed to '${scope}' is invalid: it acts in another scope`,
+                        `mutation pushed to '${scope}' is invalid: acts in another scope`,
                     );
                 }
                 // queue a change of rows homed elsewhere for the pushing party, answering at once, else run it here
@@ -2871,7 +2871,7 @@ export class ObjectStore {
         if (homes.has(undefined)) {
             throw ObjectError.of(
                 "HOMES_INVALID",
-                "mutation is invalid: it must change rows of one home, local or replicated",
+                "mutation is invalid: must change rows of one home, local or replicated",
             );
         } else if (home === undefined || other !== undefined) {
             throw ObjectError.of(
@@ -3309,7 +3309,7 @@ export class ObjectStore {
         if (outside !== undefined) {
             throw ObjectError.of(
                 "SCOPE_OUTSIDE_CHAIN_INVALID",
-                `scope '${outside.scope}' is invalid: it is outside the scope chain of '${scope}', so no replica here follows it`,
+                `scope '${outside.scope}' is invalid: outside the scope chain of '${scope}'`,
             );
         }
 
@@ -3359,7 +3359,7 @@ export class ObjectStore {
         if (history.kind !== "replicated") {
             const head = await this.database.log.position();
 
-            return `log of '${scope}' is unavailable: it is at sequence ${head.sequence} and the call needs sequence ${sequence}`;
+            return `log of '${scope}' is unavailable: at sequence ${head.sequence} and the call needs sequence ${sequence}`;
         }
 
         // find the first late replica among those the wait reads
@@ -3372,12 +3372,12 @@ export class ObjectStore {
         // report a replica without a position yet
         if (late?.home === undefined) {
             return late === undefined
-                ? `replica of '${scope}' is unavailable: it follows another log than the call's`
-                : `replica '${late.name}' of '${scope}' is unavailable: it has no position yet and the call needs sequence ${sequence}`;
+                ? `replica of '${scope}' is unavailable: follows another log than the call's`
+                : `replica '${late.name}' of '${scope}' is unavailable: missing position yet and the call needs sequence ${sequence}`;
         }
 
         // report where the late replica is
-        return `replica '${late.name}' of '${scope}' is unavailable: it is at sequence ${late.home.sequence} and the call needs sequence ${sequence}`;
+        return `replica '${late.name}' of '${scope}' is unavailable: at sequence ${late.home.sequence} and the call needs sequence ${sequence}`;
     }
 
     /** Read the position of the latest change in a scope's chain, which its readers see. */
@@ -3426,7 +3426,7 @@ export class ObjectStore {
         else if (history.kind === "stale") {
             throw DatabaseError.of(
                 "EPOCH_CONFLICT",
-                `cannot read '${watermark.scope}' at the watermark: it no longer has the watermark's history`,
+                `cannot read '${watermark.scope}' at the watermark: history gone`,
             );
         }
         // wait until the followed replicas reading the scope have it, as only a followed replica moves
@@ -3594,7 +3594,7 @@ export class ObjectStore {
         if (mutates && !isServed && replicated !== undefined) {
             throw ObjectError.of(
                 "REPLICA_BLOCKED",
-                `cannot change '${replicated.name}' rows: they are replicas here, so send changes to their home`,
+                `cannot change '${replicated.name}' rows: replicas here, so send changes to their home`,
             );
         }
 
@@ -3641,7 +3641,7 @@ export class ObjectStore {
         if (isRowChange && (await this.isReplica(object, transaction.view(), scope))) {
             throw ObjectError.of(
                 "REPLICA_BLOCKED",
-                `cannot change ${object.name} rows of '${scope}': they are replicas here, so send changes to their home`,
+                `cannot change ${object.name} rows of '${scope}': replicas here, so send changes to their home`,
             );
         }
 
@@ -4808,7 +4808,7 @@ export class ObjectStore {
             } else if (!isDeclared) {
                 throw ObjectError.of(
                     "MOUNT_REFUSES_CALLER_DENIED",
-                    `caller ${caller.subject.type} '${caller.subject.id}' is forbidden: mount '${mount.name}' does not accept it`,
+                    `caller ${caller.subject.type} '${caller.subject.id}' is forbidden: rejected by mount '${mount.name}'`,
                 );
             }
 

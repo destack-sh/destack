@@ -240,7 +240,7 @@ test("refuse foreign type listings", () => {
             MODULE,
         ),
     ).toThrow(
-        `object 'card' is invalid: '${PACKAGE.name}' lists it, but only '@destack/board' can serve it`,
+        `object 'card' is invalid: listed by '${PACKAGE.name}', served by '@destack/board' only`,
     );
 });
 
@@ -268,7 +268,7 @@ test("refuse mounts on routes", async () => {
     expect(await refusal(() => describePackage(handle))).toEqual([
         "BAD_REQUEST",
         "DEFINITION_INVALID",
-        "mount path '/notes' is invalid: it overlaps an object's routes",
+        "mount path '/notes' is invalid: overlaps an object's routes",
     ]);
 });
 

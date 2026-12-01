@@ -542,7 +542,7 @@ export const Claim = Object.assign(claim, {
         if (enclosing === undefined) {
             throw ObjectError.of(
                 "ENCLOSING_SCOPE_BLOCKED",
-                `cannot claim in scope '${scope}': it has no enclosing '${name}'`,
+                `cannot claim in scope '${scope}': missing enclosing '${name}'`,
             );
         }
 
@@ -676,7 +676,7 @@ export const Claimant = Object.assign(claimant, {
         if (stranger !== undefined) {
             throw ObjectError.of(
                 "CLAIM_INVALID",
-                `claim ${stranger.index} is invalid: it is not a name of '${claimed.objectId}' in '${claimed.owner}'`,
+                `claim ${stranger.index} is invalid: not a name of '${claimed.objectId}' in '${claimed.owner}'`,
             );
         }
     },

@@ -186,17 +186,17 @@ test("store a made file", async () => {
         renamedFile: [
             "BAD_REQUEST",
             "FILE_INVALID",
-            "file 'stolen.jpg' is invalid: the store did not make it",
+            "file 'stolen.jpg' is invalid: unknown to the store",
         ],
         otherParts: [
             "BAD_REQUEST",
             "FILE_INVALID",
-            "file 'lisbon.jpg' is invalid: the store did not make it",
+            "file 'lisbon.jpg' is invalid: unknown to the store",
         ],
         text: [
             "BAD_REQUEST",
             "FILE_INVALID",
-            "file 'notes.txt' is invalid: 'image' takes no file of type text/plain",
+            "file 'notes.txt' is invalid: wrong file type text/plain for 'image'",
         ],
         large: [
             "BAD_REQUEST",

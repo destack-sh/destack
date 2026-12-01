@@ -641,7 +641,7 @@ export class StackPlan {
         if (isGlobal && scope !== undefined) {
             throw ObjectError.of(
                 "DECLARATION_INVALID",
-                `${policy.name} '${id}' is invalid: it is global and has no scope`,
+                `${policy.name} '${id}' is invalid: global, without a scope`,
             );
         }
         // take a global principal in the universe
@@ -685,10 +685,7 @@ export class StackPlan {
         } else if (await store.isReplica(type, this.transaction.view(), record.scope)) {
             return this.wait(`${named} ${key} waits for its replica`, type, record);
         } else {
-            throw ObjectError.of(
-                "DECLARATION_INVALID",
-                `${named} '${key}' is invalid: it is unknown`,
-            );
+            throw ObjectError.of("DECLARATION_INVALID", `${named} '${key}' is invalid: unknown`);
         }
     }
 
@@ -994,22 +991,22 @@ export class StackPlan {
             if (row === undefined) {
                 throw ObjectError.of(
                     "DECLARATION_INVALID",
-                    `${object.name} '${name}' is invalid: it adopts unknown '${id}'`,
+                    `${object.name} '${name}' is invalid: adopts unknown '${id}'`,
                 );
             } else if (!declared.has(name)) {
                 throw ObjectError.of(
                     "DECLARATION_INVALID",
-                    `${object.name} '${name}' is invalid: it adopts '${id}' but does not declare '${name}'`,
+                    `${object.name} '${name}' is invalid: adopts '${id}' but does not declare '${name}'`,
                 );
             } else if (existing.has(name) && existing.get(name)?.id !== id) {
                 throw ObjectError.of(
                     "DECLARATION_INVALID",
-                    `${object.name} '${name}' is invalid: it already declares another record`,
+                    `${object.name} '${name}' is invalid: already declares another record`,
                 );
             } else if (Manager.isManaged(row) && !Manager.manages(row, manager)) {
                 throw ObjectError.of(
                     "DECLARATION_INVALID",
-                    `${object.name} '${id}' is invalid: another declaration manages it`,
+                    `${object.name} '${id}' is invalid: managed by another declaration`,
                 );
             }
             // adopt it unless already adopted
@@ -1028,7 +1025,7 @@ export class StackPlan {
             if (declared.has(name)) {
                 throw ObjectError.of(
                     "DECLARATION_INVALID",
-                    `${object.name} '${name}' is invalid: it is both declared and released`,
+                    `${object.name} '${name}' is invalid: both declared and released`,
                 );
             } else if (row !== undefined) {
                 await this.#writeManager(object, row, { ...Manager.values(null) });
@@ -1160,7 +1157,7 @@ export class StackPlan {
         else if (!this.stack.options.isHome) {
             throw ObjectError.of(
                 "DECLARATION_INVALID",
-                `${declaration.object.name} '${name}' is invalid: it is declared in the enclosing scope, which only its home's stack declares into`,
+                `${declaration.object.name} '${name}' is invalid: declared in the enclosing scope, which only its home's stack declares into`,
             );
         }
 
@@ -1247,7 +1244,7 @@ export class StackPlan {
         if (fixed !== undefined) {
             throw ObjectError.of(
                 "DECLARATION_INVALID",
-                `${object.name} '${name}' is invalid: it cannot change '${fixed}' from applied '${canonicalize(fields[fixed]?.before ?? null)}' to declared '${canonicalize(fields[fixed]?.after ?? null)}'`,
+                `${object.name} '${name}' is invalid: cannot change '${fixed}' from applied '${canonicalize(fields[fixed]?.before ?? null)}' to declared '${canonicalize(fields[fixed]?.after ?? null)}'`,
             );
         }
 

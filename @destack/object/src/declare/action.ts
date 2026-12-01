@@ -133,7 +133,7 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
             const keys = [...new Set([...key, ...mac])].join("', '");
             throw PackageError.of(
                 "DEFINITION_INVALID",
-                `key combinations '${keys}' of action '${this.name}' are invalid: editors do not write them`,
+                `key combinations '${keys}' of action '${this.name}' are invalid: reserved by editors`,
             );
         }
     }
@@ -250,14 +250,14 @@ function requireName(name: string, { object, method }: ActionTemplate): void {
     if (!name.startsWith(prefix)) {
         throw PackageError.of(
             "DEFINITION_INVALID",
-            `action '${name}' is invalid: it calls '${object.name}', so its name starts with '${prefix}'`,
+            `action '${name}' is invalid: calls '${object.name}', so its name starts with '${prefix}'`,
         );
     }
     // refuse the name of another method's own action
     else if (verb !== method && Object.hasOwn(object.methods, verb)) {
         throw PackageError.of(
             "DEFINITION_INVALID",
-            `action '${name}' is invalid: it calls '${method}', but has the name of method '${verb}'`,
+            `action '${name}' is invalid: calls '${method}', but has the name of method '${verb}'`,
         );
     }
 }

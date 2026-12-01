@@ -131,7 +131,7 @@ export class Authorization extends access.Authorization {
         if (rows.length > MAX_READABLE_ROWS) {
             throw ObjectError.of(
                 "READABLE_INVALID",
-                `relation read of ${object.name} is invalid: it reads more than ${MAX_READABLE_ROWS} rows`,
+                `relation read of ${object.name} is invalid: reads more than ${MAX_READABLE_ROWS} rows`,
             );
         }
         const ids = JSON.stringify(rows.map((row) => row["id"]));
@@ -421,7 +421,7 @@ export class Authorization extends access.Authorization {
             if (await allows(alone)) {
                 return ObjectError.of(
                     "APPROVAL_DENIED",
-                    `'${permission.name}' on ${target.type} '${id}' is forbidden: it needs the approval of the grant's delegator`,
+                    `'${permission.name}' on ${target.type} '${id}' is forbidden: needs the approval of the grant's delegator`,
                     { data: { permission, object: target, approvals: 1, approvers: [subject] } },
                 );
             }
@@ -440,7 +440,7 @@ export class Authorization extends access.Authorization {
             ? undefined
             : ObjectError.of(
                   "APPROVAL_DENIED",
-                  `'${permission.name}' on ${target.type} '${id}' is forbidden: it needs '${counted}'`,
+                  `'${permission.name}' on ${target.type} '${id}' is forbidden: needs '${counted}'`,
                   { data: { permission, object: target, approvals, approvers: [] } },
               );
     }
@@ -470,7 +470,7 @@ export class Authorization extends access.Authorization {
         if (isSubjects && !isOnApproval) {
             throw ObjectError.of(
                 "GRANT_DENIED",
-                `'${permission.name}' on ${object.name} '${id}' is forbidden: grant '${grant.id}' does not give it`,
+                `'${permission.name}' on ${object.name} '${id}' is forbidden: outside grant '${grant.id}'`,
                 { data: { permission, object: object.reference(scope, id), grant: grant.id } },
             );
         }
@@ -647,7 +647,7 @@ export class Authorization extends access.Authorization {
         if (refused !== undefined) {
             throw ObjectError.of(
                 "GRANT_REFUSES_METHOD_DENIED",
-                `'${refused.object.name}.${refused.name}' in '${scope}' is forbidden: grant '${grant.id}' does not allow it`,
+                `'${refused.object.name}.${refused.name}' in '${scope}' is forbidden: outside grant '${grant.id}'`,
             );
         }
     }
@@ -678,7 +678,7 @@ export class Authorization extends access.Authorization {
         ) {
             throw ObjectError.of(
                 "GRANT_REFUSES_PERMISSION_DENIED",
-                `'${call.object.name}.${permission}' in '${scope}' is forbidden: grant '${grant.id}' does not give it`,
+                `'${call.object.name}.${permission}' in '${scope}' is forbidden: outside grant '${grant.id}'`,
             );
         }
     }
@@ -724,10 +724,7 @@ export class Authorization extends access.Authorization {
                     execution,
                 ))
             ) {
-                throw ObjectError.of(
-                    "FIELD_DENIED",
-                    `field '${name}' is forbidden: it is not writable`,
-                );
+                throw ObjectError.of("FIELD_DENIED", `field '${name}' is forbidden: not writable`);
             }
         }
     }

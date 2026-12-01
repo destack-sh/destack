@@ -99,7 +99,7 @@ export class ObjectFileServer {
         // refuse an empty part, which no file has
         const { size } = counted;
         if (size === 0) {
-            throw ObjectError.of("PART_INVALID", "part is invalid: it is empty");
+            throw ObjectError.of("PART_INVALID", "part is invalid: empty");
         }
 
         // keep it while the caller may come back
@@ -117,17 +117,14 @@ export class ObjectFileServer {
         const now = environment.clock.now();
         for (const [place, part] of input.parts.entries()) {
             if (!(await ObjectFilePart.verify(part, caller, key))) {
-                throw ObjectError.of("PART_INVALID", "part is invalid: the caller did not send it");
+                throw ObjectError.of("PART_INVALID", "part is invalid: not sent");
             } else if (part.size !== PART_BYTES && place !== input.parts.length - 1) {
                 throw ObjectError.of(
                     "PART_INVALID",
                     "part is invalid: only the last part of a file is shorter",
                 );
             } else if (part.expiresAt <= now) {
-                throw ObjectError.of(
-                    "PART_INVALID",
-                    "part is invalid: it expired, so send it again",
-                );
+                throw ObjectError.of("PART_INVALID", "part is invalid: expired, so send it again");
             }
         }
 
@@ -135,7 +132,7 @@ export class ObjectFileServer {
         const parts = input.parts.map(({ digest }) => digest);
         const stored = await blobs.lease(parts, now + PART_MILLISECONDS);
         if (parts.some((part) => !stored.has(part))) {
-            throw ObjectError.of("PART_INVALID", "part is invalid: it is gone, so send it again");
+            throw ObjectError.of("PART_INVALID", "part is invalid: gone, so send it again");
         }
 
         // read a picture's size from its first bytes
@@ -202,7 +199,7 @@ export class ObjectFileServer {
         // refuse a path that is no digest
         const digest = Digest.safeParse(named);
         if (!digest.success) {
-            throw ObjectError.of("PART_INVALID", `part '${named}' is invalid: it is no digest`);
+            throw ObjectError.of("PART_INVALID", `part '${named}' is invalid: not a digest`);
         }
 
         // take its bytes
@@ -216,7 +213,7 @@ export class ObjectFileServer {
         // refuse a body that is no file
         const input = ObjectFileInput.safeParse(await RequestBody.json(request, "a file"));
         if (!input.success) {
-            throw ObjectError.of("FILE_INVALID", "file is invalid: it must match its schema", {
+            throw ObjectError.of("FILE_INVALID", "file is invalid: must match its schema", {
                 cause: input.error,
             });
         }
@@ -341,7 +338,7 @@ async function* limited(
         if (counted.size > PART_BYTES) {
             throw ObjectError.of(
                 "PART_INVALID",
-                `part is invalid: it is longer than ${String(PART_BYTES)} bytes`,
+                `part is invalid: longer than ${String(PART_BYTES)} bytes`,
             );
         }
         yield chunk;
@@ -353,7 +350,7 @@ function stepsOf(path: string): string[] {
     try {
         return path.split("/").slice(1).map(decodeURIComponent);
     } catch (error) {
-        throw ObjectError.of("FILE_INVALID", `file '${path}' is invalid: it does not decode`, {
+        throw ObjectError.of("FILE_INVALID", `file '${path}' is invalid: does not decode`, {
             cause: error,
         });
     }

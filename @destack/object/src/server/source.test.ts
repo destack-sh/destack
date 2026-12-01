@@ -991,7 +991,7 @@ test("answer replicated queries", async () => {
         renamed: [
             "PRECONDITION_FAILED",
             "REPLICA_BLOCKED",
-            "cannot change 'realm' rows: they are replicas here, so send changes to their home",
+            "cannot change 'realm' rows: replicas here, so send changes to their home",
         ],
     });
 });
@@ -1216,7 +1216,7 @@ test("filter replicated rows by permission", async () => {
         [
             "BAD_REQUEST",
             "PERMISSION_INVALID",
-            "permission 'lend' is invalid: object loan has no such permission",
+            "permission 'lend' is invalid: unknown to object loan",
         ],
     ]);
 });

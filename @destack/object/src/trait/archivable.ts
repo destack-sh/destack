@@ -115,12 +115,12 @@ export const Archivable = {
         if (kind === "archive" && isArchived) {
             throw ObjectError.of(
                 "ARCHIVE_BLOCKED",
-                `cannot archive ${object.name}: it is already archived`,
+                `cannot archive ${object.name}: already archived`,
             );
         } else if (kind === "unarchive" && !isArchived) {
             throw ObjectError.of(
                 "ARCHIVE_BLOCKED",
-                `cannot unarchive ${object.name}: it is not archived`,
+                `cannot unarchive ${object.name}: not archived`,
             );
         }
 

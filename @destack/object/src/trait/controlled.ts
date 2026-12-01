@@ -102,14 +102,14 @@ export const Controlled = {
             if (observedGeneration > context.target.generation) {
                 throw ObjectError.of(
                     "GENERATION_CONFLICT",
-                    `cannot reconcile ${context.object.name} at generation '${observedGeneration}': it is at '${context.target.generation}'`,
+                    `cannot reconcile ${context.object.name} at generation '${observedGeneration}': at '${context.target.generation}'`,
                 );
             }
             // refuse a field the object lacks, which writing would drop
             else if (unknown !== undefined) {
                 throw ObjectError.of(
                     "OBSERVATION_INVALID",
-                    `field '${unknown}' is invalid: it must be a field of ${context.object.name}`,
+                    `field '${unknown}' is invalid: must be a field of ${context.object.name}`,
                 );
             }
 
@@ -155,7 +155,7 @@ export const Controlled = {
             if (context.target.deletedAt === null) {
                 throw ObjectError.of(
                     "DELETION_BLOCKED",
-                    `cannot finish deleting ${context.object.name}: it is not being deleted`,
+                    `cannot finish deleting ${context.object.name}: not being deleted`,
                 );
             }
 

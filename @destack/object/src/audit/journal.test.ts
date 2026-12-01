@@ -55,7 +55,7 @@ test("refuse a second outcome", async () => {
         expect(await refusal(storage.recorder.append(conflicting))).toEqual([
             "PRECONDITION_FAILED",
             "CALL_BLOCKED",
-            `cannot record call '${running.execution.id}': it has conflicting contents`,
+            `cannot record call '${running.execution.id}': has conflicting contents`,
         ]);
         expect(await storage.calls("universe")).toEqual([finished]);
     } finally {

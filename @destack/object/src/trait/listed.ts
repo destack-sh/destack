@@ -54,10 +54,10 @@ export const Listed = {
             (name) => object.fields[name] === undefined || guarded.has(name),
         );
         if (object.fields["visibility"] === undefined) {
-            throw new TypeError(`listed object '${object.name}' is invalid: it has no visibility`);
+            throw new TypeError(`listed object '${object.name}' is invalid: missing visibility`);
         } else if (refused !== undefined) {
             throw new TypeError(
-                `listed object '${object.name}' is invalid: it lists '${refused}', which it lacks or guards`,
+                `listed object '${object.name}' is invalid: lists '${refused}', which it lacks or guards`,
             );
         }
     },

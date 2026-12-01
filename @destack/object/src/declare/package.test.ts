@@ -69,7 +69,7 @@ test("refuse overlapping mounts", async () => {
     expect(await refusal(() => defineMount({ name: "root", path: "/" }))).toEqual([
         "BAD_REQUEST",
         "DEFINITION_INVALID",
-        "mount 'root' path '/' is invalid: it is not below the package",
+        "mount 'root' path '/' is invalid: not below the package",
     ]);
 
     // refuse a mount at another's path, and one below it
@@ -86,7 +86,7 @@ test("refuse overlapping mounts", async () => {
     ).toEqual([
         "BAD_REQUEST",
         "DEFINITION_INVALID",
-        "mount path '/npm' is invalid: it overlaps another",
+        "mount path '/npm' is invalid: overlaps another",
     ]);
     expect(
         await refusal(() =>
@@ -98,7 +98,7 @@ test("refuse overlapping mounts", async () => {
     ).toEqual([
         "BAD_REQUEST",
         "DEFINITION_INVALID",
-        "mount path '/npm/tarballs' is invalid: it overlaps another",
+        "mount path '/npm/tarballs' is invalid: overlaps another",
     ]);
 });
 
@@ -131,7 +131,7 @@ test("refuse duplicate names", async () => {
         ),
     ]).toEqual([
         "done",
-        ["BAD_REQUEST", "DEFINITION_INVALID", "declaration 'api' is invalid: it is a duplicate"],
+        ["BAD_REQUEST", "DEFINITION_INVALID", "declaration 'api' is invalid: a duplicate"],
     ]);
 });
 

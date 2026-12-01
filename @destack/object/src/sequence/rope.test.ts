@@ -187,7 +187,7 @@ test("rewrite only named chunks", () => {
 test("refuse unknown elements", () => {
     const rope = new TextRope([new TextSequence([{ run: "a", start: 0, text: "one" }])]);
     expect(() => rope.apply({ delete: [{ run: "b.1", start: 0, text: 1 }] })).toThrow(
-        new RangeError("element 'b.1' at offset 0 is invalid: no chunk has it"),
+        new RangeError("element 'b.1' at offset 0 is invalid: missing chunk"),
     );
 });
 

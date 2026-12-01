@@ -137,7 +137,7 @@ export class RelationGraph {
                 else if ((object.scope === Scope.universe.id) !== isGlobal) {
                     throw ObjectError.of(
                         "SCOPE_INVALID",
-                        `object '${objectName}' is invalid: it is not in scope '${scope}'`,
+                        `object '${objectName}' is invalid: not in scope '${scope}'`,
                     );
                 }
 
@@ -159,7 +159,7 @@ export class RelationGraph {
         if (permission !== undefined && !object.permissions.includes(permission)) {
             throw ObjectError.of(
                 "PERMISSION_INVALID",
-                `permission '${permission}' is invalid: object ${object.name} has no such permission`,
+                `permission '${permission}' is invalid: unknown to object ${object.name}`,
             );
         }
 
@@ -203,7 +203,7 @@ export class RelationGraph {
         if (relation === undefined || target === undefined) {
             throw ObjectError.of(
                 "INCLUDE_INVALID",
-                `include '${name}' is invalid: object ${object.name} has no such include`,
+                `include '${name}' is invalid: unknown to object ${object.name}`,
             );
         }
 

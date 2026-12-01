@@ -387,12 +387,12 @@ test("refuse invalid calls and keys", async () => {
         [
             "BAD_REQUEST",
             "DEFINITION_INVALID",
-            "action 'note.newNote' is invalid: its call reads 'title', which is no input of it",
+            "action 'note.newNote' is invalid: unknown call input 'title'",
         ],
         [
             "BAD_REQUEST",
             "DEFINITION_INVALID",
-            "key combinations 'o', 'hyper+o' of action 'open-note' are invalid: editors do not write them",
+            "key combinations 'o', 'hyper+o' of action 'open-note' are invalid: reserved by editors",
         ],
     ]);
 });
@@ -457,12 +457,12 @@ test("list a package's actions", async () => {
             [
                 "BAD_REQUEST",
                 "DEFINITION_INVALID",
-                "action 'task.mark' is invalid: it calls 'create', but has the name of method 'mark'",
+                "action 'task.mark' is invalid: calls 'create', but has the name of method 'mark'",
             ],
             [
                 "BAD_REQUEST",
                 "DEFINITION_INVALID",
-                "action 'finish' is invalid: it calls 'task', so its name starts with 'task.'",
+                "action 'finish' is invalid: calls 'task', so its name starts with 'task.'",
             ],
         ],
     });
@@ -1095,7 +1095,7 @@ test("refuse invalid inputs", async () => {
         [
             "PRECONDITION_FAILED",
             "CALL_BLOCKED",
-            "cannot call 'team.create': it does not apply to team 'team-1'",
+            "cannot call 'team.create': does not apply to team 'team-1'",
         ],
     ]);
 });

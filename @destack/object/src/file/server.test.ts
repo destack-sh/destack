@@ -119,14 +119,14 @@ test("refuse invalid parts", async () => {
         expired: await refusal(files.complete("user-a", input)),
     }).toEqual({
         other: ["BAD_REQUEST", "PART_INVALID", "part is invalid: its bytes have another digest"],
-        another: ["BAD_REQUEST", "PART_INVALID", "part is invalid: the caller did not send it"],
+        another: ["BAD_REQUEST", "PART_INVALID", "part is invalid: not sent"],
         longer: [
             "BAD_REQUEST",
             "PART_INVALID",
             "part is invalid: only the last part of a file is shorter",
         ],
-        empty: ["BAD_REQUEST", "PART_INVALID", "part is invalid: it is empty"],
-        expired: ["BAD_REQUEST", "PART_INVALID", "part is invalid: it expired, so send it again"],
+        empty: ["BAD_REQUEST", "PART_INVALID", "part is invalid: empty"],
+        expired: ["BAD_REQUEST", "PART_INVALID", "part is invalid: expired, so send it again"],
     });
 });
 

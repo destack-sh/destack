@@ -73,7 +73,7 @@ export const EventLog = {
         if (unserved !== undefined) {
             throw ObjectError.of(
                 "EVENTS_INVALID",
-                `filter '${unserved}' is invalid: ${context.object.name} lists from the event log, which cannot filter by it`,
+                `filter '${unserved}' is invalid: unsupported by the event log of ${context.object.name}`,
             );
         }
 
@@ -153,7 +153,7 @@ export const EventLog = {
         if (field === undefined || field[0] !== "time" || others.length > 0) {
             throw ObjectError.of(
                 "ORDER_INVALID",
-                `order of ${context.object.name} is invalid: it can only list in time order`,
+                `order of ${context.object.name} is invalid: can only list in time order`,
             );
         }
 

@@ -181,7 +181,7 @@ export const ObjectPolicy = {
         if (seeing?.isAllowed !== true) {
             throw ObjectError.of(
                 "LOOKUP_DENIED",
-                `lookup of '${permission}' on ${object.type} is forbidden: it needs '${visibility ?? "a visibility permission"}'`,
+                `lookup of '${permission}' on ${object.type} is forbidden: needs '${visibility ?? "a visibility permission"}'`,
             );
         }
 
@@ -210,12 +210,12 @@ export const ObjectPolicy = {
         if (scope !== context.scope) {
             throw ObjectError.of(
                 "SCOPE_INVALID",
-                `${object.type} '${object.id}' is invalid: it is decided in '${scope}', not '${context.scope}'`,
+                `${object.type} '${object.id}' is invalid: decided in '${scope}', not '${context.scope}'`,
             );
         } else if (!Object.hasOwn(policy.definition.permissions, permission)) {
             throw ObjectError.of(
                 "PERMISSION_INVALID",
-                `permission '${permission}' is invalid: ${object.type} has no such permission`,
+                `permission '${permission}' is invalid: unknown to ${object.type}`,
             );
         }
 
@@ -235,7 +235,7 @@ export const ObjectPolicy = {
         if (scope !== context.scope) {
             throw ObjectError.of(
                 "SCOPE_INVALID",
-                `relationship on ${request.object.type} '${request.object.id}' is invalid: it is in '${scope}', not '${context.scope}'`,
+                `relationship on ${request.object.type} '${request.object.id}' is invalid: in '${scope}', not '${context.scope}'`,
             );
         }
     },
@@ -266,10 +266,7 @@ export const ObjectPolicy = {
                 message: `${object.type} '${object.id}' not found`,
             });
         } else if (deleted === "exclude" && deletedAt !== undefined && deletedAt !== null) {
-            throw ObjectError.of(
-                "OBJECT_BLOCKED",
-                `cannot change ${object.type}: it is in the trash`,
-            );
+            throw ObjectError.of("OBJECT_BLOCKED", `cannot change ${object.type}: in the trash`);
         }
 
         return { type, row: schema.jsonObject().parse(row) };

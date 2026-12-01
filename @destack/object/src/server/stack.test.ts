@@ -308,17 +308,13 @@ test("declare records in reference order", async () => {
         await refused({ badges: { lost: { holder: { id: redSticker?.id, scope: "enclosing" } } } }),
         await refused({ badges: { lost: { holder: { id: user, scope: "self" } } } }),
     ]).toEqual([
-        ["BAD_REQUEST", "DECLARATION_INVALID", "sticker 'blue' is invalid: it is unknown"],
-        ["BAD_REQUEST", "DECLARATION_INVALID", `sticker '${missing}' is invalid: it is unknown`],
+        ["BAD_REQUEST", "DECLARATION_INVALID", "sticker 'blue' is invalid: unknown"],
+        ["BAD_REQUEST", "DECLARATION_INVALID", `sticker '${missing}' is invalid: unknown`],
+        ["BAD_REQUEST", "DECLARATION_INVALID", `sticker '${redSticker?.id}' is invalid: unknown`],
         [
             "BAD_REQUEST",
             "DECLARATION_INVALID",
-            `sticker '${redSticker?.id}' is invalid: it is unknown`,
-        ],
-        [
-            "BAD_REQUEST",
-            "DECLARATION_INVALID",
-            `user '${user}' is invalid: it is global and has no scope`,
+            `user '${user}' is invalid: global, without a scope`,
         ],
     ]);
 });
@@ -495,7 +491,7 @@ test("apply in dependency order", async () => {
     ]);
     expect(
         await refusal(apply({ notes: {}, labels: { stray: { note: "missing", text: "stray" } } })),
-    ).toEqual(["BAD_REQUEST", "DECLARATION_INVALID", "note 'missing' is invalid: it is unknown"]);
+    ).toEqual(["BAD_REQUEST", "DECLARATION_INVALID", "note 'missing' is invalid: unknown"]);
 
     // defer a waiting declaration, writing the others of its type and retiring nothing
     expect(
@@ -920,22 +916,22 @@ test("adopt and release records", async () => {
             [
                 "BAD_REQUEST",
                 "DECLARATION_INVALID",
-                "card 'welcome' is invalid: it already declares another record",
+                "card 'welcome' is invalid: already declares another record",
             ],
             [
                 "BAD_REQUEST",
                 "DECLARATION_INVALID",
-                `card '${first.id}' is invalid: another declaration manages it`,
+                `card '${first.id}' is invalid: managed by another declaration`,
             ],
             [
                 "BAD_REQUEST",
                 "DECLARATION_INVALID",
-                `card 'other' is invalid: it adopts '${second.id}' but does not declare 'other'`,
+                `card 'other' is invalid: adopts '${second.id}' but does not declare 'other'`,
             ],
             [
                 "BAD_REQUEST",
                 "DECLARATION_INVALID",
-                "card 'welcome' is invalid: it is both declared and released",
+                "card 'welcome' is invalid: both declared and released",
             ],
         ],
         released: [null, true, "Welcome"],

@@ -268,7 +268,7 @@ test("answer at the rows' home", async () => {
         refused: [
             "FORBIDDEN",
             "GRANT_REFUSES_PERMISSION_DENIED",
-            `'person.write' in '${Scope.universe.id}' is forbidden: grant 'grant-01996ab0-0000-7000-8000-000000000043' does not give it`,
+            `'person.write' in '${Scope.universe.id}' is forbidden: outside grant 'grant-01996ab0-0000-7000-8000-000000000043'`,
         ],
         unchanged: "Ada",
         renamed: "Ada L.",

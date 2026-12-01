@@ -138,7 +138,7 @@ test("record running then ended calls", async () => {
         ).toEqual([
             "PRECONDITION_FAILED",
             "CALL_BLOCKED",
-            `cannot record call '${finished.execution.id}': it has conflicting contents`,
+            `cannot record call '${finished.execution.id}': has conflicting contents`,
         ]);
     } finally {
         await storage.close();

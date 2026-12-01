@@ -689,7 +689,7 @@ export class MethodContext<
     #unauthorized(): Error {
         return ObjectError.of(
             "STORE_ONLY_DENIED",
-            `authorization of ${this.object.name} is forbidden: it can only be authorized in its store`,
+            `authorization of ${this.object.name} is forbidden: can only be authorized in its store`,
         );
     }
 
@@ -888,7 +888,7 @@ export class MethodContext<
         if (row === undefined) {
             throw ObjectError.of(
                 "OBJECT_BLOCKED",
-                `cannot change ${this.object.name} '${id}': it is removed`,
+                `cannot change ${this.object.name} '${id}': removed`,
             );
         }
 

@@ -29,7 +29,7 @@ test("read through read-only methods", async () => {
     expect(await refusal(refused)).toEqual([
         "BAD_REQUEST",
         "PUSH_REQUIRED",
-        "client push of 'notebook.create' is required: it changes objects",
+        "client push of 'notebook.create' is required: changes objects",
     ]);
     expect([read.name, device.errors]).toEqual(["Travel", []]);
 });

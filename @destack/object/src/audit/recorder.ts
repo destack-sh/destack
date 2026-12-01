@@ -295,7 +295,7 @@ export class AuditRecorder {
     async append(call: JournalEntry): Promise<void> {
         // require this recorder's context
         if (canonicalize(call.execution.context) !== canonicalize(this.#context)) {
-            throw ObjectError.of("CALL_INVALID", "call is invalid: it belongs to another context");
+            throw ObjectError.of("CALL_INVALID", "call is invalid: belongs to another context");
         }
 
         await this.#journal.write([{ entry: call, recording: { isAudited: true } }]);

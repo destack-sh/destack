@@ -108,7 +108,7 @@ test("store predefined rows", async () => {
 
     // list the free tier, then write it by identifier, by match and by a chosen identifier
     const { items } = await store.query(caller, tier.call("list", { spaceId }));
-    const predefined = `cannot write tier '${FREE}': it is predefined`;
+    const predefined = `cannot write tier '${FREE}': predefined`;
     expect({
         listed: items.map((item) => [item.id, item.name]),
         updated: await mutate(tier.call("update", { spaceId, id: FREE, name: "gratis" })),

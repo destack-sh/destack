@@ -266,7 +266,7 @@ export const Recoverable = {
                 if (!Recoverable.isPurged(context.target)) {
                     throw ObjectError.of(
                         "PURGE_BLOCKED",
-                        `cannot discard ${context.object.name}: it is not purged`,
+                        `cannot discard ${context.object.name}: not purged`,
                     );
                 }
 
@@ -295,19 +295,16 @@ export const Recoverable = {
         const target = context.target;
         const requested = target.deletedAt;
         if (requested === null) {
-            throw ObjectError.of(
-                "DELETION_BLOCKED",
-                `cannot restore ${object.name}: it is not deleted`,
-            );
+            throw ObjectError.of("DELETION_BLOCKED", `cannot restore ${object.name}: not deleted`);
         } else if (Recoverable.isPurged(target)) {
-            throw ObjectError.of("PURGE_BLOCKED", `cannot restore ${object.name}: it is purged`);
+            throw ObjectError.of("PURGE_BLOCKED", `cannot restore ${object.name}: purged`);
         } else if (
             context.now - requested >=
             Duration.milliseconds(Recoverable.readRecovery(context).within)
         ) {
             throw ObjectError.of(
                 "RECOVERY_BLOCKED",
-                `cannot restore ${object.name}: it is past its recovery window`,
+                `cannot restore ${object.name}: past its recovery window`,
             );
         }
 
@@ -356,15 +353,9 @@ export const Recoverable = {
         const { object } = context;
         const target = context.target;
         if (target.deletedAt === null) {
-            throw ObjectError.of(
-                "DELETION_BLOCKED",
-                `cannot purge ${object.name}: it is not deleted`,
-            );
+            throw ObjectError.of("DELETION_BLOCKED", `cannot purge ${object.name}: not deleted`);
         } else if (Recoverable.isPurged(target)) {
-            throw ObjectError.of(
-                "PURGE_BLOCKED",
-                `cannot purge ${object.name}: it is already purged`,
-            );
+            throw ObjectError.of("PURGE_BLOCKED", `cannot purge ${object.name}: already purged`);
         }
     },
 

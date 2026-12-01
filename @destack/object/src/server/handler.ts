@@ -239,14 +239,14 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
         else if (caller === undefined) {
             throw ObjectError.of(
                 "VERSION_INVALID",
-                `${VERSION_HEADER} '${header}' is invalid: it must be a version`,
+                `${VERSION_HEADER} '${header}' is invalid: must be a version`,
             );
         }
         // refuse a retired release
         else if (since !== undefined && Version.compare(caller, since) < 0) {
             throw ObjectError.of(
                 "VERSION_BLOCKED",
-                `cannot call package '${name}': it no longer serves releases before '${since}'`,
+                `cannot call package '${name}': retired releases before '${since}'`,
             );
         }
 
@@ -262,7 +262,7 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
         if (header === null || caller === undefined || caller > served) {
             throw ObjectError.of(
                 "VERSION_INVALID",
-                `${EDITION_HEADER} '${header}' is invalid: it must be an edition up to '${served}'`,
+                `${EDITION_HEADER} '${header}' is invalid: must be an edition up to '${served}'`,
             );
         }
 
@@ -288,7 +288,7 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
         if (!decoded.success) {
             throw ObjectError.of(
                 "CONVERSION_INVALID",
-                "converted input is invalid: it must be a JSON object",
+                "converted input is invalid: must be a JSON object",
             );
         }
         const converted = Expression.upgrade(convert, decoded.data, caller, served);

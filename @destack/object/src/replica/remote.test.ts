@@ -92,7 +92,7 @@ test("call by descriptions", async () => {
     expect(await refusal(client.run(type("note"), "archive", {}))).toEqual([
         "BAD_REQUEST",
         "METHOD_INVALID",
-        "method 'archive' is invalid: 'note' has no such method",
+        "method 'archive' is invalid: unknown to 'note'",
     ]);
 });
 

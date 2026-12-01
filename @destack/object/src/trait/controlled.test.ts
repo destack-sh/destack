@@ -316,7 +316,7 @@ test("refuse unknown observed fields", async () => {
         [
             "BAD_REQUEST",
             "OBSERVATION_INVALID",
-            "field 'icon' is invalid: it must be a field of machine",
+            "field 'icon' is invalid: must be a field of machine",
         ],
         null,
     ]);

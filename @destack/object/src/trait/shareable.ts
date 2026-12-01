@@ -378,7 +378,7 @@ export const Shareable = {
         if (!grant.success) {
             throw ObjectError.of(
                 "CALL_INVALID",
-                "grant is invalid: it must have exactly one relation or role",
+                "grant is invalid: must have exactly one relation or role",
             );
         }
 
@@ -535,7 +535,7 @@ export const Shareable = {
             if (granting?.isAllowed !== true) {
                 throw ObjectError.of(
                     "EXPLAIN_DENIED",
-                    `access explanation of ${object.name} is forbidden: it needs '${grant}'`,
+                    `access explanation of ${object.name} is forbidden: needs '${grant}'`,
                 );
             }
             const resolved = await authorizer.resolve(

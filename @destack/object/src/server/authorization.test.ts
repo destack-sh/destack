@@ -121,7 +121,7 @@ test("check access under a grant", async () => {
         unknown: [
             "BAD_REQUEST",
             "PERMISSION_INVALID",
-            "permission 'edit' is invalid: space has no such permission",
+            "permission 'edit' is invalid: unknown to space",
         ],
     });
 });
@@ -154,7 +154,7 @@ test("look up subjects by page", async () => {
         carol: [
             "FORBIDDEN",
             "LOOKUP_DENIED",
-            "lookup of 'read' on space is forbidden: it needs 'read'",
+            "lookup of 'read' on space is forbidden: needs 'read'",
         ],
     });
 });
@@ -448,7 +448,7 @@ test("act by installation delegation", async () => {
 
     // refuse acting for the space without a grant, then act as the space with the installation acting
     expect([before, await ask()]).toEqual([
-        `GRANT_DENIED: space '${spaceId}' is forbidden: installation '${INSTALLATION}' has no grant to act for it`,
+        `GRANT_DENIED: space '${spaceId}' is forbidden: missing grant for installation '${INSTALLATION}'`,
         { subject: spaceId, actors: [INSTALLATION], grant: grant.id, capabilities: [true, false] },
     ]);
 });

@@ -215,7 +215,7 @@ function handleOf<const Options extends PackageOptions, Identity extends object>
     if (foreign !== undefined) {
         throw PackageError.of(
             "DEFINITION_INVALID",
-            `object '${foreign.name}' is invalid: '${owner.name}' lists it, but only '${foreign.package.name}' can serve it`,
+            `object '${foreign.name}' is invalid: listed by '${owner.name}', served by '${foreign.package.name}' only`,
         );
     }
 
@@ -227,7 +227,7 @@ function handleOf<const Options extends PackageOptions, Identity extends object>
     if (overlap !== undefined) {
         throw PackageError.of(
             "DEFINITION_INVALID",
-            `mount path '${overlap}' is invalid: it overlaps another`,
+            `mount path '${overlap}' is invalid: overlaps another`,
         );
     }
 
@@ -306,7 +306,7 @@ export function defineMount<const Name extends string>(
     if (!MountPath.safeParse(options.path).success) {
         throw PackageError.of(
             "DEFINITION_INVALID",
-            `mount '${options.name}' path '${options.path}' is invalid: it is not below the package`,
+            `mount '${options.name}' path '${options.path}' is invalid: not below the package`,
         );
     }
 
@@ -345,7 +345,7 @@ function byName<Named extends { readonly name: string }>(
         if (Object.hasOwn(keyed, declaration.name)) {
             throw PackageError.of(
                 "DEFINITION_INVALID",
-                `declaration '${declaration.name}' is invalid: it is a duplicate`,
+                `declaration '${declaration.name}' is invalid: a duplicate`,
             );
         }
         keyed[declaration.name] = declaration;
@@ -365,7 +365,7 @@ function byRoute(
         if (Object.hasOwn(keyed, route)) {
             throw PackageError.of(
                 "DEFINITION_INVALID",
-                `object '${declaration.name}' is invalid: it is a duplicate`,
+                `object '${declaration.name}' is invalid: a duplicate`,
             );
         }
         keyed[route] = declaration;

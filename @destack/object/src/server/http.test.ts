@@ -914,7 +914,7 @@ test("end waits on stop", async () => {
         [
             "SERVICE_UNAVAILABLE",
             "SERVER_UNAVAILABLE",
-            "server 'waiting' is unavailable: it is stopped: the server drained and stopped",
+            "server 'waiting' is unavailable: stopped: the server drained and stopped",
         ],
         "stopped",
     ]);
@@ -1004,7 +1004,7 @@ test("refuse during drain", async () => {
     expect([answered.status, reason, message, server.health.status]).toEqual([
         503,
         "SERVER_UNAVAILABLE",
-        "server 'connections' is unavailable: it is draining: the server drains its requests",
+        "server 'connections' is unavailable: draining: the server drains its requests",
         "stopped",
     ]);
 });

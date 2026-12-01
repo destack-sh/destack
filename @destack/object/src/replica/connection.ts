@@ -371,7 +371,7 @@ export class ObjectConnection implements ObjectRemote {
         } else if (homes === undefined) {
             throw ObjectError.of(
                 "HOME_INVALID",
-                `home '${home}' is invalid: the follower of '${String(this.scope)}' cannot reach it`,
+                `home '${home}' is invalid: unreachable from the follower of '${String(this.scope)}'`,
             );
         }
 

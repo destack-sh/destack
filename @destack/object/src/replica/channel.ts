@@ -913,9 +913,7 @@ export class ChannelRemote implements ObjectRemote {
         else if (frame.kind === "stopped") {
             this.#serving = Promise.withResolvers<void>();
             for (const open of this.#open.values()) {
-                open.fail(
-                    ChannelRemote.#unavailable("the channel's node is unavailable: it stopped"),
-                );
+                open.fail(ChannelRemote.#unavailable("the channel's node is unavailable: stopped"));
             }
             this.#open.clear();
         }

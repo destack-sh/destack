@@ -139,7 +139,7 @@ test("plan a project", async () => {
                 budget: 900,
             }),
         ),
-    ).toEqual(["FORBIDDEN", "FIELD_DENIED", "field 'budget' is forbidden: it is not writable"]);
+    ).toEqual(["FORBIDDEN", "FIELD_DENIED", "field 'budget' is forbidden: not writable"]);
 
     // let everyone reading a task comment on it
     await bob.comment.create({

@@ -30,7 +30,7 @@ export class Page<Position extends schema.Schema> {
         if (!Number.isInteger(this.limit) || this.limit < 1 || this.limit > MAX_PAGE_LIMIT) {
             throw ObjectError.of(
                 "PAGE_LIMIT_INVALID",
-                `page limit is invalid: it must be between 1 and ${MAX_PAGE_LIMIT}`,
+                `page limit is invalid: must be between 1 and ${MAX_PAGE_LIMIT}`,
             );
         }
 
@@ -45,7 +45,7 @@ export class Page<Position extends schema.Schema> {
             } catch {
                 throw ObjectError.of(
                     "CURSOR_INVALID",
-                    "collection cursor is invalid: this collection did not issue it",
+                    "collection cursor is invalid: unknown to this collection",
                 );
             }
 
@@ -53,7 +53,7 @@ export class Page<Position extends schema.Schema> {
             if (JSON.stringify(cursor.scope) !== JSON.stringify(scope)) {
                 throw ObjectError.of(
                     "CURSOR_INVALID",
-                    "cursor is invalid: it belongs to another collection",
+                    "cursor is invalid: belongs to another collection",
                 );
             }
         }

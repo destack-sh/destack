@@ -332,7 +332,7 @@ function startingEdits(spans: readonly TextSpan[], allowed: TextSchema, run: str
         if (declared === undefined) {
             throw ObjectError.of(
                 "TEXT_EDIT_INVALID",
-                `mark ${type} is invalid: the field allows no such mark`,
+                `mark ${type} is invalid: disallowed in the field`,
             );
         }
         if (opened !== undefined) {
@@ -537,7 +537,7 @@ function holders(
         if (holder === undefined) {
             throw ObjectError.of(
                 "ELEMENT_INVALID",
-                `element '${element.run}' at offset ${element.offset} is invalid: no chunk has it`,
+                `element '${element.run}' at offset ${element.offset} is invalid: missing chunk`,
             );
         }
 
@@ -629,7 +629,7 @@ function applyEdits(
         } else if ("insert" in edit && !sequence.isContinuing(edit)) {
             throw ObjectError.of(
                 "RUN_INVALID",
-                `run '${edit.run}' is invalid: it continues at ${edit.start}, where none of its elements ends`,
+                `run '${edit.run}' is invalid: continues at ${edit.start}, inside an element`,
             );
         }
 

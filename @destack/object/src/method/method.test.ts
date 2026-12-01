@@ -405,7 +405,7 @@ test("share and narrow agents", async () => {
     await delegate(agent, [{ ...task.permission("write"), scope: spaceId }]);
     await expect(execute("get", { id: created.id })).rejects.toMatchObject({
         code: "FORBIDDEN",
-        message: `'read' on task '${created.id}' is forbidden: grant '${grantId}' does not give it`,
+        message: `'read' on task '${created.id}' is forbidden: outside grant '${grantId}'`,
         data: { grant: grantId, object: task.reference(spaceId, created.id) },
     });
     await delegate(agent, [{ ...task.permission("read"), scope: spaceId }]);
@@ -422,7 +422,7 @@ test("share and narrow agents", async () => {
     ).toEqual([
         "FORBIDDEN",
         "GRANT_DENIED",
-        `'write' on task '${planned}' is forbidden: grant '${grantId}' does not give it`,
+        `'write' on task '${planned}' is forbidden: outside grant '${grantId}'`,
     ]);
     expect(
         await refusal(
@@ -436,7 +436,7 @@ test("share and narrow agents", async () => {
     ).toEqual([
         "FORBIDDEN",
         "GRANT_DENIED",
-        `'write' on task '${created.id}' is forbidden: grant '${grantId}' does not give it`,
+        `'write' on task '${created.id}' is forbidden: outside grant '${grantId}'`,
     ]);
     await delegate(undefined, []);
 
@@ -504,7 +504,7 @@ test("guard fields and run transitions once", async () => {
                 estimate: 8,
             }),
         ),
-    ).toEqual(["FORBIDDEN", "FIELD_DENIED", "field 'estimate' is forbidden: it is not writable"]);
+    ).toEqual(["FORBIDDEN", "FIELD_DENIED", "field 'estimate' is forbidden: not writable"]);
     act(users.frank);
 
     // complete the task once and refuse a second and a guarded completion
@@ -582,7 +582,7 @@ test("update managed fields", async () => {
         renamed: [
             "PRECONDITION_FAILED",
             "DECLARATION_BLOCKED",
-            "cannot change 'task': it is managed by its declaration, so detach it first",
+            "cannot change 'task': managed by its declaration, so detach it first",
         ],
     });
 });
@@ -629,7 +629,7 @@ test("protect managed objects", async () => {
     ).toEqual([
         "PRECONDITION_FAILED",
         "DECLARATION_BLOCKED",
-        "cannot change 'task': it is managed by its declaration, so detach it first",
+        "cannot change 'task': managed by its declaration, so detach it first",
     ]);
 
     // delete once detached: hidden from lists, listed in the trash, restorable and purged at last
@@ -806,11 +806,7 @@ test("refuse trashed invitations", async () => {
     );
 
     // refuse a new invitation and the pending one's acceptance, and withdraw the pending one
-    const trashed = [
-        "PRECONDITION_FAILED",
-        "OBJECT_BLOCKED",
-        "cannot change task: it is in the trash",
-    ];
+    const trashed = ["PRECONDITION_FAILED", "OBJECT_BLOCKED", "cannot change task: in the trash"];
     expect({
         invited: await refusal(
             invite("create", { requestId: RequestId.create(environment), object, relationship }),
@@ -1291,7 +1287,7 @@ test("cancel overdue calls", async () => {
     ).toEqual([
         "SERVICE_UNAVAILABLE",
         "SETTLEMENT_UNAVAILABLE",
-        "settlement of 'task-copy.create' is unavailable: it exceeded its settlement grace period",
+        "settlement of 'task-copy.create' is unavailable: exceeded its settlement grace period",
     ]);
 
     // cancel it once by key

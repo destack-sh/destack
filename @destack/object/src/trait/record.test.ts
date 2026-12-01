@@ -409,7 +409,7 @@ test("limit one-method grants", async () => {
         [
             "FORBIDDEN",
             "GRANT_REFUSES_METHOD_DENIED",
-            `'team.get' in '${spaceId}' is forbidden: grant '${claim.id}' does not allow it`,
+            `'team.get' in '${spaceId}' is forbidden: outside grant '${claim.id}'`,
         ],
     ]);
 });

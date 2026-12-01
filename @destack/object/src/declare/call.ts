@@ -119,7 +119,7 @@ export class ActionCall {
         } else if (unknown !== undefined) {
             throw PackageError.of(
                 "DEFINITION_INVALID",
-                `action '${name}' is invalid: its call reads '${unknown}', which is no input of it`,
+                `action '${name}' is invalid: unknown call input '${unknown}'`,
             );
         } else if (several !== undefined) {
             throw PackageError.of(
@@ -396,7 +396,7 @@ export class ActionCall {
                 ) {
                     throw ObjectError.of(
                         "CALL_BLOCKED",
-                        `cannot call '${this.object.name}.${this.method}': it does not apply to ${reference.type} '${reference.id}'`,
+                        `cannot call '${this.object.name}.${this.method}': does not apply to ${reference.type} '${reference.id}'`,
                     );
                 }
                 rows.set(ObjectReference.key(reference), row);

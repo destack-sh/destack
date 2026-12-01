@@ -144,7 +144,7 @@ test("purge and restore records", async () => {
     expect(await refusal(execute(handled, "restore", { id: lapsed.id }))).toEqual([
         "PRECONDITION_FAILED",
         "RECOVERY_BLOCKED",
-        "cannot restore credential: it is past its recovery window",
+        "cannot restore credential: past its recovery window",
     ]);
 
     // reserve purging to the custodian, even for the owner deleting and restoring
@@ -185,13 +185,13 @@ test("purge and restore records", async () => {
     expect(await refusal(execute(handled, "purge", { id: created.id }))).toEqual([
         "PRECONDITION_FAILED",
         "PURGE_BLOCKED",
-        "cannot purge credential: it is already purged",
+        "cannot purge credential: already purged",
     ]);
     context = userContext(users.frank, spaceId, { environment: world });
     expect(await refusal(execute(handled, "restore", { id: created.id }))).toEqual([
         "PRECONDITION_FAILED",
         "PURGE_BLOCKED",
-        "cannot restore credential: it is purged",
+        "cannot restore credential: purged",
     ]);
 
     // purge the lapsed record as the system, through its handler, once
@@ -335,7 +335,7 @@ test("discard after purge", async () => {
     await discard();
     const remaining = await database.select({ id: letter.table.id }).from(letter.table);
     expect([kept, remaining]).toEqual([
-        ["PRECONDITION_FAILED", "PURGE_BLOCKED", "cannot discard letter: it is not purged"],
+        ["PRECONDITION_FAILED", "PURGE_BLOCKED", "cannot discard letter: not purged"],
         [],
     ]);
 });
@@ -429,7 +429,7 @@ test("trash and restore with children", async () => {
         refused: [
             "PRECONDITION_FAILED",
             "OBJECT_BLOCKED",
-            `cannot add to folder '${kept.id}': it is in the trash`,
+            `cannot add to folder '${kept.id}': in the trash`,
         ],
         restored: [
             ["First", "live"],

@@ -218,7 +218,7 @@ export const Move = {
         if (after !== undefined && position !== undefined) {
             throw ObjectError.of(
                 "MOVE_INVALID",
-                `move of ${object.name} is invalid: it takes either after or position`,
+                `move of ${object.name} is invalid: takes either after or position`,
             );
         } else if (position !== undefined) {
             return FractionalIndex.parse(position);
@@ -304,7 +304,7 @@ export const Move = {
             if (node === moved) {
                 throw ObjectError.of(
                     "MOVE_INVALID",
-                    `move of ${context.object.name} is invalid: it must stay outside its own subtree`,
+                    `move of ${context.object.name} is invalid: must stay outside its own subtree`,
                 );
             }
             visited.add(node);

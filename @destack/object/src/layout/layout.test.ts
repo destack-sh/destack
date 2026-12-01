@@ -59,7 +59,7 @@ test("read view groups", () => {
     expect(() => task.groupValues(grouped("title"))).toThrow(
         ObjectError.of(
             "DECLARATION_BROKEN",
-            "view 'board' groups by 'title', which is no enum, state, integer with choices, subject or reference to ordered objects",
+            "view 'board' groups by 'title', which is not an enum, state, integer with choices, subject or reference to ordered objects",
         ),
     );
 });
