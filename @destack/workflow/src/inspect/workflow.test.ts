@@ -1,6 +1,5 @@
 import { schema } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
-import type {} from "@destack/package/import-meta";
 import { defineWorkflow } from "../workflow/workflow.ts";
 import { describeWorkflow } from "./workflow.ts";
 import { NO_OUTPUT } from "../workflow/workflow.ts";
@@ -52,7 +51,7 @@ const tally = defineWorkflow(
     MODULE,
 );
 
-test("describe a workflow's schemas, retries, timeout, expiry, limits and triggers, and a caller's limit", () => {
+test("describe a workflow", () => {
     expect([describeWorkflow(digest), describeWorkflow(tally).limits]).toEqual([
         {
             name: "digest",
@@ -107,7 +106,7 @@ test("describe a workflow's schemas, retries, timeout, expiry, limits and trigge
     ]);
 });
 
-test("refuse describing a schedule whose calendar the cron parser does not know", async () => {
+test("refuse unknown calendars", async () => {
     // declare a workflow on minute 61, which no hour has, and which the declaration takes as given
     const nightly = defineWorkflow(
         {

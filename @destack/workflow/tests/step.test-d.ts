@@ -1,8 +1,8 @@
 import { schema } from "@destack/schema";
 import { expectTypeOf, test } from "@destack/test";
-import { defineWorkflow, NO_OUTPUT, type Workflow, type WorkflowCode } from "../src/index.ts";
-import { note } from "./workflow.ts";
-import { NOTES } from "./package.ts";
+import { defineWorkflow, NO_OUTPUT, type Workflow, type WorkflowCode } from "@destack/workflow";
+import { note } from "./fixture/workflow.ts";
+import { NOTES } from "./fixture/package.ts";
 import { t } from "@destack/locale";
 
 /** A workflow waiting for nothing beside change requests. */

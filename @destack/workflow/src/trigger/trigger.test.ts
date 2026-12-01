@@ -1,6 +1,5 @@
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import type {} from "@destack/package/import-meta";
 import { describeWorkflow } from "../inspect/index.ts";
 import { defineWorkflow } from "../workflow/workflow.ts";
 import { ChangeTrigger, ScheduleTrigger, WebhookTrigger } from "./trigger.ts";
@@ -46,7 +45,7 @@ const summarize = defineWorkflow(
     MODULE,
 );
 
-test("describe a workflow's schedule and change triggers with what fires them", () => {
+test("describe triggers", () => {
     expect(describeWorkflow(summarize).triggers).toEqual([
         {
             name: "daily",
@@ -71,7 +70,7 @@ test("describe a workflow's schedule and change triggers with what fires them", 
     ]);
 });
 
-test("refuse a change trigger starting with a snapshot of created rows that does not fire on creations", () => {
+test("refuse snapshot creation triggers", () => {
     expect(
         () =>
             new ChangeTrigger("removed", {
@@ -83,7 +82,7 @@ test("refuse a change trigger starting with a snapshot of created rows that does
     );
 });
 
-test("refuse a change trigger acting for the change's actor from a snapshot", () => {
+test("refuse snapshot actor triggers", () => {
     expect(
         () =>
             new ChangeTrigger("seeded", {
@@ -95,7 +94,7 @@ test("refuse a change trigger acting for the change's actor from a snapshot", ()
     );
 });
 
-test("key each event, ordering changes as the log orders them", () => {
+test("key events in log order", () => {
     // key an occurrence by its time, a delivery by its parameters and sender, and a change by its position and row
     const delivery = {
         id: "d-1",

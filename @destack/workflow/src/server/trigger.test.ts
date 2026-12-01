@@ -1,11 +1,11 @@
-import { implementWorkflow } from "../src/server/index.ts";
+import { implementWorkflow } from "./index.ts";
 import { ResourceHandle, Secret } from "@destack/resource";
 import { ResourceContext } from "@destack/resource/context";
 import { schema } from "@destack/schema";
 import { RequestId } from "@destack/sync";
 import { Change } from "@destack/db";
 import { expect, refusal, test } from "@destack/test";
-import { defineWebhook, defineWorkflow, StandardSignature } from "../src/index.ts";
+import { defineWebhook, defineWorkflow, StandardSignature, NO_OUTPUT } from "../index.ts";
 import {
     alice,
     note,
@@ -13,10 +13,9 @@ import {
     openServed,
     openWorkflow,
     type TestWorkflow,
-} from "./workflow.ts";
+} from "../../tests/fixture/workflow.ts";
 import { TEST_START } from "@destack/object/test";
-import { NOTES } from "./package.ts";
-import { NO_OUTPUT } from "../src/index.ts";
+import { NOTES } from "../../tests/fixture/package.ts";
 import { t } from "@destack/locale";
 
 /** A minute, in milliseconds. */
@@ -165,7 +164,7 @@ const EVERY_MINUTE = {
     deadline: 10_000,
 } as const;
 
-test("fire a declared schedule's occurrences once each, skipping one that overlaps a running run, and refuse changing it as a space's manager", async () => {
+test("fire declared schedules once", async () => {
     // sleep ninety seconds in each run, so the second occurrence overlaps the first run
     const fixture = await openWorkflow(minutely, async (step) => {
         await step.sleep("work", { seconds: 90 });
@@ -202,7 +201,7 @@ test("fire a declared schedule's occurrences once each, skipping one that overla
     });
 });
 
-test("fire a schedule a space's manager creates with its stored input, and none while paused", async () => {
+test("fire created schedules", async () => {
     const fixture = await openWorkflow(scheduled, async () => {});
 
     // create a schedule every minute as alice, and pause it after its first occurrence
@@ -221,7 +220,7 @@ test("fire a schedule a space's manager creates with its stored input, and none 
     expect([first.map((row) => row["input"]), paused.length]).toEqual([[{ at: 0 }], 1]);
 });
 
-test("refuse a created schedule whose input the workflow refuses", async () => {
+test("refuse invalid schedule input", async () => {
     const fixture = await openWorkflow(scheduled, async () => {});
 
     // create a schedule whose runs' input has no time
@@ -239,7 +238,7 @@ test("refuse a created schedule whose input the workflow refuses", async () => {
     ]);
 });
 
-test("start one run per note a change trigger admits, from now on", async () => {
+test("start per admitted change", async () => {
     // start a tick for each note titled urgent created after the trigger begins
     const fixture = await openWorkflow(urgent, async () => {});
     await fixture.waitUntil(() => true);
@@ -266,7 +265,7 @@ test("start one run per note a change trigger admits, from now on", async () => 
     expect(inputs.toSorted((left, right) => left.at - right.at)).toEqual(urgentAt);
 });
 
-test("start a run in each workflow whose trigger of one name admits a change", async () => {
+test("start every matching trigger", async () => {
     // serve urgent and alarm, both with a trigger named urgent
     const fixture = await openServed(urgent, implementWorkflow(urgent, { run: async () => {} }), [
         implementWorkflow(alarm, { run: async () => {} }),
@@ -287,7 +286,7 @@ test("start a run in each workflow whose trigger of one name admits a change", a
     expect([runs.length, alarms.map((row) => row["state"])]).toEqual([1, ["completed"]]);
 });
 
-test("start no run while a change trigger is paused, and catch up on its changes once resumed", async () => {
+test("catch up after pause", async () => {
     // pause the urgent trigger once it began
     const fixture = await openWorkflow(urgent, async () => {});
     await fixture.waitUntil(() => true);
@@ -315,7 +314,7 @@ test("start no run while a change trigger is paused, and catch up on its changes
     expect([paused.length, resumed.length]).toEqual([0, 2]);
 });
 
-test("keep an idle change trigger's checkpoint past a week, starting a run for a later note", async () => {
+test("keep idle checkpoints", async () => {
     // let an active trigger idle past a week a day at a time, and compact the log
     const fixture = await openWorkflow(urgent, async () => {});
     await fixture.waitUntil(() => true);
@@ -339,7 +338,7 @@ test("keep an idle change trigger's checkpoint past a week, starting a run for a
     expect([row?.["state"], runs.length]).toEqual(["active", 1]);
 });
 
-test("stop a change trigger paused past its slot's retention, and start over from now once reset", async () => {
+test("reset expired triggers", async () => {
     // pause the urgent trigger once it began, and write an urgent note while it is paused
     const fixture = await openWorkflow(urgent, async () => {});
     await fixture.waitUntil(() => true);
@@ -384,7 +383,7 @@ test("stop a change trigger paused past its slot's retention, and start over fro
     ]);
 });
 
-test("start one run per delivery verified with the bound secret, refusing a forged one", async () => {
+test("verify webhook deliveries", async () => {
     // serve a tick per delivery signed with the secret the installation binds
     const resources = new ResourceContext().bind(appSecret, Secret.of(SOURCE_SECRET));
     const fixture = await openWorkflow(
@@ -410,7 +409,7 @@ test("start one run per delivery verified with the bound secret, refusing a forg
     expect([statuses, runs.length]).toEqual([[202, 202, 401], 1]);
 });
 
-test("verify a delivery signed with a rotated secret's previous version while it still retires", async () => {
+test("verify rotated secrets", async () => {
     // bind a secret rotated once, its previous version retiring beside the current one
     const previous = { version: 1, value: { encoding: "text" as const, value: SOURCE_SECRET } };
     const current = { version: 2, value: { encoding: "text" as const, value: ROTATED_SECRET } };

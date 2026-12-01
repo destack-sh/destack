@@ -1,10 +1,10 @@
-import { implementWorkflow } from "../src/server/index.ts";
+import { implementWorkflow } from "../server/index.ts";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { Task, TaskInput, TaskOutput, defineWorkflow } from "../src/index.ts";
-import { alice, note, openServed } from "./workflow.ts";
+import { Task, TaskInput, TaskOutput, defineWorkflow } from "../index.ts";
+import { alice, note, openServed } from "../../tests/fixture/workflow.ts";
 import { TEST_START } from "@destack/object/test";
-import { NOTES } from "./package.ts";
+import { NOTES } from "../../tests/fixture/package.ts";
 import { t } from "@destack/locale";
 
 /** The notes package's tasks. */
@@ -13,7 +13,7 @@ const task = defineWorkflow(
     NOTES,
 );
 
-test("make a task's call once at its time as its actor, answering the call's result", async () => {
+test("call a task once on time", async () => {
     // start a note's creation as alice to run in a minute
     const fixture = await openServed(
         task,

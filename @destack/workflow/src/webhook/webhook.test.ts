@@ -1,7 +1,6 @@
 import { expect, refusal, test } from "@destack/test";
 import { Failure } from "@destack/error";
 import { schema } from "@destack/schema";
-import type {} from "@destack/package/import-meta";
 import { ResourceHandle, type Secret } from "@destack/resource";
 import { describeTrigger, describeWebhook } from "../inspect/index.ts";
 import { WebhookTrigger } from "../trigger/trigger.ts";
@@ -43,7 +42,7 @@ function post(headers: Headers, body: string): Request {
     return new Request("https://hooks.test/webhooks/standard", { method: "POST", headers, body });
 }
 
-test("sign the Standard Webhooks reference example exactly", async () => {
+test("sign the reference example", async () => {
     const world = testSimulation().environment("sender");
     const standard = await new StandardSignature().sign(
         STANDARD_EXAMPLE.message,
@@ -57,7 +56,7 @@ test("sign the Standard Webhooks reference example exactly", async () => {
     ]);
 });
 
-test("read a verified Standard Webhooks delivery's event type from its payload", async () => {
+test("read verified event types", async () => {
     // accept the reference signature among others
     const { crypto } = testSimulation().environment("hooks");
     const signature = new StandardSignature();
@@ -100,7 +99,7 @@ test("read a verified Standard Webhooks delivery's event type from its payload",
     ).toEqual(["BAD_REQUEST", "EVENT_TYPE_REQUIRED", "standard webhook payload type is required"]);
 });
 
-test("describe a declared webhook with its bound secret, and a trigger naming it by reference", () => {
+test("describe declared webhooks", () => {
     // declare a webhook verified with a bound secret, and a trigger firing on it
     const secret = new ResourceHandle<Secret>(MODULE.package, "payments-secret");
     const webhook = defineWebhook(
@@ -124,7 +123,7 @@ test("describe a declared webhook with its bound secret, and a trigger naming it
     ]);
 });
 
-test("match a path's parameters, refusing paths outside the template", async () => {
+test("match path parameters", async () => {
     const path = new WebhookPath("/repositories/{repository}");
     const matched = (pathname: string) => {
         try {
@@ -163,7 +162,7 @@ function verdict(declare: () => unknown): string | string[] {
     }
 }
 
-test("refuse malformed path templates and a repeated parameter", () => {
+test("refuse invalid templates", () => {
     expect([
         verdict(() => new WebhookPath("/")),
         verdict(() => new WebhookPath("")),

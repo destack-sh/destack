@@ -1,23 +1,30 @@
 import { principal, relation } from "@destack/access";
 import { space } from "@destack/account/object";
 import { eq, Table, TABLE } from "@destack/db";
-import { defineObject, field } from "@destack/object";
+import { defineObject, field, CallError } from "@destack/object";
 import { present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { Failure } from "@destack/error";
 import { expect, refusal, test } from "@destack/test";
-import { defineWorkflow } from "../src/index.ts";
-import { Run } from "../src/server/index.ts";
-import { actor, alice, bob, note, openWorkflow, type TestWorkflow } from "./workflow.ts";
+import { defineWorkflow, NO_OUTPUT } from "../index.ts";
+import { Run, implementWorkflow } from "./index.ts";
+import {
+    actor,
+    alice,
+    bob,
+    note,
+    openWorkflow,
+    type TestWorkflow,
+    openServed,
+} from "../../tests/fixture/workflow.ts";
 import { TEST_START } from "@destack/object/test";
-import { NOTES } from "./package.ts";
-import { NO_OUTPUT } from "../src/index.ts";
+import { NOTES } from "../../tests/fixture/package.ts";
 import { argument, plural, t } from "@destack/locale";
 
 /** A minute, in milliseconds. */
 const MINUTE = 60_000;
 
-test("retry a failing advance after its backoff until it succeeds, keeping the last failure", async () => {
+test("retry with backoff", async () => {
     // fail twice before succeeding
     const flaky = defineWorkflow(
         {
@@ -49,7 +56,7 @@ test("retry a failing advance after its backoff until it succeeds, keeping the l
     ]);
 });
 
-test("fail a run once its attempts run out, keeping the last failure", async () => {
+test("fail after the last attempt", async () => {
     const brittle = defineWorkflow(
         {
             name: "brittle",
@@ -73,7 +80,7 @@ test("fail a run once its attempts run out, keeping the last failure", async () 
     ]);
 });
 
-test("time a run out at its deadline while it sleeps past it", async () => {
+test("time out while sleeping", async () => {
     const slow = defineWorkflow(
         {
             name: "slow",
@@ -103,7 +110,7 @@ test("time a run out at its deadline while it sleeps past it", async () => {
     ]);
 });
 
-test("start a run at its time, answer the live run of a key, and replace one that has not begun", async () => {
+test("start and replace keyed runs", async () => {
     const digest = defineWorkflow(
         {
             name: "digest",
@@ -143,7 +150,7 @@ test("start a run at its time, answer the live run of a key, and replace one tha
     });
 });
 
-test("pause, resume and cancel a run as its actor, a resumed run due at its sleep's end", async () => {
+test("pause resume and cancel", async () => {
     const wait = defineWorkflow(
         { name: "wait", title: t`Wait`, input: schema.object({}), output: NO_OUTPUT },
         NOTES,
@@ -171,7 +178,7 @@ test("pause, resume and cancel a run as its actor, a resumed run due at its slee
     ]).toEqual(["paused", ["pending", TEST_START + 60 * MINUTE], "cancelled"]);
 });
 
-test("reset a completed run to a step, running that step and the later ones again", async () => {
+test("reset to a step", async () => {
     const tally = defineWorkflow(
         {
             name: "tally",
@@ -217,7 +224,7 @@ test("reset a completed run to a step, running that step and the later ones agai
     });
 });
 
-test("start runs at the workflow's rate, and advance one run of a key at a time, which keeps its slot until it ends", async () => {
+test("limit rate and key concurrency", async () => {
     // start one run a minute, and hold one slot per space from a run's start to its end
     const report = defineWorkflow(
         {
@@ -255,7 +262,7 @@ test("start runs at the workflow's rate, and advance one run of a key at a time,
     expect(started).toEqual([0, MINUTE, 2 * MINUTE]);
 });
 
-test("take a call step hours after the run started, past a request's retry period", async () => {
+test("take late call steps", async () => {
     const late = defineWorkflow(
         { name: "late", title: t`Late`, input: schema.object({}), output: NO_OUTPUT },
         NOTES,
@@ -278,7 +285,7 @@ test("take a call step hours after the run started, past a request's retry perio
     expect([run?.["state"], titles]).toEqual(["completed", [{ title: "late" }]]);
 });
 
-test("fail a run acting for a user who granted its installation nothing, as no consent lets it act", async () => {
+test("fail without consent", async () => {
     const write = defineWorkflow(
         { name: "write", title: t`Write`, input: schema.object({}), output: NO_OUTPUT },
         NOTES,
@@ -324,7 +331,7 @@ test("refuse a stranger controlling another's run", async () => {
     ]);
 });
 
-test("fail a run whose function takes other steps on a later advance than it recorded", async () => {
+test("fail on nondeterministic steps", async () => {
     // take a step named after the advance, then sleep, so the second advance takes another name first
     const fickle = defineWorkflow(
         { name: "fickle", title: t`Fickle`, input: schema.object({}), output: NO_OUTPUT },
@@ -376,7 +383,7 @@ const stamp = defineObject(
     NOTES,
 );
 
-test("make a preparing call once across a crash between its commit and its step's record", async () => {
+test("call once across crashes", async () => {
     // issue each stamp through an external counter, which only the preparing phase advances
     let issued = 0;
     const issuing = stamp.implement({
@@ -437,7 +444,7 @@ test("make a preparing call once across a crash between its commit and its step'
     expect([issued, first?.["output"], again?.["output"]]).toEqual([1, 1, 1]);
 });
 
-test("wait until a run ends and answer it as it ended, and refuse a wait its signal aborts first", async () => {
+test("wait for a run's end", async () => {
     // answer a number at once, or sleep an hour first
     const answer = defineWorkflow(
         {
@@ -481,4 +488,165 @@ test("wait until a run ends and answer it as it ended, and refuse a wait its sig
         ended.row.output,
         await waiting.catch((error: unknown) => String(error)),
     ]).toEqual(["completed", 42, "Error: stopped waiting"]);
+});
+
+/** A number a run takes or answers. */
+const Value = schema.object({ value: schema.number().int() });
+
+/** Double a number, refusing a negative one. */
+const double = defineWorkflow(
+    { name: "double", title: t`Double`, input: Value, output: Value },
+    NOTES,
+);
+
+/** Double two numbers in child runs and add the results. */
+const sum = defineWorkflow(
+    {
+        name: "sum",
+        title: t`Sum`,
+        input: schema.object({ left: schema.number().int(), right: schema.number().int() }),
+        output: Value,
+        waits: [double.run],
+    },
+    NOTES,
+);
+
+/** Serve the sum workflow over the doubling one, doubling as given. */
+function openSum(doubled: (value: number) => number = (value) => 2 * value) {
+    return openServed(
+        sum,
+        implementWorkflow(sum, {
+            run: async (step, input) => {
+                const left = await step.invoke("left", double, { value: input.left });
+                const right = await step.invoke("right", double, { value: input.right });
+
+                return { value: left.value + right.value };
+            },
+        }),
+        [
+            implementWorkflow(double, {
+                run: async (_step, input) => {
+                    if (input.value < 0) {
+                        throw CallError.http("BAD_REQUEST", { message: "a negative number" });
+                    }
+
+                    return { value: doubled(input.value) };
+                },
+            }),
+        ],
+    );
+}
+
+test("add child run outputs", async () => {
+    // sum two doubled numbers
+    const fixture = await openSum();
+    const started = await fixture.start(() => sum.start({ left: 2, right: 3 }, actor()));
+    const { id } = schema.looseObject({ id: schema.string() }).parse(started);
+    const [run] = await fixture.waitUntil((rows) => rows[0]?.["state"] === "completed");
+
+    // expect the sum, and the two child runs completed under the parent's keys
+    const children = (await fixture.served.database.select().from(double.run.table))
+        .map((row) => [row["key"], row["state"], row["output"]])
+        .toSorted((left, right) =>
+            schema.string().parse(left[0]).localeCompare(schema.string().parse(right[0])),
+        );
+    expect([run?.["output"], children]).toEqual([
+        { value: 10 },
+        [
+            [`${id}/left`, "completed", { value: 4 }],
+            [`${id}/right`, "completed", { value: 6 }],
+        ],
+    ]);
+});
+
+test("reinvoke after reset", async () => {
+    // sum two numbers doubled with a hundred per earlier child run, then reset the sum to its right step as alice
+    let invoked = 0;
+    const fixture = await openSum((value) => 2 * value + 100 * invoked++);
+    const started = await fixture.start(() => sum.start({ left: 2, right: 3 }, actor()));
+    const { id } = schema.looseObject({ id: schema.string() }).parse(started);
+    await fixture.waitUntil((rows) => rows[0]?.["state"] === "completed");
+    const reset = await fixture.objects(alice).run(sum.run, "reset", { id, step: "right" });
+    const [run] = await fixture.waitUntil((rows) => rows[0]?.["state"] === "completed");
+
+    // expect the right child run started again under its key, and the sum read from the new run
+    const children = (await fixture.served.database.select().from(double.run.table))
+        .map((row) => [
+            row["key"],
+            schema.looseObject({ value: schema.number() }).parse(row["output"]).value,
+        ])
+        .toSorted((left, right) => Number(left[1]) - Number(right[1]));
+    expect([reset, run?.["output"], children]).toEqual([
+        { forgotten: 1 },
+        { value: 210 },
+        [
+            [`${id}/left`, 4],
+            [`${id}/right`, 106],
+            [`${id}/right`, 206],
+        ],
+    ]);
+});
+
+test("fail with a child's refusal", async () => {
+    const fixture = await openSum();
+    await fixture.start(() => sum.start({ left: 2, right: -1 }, actor()));
+    const [run] = await fixture.waitUntil((rows) => rows[0]?.["state"] === "failed");
+    expect(run?.["failure"]).toEqual(Failure.http("BAD_REQUEST", "a negative number"));
+});
+
+/** Sleep an hour, answering nothing. */
+const nap = defineWorkflow(
+    { name: "nap", title: t`Nap`, input: schema.object({}), output: NO_OUTPUT },
+    NOTES,
+);
+
+/** Invoke a nap, cancelling it with this run or letting it run on. */
+const watch = defineWorkflow(
+    {
+        name: "watch",
+        title: t`Watch`,
+        input: schema.object({ isAbandoned: schema.boolean() }),
+        waits: [nap.run],
+        output: NO_OUTPUT,
+    },
+    NOTES,
+);
+
+test("cancel children with parents", async () => {
+    // start a watch that cancels its nap with it, and one that abandons it
+    const fixture = await openServed(
+        watch,
+        implementWorkflow(watch, {
+            run: async (step, input) => {
+                const onParentClose = input.isAbandoned ? "abandon" : "cancel";
+                await step.invoke("nap", nap, {}, { onParentClose });
+            },
+        }),
+        [
+            implementWorkflow(nap, {
+                run: async (step) => {
+                    await step.sleep("nap", { hours: 1 });
+                },
+            }),
+        ],
+    );
+    const ids: string[] = [];
+    for (const isAbandoned of [false, true]) {
+        const started = await fixture.start(() => watch.start({ isAbandoned }, actor()));
+        ids.push(schema.looseObject({ id: schema.string() }).parse(started).id);
+    }
+    await fixture.waitUntil(() => true);
+
+    // cancel both watches as their actor
+    for (const id of ids) {
+        await fixture
+            .objects(actor().actor)
+            .run(watch.run, "cancel", watch.run.target({ scope: fixture.served.scope, id }));
+    }
+    await fixture.served.simulation.idle();
+
+    // expect the first nap cancelled with its watch, and the abandoned one still sleeping
+    const naps = await fixture.served.database.select().from(nap.run.table);
+    const state = (id: string) => naps.find((row) => row["key"] === `${id}/nap`)?.["state"];
+    expect(ids.map((id) => state(id))).toEqual(["cancelled", "waiting"]);
 });

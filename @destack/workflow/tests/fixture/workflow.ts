@@ -24,7 +24,7 @@ import { Identifier, schema } from "@destack/schema";
 import { type Call, RequestId, Scope, Subject } from "@destack/sync";
 import { Table } from "@destack/db";
 import { onTestFinished } from "@destack/test";
-import { implementWorkflow, type Step } from "../src/server/index.ts";
+import { implementWorkflow, type Step } from "../../src/server/index.ts";
 import type {
     RunContext,
     WaitOf,
@@ -32,7 +32,7 @@ import type {
     WorkflowDeclaration,
     WorkflowImplementation,
     WorkflowCode,
-} from "../src/index.ts";
+} from "../../src/index.ts";
 import { NOTES } from "./package.ts";
 import { argument, plural, t } from "@destack/locale";
 

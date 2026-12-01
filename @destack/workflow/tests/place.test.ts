@@ -4,9 +4,9 @@ import { schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { t } from "@destack/locale";
-import { defineWorkflow } from "../src/index.ts";
-import { actor, alice, bob, note, openWorkflow } from "./workflow.ts";
-import { NOTES } from "./package.ts";
+import { defineWorkflow } from "@destack/workflow";
+import { actor, alice, bob, note, openWorkflow } from "./fixture/workflow.ts";
+import { NOTES } from "./fixture/package.ts";
 
 /** The machine the placed steps run on. */
 const RUNNER = principal.machine.reference(
@@ -45,7 +45,7 @@ async function placed() {
     return { fixture, run, step: { id: String(step?.["id"]) }, row: step };
 }
 
-test("place a step on its runner, and complete the run with the output the runner records", async () => {
+test("complete a placed step", async () => {
     // place the step, and complete it as the runner
     const { fixture, step, row } = await placed();
     await fixture.objects(RUNNER).run(compiling.step, "complete", { ...step, output: "built" });
@@ -61,7 +61,7 @@ test("place a step on its runner, and complete the run with the output the runne
     });
 });
 
-test("fail the run with the failure its runner records, refusing anyone else and a second end", async () => {
+test("fail by the runner", async () => {
     // refuse ending the step as a member who cannot see the run, as only its runner may
     const { fixture, step } = await placed();
     const refused = await refusal(
@@ -87,7 +87,7 @@ test("fail the run with the failure its runner records, refusing anyone else and
     });
 });
 
-test("fail the run once its runner records an internal failure, without retrying the step", async () => {
+test("fail internal failures once", async () => {
     // fail the step as the runner with a failure a retry would answer the same
     const { fixture, step } = await placed();
     const failure = Failure.http("INTERNAL_SERVER_ERROR", "git commit exited with status 1");
@@ -101,7 +101,7 @@ test("fail the run once its runner records an internal failure, without retrying
     });
 });
 
-test("forward a placed step's call as the run's actor for its runner alone", async () => {
+test("forward placed calls", async () => {
     // create a note through the step as its runner, and try as a member who is not
     const { fixture, step } = await placed();
     const spaceId = fixture.served.scope;
@@ -129,7 +129,7 @@ test("forward a placed step's call as the run's actor for its runner alone", asy
     });
 });
 
-test("wait at a placed step its run's code wraps in a catch, recording nothing until the runner ends it", async () => {
+test("wait at caught placed steps", async () => {
     // place the step inside a catch that records the failure as a step of its own
     const fixture = await openWorkflow(compiling, async (step, input) => {
         try {

@@ -5,7 +5,7 @@ import type { ScheduleTiming } from "../trigger/schedule.ts";
 /** Nine in the morning in Berlin. */
 const MORNING: ScheduleTiming = { timing: "cron", cron: "0 9 * * *", timezone: "Europe/Berlin" };
 
-test("follow a calendar in its time zone across a summer time change", () => {
+test("follow a calendar across DST", () => {
     // step from the day before the change to the morning of the change
     const after = Date.parse("2026-03-28T12:00:00Z");
     expect(new Schedule(MORNING).following(after)).toBe(Date.parse("2026-03-29T07:00:00Z"));
@@ -43,7 +43,7 @@ test("count intervals and one-off occurrences arithmetically", () => {
     ]).toEqual([{ due: [60_000], earlier: 0 }, 60_000, undefined]);
 });
 
-test("refuse a timing that ends before it starts", async () => {
+test("refuse inverted timings", async () => {
     const backwards = { ...MORNING, startsAt: 60_000, endsAt: 60_000 };
     expect(await refusal((async () => new Schedule(backwards))())).toEqual([
         "BAD_REQUEST",

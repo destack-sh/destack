@@ -5,7 +5,7 @@ import { AccessContext, Caller, principal } from "@destack/access";
 import objectPackage from "@destack/object/package";
 import { expect, single, test } from "@destack/test";
 import { type Approval, approval, changeRequest } from "@destack/object";
-import { defineWorkflow } from "../src/index.ts";
+import { defineWorkflow } from "@destack/workflow";
 import {
     actor,
     alice,
@@ -14,8 +14,8 @@ import {
     notesPackage,
     openWorkflow,
     type TestWorkflow,
-} from "./workflow.ts";
-import { NOTES } from "./package.ts";
+} from "./fixture/workflow.ts";
+import { NOTES } from "./fixture/package.ts";
 import { TEST_START } from "@destack/object/test";
 import { t } from "@destack/locale";
 
@@ -77,7 +77,7 @@ async function openReview(): Promise<{
     return { fixture, id, decide };
 }
 
-test("approve a note once both approvers approve, waiting while one has", async () => {
+test("approve on both approvals", async () => {
     // start a review, and let bob then alice approve
     const { fixture, id, decide } = await openReview();
     await fixture.start(() => review.start({ id }, actor()));
@@ -89,7 +89,7 @@ test("approve a note once both approvers approve, waiting while one has", async 
     expect([waiting[0]?.["state"], run?.["output"]]).toEqual(["waiting", "approved"]);
 });
 
-test("reject a note once one approver rejects, and ask both again in a later review", async () => {
+test("reject on one rejection", async () => {
     // reject the first review as bob
     const { fixture, id, decide } = await openReview();
     await fixture.start(() => review.start({ id }, actor()));
@@ -112,7 +112,7 @@ test("reject a note once one approver rejects, and ask both again in a later rev
     expect([first?.["output"], states]).toEqual(["rejected", ["requested", "requested"]]);
 });
 
-test("answer a review nobody decides as requested once its hour passed", async () => {
+test("expire undecided reviews", async () => {
     // start a review and let its hour pass
     const { fixture, id } = await openReview();
     await fixture.start(() => review.start({ id }, actor()));
@@ -146,7 +146,7 @@ const release = defineWorkflow(
     NOTES,
 );
 
-test("wait at a call alice's grant gives once approved, ask her in a change request, and answer the call once she approves", async () => {
+test("ask approval for a call", async () => {
     // publish a note in a run alice starts, her grant to the serving installation giving publish once approved
     const fixture: TestWorkflow = await openWorkflow(release, async (step, input) => {
         const publish = note.call("publish", {
@@ -193,7 +193,7 @@ test("wait at a call alice's grant gives once approved, ask her in a change requ
     ]);
 });
 
-test("wait at a call alice's grant lacks, ask her to make it as herself, and answer the call once she approves", async () => {
+test("ask the person to call", async () => {
     // publish a note in a run alice starts, her grant to the serving installation giving no publish
     const fixture: TestWorkflow = await openWorkflow(release, async (step, input) => {
         const publish = note.call("publish", {
@@ -253,7 +253,7 @@ const tidy = defineWorkflow(
     NOTES,
 );
 
-test("wait at a call alice must sign in again for, ask her to make it as herself, and answer the call once she approves", async () => {
+test("ask sign-in for a call", async () => {
     // archive a note in a run alice starts, archiving asking her own recent sign-in
     const fixture: TestWorkflow = await openWorkflow(tidy, async (step, input) => {
         const archive = note.call("archive", { spaceId: fixture.served.scope, id: input.id });
@@ -310,7 +310,7 @@ test("wait at a call alice must sign in again for, ask her to make it as herself
     ]);
 });
 
-test("fail a run whose call a role gives on two approvals, which a change asking only its delegator cannot gather", async () => {
+test("fail ungatherable approvals", async () => {
     // publish a note in a run bob starts, bob's role giving publish once two others approve
     const fixture: TestWorkflow = await openWorkflow(release, async (step, input) => {
         const publish = note.call("publish", {
