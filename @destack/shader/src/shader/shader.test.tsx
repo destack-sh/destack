@@ -29,13 +29,7 @@ test("fall back without WebGL 2", async () => {
     // the canvas gives way to the fallback once the mount finds no WebGL 2 context
     await expect
         .poll(() => failures)
-        .toEqual([
-            [
-                "NOT_IMPLEMENTED",
-                "WEBGL_UNSUPPORTED",
-                "WebGL 2 is not supported: the browser lacks it",
-            ],
-        ]);
+        .toEqual([["NOT_IMPLEMENTED", "WEBGL_UNSUPPORTED", "WebGL 2 is not supported"]]);
     expect([
         container.querySelector("[data-slot=shader]")?.getAttribute("data-state"),
         container.querySelector("canvas"),

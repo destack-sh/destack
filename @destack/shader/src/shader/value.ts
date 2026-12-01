@@ -101,7 +101,7 @@ export function colorsOf(values: readonly string[], element: Element): Map<strin
         if (!CSS.supports("color", text)) {
             throw ShaderError.of(
                 "COLOR_INVALID",
-                `color '${text}' is invalid: it must be a CSS color`,
+                `color '${text}' is invalid: must be a CSS color`,
             );
         }
     }
@@ -146,10 +146,7 @@ function paintedColor(color: string, document: Document): Rgba {
     // paint the color on a one-pixel canvas
     const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
     if (context === null) {
-        throw ShaderError.of(
-            "CANVAS_UNSUPPORTED",
-            "2D canvas is not supported: the browser lacks it",
-        );
+        throw ShaderError.of("CANVAS_UNSUPPORTED", "2D canvas is not supported");
     }
     context.fillStyle = color;
     context.fillRect(0, 0, 1, 1);

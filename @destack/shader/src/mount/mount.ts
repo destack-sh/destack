@@ -204,10 +204,7 @@ export class ShaderMount {
         // open a WebGL 2 context, refusing a browser without one
         const context = canvas.getContext("webgl2", options.contextAttributes);
         if (context === null) {
-            throw ShaderError.of(
-                "WEBGL_UNSUPPORTED",
-                "WebGL 2 is not supported: the browser lacks it",
-            );
+            throw ShaderError.of("WEBGL_UNSUPPORTED", "WebGL 2 is not supported");
         }
         this.#context = context;
         if (this.#resolution === "adaptive" && isSlowGraphics()) {
@@ -532,7 +529,7 @@ export class ShaderMount {
             default:
                 throw ShaderError.of(
                     "UNIFORM_INVALID",
-                    `uniform '${name}' is invalid: it has ${size} components and must have 2, 3, 4, 9 or 16`,
+                    `uniform '${name}' is invalid: has ${size} components and must have 2, 3, 4, 9 or 16`,
                 );
         }
     }
@@ -622,10 +619,7 @@ function linkProgram(
     if (context.getProgramParameter(program, context.LINK_STATUS) !== true) {
         const log = context.getProgramInfoLog(program) ?? "";
         context.deleteProgram(program);
-        throw ShaderError.of(
-            "LINK_INVALID",
-            `shader program is invalid: it does not link:\n${log}`,
-        );
+        throw ShaderError.of("LINK_INVALID", `shader program is invalid: does not link:\n${log}`);
     }
 
     // release the stages, which the linked program no longer needs
@@ -654,7 +648,7 @@ function compileShader(context: WebGL2RenderingContext, type: number, source: st
     if (context.getShaderParameter(shader, context.COMPILE_STATUS) !== true) {
         const log = context.getShaderInfoLog(shader) ?? "";
         context.deleteShader(shader);
-        throw ShaderError.of("COMPILE_INVALID", `shader is invalid: it does not compile:\n${log}`);
+        throw ShaderError.of("COMPILE_INVALID", `shader is invalid: does not compile:\n${log}`);
     }
 
     return shader;
