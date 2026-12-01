@@ -17,6 +17,7 @@ import {
 import type { RevisionOptions } from "../installation/target.ts";
 import {
     InstallationName,
+    type ObjectFollowing,
     type ObjectReconciliation,
     type ObjectWatch,
     type Status,
@@ -37,11 +38,12 @@ import {
     present,
     Version,
 } from "@destack/schema";
-import { RetryPolicy } from "@destack/environment";
+import { RetryPolicy, untilAborted } from "@destack/environment";
 import { Scope } from "@destack/sync";
 import { Failure } from "@destack/error";
 import {
     InstanceExit,
+    type InstanceSpec,
     RUNTIME_SUPPORT,
     type Runtime,
     type WorkloadInstallation,
@@ -62,6 +64,9 @@ const INSTANCE_DEPLOYMENT: Relation = {
 
 /** The instance statuses of a recorded workload not stopped for good. */
 const UNSTOPPED_STATUSES = ["starting", "running", "failed"] as const;
+
+/** How long an instance's workload may start before it fails: a minute, as startup probes allow. */
+const START_MILLISECONDS = 60_000;
 
 /** How a failed instance restarts: a second, doubling, at most a minute apart. */
 const RESTART = RetryPolicy.of({ maximumInterval: 60_000 });
@@ -139,33 +144,92 @@ export function implementDeployment(options: DeploymentOptions) {
                         fields: ["machineId", "targetId", "status", "epoch"],
                         on: { scope: "spaceId" },
                     },
-                    // wake the space's live deployments once a resource changes
-                    ...options.providers.objects().map((object): ObjectWatch => ({
-                        table: object.table,
-                        fields: ["spec", "reference", "provider", "generation", "conditions"],
-                        on: { scope: "scope" },
-                    })),
                 ],
                 reconcile: async (reconciliation) => {
                     // reconcile a deployment of a served space the machine runs
                     const id = nth(reconciliation.rows, 0).id;
-                    const pass = await Reconcile.read(id, reconciliation, options);
+                    const reconciler = await DeploymentReconciler.read(id, reconciliation, options);
 
-                    return pass?.reconcile();
+                    return reconciler?.reconcile();
                 },
             },
         ],
     });
 }
 
-/** Implement instances: record one stopped. */
-export function implementInstance() {
+/** Implement instances: run this machine's on its runtimes, and record one stopped. */
+export function implementInstance(options: DeploymentOptions) {
     return instance.implement({
         methods: {
             stop: (call) =>
-                call.update({ status: "stopped", stoppedAt: call.now, observedAt: call.now }),
+                call.update({
+                    status: "stopped",
+                    stoppedAt: call.now,
+                    observedAt: call.now,
+                    conditions: {
+                        ...call.target.conditions,
+                        Ready: {
+                            status: "false",
+                            reason: "Stopped",
+                            message: "",
+                            lastTransitionAt: call.now,
+                        },
+                    },
+                }),
         },
         controllers: [
+            {
+                // run this machine's instances, as a node's agent runs its pods
+                name: "run",
+                when: {
+                    machine: { id: options.machine },
+                    status: { in: [...UNSTOPPED_STATUSES] },
+                },
+                // keep a worker per instance, as a node's agent keeps one per pod
+                concurrency: Infinity,
+                // see each change of a resource of the space
+                reads: options.providers.objects().map((object): ObjectWatch => ({
+                    table: object.table,
+                    fields: ["spec", "reference", "provider", "generation", "conditions"],
+                    on: { scope: "scope" },
+                })),
+                follow: async (following) => {
+                    // run the instance while it matches, a step per change, reporting caught up once
+                    const { id } = Table.record(instance.table, nth(following.rows, 0));
+                    let isSynced = false;
+                    const synced = () => {
+                        if (!isSynced) {
+                            isSynced = true;
+                            following.synced();
+                        }
+                    };
+                    const worker = { ...following, synced };
+                    while (!following.signal.aborted) {
+                        // read the instance as it is now, waiting on its changes from here on
+                        const changed = following.changed();
+                        const recorded = await following.database
+                            .snapshot()
+                            .read(instance.table)
+                            .findFirst({ where: { id } });
+                        const reconciler =
+                            recorded === undefined
+                                ? undefined
+                                : await InstanceReconciler.read(
+                                      recorded.deployment.id,
+                                      worker,
+                                      options,
+                                  );
+
+                        // step it, else wait for a change to an instance of a deployment this machine does not run
+                        if (recorded !== undefined && reconciler !== undefined) {
+                            await reconciler.run(recorded, changed);
+                        } else {
+                            synced();
+                            await untilAborted(changed, following.signal);
+                        }
+                    }
+                },
+            },
             {
                 // clear a failed instance's restart once its backoff passed, which wakes its deployment
                 name: "restart",
@@ -204,15 +268,14 @@ export async function stopInstances(
     const first = instances.filter((running) => !last.has(running.installationId));
     const second = instances.filter((running) => last.has(running.installationId));
     for (const running of [...first, ...second]) {
+        // stop it, aborting a start in progress, which leaves one not running as it is
         const runtime = runtimes.find((entry) => entry.name === running.runtime);
-        if (runtime?.isRunning(running.id) === true) {
-            await runtime.stop(running.id);
-        }
+        await runtime?.stop(running.id);
     }
 }
 
-/** One reconcile of one deployment of a served space the machine runs, with its instances. */
-class Reconcile {
+/** The reconciler of one deployment of a served space this machine runs: its desired instances. */
+class DeploymentReconciler {
     /** The deployment. */
     readonly #current: Deployment;
     /** Its instances not stopped for good. */
@@ -222,7 +285,7 @@ class Reconcile {
     /** What the machine runs deployments with. */
     readonly #options: DeploymentOptions;
 
-    /** Create the run of a deployment with its recorded instances. */
+    /** Reconcile a deployment with its recorded instances. */
     constructor(
         current: Deployment,
         recorded: readonly Instance[],
@@ -241,26 +304,15 @@ class Reconcile {
         id: string,
         reconciliation: ObjectReconciliation,
         options: DeploymentOptions,
-    ): Promise<Reconcile | undefined> {
+    ): Promise<DeploymentReconciler | undefined> {
         // read the deployment of a served space that the machine runs
-        const database = reconciliation.database;
-        const [served] = await database
-            .select({ deployment: deployment.table })
-            .from(deployment.table)
-            .innerJoin(space.table, eq(space.table.id, deployment.table.scope))
-            .where(
-                and(
-                    eq(deployment.table.id, schema.identifier("deployment").parse(id)),
-                    Space.served(),
-                    selectAssigned(options.machine),
-                ),
-            );
-        if (served === undefined) {
+        const { database } = reconciliation;
+        const current = await readServed(id, database, options);
+        if (current === undefined) {
             return undefined;
         }
 
         // read its recorded instances
-        const current = Table.record(deployment.table, served.deployment);
         const recorded = await database
             .snapshot()
             .read(instance.table)
@@ -271,7 +323,7 @@ class Reconcile {
                 },
             });
 
-        return new Reconcile(current, recorded, reconciliation, options);
+        return new DeploymentReconciler(current, recorded, reconciliation, options);
     }
 
     /** Run the instance of an active deployment, and stop the instances of one no longer active. */
@@ -299,7 +351,7 @@ class Reconcile {
                 (entry) => entry.machine.id === this.#options.machine,
             );
             for (const stopped of isRunnable ? own : []) {
-                await this.#runtime().stop(stopped.id);
+                await runtimeOf(this.#current, this.#options).stop(stopped.id);
             }
             await this.#reconciliation.mutate(
                 this.#recorded.map((row) => instance.call("stop", instance.target(row))),
@@ -319,7 +371,7 @@ class Reconcile {
         return;
     }
 
-    /** Run an active deployment's instance on this machine, stopping other machines' instances. */
+    /** Keep one instance of an active deployment on this machine, stopping other machines'. */
     async #runActive(): Promise<void> {
         // stop the instances of other machines
         const machine = this.#options.machine;
@@ -328,10 +380,10 @@ class Reconcile {
             foreign.map((row) => instance.call("stop", instance.target(row))),
         );
 
-        // run this machine's instance or start one when none is recorded
-        const own = this.#recorded.find((entry) => entry.machine.id === machine);
-
-        return this.#run(own ?? (await this.#start()));
+        // record this machine's instance starting unless one is, which instance.run runs
+        if (!this.#recorded.some((entry) => entry.machine.id === machine)) {
+            await this.#start();
+        }
     }
 
     /** Report whether a draining deployment may stop. */
@@ -435,36 +487,95 @@ class Reconcile {
 
         return present(started, `the instance of ${current.id}`);
     }
+}
 
-    /** Run an instance after its bound resources apply. */
-    async #run(recorded: Instance): Promise<void> {
-        // leave a running instance running while its process runs
-        const reconciliation = this.#reconciliation;
-        const running = this.#runtime();
-        if (recorded.status === "running" && running.isRunning(recorded.id)) {
+/** The reconciler of this machine's instances of a deployment, as a node's agent runs its pods. */
+class InstanceReconciler {
+    /** The deployment the instance runs. */
+    readonly #current: Deployment;
+    /** The reconciliation running as the store's principal. */
+    readonly #reconciliation: ObjectFollowing;
+    /** What the machine runs deployments with. */
+    readonly #options: DeploymentOptions;
+
+    /** Reconcile this machine's instances of a deployment. */
+    constructor(current: Deployment, reconciliation: ObjectFollowing, options: DeploymentOptions) {
+        // store the deployment, the reconciliation and the options
+        this.#current = current;
+        this.#reconciliation = reconciliation;
+        this.#options = options;
+    }
+
+    /** Read an active deployment of a served space on a runtime this machine runs. */
+    static async read(
+        id: string,
+        reconciliation: ObjectFollowing,
+        options: DeploymentOptions,
+    ): Promise<InstanceReconciler | undefined> {
+        // read the deployment, leaving one inactive or on a runtime this machine lacks
+        const current = await readServed(id, reconciliation.database, options);
+        const isRunnable = current?.status === "active" && options.runtimes.has(current.runtime);
+
+        return current === undefined || !isRunnable
+            ? undefined
+            : new InstanceReconciler(current, reconciliation, options);
+    }
+
+    /** Take one step toward running an instance, waiting for what moves it next or for a change. */
+    async run(recorded: Instance, changed: Promise<void>): Promise<void> {
+        // leave a failed instance until its backoff passes
+        const { clock } = this.#reconciliation.store;
+        const running = runtimeOf(this.#current, this.#options);
+        if (recorded.status === "failed" && recorded.restartAt !== null) {
+            this.#reconciliation.synced();
+            await this.#first([changed]);
+
             return;
         }
-        // leave a failed instance until its backoff passes
-        else if (recorded.status === "failed" && recorded.restartAt !== null) {
+        // record a running instance, then wait for its workload to exit unasked, which restarts it at once
+        else if (running.isRunning(recorded.id)) {
+            if (recorded.status !== "running") {
+                await this.#observe(recorded, {
+                    status: "running",
+                    startedAt: clock.now(),
+                    stoppedAt: null,
+                    ready: ["true", "Running", ""],
+                });
+            }
+            this.#reconciliation.synced();
+            const exit = await this.#first([
+                running.exited(recorded.id),
+                changed.then(() => undefined),
+            ]);
+            if (exit !== undefined) {
+                await this.#observe(recorded, {
+                    status: "failed",
+                    stoppedAt: clock.now(),
+                    ready: ["false", "Exited", InstanceExit.describe(exit)],
+                });
+            }
+
             return;
         }
 
         // wait until every bound resource applied its current generation, observing which
         const bindings = await this.#readBindings();
         const resources = await this.#readResources(bindings);
-        const waiting = Reconcile.#waiting(resources);
+        const waiting = InstanceReconciler.#waiting(resources);
         if (waiting.length > 0) {
             const names = waiting.map((entry) => entry.id).join(", ");
             await this.#observe(recorded, {
                 status: recorded.status === "failed" ? "starting" : recorded.status,
                 ready: ["false", "WaitingForResources", `resources ${names} are not applied`],
             });
+            this.#reconciliation.synced();
+            await this.#first([changed]);
 
             return;
         }
 
         // wait for the stack to revise a superseded host installation
-        const snapshot = reconciliation.database.snapshot();
+        const snapshot = this.#reconciliation.database.snapshot();
         const built = await InstallationRevision.build(
             snapshot,
             this.#current.installationRevision.id,
@@ -482,34 +593,80 @@ class Reconcile {
                 status: recorded.status === "failed" ? "starting" : recorded.status,
                 ready: ["false", "WaitingForStack", message],
             });
+            this.#reconciliation.synced();
+            await this.#first([changed]);
 
             return;
         }
 
-        // run the revision's build and restart a failed instance in place
+        // record the instance starting, restarting a failed one in place, its deadline counting from then
+        const isStarting =
+            recorded.status === "starting" && recorded.conditions["Ready"]?.reason === "Starting";
+        const since = isStarting ? recorded.observedAt : clock.now();
         const restarts = recorded.status === "failed" ? recorded.restarts + 1 : recorded.restarts;
+        await this.#observe(recorded, {
+            status: "starting",
+            restarts,
+            ready: ["false", "Starting", "its workload starts"],
+        });
+
+        // describe the start, recording a start it refuses
+        let spec: InstanceSpec;
         try {
-            await this.#launch(recorded, installed, built.image, bindings, resources, running);
+            spec = await this.#spec(recorded, installed, built.image, bindings, resources, running);
         } catch (error) {
-            // record the failure on the instance and restart it after its backoff
-            return this.#recordFailure(recorded, restarts, error);
+            const { message } = Failure.of(error);
+            await this.#recordFailure(recorded, restarts, message, "StartFailed");
+
+            return;
         }
 
-        // record the instance running
-        const startedAt = reconciliation.store.clock.now();
-        await this.#observe(recorded, {
-            status: "running",
-            restarts,
-            startedAt,
-            stoppedAt: null,
-            ready: ["true", "Running", ""],
-        });
+        // start it or join its start in progress, recording a failure or a start past its deadline
+        this.#reconciliation.synced();
+        const deadline = new AbortController();
+        const outcome = await this.#first<"started" | "late" | { readonly failure: Failure }>([
+            running.start(spec).then(
+                () => "started" as const,
+                (error: unknown) => ({ failure: Failure.of(error) }),
+            ),
+            clock
+                .sleep(Math.max(0, since + START_MILLISECONDS - clock.now()), deadline.signal)
+                .then(() => "late" as const),
+        ]).finally(() => deadline.abort());
+        if (outcome === "late") {
+            const message = `its workload did not serve within ${START_MILLISECONDS} ms`;
+            await this.#recordFailure(recorded, restarts, message, "StartTimeout");
+            await running.stop(recorded.id);
+        } else if (outcome !== undefined && outcome !== "started") {
+            await this.#recordFailure(recorded, restarts, outcome.failure.message, "StartFailed");
+        }
+    }
+
+    /** Wait for the first of some outcomes, absent once the follow stops first. */
+    async #first<Outcome>(outcomes: readonly Promise<Outcome>[]): Promise<Outcome | undefined> {
+        // settle with the first outcome, or with nothing once the follow stops
+        const { signal } = this.#reconciliation;
+        const stopped = Promise.withResolvers<undefined>();
+        const stop = () => stopped.resolve(undefined);
+        signal.addEventListener("abort", stop, { once: true });
+        if (signal.aborted) {
+            stop();
+        }
+        try {
+            return await Promise.race([...outcomes, stopped.promise]);
+        } finally {
+            signal.removeEventListener("abort", stop);
+        }
     }
 
     /** Record an instance failed to start, restarting after a backoff drawn from its restarts. */
-    async #recordFailure(recorded: Instance, restarts: number, error: unknown): Promise<void> {
+    async #recordFailure(
+        recorded: Instance,
+        restarts: number,
+        message: string,
+        reason: "StartFailed" | "StartTimeout",
+    ): Promise<void> {
         // record the failure, restarting after the backoff drawn from the instance and its restarts
-        const { message } = Failure.of(error);
         const stoppedAt = this.#reconciliation.store.clock.now();
         const drawn = RetryPolicy.draw(`${recorded.id} ${restarts + 1}`);
         const backoff = RetryPolicy.interval(RESTART, restarts + 1, () => drawn);
@@ -518,7 +675,7 @@ class Reconcile {
             restarts,
             stoppedAt,
             restartAt: stoppedAt + backoff,
-            ready: ["false", "StartFailed", message],
+            ready: ["false", reason, message],
         });
     }
 
@@ -531,50 +688,48 @@ class Reconcile {
         );
     }
 
-    /** Start an instance's workload on its runtime from the revision's build with its resources. */
-    async #launch(
+    /** Describe an instance's start from the revision's build with its resources. */
+    async #spec(
         recorded: Instance,
         installed: Installation,
         image: Digest,
         bindings: readonly Binding[],
         resources: readonly BoundResource[],
         running: Runtime,
-    ): Promise<void> {
+    ): Promise<InstanceSpec> {
         // refuse what the runtime cannot grant
         const current = this.#current;
         this.#refuseUnsupported(running);
 
-        // start the workload as its installation, by its name, with its bindings, and record an unasked exit
+        // start the workload as its installation, by its name, with its bindings
         const reader = await this.#options.space.root(installed.packageId, image);
-        await running.start(
-            {
-                instanceId: recorded.id,
-                installationId: current.installation.id,
-                name: present(installed.name, `the name of installation ${installed.id}`),
-                scope: current.scope,
-                deploymentId: current.id,
-                build: reader,
-                code: installed.selection.kind === "checkout" ? "development" : "image",
-                image,
-                output: current.output,
-                workload: current.workload,
-                kind: current.description.kind,
-                sandbox: current.description.sandbox,
-                enabled: current.enabled,
-                directories: current.directories,
-                served: this.#served(bindings),
-                installations: await Reconcile.#installations(bindings, reader),
-                resources: resources
-                    .filter((entry) => Reconcile.#isUsed(current.description, entry))
-                    .map((entry) => this.#workloadResource(entry)),
-                settings: await this.#options.space.settings(
-                    this.#reconciliation.database,
-                    reader,
-                    current.installation.id,
-                ),
-            },
-            (exit) => this.#recordExit(recorded.id, exit),
-        );
+
+        return {
+            instanceId: recorded.id,
+            installationId: current.installation.id,
+            name: present(installed.name, `the name of installation ${installed.id}`),
+            scope: current.scope,
+            deploymentId: current.id,
+            build: reader,
+            code: installed.selection.kind === "checkout" ? "development" : "image",
+            image,
+            output: current.output,
+            workload: current.workload,
+            kind: current.description.kind,
+            sandbox: current.description.sandbox,
+            enabled: current.enabled,
+            directories: current.directories,
+            served: this.#served(bindings),
+            installations: await InstanceReconciler.#installations(bindings, reader),
+            resources: resources
+                .filter((entry) => InstanceReconciler.#isUsed(current.description, entry))
+                .map((entry) => this.#workloadResource(entry)),
+            settings: await this.#options.space.settings(
+                this.#reconciliation.database,
+                reader,
+                current.installation.id,
+            ),
+        };
     }
 
     /** Report whether a workload uses a bound resource, as its description lists it. */
@@ -599,35 +754,6 @@ class Reconcile {
                 { data: { ability: "files" } },
             );
         }
-    }
-
-    /** Record a running instance failed when its workload exits unasked. */
-    async #recordExit(instanceId: Identifier<"instance">, exit: InstanceExit): Promise<void> {
-        const reconciliation = this.#reconciliation;
-        const recorded = await reconciliation.database
-            .snapshot()
-            .read(instance.table)
-            .findFirst({ where: { id: instanceId } });
-        if (recorded?.status === "running") {
-            await this.#observe(recorded, {
-                status: "failed",
-                stoppedAt: reconciliation.store.clock.now(),
-                ready: ["false", "Exited", InstanceExit.describe(exit)],
-            });
-        }
-    }
-
-    /** Find the runtime the deployment runs on, refusing one this machine does not run. */
-    #runtime(): Runtime {
-        const running = this.#options.runtimes.get(this.#current.runtime);
-        if (running === undefined) {
-            throw StackError.of(
-                "INSTALLATION_BLOCKED",
-                `cannot start the installation: missing '${this.#current.runtime}' runtime`,
-            );
-        }
-
-        return running;
     }
 
     /** Read the bound resources of each kind the providers serve, by the bindings' targets. */
@@ -811,7 +937,7 @@ class Reconcile {
         }
 
         // record the fields and the condition, with a transition time that stays while the status stays
-        const time = this.#reconciliation.now;
+        const time = this.#reconciliation.store.clock.now();
         const ready: InstanceCondition = {
             status,
             reason,
@@ -832,6 +958,40 @@ class Reconcile {
 /** Match the deployments the machine runs: those selecting it, or selecting none. */
 function selectAssigned(machine: Identifier<"machine">) {
     return or(isNull(deployment.table.machineId), eq(deployment.table.machineId, machine));
+}
+
+/** Read a deployment of a served space the machine runs, absent otherwise. */
+async function readServed(
+    id: string,
+    database: DatabaseConnection,
+    options: DeploymentOptions,
+): Promise<Deployment | undefined> {
+    const [served] = await database
+        .select({ deployment: deployment.table })
+        .from(deployment.table)
+        .innerJoin(space.table, eq(space.table.id, deployment.table.scope))
+        .where(
+            and(
+                eq(deployment.table.id, schema.identifier("deployment").parse(id)),
+                Space.served(),
+                selectAssigned(options.machine),
+            ),
+        );
+
+    return served === undefined ? undefined : Table.record(deployment.table, served.deployment);
+}
+
+/** Find the runtime a deployment runs on, refusing one this machine does not run. */
+function runtimeOf(current: Deployment, options: DeploymentOptions): Runtime {
+    const running = options.runtimes.get(current.runtime);
+    if (running === undefined) {
+        throw StackError.of(
+            "INSTALLATION_BLOCKED",
+            `cannot start the installation: missing '${current.runtime}' runtime`,
+        );
+    }
+
+    return running;
 }
 
 /** Read the revisions a space's available deployments run. */

@@ -227,12 +227,12 @@ test("run an instance as a process", async () => {
         );
 
     // start twice at once and again and identify the one process by its runner's secret
-    const exited = async (ended: InstanceExit) => {
+    await Promise.all([runtime.start(spec), runtime.start(spec)]);
+    await runtime.start(spec);
+    void runtime.exited(instanceId).then((ended) => {
         exits.push(ended);
         exit.resolve();
-    };
-    await Promise.all([runtime.start(spec, exited), runtime.start(spec, exited)]);
-    await runtime.start(spec, exited);
+    });
     const starts = await world.files.readTextFile(
         join(directory, spec.installationId, "data", "starts"),
     );
@@ -538,7 +538,7 @@ test("deny undeclared hosts", async () => {
     };
 
     // fetch both hosts from the workload
-    await runtime.start(spec, async () => {});
+    await runtime.start(spec);
     const call = async (target: URL) =>
         FetchEcho.parse(
             await (
@@ -553,17 +553,14 @@ test("deny undeclared hosts", async () => {
     const answers = [await call(allowed.url), await call(denied.url)];
 
     // refuse a workload granted any host before it starts
-    const anyHost = runtime.start(
-        {
-            ...spec,
-            instanceId: schema
-                .identifier("instance")
-                .parse("instance-01996ab0-0000-7000-8000-0000000000d6"),
-            enabled: [],
-            sandbox: { network: { connect: ["*"] } },
-        },
-        async () => {},
-    );
+    const anyHost = runtime.start({
+        ...spec,
+        instanceId: schema
+            .identifier("instance")
+            .parse("instance-01996ab0-0000-7000-8000-0000000000d6"),
+        enabled: [],
+        sandbox: { network: { connect: ["*"] } },
+    });
     expect(await refusal(anyHost)).toEqual([
         "BAD_REQUEST",
         "ABILITY_INVALID",

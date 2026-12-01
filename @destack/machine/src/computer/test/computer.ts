@@ -1,6 +1,6 @@
 import { testHost } from "@destack/test/host";
 import { NpmMirror } from "./npm.ts";
-import { bucket, installation, Installation } from "@destack/stack/object";
+import { bucket, installation, Installation, Instance } from "@destack/stack/object";
 import {
     type InstanceOf,
     type ObjectType,
@@ -1062,6 +1062,11 @@ export class TestComputer implements AsyncDisposable {
         if (row !== undefined && Status.progress(row) === "failed") {
             throw new TypeError(`'${name}' did not apply: '${Status.message(row)}'`);
         }
+
+        // wait until no instance of it still starts, as a rollout's status waits for its pods
+        const isStarted = async () =>
+            (await Instance.pending(database, installationId)).length === 0;
+        await this.waitUntil(database, isStarted, INSTALL_MILLISECONDS);
     }
 
     /** Wait until the machine serves a space with its stack and every installation applied. */

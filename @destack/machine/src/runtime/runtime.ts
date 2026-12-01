@@ -1,4 +1,5 @@
 import type { Telemetry } from "@destack/environment";
+import { Failure } from "@destack/error";
 import type {} from "@destack/package/import-meta";
 import { TelemetryScope, type UpDownCounter } from "@destack/telemetry";
 import type { Random } from "@destack/environment";
@@ -40,11 +41,11 @@ export const RUNTIME_SUPPORT: Readonly<
     process: { hasFilesystem: false, hasCertificates: true },
 };
 
-/** How an instance's workload ended unasked: its exit code, its signal or its runtime's failure. */
+/** How an instance's workload ended unasked: its exit code, its signal, or a failure. */
 export type InstanceExit =
     | { readonly code: number }
     | { readonly signal: string | number }
-    | { readonly failure: string };
+    | { readonly failure: Failure };
 
 /** Describe an instance's exit, as a condition states it. */
 export const InstanceExit = {
@@ -60,7 +61,7 @@ export const InstanceExit = {
         }
         // describe a failure
         else {
-            return `the workload's runtime failed: ${exit.failure}`;
+            return `the workload failed: ${exit.failure.message}`;
         }
     },
 };
@@ -70,14 +71,14 @@ export interface Runtime {
     /** The runtime, such as bun, or the machine's process. */
     readonly name: DeploymentRuntime;
     /** Start an instance's workload unless it serves, and resolve once it serves. */
-    readonly start: (
-        spec: InstanceSpec,
-        exited: (exit: InstanceExit) => Promise<void>,
-    ) => Promise<void>;
+    readonly start: (spec: InstanceSpec) => Promise<void>;
+
     /** Stop an instance, draining it first. */
     readonly stop: (instanceId: Identifier<"instance">) => Promise<void>;
     /** Report whether an instance serves now. */
     readonly isRunning: (instanceId: Identifier<"instance">) => boolean;
+    /** Wait until a started instance's workload ends unasked, refusing one never started. */
+    readonly exited: (instanceId: Identifier<"instance">) => Promise<InstanceExit>;
     /** Find the run of the instance a secret proves, absent for any other secret. */
     readonly identify: (secret: string) => InstanceSpec | undefined;
     /** Forward a request below an instance's installation, as its verified caller or anonymous. */
@@ -305,6 +306,10 @@ export class InstanceRegistry<
 > {
     /** The starts in progress, by instance. */
     readonly #starts = new Map<string, Promise<void>>();
+    /** The aborts of the starts in progress, by instance, which a stop fires. */
+    readonly #aborts = new Map<string, AbortController>();
+    /** Each started instance's end, which an unasked exit resolves, by instance. */
+    readonly #ends = new Map<string, PromiseWithResolvers<InstanceExit>>();
     /** The running instances, by instance. */
     readonly #running = new Map<string, Running>();
     /** The specs of the starting and running instances, by the secret their requests prove. */
@@ -328,10 +333,10 @@ export class InstanceRegistry<
         });
     }
 
-    /** Start an instance unless it runs, joining a start in progress. */
+    /** Start an instance unless it runs, joining a start in progress, which a stop aborts. */
     start(
         spec: Running["spec"],
-        launch: (identify: (secret: string) => void) => Promise<Running>,
+        launch: (identify: (secret: string) => void, signal: AbortSignal) => Promise<Running>,
     ): Promise<void> {
         // join a start in progress
         const pending = this.#starts.get(spec.instanceId);
@@ -350,13 +355,19 @@ export class InstanceRegistry<
             this.#secrets.set(secret, spec);
         };
         const attributes = { ...this.#runtime, "destack.instance.id": spec.instanceId };
-        const launched = this.#span("destack.runtime.start", attributes, () => launch(identify), {
-            duration: { attributes: this.#runtime },
-        });
+        const abort = new AbortController();
+        this.#aborts.set(spec.instanceId, abort);
+        const launched = this.#span(
+            "destack.runtime.start",
+            attributes,
+            () => launch(identify, abort.signal),
+            { duration: { attributes: this.#runtime } },
+        );
         const starting = launched
             .then(
                 (running) => {
                     this.#running.set(spec.instanceId, running);
+                    this.#ends.set(spec.instanceId, Promise.withResolvers());
                     this.#count.add(1, this.#runtime);
                 },
                 (error: unknown) => {
@@ -364,7 +375,10 @@ export class InstanceRegistry<
                     throw error;
                 },
             )
-            .finally(() => this.#starts.delete(spec.instanceId));
+            .finally(() => {
+                this.#starts.delete(spec.instanceId);
+                this.#aborts.delete(spec.instanceId);
+            });
         this.#starts.set(spec.instanceId, starting);
 
         return starting;
@@ -380,8 +394,10 @@ export class InstanceRegistry<
         instanceId: Identifier<"instance">,
         drain: (running: Running) => Promise<void>,
     ): Promise<void> {
-        // take the instance off the running ones after any start in progress
+        // abort a start in progress, then take the instance off the running ones once it settled
+        this.#aborts.get(instanceId)?.abort(new Error("the instance stopped while it started"));
         await this.settle(instanceId);
+        this.#ends.delete(instanceId);
         const running = this.#running.get(instanceId);
         if (running === undefined) {
             return;
@@ -400,15 +416,16 @@ export class InstanceRegistry<
         }
     }
 
-    /** Forget an exited instance so its secret proves nothing. */
-    forget(running: Running): boolean {
+    /** Forget an exited instance so its secret proves nothing, keeping why it exited. */
+    forget(running: Running, exit: InstanceExit): boolean {
         // leave an instance a later start replaced
         if (this.#running.get(running.spec.instanceId) !== running) {
             return false;
         }
 
-        // drop it and its secret
+        // drop it and its secret, keeping its exit
         this.#running.delete(running.spec.instanceId);
+        this.#ends.get(running.spec.instanceId)?.resolve(exit);
         this.#count.add(-1, this.#runtime);
         this.#secrets.delete(running.secret);
 
@@ -418,6 +435,19 @@ export class InstanceRegistry<
     /** Report whether an instance runs. */
     isRunning(instanceId: Identifier<"instance">): boolean {
         return this.#running.has(instanceId);
+    }
+
+    /** Wait until a started instance's workload ends unasked, refusing one never started. */
+    exited(instanceId: Identifier<"instance">): Promise<InstanceExit> {
+        const end = this.#ends.get(instanceId);
+        if (end === undefined) {
+            throw StackError.of(
+                "INSTANCE_UNAVAILABLE",
+                `instance '${instanceId}' is unavailable: never started`,
+            );
+        }
+
+        return end.promise;
     }
 
     /** Find the spec of the starting or running instance whose requests a secret proves. */

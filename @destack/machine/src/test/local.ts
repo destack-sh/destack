@@ -7,7 +7,13 @@ import type { BuildReader } from "@destack/package/manifest";
 import { Egress, InstallationMount, CallError, VERSION_HEADER } from "@destack/object";
 import type { Deriver } from "@destack/identity";
 import { type WorkloadRunnerOptions, WorkloadRunner } from "@destack/object/workload";
-import { InstanceRegistry, InstanceSpec, type Runtime, WorkloadRequest } from "../runtime/index.ts";
+import {
+    type InstanceExit,
+    InstanceRegistry,
+    InstanceSpec,
+    type Runtime,
+    WorkloadRequest,
+} from "../runtime/index.ts";
 import { callInProcess } from "./runtime.ts";
 
 /** The origin a runner in this process answers forwarded requests at (RFC 6761 6.2). */
@@ -76,7 +82,9 @@ export class LocalRuntime implements Runtime {
 
     /** Start an instance's workload in this process. */
     start(spec: InstanceSpec): Promise<void> {
-        return this.#registry.start(spec, (identify) => this.#start(spec, identify));
+        return this.#registry.start(spec, (identify, signal) =>
+            this.#start(spec, identify, signal),
+        );
     }
 
     /** Stop an instance after any start in progress, draining its workload. */
@@ -87,6 +95,11 @@ export class LocalRuntime implements Runtime {
     /** Report whether an instance's workload runs. */
     isRunning(instanceId: Identifier<"instance">): boolean {
         return this.#registry.isRunning(instanceId);
+    }
+
+    /** Wait until a started instance's workload ends unasked. */
+    exited(instanceId: Identifier<"instance">): Promise<InstanceExit> {
+        return this.#registry.exited(instanceId);
     }
 
     /** Find the spec of the instance whose workload has a secret. */
@@ -170,7 +183,11 @@ export class LocalRuntime implements Runtime {
     }
 
     /** Start an instance's workload from its start message, identifying its secret. */
-    async #start(spec: InstanceSpec, identify: (secret: string) => void): Promise<Running> {
+    async #start(
+        spec: InstanceSpec,
+        identify: (secret: string) => void,
+        signal: AbortSignal,
+    ): Promise<Running> {
         // describe the start with a fresh secret
         const start = await InstanceSpec.start(spec, {
             egress: this.#egress(spec.scope),
@@ -184,7 +201,7 @@ export class LocalRuntime implements Runtime {
 
         // run the workload in this process
         const runner = await WorkloadRunner.start(
-            this.#runner(spec),
+            { ...this.#runner(spec), signal },
             start,
             spec.build,
             startSilentTelemetry,

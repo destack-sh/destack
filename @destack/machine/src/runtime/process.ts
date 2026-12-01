@@ -1,7 +1,7 @@
 import type { Identifier } from "@destack/schema";
 import { StackError } from "@destack/stack/error";
 import { PROCESS_RUNTIME } from "@destack/stack/object";
-import type { InstanceSpec, Runtime } from "./runtime.ts";
+import type { InstanceExit, InstanceSpec, Runtime } from "./runtime.ts";
 
 /** The machine's own process, which serves the deployments of the servers its store runs. */
 export class ProcessRuntime implements Runtime {
@@ -23,6 +23,11 @@ export class ProcessRuntime implements Runtime {
     /** Report whether an instance serves in process now. */
     isRunning(instanceId: Identifier<"instance">): boolean {
         return this.#running.has(instanceId);
+    }
+
+    /** Wait forever, as an in-process server ends only when asked. */
+    exited(): Promise<InstanceExit> {
+        return new Promise(() => {});
     }
 
     /** Identify no instance, since in-process servers have no instance secret. */

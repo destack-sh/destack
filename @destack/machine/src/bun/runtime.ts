@@ -5,7 +5,7 @@ import type { PackageRelease } from "@destack/package";
 import { RequestBody, SERVER_EXPORT } from "@destack/object";
 import { Authentication } from "@destack/access";
 import { join } from "node:path";
-import { type Environment, Pipe } from "@destack/environment";
+import { type Environment, Pipe, untilAborted } from "@destack/environment";
 import { BuildTree, type LocalBuildStore } from "@destack/build";
 import { PackageFile } from "@destack/package/file";
 import { BuildImage, BuildManifest } from "@destack/package/manifest";
@@ -69,8 +69,6 @@ export type BunIsolation = "sandbox" | "host";
 interface Runner {
     /** The instance's spec. */
     readonly spec: InstanceSpec;
-    /** Report an exit nobody asked for. */
-    readonly exited: (exit: InstanceExit) => Promise<void>;
     /** The secret the machine and the runner prove each other's requests with. */
     readonly secret: string;
     /** Send a request to the runner. */
@@ -304,14 +302,21 @@ export class BunRuntime implements Runtime {
     }
 
     /** Start an instance's runner and resolve when it serves. */
-    start(spec: InstanceSpec, exited: (exit: InstanceExit) => Promise<void>): Promise<void> {
+    start(spec: InstanceSpec): Promise<void> {
         // spawn the runner or join a start in progress
-        return this.#registry.start(spec, (identify) => this.#spawn(spec, exited, identify));
+        return this.#registry.start(spec, (identify, signal) =>
+            this.#spawn(spec, identify, signal),
+        );
     }
 
     /** Report whether an instance's runner serves now. */
     isRunning(instanceId: Identifier<"instance">): boolean {
         return this.#registry.isRunning(instanceId);
+    }
+
+    /** Wait until a started instance's workload ends unasked. */
+    exited(instanceId: Identifier<"instance">): Promise<InstanceExit> {
+        return this.#registry.exited(instanceId);
     }
 
     /** Find the spec of the instance whose runner has a secret. */
@@ -511,8 +516,8 @@ export class BunRuntime implements Runtime {
     /** Extract an instance's build, start its runner, and wait until it serves. */
     async #spawn(
         spec: InstanceSpec,
-        exited: (exit: InstanceExit) => Promise<void>,
         identify: (secret: string) => void,
+        signal: AbortSignal,
     ): Promise<Runner> {
         // find the build and describe its start
         const directories = await this.#directories(spec);
@@ -527,22 +532,22 @@ export class BunRuntime implements Runtime {
         return this.#isolation === "sandbox"
             ? this.#sandboxed(
                   spec,
-                  exited,
                   {
                       ...directories,
                       roots: await (await this.#tree(spec.image)).roots(this.#environment.files),
                   },
                   start,
+                  signal,
               )
-            : this.#hosted(spec, exited, directories, start);
+            : this.#hosted(spec, directories, start, signal);
     }
 
     /** Start a runner in a sandboxed process confined to its build, resources and egress. */
     async #sandboxed(
         spec: InstanceSpec,
-        exited: (exit: InstanceExit) => Promise<void>,
         directories: BunInstanceLayout,
         start: WorkloadStart,
+        signal: AbortSignal,
     ): Promise<Runner> {
         // confine the runner to its build, its installation's directories, its resources and the egress
         const { files, process } = this.#environment;
@@ -556,12 +561,11 @@ export class BunRuntime implements Runtime {
             environment: process.variables,
             which: (command) => process.which(command),
         }).options(spec);
-        const sandbox = await this.#run(options, start, spec);
+        const sandbox = await this.#run(options, start, spec, signal);
 
         // send on its socket, and report an unasked exit and a sandbox failure as an exit
         const child: Runner = {
             spec,
-            exited,
             secret: start.secret,
             send: (request) => this.#environment.network.fetch(request, { unix: sandbox.socket }),
             stop: async () => {
@@ -577,7 +581,7 @@ export class BunRuntime implements Runtime {
                             ? { code: present(exit.code, "a runner's exit code or signal") }
                             : { signal: exit.signal },
                     ),
-                (error: unknown) => removed({ failure: Failure.of(error).message }),
+                (error: unknown) => removed({ failure: Failure.of(error) }),
             )
             .catch((error: unknown) => this.#scope.captureException(error, { isEscaped: true }));
 
@@ -587,9 +591,9 @@ export class BunRuntime implements Runtime {
     /** Start a runner in this process from its build's entry, on the runtime's environment. */
     async #hosted(
         spec: InstanceSpec,
-        exited: (exit: InstanceExit) => Promise<void>,
         directories: Pick<BunInstanceLayout, "build">,
         start: WorkloadStart,
+        signal: AbortSignal,
     ): Promise<Runner> {
         // link the builtins to this process's own, then import the entry's hosted workload as an operation
         const entry = join(directories.build, InstanceSpec.entry(spec).path);
@@ -602,14 +606,17 @@ export class BunRuntime implements Runtime {
             return imported;
         });
         const hosted = BunRuntime.#workload(module, entry);
-        const runner = await hosted.start(this.#environment, start, spec.build, (error) =>
-            this.#output(spec, `workload failed: ${String(error)}`),
+        const runner = await hosted.start(
+            this.#environment,
+            start,
+            spec.build,
+            (error) => this.#output(spec, `workload failed: ${String(error)}`),
+            signal,
         );
 
         // send to it directly, and report its end as an exit
         const child: Runner = {
             spec,
-            exited,
             secret: start.secret,
             send: (request) => runner.fetch(request),
             stop: async () => {
@@ -661,6 +668,7 @@ export class BunRuntime implements Runtime {
         options: SandboxOptions,
         start: WorkloadStart,
         spec: InstanceSpec,
+        signal: AbortSignal,
     ): Promise<Sandbox> {
         // start the sandbox, write the start to its input and record what it reports
         const sandbox = await Sandbox.start(options, this.#environment);
@@ -670,7 +678,7 @@ export class BunRuntime implements Runtime {
         const input = sandbox.stdin.getWriter();
         await input.write(new TextEncoder().encode(`${JSON.stringify(start)}\n`));
         input.releaseLock();
-        await BunRuntime.#serving(sandbox, this.#environment);
+        await BunRuntime.#serving(sandbox, this.#environment, signal);
 
         return sandbox;
     }
@@ -780,9 +788,15 @@ export class BunRuntime implements Runtime {
     static async #serving(
         sandbox: Sandbox,
         environment: Pick<Environment, "clock" | "scheduler">,
+        signal: AbortSignal,
     ): Promise<void> {
         try {
-            await BunRuntime.#ready(sandbox.stdout, environment);
+            // wait for the ready line until a stop aborts the start
+            const ready = BunRuntime.#ready(sandbox.stdout, environment);
+            ready.catch(() => undefined);
+            await untilAborted(ready, signal);
+            signal.throwIfAborted();
+            await ready;
         } catch (error) {
             // kill the runner
             const stopped = await sandbox.stop(0).then(
@@ -795,13 +809,11 @@ export class BunRuntime implements Runtime {
         }
     }
 
-    /** Report an exited runner's exit unless asked for. */
+    /** Record an exited runner's exit unless asked for. */
     async #exited(child: Runner, exit: InstanceExit): Promise<void> {
-        // wait for the start recording the child, then report the exit of a child still recorded
+        // wait for the start recording the child, then forget a child still recorded
         await this.#registry.settle(child.spec.instanceId);
-        if (this.#registry.forget(child)) {
-            await child.exited(exit);
-        }
+        this.#registry.forget(child, exit);
     }
 
     /** Record each line a runner writes to standard error until the stream ends. */

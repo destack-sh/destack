@@ -2,7 +2,7 @@ import type { Scheduler } from "@destack/environment";
 import type { BuildReader } from "@destack/package/manifest";
 import type { ServerRuntime } from "@destack/package/runtime";
 import { type Digest, JsonValue, present } from "@destack/schema";
-import type { InstanceSpec, Runtime } from "../runtime/index.ts";
+import type { InstanceExit, InstanceSpec, Runtime } from "../runtime/index.ts";
 import type { BuildStore } from "@destack/build/store";
 
 /** A runtime recording the instances it starts and stops. */
@@ -13,8 +13,8 @@ export class TestRuntime implements Runtime {
     readonly started: InstanceSpec[] = [];
     /** The instances stopped, in order. */
     readonly stopped: string[] = [];
-    /** The instances an earlier process of its machine left running. */
-    readonly #earlier: ReadonlySet<string>;
+    /** The instances running now: those left running earlier, then each started and not stopped. */
+    readonly #running: Set<string>;
     /** The scheduler a call's module import runs on. */
     readonly #scheduler: Scheduler;
     /** The builds whose image's root module a call imports. */
@@ -33,28 +33,32 @@ export class TestRuntime implements Runtime {
     }) {
         // store the runtime's name, the instances left running and the scheduler
         this.name = options.name ?? "bun";
-        this.#earlier = new Set(options.earlier ?? []);
+        this.#running = new Set(options.earlier ?? []);
         this.#scheduler = options.scheduler;
         this.#builds = options.builds;
     }
 
-    /** Record a run started. */
+    /** Record a run started, running it from then on. */
     async start(run: InstanceSpec): Promise<void> {
         this.started.push(run);
+        this.#running.add(run.instanceId);
     }
 
     /** Record an instance stopped. */
     async stop(instanceId: string): Promise<void> {
-        this.stopped.push(instanceId);
+        if (this.#running.delete(instanceId)) {
+            this.stopped.push(instanceId);
+        }
     }
 
     /** Report an instance running once started and until stopped. */
     isRunning(instanceId: string): boolean {
-        return (
-            (this.#earlier.has(instanceId) ||
-                this.started.some((run) => run.instanceId === instanceId)) &&
-            !this.stopped.includes(instanceId)
-        );
+        return this.#running.has(instanceId);
+    }
+
+    /** Wait forever, as a recorded run ends only when stopped. */
+    exited(): Promise<InstanceExit> {
+        return new Promise(() => {});
     }
 
     /** Identify no instance. */

@@ -106,11 +106,14 @@ test("forget the current instance", async () => {
     await registry.stop(spec.instanceId, async () => {});
     await registry.start(spec, async () => second);
 
-    expect([registry.forget(first), registry.list(), registry.forget(second)]).toEqual([
-        false,
-        [second],
-        true,
-    ]);
+    const exit = { code: 1 };
+    const exited = registry.exited(spec.instanceId);
+    expect([
+        registry.forget(first, exit),
+        registry.list(),
+        registry.forget(second, exit),
+        await exited,
+    ]).toEqual([false, [second], true, exit]);
 });
 
 test("bind own resources by name", async () => {

@@ -262,6 +262,16 @@ function ownObjects(
     binder: Binder,
     transfers: TransferOptions,
 ) {
+    // run the space's deployments and this machine's instances of them on its runtimes
+    const deploying = {
+        providers,
+        bindingKinds: binder.objects(),
+        machine: space.machine.id,
+        runtimes: new Map(space.machine.runtimes.map((runtime) => [runtime.name, runtime])),
+        space,
+        trusted: space.machine.distribution.images,
+    };
+
     // serve the space's types with their behaviour
     const implemented = [
         implementSnapshot(transfers),
@@ -273,15 +283,8 @@ function ownObjects(
         implementInstallations(installationOptions(space, start, providers, binder)),
         implementInstallationRevision(),
         binder.databases(),
-        implementDeployment({
-            providers,
-            bindingKinds: binder.objects(),
-            machine: space.machine.id,
-            runtimes: new Map(space.machine.runtimes.map((runtime) => [runtime.name, runtime])),
-            space,
-            trusted: space.machine.distribution.images,
-        }),
-        implementInstance(),
+        implementDeployment(deploying),
+        implementInstance(deploying),
         implementBuild({ space, publish: space.publish.bind(space) }),
         ...implementCompile(space).objects,
         implementTransfer(transfers),

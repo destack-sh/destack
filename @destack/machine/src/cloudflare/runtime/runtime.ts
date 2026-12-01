@@ -6,6 +6,7 @@ import { Digest, type Identifier, JsonValue, nth } from "@destack/schema";
 import { START_PATH, STOP_PATH } from "@destack/object/cloudflare";
 import type { Deriver } from "@destack/identity";
 import {
+    type InstanceExit,
     InstanceSpec,
     InstanceRegistry,
     type Runtime,
@@ -148,6 +149,11 @@ export class WorkerdRuntime implements Runtime {
     /** Report whether an instance this runtime started serves now. */
     isRunning(instanceId: Identifier<"instance">): boolean {
         return this.#registry.isRunning(instanceId);
+    }
+
+    /** Wait until a started instance's workload ends unasked. */
+    exited(instanceId: Identifier<"instance">): Promise<InstanceExit> {
+        return this.#registry.exited(instanceId);
     }
 
     /** Find the spec of the instance whose requests a secret proves. */

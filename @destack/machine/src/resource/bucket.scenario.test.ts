@@ -88,6 +88,7 @@ test("connect a workload to its bucket", async () => {
         name: "bun",
         identify: (secret) => (secrets.includes(secret) ? spec : undefined),
         isRunning: () => true,
+        exited: () => new Promise(() => {}),
         start: () => Promise.reject(new Error("the fixture starts no instance")),
         stop: () => Promise.reject(new Error("the fixture stops no instance")),
         fetch: () => Promise.reject(new Error("the fixture serves no call")),

@@ -174,6 +174,11 @@ class RecordingRuntime implements Runtime {
         return true;
     }
 
+    /** Wait forever, as a recorded run never exits. */
+    exited(): Promise<never> {
+        return new Promise(() => {});
+    }
+
     /** Find the calling instance by its secret. */
     identify(secret: string): InstanceSpec | undefined {
         return secret === "tasks-secret" ? tasks : undefined;
@@ -856,6 +861,7 @@ test("resend to the right partition", async () => {
         start: async () => {},
         stop: async () => {},
         isRunning: () => true,
+        exited: () => new Promise(() => {}),
         identify: () => undefined,
         deliver: async () => new Response(null, { status: 404 }),
         call: () => Promise.reject(new Error("the fixture calls no export")),
@@ -981,6 +987,7 @@ const runtime: Runtime = {
     start: async () => {},
     stop: async () => {},
     isRunning: () => true,
+    exited: () => new Promise(() => {}),
     identify: () => undefined,
     fetch: async () => new Response(null, { status: 200 }),
     deliver: () => Promise.reject(new Error("the fixture delivers nothing")),
@@ -1171,6 +1178,7 @@ test("lend a connection's key", async () => {
         name: "bun",
         identify: (secret) => (secrets.includes(secret) ? spec : undefined),
         isRunning: () => true,
+        exited: () => new Promise(() => {}),
         start: () => Promise.reject(new Error("the fixture starts no instance")),
         stop: () => Promise.reject(new Error("the fixture stops no instance")),
         fetch: () => Promise.reject(new Error("the fixture serves no call")),
