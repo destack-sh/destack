@@ -129,7 +129,7 @@ const ACCENTS = [
     "#ffffff",
 ];
 
-test("give every accent on every base five chart series of hues apart, standing out in both appearances", () => {
+test("separate chart series", () => {
     const failures = BASES.flatMap((base) =>
         ACCENTS.flatMap((accent) => {
             // resolve the series' marks and the background in both appearances
@@ -170,7 +170,7 @@ test("give every accent on every base five chart series of hues apart, standing 
     expect(failures).toEqual([]);
 });
 
-test("pass every role's contrast for every accent on every base", () => {
+test("pass role contrast", () => {
     const refused = BASES.flatMap((base) =>
         ACCENTS.flatMap((accent) => {
             const theme = new Theme({ name: "grid", base, accent });
@@ -187,7 +187,7 @@ test("pass every role's contrast for every accent on every base", () => {
     expect(refused).toEqual([]);
 });
 
-test("shift a seed in lightness alone until its best label reads at Lc 60 and at 4.5 to 1", () => {
+test("shift seeds for legibility", () => {
     for (const seed of ["#ff8800", "#22c55e", "#0ea5e9"]) {
         const theme = defineTheme({ name: "seeded", accent: seed }, { package: notes });
         const resolution = theme.resolve("light", 0);
@@ -204,7 +204,7 @@ test("shift a seed in lightness alone until its best label reads at Lc 60 and at
     }
 });
 
-test("keep a legible hue's seed and label it with the darkest text that reads best", () => {
+test("keep legible seeds", () => {
     const yellow = defineTheme({ name: "yellow", accent: "yellow" }, { package: notes });
     const resolution = yellow.resolve("light", 0);
 
@@ -214,7 +214,7 @@ test("keep a legible hue's seed and label it with the darkest text that reads be
     ]);
 });
 
-test("draw control lines on every surface of a theme, with a ground of its own and without", () => {
+test("draw control lines", () => {
     // blend each theme's control line into each surface, whose lightness it has to leave
     const bare = defineTheme({ name: "bare" }, { package: notes });
     const faint = [bare, ...THEMES].flatMap((theme) =>
@@ -236,7 +236,7 @@ test("draw control lines on every surface of a theme, with a ground of its own a
     expect(faint).toEqual([]);
 });
 
-test("take a role's opacity in each appearance, or one for both", () => {
+test("take role opacity", () => {
     // replace two roles, one at an opacity per appearance
     const from = { from: "foreground", lightness: { light: 0, dark: 0 } } as const;
     const theme = defineTheme(
@@ -264,7 +264,7 @@ test("take a role's opacity in each appearance, or one for both", () => {
     ]);
 });
 
-test("read every text, line and graphic role against a nested surface's background", () => {
+test("read roles on nested surfaces", () => {
     // a selected row's accent fill becomes the background every role reads on
     const row = standard.rebase({ light: "#c9d8ff", dark: "#1d2f66" });
     for (const scheme of ["light", "dark"] as const) {
@@ -289,7 +289,7 @@ test("read every text, line and graphic role against a nested surface's backgrou
     expect(card - oklch("#c9d8ff").lightness).toBeCloseTo(0.02, 2);
 });
 
-test("raise every reading role's contrast continuously with the person's level", () => {
+test("raise contrast continuously", () => {
     // each level reads at least at its floor, and the floors rise from the standard to the most
     const levels = [0, 0.25, 0.5, 0.75, 1];
     const reads = levels.map((level) => {
@@ -320,7 +320,7 @@ test("raise every reading role's contrast continuously with the person's level",
     );
 });
 
-test("grow the tags, the statuses and the chart series from the theme's hues", () => {
+test("grow tags and statuses", () => {
     const hued = defineTheme(
         { name: "hued", hues: { red: "#e54d2e", yellow: "#b58900", gray: "#839496" } },
         { package: notes },
@@ -346,7 +346,7 @@ test("grow the tags, the statuses and the chart series from the theme's hues", (
     ]);
 });
 
-test("draw an accent named by a hue in the theme's own color, a person's too", () => {
+test("draw named accents", () => {
     // accent a theme by its own green, and let a person choose its blue and a color of their own
     const own = defineTheme(
         { name: "own", accent: "green", hues: { green: "#4d7c0f", blue: "#1d6fa5" } },
@@ -366,7 +366,7 @@ test("draw an accent named by a hue in the theme's own color, a person's too", (
     ]);
 });
 
-test("draw five chart series apart from hues too pale to read as given", () => {
+test("separate pale chart hues", () => {
     // give every hue a pastel, which a mark darkens until it reads
     const hues = Object.fromEntries(
         ["red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink"].map(
@@ -384,7 +384,7 @@ test("draw five chart series apart from hues too pale to read as given", () => {
     ]).toEqual([5, [true, true, true, true, true]]);
 });
 
-test("apply a replaced solid under the theme's own accent alone", () => {
+test("apply replaced solids", () => {
     const branded = defineTheme(
         { name: "branded", roles: { solid: { light: "#c54e0d", dark: "#c54e0d" } } },
         { package: notes },
@@ -402,7 +402,7 @@ test("apply a replaced solid under the theme's own accent alone", () => {
     ]);
 });
 
-test("check the roles a theme replaces like every other role", async () => {
+test("check replaced roles", async () => {
     const replaced = defineTheme(
         {
             name: "paper",
@@ -436,7 +436,7 @@ test("check the roles a theme replaces like every other role", async () => {
     ]);
 });
 
-test("raise a translucent role's opacity until its blend reads, keeping the declared opacity where it does", () => {
+test("raise translucent opacity", () => {
     // a rule of the text at a fifth, as a paper page draws its lines
     const theme = defineTheme(
         {
@@ -462,7 +462,7 @@ test("raise a translucent role's opacity until its blend reads, keeping the decl
     ]);
 });
 
-test("label an overridden solid with the candidate that reads best on it", () => {
+test("label overridden solids", () => {
     const theme = defineTheme(
         {
             name: "signal",
@@ -479,7 +479,7 @@ test("label an overridden solid with the candidate that reads best on it", () =>
     ]);
 });
 
-test("resolve the default theme's neutral roles to the color values tokens.json shows", () => {
+test("resolve neutral roles", () => {
     // compare each role's standard light and dark color with its token
     const shown = TOKENS.family("color").entries.map((entry) => [
         entry.key,
@@ -495,7 +495,7 @@ test("resolve the default theme's neutral roles to the color values tokens.json 
     expect(resolved).toEqual(shown);
 });
 
-test("emit one swatch per hue as the roles it takes, at the values tokens.json shows", () => {
+test("emit swatch roles", () => {
     // read each swatch token's light and dark value and the theme's property at the standard contrast
     const style = standard.variables({ ...DEFAULT_DISPLAY, contrast: 0 });
     const swatches = TOKENS.family("swatch").entries.map((entry) => {
@@ -529,7 +529,7 @@ test("emit one swatch per hue as the roles it takes, at the values tokens.json s
     });
 });
 
-test("emit the default theme's custom properties for the system appearance", () => {
+test("emit custom properties", () => {
     // follow the device's contrast through color-mix() and its motion through the duration scale
     expect(withoutSwatches(standard.variables(DEFAULT_DISPLAY))).toEqual({
         "color-scheme": "light dark",
@@ -688,7 +688,7 @@ test("emit the default theme's custom properties for the system appearance", () 
     });
 });
 
-test("resolve a seed accent's roles from the palette grown from it", () => {
+test("resolve seed accents", () => {
     const seeded = defineTheme({ name: "violet", accent: "#7c3aed" }, { package: notes });
 
     // only the ring, the accent's swatch and the first chart series change, its white label staying
@@ -705,7 +705,7 @@ test("resolve a seed accent's roles from the palette grown from it", () => {
     expect(changed["--destack-swatch-accent-solid"]).toBe("#7c3aed");
 });
 
-test("override the theme with the person's accent, density, text size, contrast and motion", () => {
+test("apply personal overrides", () => {
     const theme = defineTheme(
         { name: "dense", accent: "orange", density: "compact" },
         { package: notes },
@@ -749,7 +749,7 @@ test("override the theme with the person's accent, density, text size, contrast 
     expect(style["--destack-swatch-accent-solid"]).toBe(color("solid"));
 });
 
-test("apply the theme's radius, scaling and fonts", () => {
+test("apply radius scale and fonts", () => {
     const theme = defineTheme(
         {
             name: "publication",
@@ -788,7 +788,7 @@ test("apply the theme's radius, scaling and fonts", () => {
     });
 });
 
-test("cover every color token with one neutral role and every swatch token with one hue's role", () => {
+test("cover every token", () => {
     const hues = standard.hues().map(([name]) => name);
     expect([
         TOKENS.family("color").entries.map((entry) => entry.key),
@@ -806,7 +806,7 @@ function hex(color: ColorToken): string {
     return Color.fromToken(color).toString("hex");
 }
 
-test("change the size, weight, tracking and font of the text styles a theme overrides", () => {
+test("override text styles", () => {
     const theme = defineTheme(
         {
             name: "publication",

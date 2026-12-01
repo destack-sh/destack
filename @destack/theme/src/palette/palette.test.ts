@@ -11,7 +11,7 @@ const WHITE = Color.parse("#ffffff");
 /** Lightness from dark to near white in tenths, above the black 8-bit channels round coarsely. */
 const LIGHTNESS = [0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95];
 
-test("grow the exact seed at its lightness, and its hue at every other lightness", () => {
+test("grow from the seed", () => {
     for (const seed of SEEDS) {
         const palette = new Palette(seed);
         const solid = oklch(seed);
@@ -40,7 +40,7 @@ function reads(contrast: number): (color: Color) => boolean {
     return (color) => Math.abs(color.contrast(WHITE, "apca")) >= contrast;
 }
 
-test("fall the seed's chroma toward white and black", () => {
+test("fade seed chroma", () => {
     const palette = new Palette("#3e63dd");
     const chroma = [0.1, 0.3, palette.lightness, 0.8, 0.98].map(
         (lightness) => oklch(palette.tone(lightness).toString("hex")).chroma,
@@ -55,7 +55,7 @@ test("fall the seed's chroma toward white and black", () => {
     ]);
 });
 
-test("find the nearest lightness whose tone passes, darker first and only the way asked", () => {
+test("find a passing lightness", () => {
     const palette = new Palette("#3e63dd");
     const start = palette.lightness;
 
@@ -69,7 +69,7 @@ test("find the nearest lightness whose tone passes, darker first and only the wa
     expect(palette.nearest(start, reads(90), "lighter")).toBeUndefined();
 });
 
-test("lowercase a seed and reuse its palette", () => {
+test("reuse lowercase seeds", () => {
     const palette = Palette.of("#7C3AED");
 
     expect([palette.seed, Palette.of("#7C3AED") === palette]).toEqual(["#7c3aed", true]);

@@ -19,7 +19,7 @@ function keys(family: string): string[] {
     );
 }
 
-test("generate the token constants and text styles tokens.json describes", async () => {
+test("generate token constants", async () => {
     // read the generated modules in a world
     await using simulation = testSimulation();
     const { files } = simulation.environment("test");
@@ -28,7 +28,7 @@ test("generate the token constants and text styles tokens.json describes", async
     expect(await read(files, "src/text/text.ts")).toBe(Source.text(TOKENS));
 });
 
-test("declare the token families with their text styles and motion tokens", () => {
+test("declare token families", () => {
     // every family in document order
     expect(TOKENS.families.map((family) => family.name)).toEqual([
         "color",
@@ -77,7 +77,7 @@ test("declare the token families with their text styles and motion tokens", () =
     ]);
 });
 
-test("refuse a token color whose hex differs from its channels", () => {
+test("refuse mismatched hexes", () => {
     // a white token written with a black hex
     const document = {
         color: {
@@ -98,7 +98,7 @@ test("refuse a token color whose hex differs from its channels", () => {
     );
 });
 
-test("list the tokens of a type by family, and find those that draw a value", () => {
+test("list tokens by family", () => {
     const families = new Set(TOKENS.filter("dimension").map((family) => family.name));
     const matched = TOKENS.matching("dimension", "16px", spacing).map((entry) =>
         entry.path.join("."),

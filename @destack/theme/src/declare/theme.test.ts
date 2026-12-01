@@ -20,7 +20,7 @@ const notes = PackageVersion.parse({
     version: "2026.9.0",
 });
 
-test("describe a declared theme with its package", () => {
+test("describe a declared theme", () => {
     const theme = defineTheme(
         { name: "notes", base: "#8d8d86", accent: "orange", radius: "large" },
         { package: notes },
@@ -35,7 +35,7 @@ test("describe a declared theme with its package", () => {
     });
 });
 
-test("declare Destack's themes, the brand and the neutrals before the hues of their nights", () => {
+test("declare Destack's themes", () => {
     expect(THEMES.map((theme) => theme.definition.name)).toEqual([
         "destack",
         "enceladus",
@@ -50,7 +50,7 @@ test("declare Destack's themes, the brand and the neutrals before the hues of th
     ]);
 });
 
-test("read every role of Destack's themes at its standard contrast", () => {
+test("read roles at standard contrast", () => {
     const refused = THEMES.flatMap((theme) => {
         try {
             theme.requireContrast([0]);
@@ -64,7 +64,7 @@ test("read every role of Destack's themes at its standard contrast", () => {
     expect(refused).toEqual([]);
 });
 
-test("draw every two hues of each of Destack's themes apart", () => {
+test("separate hues", () => {
     // measure each pair of hues as graphics by day and by night, and list the pairs too close
     const close = THEMES.flatMap((theme) =>
         (["light", "dark"] as const).flatMap((scheme) => {
@@ -85,7 +85,7 @@ test("draw every two hues of each of Destack's themes apart", () => {
     expect(close).toEqual([]);
 });
 
-test("set every two themes' pages apart, whatever accent a person chooses", () => {
+test("separate theme pages", () => {
     // measure each pair's pages by day and by night, and list the pairs closer than the least
     const close = THEMES.flatMap((left, index) =>
         THEMES.slice(index + 1).flatMap((right) => {
@@ -102,7 +102,7 @@ test("set every two themes' pages apart, whatever accent a person chooses", () =
     expect(close).toEqual([]);
 });
 
-test("read the person's typeface over the theme's font, without the tracking fit to the theme's", () => {
+test("prefer the person's typeface", () => {
     // read the brand's Plex with its tight headings, then Inter as a person chooses it
     const brand = destackTheme.variables(DEFAULT_DISPLAY);
     const chosen = destackTheme.variables({ ...DEFAULT_DISPLAY, typeface: "inter" });
@@ -121,7 +121,7 @@ test("read the person's typeface over the theme's font, without the tracking fit
     ]).toEqual([TYPEFACES.plex, "-0.02em", "none", TYPEFACES.inter, "0px", "ex-height 0.516"]);
 });
 
-test("read the brand's face chosen by name as the theme's face, its tracking and size intact", () => {
+test("choose the brand face", () => {
     // choose Plex on the Destack theme, whose face it is
     const chosen = destackTheme.variables({ ...DEFAULT_DISPLAY, typeface: "plex" });
     const tracking = TOKENS.entry(["text", "2xl"]).member("letterSpacing");
