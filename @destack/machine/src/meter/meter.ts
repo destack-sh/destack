@@ -6,9 +6,9 @@ import type { ObjectStore } from "@destack/object/server";
 import { journal } from "@destack/object";
 import { TABLE } from "@destack/db";
 import type { Controller, Following } from "@destack/db/database";
-import { Scope, RequestId } from "@destack/sync";
+import { type ObjectReference, Scope, RequestId } from "@destack/sync";
 import { MachineError } from "../error/index.ts";
-import type { DigestCrypto, Identifier } from "@destack/schema";
+import { type DigestCrypto, type Identifier, present } from "@destack/schema";
 import type { Reading } from "./reading.ts";
 
 /** How long an active space's use gathers before a reading: a minute, the most a restart loses. */
@@ -89,7 +89,7 @@ export class SpaceMeter {
         // append each reading at its SKU and the space's account, a level as constant over each month of the interval
         const { space, rates } = this.#options;
         if (measured.length > 0) {
-            const account = await this.#options.account();
+            const account = await this.#account(space);
             const items = await Promise.all(
                 measured.flatMap((each) =>
                     SpaceMeter.#readingsOf(
@@ -144,13 +144,24 @@ export class SpaceMeter {
         return latest === undefined ? undefined : EventTime.milliseconds(latest.time);
     }
 
+    /** Read the space's account in the scope holding it, as the space's chain links it. */
+    async #account(space: Identifier<"space">): Promise<ObjectReference> {
+        const id = await this.#options.account();
+        const chain = await Scope.chain(this.#store.database.snapshot(), space);
+
+        return present(
+            chain.find((link) => link.object.id === id),
+            `account '${id}' in the chain of '${space}'`,
+        ).object;
+    }
+
     /** Write an interval's reading as log items: a level per month it spans, a count once. */
     static #readingsOf(
         measured: Reading,
         from: number,
         to: number,
         sku: string,
-        account: string,
+        account: ObjectReference,
         crypto: DigestCrypto,
     ) {
         // record an averaged meter's level beside its level times each month's part of the interval
@@ -167,9 +178,9 @@ export class SpaceMeter {
             ),
             time: EventTime.of(end),
             meter: key,
-            installationId: installation,
+            installation: installation === null ? null : { id: installation },
             sku,
-            accountId: account,
+            account,
             value: isAverage ? measured.value * (end - start) : measured.value,
             data: isAverage ? { level: measured.value } : {},
         }));
