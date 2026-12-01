@@ -93,11 +93,7 @@ test("comment in threads", async () => {
                 }),
             ),
         ),
-    ).toEqual([
-        "FORBIDDEN",
-        "PERMISSION_DENIED",
-        "permission 'comment' is forbidden: it is not granted",
-    ]);
+    ).toEqual(["FORBIDDEN", "PERMISSION_DENIED", "permission 'comment' is forbidden: not granted"]);
 
     // refuse a reply to a reply
     expect(
@@ -132,7 +128,7 @@ test("comment in threads", async () => {
     ).toEqual([
         "BAD_REQUEST",
         "SELECTION_INVALID",
-        "selection in 'body' is invalid: the host text has no such selection",
+        "selection in 'body' is invalid: unknown to the host text",
     ]);
 
     // refuse a selection of a field with no text
@@ -151,7 +147,7 @@ test("comment in threads", async () => {
     ).toEqual([
         "BAD_REQUEST",
         "TEXT_FIELD_INVALID",
-        "text field 'title' is invalid: article has no such text field",
+        "text field 'title' is invalid: unknown to article",
     ]);
 
     // let only the author edit a comment's text
@@ -166,20 +162,12 @@ test("comment in threads", async () => {
     expect(TextSpan.plain(schema.array(TextSpan).parse(edited?.["body"]))).toBe("Mostly Done");
     expect(
         await refusal(fixture.call("alice", comment.call("edit", edit("Mine ", "alice.edit")))),
-    ).toEqual([
-        "FORBIDDEN",
-        "PERMISSION_DENIED",
-        "permission 'write' is forbidden: it is not granted",
-    ]);
+    ).toEqual(["FORBIDDEN", "PERMISSION_DENIED", "permission 'write' is forbidden: not granted"]);
 
     // refuse a commenter resolving another's thread
     expect(
         await refusal(fixture.call("bob", comment.call("resolve", { ...scope, id: first.id }))),
-    ).toEqual([
-        "FORBIDDEN",
-        "PERMISSION_DENIED",
-        "permission 'resolve' is forbidden: it is not granted",
-    ]);
+    ).toEqual(["FORBIDDEN", "PERMISSION_DENIED", "permission 'resolve' is forbidden: not granted"]);
 
     // let an editor resolve the thread through its first comment once, and its author reopen it
     const resolvedAt = fixture.clock.now();
@@ -193,7 +181,7 @@ test("comment in threads", async () => {
     ).toEqual([
         "PRECONDITION_FAILED",
         "THREAD_BLOCKED",
-        "cannot resolve the thread: it is already resolved",
+        "cannot resolve the thread: already resolved",
     ]);
     expect(
         await refusal(fixture.call("dave", comment.call("resolve", { ...scope, id: reply.id }))),
@@ -209,11 +197,7 @@ test("comment in threads", async () => {
     expect(new Comment(reopened).resolution).toBeUndefined();
     expect(
         await refusal(fixture.call("alice", comment.call("reopen", { ...scope, id: first.id }))),
-    ).toEqual([
-        "PRECONDITION_FAILED",
-        "THREAD_BLOCKED",
-        "cannot reopen the thread: it is already open",
-    ]);
+    ).toEqual(["PRECONDITION_FAILED", "THREAD_BLOCKED", "cannot reopen the thread: already open"]);
 
     // let the owner delete another's comment, and refuse a commenter another's
     expect(
@@ -226,11 +210,7 @@ test("comment in threads", async () => {
     );
     expect(
         await refusal(fixture.call("bob", comment.call("delete", { ...scope, id: first.id }))),
-    ).toEqual([
-        "FORBIDDEN",
-        "PERMISSION_DENIED",
-        "permission 'delete' is forbidden: it is not granted",
-    ]);
+    ).toEqual(["FORBIDDEN", "PERMISSION_DENIED", "permission 'delete' is forbidden: not granted"]);
 
     // count the article's comments, and delete the thread's replies with its first comment
     expect(

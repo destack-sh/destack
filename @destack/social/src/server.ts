@@ -92,7 +92,7 @@ export default implementPackage(socialPackage, {
                     if (first.resolution !== undefined) {
                         throw SocialError.of(
                             "THREAD_BLOCKED",
-                            "cannot resolve the thread: it is already resolved",
+                            "cannot resolve the thread: already resolved",
                         );
                     }
 
@@ -108,7 +108,7 @@ export default implementPackage(socialPackage, {
                     if (first.resolution === undefined) {
                         throw SocialError.of(
                             "THREAD_BLOCKED",
-                            "cannot reopen the thread: it is already open",
+                            "cannot reopen the thread: already open",
                         );
                     }
 
@@ -201,7 +201,7 @@ function requireLocation(location: unknown): void {
     if (bytes > LOCATION_BYTES) {
         throw SocialError.of(
             "LOCATION_INVALID",
-            `presence location is invalid: it must take at most ${LOCATION_BYTES} bytes`,
+            `presence location is invalid: must take at most ${LOCATION_BYTES} bytes`,
         );
     }
 }

@@ -91,11 +91,7 @@ test("show presence", async () => {
                 presence.call("update", { ...scope, id: viewing.id, status: "idle" }),
             ),
         ),
-    ).toEqual([
-        "FORBIDDEN",
-        "PERMISSION_DENIED",
-        "permission 'write' is forbidden: it is not granted",
-    ]);
+    ).toEqual(["FORBIDDEN", "PERMISSION_DENIED", "permission 'write' is forbidden: not granted"]);
 
     // show the viewer alone once the owner leaves
     await fixture.call("alice", presence.call("delete", { ...scope, id: editing.id }));
@@ -140,11 +136,7 @@ test("show presence", async () => {
                 presence.call("update", { ...scope, id: reused.id, status: "editing" }),
             ),
         ),
-    ).toEqual([
-        "FORBIDDEN",
-        "PERMISSION_DENIED",
-        "permission 'write' is forbidden: it is not granted",
-    ]);
+    ).toEqual(["FORBIDDEN", "PERMISSION_DENIED", "permission 'write' is forbidden: not granted"]);
 });
 
 /** Read a follower's next rows as principal, status and selection, in a stable order. */

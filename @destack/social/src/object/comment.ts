@@ -209,7 +209,7 @@ export class Comment {
         if (!type.text.includes(selection.field)) {
             throw SocialError.of(
                 "TEXT_FIELD_INVALID",
-                `text field '${selection.field}' is invalid: ${host.type} has no such text field`,
+                `text field '${selection.field}' is invalid: unknown to ${host.type}`,
             );
         }
 
@@ -228,7 +228,7 @@ export class Comment {
         if (!isContained) {
             throw SocialError.of(
                 "SELECTION_INVALID",
-                `selection in '${selection.field}' is invalid: the host text has no such selection`,
+                `selection in '${selection.field}' is invalid: unknown to the host text`,
             );
         }
     }
