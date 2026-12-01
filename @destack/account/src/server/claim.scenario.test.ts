@@ -4,7 +4,6 @@ import { RequestId } from "@destack/sync";
 import { SpaceAddress } from "../address/index.ts";
 import { expect, test } from "@destack/test";
 import { Directory } from "../client/index.ts";
-import { AccountHandle } from "../address/handle.ts";
 import { space, Region } from "../object/index.ts";
 import { TestAccount } from "../test/index.ts";
 
@@ -36,16 +35,6 @@ test("suggest a free handle", async () => {
     expect(await owner.client(accountPackage).user.suggestHandle({ id: owner.id })).toEqual({
         handle: "crowded-3",
     });
-});
-
-test("refuse doubled hyphens", () => {
-    const handles = ["xn--abc", "a--b", "a-b", "a"];
-    expect(handles.map((handle) => AccountHandle.safeParse(handle).success)).toEqual([
-        false,
-        false,
-        true,
-        true,
-    ]);
 });
 
 test("redirect a renamed handle", async () => {

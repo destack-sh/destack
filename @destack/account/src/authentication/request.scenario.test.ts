@@ -194,6 +194,7 @@ test("approve a device", async () => {
         "/oauth2/device_authorization",
         new URLSearchParams({
             client_id: deviceClient,
+            scope: "openid offline_access",
             resource: PackageId.resource(accountPackage.id),
         }),
     );
@@ -208,21 +209,26 @@ test("approve a device", async () => {
         await browser.fetch(DEVICE_REQUESTS, { userCode: grant.user_code, decision: "approve" })
     ).json();
 
-    // redeem the approved code as the device's client
-    const redeemed = await native.fetch(
-        "/oauth2/token",
-        new URLSearchParams({
-            grant_type: "urn:ietf:params:oauth:grant-type:device_code",
-            device_code: grant.device_code,
-            client_id: deviceClient,
-        }),
-    );
+    // redeem the approved code as the device's client once, its tokens naming the client
+    const redeem = () =>
+        native.fetch(
+            "/oauth2/token",
+            new URLSearchParams({
+                grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+                device_code: grant.device_code,
+                client_id: deviceClient,
+            }),
+        );
+    const redeemed = await redeem();
+    const tokens = TokenResponse.parse(await redeemed.json());
     expect({
         verification: `${verificationRequest.origin}${verificationRequest.pathname}`,
         signedOut: await refused(signedOut),
         read,
         decided,
-        redeemed: [redeemed.status, TokenResponse.parse(await redeemed.json()).token_type],
+        redeemed: [redeemed.status, tokens.token_type],
+        credential: TestJwt.claims(tokens.access_token).caller.credential.kind,
+        reused: await answered(await redeem()),
     }).toEqual({
         verification: `${ORIGIN}/verification`,
         signedOut: [
@@ -232,11 +238,19 @@ test("approve a device", async () => {
         ],
         read: {
             client: { id: deviceClient, name: DEVICE_CLIENT_NAME },
-            scopes: [],
+            scopes: ["openid", "offline_access"],
             status: "pending",
         },
         decided: { status: "approved" },
         redeemed: [200, "Bearer"],
+        credential: "client",
+        reused: [
+            400,
+            {
+                error: "invalid_grant",
+                error_description: "device code is invalid: unknown or belongs to another client",
+            },
+        ],
     });
 });
 
@@ -288,13 +302,31 @@ test("sign in by mailed link", async () => {
     });
 });
 
-test("answer handle checks freely", async () => {
+test("check handles and offer regions", async () => {
     await using fixture = await TestAccount.open({
         signIn: { ipAddress: { ipAddressHeaders: ["x-forwarded-for"] } },
     });
+    await fixture.signInBrowser("ada@example.com", "ada");
+
+    // check a free, a taken and an invalid handle, then list the regions from Germany and from Japan
+    const browser = fixture.browser();
+    const check = async (handle: string): Promise<unknown> =>
+        await (await browser.fetch(`/sign-up/handle?${new URLSearchParams({ handle })}`)).json();
+    const regions = async (country: string): Promise<unknown> =>
+        await (
+            await browser.send(
+                new Request(`${ISSUER}/sign-up/region`, { headers: { "cf-ipcountry": country } }),
+            )
+        ).json();
+    const handles = {
+        free: await check("bea"),
+        taken: await check("ada"),
+        invalid: await check("-"),
+        germany: await regions("DE"),
+        elsewhere: await regions("JP"),
+    };
 
     // check a handle as it is typed and list the regions on five loads, all from one address
-    const browser = fixture.browser();
     const read = async (path: string, init: RequestInit = {}): Promise<number> => {
         const headers = { "x-forwarded-for": "192.0.2.1", "content-type": "application/json" };
         const response = await browser.send(new Request(`${ISSUER}${path}`, { ...init, headers }));
@@ -322,54 +354,20 @@ test("answer handle checks freely", async () => {
         attempts.push(await read("/sign-in/email-otp", attempt));
     }
 
-    expect({ checks, loads, attempts }).toEqual({
-        checks: typed.map(() => 200),
-        loads: [200, 200, 200, 200, 200],
-        attempts: [400, 400, 400, 429],
-    });
-});
-
-test("offer the visitor's region", async () => {
-    await using fixture = await TestAccount.open();
-    await fixture.signInBrowser("ada@example.com", "ada");
-    const browser = fixture.browser();
-
-    // check a free, a taken and an invalid handle, then list the regions from Germany and from Japan
-    const check = async (handle: string): Promise<unknown> =>
-        await (await browser.fetch(`/sign-up/handle?${new URLSearchParams({ handle })}`)).json();
-    const regions = async (country: string): Promise<unknown> =>
-        await (
-            await browser.send(
-                new Request(`${ISSUER}/sign-up/region`, {
-                    headers: { "cf-ipcountry": country },
-                }),
-            )
-        ).json();
-
-    expect({
-        free: await check("bea"),
-        taken: await check("ada"),
-        invalid: await check("-"),
-        germany: await regions("DE"),
-        elsewhere: await regions("JP"),
-    }).toEqual({
+    const offered = [
+        { code: "eu", name: "European Union" },
+        { code: "us", name: "United States" },
+    ];
+    expect({ ...handles, checks, loads, attempts }).toEqual({
         free: { handle: "bea", availability: "available" },
         taken: { handle: "ada", availability: "taken" },
         invalid: { handle: "-", availability: "invalid" },
-        germany: {
-            regions: [
-                { code: "eu", name: "European Union" },
-                { code: "us", name: "United States" },
-            ],
-            suggested: "eu",
-        },
-        elsewhere: {
-            regions: [
-                { code: "eu", name: "European Union" },
-                { code: "us", name: "United States" },
-            ],
-            suggested: null,
-        },
+        germany: { regions: offered, suggested: "eu" },
+        elsewhere: { regions: offered, suggested: null },
+        // answer handle checks and region loads freely, and limit wrong codes
+        checks: typed.map(() => 200),
+        loads: [200, 200, 200, 200, 200],
+        attempts: [400, 400, 400, 429],
     });
 });
 
@@ -1232,40 +1230,28 @@ test("recover a second factor", async () => {
     // complete the sign-in with a recovery code, spending it
     await browser.fetch("/two-factor/verify-backup-code", { code: backupCodes[0] });
     const consumed = await factorOf();
+
+    // refuse the spent code in another sign-in
+    const second = fixture.browser();
+    await signInByCode(fixture, second);
+    const replay = await second.fetch("/two-factor/verify-backup-code", { code: backupCodes[0] });
+    const replaySession: unknown = await (await second.fetch("/get-session")).json();
+
     expect({
         sealed: Ciphertext.safeParse(enrolled.secret).success,
         codes: [enrolled.recoveryCodes.length, consumed.recoveryCodes.length],
         challenge,
         unfinished,
         session: (await current(browser)).user.email,
+        replay: await answered(replay),
+        replaySession,
     }).toEqual({
         sealed: true,
         codes: [10, 9],
         challenge: { twoFactorRedirect: true, twoFactorMethods: ["totp"] },
         unfinished: null,
         session: EMAIL,
-    });
-});
-
-test("refuse a spent recovery code", async () => {
-    // spend a recovery code in one sign-in
-    await using fixture = await TestAccount.open();
-    const { backupCodes } = await enroll(fixture, fixture.browser());
-    const first = fixture.browser();
-    await signInByCode(fixture, first);
-    const spent = await first.fetch("/two-factor/verify-backup-code", { code: backupCodes[0] });
-
-    // refuse it in another
-    const second = fixture.browser();
-    await signInByCode(fixture, second);
-    const replay = await second.fetch("/two-factor/verify-backup-code", { code: backupCodes[0] });
-    expect([
-        spent.status,
-        await answered(replay),
-        await (await second.fetch("/get-session")).json(),
-    ]).toEqual([
-        200,
-        [
+        replay: [
             401,
             {
                 code: "UNAUTHORIZED",
@@ -1274,8 +1260,8 @@ test("refuse a spent recovery code", async () => {
                 message: "authentication required: the recovery code is wrong or used",
             },
         ],
-        null,
-    ]);
+        replaySession: null,
+    });
 });
 
 test("lock a factor after wrong codes", async () => {
@@ -1357,34 +1343,15 @@ test("accept one of two concurrent codes", async () => {
     expect([accepted, created]).toEqual([1, 1]);
 });
 
-test("refuse a second authenticator", async () => {
-    // enroll, sign in through the factor, and enroll again
-    await using fixture = await TestAccount.open();
-    const { totpURI } = await enroll(fixture, fixture.browser());
-    const browser = fixture.browser();
-    await signInByCode(fixture, browser);
-    await browser.fetch("/two-factor/verify-totp", {
-        code: await authenticatorCode(totpURI, fixture.environment, 0),
-    });
-    expect(await answered(await browser.fetch("/two-factor/enable", { method: "totp" }))).toEqual([
-        409,
-        {
-            code: "CONFLICT",
-            reason: "FACTOR_EXISTS",
-            domain: "@destack/account",
-            message: "the person's authenticator already exists: disable it first",
-        },
-    ]);
-});
-
 test("disable an authenticator", async () => {
-    // sign in through the factor
+    // sign in through the factor, and refuse enrolling another
     await using fixture = await TestAccount.open();
     const { totpURI, userId } = await enroll(fixture, fixture.browser());
     const browser = fixture.browser();
     await signInByCode(fixture, browser);
     const code = async (offset: number) => authenticatorCode(totpURI, fixture.environment, offset);
     await browser.fetch("/two-factor/verify-totp", { code: await code(0) });
+    const second = await answered(await browser.fetch("/two-factor/enable", { method: "totp" }));
 
     // refuse a wrong code, then disable with the next one
     await fixture.simulation.jump(fixture.clock.now() + 30_000);
@@ -1394,8 +1361,17 @@ test("disable an authenticator", async () => {
         .select({ id: factor.table.id })
         .from(factor.table)
         .where(eq(factor.table.userId, userId));
-    expect([wrong, disabled.status, left]).toEqual([
-        [
+    expect({ second, wrong, disabled: disabled.status, left }).toEqual({
+        second: [
+            409,
+            {
+                code: "CONFLICT",
+                reason: "FACTOR_EXISTS",
+                domain: "@destack/account",
+                message: "the person's authenticator already exists: disable it first",
+            },
+        ],
+        wrong: [
             401,
             {
                 code: "UNAUTHORIZED",
@@ -1404,54 +1380,8 @@ test("disable an authenticator", async () => {
                 message: "authentication required: the code is wrong or expired",
             },
         ],
-        200,
-        [],
-    ]);
-});
-
-test("approve a device's client", async () => {
-    // request a device code as a new client, and approve it in the person's signed-in browser
-    await using fixture = await TestAccount.open();
-    const { browser } = await fixture.signInBrowser(EMAIL);
-    const device = fixture.browser();
-    const clientId = Identifier.create("client", fixture.environment);
-    const offered = await device.fetch(
-        "/oauth2/device_authorization",
-        new URLSearchParams({
-            client_id: clientId,
-            scope: "openid offline_access",
-            resource: PackageId.resource(accountPackage.id),
-        }),
-    );
-    const grant = DeviceGrant.parse(await offered.json());
-    const approved = await browser.verify(grant.user_code, "approve");
-
-    // redeem the code as the client once, its tokens naming the client
-    const redeem = () =>
-        device.fetch(
-            "/oauth2/token",
-            new URLSearchParams({
-                grant_type: "urn:ietf:params:oauth:grant-type:device_code",
-                client_id: clientId,
-                device_code: grant.device_code,
-            }),
-        );
-    const exchanged = await redeem();
-    const tokens = TokenResponse.parse(await exchanged.json());
-    expect({
-        approved: approved.status,
-        credential: TestJwt.claims(tokens.access_token).caller.credential.kind,
-        reused: await answered(await redeem()),
-    }).toEqual({
-        approved: 200,
-        credential: "client",
-        reused: [
-            400,
-            {
-                error: "invalid_grant",
-                error_description: "device code is invalid: unknown or belongs to another client",
-            },
-        ],
+        disabled: 200,
+        left: [],
     });
 });
 

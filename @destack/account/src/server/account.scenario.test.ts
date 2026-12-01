@@ -147,34 +147,6 @@ test("create a shared account", async () => {
     });
 });
 
-test("give every home the home stack", async () => {
-    // sign a person up, then create a shared account
-    await using fixture = await TestAccount.open();
-    const owner = await fixture.signIn("person@example.com");
-    const shared = await owner.client(accountPackage).account.create({
-        scope: owner.id,
-        requestId: RequestId.create(fixture.environment),
-        handle: "shared-home",
-        name: "Shared",
-        region: region.reference(Scope.universe.id, (await fixture.region("eu")).id),
-        kind: "shared",
-    });
-
-    // read the stack each account's home was created with
-    const stackOf = async (accountId: Identifier<"account">) => {
-        const home = await fixture.database
-            .snapshot()
-            .read(space.table)
-            .findFirst({ where: { id: Account.home(accountId) } });
-
-        return present(home, `the home of ${accountId}`).stack;
-    };
-    expect([await stackOf(shared.id), await stackOf(owner.account)]).toEqual([
-        STACKS.home,
-        STACKS.home,
-    ]);
-});
-
 test("find accounts by profile", async () => {
     // create a shared account of the owner
     await using fixture = await TestAccount.open();
@@ -482,11 +454,10 @@ test("create organization accounts", async () => {
 });
 
 test("create a home at sign-up", async () => {
+    // sign a person up, and read their home as the machine serving it
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
     const { machine } = await fixture.createSpace(owner);
-
-    // read the home as a machine and find it placed on the region's cloud machine
     const read = await machine.client(accountPackage).user.get({ id: owner.id });
     const placed = await fixture.database
         .select({
@@ -499,9 +470,39 @@ test("create a home at sign-up", async () => {
         })
         .from(placement.table)
         .where(eq(placement.table.spaceId, read.home.id));
-    expect([read.home.id, placed]).toEqual([
-        Account.home(owner.account),
-        [
+
+    // read the home's space as the cloud machine serving it, and as its owner
+    const { accountId, spaceId, machine: serving } = await fixture.personalHome(owner);
+    const asMachine = await serving.client(accountPackage).space.get({ accountId, id: spaceId });
+    const asOwner = await owner.client(accountPackage).space.get({ accountId, id: spaceId });
+
+    // create a shared account, then read the stack each account's home was created with
+    const shared = await owner.client(accountPackage).account.create({
+        scope: owner.id,
+        requestId: RequestId.create(fixture.environment),
+        handle: "shared-home",
+        name: "Shared",
+        region: region.reference(Scope.universe.id, (await fixture.region("eu")).id),
+        kind: "shared",
+    });
+    const stackOf = async (id: Identifier<"account">) =>
+        present(
+            await fixture.database
+                .snapshot()
+                .read(space.table)
+                .findFirst({ where: { id: Account.home(id) } }),
+            `the home of ${id}`,
+        ).stack;
+
+    expect({
+        home: read.home.id,
+        placed,
+        isSame: JSON.stringify(asMachine) === JSON.stringify(asOwner),
+        stacks: [await stackOf(owner.account), await stackOf(shared.id)],
+    }).toEqual({
+        home: Account.home(owner.account),
+        // place the home on the region's cloud machine
+        placed: [
             {
                 spaceId: Account.home(owner.account),
                 scope: owner.account,
@@ -511,7 +512,10 @@ test("create a home at sign-up", async () => {
                 transferId: null,
             },
         ],
-    ]);
+        isSame: true,
+        // give every home the home stack
+        stacks: [STACKS.home, STACKS.home],
+    });
 });
 
 test("show public and private profiles", async () => {
@@ -538,7 +542,7 @@ test("show public and private profiles", async () => {
     });
 });
 
-test("guard notification homes", async () => {
+test("refuse recipients to other homes", async () => {
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
     const other = await fixture.signIn(STRANGER_EMAIL);
@@ -556,24 +560,14 @@ test("guard notification homes", async () => {
         stranger: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'user.recipient' is forbidden: space 'universe/space-01996ab0-0000-7000-8000-00000000000b' cannot recipient user 'universe/user-01996ab0-0000-7000-8000-00000000000a'",
+            `permission 'user.recipient' is forbidden: space 'universe/${home.spaceId}' cannot recipient user 'universe/${owner.id}'`,
         ],
         other: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'user.recipient' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-00000000000b' cannot recipient user 'universe/user-01996ab0-0000-7000-8000-00000000000a'",
+            `permission 'user.recipient' is forbidden: user 'universe/${other.id}' cannot recipient user 'universe/${owner.id}'`,
         ],
     });
-});
-
-test("let the serving machine read spaces", async () => {
-    await using fixture = await TestAccount.open();
-    const owner = await fixture.signIn(OWNER_EMAIL);
-    const { accountId, spaceId, machine } = await fixture.personalHome(owner);
-
-    // read the home as the cloud machine serving it, as its owner reads it
-    const read = await machine.client(accountPackage).space.get({ accountId, id: spaceId });
-    expect(read).toEqual(await owner.client(accountPackage).space.get({ accountId, id: spaceId }));
 });
 
 test("decide account access", async () => {

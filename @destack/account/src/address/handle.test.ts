@@ -21,3 +21,13 @@ test("number handle candidates", () => {
         ["a-very-long-login-na-100"],
     ]);
 });
+
+test("refuse doubled hyphens", () => {
+    const handles = ["xn--abc", "a--b", "a-b", "a"];
+    expect(handles.map((handle) => AccountHandle.safeParse(handle).success)).toEqual([
+        false,
+        false,
+        true,
+        true,
+    ]);
+});
