@@ -67,7 +67,7 @@ export const StackDefinition = Object.assign(schema.jsonObject(), {
         if (document.databases[MAIN_DATABASE] !== undefined) {
             throw StackError.of(
                 "DEFINITION_INVALID",
-                `stack '${name}' is invalid: it declares '${MAIN_DATABASE}', but every space already has it`,
+                `stack '${name}' is invalid: '${MAIN_DATABASE}' exists in every space`,
             );
         }
 
@@ -78,7 +78,7 @@ export const StackDefinition = Object.assign(schema.jsonObject(), {
             if (known !== undefined && known.manifest !== entry.manifest) {
                 throw StackError.of(
                     "DEFINITION_INVALID",
-                    `stack '${name}' is invalid: it images two builds of '${entry.package.name}'`,
+                    `stack '${name}' is invalid: images two builds of '${entry.package.name}'`,
                 );
             }
             builds.set(entry.package.id, entry);
@@ -89,7 +89,7 @@ export const StackDefinition = Object.assign(schema.jsonObject(), {
             if (installed.version === undefined && !builds.has(installed.packageId)) {
                 throw StackError.of(
                     "DEFINITION_INVALID",
-                    `installation '${key}' of '${name}' is invalid: it pins no version and the stack's image has no build of it, so add the package to the stack's dependencies or pin a version`,
+                    `installation '${key}' of '${name}' is invalid: missing version pin and image build, so add the package to the stack's dependencies or pin a version`,
                 );
             }
         }

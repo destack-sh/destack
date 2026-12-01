@@ -628,7 +628,7 @@ export const Installation = {
             if (free.length === 0) {
                 throw StackError.of(
                     "INSTALLATIONS_INVALID",
-                    `installations of '${remaining.map((row) => row.packageId).join(", ")}' are invalid: they depend on each other`,
+                    `installations of '${remaining.map((row) => row.packageId).join(", ")}' are invalid: depend on each other`,
                 );
             }
             ordered.push(...free);
@@ -676,7 +676,7 @@ export const Installation = {
             if (declaring === undefined) {
                 throw StackError.of(
                     "DEFINITION_INVALID",
-                    `type '${key}' is invalid: the space serves no such type`,
+                    `type '${key}' is invalid: unknown to the space`,
                 );
             }
 
@@ -950,7 +950,7 @@ export const Installation = {
         else if (row?.status === "suspended") {
             throw StackError.of(
                 "INSTALLATION_BLOCKED",
-                `cannot reach installation '${installed.installation}': it is suspended`,
+                `cannot reach installation '${installed.installation}': suspended`,
             );
         }
         // refuse at once an installation waiting for a release nobody published, which no wait serves
@@ -1038,7 +1038,7 @@ export const Installation = {
             const names = installed.map((each) => each.name).join("', '");
             throw StackError.of(
                 "INSTALLATION_CONFLICT",
-                `cannot route package '${packageId}': installations '${names}' each serve it`,
+                `cannot route package '${packageId}': served by installations '${names}'`,
             );
         }
 

@@ -72,10 +72,7 @@ export const StackDocument = {
             (key) => !OWNERSHIP_KEYS.has(key) && !plurals.has(key),
         );
         if (unknown !== undefined) {
-            throw StackError.of(
-                "DEFINITION_INVALID",
-                `type '${unknown}' is invalid: no named type has it`,
-            );
+            throw StackError.of("DEFINITION_INVALID", `type '${unknown}' is invalid: unknown`);
         }
 
         return StackDefinition.parse(JsonValue.of(document));

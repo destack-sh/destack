@@ -322,7 +322,7 @@ export class Lookup {
         else {
             throw StackError.of(
                 "GRANT_DENIED",
-                `${view.space} '${view.installation}' is forbidden: it asks the person for a grant`,
+                `${view.space} '${view.installation}' is forbidden: asks the person for a grant`,
                 {
                     data: {
                         delegate,

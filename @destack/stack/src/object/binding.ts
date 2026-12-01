@@ -84,7 +84,7 @@ export const Binding = Object.assign(
                 const name = await installationName(reader, running);
                 throw StackError.of(
                     "BINDING_BLOCKED",
-                    `cannot change ${target.type} version '${target.version}': '${name}' binds it`,
+                    `cannot change ${target.type} version '${target.version}': bound by '${name}'`,
                 );
             }
         },
@@ -106,7 +106,7 @@ export const Binding = Object.assign(
                 const name = await installationName(reader, bound);
                 throw StackError.of(
                     "BINDING_BLOCKED",
-                    `cannot remove '${target.id}': it is in use, bound by '${name}'`,
+                    `cannot remove '${target.id}': in use, bound by '${name}'`,
                 );
             }
         },

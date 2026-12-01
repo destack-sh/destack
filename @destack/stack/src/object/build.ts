@@ -317,7 +317,7 @@ export const Build = {
         else {
             throw StackError.of(
                 "BUILD_UNAVAILABLE",
-                `build '${narrowed.id}' is unavailable: it is '${narrowed.state}'`,
+                `build '${narrowed.id}' is unavailable: '${narrowed.state}'`,
             );
         }
     },

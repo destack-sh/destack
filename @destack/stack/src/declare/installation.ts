@@ -96,7 +96,7 @@ export function install<
             if (typeof selection !== "string") {
                 throw StackError.of(
                     "DEFINITION_INVALID",
-                    `binding '${name}' of '${handle.name}' is invalid: it is a resource, so bind it by key only`,
+                    `binding '${name}' of '${handle.name}' is invalid: a resource, so bind it by key only`,
                 );
             }
             const packageBindings = (bound[resource.package.id] ??= {});
@@ -120,7 +120,7 @@ export function install<
         else {
             throw StackError.of(
                 "DEFINITION_INVALID",
-                `binding '${name}' of '${handle.name}' is invalid: the package declares no such binding`,
+                `binding '${name}' of '${handle.name}' is invalid: unknown to the package`,
             );
         }
     }

@@ -83,7 +83,7 @@ function runnable(compilation: Compilation): Runnable[] {
     if (declared.some((workload) => workload.name === HOOK_WORKLOAD)) {
         throw StackError.of(
             "DEFINITION_INVALID",
-            `workload name '${HOOK_WORKLOAD}' is invalid: it is reserved for a package's hook workload`,
+            `workload name '${HOOK_WORKLOAD}' is invalid: reserved for a package's hook workload`,
         );
     }
     const workloads = declared.map((workload) => ({
@@ -195,7 +195,7 @@ function describe(
         if (seen.has(key)) {
             throw StackError.of(
                 "DEFINITION_INVALID",
-                `declaration '${key}' is invalid: it is a duplicate`,
+                `declaration '${key}' is invalid: a duplicate`,
             );
         }
         seen.add(key);
