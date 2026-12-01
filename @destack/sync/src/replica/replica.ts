@@ -1051,6 +1051,14 @@ export class Replica {
             readonly lag?: number;
         },
     ): Promise<void> {
+        // log the follow's start
+        const followed = {
+            "destack.replica.name": this.name,
+            "destack.replica.scope": this.scope,
+            "db.namespace": database.state.name,
+        };
+        this.#scope(database).log.info("destack.replica.followed", followed);
+
         // apply each stream from where the replica is until aborted, ending a silent one to resume
         await this.register(database, options);
         let silent = new AbortController();
@@ -1208,10 +1216,24 @@ export class Replica {
                     losses = 0;
                 }
             }
+        } catch (error) {
+            // log a failed follow with its failure
+            this.#scope(database).log.warn("destack.replica.unfollowed", {
+                ...followed,
+                "error.message": Failure.of(error).message,
+            });
+            throw error;
         } finally {
             // stop the silence timer when the follow ends, also when it fails
             ended.abort();
         }
+
+        // log the follow's stop and its reason
+        const reason: unknown = signal.reason;
+        this.#scope(database).log.info("destack.replica.unfollowed", {
+            ...followed,
+            "destack.replica.reason": Failure.of(reason).message,
+        });
     }
 
     /** Read the replica's telemetry scope from its database's environment. */

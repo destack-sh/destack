@@ -1408,9 +1408,11 @@ test("wait out refused followers", async () => {
         [1000, 2000, 4000],
         ["n1"],
         [
+            ["destack.replica.followed", "notes"],
             ["destack.replica.refused", "notes"],
             ["destack.replica.synced", "notes"],
             ["destack.replica.restored", "notes"],
+            ["destack.replica.unfollowed", "notes"],
         ],
     ]);
 });
@@ -1466,6 +1468,7 @@ test("retry a lost or unavailable source", async () => {
         3,
         ["n1"],
         [
+            ["destack.replica.followed", "notes", undefined],
             [
                 "destack.replica.lost",
                 "notes",
@@ -1473,6 +1476,7 @@ test("retry a lost or unavailable source", async () => {
             ],
             ["destack.replica.synced", "notes", undefined],
             ["destack.replica.restored", "notes", undefined],
+            ["destack.replica.unfollowed", "notes", undefined],
         ],
     ]);
 });

@@ -9,6 +9,8 @@ import type { Feed, FeedOptions } from "./feed.ts";
 import { View } from "../dataflow/view.ts";
 import type { Clock } from "@destack/environment";
 import { SyncError } from "../error/error.ts";
+import { Failure } from "@destack/error";
+import { TelemetryScope } from "@destack/telemetry";
 import type { RequestKey, SubscriptionRequest } from "../replica/publication.ts";
 
 /** One subscriber's queries over a feed, alone behind the head and shared at the head. */
@@ -120,6 +122,21 @@ export class Stream {
             );
         }
 
+        // log the stream's start
+        const { database } = this.#feed;
+        const scope = TelemetryScope.of(
+            import.meta.destack.package,
+            database.state.environment.telemetry,
+        );
+        const key = this.#request?.key;
+        const streamed = {
+            ...(key === undefined
+                ? {}
+                : { "destack.replica.name": key.name, "destack.replica.target": key.target }),
+            "db.namespace": database.state.name,
+        };
+        scope.log.info("destack.stream.opened", streamed);
+
         // publish the log's current epoch
         const { log, epoch: started } = await this.#feed.database.log.position();
         let epoch = started;
@@ -196,6 +213,14 @@ export class Stream {
                 }
             }
         } finally {
+            // log the stream's end and its reason
+            const ended = signal.aborted ? signal : this.#ended.signal;
+            scope.log.info("destack.stream.closed", {
+                ...streamed,
+                ...(ended.aborted
+                    ? { "destack.stream.reason": Failure.of(ended.reason).message }
+                    : {}),
+            });
             this.#feed.leave(this.#evaluation);
             following.abort();
             this.#disarm.abort();
