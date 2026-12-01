@@ -6,7 +6,7 @@ import { Identifier } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
 import { repository } from "@destack/registry/object";
 
-test("refuse repository rows mixing the columns of their origins", async () => {
+test("refuse mixed origin columns", async () => {
     // store the repositories' table
     const simulation = testSimulation(0);
     const { clock } = simulation;

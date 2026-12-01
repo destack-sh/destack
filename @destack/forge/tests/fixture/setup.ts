@@ -6,12 +6,7 @@ import { testStore } from "@destack/build/test";
 import { TestDatabase } from "@destack/db/test";
 import { TestRun } from "@destack/db/test/run";
 import { nth } from "@destack/schema";
-import {
-    ANSWER_VERSIONS,
-    FIXTURE_VERSION,
-    type FixturePackage,
-    FixtureSource,
-} from "./fixture/package.ts";
+import { ANSWER_VERSIONS, FIXTURE_VERSION, type FixturePackage, FixtureSource } from "./package.ts";
 import { testHost } from "@destack/test/host";
 import { Toolchain } from "@destack/check/toolchain";
 

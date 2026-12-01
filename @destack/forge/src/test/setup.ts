@@ -1,1 +1,1 @@
-export { default } from "../../tests/setup.ts";
+export { default } from "../../tests/fixture/setup.ts";

@@ -4,9 +4,9 @@ import { Pipe } from "@destack/environment";
 import { NPM_PREFIX_HEADER } from "@destack/registry/npm";
 import { Tarball, TarballEntry } from "@destack/package/archive";
 import { expect, test } from "@destack/test";
-import forgePackage from "../src/package.ts";
-import { TestForge } from "../src/test/index.ts";
-import { fixtureBuild } from "./fixture/build.ts";
+import forgePackage from "../package.ts";
+import { TestForge } from "../test/index.ts";
+import { fixtureBuild } from "../../tests/fixture/build.ts";
 
 /** Fetch npm from a forge through the universe, as a person or anonymously. */
 function as(forge: TestForge, person?: TestPerson) {
@@ -23,7 +23,7 @@ function as(forge: TestForge, person?: TestPerson) {
     };
 }
 
-test("list a package to npm clients and serve its release's tarball, to its readers alone", async () => {
+test("serve packages to npm", async () => {
     // publish a private package
     const forge = await TestForge.open();
     await forge.publish((await fixtureBuild("answer")).reader);

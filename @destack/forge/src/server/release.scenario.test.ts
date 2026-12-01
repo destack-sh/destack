@@ -1,7 +1,8 @@
+import { expect, test, refusal } from "@destack/test";
+import { TestForge, ACCOUNT_ID, TEST_COMMIT } from "../test/index.ts";
+import { fixtureBuild } from "../../tests/fixture/build.ts";
 import { auditedCalls } from "@destack/object/test";
 import type { TestPerson } from "@destack/account/test";
-import { ACCOUNT_ID, TEST_COMMIT, TestForge } from "../src/test/index.ts";
-import { expect, refusal, test } from "@destack/test";
 import { Digest, found, Identifier, present } from "@destack/schema";
 import { RequestId } from "@destack/sync";
 import { PackageVersion, PackageId } from "@destack/package";
@@ -11,10 +12,32 @@ import { MemoryBuild } from "@destack/package/test";
 import { RemoteBuildStore } from "@destack/build/store";
 import registryPackage from "@destack/registry/package";
 import { LATEST_TAG, packageObject } from "@destack/registry/object";
-import { fixtureBuild } from "./fixture/build.ts";
-import { UNRELEASED_VERSION } from "./fixture/package.ts";
+import { UNRELEASED_VERSION } from "../../tests/fixture/package.ts";
 import { Claim } from "@destack/object";
 import { Account, account } from "@destack/account/object";
+
+test("read the next version", async () => {
+    // publish a release of an earlier month
+    const forge = await TestForge.open();
+    const published = await forge.publish((await fixtureBuild("answer")).reader);
+    const client = forge.client(forge.owner);
+    const next = async (name = "@example/answer") =>
+        (await client.package.next({ spaceId: forge.space, name })).version;
+    const month = new Date(forge.environment.clock.now()).toISOString().slice(0, 7);
+
+    // start the clock's month at its first release
+    const first = await next();
+
+    // follow a release of the clock's month
+    await forge.publish((await fixtureBuild("answer", first)).reader);
+    expect([
+        month,
+        published.release.version,
+        first,
+        await next(),
+        await next("@example/unpublished"),
+    ]).toEqual(["2026-10", "2026.9.0", "2026.10.0", "2026.10.1", "2026.10.0"]);
+});
 
 /** Read the code a refused call fails with, or accepted. */
 async function code(attempt: Promise<unknown>): Promise<string> {
@@ -23,7 +46,7 @@ async function code(attempt: Promise<unknown>): Promise<string> {
     return refused === "done" ? "accepted" : refused[0];
 }
 
-test("publish pushed images as releases", async () => {
+test("publish pushed images", async () => {
     // publish a package
     const forge = await TestForge.open();
     const answer = await forge.publish((await fixtureBuild("answer")).reader);
@@ -79,12 +102,12 @@ test("publish pushed images as releases", async () => {
         [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            `permission 'package.publish' is forbidden: user '${stranger.scope}/${stranger.id}' cannot publish a new package in '${forge.space}'`,
+            `permission 'package.publish' is forbidden: user '${stranger.scope}/${stranger.id}' cannot publish packages in '${forge.space}'`,
         ],
     ]);
 });
 
-test("find a published release by version, latest, digest and id, and refuse its name to another package", async () => {
+test("find a release", async () => {
     // publish a release, which latest points at, and read releases as its owner
     const forge = await TestForge.open();
     const answer = await forge.publish((await fixtureBuild("answer")).reader);
@@ -148,7 +171,7 @@ test("find a published release by version, latest, digest and id, and refuse its
     expect(taken).toEqual(["CONFLICT", "NAME_EXISTS", "'name' already exists"]);
 });
 
-test("release one image of a version once, refusing another image of it", async () => {
+test("release a version once", async () => {
     // store two builds of answer at one unreleased version with other files
     const forge = await TestForge.open();
     const owner = forge.client(forge.owner);
@@ -197,7 +220,7 @@ test("release one image of a version once, refusing another image of it", async 
     ]);
 });
 
-test("refuse publishing a dev build as a release, even from a commit", async () => {
+test("refuse dev builds", async () => {
     // store a dev build of answer
     const forge = await TestForge.open();
     const { crypto } = forge.environment;
@@ -220,7 +243,7 @@ test("refuse publishing a dev build as a release, even from a commit", async () 
     ]);
 });
 
-test("keep a version's first release when another image of its build publishes", async () => {
+test("retain a version's first release", async () => {
     // image one build of answer with two builds of a library it depends on
     const forge = await TestForge.open();
     const owner = forge.client(forge.owner);
@@ -264,7 +287,7 @@ test("keep a version's first release when another image of its build publishes",
     ]).toEqual([[[id, UNRELEASED_VERSION, first]], first]);
 });
 
-test("publish an image's builds in dependency order", async () => {
+test("publish in dependency order", async () => {
     // image greeting with the answer build it requires in one store
     const forge = await TestForge.open();
     const owner = forge.client(forge.owner);
@@ -298,7 +321,7 @@ test("publish an image's builds in dependency order", async () => {
     ]);
 });
 
-test("publish each package at its publishConfig access", async () => {
+test("publish at its access", async () => {
     // image greeting, without an access, with answer, whose package file asks public access
     const forge = await TestForge.open();
     const owner = forge.client(forge.owner);
@@ -325,7 +348,7 @@ test("publish each package at its publishConfig access", async () => {
     ]);
 });
 
-test("make each released version its package's latest", async () => {
+test("advance latest", async () => {
     // image greeting with answer
     const forge = await TestForge.open();
     const owner = forge.client(forge.owner);
@@ -361,7 +384,7 @@ test("make each released version its package's latest", async () => {
     expect(latest).toEqual(latest.map(({ version }) => ({ version, latest: version })));
 });
 
-test("release an image's unreleased package of the account before the package requiring it", async () => {
+test("release requirements first", async () => {
     // host answer's package without releasing it
     const forge = await TestForge.open();
     const answer = (await fixtureBuild("answer")).reader;
@@ -390,7 +413,7 @@ test("release an image's unreleased package of the account before the package re
     ]);
 });
 
-test("refuse an image pinning a yanked version of a hosted package", async () => {
+test("refuse yanked pins", async () => {
     // publish answer, then yank its release
     const forge = await TestForge.open();
     const answer = await forge.publish((await fixtureBuild("answer")).reader);
@@ -411,7 +434,7 @@ test("refuse an image pinning a yanked version of a hosted package", async () =>
     ]);
 });
 
-test("refuse publishing a version before the package's latest release", async () => {
+test("refuse older versions", async () => {
     // publish the later release, then the earlier one
     const forge = await TestForge.open();
     await forge.publish((await fixtureBuild("answer", "2026.9.1")).reader);
@@ -425,7 +448,7 @@ test("refuse publishing a version before the package's latest release", async ()
     ]);
 });
 
-test("publish a release declaring no terms, leaving its package's vocabulary empty", async () => {
+test("publish without terms", async () => {
     // publish a release of a build declaring no terms
     const forge = await TestForge.open();
     const published = await forge.publish((await fixtureBuild("answer")).reader);
@@ -436,7 +459,7 @@ test("publish a release declaring no terms, leaving its package's vocabulary emp
     expect(read.vocabulary).toEqual({});
 });
 
-test("administer a package's releases as its owner", async () => {
+test("administer releases", async () => {
     // publish a package into the owner's account
     const forge = await TestForge.open();
     await forge.publish((await fixtureBuild("answer")).reader);
@@ -557,7 +580,7 @@ test("deprecate and yank releases", async () => {
     ]);
 });
 
-test("show packages to readers by their visibility", async () => {
+test("show packages by visibility", async () => {
     // publish a public package and an unlisted one
     const forge = await TestForge.open();
     const answer = await forge.publish((await fixtureBuild("answer")).reader, "public");
@@ -668,7 +691,7 @@ test("show packages to readers by their visibility", async () => {
     ]);
 });
 
-test("publish builtins under the platform's account alone", async () => {
+test("publish builtins as the platform", async () => {
     // open the platform account's forge as its operator, and a tenant's
     const forge = await TestForge.open();
     const { crypto } = forge.environment;

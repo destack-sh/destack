@@ -6,11 +6,11 @@ import { TestBuildStore } from "@destack/build/test";
 import { BuildImage, BuildManifest } from "@destack/package/manifest";
 import { Digest } from "@destack/schema";
 import { RequestId } from "@destack/sync";
-import { UNRELEASED_MILLISECONDS } from "../src/server/index.ts";
+import { UNRELEASED_MILLISECONDS } from "./index.ts";
 import { account } from "@destack/account/object";
-import forgePackage from "../src/package.ts";
-import { ACCOUNT_ID, TestForge } from "../src/test/index.ts";
-import { fixtureBuild } from "./fixture/build.ts";
+import forgePackage from "../package.ts";
+import { ACCOUNT_ID, TestForge } from "../test/index.ts";
+import { fixtureBuild } from "../../tests/fixture/build.ts";
 import { MemoryBuild } from "@destack/package/test";
 import { PackageName, PackageVersion } from "@destack/package";
 import { Tarball, TarballEntry } from "@destack/package/archive";
@@ -40,7 +40,7 @@ const CLOSURE = PackageVersion.parse({
     version: "2026.9.0",
 });
 
-test("serve a release's build by digest to its readers alone, also once yanked", async () => {
+test("serve release builds", async () => {
     // publish a private package, and copy its build by digest into another store as the owner
     const forge = await TestForge.open();
     const published = await forge.publish((await fixtureBuild("answer")).reader);
@@ -89,7 +89,7 @@ test("serve a release's build by digest to its readers alone, also once yanked",
     });
 });
 
-test("stage a machine's push without releasing it", async () => {
+test("stage a machine's push", async () => {
     // publish the package, and build its next version
     const forge = await TestForge.open();
     await forge.publish((await fixtureBuild("answer")).reader);
@@ -122,7 +122,7 @@ test("stage a machine's push without releasing it", async () => {
     });
 });
 
-test("authorize manifest pushes by the account's publisher relation", async () => {
+test("authorize manifest pushes", async () => {
     // publish the package as its owner, and store its next build to push as a stranger
     const forge = await TestForge.open();
     await forge.publish((await fixtureBuild("answer")).reader);
@@ -196,7 +196,7 @@ test("authorize manifest pushes by the account's publisher relation", async () =
     });
 });
 
-test("collect an unreleased build a grace after its lease ends", async () => {
+test("collect unreleased builds", async () => {
     // publish one build and push the next without releasing it
     const forge = await TestForge.open();
     const published = await forge.publish((await fixtureBuild("answer")).reader, "public");
@@ -235,7 +235,7 @@ test("collect an unreleased build a grace after its lease ends", async () => {
     expect(sizes).toEqual(files.map((file) => file.size));
 });
 
-test("retain a pushed build a release images past its lease", async () => {
+test("retain released builds", async () => {
     // push a build, then release it as the owner signed in again
     const forge = await TestForge.open();
     await forge.publish((await fixtureBuild("answer")).reader);
@@ -266,7 +266,7 @@ test("retain a pushed build a release images past its lease", async () => {
     });
 });
 
-test("serve and retain a release's npm units and Bun output", async () => {
+test("serve npm units", async () => {
     // keep a build
     const forge = await TestForge.open();
     const { environment } = forge.home;

@@ -1,10 +1,13 @@
 import { account } from "@destack/account/object";
+import { GitAdvertisement } from "@destack/git";
+import { Worktree, History } from "@destack/git/test";
+import { RequestId, Scope } from "@destack/sync";
+import { expect, test, onTestFinished, refusal } from "@destack/test";
+import forgePackage from "../package.ts";
+import { ACCOUNT_ID, TestForge } from "../test/index.ts";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
-import forgePackage from "../src/package.ts";
-import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { and, eq, inArray, isNull } from "@destack/db";
 import { secret } from "@destack/vault/object";
-import { RequestId, Scope } from "@destack/sync";
 import { principal } from "@destack/access";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,9 +22,48 @@ import {
 import { nth, Identifier } from "@destack/schema";
 import { PackageId } from "@destack/package";
 import { reference, referenceShape, repository } from "@destack/registry/object";
-import { History } from "@destack/git/test";
 import type { TestPerson } from "@destack/account/test";
-import { TestForge } from "../src/test/index.ts";
+
+test("serve repositories to git", async () => {
+    // create a platform repository of the publishing account, and push a commit into it
+    const forge = await TestForge.open();
+    const owner = forge.client(forge.owner);
+    const created = await owner.repository.create({
+        spaceId: forge.space,
+        account: account.reference(Scope.universe.id, account.identifier(ACCOUNT_ID)),
+        requestId: RequestId.create(forge.environment),
+        name: "site",
+        hosting: "platform",
+    });
+    const lease = await owner.repository.push({ spaceId: forge.space, id: created.id });
+    const worktree = await Worktree.open();
+    const commit = await worktree.commit("README.md", "# Site\n");
+    await worktree.push(lease.url, "main");
+
+    // ask its advertisement as git does: as the owner, anonymously and as a stranger
+    const path = `${forgePackage.mounts.git.path}/@example/site.git/info/refs?service=git-upload-pack`;
+    const [owned, anonymous, stranger] = await Promise.all([
+        forge.fetch(path, {}, forge.owner),
+        forge.fetch(path),
+        forge.fetch(path, {}, forge.stranger()),
+    ]);
+
+    // answer the owner the pushed branch, ask the anonymous caller for a credential, and conceal it from the stranger
+    expect([
+        owned.status,
+        GitAdvertisement.parse(new Uint8Array(await owned.arrayBuffer())),
+        anonymous.status,
+        stranger.status,
+    ]).toEqual([
+        200,
+        {
+            defaultReference: "refs/heads/main",
+            references: [{ name: "refs/heads/main", object: commit, commit }],
+        },
+        401,
+        404,
+    ]);
+});
 
 /** Report a call's outcome as its failure code, or as accepted. */
 async function outcome(call: Promise<unknown>): Promise<string> {
@@ -40,7 +82,7 @@ async function storageGains(forge: TestForge): Promise<() => Promise<string[]>> 
     return async () => (await list()).filter((name) => !before.has(name));
 }
 
-test("create, rename and refresh a platform repository as its owner", async () => {
+test("manage a repository", async () => {
     const forge = await TestForge.open();
     const tenant = await forge.tenant();
     const owner = tenant.forge.client(tenant.owner);
@@ -217,7 +259,7 @@ test("create, rename and refresh a platform repository as its owner", async () =
     ]);
 });
 
-test("sync an account's references and packages to its readers and spaces", async () => {
+test("sync references and packages", async () => {
     const forge = await TestForge.open();
     const tenant = await forge.tenant();
     const other = await forge.tenant();
@@ -356,7 +398,7 @@ test("sync an account's references and packages to its readers and spaces", asyn
     ]);
 });
 
-test("delete, restore and purge a repository through the trash", async () => {
+test("trash a repository", async () => {
     const forge = await TestForge.open();
     const tenant = await forge.tenant();
     const owner = tenant.forge.client(tenant.owner);
@@ -461,7 +503,7 @@ test("delete, restore and purge a repository through the trash", async () => {
     expect(await state()).toEqual([[], [], [], []]);
 });
 
-test("lease checkouts of platform and anonymous repositories by permission and visibility", async () => {
+test("lease checkouts", async () => {
     const forge = await TestForge.open();
     const tenant = await forge.tenant();
     const owner = tenant.forge.client(tenant.owner);
@@ -539,7 +581,7 @@ test("lease checkouts of platform and anonymous repositories by permission and v
     ]);
 });
 
-test("leave no storage of a platform repository its creation fails", async () => {
+test("clean up failed creations", async () => {
     const forge = await TestForge.open();
     const tenant = await forge.tenant();
     const gained = await storageGains(tenant.forge);
@@ -574,7 +616,7 @@ test("leave no storage of a platform repository its creation fails", async () =>
     ]);
 });
 
-test("leave a machine repository's references and checkouts to its machine", async () => {
+test("leave machine repositories alone", async () => {
     const forge = await TestForge.open();
     const tenant = await forge.tenant();
     const owner = tenant.forge.client(tenant.owner);
@@ -741,7 +783,7 @@ function basic(password: string): string {
     return `Basic ${new TextEncoder().encode(`ada:${password}`).toBase64()}`;
 }
 
-test("keep a Git remote's credential in the forge's vault", async () => {
+test("store remote credentials", async () => {
     const forge = await TestForge.open();
     const tenant = await forge.tenant();
     const owner = tenant.forge.client(tenant.owner);
