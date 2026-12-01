@@ -683,6 +683,7 @@ export const RecordExecution = {
                 context,
                 execution,
                 checked,
+                "stored",
                 grants,
                 "concealed",
             );
@@ -753,7 +754,7 @@ export const RecordExecution = {
                 authorization.environment,
             ),
         );
-        await RecordExecution.requirePermitted(context, execution, row, grants, "concealed");
+        await RecordExecution.requirePermitted(context, execution, row, "new", grants, "concealed");
     },
 
     /** Require a scoped method's permission in the call's scope, as on a new object there. */
@@ -790,6 +791,7 @@ export const RecordExecution = {
             context,
             execution,
             row,
+            "new",
             await execution.authorization.reader(context.scope),
             "open",
         );
@@ -825,11 +827,12 @@ export const RecordExecution = {
         );
     },
 
-    /** Require the call's permission on a row, challenging for step-up authentication. */
+    /** Require the call's permission on a stored or new row, challenging for step-up. */
     async requirePermitted(
         context: MethodContext,
         execution: StoreExecution,
         row: Row,
+        state: "stored" | "new",
         grants: Reader,
         refusal: "open" | "concealed",
     ): Promise<void> {
@@ -866,7 +869,8 @@ export const RecordExecution = {
             refusal === "open" ||
             (reading !== undefined &&
                 (await authorizer.checkRows(snapshot, reading, access, [row])).permitted.has(0));
-        const target = context.object.reference(context.scope, schema.string().parse(row["id"]));
+        const stored = context.object.reference(context.scope, schema.string().parse(row["id"]));
+        const target = state === "stored" ? stored : { ...stored, id: null };
         const caller = context.caller.subject;
         const denial = ObjectError.of(
             "PERMISSION_DENIED",
@@ -878,7 +882,7 @@ export const RecordExecution = {
         }
 
         // refuse a reader waiting for the approvals a grant or a role asks, else deny it
-        throw (await authorization.approvalRefusal(permission, target, access, allows)) ?? denial;
+        throw (await authorization.approvalRefusal(permission, stored, access, allows)) ?? denial;
     },
 
     /** Delete an object, or request deletion when a trash or controller finishes it. */

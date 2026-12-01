@@ -1309,12 +1309,12 @@ test("run a scoped mutation over its scope as a holder of the scope's permission
     await execute("create", { requestId: RequestId.create(store.environment), title: "Second" });
     await execute("archive", { requestId: RequestId.create(store.environment), id: first.id });
 
-    // refuse the owner of the tasks, who is no owner of the space, compared without its message (see authorizeScoped)
+    // refuse the owner of the tasks, who is no owner of the space, on a new task there
     const refused = await refusal(
         execute("archiveAll", {
             requestId: RequestId.create(store.environment),
         }),
-    ).then((found) => found.slice(0, 2));
+    );
 
     // archive the rest as the space, the owner of it
     const [archived] = await store.mutate(
@@ -1326,7 +1326,11 @@ test("run a scoped mutation over its scope as a holder of the scope's permission
     );
     const left = await execute("list", { where: { archived: false } });
     expect([refused, archived, left.items]).toEqual([
-        ["FORBIDDEN", "PERMISSION_DENIED"],
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            `permission 'task.tidy' is forbidden: user 'universe/${users.frank}' cannot tidy a new task in '${spaceId}'`,
+        ],
         { archived: 1 },
         [],
     ]);
