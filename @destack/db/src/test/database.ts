@@ -2,6 +2,7 @@ import type { Selector } from "@destack/package/declare";
 import { basename, join } from "node:path";
 import postgres from "postgres";
 import { testHost } from "@destack/test/host";
+import { BunFileSystem } from "@destack/environment/bun";
 import { Simulation, type SimulationOptions } from "@destack/environment/simulation";
 import type { DatabaseConnection, DatabaseEnvironment } from "../database/connection.ts";
 import type { Model } from "../query/model.ts";
@@ -39,6 +40,9 @@ import { testWorldOptions } from "@destack/test/world";
 
 /** The host the harness keeps files and schemas on, shared by the test processes of a run. */
 const HOST = testHost();
+
+// remove the databases of ended test processes, once per process before its first
+BunFileSystem.prune("destack-test-");
 
 /** The suffixes of the files SQLite keeps beside a database in WAL mode: its log and its index. */
 const SQLITE_WAL_SUFFIXES = ["-wal", "-shm"] as const;
@@ -593,7 +597,7 @@ export class TestDatabase<
         const { environment } = options;
         const { scheduler } = environment;
         const directory = await scheduler.run(() =>
-            HOST.files.makeTemporaryDirectory("destack-test-"),
+            HOST.files.makeTemporaryDirectory(BunFileSystem.owned("destack-test-")),
         );
         const file = join(directory, `${basename(directory)}.db`);
 
