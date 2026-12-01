@@ -116,7 +116,7 @@ function Cards() {
     const update = useMutation(card, "update");
 
     return (
-        <ul>
+        <ul data-complete={String(cards.isComplete())}>
             <For each={cards()}>
                 {(entry) => (
                     <li onClick={() => update({ id: entry.id, title: `${entry.title}!` })}>
@@ -174,6 +174,9 @@ test("show a query's rows after loading, and re-render only the row a predicted 
     );
     await changed(element, () => element.textContent === "ApplesBread", RENDER_MILLISECONDS);
     const [apples, bread] = element.querySelectorAll("li");
+
+    // show the local rows at once, incomplete while the server never answers
+    expect(element.querySelector("ul")?.dataset["complete"]).toBe("false");
 
     // rename the first card and keep the second card's element
     if (apples === undefined) {
