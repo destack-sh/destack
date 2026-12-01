@@ -158,7 +158,7 @@ export class Language {
         // import its module, and require the grammar it exports
         const module: unknown = await import(`../grammar/language/${this.name}.ts`);
         if (!isGrammarModule(module)) {
-            throw new TypeError(`grammar module of '${this.name}' is invalid: it has no grammar`);
+            throw new TypeError(`grammar module of '${this.name}' is invalid: missing grammar`);
         }
 
         return module.default;

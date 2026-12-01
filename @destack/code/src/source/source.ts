@@ -156,7 +156,7 @@ export class Source {
         let at = 0;
         for (const { from, to, insert } of edits) {
             if (from < at || to < from || to > this.text.length) {
-                throw new RangeError("edit is invalid: it is outside the text or over another");
+                throw new RangeError("edit is invalid: outside the text or over another");
             }
             written += this.text.slice(at, from) + insert;
             at = to;

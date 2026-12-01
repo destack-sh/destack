@@ -56,7 +56,7 @@ async function generate(): Promise<void> {
     const numbers = TERMS.map((term) => {
         const number = new RegExp(`\\b${term} = (\\d+)`, "u").exec(terms)?.[1];
         if (number === undefined) {
-            throw new TypeError(`grammar is invalid: it has no term '${term}'`);
+            throw new TypeError(`grammar is invalid: missing term '${term}'`);
         }
 
         return `/** The term \`${term}\`. */\nexport const ${term} = ${number};\n`;

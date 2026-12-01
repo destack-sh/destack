@@ -43,6 +43,6 @@ test("edit a source", () => {
         ]),
     ).toEqual(Source.of("1 two 3\n"));
     expect(() => Source.of("a").edit({ from: 0, to: 2, insert: "" })).toThrow(
-        new RangeError("edit is invalid: it is outside the text or over another"),
+        new RangeError("edit is invalid: outside the text or over another"),
     );
 });
