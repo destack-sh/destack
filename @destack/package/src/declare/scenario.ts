@@ -1,38 +1,126 @@
-import { type JsonValue, present, schema } from "@destack/schema";
+import { type JsonObject, type JsonValue, present, schema } from "@destack/schema";
 import { Message } from "../definition/message.ts";
 import { ModuleMetadata } from "../definition/metadata.ts";
 import { DeclarationName } from "../definition/package.ts";
 import { PackageError } from "../error/error.ts";
 import { Moniker } from "../graph/moniker.ts";
 import type { Declaration } from "./declaration.ts";
-import { type Example, requireDescription, requireQualified } from "./example.ts";
 
-/** What a scenario's steps and observations speak and its examples play in. */
+/** The property values a scenario sets: some of a function's properties, or JSON values. */
+export type PropertiesOf<Of> = Of extends (properties: infer Properties) => unknown
+    ? Partial<Properties>
+    : JsonObject;
+
+/** Where a host puts a scenario's declaration on its stage, after Storybook's layouts. */
+export const ScenarioLayout = schema.enum(["centered", "padded", "fullscreen"]);
+/** Where a host puts a scenario's declaration on its stage. */
+export type ScenarioLayout = schema.Infer<typeof ScenarioLayout>;
+
+/** What a scenario's steps and observations speak, and the globals it plays with. */
 export interface Interaction<Step = unknown, Observation = unknown, Globals = unknown> {
     /** The name a runner picks the driver by, such as `ui`. */
     readonly name: string;
-    /** The schema of a step, a JSON object with its action. */
+    /** The schema of a step, a JSON object keyed by its one verb. */
     readonly step: schema.Schema<Step>;
-    /** The schema of an observation, a JSON object with its kind. */
+    /** The schema of an observation, a JSON object keyed by what it reads. */
     readonly observation: schema.Schema<Observation>;
-    /** The schema of the globals the given examples play with, such as a theme and locale. */
+    /** The schema of the globals a scenario plays with, such as a theme and locale. */
     readonly globals: schema.Schema<Globals>;
 }
 
-/** The step every interaction shares: change example properties, as the user or a control would. */
-export const SetStep = schema.object({
-    /** Change properties an example declares. */
-    action: schema.literal("set"),
-    /** The new values, by property. */
-    properties: schema.jsonObject(),
-    /** The example by name, the scenario's only example when absent. */
-    example: DeclarationName.exactOptional(),
-});
-/** The step every interaction shares: change properties an example declares. */
-export type SetStep = schema.Infer<typeof SetStep>;
+/** The step an interaction takes. */
+type StepOf<Of> = Of extends Interaction<infer Step> ? Step : never;
 
-/** The schema of a set action step, read as the shared set step before any interaction's. */
-const SetAction = schema.looseObject({ action: schema.literal("set") });
+/** The observation an interaction reads. */
+type ObservationOf<Of> = Of extends Interaction<unknown, infer Observation> ? Observation : never;
+
+/** Every globals type of some interactions at once. */
+type GlobalsOf<Of> = (
+    Of extends Interaction<unknown, unknown, infer Globals> ? (globals: Globals) => void : never
+) extends (globals: infer Globals) => void
+    ? Globals
+    : never;
+
+/** Declare an interaction: each step keyed by exactly one approved verb. */
+export function defineInteraction<Step, Observation, Globals>(
+    interaction: Interaction<Step, Observation, Globals>,
+): Interaction<Step, Observation, Globals> {
+    // require each step to take exactly one approved verb
+    const steps = optionsOf(interaction.step);
+    const offending = steps.find(
+        (step) => keysOf(step).filter((key) => VERBS.has(key)).length !== 1,
+    );
+    if (steps.length === 0 || offending !== undefined) {
+        const keys = offending === undefined ? [] : keysOf(offending);
+        throw PackageError.of(
+            "DEFINITION_INVALID",
+            `interaction '${interaction.name}' is invalid: a step takes no single approved verb among '${keys.join(", ")}'`,
+        );
+    }
+
+    return Object.freeze({ ...interaction });
+}
+
+/** The verbs of interactions. */
+export const Interaction = {
+    /** Compose interactions: any of their steps and observations, all of their globals. */
+    union<const Interactions extends readonly [Interaction, Interaction, ...Interaction[]]>(
+        name: string,
+        interactions: Interactions,
+    ): Interaction<
+        StepOf<Interactions[number]>,
+        ObservationOf<Interactions[number]>,
+        GlobalsOf<Interactions[number]>
+    > {
+        // refuse two interactions taking the same verb
+        const verbs = interactions.flatMap((each) => Interaction.verbs(each));
+        const repeated = verbs.find((verb, index) => verbs.indexOf(verb) !== index);
+        if (repeated !== undefined) {
+            throw PackageError.of(
+                "DEFINITION_INVALID",
+                `interaction '${name}' is invalid: more than one of its interactions takes '${repeated}'`,
+            );
+        }
+
+        // take any step and observation of one, and globals every one accepts
+        const [first, second, ...rest] = interactions;
+        const step = schema.union([first.step, second.step, ...rest.map((each) => each.step)]);
+        const observation = schema.union([
+            first.observation,
+            second.observation,
+            ...rest.map((each) => each.observation),
+        ]);
+        const globals = rest.reduce(
+            (all, each) => schema.intersection(all, each.globals),
+            schema.intersection(first.globals, second.globals),
+        );
+
+        // declare the composed interaction, checking its verbs
+        const composed = defineInteraction({ name, step, observation, globals });
+
+        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a union takes any of its interactions' steps and observations
+        return composed as Interaction<
+            StepOf<Interactions[number]>,
+            ObservationOf<Interactions[number]>,
+            GlobalsOf<Interactions[number]>
+        >;
+    },
+
+    /** List the verbs an interaction's steps take. */
+    verbs(interaction: Interaction): string[] {
+        return optionsOf(interaction.step).flatMap((step) =>
+            keysOf(step).filter((key) => VERBS.has(key)),
+        );
+    },
+};
+
+/** The step every scenario shares: set its declaration's properties, as a control would. */
+export const SetStep = schema.object({
+    /** Set the declaration's properties to new values, by property. */
+    set: schema.jsonObject(),
+});
+/** The step every scenario shares: set its declaration's properties. */
+export type SetStep = schema.Infer<typeof SetStep>;
 
 /** The name of an operation: an object's verb such as `issue.create`, or a world's. */
 const OperationName = schema.string().regex(/^[a-z][a-z0-9-]*\.[a-z][a-zA-Z0-9]*$/u);
@@ -41,7 +129,7 @@ const OperationName = schema.string().regex(/^[a-z][a-z0-9-]*\.[a-z][a-zA-Z0-9]*
 export const Selector = schema.object({
     /** The span's or metric's name, such as `destack.replica.apply`, any when absent. */
     name: schema.string().min(1).exactOptional(),
-    /** The host by its name, `*` matching any run of characters, such as `member-*.device-*`. */
+    /** The host by its name, `*` matching any run of characters, such as `member*.device*`. */
     host: schema.string().min(1).exactOptional(),
     /** The attribute values a signal must have, such as `db.namespace`. */
     attributes: schema
@@ -52,7 +140,7 @@ export const Selector = schema.object({
 export type Selector = schema.Infer<typeof Selector>;
 
 /** A check of the telemetry an operation's repetitions emit, after OpenTelemetry's signals. */
-export const Check = schema.union([
+export const TelemetryCheck = schema.union([
     schema.object({
         /** The spans that ended. */
         spans: Selector,
@@ -85,36 +173,43 @@ export const Check = schema.union([
         /** The most it may grow per repetition, as measured. */
         atMost: schema.number().nonnegative(),
     }),
-    schema.object({
-        /** An observation of the interaction, read once the step is taken. */
-        observe: schema.json(),
-        /** The value it must read. */
+]);
+/** A check of the telemetry an operation's repetitions emit. */
+export type TelemetryCheck = schema.Infer<typeof TelemetryCheck>;
+
+/** A check of what a step does: its telemetry, or the value an observation beside `is` reads. */
+export const Check = schema.union([
+    TelemetryCheck,
+    schema.looseObject({
+        /** The value the observation beside it must read, once the step is taken. */
         is: schema.json(),
     }),
 ]);
-/** A check of what a step does: the telemetry it emits, or an observation it leaves. */
-export type Check<Observation = JsonValue> =
-    | Exclude<schema.Infer<typeof Check>, { readonly observe: unknown }>
-    | {
-          /** An observation of the interaction, read once the step is taken. */
-          readonly observe: Observation;
-          /** The value it must read. */
+/** A check of what a step does: the telemetry it emits, or an observation it reads. */
+export type Check<Observation = { readonly [key: string]: unknown }> =
+    | TelemetryCheck
+    | (Observation & {
+          /** The value the observation must read. */
           readonly is: JsonValue;
-      };
+      });
 
-/** A step taken with checks, repeated and measured under a name when it has one. */
-export interface Operation<Step = unknown, Observation = JsonValue> {
+/** How a step is taken beside its verb: repeated, measured under a name, refused, and checked. */
+export interface Operation<Observation = { readonly [key: string]: unknown }> {
     /** The name, an object and its verb such as `space.create`, unmeasured when absent. */
     readonly operation?: string;
     /** How often the step repeats, once when absent. */
     readonly times?: number;
     /** How often the step repeats before it is measured, warming caches up, none when absent. */
     readonly warmup?: number;
-    /** The step. */
-    readonly step: Step;
+    /** The reason of the refusal it expects, such as `PERMISSION_DENIED`, none when it succeeds. */
+    readonly refuses?: string;
     /** The checks of what its repetitions do, none when absent. */
     readonly then?: readonly Check<Observation>[];
 }
+
+/** A step as a scenario lists it: its verb and arguments, beside how it is taken. */
+export type Entry<Step = unknown, Observation = { readonly [key: string]: unknown }> = Step &
+    Operation<Observation> & { readonly [verb: string]: unknown };
 
 /** A whole-string reference to parameters or summed products of them, such as `{a * b + c}`. */
 export type Reference = `{${string}}`;
@@ -139,6 +234,97 @@ const REPETITION = "n";
 
 /** A step's repetition within a string, such as `Issue {n}`. */
 const REPETITION_TEXT = /\{n\}/gu;
+
+/** A reference to a bound output: `$name` the latest's id, `$name.2` the third's, or a field. */
+const OUTPUT_REFERENCE = /^\$([a-z][a-zA-Z0-9]*)(?:\.(\d+))?((?:\.[a-zA-Z][a-zA-Z0-9]*)*)$/u;
+
+/** A reference to a person's principal by name, such as `@alice`. */
+const PERSON_REFERENCE = /^@([a-z][a-zA-Z0-9]*)$/u;
+
+/** The fields beside a step's verb saying how it is taken. */
+const OPERATION_KEYS: ReadonlySet<string> = new Set([
+    "operation",
+    "times",
+    "warmup",
+    "refuses",
+    "then",
+]);
+
+/** The verbs steps take, one per step, after PowerShell's approved verbs: grown on purpose. */
+export const VERBS: ReadonlySet<string> = new Set([
+    // every world's
+    "set",
+    "call",
+    "query",
+    // a simulation's
+    "wait",
+    "jump",
+    "partition",
+    "heal",
+    "isolate",
+    "rejoin",
+    "crash",
+    "degrade",
+    "bump",
+    // a person's input, after WebDriver BiDi
+    "focus",
+    "click",
+    "pointerMove",
+    "pointerDown",
+    "pointerUp",
+    "wheel",
+    "press",
+    "fill",
+    // machines, spaces and people
+    "open",
+    "signIn",
+    "publish",
+    "install",
+    "update",
+    "join",
+    "connect",
+    "launch",
+    "move",
+    "restart",
+    "invite",
+    "accept",
+    "create",
+    "broadcast",
+    "execute",
+    // texts, sources and data
+    "type",
+    "append",
+    "prepend",
+    "delete",
+    "mark",
+    "unmark",
+    "erase",
+    "insertBlock",
+    "convert",
+    "read",
+    "merge",
+    "seed",
+    "file",
+    "follow",
+    "subscribe",
+    "snapshot",
+    "replicate",
+    "write",
+    "rank",
+    "rename",
+    "comment",
+    "insert",
+    "transact",
+    "store",
+    "fetch",
+    "parse",
+    "compare",
+    // repositories
+    "commit",
+    "push",
+    "clone",
+    "pull",
+]);
 
 /** The verbs of the references within a scenario's steps and checks. */
 export const Reference = {
@@ -177,6 +363,52 @@ export const Reference = {
                 Object.entries(value).map(([key, each]) => [
                     key,
                     Reference.repeat(each, repetition),
+                ]),
+            );
+        }
+        // keep any other value
+        else {
+            return value;
+        }
+    },
+
+    /** Resolve a value's references to bound outputs and to people's principals. */
+    bind(
+        value: unknown,
+        outputs: ReadonlyMap<string, readonly JsonValue[]>,
+        principal: (person: string) => JsonValue,
+    ): unknown {
+        // replace a bound output's id or field, the latest or the numbered one
+        if (typeof value === "string") {
+            const output = OUTPUT_REFERENCE.exec(value);
+            const person = PERSON_REFERENCE.exec(value)?.[1];
+            if (output !== null) {
+                const [, name = "", index, path = ""] = output;
+                const bound = outputs.get(name) ?? [];
+                const found = index === undefined ? bound.at(-1) : bound[Number(index)];
+                if (found === undefined) {
+                    throw new TypeError(`'${value}' refers to no output bound as '${name}'`);
+                }
+
+                return path === "" ? idOf(found, value) : fieldOf(found, path.slice(1), value);
+            }
+            // replace a person by their principal
+            else if (person !== undefined) {
+                return principal(person);
+            }
+            // keep any other string
+            else {
+                return value;
+            }
+        }
+        // bind each item and field
+        else if (Array.isArray(value)) {
+            return value.map((each) => Reference.bind(each, outputs, principal));
+        } else if (typeof value === "object" && value !== null) {
+            return Object.fromEntries(
+                Object.entries(value).map(([key, each]) => [
+                    key,
+                    Reference.bind(each, outputs, principal),
                 ]),
             );
         }
@@ -229,72 +461,141 @@ export const Reference = {
     },
 };
 
-/** The verbs of operations within a scenario's steps. */
+/** The verbs of how steps are taken. */
 export const Operation = {
-    /** Report whether a step of a scenario is an operation. */
-    is<Step>(step: Step | Operation<Step>): step is Operation<Step> {
-        return typeof step === "object" && step !== null && "step" in step;
+    /** Report whether a step is repeated, measured or checked, rather than taken once. */
+    is(entry: unknown): entry is Operation {
+        return (
+            typeof entry === "object" &&
+            entry !== null &&
+            ["operation", "times", "warmup", "then"].some((key) => key in entry)
+        );
     },
 
-    /** Read the step a scenario plays: an operation's own, else the step itself. */
-    step<Step>(step: Step | Operation<Step>): Step {
-        return Operation.is(step) ? step.step : step;
+    /** Read how a step is taken, none of it for a plain step. */
+    of(entry: unknown): Operation {
+        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the fields beside a step's verb are how it is taken
+        return typeof entry === "object" && entry !== null ? entry : {};
+    },
+
+    /** Read the step a driver takes: the verb and its arguments, without how it is taken. */
+    step<Step>(entry: Entry<Step> | Step): Step {
+        if (typeof entry !== "object" || entry === null) {
+            return entry;
+        }
+        // keep the verb and its arguments
+        const step = Object.fromEntries(
+            Object.entries(entry).filter(([key]) => !OPERATION_KEYS.has(key)),
+        );
+
+        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a step without the fields of how it is taken
+        return step as Step;
     },
 };
 
-/** The examples a scenario starts from and the globals it plays with, after Gherkin's Given. */
-export interface Given<Instance = unknown, Globals = unknown> {
-    /** The examples a driver starts when the scenario starts. */
-    readonly examples: readonly Example<object, Instance>[];
-    /** The globals the examples play with, its interaction's, the host's own when absent. */
-    readonly globals?: Globals;
-}
-
-/** A scenario as its module defines it: examples, steps on them and resulting observations. */
+/** A scenario as its module defines it: its declaration, where it starts, its steps and checks. */
 export interface ScenarioDefinition<
+    Of = unknown,
     Step = unknown,
     Observation = unknown,
     Globals = unknown,
     Instance = unknown,
 > {
-    /** The declaration the scenario exercises, such as a component, or the flow's view or app. */
-    readonly of: unknown;
-    /** The interaction of the steps and observations, which picks the driver playing them. */
-    readonly interaction: Interaction<Step, Observation, Globals>;
-    /** The behaviour it plays, verb first in camelCase, such as `selectWithArrowKeys`. */
+    /** The declaration it plays, such as a component, a view, an object type or a machine. */
+    readonly of: Of;
+    /** The point or behaviour, in camelCase, such as `empty` or `selectWithArrowKeys`. */
     readonly name: string;
     /** One sentence saying what the scenario shows, as a message people read in their language. */
     readonly description: Message;
-    /** The examples it starts from and the globals it plays with. */
-    readonly given: Given<Instance, Globals>;
-    /** The named numbers its steps and observations refer to, none when empty. */
-    readonly parameters: Readonly<Record<string, number>>;
-    /** The steps, taken in order, some measured. */
-    readonly when: readonly Parametric<SetStep | Step | Operation<SetStep | Step, Observation>>[];
+    /** The scenario whose steps it continues, taking its interaction, render, layout, globals. */
+    readonly from?: Scenario;
+    /** The interaction its steps and observations speak, absent for one only setting properties. */
+    readonly interaction?: Interaction<Step, Observation, Globals>;
+    /** Render the declaration with its properties, absent where a host renders it. */
+    readonly render?: (properties: PropertiesOf<Of>) => Instance;
+    /** Where a host puts the declaration, centred by default. */
+    readonly layout?: ScenarioLayout;
+    /** The globals it plays with, the host's own when absent. */
+    readonly globals?: Globals;
+    /** The named numbers its steps and observations refer to, none when absent. */
+    readonly parameters?: Readonly<Record<string, number>>;
+    /** The steps, taken in order, some measured; none for a point to look at. */
+    readonly when?: readonly Parametric<Entry<SetStep | Step, Observation>>[];
     /** The checks after the last step: its observations and the whole play's telemetry. */
     readonly then?: readonly Parametric<Check<Observation>>[];
 }
 
-/** Examples in motion: steps across declarations and their observations, run through a driver. */
+/** A point or trajectory of a declaration: its steps from where it starts, and checks. */
 export interface Scenario<
+    Of = unknown,
     Step = unknown,
     Observation = unknown,
     Globals = unknown,
     Instance = unknown,
->
-    extends Declaration, ScenarioDefinition<Step, Observation, Globals, Instance> {
-    /** The kind of declaration, which a host tells scenarios from examples by. */
+> extends Declaration {
+    /** The kind of declaration. */
     readonly kind: "scenario";
+    /** The declaration it plays. */
+    readonly of: Of;
+    /** One sentence saying what the scenario shows. */
+    readonly description: Message;
+    /** The scenario whose steps it continues, absent for one starting from nothing. */
+    readonly from: Scenario | undefined;
+    /** The interaction its steps and observations speak, absent for one only setting properties. */
+    readonly interaction: Interaction<Step, Observation, Globals> | undefined;
+    /** Render the declaration with properties, its own or its start's render. */
+    readonly render: ((properties: PropertiesOf<Of>) => Instance) | undefined;
+    /** Where a host puts the declaration, its own or its start's. */
+    readonly layout: ScenarioLayout;
+    /** The globals it plays with, its own or its start's, the host's when absent. */
+    readonly globals: Globals | undefined;
+    /** The named numbers its steps and observations refer to. */
+    readonly parameters: Readonly<Record<string, number>>;
+    /** Its own steps, after the steps of the scenario it continues. */
+    readonly when: readonly Parametric<Entry<SetStep | Step, Observation>>[];
+    /** The checks after the last step. */
+    readonly then: readonly Parametric<Check<Observation>>[];
 }
 
-/** Declare a scenario after Gherkin's Given, When and Then, read through its interaction. */
-export function defineScenario<Step, Observation, Globals, Instance>(
-    definition: ScenarioDefinition<Step, Observation, Globals, Instance>,
+/** The verbs of scenarios. */
+export const Scenario = {
+    /** Report whether a scenario is a point: its own steps only set properties or call methods. */
+    isPoint(scenario: Scenario): boolean {
+        return scenario.when.every((entry) => {
+            const step = Operation.step(entry);
+
+            return typeof step === "object" && step !== null && ("set" in step || "call" in step);
+        });
+    },
+
+    /** Read the properties a scenario's set steps leave its declaration with, its start's first. */
+    properties<Of>(scenario: Scenario<Of>): PropertiesOf<Of> {
+        const steps = [...Scenario.start(scenario), ...scenario.when.map((entry) => Operation.step(entry))];
+
+        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- set steps give the declaration's properties as JSON, which defineScenario checked
+        return propertiesOf(steps) as PropertiesOf<Of>;
+    },
+
+    /** List the steps of the scenarios a scenario continues, each operation's step once. */
+    start<Step>(scenario: Scenario<unknown, Step>): readonly (SetStep | Step)[] {
+        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a continued scenario speaks the same interaction
+        return (scenario.from === undefined ? [] : played(scenario.from)) as readonly (
+            | SetStep
+            | Step
+        )[];
+    },
+};
+
+/** Declare a scenario: a declaration, where it starts, steps on it and checks, after Gherkin. */
+export function defineScenario<Of, Step, Observation, Globals, Instance>(
+    definition: ScenarioDefinition<Of, Step, Observation, Globals, Instance>,
     module?: ModuleMetadata,
-): Scenario<Step, Observation, Globals, Instance> {
+): Scenario<Of, Step, Observation, Globals, Instance> {
     // stamp the package supplied by the module transform and validate the name and description
     const owner = ModuleMetadata.require(module, "defineScenario").package;
-    const { of, interaction, name, description, given, parameters } = definition;
+    const { of, name, description, from } = definition;
+    const parameters = definition.parameters ?? {};
+    const given = definition.when ?? [];
     requireQualified("scenario", name);
     requireDescription("scenario", name, description);
 
@@ -305,62 +606,61 @@ export function defineScenario<Step, Observation, Globals, Instance>(
             `scenario '${name}' is invalid: declares a parameter '${REPETITION}', the repetition each step takes`,
         );
     }
-    const unknown = Reference.names([definition.when, definition.then]).find(
-        (each) => !(each in parameters),
-    );
+    const unknown = Reference.names([given, definition.then]).find((each) => !(each in parameters));
     if (unknown !== undefined) {
         throw PackageError.of(
             "DEFINITION_INVALID",
             `scenario '${name}' is invalid: unknown parameter '${unknown}'`,
         );
     }
-    const when = definition.when.map((step) => Reference.resolve(step, parameters));
+    const when = given.map((step) => Reference.resolve(step, parameters));
     const then = (definition.then ?? []).map((check) => Reference.resolve(check, parameters));
 
-    // require steps and observations of the interaction, and checks reading its observations
-    requireSteps(name, when, interaction);
-    requireChecks(then, interaction);
-    requireExamples(name, when, given);
+    // take the interaction, render, layout and globals it declares, else its start's
+    // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a continued scenario plays the same declaration through the same interaction
+    const started = from as Scenario<Of, Step, Observation, Globals, Instance> | undefined;
+    const interaction = definition.interaction ?? started?.interaction;
+    const render = definition.render ?? started?.render;
+    const globals = definition.globals ?? started?.globals;
 
-    // require globals the interaction accepts
-    if (given.globals !== undefined) {
-        interaction.globals.parse(given.globals);
+    // require steps and observations of the interaction, checks reading its observations, and globals it accepts
+    requireSteps(name, when, interaction);
+    requireChecks(name, then, interaction);
+    if (globals !== undefined) {
+        present(interaction, `the interaction of scenario '${name}'`).globals.parse(globals);
     }
 
     return Object.freeze({
         kind: "scenario",
         package: owner,
         of,
-        interaction,
         name,
         description,
-        given,
+        from,
+        interaction,
+        render,
+        layout: definition.layout ?? started?.layout ?? "centered",
+        globals,
         parameters,
-        when: definition.when,
-        ...(definition.then === undefined ? {} : { then: definition.then }),
+        when: given,
+        then: definition.then ?? [],
     });
 }
 
-/** Require at least one step, each the shared set step or one of the interaction's own. */
-function requireSteps(name: string, when: readonly unknown[], interaction: Interaction): void {
-    // require a step
-    if (when.length === 0) {
-        throw PackageError.of("DEFINITION_INVALID", `scenario '${name}' is invalid: missing steps`);
-    }
-
-    // parse each step as the shared set step, one of the interaction's, or an operation of one
-    const operation = schema.object({
-        operation: schema.string().exactOptional(),
-        times: schema.number().exactOptional(),
-        warmup: schema.number().exactOptional(),
-        step: schema.union([SetStep, interaction.step]),
-        then: schema.array(Check).exactOptional(),
-    });
+/** Require each step to be the shared set step or one of the interaction's own, taken validly. */
+function requireSteps(
+    name: string,
+    when: readonly unknown[],
+    interaction: Interaction | undefined,
+): void {
+    // parse each step as the shared set step or one of the interaction's, and its checks
     for (const entry of when) {
-        (Operation.is(entry) ? operation : isSetStep(entry) ? SetStep : interaction.step).parse(
-            entry,
-        );
-        requireChecks(Operation.is(entry) ? (entry.then ?? []) : [], interaction);
+        const step = Operation.step(entry);
+        (isSetStep(step)
+            ? SetStep
+            : present(interaction, `the interaction of scenario '${name}'`).step
+        ).parse(step);
+        requireChecks(name, Operation.of(entry).then ?? [], interaction);
     }
 
     // require each operation to have a distinct object and verb, and repeat at least once
@@ -402,38 +702,24 @@ function requireSteps(name: string, when: readonly unknown[], interaction: Inter
     }
 }
 
-/** Report whether a step is the set action. */
+/** Report whether a step is the shared set step. */
 function isSetStep(step: unknown): step is SetStep {
-    return SetAction.safeParse(step).success;
+    return typeof step === "object" && step !== null && "set" in step;
 }
 
 /** Require each check that reads an observation to read one of the interaction's. */
-function requireChecks(checks: readonly unknown[], interaction: Interaction): void {
+function requireChecks(
+    name: string,
+    checks: readonly unknown[],
+    interaction: Interaction | undefined,
+): void {
     for (const check of schema.array(Check).parse(checks)) {
-        if (typeof check === "object" && check !== null && "observe" in check) {
-            interaction.observation.parse(check.observe);
+        if ("is" in check) {
+            const { is: _, ...observation } = check;
+            present(interaction, `the interaction of scenario '${name}'`).observation.parse(
+                observation,
+            );
         }
-    }
-}
-
-/** Require each set step to name one example the scenario is given, or the only one. */
-function requireExamples(name: string, when: readonly unknown[], given: Given): void {
-    // find a set step that picks no single given example
-    const examples = given.examples.map((example) => example.name);
-    const unnamed = when
-        .map((entry) => Operation.step(entry))
-        .find(
-            (step) =>
-                isSetStep(step) &&
-                (step.example === undefined
-                    ? examples.length !== 1
-                    : !examples.includes(step.example)),
-        );
-    if (unnamed !== undefined) {
-        throw PackageError.of(
-            "DEFINITION_INVALID",
-            `scenario '${name}' is invalid: sets properties but does not pick one given example`,
-        );
     }
 }
 
@@ -441,18 +727,102 @@ function requireExamples(name: string, when: readonly unknown[], given: Given): 
 export const ScenarioDescription = schema.object({
     /** One sentence saying what the scenario shows. */
     description: Message,
-    /** The interaction the steps and observations speak, by symbol moniker. */
-    interaction: Moniker,
-    /** The examples the scenario starts from, by declaration moniker. */
-    examples: schema.array(Moniker),
-    /** The globals of the examples as JSON for the interaction, the host's when absent. */
+    /** The scenario whose steps it continues, by declaration moniker, absent for none. */
+    from: Moniker.exactOptional(),
+    /** The interaction of the steps and observations, by symbol moniker, else its start's. */
+    interaction: Moniker.exactOptional(),
+    /** Where a host puts the declaration. */
+    layout: ScenarioLayout,
+    /** The globals as JSON for the interaction, the host's when absent. */
     globals: schema.json().exactOptional(),
     /** The named numbers the steps and observations refer to. */
     parameters: schema.record(schema.string(), schema.number()),
-    /** The steps, taken in order, as authored with their references. */
-    when: schema.array(schema.json()).min(1),
+    /** Its own steps, taken in order, as authored with their references. */
+    when: schema.array(schema.json()),
     /** The checks after the last step, as authored, none when absent. */
     then: schema.array(schema.json()).exactOptional(),
 });
 /** The description of a scenario declaration in the graph. */
 export type ScenarioDescription = schema.Infer<typeof ScenarioDescription>;
+
+/** Require a name the module transform qualified by what its declaration shows. */
+function requireQualified(kind: string, name: string): void {
+    DeclarationName.parse(name);
+    if (!name.includes(".")) {
+        throw PackageError.of(
+            "DEFINITION_INVALID",
+            `${kind} '${name}' is invalid: the module transform qualifies its name by what it shows`,
+        );
+    }
+}
+
+/** Require one sentence saying what a declaration shows. */
+function requireDescription(kind: string, name: string, description: Message): void {
+    if (description.source.trim() === "") {
+        throw PackageError.of(
+            "DEFINITION_INVALID",
+            `${kind} '${name}' is invalid: needs a description`,
+        );
+    }
+}
+
+/** List a scenario's steps from nothing, each operation's once, resolved by its parameters. */
+function played(scenario: Scenario): readonly unknown[] {
+    // resolve its own steps, after those of the scenario it continues
+    const own = scenario.when.map((entry) =>
+        Reference.repeat(Operation.step(Reference.resolve(entry, scenario.parameters)), 0),
+    );
+
+    return [...Scenario.start(scenario), ...own];
+}
+
+/** Read a bound output's identifier: its `id` field, or the output itself when it is one. */
+function idOf(output: JsonValue, reference: string): JsonValue {
+    if (typeof output === "object" && output !== null && !Array.isArray(output) && "id" in output) {
+        return present(output["id"], `the id of '${reference}'`);
+    } else if (typeof output === "string") {
+        return output;
+    }
+
+    throw new TypeError(`'${reference}' refers to an output without an id`);
+}
+
+/** Read a field of a bound output along a dotted path. */
+function fieldOf(output: JsonValue, path: string, reference: string): JsonValue {
+    return path.split(".").reduce<JsonValue>((current, key) => {
+        const field: unknown =
+            typeof current === "object" && current !== null && !Array.isArray(current)
+                ? Reflect.get(current, key)
+                : undefined;
+        if (field === undefined) {
+            throw new TypeError(`'${reference}' reads '${key}', which its output lacks`);
+        }
+
+        return schema.json().parse(field);
+    }, output);
+}
+
+/** List the object schemas a union of them takes, or the one object schema itself. */
+function optionsOf(value: unknown): unknown[] {
+    return typeof value === "object" &&
+        value !== null &&
+        "options" in value &&
+        Array.isArray(value.options)
+        ? value.options.flatMap((option: unknown) => optionsOf(option))
+        : [value];
+}
+
+/** List the keys of an object schema's shape. */
+function keysOf(value: unknown): string[] {
+    const shape: unknown =
+        typeof value === "object" && value !== null && "shape" in value ? value.shape : undefined;
+
+    return typeof shape === "object" && shape !== null ? Object.keys(shape) : [];
+}
+
+/** Merge the properties some steps set, in order. */
+function propertiesOf(steps: readonly unknown[]): JsonObject {
+    const sets: JsonObject[] = steps.flatMap((step) => (isSetStep(step) ? [step.set] : []));
+
+    return Object.fromEntries(sets.flatMap((set) => Object.entries(set)));
+}

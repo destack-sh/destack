@@ -2,27 +2,28 @@ import { t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { expect, test } from "vitest";
 import {
+    defineInteraction,
     defineScenario,
-    type Interaction,
-    type Operation,
+    Interaction,
+    type Entry,
     Reference,
     type Parametric,
 } from "./scenario.ts";
 
 /** A counter's step: counting once. */
-const CountStep = schema.object({ action: schema.literal("count") });
+const CountStep = schema.object({ mark: schema.object({}) });
 
 /** The interaction of counters. */
-const countInteraction: Interaction<
+const countInteraction = defineInteraction<
     schema.Infer<typeof CountStep>,
-    { readonly kind: "count" },
+    { readonly count: "marks" },
     Record<string, never>
-> = {
+>({
     name: "count",
     step: CountStep,
-    observation: schema.object({ kind: schema.literal("count") }),
+    observation: schema.object({ count: schema.literal("marks") }),
     globals: schema.object({}),
-};
+});
 
 /** Start a counter. */
 function createCounter(): number {
@@ -32,7 +33,7 @@ function createCounter(): number {
 /** Declare a counter scenario counting once, then through operations, with some parameters. */
 function declare(
     operations: readonly Parametric<
-        Operation<{ readonly action: "count" }, { readonly kind: "count" }>
+        Entry<{ readonly mark: Record<string, never> }, { readonly count: "marks" }>
     >[],
     parameters: Readonly<Record<string, number>> = {},
 ) {
@@ -41,10 +42,9 @@ function declare(
         interaction: countInteraction,
         name: "count",
         description: t`Count once, then through operations.`,
-        given: { examples: [] },
         parameters,
-        when: [{ action: "count" }, ...operations],
-        then: [{ observe: { kind: "count" }, is: 1 }],
+        when: [{ mark: {} }, ...operations],
+        then: [{ count: "marks", is: 1 }],
     });
 }
 
@@ -60,33 +60,33 @@ function refusal(declared: () => unknown): string {
 }
 
 test("declare checked operations", () => {
-    const counted = { action: "count" } as const;
+    const counted = { mark: {} } as const;
     const checks = [
         { spans: { name: "counter.count", host: "member-*.device-*" }, count: 3 },
         { logs: { severity: "ERROR" }, count: 0 },
         { metric: { name: "db.client.operation.duration", host: "home" }, atMost: 2 },
     ];
     const declared = declare([
-        { operation: "counter.count", times: 3, step: counted, then: checks },
-        { operation: "counter.countTwice", times: 1, step: counted },
+        { ...counted, operation: "counter.count", times: 3, then: checks },
+        { ...counted, operation: "counter.countTwice", times: 1 },
     ]);
 
     expect(declared.when.slice(1)).toEqual([
-        { operation: "counter.count", times: 3, step: counted, then: checks },
-        { operation: "counter.countTwice", times: 1, step: counted },
+        { ...counted, operation: "counter.count", times: 3, then: checks },
+        { ...counted, operation: "counter.countTwice", times: 1 },
     ]);
 });
 
 test("refuse invalid operations", () => {
-    const counted = { action: "count" } as const;
+    const counted = { mark: {} } as const;
 
     expect([
-        refusal(() => declare([{ operation: "count", times: 1, step: counted }])),
-        refusal(() => declare([{ operation: "counter.count", times: 0, step: counted }])),
+        refusal(() => declare([{ ...counted, operation: "count", times: 1 }])),
+        refusal(() => declare([{ ...counted, operation: "counter.count", times: 0 }])),
         refusal(() =>
             declare([
-                { operation: "counter.count", times: 1, step: counted },
-                { operation: "counter.count", times: 2, step: counted },
+                { ...counted, operation: "counter.count", times: 1 },
+                { ...counted, operation: "counter.count", times: 2 },
             ]),
         ),
     ]).toEqual([
@@ -101,9 +101,9 @@ test("resolve parameter references", () => {
     const declared = declare(
         [
             {
+                mark: {},
                 operation: "counter.count",
                 times: "{writes}",
-                step: { action: "count" },
                 then: [
                     { spans: { name: "{n}" }, count: "{writes * devices + writes}" },
                     { logs: { severity: "ERROR" }, count: "{2 * writes + 1}" },
@@ -117,9 +117,9 @@ test("resolve parameter references", () => {
         [
             { writes: 10, devices: 3 },
             {
+                mark: {},
                 operation: "counter.count",
                 times: 10,
-                step: { action: "count" },
                 then: [
                     { spans: { name: "{n}" }, count: 40 },
                     { logs: { severity: "ERROR" }, count: 21 },
@@ -130,18 +130,15 @@ test("resolve parameter references", () => {
 });
 
 test("refuse unknown parameters", () => {
-    const counted = { action: "count" } as const;
+    const counted = { mark: {} } as const;
 
     expect([
-        refusal(() => declare([{ operation: "counter.count", times: "{writes}", step: counted }])),
+        refusal(() => declare([{ ...counted, operation: "counter.count", times: "{writes}" }])),
         refusal(() => declare([], Object.fromEntries([["n", 1]]))),
         refusal(() =>
-            declare(
-                [{ operation: "counter.count", times: "{n * calls}", step: { action: "count" } }],
-                {
-                    calls: 2,
-                },
-            ),
+            declare([{ mark: {}, operation: "counter.count", times: "{n * calls}" }], {
+                calls: 2,
+            }),
         ),
     ]).toEqual([
         "scenario 'createCounter.count' is invalid: unknown parameter 'writes'",
@@ -157,4 +154,57 @@ test("number repetitions", () => {
             3,
         ),
     ).toEqual({ call: "issue.create", input: { title: "Issue 3", rank: 3, tags: [3] } });
+});
+
+test("bind references to outputs and people", () => {
+    // bind two books and a claimed domain, then refer to them and to a person
+    const outputs = new Map([
+        ["book", [{ id: "book-1" }, { id: "book-2" }, { id: "book-3" }]],
+        ["claimed", [{ id: "domain-1", challenge: { token: "abc" } }]],
+    ]);
+    const bound = Reference.bind(
+        {
+            latest: "$book",
+            first: "$book.0",
+            challenge: "$claimed.challenge.token",
+            owner: "@alice",
+            kept: ["$1.50", "plain"],
+        },
+        outputs,
+        (person) => `user-${person}`,
+    );
+
+    expect([
+        bound,
+        refusal(() => Reference.bind("$missing", outputs, () => null)),
+        refusal(() => Reference.bind("$claimed.secret", outputs, () => null)),
+    ]).toEqual([
+        {
+            latest: "book-3",
+            first: "book-1",
+            challenge: "abc",
+            owner: "user-alice",
+            kept: ["$1.50", "plain"],
+        },
+        "'$missing' refers to no output bound as 'missing'",
+        "'$claimed.secret' reads 'secret', which its output lacks",
+    ]);
+});
+
+test("refuse interactions off the standard", () => {
+    // declare one keyed by no approved verb, and union two taking the same verb
+    expect([
+        refusal(() =>
+            defineInteraction({
+                name: "machine",
+                step: schema.object({ signon: schema.object({}) }),
+                observation: schema.object({ count: schema.literal("marks") }),
+                globals: schema.object({}),
+            }),
+        ),
+        refusal(() => Interaction.union("counts", [countInteraction, countInteraction])),
+    ]).toEqual([
+        "interaction 'machine' is invalid: a step takes no single approved verb among 'signon'",
+        "interaction 'counts' is invalid: more than one of its interactions takes 'mark'",
+    ]);
 });

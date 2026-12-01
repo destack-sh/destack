@@ -152,10 +152,8 @@ export interface DeclarationModule {
     readonly export: string;
 }
 
-/** An example or scenario of the package, by its name with the module exporting it. */
+/** A scenario of the package, by its name with the module exporting it. */
 export interface DefinitionModule extends DeclarationModule {
     /** The name, as `<shown>.<member>`. */
     readonly name: string;
-    /** Whether it is an example or a scenario. */
-    readonly kind: "example" | "scenario";
 }

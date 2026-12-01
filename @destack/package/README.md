@@ -14,7 +14,8 @@ You describe a package and what it may use:
 Modules declare things:
 
 - `Kind`: a kind of declaration your package defines for others, declared with `defineKind`.
-- `Example`, `Scenario` and `Benchmark`: a declaration in a state, steps through it, and operations measured against limits.
+- `Scenario`: a declaration in a state, or the steps it takes and the checks after them.
+- `Interaction`: the steps and observations of one kind of world.
 
 Builds are stored by digest:
 
@@ -82,9 +83,8 @@ A module declares things by calling constructors, and the build lists them.
 | ------------------------------------------------------------- | --------------------------------------------------------- |
 | `defineKind({ name, description })`                           | a kind whose declarations are described by a schema       |
 | `defineKind({ name, provisioned: { spec, state } })`          | a kind of resource that providers provision               |
-| `defineExample({ of, name, properties, render })`             | one declaration in a given state, after a Storybook story |
-| `defineScenario({ of, interaction, given, when, then })`      | steps through examples and the observations they expect   |
-| `defineBenchmark({ interaction, setup, operations, limits })` | operations measured per iteration against count limits    |
+| `defineScenario({ of, name, from, render, when, then })`      | a declaration at a point, or its steps and checks         |
+| `defineInteraction({ name, step, observation, globals })`     | the steps a world takes and the observations it answers   |
 
 The module transform passes each constructor its package, as `import.meta.destack.package` has it.
 `@destack/package/bun/preload` installs the transform in Bun, and `@destack/package/vite` in Vite and Vitest.
@@ -142,24 +142,65 @@ An image is `{ root, builds }`: a root build, and one build per package it runs 
 }
 ```
 
-### Declare an example
+### Declare a scenario
 
-`defineExample` shows a declaration with given properties, under the name of what it shows and its member: this one is `badge.many`.
-Its `layout` places it on its page, after Storybook's `layout` parameter: `"centered"` by default, `"padded"` or `"fullscreen"`.
+`defineScenario` declares a point, a declaration with set properties, here `badge.many`.
 
 ```ts
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 
 /** A badge with an unread count. */
 const Badge = (properties: { readonly count?: number }) => `${properties.count ?? 0}`;
 
-export const badgeMany = defineExample({
+export const badgeMany = defineScenario({
     of: Badge,
     name: "many",
     description: t`A badge counting many unread notifications.`,
-    properties: { count: 120 },
     render: Badge,
+    when: [{ action: "set", properties: { count: 120 } }],
+});
+```
+
+A trajectory takes steps from where another scenario ends, then checks the result.
+
+```ts
+import { t } from "@destack/locale";
+import { defineInteraction, defineScenario } from "@destack/package/declare";
+import { schema } from "@destack/schema";
+
+/** A tally of marks, starting at a count. */
+const Tally = (properties: { readonly marks?: number }) => ({ marks: properties.marks ?? 0 });
+
+/** A tally's steps: mark, or erase a mark. */
+const tallyInteraction = defineInteraction({
+    name: "tally",
+    step: schema.union([
+        schema.object({ mark: schema.object({}) }),
+        schema.object({ erase: schema.object({}) }),
+    ]),
+    observation: schema.object({ count: schema.literal("marks") }),
+    globals: schema.object({}),
+});
+
+/** A tally of two marks. */
+export const tallyTwo = defineScenario({
+    of: Tally,
+    name: "two",
+    description: t`A tally of two marks.`,
+    render: Tally,
+    when: [{ set: { marks: 2 } }],
+});
+
+/** Erase every mark, then one too many. */
+export const tallyEraseAll = defineScenario({
+    of: Tally,
+    interaction: tallyInteraction,
+    name: "eraseAll",
+    description: t`Erase every mark of a tally, refused once it is empty.`,
+    from: tallyTwo,
+    when: [{ erase: {}, times: 2 }, { erase: {}, refuses: "TALLY_EMPTY" }],
+    then: [{ count: "marks", is: 0 }],
 });
 ```
 
@@ -266,9 +307,9 @@ src/
         header.tsx
 ```
 
-### Examples and scenarios
+### Scenarios
 
-An example's or scenario's name is `<shown>.<member>`: the module transform writes the export its `of` shows, in camelCase, before the member its definition gives.
+A scenario's name is `<shown>.<member>`: the module transform writes the export its `of` shows, in camelCase, before the member its definition gives.
 
 | Definition                              | Name                       |
 | --------------------------------------- | -------------------------- |
@@ -276,7 +317,7 @@ An example's or scenario's name is `<shown>.<member>`: the module transform writ
 | `of: PaneGroup, name: "files"`          | `paneGroup.files`          |
 | `of: Tabs, name: "selectWithArrowKeys"` | `tabs.selectWithArrowKeys` |
 
-An example's member is one point of what it shows, from one category, in this order in its module.
+A point's member names one state, from one category, in this order in its module.
 A value a declared property takes is no example of its own: the editor's matrix and inspector lay every value out.
 
 | Category | Member                                                                                   |
@@ -287,15 +328,52 @@ A value a declared property takes is no example of its own: the editor's matrix 
 | part     | the part's name: `indicator`, `badge`, `submenu`                                         |
 | use      | what the composition is: `files`, `noteToolbar`, `tasks`                                 |
 
-A scenario's member is what happens, verb first, then what it happens to and by what: `<verb>[<object>][With<input>]`.
+A trajectory's member is what happens, verb first, then what it happens to and by what: `<verb>[<object>][With<input>]`.
+A size or count goes in `parameters`, not the member: `writeToSubscribers` with `{ subscribers: 100 }`.
 
 | Part  | Words                                                                                                                                                                              |
 | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | verb  | `move`, `select`, `open`, `close`, `check`, `expand`, `collapse`, `choose`, `filter`, `type`, `drag`, `drop`, `dismiss`, `scroll`, `jump`, or an operation's verb such as `create` |
 | input | `ArrowKeys`, `Enter`, `Escape`, `Tab`, `Pointer`, `Touch`, `Pen`, `Shortcut`                                                                                                       |
 
-An example's description is a `t` sentence starting with what it shows, then what sets it apart: "A note's tabs, its history tab unavailable."
-A scenario's description is a `t` sentence saying what happens, verb first: "Select tabs as the arrow keys move the focus."
+A point's description is a `t` sentence starting with what it shows, then what sets it apart: "A note's tabs, its history tab unavailable."
+A trajectory's description is a `t` sentence saying what happens, verb first: "Select tabs as the arrow keys move the focus."
+
+### Steps and checks
+
+A step is one approved verb from `VERBS`, with its argument.
+
+| Step | What it does |
+| --- | --- |
+| `{ set: { count: 120 } }` | sets properties |
+| `{ press: "Control+i", as: "alice" }` | an argument as the value, `as` the person |
+| `{ merge: { parties: 2, changes: 50 } }` | several arguments as an object |
+| `{ unmark: {} }` | no argument |
+| `{ call: "notebook.create", as: "alice", input, bind }` | calls a method, binding its output |
+| `{ query: "notebook", as: "alice" }` | follows a type in a person's client |
+| `{ call: …, refuses: "PERMISSION_DENIED" }` | expects a refusal |
+| `{ call: …, times, warmup, operation, then }` | repeats, measures and checks |
+
+A check names what it reads and the value it expects.
+
+| Check | What it reads |
+| --- | --- |
+| `{ count: "notebook", is: 2 }` | a type's objects |
+| `{ rows: "instance", fields: ["status"], is: [["failed"]] }` | some fields of a type's rows |
+| `{ answer: "secret.read", as, input, is }` | a query method's answer |
+
+### References
+
+A string in a step or check can refer to an earlier output, a person or a parameter.
+
+| Reference      | What it is                                      |
+| -------------- | ----------------------------------------------- |
+| `$name`        | the id of the output bound as `name` last       |
+| `$name.2`      | the id of the third output bound as `name`      |
+| `$name.field`  | a field of that output, along a dotted path     |
+| `@name`        | the principal of the person `name`              |
+| `{parameter}`  | a parameter, or sums of products of them        |
+| `{n}`          | the repetition an operation takes, from zero    |
 
 ### README
 

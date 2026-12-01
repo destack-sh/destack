@@ -32,7 +32,7 @@ const IMPORT_SOURCE = /(?<!["'])\bfrom\s*["']([^"'\n]+)["']/gu;
 const PACKAGE_NAME = "@destack/package";
 
 /** The constructors whose names the transform qualifies by what their definitions show. */
-const QUALIFIED = new Set(["defineExample", "defineScenario"]);
+const QUALIFIED = new Set(["defineScenario"]);
 
 /** A transform cache entry: the digest of what a module's transform read, and its result. */
 const TransformEntry = schema.object({
