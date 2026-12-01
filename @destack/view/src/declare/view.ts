@@ -1,3 +1,4 @@
+import { isServer } from "@solidjs/web";
 import { GrantDeclaration } from "@destack/access";
 import { user } from "@destack/account/object";
 import { setting } from "@destack/setting/object";
@@ -21,6 +22,7 @@ import { createComponent } from "../solid/component.ts";
 import { Errored, Loading } from "../solid/flow.ts";
 import type { Environment } from "@destack/environment";
 import { ViewError } from "../error/error.ts";
+import { ViewState } from "./state.ts";
 import { Message } from "@destack/locale";
 import { schema } from "@destack/schema";
 
@@ -216,11 +218,15 @@ export class View {
         // draw the failure of anything inside, else the pending part, else the component
         return () =>
             createComponent(Errored, {
-                fallback: (error: () => unknown, reset: () => void) =>
-                    createComponent(failing.default, {
-                        failure: Failure.of(error()),
-                        retry: reset,
-                    }),
+                fallback: (error: () => unknown, reset: () => void) => {
+                    // report an unexpected failure in a browser, as a server's stream reports its own
+                    const failure = Failure.of(error());
+                    if (!isServer && ViewState.of(failure) === "failed") {
+                        globalThis.reportError(error());
+                    }
+
+                    return createComponent(failing.default, { failure, retry: reset });
+                },
                 get children() {
                     return createComponent(Loading, {
                         get fallback() {
