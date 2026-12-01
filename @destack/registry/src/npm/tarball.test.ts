@@ -27,7 +27,7 @@ function bytes(text: string): Uint8Array<ArrayBuffer> {
     return new TextEncoder().encode(text);
 }
 
-test("pack an image's root build below package/ in path order, with what a listing says of it, optional peers included", async () => {
+test("pack an image's root build", async () => {
     // store a package that depends on a workspace package and an npm one, in an image with the first
     await using simulation = testSimulation();
     const environment = simulation.environment("test");

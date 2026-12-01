@@ -56,7 +56,7 @@ async function upstream(tarball: Uint8Array<ArrayBuffer>, integrity: string) {
     return { fetch, requests, most: () => most };
 }
 
-test("mirror a package's listing below its address, and fetch its tarball from npm once", async () => {
+test("mirror listings and tarballs", async () => {
     // mirror a package whose tarball npm lists with its integrity
     await using simulation = testSimulation();
     const environment = simulation.environment("mirror");
@@ -89,7 +89,7 @@ test("mirror a package's listing below its address, and fetch its tarball from n
     });
 });
 
-test("answer 404 for a package npm lacks, and refuse a tarball whose bytes differ from its integrity", async () => {
+test("verify tarball integrity", async () => {
     // mirror a package whose listing integrity is another tarball's
     await using simulation = testSimulation();
     const environment = simulation.environment("mirror");
@@ -112,7 +112,7 @@ test("answer 404 for a package npm lacks, and refuse a tarball whose bytes diffe
     ]);
 });
 
-test("fetch from npm at most four at once", async () => {
+test("limit npm concurrency", async () => {
     // ask for twelve unknown packages together
     await using simulation = testSimulation();
     const environment = simulation.environment("mirror");

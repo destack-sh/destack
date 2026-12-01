@@ -7,7 +7,7 @@ function tarball(version: string): string {
     return `https://forge.test/.npm/@example/notes/-/notes-${version}.tgz`;
 }
 
-test("list a package's releases in release order with their install fields, and its tags at listed releases", () => {
+test("list releases and tags", () => {
     // describe a deprecated first release, a dev build and the release two tags point at
     const release = (version: string, manifest: JsonObject = {}) => ({
         version,
