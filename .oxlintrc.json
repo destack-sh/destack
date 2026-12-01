@@ -220,10 +220,6 @@
             "rules": { "destack/no-overload-cast": "off" }
         },
         {
-            "files": ["@destack/sync/src/scope/reference.ts"],
-            "rules": { "destack/no-overload-cast": "off" }
-        },
-        {
             "files": ["@destack/telemetry/src/browser/devtools.ts"],
             "rules": { "eslint/no-console": "off" }
         },
@@ -603,10 +599,7 @@
                     "directory": "@destack/view/tests/fixture/notebook",
                     "name": "@example/view-notebook"
                 },
-                {
-                    "directory": "@destack/view/tests/fixture/notes",
-                    "name": "@example/view-notes"
-                }
+                { "directory": "@destack/view/tests/fixture/notes", "name": "@example/view-notes" }
             ],
             "entrypoints": [
                 "@destack/package/src/bun/preload.ts",
