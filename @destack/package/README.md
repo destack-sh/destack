@@ -158,7 +158,7 @@ export const badgeMany = defineScenario({
     name: "many",
     description: t`A badge counting many unread notifications.`,
     render: Badge,
-    when: [{ action: "set", properties: { count: 120 } }],
+    when: [{ set: { count: 120 } }],
 });
 ```
 

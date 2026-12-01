@@ -19,14 +19,15 @@ Targets have real environments:
 Tests use simulations:
 
 - `Simulation`: nodes on one simulated clock, with seeded randomness and a faulty network.
-- `World`: a simulation as data: its seed, start and steps.
+- `SimulationImage`: a simulation's durable state at a time, which a later world restores.
 
 Write code against an environment, then run it on Bun or in a simulation:
 
 ```ts
 import type { Environment } from "@destack/environment";
 import { BunEnvironment } from "@destack/environment/bun";
-import { Simulation, WorldOptions } from "@destack/environment/simulation";
+import { Simulation, SimulationOptions } from "@destack/environment/simulation";
+import { BunSimulationRuntime } from "@destack/environment/simulation/bun";
 
 /** Copy today's note to the backup folder a second later. */
 export async function backUpNote(environment: Environment<"files">) {
@@ -40,7 +41,7 @@ await backUpNote(BunEnvironment.system);
 
 // run it in a simulation with files in memory, as the process's settings ask
 await using simulation = new Simulation({
-    world: WorldOptions.of(BunEnvironment.system.process, undefined),
+    ...SimulationOptions.of(BunEnvironment.system.process, new BunSimulationRuntime(), undefined),
     seed: 7,
     start: Date.UTC(2026, 10, 12),
     files: "memory",
@@ -75,7 +76,7 @@ The last six are host effects, requested in the type, such as `Environment<"file
 
 ### Simulation
 
-`new Simulation({ world, seed, start, files })` creates a world of nodes, and `environment(node)` gives one node's environment.
+`new Simulation({ runtime, seed, start, files })` creates a world of nodes on a runtime, and `environment(node)` gives one node's environment.
 Its clock moves only while the test waits, so a seed runs the same every time.
 
 | Verb                                 | What it does                                                 |
@@ -89,26 +90,24 @@ Its clock moves only while the test waits, so a seed runs the same every time.
 | `network.partition(left, right)`     | cuts the network between two nodes                           |
 | `node(name).crash()`                 | crashes a node, ending its work and breaking its connections |
 | `bump(node, by)`                     | jumps a node's clock, as a clock fault does                  |
-| `fork(label)`                        | copies the simulation to try another path                    |
-| `Simulation.of(world)`, `take(step)` | runs a world from its seed, one step at a time               |
+| `take(step)`                         | takes one of its own steps                                   |
+| `mount(name, write)`, `restored(name)` | keeps durable state in the world's images, and reads it back |
+| `image(directory)`, `Simulation.restore(image, label, options)` | images the world, and starts another from the image |
 
-### World
+### Steps
 
-A world is `{ seed, start, steps }`.
-Its steps are the shared ones below or a driver's own, and `World.isStep` tells them apart.
+A simulation's own steps are `SimulationStep`s, keyed by their verb, and `SimulationStep.is` tells them from a driver's.
 
-| Step                                     | What it does                               |
-| ---------------------------------------- | ------------------------------------------ |
-| `{ action: "run", milliseconds }`        | runs the world for a while                 |
-| `{ action: "jump", milliseconds }`       | moves the clock at once                    |
-| `{ action: "partition", nodes }`         | cuts the network between two nodes         |
-| `{ action: "heal", nodes }`              | joins two nodes again, or every pair       |
-| `{ action: "isolate", node }`, `rejoin`  | cuts a node off from every other, and back |
-| `{ action: "crash", node }`              | crashes a node                             |
-| `{ action: "degrade", drop, delay }`     | sets the faults every delivery meets       |
-| `{ action: "bump", node, milliseconds }` | jumps a node's clock                       |
-
-`World.scrub(world, steps)` keeps a world's first steps, and `World.branch` continues them with new ones.
+| Step                                  | What it does                               |
+| ------------------------------------- | ------------------------------------------ |
+| `{ wait: milliseconds }`              | runs the world for a while                 |
+| `{ jump: milliseconds }`              | moves the clock at once                    |
+| `{ partition: [left, right] }`        | cuts the network between two nodes         |
+| `{ heal: [left, right] }`, `{ heal: [] }` | joins two nodes again, or every pair   |
+| `{ isolate: node }`, `{ rejoin: node }` | cuts a node off from every other, and back |
+| `{ crash: node }`                     | crashes a node                             |
+| `{ degrade: { drop, delay } }`        | sets the faults every delivery meets       |
+| `{ bump: { node, milliseconds } }`    | jumps a node's clock                       |
 
 ## Examples
 
@@ -157,11 +156,12 @@ A simulation drops, delays and partitions messages between its nodes.
 
 ```ts
 import { BunEnvironment } from "@destack/environment/bun";
-import { Simulation, WorldOptions } from "@destack/environment/simulation";
+import { Simulation, SimulationOptions } from "@destack/environment/simulation";
+import { BunSimulationRuntime } from "@destack/environment/simulation/bun";
 
 // start a world with a laptop and a host
-const options = WorldOptions.of(BunEnvironment.system.process, undefined);
-await using simulation = new Simulation({ world: options, seed: 7, start: Date.UTC(2026, 10, 12) });
+const options = SimulationOptions.of(BunEnvironment.system.process, new BunSimulationRuntime(), undefined);
+await using simulation = new Simulation({ ...options, seed: 7, start: Date.UTC(2026, 10, 12) });
 const laptop = simulation.environment("laptop");
 const host = simulation.environment("host");
 
@@ -171,34 +171,24 @@ simulation.network.partition("laptop", "host");
 await simulation.sleep(5000);
 ```
 
-### Replay a world
+### Image a world
 
-`Simulation.of` runs a world from its seed, and `take` plays its steps.
+`image` writes a world's durable state, and `Simulation.restore` starts another world where it ended.
 
 ```ts
-import { World } from "@destack/environment";
 import { BunEnvironment } from "@destack/environment/bun";
-import { Simulation, WorldOptions } from "@destack/environment/simulation";
+import { Simulation, SimulationOptions } from "@destack/environment/simulation";
+import { BunSimulationRuntime } from "@destack/environment/simulation/bun";
 
-// describe a minute with the laptop cut off
-const world: World = {
-    seed: 7,
-    start: Date.UTC(2026, 10, 12),
-    steps: [
-        { action: "partition", nodes: ["laptop", "host"] },
-        { action: "run", milliseconds: 60_000 },
-    ],
-};
+// run a minute with the laptop cut off
+const options = SimulationOptions.of(BunEnvironment.system.process, new BunSimulationRuntime(), undefined);
+await using simulation = new Simulation({ ...options, seed: 7, start: Date.UTC(2026, 10, 12) });
+await simulation.take({ partition: ["laptop", "host"] });
+await simulation.take({ wait: 60_000 });
 
-// play its shared steps in a simulation
-await using simulation = Simulation.of(world, {
-    world: WorldOptions.of(BunEnvironment.system.process, undefined),
-});
-for (const step of world.steps) {
-    if (World.isStep(step)) {
-        await simulation.take(step);
-    }
-}
+// image it, then start another world where it ended
+const image = await simulation.image("/tmp/world");
+await using later = Simulation.restore(image, "later", options);
 ```
 
 ### Take a browser lock
@@ -225,8 +215,8 @@ Production code takes the same `Environment`, and a run is replayable data.
 | --------------------------- | --------------------------------------- | ----------------------------------------------------------- |
 | `g_network`, `INetwork`     | `Environment`                           | Passed to code instead of a global.                         |
 | simulated processes         | `simulation.environment(node)`          | The same.                                                   |
-| buggify and fault injection | `degrade`, `partition`, `crash`, `bump` | Steps of a `World`, chosen by the test.                     |
-| a seed                      | `World`                                 | The seed plus its steps, which `scrub` and `branch` change. |
+| buggify and fault injection | `degrade`, `partition`, `crash`, `bump` | Steps a scenario takes, chosen by the test.                 |
+| a seed                      | `seed`, `SimulationImage`               | A world restores another's image, its seed split by a label. |
 
 ### Deno
 

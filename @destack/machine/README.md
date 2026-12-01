@@ -143,14 +143,28 @@ export async function pushSite(
 
 ### Run a computer in a test world
 
-`MachineDriver` acts out a world's steps.
+`MachineDriver` acts out a scenario's steps in the owner's home.
 
 ```ts
+import { user } from "@destack/account/object";
+import { t } from "@destack/locale";
+import { machineInteraction } from "@destack/machine/scenario";
 import { MachineDriver } from "@destack/machine/test";
+import { defineScenario } from "@destack/package/declare";
+import { Driver } from "@destack/test";
 
-// start a universe and a person's computer, then run a minute
-await using driver = await MachineDriver.start({ examples: [] });
-await driver.act({ action: "run", milliseconds: 60_000 });
+// sign the owner in on the home computer
+export const userSignIn = defineScenario({
+    of: user,
+    interaction: machineInteraction,
+    name: "signIn",
+    description: t`Sign the owner in on the home computer.`,
+    when: [{ signIn: "owner@example.test" }],
+});
+
+// play it, then run a minute
+await using driver = await Driver.start(userSignIn, MachineDriver);
+await driver.act({ wait: 60_000 });
 ```
 
 ## Comparison
