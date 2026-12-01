@@ -323,14 +323,11 @@ export class Tunnel implements SocketHandler {
         await this.sweep();
         const newest = this.#sockets.at(-1);
         if (newest === undefined) {
-            throw RelayError.of(
-                "MACHINE_UNAVAILABLE",
-                "the machine is unavailable: it is disconnected",
-            );
+            throw RelayError.of("MACHINE_UNAVAILABLE", "the machine is unavailable: disconnected");
         } else if (newest.session.size >= MAX_STREAMS) {
             throw RelayError.of(
                 "STREAMS_UNAVAILABLE",
-                `the machine is unavailable: it already has ${MAX_STREAMS} open requests`,
+                `the machine is unavailable: already has ${MAX_STREAMS} open requests`,
             );
         }
 

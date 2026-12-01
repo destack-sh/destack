@@ -27,7 +27,7 @@ async function disconnected(computer: TestTunnelMachine) {
     return [
         "SERVICE_UNAVAILABLE",
         "MACHINE_UNAVAILABLE",
-        `'${computer.origin()}' is unavailable: it is disconnected`,
+        `'${computer.origin()}' is unavailable: disconnected`,
     ];
 }
 
@@ -91,7 +91,7 @@ test("end on relay stop", async () => {
     await relay[Symbol.asyncDispose]();
     expect([response.status, await aborted.promise]).toEqual([
         200,
-        TunnelError.of("SESSION_UNAVAILABLE", "session is unavailable: it is closed"),
+        TunnelError.of("SESSION_UNAVAILABLE", "session is unavailable: closed"),
     ]);
 });
 
@@ -190,7 +190,7 @@ test("refuse invalid forwards", async () => {
         [
             "BAD_REQUEST",
             "HOST_REQUIRED",
-            "a forwarded host and protocol is required: the forwarded request has no host or protocol",
+            "a forwarded host and protocol is required: missing host or protocol",
         ],
         ["MISDIRECTED_REQUEST", "TUNNEL_MOVED", `tunnel of '${site}' moved to another relay`],
     ]);
@@ -210,16 +210,8 @@ test("refuse invalid tunnel calls", async () => {
         await refused(await relay.itself(`/${machine}/bogus`, post, partition)),
         await refused(await relay.itself(`/${machine}/bogus`, post)),
     ]).toEqual([
-        [
-            "BAD_REQUEST",
-            "HANDSHAKE_REQUIRED",
-            "handshake is required: the tunnel's opening has none",
-        ],
-        [
-            "BAD_REQUEST",
-            "CLIENT_HEAD_REQUIRED",
-            "client head is required: the handed request has none",
-        ],
+        ["BAD_REQUEST", "HANDSHAKE_REQUIRED", "tunnel handshake is required"],
+        ["BAD_REQUEST", "CLIENT_HEAD_REQUIRED", "client head of the handed request is required"],
         ["NOT_FOUND", "TUNNEL_CALL_NOT_FOUND", "tunnel call 'bogus' not found"],
         ["NOT_FOUND", "TUNNEL_CALL_NOT_FOUND", "relay root call 'bogus' not found"],
     ]);
@@ -314,7 +306,7 @@ test("refuse other regions", async () => {
     expect(await refusal(handshakes.handshake(offer))).toEqual([
         "FORBIDDEN",
         "REGION_DENIED",
-        `machine '${computer.machine.id}' is forbidden: it tunnels through the relay of its account's region`,
+        `machine '${computer.machine.id}' is forbidden: tunnels through the relay of its account's region`,
     ]);
 });
 
@@ -377,16 +369,8 @@ test("require machine tokens", async () => {
         await stated([bearer]),
     ]).toEqual([
         ["TOKEN_UNAUTHENTICATED", "invalid access token", 1008],
-        [
-            "SUBPROTOCOL_UNAUTHENTICATED",
-            "authentication required: the bearer subprotocol has no token",
-            1008,
-        ],
-        [
-            "SUBPROTOCOL_UNAUTHENTICATED",
-            "authentication required: the bearer subprotocol has no token",
-            1008,
-        ],
+        ["SUBPROTOCOL_UNAUTHENTICATED", "authentication required: missing token", 1008],
+        ["SUBPROTOCOL_UNAUTHENTICATED", "authentication required: missing token", 1008],
     ]);
 });
 
@@ -585,7 +569,7 @@ test("end deleted machines' tunnels", async () => {
         [
             "SERVICE_UNAVAILABLE",
             "MACHINE_UNAVAILABLE",
-            `machine '${computer.machine.id}' is unavailable: it is not in the directory`,
+            `machine '${computer.machine.id}' is unavailable: not in the directory`,
         ],
         [
             event(computer, "destack.tunnel.opened"),
@@ -653,11 +637,7 @@ test("end tunnels on key revocation", async () => {
         computer.tunnels(),
     ]).toEqual([
         "hello GET /",
-        [
-            "SERVICE_UNAVAILABLE",
-            "MACHINE_UNAVAILABLE",
-            "the machine is unavailable: it is disconnected",
-        ],
+        ["SERVICE_UNAVAILABLE", "MACHINE_UNAVAILABLE", "the machine is unavailable: disconnected"],
         [
             event(computer, "destack.tunnel.opened"),
             event(computer, "destack.tunnel.closed", "key-revoked"),

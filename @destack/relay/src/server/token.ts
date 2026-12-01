@@ -68,7 +68,7 @@ export class TunnelToken {
         if (!caller.groups.some((group) => Subject.key(group) === Subject.key(set))) {
             throw RelayError.of(
                 "REGION_DENIED",
-                `machine '${subject.id}' is forbidden: it tunnels through the relay of its account's region`,
+                `machine '${subject.id}' is forbidden: tunnels through the relay of its account's region`,
             );
         }
 

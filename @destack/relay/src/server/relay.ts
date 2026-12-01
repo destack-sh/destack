@@ -168,7 +168,7 @@ export class Relay {
         if (token === undefined) {
             throw RelayError.of(
                 "SUBPROTOCOL_UNAUTHENTICATED",
-                "authentication required: the bearer subprotocol has no token",
+                "authentication required: missing token",
             );
         }
 
@@ -310,7 +310,7 @@ export class Relay {
         if (host === undefined || proto === undefined) {
             throw RelayError.of(
                 "HOST_REQUIRED",
-                "a forwarded host and protocol is required: the forwarded request has no host or protocol",
+                "a forwarded host and protocol is required: missing host or protocol",
             );
         }
 
@@ -451,8 +451,8 @@ export class Relay {
             throw RelayError.of(
                 "MACHINE_UNAVAILABLE",
                 named === undefined
-                    ? `machine '${machineId}' is unavailable: it is not in the directory`
-                    : `'${named.name}' is unavailable: it is disconnected`,
+                    ? `machine '${machineId}' is unavailable: not in the directory`
+                    : `'${named.name}' is unavailable: disconnected`,
             );
         }
 

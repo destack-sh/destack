@@ -232,11 +232,7 @@ test("forward through the newest socket", async () => {
     expect([both, older, await forward(running, "/c"), telemetry.records()]).toEqual([
         "newer /a",
         "older /b",
-        [
-            "SERVICE_UNAVAILABLE",
-            "MACHINE_UNAVAILABLE",
-            "the machine is unavailable: it is disconnected",
-        ],
+        ["SERVICE_UNAVAILABLE", "MACHINE_UNAVAILABLE", "the machine is unavailable: disconnected"],
         [
             event("destack.tunnel.opened"),
             event("destack.tunnel.opened"),
@@ -273,11 +269,7 @@ test("run sockets after the first event", async () => {
 
     // forward through the connected socket alone, opening it once
     expect([before, after, telemetry.records()]).toEqual([
-        [
-            "SERVICE_UNAVAILABLE",
-            "MACHINE_UNAVAILABLE",
-            "the machine is unavailable: it is disconnected",
-        ],
+        ["SERVICE_UNAVAILABLE", "MACHINE_UNAVAILABLE", "the machine is unavailable: disconnected"],
         "host /b",
         [event("destack.tunnel.opened")],
     ]);
@@ -332,11 +324,7 @@ test("renew socket tokens", async () => {
         ],
         { machineId, lapsesAt: TEST_START + 5000, kid: KID },
         { machineId, lapsesAt: TEST_START, kid: KID },
-        [
-            "SERVICE_UNAVAILABLE",
-            "MACHINE_UNAVAILABLE",
-            "the machine is unavailable: it is disconnected",
-        ],
+        ["SERVICE_UNAVAILABLE", "MACHINE_UNAVAILABLE", "the machine is unavailable: disconnected"],
         [event("destack.tunnel.opened"), event("destack.tunnel.closed", "lapsed")],
     ]);
 });
@@ -391,11 +379,7 @@ test("refuse invalid renewals", async () => {
             ],
             lapsed,
         ],
-        [
-            "SERVICE_UNAVAILABLE",
-            "MACHINE_UNAVAILABLE",
-            "the machine is unavailable: it is disconnected",
-        ],
+        ["SERVICE_UNAVAILABLE", "MACHINE_UNAVAILABLE", "the machine is unavailable: disconnected"],
         [
             event("destack.tunnel.opened"),
             event("destack.tunnel.closed", "lapsed"),
@@ -436,11 +420,7 @@ test("close lapsed sockets on wake", async () => {
     await simulation.run(TEST_START + 1000);
     const woken = wake();
     expect([await forward(woken, "/a"), telemetry.records()]).toEqual([
-        [
-            "SERVICE_UNAVAILABLE",
-            "MACHINE_UNAVAILABLE",
-            "the machine is unavailable: it is disconnected",
-        ],
+        ["SERVICE_UNAVAILABLE", "MACHINE_UNAVAILABLE", "the machine is unavailable: disconnected"],
         [event("destack.tunnel.opened"), event("destack.tunnel.closed", "lapsed")],
     ]);
 });
@@ -464,11 +444,7 @@ test("verify woken sockets", async () => {
     // retry the read without poisoning the instance, then close the socket of the revoked key
     expect([failed, await forward(woken, "/b"), telemetry.records()]).toEqual([
         new TypeError("the root is starting"),
-        [
-            "SERVICE_UNAVAILABLE",
-            "MACHINE_UNAVAILABLE",
-            "the machine is unavailable: it is disconnected",
-        ],
+        ["SERVICE_UNAVAILABLE", "MACHINE_UNAVAILABLE", "the machine is unavailable: disconnected"],
         [event("destack.tunnel.opened"), event("destack.tunnel.closed", "key-revoked")],
     ]);
 });
@@ -483,11 +459,7 @@ test("forward through listed keys", async () => {
 
     // refuse the forward, closing the socket of the revoked key first
     expect([await forward(woken, "/a"), telemetry.records()]).toEqual([
-        [
-            "SERVICE_UNAVAILABLE",
-            "MACHINE_UNAVAILABLE",
-            "the machine is unavailable: it is disconnected",
-        ],
+        ["SERVICE_UNAVAILABLE", "MACHINE_UNAVAILABLE", "the machine is unavailable: disconnected"],
         [event("destack.tunnel.opened"), event("destack.tunnel.closed", "key-revoked")],
     ]);
 });
@@ -530,7 +502,7 @@ test("limit and time out requests", async () => {
         [
             "SERVICE_UNAVAILABLE",
             "STREAMS_UNAVAILABLE",
-            `the machine is unavailable: it already has ${MAX_STREAMS} open requests`,
+            `the machine is unavailable: already has ${MAX_STREAMS} open requests`,
         ],
         Array.from({ length: MAX_STREAMS }, () => timeout),
     ]);

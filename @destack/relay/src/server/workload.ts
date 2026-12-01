@@ -233,10 +233,7 @@ async function tunnelCall(request: Request, running: Tunnel): Promise<Response> 
     if (verb === "open") {
         const header = request.headers.get(HANDSHAKE_HEADER);
         if (header === null) {
-            throw RelayError.of(
-                "HANDSHAKE_REQUIRED",
-                "handshake is required: the tunnel's opening has none",
-            );
+            throw RelayError.of("HANDSHAKE_REQUIRED", "tunnel handshake is required");
         }
         const handshake = Handshake.parse(JSON.parse(header));
         if (handshake.machineId !== running.machineId) {
@@ -270,7 +267,7 @@ function restore(request: Request): Request {
     if (restored === undefined) {
         throw RelayError.of(
             "CLIENT_HEAD_REQUIRED",
-            "client head is required: the handed request has none",
+            "client head of the handed request is required",
         );
     }
 
