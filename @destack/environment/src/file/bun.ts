@@ -1,4 +1,4 @@
-import { constants, type Dirent, type Stats, watch } from "node:fs";
+import { constants, type Dirent, readdirSync, rmSync, type Stats, watch } from "node:fs";
 import {
     chmod,
     copyFile,
@@ -21,6 +21,7 @@ import {
 } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import { kill, pid } from "node:process";
 import {
     DirectoryEntry,
     type FileEvent,
@@ -52,6 +53,31 @@ const CHUNK_BYTES = 64 * 1024;
 
 /** The files of the machine Bun runs on, through Node's file system API. */
 export class BunFileSystem implements FileSystem {
+    /** Name temporary directories under a prefix after this process, which owns them. */
+    static owned(prefix: string): string {
+        return `${prefix}${pid}-`;
+    }
+
+    /** Remove the directories under an owned prefix whose process no longer runs. */
+    static prune(prefix: string, directory = tmpdir()): void {
+        // read each directory's owner from its name
+        for (const name of readdirSync(directory).filter((each) => each.startsWith(prefix))) {
+            const owner = Number(name.slice(prefix.length).split("-")[0]);
+            if (!Number.isInteger(owner) || owner <= 0) {
+                continue;
+            }
+
+            // remove it once its owner is gone, as signal 0 only checks the process exists
+            try {
+                kill(owner, 0);
+            } catch (error) {
+                if (error instanceof Error && "code" in error && error.code === "ESRCH") {
+                    rmSync(join(directory, name), { recursive: true, force: true });
+                }
+            }
+        }
+    }
+
     /** Read a file's bytes. */
     readFile(path: string): Promise<Uint8Array<ArrayBuffer>> {
         return BunFileSystem.#run(`read ${path}`, async () => {

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { Crypto } from "../crypto/crypto.ts";
 import { Environment, type HostCapability } from "../environment/environment.ts";
 import type { Host } from "../host/host.ts";
+import { BunFileSystem } from "../file/bun.ts";
 import { BunProcess } from "../process/bun.ts";
 import { SimulatedOpener } from "../opener/opener.ts";
 import { SimulatedWorkerHost } from "../worker/simulated.ts";
@@ -60,8 +61,14 @@ const HOST: Omit<Host, "home"> = {
 /** The marker a world's root takes in its fingerprint, the same in every play. */
 const ROOT = "<root>";
 
-/** The directory of simulation roots: a 48-byte root and 38-byte socket fit a 104-byte sun_path. */
+/** The directory of simulation roots: a 56-byte root and 38-byte socket fit a 104-byte sun_path. */
 const ROOT_DIRECTORY = "/tmp";
+
+/** The name every simulation root starts with. */
+const ROOT_NAME = "destack-simulation-";
+
+/** The prefix of this process's simulation roots, each named after the process that owns it. */
+const ROOT_PREFIX = BunFileSystem.owned(ROOT_NAME);
 
 /** The random bytes of a simulation root's name: 64 bits, distinct across any run's simulations. */
 const ROOT_BYTES = 8;
@@ -326,6 +333,8 @@ export class Simulation {
     readonly #process: ProcessOptions;
     /** The machine each node runs on, with its home in the world's root unless given. */
     readonly #host: Host;
+    /** Whether this process removed ended processes' roots, which it does once. */
+    static #isPruned = false;
     /** The nodes, by name. */
     readonly #nodes = new Map<string, SimulatedNode>();
     /** The listeners of node crashes. */
@@ -392,7 +401,8 @@ export class Simulation {
 
         // give the nodes their process, machine and a root for their files
         const name = crypto.getRandomValues(new Uint8Array(ROOT_BYTES)).toHex();
-        this.root = join(realpathSync(ROOT_DIRECTORY), `destack-simulation-${name}`);
+        Simulation.#prune();
+        this.root = join(realpathSync(ROOT_DIRECTORY), `${ROOT_PREFIX}${name}`);
         const home = join(this.root, "home");
         mkdirSync(home, { recursive: true });
         this.#memory =
@@ -832,6 +842,14 @@ export class Simulation {
             const isTaken = failed > 0 || idlers.length > 0 || this.#jump !== undefined;
             this.#jump = undefined;
             this.#failure = { error, isTaken };
+        }
+    }
+
+    /** Remove the roots of ended processes, once per process before its first root. */
+    static #prune(): void {
+        if (!Simulation.#isPruned) {
+            Simulation.#isPruned = true;
+            BunFileSystem.prune(ROOT_NAME, realpathSync(ROOT_DIRECTORY));
         }
     }
 
