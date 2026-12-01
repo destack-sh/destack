@@ -1,3 +1,4 @@
+import { dirname } from "node:path";
 import { testSimulation } from "@destack/test/world";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import { expect, onTestFinished, test, vi } from "@destack/test";
@@ -135,18 +136,18 @@ function isComponent(value: unknown): value is Component {
 
 /** Read every effect of the package from its modules. */
 async function effects(): Promise<Effect[]> {
-    // list the effect directories in a world
+    // list the effect directories beside the shader's own, in a world
     await using simulation = testSimulation();
     const { files } = simulation.environment("test");
-    const names = (await files.readDirectory(import.meta.dirname))
+    const names = (await files.readDirectory(dirname(import.meta.dirname)))
         .filter((entry) => entry.kind === "directory" && !CORE.has(entry.name))
         .map((entry) => entry.name);
 
     // read each effect's fragment shader, uniforms and component
     return Promise.all(
         names.map(async (name) => {
-            const module: unknown = await import(`./${name}/effect.ts`);
-            const drawn: unknown = await import(`./${name}/${name}.tsx`);
+            const module: unknown = await import(`../${name}/effect.ts`);
+            const drawn: unknown = await import(`../${name}/${name}.tsx`);
             if (!isRecord(module) || !isRecord(drawn)) {
                 throw new TypeError(`effect '${name}' has no modules`);
             }
@@ -237,7 +238,7 @@ test("give examples valid values", async () => {
     // check each declared value of each example against its field
     const refused: string[] = [];
     for (const { name, component } of await effects()) {
-        const module: unknown = await import(`./${name}/${name}.example.tsx`);
+        const module: unknown = await import(`../${name}/${name}.example.tsx`);
         const examples = isRecord(module) ? Object.entries(module) : [];
         for (const [exported, example] of examples) {
             const given =
