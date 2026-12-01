@@ -45,7 +45,7 @@ check-repository:
     bun run destack-check check README.md AGENTS.md ARCHITECTURE.md CONTRIBUTING.md SECURITY.md @platform/site/content
     bun run destack-check format-check @platform/company/public
 
-# check and test the packages changed since a base, as CI does
+# check, test and bench the packages changed since a base
 check base="": (postgres "up")
     #!/usr/bin/env bash
     set -euo pipefail
@@ -55,6 +55,7 @@ check base="": (postgres "up")
         echo "check $directory"
         just check-package "$directory"
         just test "$directory"
+        just test "$directory" --bench
     done
 
 # check the changed packages with their unit tests alone
