@@ -1,20 +1,23 @@
-import type { MethodContext } from "@destack/object";
+import { type MethodContext, relationship, type RowShape, Shape } from "@destack/object";
+import type { Snapshot } from "@destack/db/database";
+import { principal } from "@destack/access";
+import { Account, space } from "@destack/account/object";
+import { activity } from "../object/activity.ts";
 import type { ImplementationInput } from "@destack/object/server";
 import type { PackageId } from "@destack/package";
 import { NotificationError } from "../error/error.ts";
 import { Localization, type LocaleTag } from "@destack/locale";
-import { type Duration, fromJsonSchema } from "@destack/schema";
+import { type Duration, fromJsonSchema, schema } from "@destack/schema";
 import {
     NOTIFICATION_KIND,
     NotificationType,
     type NotifyInput,
 } from "../notification/notification.ts";
 import { Recipient } from "../message/recipient.ts";
-import type { Subject } from "@destack/sync";
+import { type ObjectReference, Scope, type Subject } from "@destack/sync";
 import type notificationPackage from "../package.ts";
 import { implementActivity } from "./activity.ts";
 import { implementAnnouncement } from "./announcement.ts";
-import { HOME_FOLLOWS } from "./home.ts";
 import { implementNotification } from "./notification.ts";
 import { implementSummary } from "./summary.ts";
 import type { NotificationOptions } from "./options.ts";
@@ -112,7 +115,117 @@ export class NotificationServer {
                 implementNotification(this),
                 implementSummary(this),
             ],
-            follows: HOME_FOLLOWS,
+            follows: [relationship, space, activity],
+            shapes: NotificationServer.#homeShapes(),
         };
+    }
+
+    /** Follow a home's person's relationships and activities in related spaces, on their behalf. */
+    static #homeShapes(): readonly RowShape[] {
+        return [
+            // follow the person's relationships where the store's own space is their home
+            Shape.per(space, {
+                shape: async (row, view, home) => {
+                    const person =
+                        row.id === home ? await NotificationServer.#person(view, home) : undefined;
+
+                    return person === undefined
+                        ? undefined
+                        : {
+                              scope: Scope.universe.id,
+                              queries: [
+                                  relationship.query({
+                                      scopes: "every",
+                                      where: {
+                                          subject: { type: principal.user.name, id: person.id },
+                                      },
+                                  }),
+                              ],
+                              subject: person,
+                          };
+                },
+            }),
+            // follow the person's activities in each space a relationship relates them to
+            Shape.per(relationship, {
+                shape: async (row, view, home) => {
+                    // read the home's person
+                    const person = await NotificationServer.#person(view, home);
+                    const related = NotificationServer.#relatedSpace(row.object);
+                    const isOther =
+                        person !== undefined &&
+                        row.subject.id === person.id &&
+                        related !== undefined &&
+                        related !== home;
+
+                    return isOther ? NotificationServer.#activities(related, person) : undefined;
+                },
+            }),
+            // follow the spaces of an account the person relates to, decided for the person
+            Shape.per(relationship, {
+                shape: async (row, view, home) => {
+                    // read the home's person
+                    const person = await NotificationServer.#person(view, home);
+                    const related = schema.identifier("account").safeParse(row.object.id);
+                    const isTheirs =
+                        person !== undefined && row.subject.id === person.id && related.success;
+
+                    return isTheirs
+                        ? {
+                              scope: Scope.universe.id,
+                              queries: [
+                                  space.query({ scopes: "every", where: { scope: related.data } }),
+                              ],
+                              subject: person,
+                          }
+                        : undefined;
+                },
+            }),
+            // follow the person's activities in a space of an account they relate to
+            Shape.per(space, {
+                shape: async (row, view, home) => {
+                    // read the home's person
+                    const person = await NotificationServer.#person(view, home);
+                    if (person === undefined || row.id === home) {
+                        return undefined;
+                    }
+                    const related = await view.read(relationship.table).findMany({
+                        where: { object: { id: row.scope }, subject: { id: person.id } },
+                    });
+
+                    return related.length === 0
+                        ? undefined
+                        : NotificationServer.#activities(row.id, person);
+                },
+            }),
+        ];
+    }
+
+    /** Read the person whose home the store's space is, none outside a home. */
+    static async #person(
+        view: Pick<Snapshot, "read">,
+        home: string | undefined,
+    ): Promise<Subject | undefined> {
+        return home === undefined ? undefined : await Account.homeOwner(view, home);
+    }
+
+    /** Follow a person's activities in a space, decided for the person. */
+    static #activities(scope: string, person: Subject): Shape {
+        return {
+            scope,
+            queries: [activity.query({ where: { recipient: { id: person.id } } })],
+            subject: person,
+        };
+    }
+
+    /** Read the space a relationship's object is or lives in, absent outside spaces. */
+    static #relatedSpace(object: ObjectReference): string | undefined {
+        // take a space object, else a space its object lives in
+        if (space.identifies(object.id)) {
+            return object.id;
+        } else if (space.identifies(object.scope)) {
+            return object.scope;
+        }
+
+        return undefined;
     }
 }

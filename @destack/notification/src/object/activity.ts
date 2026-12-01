@@ -1,6 +1,6 @@
 import { intersection, relation, through } from "@destack/access";
 import { type SelectRecord } from "@destack/db";
-import { defineObject, defineShape, field } from "@destack/object";
+import { defineObject, field } from "@destack/object";
 import { DeclarationName, PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
@@ -153,17 +153,3 @@ export const Activity = {
         return [...groups.values()].map((latest) => latest.summary);
     },
 };
-
-/** The activities of one recipient a home replicates from a space. */
-const ActivitySelection = schema.object({
-    /** The recipient's identifier. */
-    recipient: schema.string().min(1),
-});
-
-/** The shape replicating a person's activities from a space into their home, as the person. */
-export const activityShape = defineShape({
-    name: "activity",
-    parameters: ActivitySelection,
-    objects: [activity],
-    queries: ({ recipient }) => [activity.query({ where: { recipient: { id: recipient } } })],
-});

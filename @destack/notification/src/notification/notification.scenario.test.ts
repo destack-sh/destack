@@ -1,12 +1,6 @@
 import { nth, present, schema, found } from "@destack/schema";
 import { expect, test, refusal } from "@destack/test";
-import {
-    notification,
-    subscription,
-    activity,
-    Notification,
-    activityShape,
-} from "../object/index.ts";
+import { notification, subscription, activity, Notification } from "../object/index.ts";
 import { document, documentParent, review, change } from "../test/notes.ts";
 import { TestNotification, type Person } from "../test/notification.ts";
 import { eq, Table } from "@destack/db";
@@ -753,10 +747,17 @@ test("record and replicate mentions", async () => {
 
     // read the first page of alice's activities as alice, then as bob
     const first = async (person: Subject) => {
+        const recipient = fixture.subject("alice").id;
         const feed = Shape.subscription(
-            fixture.scope.spaceId,
-            [{ shape: activityShape, keys: [{ recipient: fixture.subject("alice").id }] }],
-            { target: "space-019f5530-8000-7000-8000-0000000000aa", subject: person },
+            [
+                {
+                    scope: fixture.scope.spaceId,
+                    queries: [activity.query({ where: { recipient: { id: recipient } } })],
+                    subject: person,
+                },
+            ],
+            [activity],
+            { target: "space-019f5530-8000-7000-8000-0000000000aa" },
         );
         const { environment } = fixture;
         const signal = environment.clock.timeout(RELAY_TIMEOUT);
@@ -858,9 +859,10 @@ test("encrypt emailed content", async () => {
 });
 
 test("follow owned spaces", async () => {
-    // list alice's home's follows of the fixture account's spaces and their activities
+    // list alice's home's follows of the fixture account's spaces and their activities, decided for her
     await using fixture = await TestNotification.open();
     const { space: home } = await fixture.home("alice");
+    const recipientId = fixture.subject("alice").id;
     const follows = async () => {
         await fixture.simulation.idle();
         const store = await home.store();
@@ -871,13 +873,12 @@ test("follow owned spaces", async () => {
 
         const listed = subscriptions
             .map((entry) => entry.subscription)
-            .filter((page) => page.name.startsWith("follow:"))
+            .filter((page) => page.name.startsWith("follow:") && page.subject?.id === recipientId)
             .flatMap((page) =>
-                Object.entries(QueriesParameters.parse(page.parameters).queries ?? {}).map(
-                    ([key, query]) => [key.split(":")[0], page.scope, query],
-                ),
-            )
-            .filter(([shape]) => shape === "account-space" || shape === "activity");
+                Object.values(QueriesParameters.parse(page.parameters).queries ?? {})
+                    .filter((query) => query.object === "space" || query.object === "activity")
+                    .map((query) => [page.scope, query]),
+            );
 
         return sorted(listed);
     };
@@ -894,9 +895,7 @@ test("follow owned spaces", async () => {
     const owner = await follows();
 
     // follow the space and her personal account's spaces as its guest, then the account's spaces and their activities as their owner
-    const recipientId = fixture.subject("alice").id;
     const activities = (spaceId: string) => [
-        "activity",
         spaceId,
         {
             object: "activity",
@@ -916,10 +915,9 @@ test("follow owned spaces", async () => {
     });
 });
 
-/** Follow the spaces of an account, as the account-space query lists them. */
+/** Follow the spaces of an account at the universe. */
 function accountSpaces(accountId: string): unknown[] {
     return [
-        "account-space",
         Scope.universe.id,
         {
             object: "space",
