@@ -11,6 +11,7 @@ import {
     defineTable,
     eq,
     integer,
+    Table,
     TABLE,
     text,
     DatabaseKind,
@@ -138,7 +139,15 @@ test("move a space and back, each source destroying its copy", async () => {
         appliedStates: [],
     };
     await sourceMachine.database.transaction(
-        async (transaction) => await transaction.insert(object.database.table).values(scratch),
+        async (transaction) =>
+            await transaction
+                .insert(object.database.table)
+                .values(
+                    Table.completeRow(
+                        object.database.table,
+                        Table.values(object.database.table, scratch),
+                    ),
+                ),
     );
 
     // let the space's owner create a transfer to the target

@@ -44,7 +44,7 @@ const CREATE_ISSUES = {
     step: {
         call: "issue.create",
         as: "member-0",
-        input: { parentId: "$team", title: "Issue {n}" },
+        input: { parent: { id: "$team" }, title: "Issue {n}" },
         bind: "issue",
     },
     then: [
@@ -61,7 +61,7 @@ const CREATE_COMMENTS = {
     step: {
         call: "comment.create",
         as: "member-1",
-        input: { parentId: "$issue", text: "Comment {n}" },
+        input: { parent: { id: "$issue" }, text: "Comment {n}" },
     },
     then: [
         {
@@ -232,7 +232,7 @@ export const sendMessageBurst = defineScenario({
             step: {
                 call: "message.create",
                 as: "member-1",
-                input: { parentId: "$channel", text: "Message {n}" },
+                input: { parent: { id: "$channel" }, text: "Message {n}" },
                 repeat: "{burst}",
                 rate: "{burst}",
             },
@@ -272,7 +272,7 @@ export const typePage = defineScenario({
         {
             call: "page.create",
             as: "owner",
-            input: { parentId: "$workspace", title: "Meeting notes" },
+            input: { parent: { id: "$workspace" }, title: "Meeting notes" },
             bind: "page",
         },
         {
@@ -309,7 +309,7 @@ const SHAPE_SHARED = [
             input: { id: "$file", relation: "member", subject: "@member-{n}" },
         },
     },
-    { call: "shape.create", as: "owner", input: { parentId: "$file" }, bind: "shape" },
+    { call: "shape.create", as: "owner", input: { parent: { id: "$file" } }, bind: "shape" },
 ] as const;
 
 /** Drag the shape for a second at 60 moves. */

@@ -27,7 +27,7 @@ export const wakeMachineAfterNight = defineScenario({
         {
             call: "issue.create",
             as: "member-0",
-            input: { parentId: "$team", title: "Issue {n}" },
+            input: { parent: { id: "$team" }, title: "Issue {n}" },
             repeat: "{issues}",
         },
         {

@@ -6,7 +6,7 @@ import {
     Installation,
 } from "@destack/stack/object";
 import { fixtureGraph } from "@destack/build/test";
-import { RequestId } from "@destack/sync";
+import { RequestId, Scope } from "@destack/sync";
 import { BuildImage } from "@destack/package/manifest";
 import { Plan } from "@destack/resource";
 import { expect, refusal, test } from "@destack/test";
@@ -64,6 +64,7 @@ async function unbuilt(fixture: TestSpace) {
                     destack: import.meta.destack.package.version,
                 }),
                 commit: pending.commit,
+                runnerScope: Scope.universe.id,
                 runnerId: fixture.machine.id,
                 outputs: ["bun"],
                 state: "running",
@@ -364,6 +365,7 @@ test("refuse submitting a build that has not succeeded or that the space does no
                     destack: import.meta.destack.package.version,
                 }),
                 commit: source.commit,
+                runnerScope: Scope.universe.id,
                 runnerId: fixture.machine.id,
                 outputs: ["bun"],
                 state: "running",
@@ -1042,10 +1044,7 @@ test("refuse deploying a build needing a setting the space leaves unset", async 
     const submitted = await refusal(
         deployBuild(fixture, notes.id, await fixture.recordBuild(declaring)),
     );
-    expect([
-        submitted,
-        (await readInstalled(fixture.database, notes.id)).targetRevision?.id,
-    ]).toEqual([
+    expect([submitted, (await readInstalled(fixture.database, notes.id)).targetRevision]).toEqual([
         [
             "PRECONDITION_FAILED",
             "SETTING_BLOCKED",

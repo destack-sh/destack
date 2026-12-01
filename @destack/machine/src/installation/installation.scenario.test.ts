@@ -132,8 +132,8 @@ async function readRolled(fixture: TestSpace, id: Identifier<"installation">) {
     return {
         conditions,
         target: present(rolled.targetRevision?.id, "the targeted revision"),
-        applied: rolled.appliedRevision?.id,
-        served: rolled.servedRevision?.id,
+        applied: rolled.appliedRevision?.id ?? null,
+        served: rolled.servedRevision?.id ?? null,
         presented: [rolled.title, rolled.icon, rolled.color, rolled.view],
     };
 }

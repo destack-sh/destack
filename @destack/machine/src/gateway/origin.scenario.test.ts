@@ -1540,7 +1540,7 @@ test("call a scope's home path within the start page's grant only", async () => 
     // list the applied and the enabled installations
     const applied = await stack.installation.list({
         scope: home.spaceId,
-        where: { appliedRevisionId: { isNotNull: true } },
+        where: { appliedRevision: { isNotNull: true } },
     });
     const installations = await stack.installation.list({
         scope: home.spaceId,

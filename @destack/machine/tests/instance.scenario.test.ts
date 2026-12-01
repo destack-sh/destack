@@ -19,7 +19,7 @@ import { BucketKind } from "@destack/bucket/declare";
 import {
     and,
     DatabaseKind,
-    type Select,
+    type SelectRecord,
     eq,
     Expression,
     isNotNull,
@@ -345,7 +345,7 @@ async function installNotes(
 async function changeInstallation(
     database: DatabaseConnection,
     id: Identifier<"installation">,
-    fields: Partial<Select<typeof installation.table>>,
+    fields: Partial<SelectRecord<typeof installation.table>>,
 ): Promise<void> {
     await database.transaction(async (transaction) => {
         const [row] = await transaction
@@ -354,7 +354,10 @@ async function changeInstallation(
             .where(eq(installation.table.id, id));
         await transaction
             .update(installation.table)
-            .set({ ...fields, generation: present(row, `installation ${id}`).generation + 1 })
+            .set({
+                ...Table.values(installation.table, fields),
+                generation: present(row, `installation ${id}`).generation + 1,
+            })
             .where(eq(installation.table.id, id));
     });
 }
@@ -1013,7 +1016,7 @@ test("refuse a build with no output for the machine's runtimes", async () => {
         deployments: await database.select().from(object.deployment.table),
         refused,
         synced: installed.conditions["Synced"],
-        applied: installed.appliedRevision?.id,
+        applied: installed.appliedRevision,
     }).toEqual({
         deployments: [],
         refused: ["NOT_IMPLEMENTED", "RELEASE_UNSUPPORTED", message],
@@ -1123,7 +1126,7 @@ test("refuse a build declaring its own database", async () => {
         deployments: await database.select().from(object.deployment.table),
         refused,
         synced: installed.conditions["Synced"],
-        applied: installed.appliedRevision?.id,
+        applied: installed.appliedRevision,
     }).toEqual({
         deployments: [],
         refused: ["PRECONDITION_FAILED", "DATABASE_BLOCKED", message],
@@ -1432,7 +1435,15 @@ test("bind an installation binding once its target has an address", async () => 
         reference: "notes",
     };
     await database.transaction(
-        async (transaction) => await transaction.insert(object.dependency.table).values(declared),
+        async (transaction) =>
+            await transaction
+                .insert(object.dependency.table)
+                .values(
+                    Table.completeRow(
+                        object.dependency.table,
+                        Table.values(object.dependency.table, declared),
+                    ),
+                ),
     );
     await selectBinding(database, notes.id, "tasks", {
         type: "dependency",
