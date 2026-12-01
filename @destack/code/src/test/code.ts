@@ -1,9 +1,8 @@
 import type { Clock } from "@destack/environment";
 import type { Simulation, SimulatedTelemetry } from "@destack/environment/simulation";
-import type { SetStep } from "@destack/package/declare";
 import { type JsonValue, present } from "@destack/schema";
 import type { Driver } from "@destack/test";
-import { testSimulation } from "@destack/test/world";
+import type { Scenario, SetStep } from "@destack/package/declare";
 import { Difference } from "../difference/index.ts";
 import type { Syntax } from "../grammar/index.ts";
 import tsx from "../grammar/language/tsx.ts";
@@ -67,48 +66,51 @@ export class CodeDriver implements Driver<CodeStep, CodeObservation> {
         return this.#simulation.telemetry;
     }
 
-    /** Start a world with an empty source. */
-    static start(): CodeDriver {
-        return new CodeDriver(testSimulation());
+    /** Start an empty source in a world. */
+    static start(_scenario: Scenario, simulation: Simulation): CodeDriver {
+        return new CodeDriver(simulation);
     }
 
-    /** Close the world. */
-    async [Symbol.asyncDispose](): Promise<void> {
-        await this.#simulation[Symbol.asyncDispose]();
+    /** Leave the world to its owner. */
+    [Symbol.asyncDispose](): Promise<void> {
+        return Promise.resolve();
     }
 
     /** Take one step on the source. */
     act(step: SetStep | CodeStep): void {
         // refuse example properties
-        if (step.action === "set") {
+        if ("set" in step) {
             throw new TypeError("a code world takes no example properties");
         }
 
         // run the operation
-        if (step.action === "write") {
+        if ("write" in step) {
             this.#source = Source.of(
                 Array.from(
-                    { length: step.lines },
+                    { length: step.write },
                     (_, line) => `${VIEW[line % VIEW.length] ?? ""}\n`,
                 ).join(""),
             );
-        } else if (step.action === "parse") {
-            const end = step.extent === "screen" ? this.#source.start(SCREEN_LINES) : undefined;
+        } else if ("parse" in step) {
+            const end = step.parse === "screen" ? this.#source.start(SCREEN_LINES) : undefined;
             this.#syntax = tsx.parse(this.#source, end);
-        } else if (step.action === "type") {
+        } else if ("type" in step) {
             this.#type();
-        } else if (step.action === "tokens") {
+        } else if ("read" in step) {
             const line = this.#random.below(this.#source.lines);
             const from = this.#source.start(line);
             present(this.#syntax, "the parsed source").tokens({
                 from,
                 to: this.#source.start(line + SCREEN_LINES),
             });
-        } else if (step.action === "compare") {
-            const difference = Difference.of(this.#source, this.#changed(step.share));
+        } else if ("compare" in step) {
+            const difference = Difference.of(this.#source, this.#changed(step.compare));
             this.#changes = difference.changes.length;
         } else {
-            const [ours, theirs] = [this.#changed(step.share), this.#changed(step.share)];
+            const [ours, theirs] = [
+                this.#changed(step.merge),
+                this.#changed(step.merge),
+            ];
             this.#changes = Merge.of(this.#source, ours, theirs).chunks.length;
         }
     }

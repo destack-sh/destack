@@ -9,26 +9,13 @@ export const compareLargeFiles = defineScenario({
     interaction: codeInteraction,
     name: "compareLargeFiles",
     description: t`Compare a file of 27,000 lines with ones of which a hundredth, a twentieth and half changed, then merge two.`,
-    given: { examples: [] },
     parameters: { times: 20 },
     when: [
-        { step: { action: "write", lines: 27_000 } },
-        {
-            operation: "difference.few",
-            times: "{times}",
-            step: { action: "compare", share: 1 },
-        },
-        {
-            operation: "difference.some",
-            times: "{times}",
-            step: { action: "compare", share: 5 },
-        },
-        {
-            operation: "difference.many",
-            times: "{times}",
-            step: { action: "compare", share: 50 },
-        },
-        { operation: "difference.merge", times: "{times}", step: { action: "merge", share: 5 } },
+        { write: 27_000 },
+        { compare: 1, operation: "difference.few", times: "{times}" },
+        { compare: 5, operation: "difference.some", times: "{times}" },
+        { compare: 50, operation: "difference.many", times: "{times}" },
+        { merge: 5, operation: "difference.merge", times: "{times}" },
     ],
-    then: [{ observe: { count: "lines" }, is: 27_000 }],
+    then: [{ count: "lines", is: 27_000 }],
 });
