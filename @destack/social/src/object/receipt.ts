@@ -1,7 +1,6 @@
 import { space } from "@destack/account/object";
-import { intersection, relation, through } from "@destack/access";
+import { relation } from "@destack/access";
 import { defineObject, field } from "@destack/object";
-import { nested } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
 /** A principal's private mark that it read an object, as of its last update, as Matrix's m.read. */
@@ -14,14 +13,15 @@ export const receipt = defineObject(
         fields: {
             /** The reader. */
             owner: field.subject().caller(),
+            /** The object read, of any type and in any space. */
+            object: field.object(),
         },
         constraints: {
-            owner: { kind: "unique", on: ["parent", "owner"] },
+            owner: { kind: "unique", on: ["owner", "object"] },
         },
         access: {
-            permissions: { own: intersection(relation("owner"), through("parent", "receipt")) },
+            permissions: { own: relation("owner") },
         },
-        traits: [nested({ in: "any", add: "receipt" })],
     },
     (method) => ({
         /** Mark the object read now, once per principal. */

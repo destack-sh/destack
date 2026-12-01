@@ -1,3 +1,4 @@
+import type { ObjectReference } from "@destack/sync";
 import { type MethodContext, textChunk, TextSpan } from "@destack/object";
 import { schema } from "@destack/schema";
 import { implementPackage } from "@destack/object/server";
@@ -142,7 +143,7 @@ export default implementPackage(socialPackage, {
                     // move an existing mark to now, or mark the object read
                     const [existing] = await context
                         .read(receipt)
-                        .findMany({ where: owned(context) });
+                        .findMany({ where: owned(context, context.input.object) });
                     if (existing === undefined) {
                         return next();
                     }
@@ -160,7 +161,7 @@ export default implementPackage(socialPackage, {
                     // answer an existing star, or star the object
                     const [existing] = await context
                         .read(favourite)
-                        .findMany({ where: owned(context) });
+                        .findMany({ where: owned(context, context.input.object) });
 
                     return existing ?? next();
                 },
@@ -185,12 +186,10 @@ export default implementPackage(socialPackage, {
     ],
 });
 
-/** Select the caller's own row of a per-principal attachment on the call's parent. */
-function owned(context: MethodContext) {
-    const parent = context.requireParent();
-
+/** Select the caller's own mark on an object. */
+function owned(context: MethodContext, object: ObjectReference) {
     return {
-        parent: { packageId: parent.packageId, type: parent.type, id: parent.id },
+        object: { packageId: object.packageId, type: object.type, scope: object.scope, id: object.id },
         owner: { id: context.caller.subject.id },
     };
 }

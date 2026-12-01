@@ -5,7 +5,7 @@ import { defineObject, definePackage, field, RICH_TEXT } from "@destack/object";
 import { implementPackage } from "@destack/object/server";
 import { PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
-import { comment, favourite, presence, reaction, receipt } from "../object/index.ts";
+import { comment, presence, reaction } from "../object/index.ts";
 import { shareable } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
@@ -39,8 +39,6 @@ export const article = defineObject(
             activity.attach({ by: "read" }),
             announcement.attach({ by: "read" }),
             subscription.attach({ by: "read" }),
-            receipt.attach({ by: "read" }),
-            favourite.attach({ by: "read" }),
             presence.attach({ by: "read" }),
         ],
         traits: [shareable({})],

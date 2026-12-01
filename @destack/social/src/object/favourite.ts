@@ -1,10 +1,9 @@
 import { space } from "@destack/account/object";
-import { intersection, relation, through } from "@destack/access";
-import { defineObject, field } from "@destack/object";
-import { nested } from "@destack/object";
+import { relation } from "@destack/access";
+import { defineObject, field, orderable } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
-/** A principal's private star on an object. */
+/** A principal's private star on any object, in the principal's own order, as bookmarks are. */
 export const favourite = defineObject(
     {
         name: "favourite",
@@ -14,17 +13,19 @@ export const favourite = defineObject(
         fields: {
             /** The principal. */
             owner: field.subject().caller(),
+            /** The object starred, of any type and in any space. */
+            object: field.object(),
         },
         constraints: {
-            owner: { kind: "unique", on: ["parent", "owner"] },
+            owner: { kind: "unique", on: ["owner", "object"] },
         },
         access: {
-            permissions: { own: intersection(relation("owner"), through("parent", "favourite")) },
+            permissions: { own: relation("owner") },
         },
-        traits: [nested({ in: "any", add: "favourite" })],
+        traits: [orderable({ within: "owner", move: "own" })],
     },
     (method) => ({
-        /** Star the object, once per principal. */
+        /** Star an object, once per principal. */
         create: method.create("own"),
         list: method.list("own"),
         delete: method.delete("own"),
