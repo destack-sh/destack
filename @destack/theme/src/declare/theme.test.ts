@@ -133,7 +133,7 @@ test("choose the brand face", () => {
 function pageOf(theme: Theme, scheme: "light" | "dark"): Color {
     const page = theme.definition.ground?.[scheme].background;
     if (page === undefined) {
-        throw new TypeError(`theme '${theme.definition.name}' is invalid: it sets no ground`);
+        throw new TypeError(`theme '${theme.definition.name}' is invalid: sets no ground`);
     }
 
     return Color.parse(page);
