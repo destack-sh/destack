@@ -53,6 +53,26 @@ test("sign in by mailed code", async () => {
     });
 });
 
+test("report a refused sign-in", async () => {
+    // sign in typing a code nobody mailed
+    const terminal = await TerminalFixture.open();
+    const refused = await terminal.signIn(
+        ["login", "--email", OWNER_EMAIL],
+        OWNER_EMAIL,
+        [],
+        () => "000000",
+    );
+    expect(refused).toEqual({
+        code: 1,
+        output: "",
+        error: [
+            `Sent  a code to '${OWNER_EMAIL}'`,
+            "error  the token endpoint refused the request: invalid_grant: code is invalid: wrong or expired",
+            "",
+        ].join("\n"),
+    });
+});
+
 test("sign in beside another person", async () => {
     // leave a second person signed in, acting in their home
     const terminal = await TerminalFixture.open();
@@ -79,44 +99,13 @@ test("sign in beside another person", async () => {
     });
 });
 
-test("report a refused sign-in", async () => {
-    // sign in typing a code nobody mailed
-    const terminal = await TerminalFixture.open();
-    const refused = await terminal.signIn(
-        ["login", "--email", OWNER_EMAIL],
-        OWNER_EMAIL,
-        [],
-        () => "000000",
-    );
-    expect(refused).toEqual({
-        code: 1,
-        output: "",
-        error: [
-            `Sent  a code to '${OWNER_EMAIL}'`,
-            "error  the token endpoint refused the request: invalid_grant: code is invalid: wrong or expired",
-            "",
-        ].join("\n"),
-    });
-});
-
-test("sign out", async () => {
-    // sign out, reporting the login signed out
-    const terminal = await TerminalFixture.open();
-    expect([
-        await terminal.printed(["logout", "--json"]),
-        await terminal.device.local.query.login.findMany(),
-    ]).toEqual([
-        { code: 0, output: `${JSON.stringify({ id: terminal.login.id })}\n`, error: "" },
-        [],
-    ]);
-});
-
 test("sign in again after sign-out", async () => {
-    // pick the owner as the person the terminal acts as, then sign them out
+    // pick the owner as the person the terminal acts as, then sign them out, reporting the login
     const terminal = await TerminalFixture.open();
     const { device } = terminal;
     await device.set(currentLogin, terminal.login.id);
     const signedOut = await terminal.printed(["logout", "--json"]);
+    const remaining = await device.local.query.login.findMany();
 
     // sign the owner in again
     const signedIn = await terminal.signIn(
@@ -129,12 +118,14 @@ test("sign in again after sign-out", async () => {
 
     // act as nobody once signed out, then as the owner's new login
     expect({
-        signedOut: [signedOut.code, signedOut.error],
+        signedOut,
+        remaining,
         signedIn: [signedIn.code, signedIn.error],
         login: await device.setting(currentLogin),
         isNewLogin: again !== undefined && again.id !== terminal.login.id,
     }).toEqual({
-        signedOut: [0, ""],
+        signedOut: { code: 0, output: `${JSON.stringify({ id: terminal.login.id })}\n`, error: "" },
+        remaining: [],
         signedIn: [0, `Sent  a code to '${OWNER_EMAIL}'\n`],
         login: again?.id,
         isNewLogin: true,

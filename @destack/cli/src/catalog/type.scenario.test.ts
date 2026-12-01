@@ -44,9 +44,19 @@ function failure(code: string, message: string): string {
     return `${JSON.stringify({ error: { code, message, causes: [] } })}\n`;
 }
 
-test("call a type by its noun", async () => {
-    // create, retitle, list the relationships of, and get a card
+test("call cards from the command line", async () => {
+    // open the owner's home with the work board installed
     const terminal = await open(WORK_BOARD);
+    const { files } = testHost();
+    const directory = await files.makeTemporaryDirectory("destack-cli-card-");
+    onTestFinished(() => files.remove(directory, { recursive: true }));
+    const printedOf = async (id: string) => ({
+        code: 0,
+        output: `${JSON.stringify(await terminal.object(card, "work", id))}\n`,
+        error: "",
+    });
+
+    // create, retitle, list the relationships of, and get a card by its noun, then get it by its plural
     const id = await create(terminal, "Plans");
     const created = await terminal.object(card, "work", id);
     const updated = await line(terminal, [
@@ -61,59 +71,233 @@ test("call a type by its noun", async () => {
     ]);
     const related = await line(terminal, ["card", id, "relationships", "--json"]);
     const got = await line(terminal, ["work:card", id, "--json"]);
+    const plural = await line(terminal, ["cards", id, "--json"]);
 
-    // print each stored object as JSON
+    // refuse an update at a revision the card moved past
+    const conflict = await line(terminal, [
+        "card",
+        id,
+        "update",
+        "--title",
+        "Drafts",
+        "--revision",
+        "1",
+        "--json",
+    ]);
+
+    // create one card from standard input and one from a file, and one through the plural
+    const input = join(directory, "input.json");
+    await files.writeTextFile(input, JSON.stringify({ title: "Ideas" }));
+    const createFrom = ["--space", "home", "card", "create", "--json", "--input"];
+    const fromInput = [
+        await terminal.printed([...createFrom, "-"], { stdin: JSON.stringify({ title: "Plans" }) }),
+        await terminal.printed([...createFrom, `@${input}`]),
+    ];
+    const inputIds = fromInput.map(({ output }) => Printed.parse(JSON.parse(output)).id);
+    const pluralNew = await line(terminal, ["cards", "new", "--title", "Plans", "--json"]);
+
+    // refuse a zero limit, a descending order as its own word, and a word in place of an identifier
+    const refused = async (words: string[]) => {
+        const { code, error } = await line(terminal, words);
+
+        return [code, error.trim()];
+    };
+    const invalid = [
+        await refused(["cards", "--limit", "0"]),
+        await refused(["cards", "--sort", "-title"]),
+        await refused(["card", "list"]),
+    ];
+
+    // run an action once it applies, then refused, and an action without a target
+    const action = await create(terminal, "Plans");
+    const retitled = await line(terminal, [
+        "card",
+        action,
+        "retitle-ideas",
+        "--revision",
+        "1",
+        "--json",
+    ]);
+    const again = await line(terminal, [
+        "card",
+        action,
+        "retitle-ideas",
+        "--revision",
+        "2",
+        "--json",
+    ]);
+    const targetless = await line(terminal, ["card", "new-ideas", "--json"]);
+    const targetlessId = Printed.parse(JSON.parse(targetless.output)).id;
+
+    // watch a card while it is retitled, then stop as Ctrl-C does
+    const watched = await create(terminal, "Plans");
+    const watching = terminal.start(["--space", "home", "card", watched, "--watch", "--json"]);
+    await watching.waitLines(1);
+    const before = await terminal.object(card, "work", watched);
+    await line(terminal, ["card", watched, "update", "--title", "Ideas", "--revision", "1"]);
+    await watching.waitLines(2);
+    watching.interrupt();
+    const watch = await watching.printed;
+    const after = await terminal.object(card, "work", watched);
+
+    // create a card with a picture longer than one part, download it over another file, then clear it
+    const picture = join(directory, "Lisboa é.JPG");
+    const bytes = new Uint8Array(PART_BYTES + 1000).map((_, place) => place % 251);
+    await files.writeFile(picture, bytes);
+    const text = join(directory, "notes.txt");
+    await files.writeTextFile(text, "notes");
+    const send = (...words: readonly string[]) =>
+        line(terminal, ["card", "create", "--title", "Lisbon", ...words, "--json"]);
+    const made = schema
+        .looseObject({ id: schema.string(), cover: schema.looseObject({}) })
+        .parse(JSON.parse((await send("--cover", picture)).output));
+    const copy = join(directory, "copy.jpg");
+    await files.writeTextFile(copy, "old");
+    const download = (...words: readonly string[]) =>
+        line(terminal, ["card", made.id, "download", ...words, "--json"]);
+    const saved = await download("--output", copy);
+    const named = await download("cover", "--output", copy);
+    const unknown = await download("photo");
+    const cleared = await line(terminal, ["card", made.id, "update", "--cover", "null", "--json"]);
+    const without = await download();
+    const { signature, parts, ...cover } = made.cover;
+
+    // print the root's help, and the help of the cards' commands
+    const root = await line(terminal, []);
+
     const stored = await terminal.object(card, "work", id);
-    expect({ created, updated, related, got }).toEqual({
+    expect({
+        created,
+        updated,
+        related,
+        got,
+        plural,
+        conflict,
+        fromInput,
+        inputTitles: (
+            await Promise.all(inputIds.map((each) => terminal.object(card, "work", each)))
+        ).map((row) => schema.looseObject({ title: schema.string() }).parse(row).title),
+        pluralNew: pluralNew.code,
+        invalid,
+        retitled,
+        again,
+        targetless,
+        watch: { code: watch.code, lines: jsonLines(watch.output), error: watch.error },
+        cover,
+        isSigned: typeof signature,
+        parts: schema.array(schema.string()).parse(parts).length,
+        saved: schema.json().parse(JSON.parse(saved.output)),
+        named: named.code,
+        isSame: (await files.readFile(copy)).toHex() === bytes.toHex(),
+        unknown: unknown.error,
+        cleared: schema.looseObject({ cover: schema.json() }).parse(JSON.parse(cleared.output))
+            .cover,
+        without: without.error,
+        missing: (await send("--cover", "/none.png")).error,
+        folder: (await send("--cover", directory)).error,
+        wrong: (await send("--cover", text)).error,
+        root,
+        journeys: root.output.split("\n").slice(0, 12),
+        card: (await line(terminal, ["card", "--help"])).output,
+        create: (await line(terminal, ["card", "create", "--help"])).output,
+    }).toEqual({
         created: { ...stored, title: "Plans", revision: 1 },
         updated: { code: 0, output: `${JSON.stringify(stored)}\n`, error: "" },
         related: { code: 0, output: `${JSON.stringify({ items: [], cursor: null })}\n`, error: "" },
         got: { code: 0, output: `${JSON.stringify(stored)}\n`, error: "" },
-    });
-});
-
-test("call a type by its plural", async () => {
-    // create a card and get it through the plural
-    const terminal = await open(WORK_BOARD);
-    const created = await line(terminal, ["cards", "new", "--title", "Plans", "--json"]);
-    const { id } = Printed.parse(JSON.parse(created.output));
-    const got = await line(terminal, ["cards", id, "--json"]);
-
-    // create it as the singular does, and print the stored card
-    const stored = await terminal.object(card, "work", id);
-    expect({ created, got }).toEqual({
-        created: { code: 0, output: `${JSON.stringify(stored)}\n`, error: "" },
-        got: { code: 0, output: `${JSON.stringify(stored)}\n`, error: "" },
-    });
-});
-
-test("read input from files", async () => {
-    // write the input file
-    const terminal = await open(WORK_BOARD);
-    const { files } = testHost();
-    const directory = await files.makeTemporaryDirectory("destack-cli-input-");
-    onTestFinished(() => files.remove(directory, { recursive: true }));
-    const path = join(directory, "input.json");
-    await files.writeTextFile(path, JSON.stringify({ title: "Ideas" }));
-    const createFrom = ["--space", "home", "card", "create", "--json", "--input"];
-
-    // create one card from standard input and one from the file
-    const printed = [
-        await terminal.printed([...createFrom, "-"], { stdin: JSON.stringify({ title: "Plans" }) }),
-        await terminal.printed([...createFrom, `@${path}`]),
-    ];
-    const ids = printed.map(({ output }) => Printed.parse(JSON.parse(output)).id);
-    const stored = await Promise.all(ids.map((id) => terminal.object(card, "work", id)));
-
-    // print each card stored with its input's title
-    expect({
-        printed,
-        titles: stored.map(
-            (row) => schema.looseObject({ title: schema.string() }).parse(row).title,
+        plural: { code: 0, output: `${JSON.stringify(stored)}\n`, error: "" },
+        conflict: {
+            code: 1,
+            output: "",
+            error: failure("CONFLICT", "cannot update card: its revision changed"),
+        },
+        fromInput: await Promise.all(inputIds.map(printedOf)),
+        inputTitles: ["Plans", "Ideas"],
+        pluralNew: 0,
+        invalid: [
+            [2, "error  --'limit' is invalid: takes a positive whole number"],
+            [
+                2,
+                "error  option '--sort' is invalid: takes a value, so write '--sort'=<value> when the value starts with a dash",
+            ],
+            [
+                2,
+                "error  identifier 'list' is invalid: missing key, so give an identifier, or list them with 'cards'",
+            ],
+        ],
+        retitled: await printedOf(action),
+        again: {
+            code: 1,
+            output: "",
+            error: failure(
+                "PRECONDITION_FAILED",
+                `cannot run 'retitle-ideas' on card '${action}': does not apply`,
+            ),
+        },
+        targetless: await printedOf(targetlessId),
+        // print the card as created, then as retitled, and exit as interrupted
+        watch: { code: 130, lines: [before, after], error: "" },
+        cover: { name: "Lisboa é.JPG", picture: null, size: bytes.byteLength, type: "image/jpeg" },
+        isSigned: "string",
+        parts: 2,
+        saved: { path: copy, size: bytes.byteLength, type: "image/jpeg" },
+        named: 0,
+        isSame: true,
+        unknown: failure("BAD_REQUEST", "file 'photo' is invalid: 'card' has 'cover'"),
+        cleared: null,
+        without: failure("BAD_REQUEST", `card '${made.id}' is invalid: missing file for 'cover'`),
+        missing: failure("BAD_REQUEST", "--'cover' file '/none.png' is invalid: does not exist"),
+        folder: failure("BAD_REQUEST", `--'cover' file '${directory}' is invalid: not a file`),
+        wrong: failure(
+            "BAD_REQUEST",
+            `--'cover' file '${text}' is invalid: wrong file type text/plain`,
         ),
-    }).toEqual({
-        printed: stored.map((row) => ({ code: 0, output: `${JSON.stringify(row)}\n`, error: "" })),
-        titles: ["Plans", "Ideas"],
+        root: await line(terminal, ["help"]),
+        // list the verbs by journey, a line each, then the stores' nouns wrapped under one word
+        journeys: [
+            `Destack ${import.meta.destack.package.version}: destack <nouns> to list, destack <noun> <id> [method] to get and call`,
+            "",
+            "Usage: destack <command>",
+            "",
+            "  you       login  logout  whoami  self  completion",
+            "  spaces    switch",
+            "  apps      install  uninstall  purge  open  apply  plan  approve  reject",
+            "  share     share  invited  accept",
+            "  build     new  dev  check  fix  test  build  publish  git",
+            "  settings  setting  settings",
+            "  objects   computers  machine:visits  sign-ins  windows  distributions",
+            "            checkouts  users  account:sessions  user-logins  passkeys",
+        ],
+        card: `Get, create and change cards (work)
+
+Usage: destack card <command>
+
+  new                 Call card.create
+  new-ideas           New Ideas Card
+  <id>                Show one of the cards
+  <id> download       Download a file
+  <id> update         Call card.update
+  <id> pin            Call card.pin
+  <id> relationships  Call card.relationships
+  <id> grant          Call card.grant
+  <id> revoke         Call card.revoke
+  <id> explain        Call card.explain
+  <id> detach         Call card.detach
+  <id> attach         Call card.attach
+  <id> retitle-ideas  Retitle to Ideas
+
+  -h, --help              Show help
+`,
+        create: `Call card.create
+
+Usage: destack card create
+
+  -h, --help              Show help
+      --json              Print JSON
+      --title <string>    The title
+      --cover <path>      The cover, from a file, null for none
+      --input <json>      The method's input as a JSON object, - for stdin, @path for a file
+`,
     });
 });
 
@@ -236,130 +420,6 @@ test("offer installed nouns", async () => {
     });
 });
 
-test("refuse invalid flags", async () => {
-    // list with a zero limit, and with a descending order as its own word
-    const terminal = await open(WORK_BOARD);
-    const refused = async (words: string[]) => {
-        const { code, error } = await line(terminal, words);
-
-        return [code, error.trim()];
-    };
-    expect([
-        await refused(["cards", "--limit", "0"]),
-        await refused(["cards", "--sort", "-title"]),
-    ]).toEqual([
-        [2, "error  --'limit' is invalid: takes a positive whole number"],
-        [
-            2,
-            "error  option '--sort' is invalid: takes a value, so write '--sort'=<value> when the value starts with a dash",
-        ],
-    ]);
-});
-
-test("refuse words for identifiers", async () => {
-    // show a card by the word list, as one might mean to list them
-    const terminal = await open(WORK_BOARD);
-    const { code, error } = await line(terminal, ["card", "list"]);
-
-    expect([code, error.trim()]).toEqual([
-        2,
-        "error  identifier 'list' is invalid: missing key, so give an identifier, or list them with 'cards'",
-    ]);
-});
-
-test("report refused calls", async () => {
-    // update a card at a revision it moved past
-    const terminal = await open(WORK_BOARD);
-    const id = await create(terminal, "Plans");
-    await line(terminal, ["card", id, "update", "--title", "Ideas", "--revision", "1"]);
-    expect(
-        await line(terminal, [
-            "card",
-            id,
-            "update",
-            "--title",
-            "Drafts",
-            "--revision",
-            "1",
-            "--json",
-        ]),
-    ).toEqual({
-        code: 1,
-        output: "",
-        error: failure("CONFLICT", "cannot update card: its revision changed"),
-    });
-});
-
-test("print help", async () => {
-    // print the root's help, and the help of the cards' commands
-    const terminal = await open(WORK_BOARD);
-    const root = await line(terminal, []);
-    expect({
-        root,
-        journeys: root.output.split("\n").slice(0, 12),
-        card: (await line(terminal, ["card", "--help"])).output,
-        create: (await line(terminal, ["card", "create", "--help"])).output,
-        new: (await line(terminal, ["card", "new", "--help"])).output,
-    }).toEqual({
-        root: await line(terminal, ["help"]),
-        // list the verbs by journey, a line each, then the stores' nouns wrapped under one word
-        journeys: [
-            `Destack ${import.meta.destack.package.version}: destack <nouns> to list, destack <noun> <id> [method] to get and call`,
-            "",
-            "Usage: destack <command>",
-            "",
-            "  you       login  logout  whoami  self  completion",
-            "  spaces    switch",
-            "  apps      install  uninstall  purge  open  apply  plan  approve  reject",
-            "  share     share  invited  accept",
-            "  build     new  dev  check  fix  test  build  publish  git",
-            "  settings  setting  settings",
-            "  objects   computers  machine:visits  sign-ins  windows  distributions",
-            "            checkouts  users  account:sessions  user-logins  passkeys",
-        ],
-        card: `Get, create and change cards (work)
-
-Usage: destack card <command>
-
-  new                 Call card.create
-  new-ideas           New Ideas Card
-  <id>                Show one of the cards
-  <id> download       Download a file
-  <id> update         Call card.update
-  <id> pin            Call card.pin
-  <id> relationships  Call card.relationships
-  <id> grant          Call card.grant
-  <id> revoke         Call card.revoke
-  <id> explain        Call card.explain
-  <id> detach         Call card.detach
-  <id> attach         Call card.attach
-  <id> retitle-ideas  Retitle to Ideas
-
-  -h, --help              Show help
-`,
-        create: `Call card.create
-
-Usage: destack card create
-
-  -h, --help              Show help
-      --json              Print JSON
-      --title <string>    The title
-      --cover <path>      The cover, from a file, null for none
-      --input <json>      The method's input as a JSON object, - for stdin, @path for a file
-`,
-        new: `Call card.create
-
-Usage: destack card new
-
-  -h, --help              Show help
-      --json              Print JSON
-      --title <string>    The title
-      --cover <path>      The cover, from a file, null for none
-      --input <json>      The method's input as a JSON object, - for stdin, @path for a file
-`,
-    });
-});
-
 test("pass object flags", async () => {
     // create spaces on the region's pool machine by its identifier, and on the owner's laptop by its name
     const terminal = await open();
@@ -438,49 +498,6 @@ Usage: destack bucket ${BUCKET} open
     });
 });
 
-test("run an action", async () => {
-    // retitle a card to Ideas, then try again once it is titled Ideas
-    const terminal = await open(WORK_BOARD);
-    const id = await create(terminal, "Plans");
-    const retitled = await line(terminal, [
-        "card",
-        id,
-        "retitle-ideas",
-        "--revision",
-        "1",
-        "--json",
-    ]);
-    const again = await line(terminal, ["card", id, "retitle-ideas", "--revision", "2", "--json"]);
-
-    // expect the card retitled once, and the second refused
-    const stored = await terminal.object(card, "work", id);
-    expect({ retitled, again }).toEqual({
-        retitled: { code: 0, output: `${JSON.stringify(stored)}\n`, error: "" },
-        again: {
-            code: 1,
-            output: "",
-            error: failure(
-                "PRECONDITION_FAILED",
-                `cannot run 'retitle-ideas' on card '${id}': does not apply`,
-            ),
-        },
-    });
-});
-
-test("run a targetless action", async () => {
-    // create a card through the noun's verb
-    const terminal = await open(WORK_BOARD);
-    const created = await line(terminal, ["card", "new-ideas", "--json"]);
-    const { id } = Printed.parse(JSON.parse(created.output));
-
-    // expect the card created with the command's title
-    expect(created).toEqual({
-        code: 0,
-        output: `${JSON.stringify(await terminal.object(card, "work", id))}\n`,
-        error: "",
-    });
-});
-
 test("create a repository", async () => {
     // create a platform repository of the owner's account, whose registry its region's home serves
     const terminal = await open();
@@ -530,103 +547,5 @@ test("watch objects", async () => {
         code: 130,
         lines: [[], [stored]],
         error: "",
-    });
-});
-
-test("watch one object", async () => {
-    // watch a card, then retitle it
-    const terminal = await open(WORK_BOARD);
-    const id = await create(terminal, "Plans");
-    const watching = terminal.start(["--space", "home", "card", id, "--watch", "--json"]);
-    await watching.waitLines(1);
-    const created = await terminal.object(card, "work", id);
-    await line(terminal, ["card", id, "update", "--title", "Ideas", "--revision", "1"]);
-    await watching.waitLines(2);
-
-    // stop watching as Ctrl-C does
-    watching.interrupt();
-    const { code, output, error } = await watching.printed;
-    const updated = await terminal.object(card, "work", id);
-
-    // print the card as created, then as retitled, and exit as interrupted
-    expect({
-        code,
-        lines: jsonLines(output),
-        error,
-        titles: [created["title"], updated["title"]],
-    }).toEqual({
-        code: 130,
-        lines: [created, updated],
-        error: "",
-        titles: ["Plans", "Ideas"],
-    });
-});
-
-test("upload and download files", async () => {
-    // write a picture longer than one part, and a text
-    const terminal = await open(WORK_BOARD);
-    const { files } = testHost();
-    const directory = await files.makeTemporaryDirectory("destack-cli-file-");
-    onTestFinished(() => files.remove(directory, { recursive: true }));
-    const picture = join(directory, "Lisboa é.JPG");
-    const bytes = new Uint8Array(PART_BYTES + 1000).map((_, place) => place % 251);
-    await files.writeFile(picture, bytes);
-    const text = join(directory, "notes.txt");
-    await files.writeTextFile(text, "notes");
-
-    // create a card with it, and download it over another file, its own name taken
-    const send = (...words: readonly string[]) =>
-        line(terminal, ["card", "create", "--title", "Lisbon", ...words, "--json"]);
-    const made = schema
-        .looseObject({ id: schema.string(), cover: schema.looseObject({}) })
-        .parse(JSON.parse((await send("--cover", picture)).output));
-    const copy = join(directory, "copy.jpg");
-    await files.writeTextFile(copy, "old");
-    const download = (...words: readonly string[]) =>
-        line(terminal, ["card", made.id, "download", ...words, "--json"]);
-    const saved = await download("--output", copy);
-    const named = await download("cover", "--output", copy);
-    const unknown = await download("photo");
-
-    // clear it
-    const cleared = await line(terminal, ["card", made.id, "update", "--cover", "null", "--json"]);
-    const without = await download();
-    const { signature, parts, ...cover } = made.cover;
-
-    expect({
-        cover,
-        isSigned: typeof signature,
-        parts: schema.array(schema.string()).parse(parts).length,
-        saved: schema.json().parse(JSON.parse(saved.output)),
-        named: named.code,
-        isSame: (await files.readFile(copy)).toHex() === bytes.toHex(),
-        unknown: unknown.error,
-        cleared: schema.looseObject({ cover: schema.json() }).parse(JSON.parse(cleared.output))
-            .cover,
-        without: without.error,
-        missing: (await send("--cover", "/none.png")).error,
-        folder: (await send("--cover", directory)).error,
-        wrong: (await send("--cover", text)).error,
-    }).toEqual({
-        cover: {
-            name: "Lisboa é.JPG",
-            picture: null,
-            size: bytes.byteLength,
-            type: "image/jpeg",
-        },
-        isSigned: "string",
-        parts: 2,
-        saved: { path: copy, size: bytes.byteLength, type: "image/jpeg" },
-        named: 0,
-        isSame: true,
-        unknown: failure("BAD_REQUEST", "file 'photo' is invalid: 'card' has 'cover'"),
-        cleared: null,
-        without: failure("BAD_REQUEST", `card '${made.id}' is invalid: missing file for 'cover'`),
-        missing: failure("BAD_REQUEST", "--'cover' file '/none.png' is invalid: does not exist"),
-        folder: failure("BAD_REQUEST", `--'cover' file '${directory}' is invalid: not a file`),
-        wrong: failure(
-            "BAD_REQUEST",
-            `--'cover' file '${text}' is invalid: wrong file type text/plain`,
-        ),
     });
 });

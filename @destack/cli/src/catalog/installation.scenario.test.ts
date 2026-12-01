@@ -1,7 +1,7 @@
 import { FIXTURE_RELEASE, PUBLISHER } from "@destack/machine/computer/test";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { jsonLines, TerminalFixture, type TerminalInput } from "../test/terminal.ts";
+import { jsonLines, TerminalFixture } from "../test/terminal.ts";
 
 /** The home's world: Example with its notebooks published. */
 const EXAMPLE = { organizations: [PUBLISHER], published: ["notebooks"] };
@@ -46,7 +46,7 @@ function identify(printed: { readonly output: string }) {
     return [id, name];
 }
 
-test("install a published app", async () => {
+test("install, reinstall and place an app", async () => {
     // open the owner's home, the notebooks published by their example organization
     const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], EXAMPLE);
     const run = (words: readonly string[]) => terminal.printed(["--space", "home", ...words]);
@@ -70,9 +70,43 @@ test("install a published app", async () => {
     const activities = Activities.parse(JSON.parse(history.output));
     const notebook = schema.looseObject({ id: schema.string() }).parse(JSON.parse(created.output));
 
+    // install again under no name and under another
+    const again = await run(["install", "@example/notebooks", "--json"]);
+    const renamed = await run(["install", "@example/notebooks", "--name", "journal"]);
+
+    // place the installation each way, refusing a missing parent and both options at once
+    const placement = async () => {
+        const listed = schema
+            .array(
+                schema.looseObject({
+                    id: schema.string(),
+                    name: schema.string(),
+                    kind: schema.string(),
+                    parent: schema.looseObject({ id: schema.string() }).nullable(),
+                }),
+            )
+            .parse(JSON.parse((await run(["installations", "--json"])).output));
+        const notebooks = listed.find(({ name }) => name === "notebooks");
+        const parent = listed.find(({ id }) => id === notebooks?.parent?.id);
+
+        return [notebooks?.kind, parent?.name ?? null];
+    };
+    const kept = await placement();
+    await run(["install", "@example/notebooks", "--no-parent", "--json"]);
+    const top = await placement();
+    await run(["install", "@example/notebooks", "--parent", "home", "--json"]);
+    const below = await placement();
+    const missing = await run(["install", "@example/notebooks", "--parent", "journal"]);
+    const both = await run(["install", "@example/notebooks", "--parent", "home", "--no-parent"]);
+
     // install once the home serves the revision, show no notebooks then the created one, and log its call and its history
     expect({
         installing: [installing.code, installing.error],
+        again: [again.code, identify(again)],
+        renamed: [renamed.code, renamed.error],
+        placements: { kept, top, below },
+        missing: [missing.code, missing.error],
+        both: [both.code, both.error],
         followed: [
             installed.follows,
             statuses.at(-1)?.version,
@@ -92,6 +126,23 @@ test("install a published app", async () => {
         })),
     }).toEqual({
         installing: [0, ""],
+        // answer a plain reinstall with the same installation, and refuse it under another name
+        again: [0, identify(installing)],
+        renamed: [
+            1,
+            "error  installation 'notebooks' already exists: it is the package's one installation in the space, so leave --name out\n",
+        ],
+        // place it below home by default, keep that on a plain install, and move it as asked
+        placements: {
+            kept: ["requested", "home"],
+            top: ["requested", null],
+            below: ["requested", "home"],
+        },
+        missing: [
+            1,
+            "error  installation 'journal' not found: place 'notebooks' below an installation of the space\n",
+        ],
+        both: [2, "error  option '--no-parent' is invalid: '--parent' gives the option a value\n"],
         // follow the latest release, showing the installation until the space serves its revision
         followed: ["latest", "latest · updates automatically", served.targetRevision?.id],
         served: served.targetRevision?.id,
@@ -114,82 +165,6 @@ test("install a published app", async () => {
                 changes: 1,
             },
         ],
-    });
-});
-
-test("reinstall a package", async () => {
-    // install example's published notebooks in the owner's home
-    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], EXAMPLE);
-    const run = (words: readonly string[], input: TerminalInput = {}) =>
-        terminal.printed(["--space", "home", ...words], input);
-    const first = await run(["install", "@example/notebooks", "--json"]);
-
-    // install them again, under no name and under another
-    const again = await run(["install", "@example/notebooks", "--json"]);
-    const renamed = await run(["install", "@example/notebooks", "--name", "journal"]);
-    expect({
-        installed: [first.code, again.code, identify(again)],
-        renamed: [renamed.code, renamed.error],
-    }).toEqual({
-        installed: [0, 0, identify(first)],
-        renamed: [
-            1,
-            "error  installation 'notebooks' already exists: it is the package's one installation in the space, so leave --name out\n",
-        ],
-    });
-});
-
-test("place an installation", async () => {
-    // install example's notebooks in the owner's home, then place them each way
-    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], EXAMPLE);
-    const run = (words: readonly string[]) => terminal.printed(["--space", "home", ...words]);
-    const placement = async () => {
-        const listed = schema
-            .array(
-                schema.looseObject({
-                    id: schema.string(),
-                    name: schema.string(),
-                    kind: schema.string(),
-                    parent: schema.looseObject({ id: schema.string() }).nullable(),
-                }),
-            )
-            .parse(JSON.parse((await run(["installations", "--json"])).output));
-        const notebooks = listed.find(({ name }) => name === "notebooks");
-        const parent = listed.find(({ id }) => id === notebooks?.parent?.id);
-
-        return [notebooks?.kind, parent?.name ?? null];
-    };
-    await run(["install", "@example/notebooks", "--json"]);
-    const created = await placement();
-    const kept = await (async () => (
-        await run(["install", "@example/notebooks", "--json"]),
-        await placement()
-    ))();
-    await run(["install", "@example/notebooks", "--no-parent", "--json"]);
-    const top = await placement();
-    await run(["install", "@example/notebooks", "--parent", "home", "--json"]);
-    const below = await placement();
-    const missing = await run(["install", "@example/notebooks", "--parent", "journal"]);
-    const both = await run(["install", "@example/notebooks", "--parent", "home", "--no-parent"]);
-
-    // expect home by default once created, the placement kept on a plain install, and refusals
-    expect({
-        created,
-        kept,
-        top,
-        below,
-        missing: [missing.code, missing.error],
-        both: [both.code, both.error],
-    }).toEqual({
-        created: ["requested", "home"],
-        kept: ["requested", "home"],
-        top: ["requested", null],
-        below: ["requested", "home"],
-        missing: [
-            1,
-            "error  installation 'journal' not found: place 'notebooks' below an installation of the space\n",
-        ],
-        both: [2, "error  option '--no-parent' is invalid: '--parent' gives the option a value\n"],
     });
 });
 

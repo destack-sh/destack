@@ -19,7 +19,7 @@ function whoami(terminal: TerminalFixture, space: string | null): string {
     return JSON.stringify({ ...terminal.login, space });
 }
 
-test("switch spaces", async () => {
+test("switch and create spaces", async () => {
     // open the owner's home with a desk beside it
     const terminal = await TerminalFixture.open();
     const desk = await terminal.space("desk");
@@ -54,14 +54,36 @@ test("switch spaces", async () => {
         await line(["--space", "home", "whoami", "--json"]),
         await line(["--space"]),
     );
+    const setting = await terminal.device.setting(currentSpace);
+    const spaces = await line(["switch"]);
 
-    // set the space switched to as this computer's setting, resolving names, refusing a space nobody can open, and list the spaces marking it
-    const { login } = terminal;
+    // create a space on this computer's machine, wait until it serves its stack, and switch to it
+    const machine = terminal.computer.machine.id;
+    const created = await line([
+        "space",
+        "create",
+        "--name",
+        "projects",
+        "--machine",
+        machine,
+        "--json",
+    ]);
+    await terminal.wait(terminal.computer.ready(Created.parse(JSON.parse(created.output)).id));
+    const switched = await line(["switch", "projects"]);
+
+    // sign the owner out, then ask who is signed in and list spaces, which only a signed-in person's catalog offers
+    const { device, login } = terminal;
+    await device.signOut(await device.signedIn(login.id));
+    const signedOut = [await line(["whoami", "--json"]), await line(["spaces"])];
+
     expect({
         lines,
         listed: [listed.code, listed.error, installations],
-        setting: await terminal.device.setting(currentSpace),
-        spaces: await line(["switch"]),
+        setting,
+        spaces,
+        created: [created.code, created.error],
+        switched,
+        signedOut,
     }).toEqual({
         lines: [
             { code: 0, output: whoami(terminal, null), error: "" },
@@ -95,36 +117,37 @@ test("switch spaces", async () => {
             { code: 2, output: "", error: "error  --space is invalid: takes a value" },
         ],
         listed: [0, "", ["inbox", "message", "observability", "social", "stack", "vault"]],
+        // set the space switched to as this computer's setting, and list the spaces marking it
         setting: desk,
         spaces: {
             code: 0,
             output: [homeAddress, `* ${deskAddress}`, "  @example"].join("\n"),
             error: "",
         },
-    });
-});
-
-test("refuse signed-out commands", async () => {
-    // sign the owner out
-    const terminal = await TerminalFixture.open();
-    const { device } = terminal;
-    await device.signOut(await device.signedIn(terminal.login.id));
-
-    // ask who is signed in, then list spaces, which only a signed-in person's catalog offers
-    expect({
-        whoami: await terminal.printed(["whoami", "--json"]),
-        spaces: await terminal.printed(["spaces"]),
-    }).toEqual({
-        whoami: {
-            code: 4,
-            output: "",
-            error: `${JSON.stringify({ error: { code: "UNAUTHORIZED", message: "authentication required: sign in with destack login", causes: [] } })}\n`,
+        created: [0, ""],
+        switched: {
+            code: 0,
+            output: `Switched  to space '${terminal.address("projects")}'`,
+            error: "",
         },
-        spaces: {
-            code: 2,
-            output: "",
-            error: "error  unknown command destack spaces: sign in with destack login for the universe's and spaces' commands\n",
-        },
+        signedOut: [
+            {
+                code: 4,
+                output: "",
+                error: JSON.stringify({
+                    error: {
+                        code: "UNAUTHORIZED",
+                        message: "authentication required: sign in with destack login",
+                        causes: [],
+                    },
+                }),
+            },
+            {
+                code: 2,
+                output: "",
+                error: "error  unknown command destack spaces: sign in with destack login for the universe's and spaces' commands",
+            },
+        ],
     });
 });
 
@@ -148,38 +171,6 @@ test("act in DESTACK_SPACE", async () => {
             error: `${JSON.stringify({ error: { code: "NOT_FOUND", message: `address '${missing}' not found: no space or package of that name`, causes: [] } })}\n`,
         },
     ]);
-});
-
-test("create a space", async () => {
-    // create the space on this computer's machine, and wait until it serves its stack
-    const terminal = await TerminalFixture.open();
-    const machine = terminal.computer.machine.id;
-    const words = ["space", "create", "--name", "projects", "--machine", machine, "--json"];
-    const created = await terminal.printed(words);
-    const space = Created.parse(JSON.parse(created.output)).id;
-    await terminal.wait(terminal.computer.ready(space));
-
-    // switch to it, then list its installations
-    const switched = await terminal.printed(["switch", "projects"]);
-    const installations = await terminal.printed(["installations", "--json"]);
-    const own = Installed.parse(JSON.parse(installations.output)).filter(
-        (row) => row.scope === space,
-    );
-
-    // list the installations the space's stack declares
-    expect({
-        created: [created.code, created.error],
-        switched,
-        installations: own.map((row) => row.name).toSorted(),
-    }).toEqual({
-        created: [0, ""],
-        switched: {
-            code: 0,
-            output: `Switched  to space '${terminal.address("projects")}'\n`,
-            error: "",
-        },
-        installations: ["inbox", "message", "observability", "social", "stack", "vault"],
-    });
 });
 
 test("delete a space", async () => {

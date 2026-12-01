@@ -167,16 +167,16 @@ test("follow latest then pin", async () => {
     });
 });
 
-test("publish a checkout", async () => {
-    // open the owner's terminal in the world publishing the starter template
+test("publish checkouts with --yes", async () => {
+    // point a committed checkout's remote of the universe at a repository the universe lacks
     const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], PUBLISHED);
+    const { name, directory } = await notebooks(terminal, "committed");
+    const [remote = "", url = ""] = (await git(directory, "remote", "-v")).split(/\s+/u);
+    const pointed = new URL(`/${name}.git`, url).href;
+    await git(directory, "remote", "set-url", remote, new URL("/@gone/notebooks.git", url).href);
 
-    // publish a committed checkout, allowing the stack to publish with --yes, then one with uncommitted changes
-    const committed = await notebooks(terminal, "committed");
-    const published = Published.parse(
-        await json(terminal, ["publish", committed.directory, "--yes"]),
-    );
-    const { version } = present(published.releases.at(-1), "the published checkout").package;
+    // publish it, then one with uncommitted changes
+    const published = Published.parse(await json(terminal, ["publish", directory, "--yes"]));
     const uncommitted = await notebooks(terminal, "uncommitted");
     const refused = await terminal.printed([
         "--space",
@@ -186,34 +186,19 @@ test("publish a checkout", async () => {
         "--yes",
     ]);
 
-    // release at the month's first, and refuse the uncommitted changes before pushing or building anything
     expect({
-        released: version,
+        version: present(published.releases.at(-1), "the published checkout").package.version,
+        remote: await git(directory, "remote", "get-url", remote),
         refused: [refused.code, refused.output, refused.error],
     }).toEqual({
-        released: NEXT_RELEASE,
+        // release at the month's first, pointing the remote at the package's own repository again
+        version: NEXT_RELEASE,
+        remote: pointed,
+        // refuse the uncommitted changes before pushing or building anything
         refused: [
             1,
             "",
             `error  cannot push the HEAD of '${uncommitted.directory}': has uncommitted changes, so commit them first\n`,
         ],
     });
-});
-
-test("replace a missing remote", async () => {
-    // point a committed checkout's remote of the universe at a repository the universe lacks
-    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], PUBLISHED);
-    const { name, directory } = await notebooks(terminal, "committed");
-    const [remote = "", url = ""] = (await git(directory, "remote", "-v")).split(/\s+/u);
-    const pointed = new URL(`/${name}.git`, url).href;
-    await git(directory, "remote", "set-url", remote, new URL("/@gone/notebooks.git", url).href);
-
-    // publish it
-    const published = Published.parse(await json(terminal, ["publish", directory, "--yes"]));
-
-    // expect the release, and the remote pointing at the package's own repository again
-    expect({
-        version: present(published.releases.at(-1), "the published checkout").package.version,
-        remote: await git(directory, "remote", "get-url", remote),
-    }).toEqual({ version: NEXT_RELEASE, remote: pointed });
 });
