@@ -6,7 +6,7 @@ import { LineExporter } from "./line.ts";
 import { SpanRunner } from "./runner.ts";
 import { SpanPath } from "./span.ts";
 
-test("write each record to the runtime's log as one line with its time, severity and attributes, an exception with its type, message and stack", async () => {
+test("write records as lines", async () => {
     // log an event and an exception to a runtime's log
     const lines: [string, SeverityNumber][] = [];
     const telemetry = new LineExporter((line, severity) => lines.push([line, severity])).telemetry(
@@ -47,7 +47,7 @@ test("write each record to the runtime's log as one line with its time, severity
     ]);
 });
 
-test("write each info span as one line once it ends with its trace, a failed one as an error, and leave debug spans out", async () => {
+test("write info spans as lines", async () => {
     // run an info span, a failing info span and a debug span on a runtime's log
     const lines: string[] = [];
     const telemetry = new LineExporter((line) => lines.push(line)).telemetry(
@@ -97,7 +97,7 @@ test("write each info span as one line once it ends with its trace, a failed one
     ]);
 });
 
-test("write the spans a span links, by trace and span", async () => {
+test("write linked spans", async () => {
     // run a root span linked to an earlier one
     const lines: string[] = [];
     const telemetry = new LineExporter((line) => lines.push(line)).telemetry(
@@ -137,7 +137,7 @@ test("write the spans a span links, by trace and span", async () => {
     ]);
 });
 
-test("write each record as one JSON object when the options ask for json", () => {
+test("write records as JSON", () => {
     // log an event through a JSON line exporter
     const lines: string[] = [];
     const telemetry = new LineExporter(

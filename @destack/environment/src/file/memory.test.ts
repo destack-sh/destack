@@ -97,7 +97,7 @@ async function play(files: FileSystem, base: string): Promise<unknown[]> {
     return outcomes;
 }
 
-test("behave as the host's files do across writes, links, moves, copies, removals and handles", async () => {
+test("behave like host files", async () => {
     // play the script on the host's files in a temporary directory
     const host = new BunFileSystem();
     const directory = await host.makeTemporaryDirectory("destack-memory-");
@@ -121,7 +121,7 @@ test("behave as the host's files do across writes, links, moves, copies, removal
     expect(played).toEqual(expected);
 });
 
-test("join paths as the host's files do, below the root and below a directory with a trailing slash", () => {
+test("join paths like the host", () => {
     // join the same paths on the host's files and on memory files
     const host = new BunFileSystem();
     const memory = MemoryFileSystem.create({
@@ -140,7 +140,7 @@ test("join paths as the host's files do, below the root and below a directory wi
     );
 });
 
-test("resolve relative paths from the working directory, and stop a watch its reader leaves", async () => {
+test("resolve relative paths", async () => {
     // write through a relative path, and read it at its absolute one
     const memory = MemoryFileSystem.create({
         clock: new SimulatedClock(START),
@@ -166,7 +166,7 @@ test("resolve relative paths from the working directory, and stop a watch its re
     });
 });
 
-test("lock a file shared or exclusive, waking a waiting lock once the holder releases", async () => {
+test("lock shared or exclusive", async () => {
     // hold the file shared twice, and refuse it exclusive meanwhile
     const memory = MemoryFileSystem.create({
         clock: new SimulatedClock(START),
@@ -196,7 +196,7 @@ test("lock a file shared or exclusive, waking a waiting lock once the holder rel
     });
 });
 
-test("watch a directory's changes relative to it, below it only when recursive", async () => {
+test("watch directory changes", async () => {
     // watch a directory flat and recursively, then change a file in it and one below it
     const memory = MemoryFileSystem.create({
         clock: new SimulatedClock(START),

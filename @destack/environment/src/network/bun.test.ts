@@ -11,7 +11,7 @@ const NETWORK = new BunNetwork({});
 /** The time the simulation starts at. */
 const START = Date.UTC(2026, 9, 24);
 
-test("fetch a host listener on a Unix socket through the system network and a simulation's network alike", async () => {
+test("fetch over Unix sockets", async () => {
     // serve a greeting on a Unix socket in a temporary directory
     const { files, server } = BunEnvironment.system;
     const directory = await files.makeTemporaryDirectory("destack-unix-");

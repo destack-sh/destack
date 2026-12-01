@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { Once } from "./once.ts";
 
-test("read once, again after a failure, and again after a take", async () => {
+test("read once until failure or take", async () => {
     // count the reads, failing the first
     let reads = 0;
     const once = new Once<number>();

@@ -34,7 +34,7 @@ async function streamed(reader: ChunkReader, count: number): Promise<number[]> {
     return parts.flatMap((part) => [...part]);
 }
 
-test("read exact byte counts within and across chunks, then fail with the owner's error at an early end", async () => {
+test("read exact byte counts", async () => {
     // read a part of the first chunk, then across three chunks, then stream the rest
     const { chunks } = chunked([3, 2, 4]);
     const reader = new ChunkReader(chunks, () => new Error(ENDED));
@@ -55,7 +55,7 @@ test("read exact byte counts within and across chunks, then fail with the owner'
     });
 });
 
-test("stop the stream's source when disposed before its end", async () => {
+test("stop the source on dispose", async () => {
     // read one byte of a stream of three chunks, then dispose
     const { chunks, state } = chunked([1, 1, 1]);
     {

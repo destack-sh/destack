@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { Navigation } from "./navigation.ts";
 
-test("read a server render's URL and refuse every move, as a render has no history", () => {
+test("refuse moves during a render", () => {
     // render at an address with a query
     const url = "https://tasks.example.test/board?label=bug";
     const rendered = Navigation.rendered(url);

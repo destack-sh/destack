@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 
-test("instrument a command a node runs as a span by its executable, timing it", async () => {
+test("span commands by executable", async () => {
     // run a command that exits at once on a node's process
     await using simulation = testSimulation();
     const { process } = simulation.environment("node");

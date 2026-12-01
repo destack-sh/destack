@@ -77,7 +77,7 @@ test.for(["release", "terminate"] as const)(
     },
 );
 
-test("reject invalid paths without changing the filesystem", async () => {
+test("reject invalid lock paths", async () => {
     const directory = await mkdtemp(join(tmpdir(), "destack-file-lock-"));
     try {
         const path = join(directory, "missing", "owner.lock");
@@ -99,7 +99,7 @@ test("reject invalid paths without changing the filesystem", async () => {
     }
 });
 
-test("share a lock among shared holders, keep it shared after a failed conversion, and convert it once the others release it", async () => {
+test("share and convert locks", async () => {
     const directory = await mkdtemp(join(tmpdir(), "destack-file-lock-"));
     try {
         // hold one file shared through two descriptions, refusing exclusive access to either

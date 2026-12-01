@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { HostAddress } from "./socket.ts";
 
-test("read public hosts apart from this computer, private networks and reserved use, however an address is written", () => {
+test("classify public addresses", () => {
     const hosts = [
         // public names and addresses
         "example.com",

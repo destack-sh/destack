@@ -3,7 +3,7 @@ import { SpanPath } from "../telemetry/span.ts";
 import { expect, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 
-test("count a node's quick file reads and writes in the running span, spanning its slow verbs by path", async () => {
+test("count file operations in spans", async () => {
     // write a file, read it back and read its status in a span, then list the directory
     await using simulation = testSimulation();
     const node = simulation.environment("node");

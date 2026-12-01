@@ -10,7 +10,7 @@ const MESSAGE_COUNT = 48;
 /** The bytes of each message: 1 MiB. */
 const MESSAGE_BYTES = 1024 * 1024;
 
-test("keep an event stream open past Bun's idle timeout", async () => {
+test("hold event streams open", async () => {
     // stream two events a pause apart, past the idle timeout
     const encoder = new TextEncoder();
     const listener = BunServer.http({
@@ -39,7 +39,7 @@ test("keep an event stream open past Bun's idle timeout", async () => {
     }
 });
 
-test("send past Bun's buffer limit without a drop, each send waiting for the socket to drain", async () => {
+test("send past the buffer limit", async () => {
     // send every message as the socket opens, each after the previous one's buffer took it
     const sent = Promise.withResolvers<void>();
     const listener = BunServer.http<undefined>({

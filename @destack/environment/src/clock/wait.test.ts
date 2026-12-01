@@ -9,7 +9,7 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-test("wait until a signal aborts, and at once for an aborted signal", async () => {
+test("wait for an abort", async () => {
     // resolve once the signal aborts
     const controller = new AbortController();
     let isDone = false;
@@ -24,7 +24,7 @@ test("wait until a signal aborts, and at once for an aborted signal", async () =
     expect(isDone).toBe(true);
 });
 
-test("run the tasks waiting on the event loop before a yielded turn goes on", async () => {
+test("yield to waiting tasks", async () => {
     // go on only after the task waiting before the turn ran
     vi.useRealTimers();
     const order: string[] = [];
@@ -34,7 +34,7 @@ test("run the tasks waiting on the event loop before a yielded turn goes on", as
     expect(order).toEqual(["task", "turn"]);
 });
 
-test("wait for a promise or an abort, letting go of the signal once either settles", async () => {
+test("wait for a promise or abort", async () => {
     // count the abort listeners a long-lived signal holds
     const stopping = new AbortController();
     const { signal } = stopping;
@@ -78,7 +78,7 @@ test("wait for a promise or an abort, letting go of the signal once either settl
     });
 });
 
-test("settle with a promise's value or failure, else refuse once the signal aborts first", async () => {
+test("settle unless aborted first", async () => {
     // settle on a resolving and a failing promise, and refuse a pending one at the abort and an aborted signal at once
     const stopping = new AbortController();
     const resolved = await outcome(abortable(Promise.resolve(1), stopping.signal, refused));

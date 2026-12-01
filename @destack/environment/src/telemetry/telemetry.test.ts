@@ -3,7 +3,7 @@ import { createContextKey, ROOT_CONTEXT, SpanKind, trace } from "@opentelemetry/
 import { expect, test } from "@destack/test";
 import { Telemetry } from "./telemetry.ts";
 
-test("join a client span and its server span in one trace across inject and extract on a world", async () => {
+test("join client and server spans", async () => {
     // start a client span on the world's telemetry and inject its context into outgoing headers
     await using simulation = testSimulation();
     const { telemetry } = simulation.environment("client");

@@ -1,20 +1,28 @@
 import { present, schema, Uuid } from "@destack/schema";
-import { expect, test } from "@destack/test";
-import { LONGEST_DELAY, Random } from "../src/index.ts";
+import { expect, test, refusal } from "@destack/test";
+import {
+    LONGEST_DELAY,
+    Random,
+    type ServerSocket,
+    type Socket,
+    Crypto,
+    type Host,
+} from "../index.ts";
 import {
     type NodeStart,
     SimulatedClock,
     SimulatedRandom,
     Simulation,
     WorldOptions,
-} from "../src/simulation/index.ts";
-import type { ServerSocket, Socket } from "../src/index.ts";
-import { BunNetwork } from "../src/network/bun.ts";
-import { BunFileSystem } from "../src/file/bun.ts";
-import type { WorldStep } from "../src/world/world.ts";
-import { join } from "node:path";
+} from "./index.ts";
+import { BunNetwork } from "../network/bun.ts";
+import { BunFileSystem } from "../file/bun.ts";
+import type { WorldStep } from "../world/world.ts";
+import { join, relative } from "node:path";
 import { testWorldOptions } from "@destack/test/world";
 import { testHost } from "@destack/test/host";
+import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 
 /** The random bytes a test socket's name takes, as a host names its sockets. */
 const SOCKET_NAME_BYTES = 8;
@@ -35,7 +43,7 @@ const ENCODER = new TextEncoder();
 /** The decoder of the socket tests' lines. */
 const DECODER = new TextDecoder();
 
-test("release a simulated clock's waits in deadline order as it moves in whole milliseconds, and refuse moving it back", async () => {
+test("release waits in deadline order", async () => {
     // pass two of three waits
     const clock = new SimulatedClock(START);
     const released: number[] = [];
@@ -59,7 +67,7 @@ test("release a simulated clock's waits in deadline order as it moves in whole m
     );
 });
 
-test("release the waits a flowing clock passed once it pauses, leaving none behind its reading", async () => {
+test("release passed waits on pause", async () => {
     // flow past a wait's deadline on the system's time, then pause before its timer fires
     const clock = new SimulatedClock(START).resume();
     let isReleased = false;
@@ -75,7 +83,7 @@ test("release the waits a flowing clock passed once it pauses, leaving none behi
     expect([isReleased, clock.next]).toEqual([true, undefined]);
 });
 
-test("abort a simulated clock's timeout signal with a timeout once the clock passes it, outside the counted waits", async () => {
+test("abort timeout signals", async () => {
     // start a timeout of a second and move the clock to just before it
     const clock = new SimulatedClock(START);
     const signal = clock.timeout(1000);
@@ -102,7 +110,7 @@ function draw(seed: number) {
     return [[...random.bytes(6)], Random.int(random, 1000)];
 }
 
-test("trace work as spans on the world's clock, marking failed work, while tracing", async () => {
+test("trace work as spans", async () => {
     // run an operation, jump a second, then run a world task that fails
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -141,7 +149,7 @@ test("trace work as spans on the world's clock, marking failed work, while traci
     });
 });
 
-test("skew each node's clock from the seed, wait its own milliseconds on the world's timers, and bump it", async () => {
+test("skew node clocks by seed", async () => {
     // read two skewed nodes' clocks against the world's
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -178,7 +186,7 @@ test("skew each node's clock from the seed, wait its own milliseconds on the wor
     );
 });
 
-test("share files between nodes in memory, leaving the host's files untouched", async () => {
+test("share files in memory", async () => {
     // write a file from one node and read it from another in a memory world
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -198,14 +206,14 @@ test("share files between nodes in memory, leaving the host's files untouched", 
     expect({ read, isOnHost }).toEqual({ read: "in memory", isOnHost: false });
 });
 
-test("draw the same bytes and integers from the same seed, and others from another", () => {
+test("draw deterministically from seeds", () => {
     // match draws by seed
     const [first, again, other] = [draw(7), draw(7), draw(8)];
     expect([first === again, first]).toEqual([false, again]);
     expect(other).not.toEqual(first);
 });
 
-test("pause one route's bodies across a link until resumed, while other routes cross", async () => {
+test("pause one route's bodies", async () => {
     // serve a node answering each path, and pause the bodies the server sends the client for /paused
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -282,7 +290,7 @@ async function routeRequests(seed: number) {
     return { body, partitioned, dropped, events };
 }
 
-test("route requests between nodes through latency, partitions and loss, replayed by the seed", async () => {
+test("route through latency and loss", async () => {
     // replay the events by seed
     const [first, again] = [await routeRequests(3), await routeRequests(3)];
     expect({
@@ -310,7 +318,7 @@ test("route requests between nodes through latency, partitions and loss, replaye
     });
 });
 
-test("route a name to its exact host first, else to the wildcard of its nearest enclosing name, and refuse the bare domain", async () => {
+test("route names to hosts", async () => {
     // serve a wildcard below the domain, a nearer wildcard below it, and one exact host
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -348,7 +356,7 @@ test("route a name to its exact host first, else to the wildcard of its nearest 
     ]);
 });
 
-test("route localhost and the names below it to the loopback listener of their port, as RFC 6761 reserves them", async () => {
+test("route localhost names", async () => {
     // serve the loopback on one port, and nothing on another
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -380,7 +388,7 @@ test("route localhost and the names below it to the loopback listener of their p
     ]);
 });
 
-test("skip simulated time to each next timer until a condition holds, and refuse a condition idle work never meets", async () => {
+test("skip to the next timer", async () => {
     // sleep a day, then wait on nothing
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -400,7 +408,7 @@ test("skip simulated time to each next timer until a condition holds, and refuse
     ]);
 });
 
-test("hold time back while tracked work is in flight, move to the next timer once it settles, and run to a time", async () => {
+test("hold time while work runs", async () => {
     // start a timer a minute out, and track work that settles on the system's time
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -445,7 +453,7 @@ async function answerSlowly(): Promise<Response> {
     return new Response("done");
 }
 
-test("hold the clock for an in-process call until its response head, and not for the long poll streamed after it", async () => {
+test("hold the clock until response head", async () => {
     // answer a long poll at once, its body ending on a timer a minute out, and a slow call after a turn of work
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -484,7 +492,7 @@ test("hold the clock for an in-process call until its response head, and not for
     });
 });
 
-test("count a node's WebCrypto operations in flight on the world's clock", async () => {
+test("count WebCrypto in flight", async () => {
     // digest on a node's crypto, reading the work in flight at once and once it settled
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -500,7 +508,7 @@ test("count a node's WebCrypto operations in flight on the world's clock", async
     expect({ during, bytes, after }).toEqual({ during: 1, bytes: 32, after: 0 });
 });
 
-test("crash a node, losing its memory and stopping its work, and start it again from what it stored", async () => {
+test("crash and restart a node", async () => {
     // tick each second, counting starts
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -540,7 +548,7 @@ test("crash a node, losing its memory and stopping its work, and start it again 
     });
 });
 
-test("bridge the host into the world as a node, reaching an origin's requests and WebSockets at its .localhost name", async () => {
+test("bridge the host into the world", async () => {
     // serve echo.test's sockets in the world, and bridge the host in as the lab
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -578,7 +586,7 @@ test("bridge the host into the world as a node, reaching an origin's requests an
     });
 });
 
-test("close a bridged WebSocket at the world's end when the host closes it, and refuse one the world refuses", async () => {
+test("close bridged WebSockets", async () => {
     // open a host WebSocket to the echo through the bridge, then close it from the host
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -657,7 +665,7 @@ function open(simulation: Simulation, node: string, name: string) {
     return { events, socket };
 }
 
-test("carry a socket's messages in order through latency, and close it from either end", async () => {
+test("carry socket messages in order", async () => {
     // open a socket through 5 to 50 ms of latency and send three messages
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -682,7 +690,7 @@ test("carry a socket's messages in order through latency, and close it from eith
     ]);
 });
 
-test("fail a socket its listener refuses with a plain answer, and discard the answer's body", async () => {
+test("fail refused sockets", async () => {
     // refuse every upgrade with a streamed body, recording its cancellation
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -703,7 +711,7 @@ test("fail a socket its listener refuses with a plain answer, and discard the an
     expect([refused.events, cancelled]).toEqual([["close 1006"], ["cancelled"]]);
 });
 
-test("break sockets across a partition and from a crashed node, and close them on a stopped listener", async () => {
+test("break sockets on partition", async () => {
     // serve the echo from a node, and open one socket to be cut off and one to see the crash
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -739,7 +747,7 @@ test("break sockets across a partition and from a crashed node, and close them o
     ]);
 });
 
-test("connect nodes sharing the host's files over a Unix socket through isolation and loss, refusing TLS toward one", async () => {
+test("connect over Unix sockets", async () => {
     // listen at a Unix socket on one node, then isolate both nodes and drop every network delivery
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -829,7 +837,7 @@ function connectUpper(simulation: Simulation, node: string) {
     return { received, read, socket };
 }
 
-test("carry TCP bytes in order through latency, start TLS on a new socket, and end the connection at both ends", async () => {
+test("carry TCP bytes in order", async () => {
     // connect through 5 to 50 ms of latency, and ask for TLS in plain text
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -894,7 +902,7 @@ test("carry TCP bytes in order through latency, start TLS on a new socket, and e
     });
 });
 
-test("half-close a TCP connection, delivering the peer's bytes in flight, and ignore a second close", async () => {
+test("half-close TCP connections", async () => {
     // serve a node that answers each chunk once and records what it reads
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -943,7 +951,7 @@ test("half-close a TCP connection, delivering the peer's bytes in flight, and ig
     });
 });
 
-test("refuse a TCP connect nothing listens at, and break connections across a partition, a released node and a stopped listener", async () => {
+test("refuse TCP without a listener", async () => {
     // connect an unserved address, then serve and open three connections
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -981,7 +989,7 @@ test("refuse a TCP connect nothing listens at, and break connections across a pa
     ]);
 });
 
-test("await work through its timers on the clock, the world moving time once idle", async () => {
+test("await work through timers", async () => {
     // await work waiting on the clock in a running world
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -998,7 +1006,7 @@ test("await work through its timers on the clock, the world moving time once idl
     expect([await timed, simulation.clock.now() - START]).toEqual(["done", 60_000]);
 });
 
-test("refuse work that keeps busy without letting time move, naming the call site that kept it busy", async () => {
+test("refuse busy work", async () => {
     // keep tracking work that re-enqueues itself each event loop turn
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -1033,7 +1041,7 @@ test("refuse work that keeps busy without letting time move, naming the call sit
     ]);
 });
 
-test("settle a slow host round trip without counting its wait as busy", async () => {
+test("settle slow host round trips", async () => {
     // serve a loopback reply after a delay of real time
     const server = Bun.serve({
         hostname: "127.0.0.1",
@@ -1061,7 +1069,7 @@ test("settle a slow host round trip without counting its wait as busy", async ()
     }
 });
 
-test("hold the clock while a child writes its whole output, so a timer beside it waits", async () => {
+test("hold the clock for child output", async () => {
     // race a slow child's output against a one-millisecond timer
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -1078,7 +1086,7 @@ test("hold the clock while a child writes its whole output, so a timer beside it
     expect([await first, clock.now() - START]).toEqual([[0, "done\n"], 0]);
 });
 
-test("refuse tracked work that never settles beside a timer, as time cannot move while it is in flight", async () => {
+test("refuse unsettled tracked work", async () => {
     // track work that never settles while a timer waits, failing after a short stall
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -1106,7 +1114,7 @@ test("refuse tracked work that never settles beside a timer, as time cannot move
     ]);
 });
 
-test("fork a world by a label into a world of its own draws, starting at the parent's time", async () => {
+test("fork a world by label", async () => {
     // draw ids in a parent, then fork it twice by one label and once by another
     await using parent = new Simulation({ world: testWorldOptions(), seed: 1, start: START });
     const drawn = drawIds(parent);
@@ -1136,7 +1144,7 @@ function drawIds(world: Simulation): string[] {
     return Array.from({ length: 3 }, () => Uuid.v7(world.environment("app")));
 }
 
-test("jump a day at once, waking a repeating wait a single time where running steps through every period", async () => {
+test("jump a day at once", async () => {
     // count the beats of a loop waiting ten seconds between beats
     const beats = async (move: (simulation: Simulation) => Promise<void>) => {
         await using simulation = new Simulation({
@@ -1170,7 +1178,7 @@ test("jump a day at once, waking a repeating wait a single time where running st
     });
 });
 
-test("jump right after awaited work settles, and refuse a second jump while one jumps", async () => {
+test("jump after settled work", async () => {
     // await a sleep, then jump at once
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -1193,7 +1201,7 @@ test("jump right after awaited work settles, and refuse a second jump while one 
     expect([jumped, refused]).toEqual([60_000, "a simulation cannot jump while it jumps"]);
 });
 
-test("give up an aborted request, lose a response cut on its way back, and keep a listener a node serves again", async () => {
+test("lose aborted requests", async () => {
     // serve a hung origin, and one whose answer the network cuts on its way back
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -1241,7 +1249,7 @@ test("give up an aborted request, lose a response cut on its way back, and keep 
     });
 });
 
-test("fail a streamed response's body once its request aborts, cancelling the listener's stream, as fetch does", async () => {
+test("fail streamed bodies on abort", async () => {
     // serve a stream that sends one chunk and never ends, noting its cancellation
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -1286,7 +1294,7 @@ test("fail a streamed response's body once its request aborts, cancelling the li
     });
 });
 
-test("send an upload whole and a response body's chunks across the link, cutting the rest once the link is cut", async () => {
+test("cut bodies at link cuts", async () => {
     // echo the uploaded body, then keep the response open for a chunk after it
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -1331,7 +1339,7 @@ test("send an upload whole and a response body's chunks across the link, cutting
     });
 });
 
-test("publish a node's listener at a world address for nodes and a host address for host processes", async () => {
+test("publish node listeners", async () => {
     // publish a node's listener, answering each request with its path
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -1385,7 +1393,7 @@ async function stallOf(length: "short" | "long") {
     return [heading.replace(/\d+ ms/u, "N ms"), items.map((item) => item.split(" ").slice(0, 2))];
 }
 
-test("refuse a short operation stalled past the stall timeout, and a long one past the long timeout, naming each", async () => {
+test("refuse stalled operations", async () => {
     // refuse a short and a long stall
     expect([await stallOf("short"), await stallOf("long")]).toEqual([
         [
@@ -1399,7 +1407,7 @@ test("refuse a short operation stalled past the stall timeout, and a long one pa
     ]);
 });
 
-test("refuse world work begun inside an operation with both sites, failing the world, and allow it inside a waited one", async () => {
+test("refuse nested world work", async () => {
     // begin world work inside a waited long operation, and inside a run one after a host turn
     const simulation = new Simulation({ world: testWorldOptions(), seed: 1, start: START });
     const { scheduler } = simulation;
@@ -1431,7 +1439,7 @@ test("refuse world work begun inside an operation with both sites, failing the w
     });
 });
 
-test("reject work whose start throws before it returns a promise, as its own failure", async () => {
+test("reject throwing starts", async () => {
     // start a world task and an operation that throw at once
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -1454,7 +1462,7 @@ test("reject work whose start throws before it returns a promise, as its own fai
     ]);
 });
 
-test("complete short operations in the order they began and a long one at idle, recording each completion with its length", async () => {
+test("complete operations in order", async () => {
     // run two short operations settling in reverse, beside a long one that stays running
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -1504,7 +1512,7 @@ test("complete short operations in the order they began and a long one at idle, 
     });
 });
 
-test("leave a service child untracked, so time moves while it runs", async () => {
+test("leave service children untracked", async () => {
     // spawn a sleeping child as a service, then sleep a simulated minute
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -1522,7 +1530,7 @@ test("leave a service child untracked, so time moves while it runs", async () =>
     expect({ during, moved }).toEqual({ during: 0, moved: 60_000 });
 });
 
-test("fork a world with its skew and its memory files", async () => {
+test("fork with skew and files", async () => {
     // fork a skewed memory world, and write a file in the fork
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -1543,7 +1551,7 @@ test("fork a world with its skew and its memory files", async () => {
     expect({ read, isOnHost }).toEqual({ read: "in the fork", isOnHost: false });
 });
 
-test("take every shared world step, recording each as the world's event", async () => {
+test("record shared steps", async () => {
     // take each step on a skewed world with two nodes
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -1587,7 +1595,7 @@ test("take every shared world step, recording each as the world's event", async 
     ]);
 });
 
-test("read a drifted node's time in whole milliseconds", async () => {
+test("read drifted time", async () => {
     // drift a node's clock, then read its time after an odd stretch of world time
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -1601,7 +1609,7 @@ test("read a drifted node's time in whole milliseconds", async () => {
     expect(Number.isInteger(clock.now())).toBe(true);
 });
 
-test("release a crashed node's children, workers and file locks", async () => {
+test("release a crashed node's resources", async () => {
     // start a child, a worker and a lock on a node, then crash it
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -1632,7 +1640,7 @@ test("release a crashed node's children, workers and file locks", async () => {
     });
 });
 
-test("run timers by deadline and, within one, in start order, a zero-delay timer first and an overflowing one a millisecond later, across many waits", async () => {
+test("run timers in start order", async () => {
     // start a zero-delay timer and an overflowing one after two later ones, and many sleeps of seeded delays
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -1664,7 +1672,7 @@ test("run timers by deadline and, within one, in start order, a zero-delay timer
     });
 });
 
-test("decode a gzip response as Bun's fetch does, and keep its encoding when asked", async () => {
+test("decode gzip like Bun", async () => {
     // serve one gzip-encoded body
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -1691,7 +1699,7 @@ test("decode a gzip response as Bun's fetch does, and keep its encoding when ask
     }).toEqual({ decoded: ["stored", null], stored: [encoded.length, "gzip"] });
 });
 
-test("answer idle once the work due now settled, and wait for a condition through the next timer", async () => {
+test("answer idle and wait", async () => {
     // chain zero-delay timers around host work at the start, beside a timer a second out
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -1750,7 +1758,7 @@ async function race(simulation: Simulation): Promise<string[]> {
     return finished;
 }
 
-test("replay a seed's racing host work in one order with one fingerprint", async () => {
+test("replay racing host work", async () => {
     // run the same seed and work twice
     await using first = new Simulation({ world: testWorldOptions(), seed: 7, start: START });
     await using second = new Simulation({ world: testWorldOptions(), seed: 7, start: START });
@@ -1777,7 +1785,7 @@ async function playTimer(isCached: boolean, wait: number) {
     return simulation.fingerprint;
 }
 
-test("keep one fingerprint across plays whose host work differs, as a warm cache skips work, and tell apart a world event", async () => {
+test("keep fingerprints across warm caches", async () => {
     // play a timer twice, the second play's host skipping the read the first one made
     const [cold, warm, later] = [
         await playTimer(false, 1000),
@@ -1809,7 +1817,7 @@ async function playSocket() {
     return { root: simulation.root, fingerprint: simulation.fingerprint };
 }
 
-test("keep one fingerprint across plays connecting to sockets the host names", async () => {
+test("keep fingerprints across host sockets", async () => {
     // connect to a socket the host names at random under each play's random root
     const [first, second] = [await playSocket(), await playSocket()];
 
@@ -1823,7 +1831,7 @@ test("keep one fingerprint across plays connecting to sockets the host names", a
     });
 });
 
-test("jump a world at once, waking each due timer a single time", async () => {
+test("wake due timers once on jump", async () => {
     // keep a timer every minute, then jump an hour
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -1844,7 +1852,7 @@ test("jump a world at once, waking each due timer a single time", async () => {
     expect(fired).toEqual([3_600_000]);
 });
 
-test("answer a command run to completion after an earlier operation that settles later, as one operation", async () => {
+test("order a completed command", async () => {
     // begin a slow operation, then run a quick real command with its input
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -1875,7 +1883,7 @@ function throwRefused(kind: string): never {
     throw new Error(`${kind} refused`);
 }
 
-test("run real work an operation begins as part of it, unordered, and complete the operation whole", async () => {
+test("run real work within an operation", async () => {
     // begin an operation whose own short and waited operations settle inside it
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -1931,12 +1939,12 @@ async function timeline(isJittered: boolean) {
     return seen;
 }
 
-test("observe the same timeline with and without jitter, as the world schedules all its real work", async () => {
+test("observe one timeline with jitter", async () => {
     // see each in the same order at the same simulated times either way
     expect(await timeline(true)).toEqual(await timeline(false));
 });
 
-test("schedule work a settled operation's late callback begins as the world's own, not the operation's", async () => {
+test("schedule late callbacks as world work", async () => {
     // register a timer inside an operation, firing after the operation settled
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -1954,7 +1962,7 @@ test("schedule work a settled operation's late callback begins as the world's ow
     expect(await simulation.wait(present(late, "the late work"))).toBe("late");
 });
 
-test("finish world work awaiting native body reads before completing a settled operation", async () => {
+test("finish native body reads first", async () => {
     // begin an operation settling at once beside world work reading bodies natively
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -1975,7 +1983,7 @@ test("finish world work awaiting native body reads before completing a settled o
     expect(seen).toEqual(["handler 4", "operation"]);
 });
 
-test("complete a long operation only after an earlier short one, though the long one settles first", async () => {
+test("complete long after short operations", async () => {
     // begin a slow short operation, then a long one settling at once
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -1999,7 +2007,7 @@ test("complete a long operation only after an earlier short one, though the long
     expect(seen).toEqual(["operation", "long"]);
 });
 
-test("keep a world's time still while its driver works, moving it only while the driver waits", async () => {
+test("freeze time while the driver works", async () => {
     // begin a sleep, then let real time pass without waiting on the world
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -2018,3 +2026,363 @@ test("keep a world's time still while its driver works, moving it only while the
 
     expect([still, clock.now() - START]).toEqual([0, 1000]);
 });
+
+/** The simulations' start: 2026-10-24 at midnight UTC. */
+const ENVIRONMENT_START = Date.UTC(2026, 9, 24);
+
+test("write files without moving the clock", async () => {
+    // write a file in a temporary directory while a later timer waits
+    await using simulation = new Simulation({
+        world: testWorldOptions(),
+        seed: 1,
+        start: ENVIRONMENT_START,
+    });
+    const { files } = simulation.environment("host");
+    void simulation.clock.sleep(1);
+    let directory = "";
+    const writing = files.makeTemporaryDirectory("notes-").then(async (made) => {
+        await files.writeTextFile(join(made, "today.md"), "plans");
+        directory = made;
+    });
+    await simulation.waitUntil(() => directory !== "");
+    await writing;
+    const writtenAt = simulation.clock.now();
+
+    // read it through the files and on the host, then dispose the world
+    const text = await files.readTextFile(join(directory, "today.md"));
+    const host = await readFile(join(directory, "today.md"), "utf8");
+    const entries = await files.readDirectory(directory);
+    await simulation[Symbol.asyncDispose]();
+
+    // hold time at the start until the write settled, and leave no files behind
+    expect({
+        writtenAt,
+        directory: relative(simulation.root, directory),
+        text,
+        host,
+        entries,
+        isRemoved: !existsSync(simulation.root),
+    }).toEqual({
+        writtenAt: ENVIRONMENT_START,
+        directory: "notes-dhgozk",
+        text: "plans",
+        host: "plans",
+        entries: [{ name: "today.md", kind: "file" }],
+        isRemoved: true,
+    });
+});
+
+test("spawn tracked children", async () => {
+    // spawn a shell printing its variable and working directory in a temporary directory
+    await using simulation = new Simulation({
+        world: testWorldOptions(),
+        seed: 1,
+        start: ENVIRONMENT_START,
+        process: {
+            arguments: [],
+            variables: { GREETING: "hello" },
+            workingDirectory: "/",
+            id: 1,
+            userId: 501,
+            executable: "/usr/local/bin/bun",
+            script: "/Users/ada/main.ts",
+            runtime: { revision: "0".repeat(40), isStandalone: false },
+        },
+    });
+    const node = simulation.environment("host");
+    const workingDirectory = await node.files.makeTemporaryDirectory("work-");
+    const child = node.process.spawn(["/bin/sh", "-c", 'printf "$GREETING from $PWD"'], {
+        workingDirectory,
+    });
+    const during = simulation.scheduler.inFlight;
+
+    // read its output and exit code, its lifetime no longer in flight afterwards
+    const [output, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+    const after = simulation.scheduler.inFlight;
+
+    expect({ during, after, output, code }).toEqual({
+        during: 1,
+        after: 0,
+        output: `hello from ${workingDirectory}`,
+        code: 0,
+    });
+});
+
+test("accept cross-node requests", async () => {
+    // serve a request and accept a TCP connection on the host
+    await using simulation = new Simulation({
+        world: testWorldOptions(),
+        seed: 1,
+        start: ENVIRONMENT_START,
+    });
+    const host = simulation.environment("host");
+    const listener = host.server.http({
+        hostname: "notes.test",
+        port: 443,
+        fetch: (request) => new Response(`accepted ${new URL(request.url).pathname}`),
+    });
+    const accepted: string[] = [];
+    const tcp = await host.server.socket({
+        hostname: "mail.test",
+        port: 25,
+        accept: () => accepted.push("mail"),
+    });
+
+    // reach both from the client
+    const client = simulation.environment("client").network;
+    const response = await client.fetch(new Request("https://notes.test/today"));
+    const socket = client.connect({ hostname: "mail.test", port: 25 });
+    await socket.opened;
+
+    expect({
+        url: listener.url.href,
+        body: await response.text(),
+        address: tcp.address,
+        accepted,
+    }).toEqual({
+        url: "http://notes.test:443/",
+        body: "accepted /today",
+        address: { hostname: "mail.test", port: 25 },
+        accepted: ["mail"],
+    });
+});
+
+test("read process and machine", async () => {
+    // give a node its process and machine
+    const host: Host = {
+        os: "darwin",
+        architecture: "arm64",
+        version: "24.1.0",
+        hostname: "laptop",
+        home: "/Users/ada",
+    };
+    await using simulation = new Simulation({
+        world: testWorldOptions(),
+        seed: 1,
+        start: ENVIRONMENT_START,
+        process: {
+            arguments: ["sync", "--watch"],
+            variables: { DESTACK_HOME: "/Users/ada/.destack" },
+            workingDirectory: "/Users/ada",
+            id: 42,
+            userId: 501,
+            executable: "/usr/local/bin/destack",
+            script: "/Applications/Destack.app/Contents/Resources/program/destack.js",
+            runtime: { revision: "a".repeat(40), isStandalone: true },
+        },
+        host,
+    });
+    const node = simulation.environment("laptop");
+
+    expect({
+        host: node.host,
+        arguments: node.process.arguments,
+        variables: node.process.variables,
+        workingDirectory: node.process.workingDirectory,
+        id: node.process.id,
+        userId: node.process.userId,
+        executable: node.process.executable,
+        script: node.process.script,
+        missing: [
+            node.process.which("destack-missing-command"),
+            await node.process.hasLibrary("libdestack-missing.so"),
+        ],
+        runtime: node.process.runtime,
+    }).toEqual({
+        host,
+        arguments: ["sync", "--watch"],
+        variables: { DESTACK_HOME: "/Users/ada/.destack" },
+        workingDirectory: "/Users/ada",
+        id: 42,
+        userId: 501,
+        executable: "/usr/local/bin/destack",
+        script: "/Applications/Destack.app/Contents/Resources/program/destack.js",
+        missing: [undefined, false],
+        runtime: { revision: "a".repeat(40), isStandalone: true },
+    });
+});
+
+test("count WebCrypto on the clock", async () => {
+    // digest, reading the work in flight at once and once it settled
+    await using simulation = new Simulation({
+        world: testWorldOptions(),
+        seed: 1,
+        start: ENVIRONMENT_START,
+    });
+    const subtle = simulation.environment("host").crypto;
+    const digest = subtle.digest("SHA-256", new Uint8Array(4));
+    const during = simulation.scheduler.inFlight;
+    const bytes = (await digest).byteLength;
+
+    expect({
+        during,
+        bytes,
+        after: simulation.scheduler.inFlight,
+        settled: simulation.scheduler.settled,
+        isPatched: Object.hasOwn(crypto.subtle, "digest"),
+    }).toEqual({ during: 1, bytes: 32, after: 0, settled: 1, isPatched: false });
+});
+
+test("compress without moving time", async () => {
+    // compress a text and decompress it again through a node's compression
+    await using simulation = new Simulation({
+        world: testWorldOptions(),
+        seed: 1,
+        start: ENVIRONMENT_START,
+    });
+    const { compression } = simulation.environment("host");
+    const text = "plans for today, plans for tomorrow";
+    const compressed = new Blob([text]).stream().pipeThrough(compression.compress("gzip"));
+    const restored = await new Response(
+        compressed.pipeThrough(compression.decompress("gzip")),
+    ).text();
+
+    expect({
+        restored,
+        at: simulation.clock.now(),
+        inFlight: simulation.scheduler.inFlight,
+    }).toEqual({
+        restored: text,
+        at: ENVIRONMENT_START,
+        inFlight: 0,
+    });
+});
+
+test("record spans in fixed locale", async () => {
+    // emit a span and a log record from a node, and format the world's start
+    await using simulation = new Simulation({
+        world: testWorldOptions(),
+        seed: 1,
+        start: ENVIRONMENT_START,
+        timeZone: "Europe/Vienna",
+    });
+    const node = simulation.environment("host");
+    node.telemetry.tracers.getTracer("notes").startSpan("open").end();
+    node.telemetry.loggers.getLogger("notes").emit({ eventName: "note.open", body: "today" });
+    const formatted = new Date(ENVIRONMENT_START).toLocaleString(node.locale, {
+        timeZone: node.timeZone,
+    });
+
+    expect({
+        spans: simulation.telemetry.spans.map((span) => [
+            span.instrumentationScope.name,
+            span.name,
+        ]),
+        logs: simulation.telemetry.logs.map((record) => [record.eventName, record.body]),
+        formatted,
+    }).toEqual({
+        spans: [["notes", "open"]],
+        logs: [["note.open", "today"]],
+        formatted: "10/24/2026, 2:00:00 AM",
+    });
+});
+
+test("spawn a detached child", async () => {
+    // start a sleeping child detached, and read its process group
+    await using simulation = new Simulation({
+        world: testWorldOptions(),
+        seed: 1,
+        start: ENVIRONMENT_START,
+    });
+    const { process } = simulation.environment("host");
+    const child = process.spawn(["/bin/sleep", "5"], { isDetached: true });
+    const reading = process.spawn(["/bin/ps", "-o", "pgid=", "-p", String(child.id)]);
+    const group = Number((await new Response(reading.stdout).text()).trim());
+    const output = await new Response(child.stdout).text();
+    child.kill();
+
+    expect({ group: group === child.id, output }).toEqual({ group: true, output: "" });
+});
+
+test("kill a detached process group", async () => {
+    // start a sleeping child in its own group, then kill the group
+    await using simulation = new Simulation({
+        world: testWorldOptions(),
+        seed: 1,
+        start: ENVIRONMENT_START,
+    });
+    const { process } = simulation.environment("host");
+    const child = process.spawn(["/bin/sleep", "5"], { isDetached: true });
+    const running = child.signal;
+    process.kill(-child.id, "SIGKILL");
+    const code = await child.exited;
+
+    // refuse a signal to the ended group, and to a process the node did not start
+    const ended = await refusal(() => process.kill(-child.id, "SIGKILL"));
+    const foreign = await refusal(() => process.kill(2, "SIGTERM"));
+
+    expect({ running, code, signal: child.signal, ended, foreign }).toEqual({
+        running: undefined,
+        code: 137,
+        signal: "SIGKILL",
+        ended: [
+            "NOT_FOUND",
+            "PROCESS_NOT_FOUND",
+            `process '${-child.id}' not found: it is not this node or a running child`,
+        ],
+        foreign: [
+            "NOT_FOUND",
+            "PROCESS_NOT_FOUND",
+            "process '2' not found: it is not this node or a running child",
+        ],
+    });
+});
+
+test("append detached output privately", async () => {
+    // run a detached shell writing a line to each of its outputs, both into one log file
+    await using simulation = new Simulation({
+        world: testWorldOptions(),
+        seed: 1,
+        start: ENVIRONMENT_START,
+    });
+    const { files, process } = simulation.environment("host");
+    const directory = await files.makeTemporaryDirectory("log-");
+    const log = join(directory, "child.log");
+    const child = process.spawn(["/bin/sh", "-c", "echo out; echo error >&2"], {
+        isDetached: true,
+        stdout: { file: log },
+        stderr: { file: log },
+    });
+    const code = await child.exited;
+
+    expect({
+        code,
+        text: await files.readTextFile(log),
+        mode: (await files.stat(log)).mode & 0o777,
+    }).toEqual({ code: 0, text: "out\nerror\n", mode: 0o600 });
+});
+
+test("hash streams on the clock", async () => {
+    // hash three chunks and their joined bytes with a node's crypto and the system's
+    await using simulation = new Simulation({
+        world: testWorldOptions(),
+        seed: 1,
+        start: ENVIRONMENT_START,
+    });
+    const { crypto } = simulation.environment("host");
+    const whole = new TextEncoder().encode("hash these chunks");
+
+    expect({
+        native: hex(await crypto.digest("SHA-256", stream())),
+        gathered: hex(await Crypto.system.digest("SHA-256", stream())),
+        whole: hex(await crypto.digest("SHA-256", whole)),
+        refused: await crypto.digest("MD5", stream()).catch((error: unknown) => String(error)),
+    }).toEqual({
+        native: hex(await Crypto.system.digest("SHA-256", whole)),
+        gathered: hex(await Crypto.system.digest("SHA-256", whole)),
+        whole: hex(await Crypto.system.digest("SHA-256", whole)),
+        refused: "TypeError: cannot hash with 'MD5'",
+    });
+});
+
+/** Stream "hash these chunks" in three chunks. */
+async function* stream(): AsyncGenerator<Uint8Array> {
+    for (const text of ["hash ", "these ", "chunks"]) {
+        yield new TextEncoder().encode(text);
+    }
+}
+
+/** Write a digest as hexadecimal. */
+function hex(digest: ArrayBuffer): string {
+    return new Uint8Array(digest).toHex();
+}

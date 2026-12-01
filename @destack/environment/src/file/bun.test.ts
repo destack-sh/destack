@@ -16,7 +16,7 @@ function sorted(entries: readonly DirectoryEntry[]): DirectoryEntry[] {
     return entries.toSorted((left, right) => (left.name < right.name ? -1 : 1));
 }
 
-test("refuse a missing file as not found, a taken path as already existing, and a directory read as a file", async () => {
+test("classify file errors", async () => {
     // write a file in a temporary directory of a world
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -52,7 +52,7 @@ test("refuse a missing file as not found, a taken path as already existing, and 
     });
 });
 
-test("create a user's private runtime directory once, refusing another user's, one others may open, and a link", async () => {
+test("create a private runtime directory", async () => {
     // create the user's directory twice, and prepare another's, an opened one and a link
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -96,7 +96,7 @@ test("create a user's private runtime directory once, refusing another user's, o
     });
 });
 
-test("remove an empty directory without recursion and refuse a full one, and list entries in walk order", async () => {
+test("remove empty directories", async () => {
     // make an empty and a full directory, with names that sort apart from their walk order
     const files = new BunFileSystem();
     const directory = await files.makeTemporaryDirectory("remove-");
@@ -118,7 +118,7 @@ test("remove an empty directory without recursion and refuse a full one, and lis
     });
 });
 
-test("remove a missing path when forced, and refuse it as not found otherwise", async () => {
+test("force-remove missing paths", async () => {
     // remove a path that never existed, forced and then not
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -137,7 +137,7 @@ test("remove a missing path when forced, and refuse it as not found otherwise", 
     });
 });
 
-test("list a directory's entries by name, and every entry below it by relative path when recursive", async () => {
+test("list entries recursively", async () => {
     // write a file beside a subdirectory with a file inside
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -166,7 +166,7 @@ test("list a directory's entries by name, and every entry below it by relative p
     });
 });
 
-test("read and write a file at its cursor after a seek, append at its end, and flush a directory", async () => {
+test("read and write at the cursor", async () => {
     // write a file, then overwrite one byte at an offset and append after it
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -214,7 +214,7 @@ test("read and write a file at its cursor after a seek, append at its end, and f
     });
 });
 
-test("create a temporary directory inside a given directory", async () => {
+test("create a temporary directory", async () => {
     // create one directory inside another temporary one
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -230,7 +230,7 @@ test("create a temporary directory inside a given directory", async () => {
     ]);
 });
 
-test("refuse reading below a directory without permissions as denied", async () => {
+test("refuse unreadable directories", async () => {
     // write a file into a directory, then take every permission from the directory
     await using simulation = new Simulation({
         world: testWorldOptions(),

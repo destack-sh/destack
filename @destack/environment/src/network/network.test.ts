@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { BunEnvironment } from "../bun.ts";
 import { Network } from "./network.ts";
 
-test("stream a body through the browser network, keeping its status and headers, until the request aborts", async () => {
+test("stream bodies until abort", async () => {
     // serve a body that sends a chunk and never ends
     const { server } = BunEnvironment.system;
     const listener = server.http({

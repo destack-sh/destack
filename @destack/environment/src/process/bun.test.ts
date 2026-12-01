@@ -16,7 +16,7 @@ parent.on((message) => parent.send({ echo: message }));
 await parent.disconnected;
 `;
 
-test("echo a message through a connected child, and settle both ends once the parent disconnects", async () => {
+test("echo through a connected child", async () => {
     // start the echoing child connected
     await using simulation = new Simulation({
         world: testWorldOptions(),

@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { rolldown } from "rolldown";
 
-test("read a compressed response decoded by default and as stored when asked, on workerd", async () => {
+test("decode compressed responses on workerd", async () => {
     // serve a body stored compressed under its content encoding
     const text = "stored bytes ".repeat(40);
     const compressed = gzipSync(Buffer.from(text));

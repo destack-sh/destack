@@ -10,7 +10,7 @@ function kindOf(kind: SpanKind): string {
     return kind === SpanKind.CLIENT ? "client" : "server";
 }
 
-test("trace a request at both ends, the server's span below the client's, by method and status", async () => {
+test("trace requests at both ends", async () => {
     // serve a path back and a missing one as not found, then fetch both across the world
     await using simulation = Simulation.of(
         { seed: 1, start: Date.UTC(2026, 0, 1), steps: [] },
@@ -65,7 +65,7 @@ test("trace a request at both ends, the server's span below the client's, by met
     });
 });
 
-test("report a method HTTP does not define as _OTHER at both ends, keeping each duration bounded", async () => {
+test("report unknown methods as _OTHER", async () => {
     // serve anything, then send a WebDAV method across the world
     await using simulation = Simulation.of(
         { seed: 1, start: Date.UTC(2026, 0, 1), steps: [] },
@@ -92,7 +92,7 @@ test("report a method HTTP does not define as _OTHER at both ends, keeping each 
     ]);
 });
 
-test("write the trace into a browser's requests to its own origin alone, and into every request outside one", async () => {
+test("propagate trace headers selectively", async () => {
     // trace a page's network and a server's, each noting the trace header it sends
     await using simulation = Simulation.of(
         { seed: 1, start: Date.UTC(2026, 0, 1), steps: [] },

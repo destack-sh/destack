@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { BasicCredential } from "./basic.ts";
 
-test("write a user and a password as a Basic header and read them back, a password with colons whole", () => {
+test("roundtrip Basic credentials", () => {
     const header = BasicCredential.write("ada", "pass:word");
 
     expect([
@@ -19,7 +19,7 @@ test("write a user and a password as a Basic header and read them back, a passwo
     ]);
 });
 
-test("read nothing from another scheme, malformed base64 or a pair without a colon", () => {
+test("refuse malformed Basic headers", () => {
     const pairless = `Basic ${new TextEncoder().encode("ada").toBase64()}`;
 
     expect([

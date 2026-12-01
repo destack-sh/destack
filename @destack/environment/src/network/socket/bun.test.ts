@@ -42,7 +42,7 @@ function portOf(server: Server): number {
     return address.port;
 }
 
-test("echo bytes over a system TCP connection on the loopback, and end it from the client", async () => {
+test("echo over loopback TCP", async () => {
     // echo each connection's bytes back
     const listener = await BunServer.socket({
         hostname: "127.0.0.1",
@@ -61,7 +61,7 @@ test("echo bytes over a system TCP connection on the loopback, and end it from t
     expect(echoed).toBe("hello\r\n");
 });
 
-test("echo bytes over a Unix socket, refusing TLS on one and a path nothing listens at", async () => {
+test("echo over Unix sockets", async () => {
     // echo each connection's bytes back at a socket in a fresh directory
     const directory = await mkdtemp(join(tmpdir(), "destack-socket-"));
     const unix = join(directory, "echo.sock");
@@ -115,7 +115,7 @@ function serveStartTls(pem: { readonly key: string; readonly cert: string }) {
     });
 }
 
-test("start TLS over a plain system connection once the server agrees, trusting the given authority, and retire the plain socket", async () => {
+test("upgrade to TLS", async () => {
     // serve STARTTLS on the loopback with the test's localhost certificate
     const pem = {
         key: await readFile(new URL("test/localhost.key.pem", import.meta.url), "utf8"),

@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { copyRequest } from "./request.ts";
 
-test("copy a request with its headers replaced, empty ones included", () => {
+test("replace request headers", () => {
     // strip every header of a request in place and on another URL, and replace one of another
     const sent = new Request("https://egress.test/a", {
         headers: { authorization: "Bearer secret", cookie: "c" },

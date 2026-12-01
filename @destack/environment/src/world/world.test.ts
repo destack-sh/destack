@@ -62,7 +62,7 @@ async function play(world: World<FetchStep>) {
     return { answers, at: simulation.clock.now() - START, fingerprint: simulation.fingerprint };
 }
 
-test("play a world's shared steps by its simulation and replay it to the same fingerprint", async () => {
+test("replay a world's steps", async () => {
     const [first, again] = [await play(WORLD), await play(WORLD)];
 
     // answer across the latency, refuse across the partition, and end after the run, the jump and both trips
@@ -73,7 +73,7 @@ test("play a world's shared steps by its simulation and replay it to the same fi
     });
 });
 
-test("scrub a world to its first steps and branch it into new ones", async () => {
+test("scrub and branch a world", async () => {
     // scrub to the first three steps, then branch after them without the partition
     const scrubbed = World.scrub(WORLD, 3);
     const steps: readonly (WorldStep | FetchStep)[] = [{ action: "fetch", path: "/branch" }];

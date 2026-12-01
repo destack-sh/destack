@@ -8,7 +8,7 @@ const START = Date.UTC(2026, 9, 1);
 /** The module the world defines a worker body for. */
 const MODULE = new URL("https://app.test/echo.worker.js");
 
-test("run a worker's body on a node of its own, answering messages as the world's work until terminated", async () => {
+test("run a worker on its node", async () => {
     // define a body echoing each message with its node's time
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -44,7 +44,7 @@ test("run a worker's body on a node of its own, answering messages as the world'
     );
 });
 
-test("tell the parent of a worker whose body fails to run", async () => {
+test("report a failing worker", async () => {
     // define a body failing as it starts, as a worker failing to load does
     await using simulation = new Simulation({
         world: testWorldOptions(),

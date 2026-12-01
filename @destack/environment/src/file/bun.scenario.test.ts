@@ -11,7 +11,7 @@ const WARM_MILLISECONDS = 250;
 /** The simulations' start: 2026-10-24 at midnight UTC. */
 const START = Date.UTC(2026, 9, 24);
 
-test("watch a host directory, reading a new file as created, a write as modified and a deletion as removed, until aborted", async () => {
+test("watch a host directory", async () => {
     // watch a temporary directory of the host's files
     const files = new BunFileSystem();
     const directory = await files.makeTemporaryDirectory("watch-");
@@ -63,7 +63,7 @@ test("watch a host directory, reading a new file as created, a write as modified
     ]);
 });
 
-test("watch a world's directory, reading the world's own writes as created, modified and removed, until aborted", async () => {
+test("watch a world directory", async () => {
     // watch a temporary directory of the world's host files
     await using simulation = new Simulation({
         world: testWorldOptions(),

@@ -9,7 +9,7 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-test("end a system sleep once its delay passes", async () => {
+test("end a sleep after its delay", async () => {
     // settle only once the whole delay passed
     let isDone = false;
     const sleeping = Clock.system.sleep(1000).then(() => (isDone = true));
@@ -20,7 +20,7 @@ test("end a system sleep once its delay passes", async () => {
     expect([early, isDone]).toEqual([false, true]);
 });
 
-test("reject a system sleep with the signal's reason on abort, and at once for an aborted signal", async () => {
+test("reject an aborted sleep", async () => {
     // reject on abort and clear the timer
     const controller = new AbortController();
     const sleeping = Clock.system.sleep(1000, controller.signal);
@@ -33,7 +33,7 @@ test("reject a system sleep with the signal's reason on abort, and at once for a
     expect(vi.getTimerCount()).toBe(0);
 });
 
-test("sleep beyond the longest timer delay through a chain of timers", async () => {
+test("sleep past the timer limit", async () => {
     // settle once the whole delay passed
     let isDone = false;
     const sleeping = Clock.system.sleep(LONGEST_DELAY + 1000).then(() => (isDone = true));
@@ -44,7 +44,7 @@ test("sleep beyond the longest timer delay through a chain of timers", async () 
     expect(isDone).toBe(true);
 });
 
-test("run, repeat and stop system timers by their numeric handles", async () => {
+test("run timers by handle", async () => {
     // start a single timer, an interval and a timer stopped before it runs
     const runs: string[] = [];
     const once = Clock.system.setTimeout(() => runs.push("once"), 100);

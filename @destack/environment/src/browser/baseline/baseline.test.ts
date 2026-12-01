@@ -24,7 +24,7 @@ function compare(run: () => unknown): { native: unknown; installed: unknown } {
     return { native, installed: run() };
 }
 
-test("encode and decode bytes as the platform does, in hex and both base64 alphabets", () => {
+test("encode hex and base64", () => {
     const bytes = Uint8Array.from([0, 1, 127, 128, 250, 251, 252, 253, 254, 255]);
     const { native, installed } = compare(() => [
         bytes.toHex(),
@@ -42,7 +42,7 @@ test("encode and decode bytes as the platform does, in hex and both base64 alpha
     expect(installed).toEqual(native);
 });
 
-test("refuse malformed hex and base64 with a syntax error, as the platform does", () => {
+test("refuse malformed hex and base64", () => {
     const { native, installed } = compare(() =>
         ["abc", "zz", "A*==", "AAF_gP"].map((value, index) => {
             try {
@@ -60,7 +60,7 @@ test("refuse malformed hex and base64 with a syntax error, as the platform does"
     ]);
 });
 
-test("escape strings for regular expressions and parse URLs as the platform does", () => {
+test("escape regexes and parse URLs", () => {
     const { native, installed } = compare(() => [
         RegExp.escape("a.b*c(d)[e]{f}|g/h\\i^$+?"),
         RegExp.escape("1st, -x=y <a> #&!%:;@~'`\""),
@@ -74,7 +74,7 @@ test("escape strings for regular expressions and parse URLs as the platform does
     expect(installed).toEqual(native);
 });
 
-test("combine and compare sets as the platform does, keeping its order", () => {
+test("combine and compare sets", () => {
     const left = new Set([1, 2, 3, 4]);
     const right = new Set([3, 4, 5]);
     const { native, installed } = compare(() => [
@@ -92,7 +92,7 @@ test("combine and compare sets as the platform does, keeping its order", () => {
     expect(installed).toEqual(native);
 });
 
-test("walk the smaller side and refuse invalid set-likes, as the platform does", () => {
+test("refuse invalid set-likes", () => {
     const larger = new Set([5, 4, 3, 2, 1]);
     const smaller = new Set([1, 3, 5]);
     const refused = (value: unknown) => {

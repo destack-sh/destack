@@ -15,7 +15,7 @@ const OPTIONS = {
     runtime: { revision: "0".repeat(40), isStandalone: false },
 } as const;
 
-test("report a terminal's size and take raw mode on it, and report no size and refuse raw mode on a pipe", async () => {
+test("report terminal size and raw mode", async () => {
     // run one process on a terminal and one on a pipe
     await using simulation = testSimulation();
     const terminal = new SimulatedProcess(

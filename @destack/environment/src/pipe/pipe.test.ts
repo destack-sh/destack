@@ -24,7 +24,7 @@ function upper(): TransformStream<string, string> {
     });
 }
 
-test("run a source through a transform, and fail the output with the source's failure or an abort", async () => {
+test("pipe through a transform", async () => {
     // read a whole source through the transform
     const read = await Array.fromAsync(Pipe.through(words(["a", "b"]), upper()));
 
@@ -46,7 +46,7 @@ test("run a source through a transform, and fail the output with the source's fa
     });
 });
 
-test("write a source into a writable and close it, or abort it with the source's failure", async () => {
+test("pipe into a writable", async () => {
     // collect what the writable receives and how it ends
     const received: string[] = [];
     let ending = "open";

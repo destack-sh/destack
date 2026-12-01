@@ -1,12 +1,12 @@
 import { expect, test } from "@destack/test";
-import { BrowserSimulation } from "../src/browser/simulation.ts";
-import { Simulation } from "../src/simulation/index.ts";
+import { BrowserSimulation } from "./simulation.ts";
+import { Simulation } from "../simulation/index.ts";
 import { testWorldOptions } from "@destack/test/world";
 
 /** The simulations' start: 2026-10-24 at midnight UTC. */
 const START = Date.UTC(2026, 9, 24);
 
-test("store values and move through session history on a node, telling listeners each move once, within its ends, and record document loads", async () => {
+test("move through session history", async () => {
     // store a value, and navigate, replace and traverse while listening
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -48,7 +48,7 @@ test("store values and move through session history on a node, telling listeners
     });
 });
 
-test("show frames at 60 Hz on the simulated clock, idle periods and set media", async () => {
+test("show frames and idle periods", async () => {
     // wait for three frames and an idle period from a moment between frames
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -82,7 +82,7 @@ test("show frames at 60 Hz on the simulated clock, idle periods and set media", 
     });
 });
 
-test("emulate media, telling each listener of a query once its result changes", async () => {
+test("emulate media queries", async () => {
     // follow one query with two listeners
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -107,7 +107,7 @@ test("emulate media, telling each listener of a query once its result changes", 
     ]);
 });
 
-test("grant one origin's locks across tabs in request order, shared holders together, and run without one when asked", async () => {
+test("grant locks across tabs", async () => {
     // hold an exclusive lock on one tab while the others ask for it
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -150,7 +150,7 @@ test("grant one origin's locks across tabs in request order, shared holders toge
     });
 });
 
-test("release a crashed tab's locks and ports, failing its waiting requests", async () => {
+test("release a crashed tab's locks", async () => {
     // hold one lock on the crashing tab, and wait there for a lock the other tab holds
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -199,7 +199,7 @@ test("release a crashed tab's locks and ports, failing its waiting requests", as
     });
 });
 
-test("broadcast copies of a message to every other open port of a channel, and persist storage", async () => {
+test("broadcast and persist storage", async () => {
     // open two tabs' ports of one channel and one of another
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -233,7 +233,7 @@ test("broadcast copies of a message to every other open port of a channel, and p
     }).toEqual({ received: [["receiver", { commit: 1 }]], persisted: true, isPersisted: true });
 });
 
-test("deliver a broadcast to every listener past one that throws, and report what it threw", async () => {
+test("deliver past throwing listeners", async () => {
     // listen on two ports, the first listener throwing
     await using simulation = new Simulation({
         world: testWorldOptions(),

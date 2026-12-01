@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { Forwarded, HostAddress } from "./index.ts";
 
-test("read and write RFC 7239's forms: tokens, quoted IPv6 nodes, several hops, unknown parameters", () => {
+test("roundtrip RFC 7239 forms", () => {
     // read the RFC's examples and a quoted escape, skipping by and unknown parameters
     const parsed = [
         Forwarded.parse('for="_gazonk"'),
@@ -31,7 +31,7 @@ test("read and write RFC 7239's forms: tokens, quoted IPv6 nodes, several hops, 
     });
 });
 
-test("replace a client's own header with the one hop its front door writes", () => {
+test("replace a client's own header", () => {
     // send a forged header, then replace it as a front door does
     const request = new Request("https://example.com/", {
         headers: { forwarded: "for=10.0.0.1;host=other.example" },
@@ -44,7 +44,7 @@ test("replace a client's own header with the one hop its front door writes", () 
     ]);
 });
 
-test("read and restore the host and protocol a forwarded request's client asked for, and keep a direct request as it is", () => {
+test("restore the forwarded host", () => {
     // forward a client's request to a machine's own host, and send another directly
     const forwarded = new Request(
         "http://eu-central--platform.destack.computer/bucket-1?list-type=2",
@@ -70,7 +70,7 @@ test("read and restore the host and protocol a forwarded request's client asked 
     ]);
 });
 
-test("keep the header a peer on this computer sent, and replace any other peer's with the peer itself", () => {
+test("trust local peers' headers", () => {
     // receive one forged header from each kind of peer
     const received = ["127.0.0.1", "::ffff:127.0.0.2", "::1", "192.0.2.43", "2001:db8::1"].map(
         (peer) => {
@@ -93,7 +93,7 @@ test("keep the header a peer on this computer sent, and replace any other peer's
     ]);
 });
 
-test("keep only the last hop a proxy on this computer appended, the client's own earlier hops dropped", () => {
+test("keep the last local hop", () => {
     const appended = new Request("https://example.com/", {
         headers: { forwarded: "for=10.0.0.1;host=forged.example, for=192.0.2.43" },
     });
@@ -104,7 +104,7 @@ test("keep only the last hop a proxy on this computer appended, the client's own
     expect(received.headers.get("forwarded")).toBe("for=192.0.2.43");
 });
 
-test("tell this computer's host names, localhost and below it and loopback addresses, from others", () => {
+test("recognize local hosts", () => {
     expect(
         [
             "localhost",
@@ -119,7 +119,7 @@ test("tell this computer's host names, localhost and below it and loopback addre
     ).toEqual([true, true, true, true, true, false, false, false]);
 });
 
-test("count an IPv4 client by its address and an IPv6 client by its /64, without ports or brackets", () => {
+test("count clients by address", () => {
     expect(
         [
             "192.0.2.43",

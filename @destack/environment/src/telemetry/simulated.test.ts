@@ -5,7 +5,7 @@ import { SimulatedRandom } from "../random/simulated.ts";
 import { EXCEPTION_EVENT } from "./exception.ts";
 import { SimulatedTelemetry } from "./simulated.ts";
 
-test("count each histogram's records and seconds, in all and by the namespace, operation, table and method they name", async () => {
+test("count histogram records", async () => {
     // record three selects of one table, an insert into another, a statement of neither and a request
     const telemetry = new SimulatedTelemetry({
         clock: SimulatedClock.owned(0).clock,
@@ -46,7 +46,7 @@ test("count each histogram's records and seconds, in all and by the namespace, o
     });
 });
 
-test("describe a linked span below its first recorded cause, and below its parent when the cause is not recorded", async () => {
+test("place linked spans", async () => {
     // end a cause, a span linked to it below another parent, and a span linked to a cause never recorded
     const telemetry = new SimulatedTelemetry({
         clock: SimulatedClock.owned(0).clock,
@@ -129,7 +129,7 @@ function hostOf(attributes: Record<string, unknown>): unknown {
     return attributes["host.name"] ?? null;
 }
 
-test("reject a world's failure at its first captured exception, from any host", async () => {
+test("reject at the first exception", async () => {
     // record an ordinary record, then an exception a host captures
     const telemetry = new SimulatedTelemetry({
         clock: SimulatedClock.owned(0).clock,
