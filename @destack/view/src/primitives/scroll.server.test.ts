@@ -6,7 +6,7 @@ import {
     useWindowScrollPosition,
 } from "./scroll.ts";
 
-test("read zero scroll and prevent nothing on the server", () => {
+test("read zero scroll on the server", () => {
     createPreventScroll({ enabled: true, hideScrollbar: true });
 
     expect([

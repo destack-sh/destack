@@ -86,7 +86,7 @@ function catchClicks(): { input: HTMLInputElement | undefined } {
     return clicked;
 }
 
-test("open a file picker of the chosen kinds, hold the chosen files and run the callback", async () => {
+test("open a file picker", async () => {
     // open the picker and catch the input it clicks
     const clicked = catchClicks();
     const received: string[][] = [];
@@ -132,7 +132,7 @@ test("open a file picker of the chosen kinds, hold the chosen files and run the 
     });
 });
 
-test("record a picker callback's progress and failure", async () => {
+test("record picker progress", async () => {
     const clicked = catchClicks();
     let finish: (() => void) | undefined;
     const picker = createRoot((disposeRoot) => ({ ...createFilePicker(), dispose: disposeRoot }));
@@ -158,7 +158,7 @@ test("record a picker callback's progress and failure", async () => {
     ]);
 });
 
-test("revoke each file's object URL once it is dropped", async () => {
+test("revoke object URLs", async () => {
     const clicked = catchClicks();
     const revoked: string[] = [];
     vi.spyOn(URL, "revokeObjectURL").mockImplementation((url) => {
@@ -180,7 +180,7 @@ test("revoke each file's object URL once it is dropped", async () => {
     expect(revoked).toEqual(sources);
 });
 
-test("follow drags over a drop zone and take the dropped files", async () => {
+test("take dropped files", async () => {
     // drag into a child and out again, telling the callbacks
     const element = document.createElement("div");
     const child = document.createElement("span");
@@ -225,7 +225,7 @@ test("follow drags over a drop zone and take the dropped files", async () => {
     });
 });
 
-test("leave a drag of text to the page", async () => {
+test("leave text drags alone", async () => {
     const element = document.createElement("div");
     const zone = createRoot((dispose) => {
         const state = createDropzone();
@@ -246,7 +246,7 @@ test("leave a drag of text to the page", async () => {
     ]);
 });
 
-test("move a drop zone's listeners to the element its ref receives next", () => {
+test("move drop listeners", () => {
     const first = document.createElement("div");
     const second = document.createElement("div");
     const zone = createRoot((disposeRoot) => {
@@ -267,7 +267,7 @@ test("move a drop zone's listeners to the element its ref receives next", () => 
     expect([fromFirst, fromSecond]).toEqual([false, true]);
 });
 
-test("hand the files chosen in an input to a callback, clearing it, and report failures", async () => {
+test("take input files", async () => {
     // choose files in an input that succeeds and one that fails
     const succeeding = document.createElement("input");
     const failing = document.createElement("input");
@@ -347,7 +347,7 @@ async function dropFolder(isReadingFolders: boolean): Promise<unknown[]> {
     return read;
 }
 
-test("read the files of dropped folders with their paths, or leave the folders as they are", async () => {
+test("read dropped folders", async () => {
     expect([await dropFolder(true), await dropFolder(false)]).toEqual([
         [
             ["trip/tram.png", false],

@@ -48,7 +48,7 @@ const CONTEXT: ViewContext = {
     catalogs: [],
 };
 
-test("prerender a hovered link to another origin of the page's site, as another installation", async () => {
+test("prerender cross-origin links", async () => {
     // serve a page of Tasks
     const view = defineView(
         { name: "tasks", title: t`Tasks`, component: async () => ({ default: () => "Tasks" }) },
@@ -80,7 +80,7 @@ test("prerender a hovered link to another origin of the page's site, as another 
     });
 });
 
-test("end a page and report its failure when a scope it queries refuses to open", async () => {
+test("fail on refused scopes", async () => {
     // render cards of a scope that refuses to open
     const reported = captureReports();
     const refused = new TypeError("scope 'space-home' is unreachable");
@@ -93,7 +93,7 @@ test("end a page and report its failure when a scope it queries refuses to open"
     expect([html.endsWith("</html>"), reported]).toEqual([true, [refused]]);
 });
 
-test("fail a page at its render's deadline when a scope it queries never opens", async () => {
+test("fail at the render deadline", async () => {
     // render cards of a scope that never opens, on a clock the test moves
     const reported = captureReports();
     const clock = new SimulatedClock(0);
@@ -109,7 +109,7 @@ test("fail a page at its render's deadline when a scope it queries never opens",
     ]);
 });
 
-test("name a query still waiting for its rows at its render's deadline", async () => {
+test("report waiting queries", async () => {
     // open the scope on a client whose store never answers, so its rows never come
     const reported = captureReports();
     const clock = new SimulatedClock(0);

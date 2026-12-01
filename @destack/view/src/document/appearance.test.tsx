@@ -25,7 +25,7 @@ async function mount(component: () => null): Promise<BrowserEnvironment> {
     return tab;
 }
 
-test("restore the stored appearance from a script naming its storage key", () => {
+test("restore the stored appearance", () => {
     const host = document.createElement("div");
     const { unmount } = render(() => <AppearanceScript storageKey="site-appearance" />, {
         container: host,
@@ -38,7 +38,7 @@ test("restore the stored appearance from a script naming its storage key", () =>
     unmount();
 });
 
-test("store a chosen appearance and set it on the root, the system's leaving the scheme to the device", async () => {
+test("store and apply an appearance", async () => {
     let local: LocalAppearance | undefined;
     const tab = await mount(() => {
         local = createAppearance({ storageKey: "site-appearance" });
@@ -70,7 +70,7 @@ test("store a chosen appearance and set it on the root, the system's leaving the
     });
 });
 
-test("follow the scheme of a dark theme root", async () => {
+test("follow a dark theme root", async () => {
     const panel = document.createElement("div");
     panel.style.colorScheme = "dark";
     document.body.append(panel);

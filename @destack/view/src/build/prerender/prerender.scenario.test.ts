@@ -1,7 +1,7 @@
 import { expect, refusal, test } from "@destack/test";
 import { planRequests } from "./prerender.ts";
 
-test("plan each page, the not-found page and each endpoint at its file", () => {
+test("plan prerendered files", () => {
     expect(
         planRequests("https://example.test", {
             paths: ["/", "/blog/hello/"],
@@ -21,7 +21,7 @@ test("plan each page, the not-found page and each endpoint at its file", () => {
     ]);
 });
 
-test("refuse an uncanonical route and two routes writing one file", async () => {
+test("refuse conflicting routes", async () => {
     const refusals = await Promise.all(
         [
             { paths: ["/notes/../about"], endpoints: [] },

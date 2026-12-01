@@ -78,7 +78,7 @@ function open(options: Partial<FormOptions<Shopping>> = {}, stored?: StoredItem)
     return { form, submitted, change, settle, title: form.field("title") };
 }
 
-test("keep edits until submitted, then submit them and follow the save", async () => {
+test("submit kept edits", async () => {
     const { form, title, submitted, change, settle } = open();
     title.set("Market");
     flush();
@@ -104,7 +104,7 @@ test("keep edits until submitted, then submit them and follow the save", async (
     ]);
 });
 
-test("keep what is edited while a submission is saved", async () => {
+test("keep edits while saving", async () => {
     const { form, title, settle } = open();
     title.set("Market");
     form.submit();
@@ -119,7 +119,7 @@ test("keep what is edited while a submission is saved", async () => {
     ]);
 });
 
-test("show why a value is refused once a person settled on it, then as it changes", () => {
+test("show refusals once settled", () => {
     const { form, title } = open();
     const problems: (string | undefined)[] = [];
     const read = () => {
@@ -146,7 +146,7 @@ test("show why a value is refused once a person settled on it, then as it change
     ]);
 });
 
-test("submit each change, or each value a person settles on", () => {
+test("submit on change or settle", () => {
     const changing = open({ mode: "change" });
     changing.title.set("A");
     changing.title.set("AB");
@@ -163,7 +163,7 @@ test("submit each change, or each value a person settles on", () => {
     ]);
 });
 
-test("show every refusal from the first submit on, by its pointer", () => {
+test("show refusals after submit", () => {
     const { form, submitted } = open();
     form.field("title").set("");
     form.field("items").item(1).set({ name: "" });
@@ -181,7 +181,7 @@ test("show every refusal from the first submit on, by its pointer", () => {
     ]);
 });
 
-test("tell why a submission failed, at the values it refused", async () => {
+test("report failed submissions", async () => {
     const { form, title, settle } = open();
     title.set("Market");
     form.submit();
@@ -203,7 +203,7 @@ test("tell why a submission failed, at the values it refused", async () => {
     ]);
 });
 
-test("show a value someone else set, to keep the person's or take theirs", async () => {
+test("resolve concurrent edits", async () => {
     const { form, title, change, settle } = open();
     const read = () => [title.value(), title.conflict()];
     change({ title: "Fair" });
@@ -235,7 +235,7 @@ test("show a value someone else set, to keep the person's or take theirs", async
     });
 });
 
-test("edit the items of a list, and values inside them", () => {
+test("edit list items", () => {
     const { form } = open();
     const items = form.field("items");
     items.insert({ name: "Eggs" });
@@ -250,7 +250,7 @@ test("edit the items of a list, and values inside them", () => {
     ]);
 });
 
-test("submit a cleared optional value as absent, and forget an edit that comes back", () => {
+test("submit cleared optionals as absent", () => {
     const submitted: unknown[] = [];
     const form = new FormControl<{ readonly title: string; readonly count?: number | undefined }>(
         {
@@ -280,7 +280,7 @@ test("submit a cleared optional value as absent, and forget an edit that comes b
     ]);
 });
 
-test("refuse a union's value by the issues of its closest member", () => {
+test("refuse unions by closest member", () => {
     const form = new FormControl<{ readonly shape: unknown }>(
         {
             values: () => ({ shape: undefined }),
@@ -301,7 +301,7 @@ test("refuse a union's value by the issues of its closest member", () => {
     expect([...form.problems()]).toEqual([["/shape/side", "Enter a number"]]);
 });
 
-test("keep edits past the page until they are saved, leaving those of another shape", async () => {
+test("keep drafts across pages", async () => {
     const { tab } = testWorld();
     const telemetry = TelemetryScope.of(NOTES, new SimulatedTelemetry(tab));
     const stored = new StoredItem("draft", tab, telemetry);
@@ -331,7 +331,7 @@ test("keep edits past the page until they are saved, leaving those of another sh
     ]);
 });
 
-test("say what a schema says, else what is wrong in general", () => {
+test("explain by the schema", () => {
     const form = new FormControl<{ readonly title: string; readonly count: number }>(
         {
             values: () => ({ title: "", count: 0 }),
@@ -352,7 +352,7 @@ test("say what a schema says, else what is wrong in general", () => {
     ]);
 });
 
-test("leave what a person submitted before out of conflicts", () => {
+test("skip earlier submissions in conflicts", () => {
     const { form, title, change } = open({ mode: "change" });
     title.set("A");
     title.set("AB");
@@ -363,7 +363,7 @@ test("leave what a person submitted before out of conflicts", () => {
     expect([title.value(), title.conflict(), form.status()]).toEqual(["ABC", undefined, "pending"]);
 });
 
-test("show what changed under a kept draft", () => {
+test("show changes under a draft", () => {
     const { tab } = testWorld();
     const telemetry = TelemetryScope.of(NOTES, new SimulatedTelemetry(tab));
     const stored = new StoredItem("draft", tab, telemetry);

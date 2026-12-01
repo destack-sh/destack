@@ -11,7 +11,7 @@ import {
     throttle,
 } from "./scheduled.ts";
 
-test("debounce to the latest call's arguments after the wait, or nothing once cleared", async () => {
+test("debounce", async () => {
     const { simulation, tab } = testWorld();
     // call twice, then once more and clear
     const values: number[] = [];
@@ -30,7 +30,7 @@ test("debounce to the latest call's arguments after the wait, or nothing once cl
     expect(values).toEqual([1]);
 });
 
-test("throttle to the latest call's arguments, cancelled when cleared or cleaned up", async () => {
+test("throttle", async () => {
     const { simulation, tab } = testWorld();
     // call twice, then clear a call, then clean one up with its root
     const values: number[] = [];
@@ -50,7 +50,7 @@ test("throttle to the latest call's arguments, cancelled when cleared or cleaned
     expect(values).toEqual([1]);
 });
 
-test("run the leading edge of a debounce or throttle, again once the wait passes", async () => {
+test("run leading edges", async () => {
     const { simulation, tab } = testWorld();
     // call a leading debounce and a leading throttle three times around a wait
     const observed: number[][] = [];
@@ -72,7 +72,7 @@ test("run the leading edge of a debounce or throttle, again once the wait passes
     ]);
 });
 
-test("run the leading edge, and the trailing edge only when called again during the wait", async () => {
+test("run leading and trailing edges", async () => {
     const { simulation, tab } = testWorld();
     const observed: { calls: number; values: number[] }[] = [];
     for (const schedule of [debounce, throttle] satisfies ScheduleCallback[]) {
@@ -106,7 +106,7 @@ test("run the leading edge, and the trailing edge only when called again during 
     ]);
 });
 
-test("restart a leading and trailing debounce while calls keep coming", async () => {
+test("restart a debounce", async () => {
     const { simulation, tab } = testWorld();
     const values: number[] = [];
     const trigger = leadingAndTrailing(
@@ -126,7 +126,7 @@ test("restart a leading and trailing debounce while calls keep coming", async ()
     expect([during, values]).toEqual([[5], [5, 10]]);
 });
 
-test("run a leading schedule on each call after its root is disposed", async () => {
+test("run leading after dispose", async () => {
     const { tab } = testWorld();
     const values: number[] = [];
     createRoot((disposeRoot) => {
@@ -147,7 +147,7 @@ test("run a leading schedule on each call after its root is disposed", async () 
     expect(values).toEqual([5, 6, 10, 11]);
 });
 
-test("run an idle schedule once per idle period with the latest call's arguments, or nothing once cleared", async () => {
+test("schedule on idle", async () => {
     // call twice before an idle period, then once more and clear
     const { simulation, tab } = testWorld();
     const values: number[] = [];
@@ -162,7 +162,7 @@ test("run an idle schedule once per idle period with the latest call's arguments
     expect(values).toEqual([1]);
 });
 
-test("report a scheduled gate dirty once its schedule fires", () => {
+test("mark a gate dirty", () => {
     let invalidate: (() => void) | undefined;
     const scheduled = createScheduled((callback) => {
         invalidate = callback;
@@ -175,7 +175,7 @@ test("report a scheduled gate dirty once its schedule fires", () => {
     expect([before, scheduled()]).toEqual([false, true]);
 });
 
-test("rerun every computation tracking a scheduled gate when it fires", () => {
+test("rerun gated computations", () => {
     // track the gate from two effects
     let invalidate: (() => void) | undefined;
     const first: boolean[] = [];
@@ -217,7 +217,7 @@ test("rerun every computation tracking a scheduled gate when it fires", () => {
     ]);
 });
 
-test("gate computations on a debounce, or on its leading edge", async () => {
+test("gate on a debounce", async () => {
     const { simulation, tab } = testWorld();
     // gate one effect on a debounce and one on a leading debounce
     const [track, trigger] = createSignal(undefined, { equals: false });
@@ -264,7 +264,7 @@ test("gate computations on a debounce, or on its leading edge", async () => {
     ]);
 });
 
-test("cancel a pending debounce of a scheduled gate when its root is disposed", async () => {
+test("cancel on dispose", async () => {
     const { simulation, tab } = testWorld();
     const [track, trigger] = createSignal(undefined, { equals: false });
     const values: boolean[] = [];

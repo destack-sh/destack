@@ -38,7 +38,7 @@ afterEach(() => {
     Reflect.deleteProperty(HTMLElement.prototype, "requestFullscreen");
 });
 
-test("enter fullscreen with the made options unless the call overrides them, and exit it", async () => {
+test("enter and exit fullscreen", async () => {
     const element = document.createElement("div");
     const [enter, exit] = makeFullscreen(element, { navigationUI: "hide" });
     await enter();
@@ -54,7 +54,7 @@ test("enter fullscreen with the made options unless the call overrides them, and
     ]);
 });
 
-test("follow whether the element is fullscreen, from the start and as it changes", async () => {
+test("follow fullscreen state", async () => {
     // start with the element already fullscreen
     const element = document.createElement("div");
     shown.current = element;
@@ -80,7 +80,7 @@ test("follow whether the element is fullscreen, from the start and as it changes
     expect([initial, exited, entered, dismissed]).toEqual([true, false, true, false]);
 });
 
-test("exit fullscreen with the owner unless told not to", async () => {
+test("exit with the owner", async () => {
     const element = document.createElement("div");
     const closes: boolean[] = [];
     for (const exitOnCleanup of [undefined, false]) {
@@ -98,7 +98,7 @@ test("exit fullscreen with the owner unless told not to", async () => {
     expect(closes).toEqual([false, true]);
 });
 
-test("refuse to enter fullscreen while an accessor gives no element", async () => {
+test("refuse without an element", async () => {
     const opened = createRoot((disposeRoot) => ({
         ...createFullscreen(() => undefined),
         dispose: disposeRoot,
@@ -109,7 +109,7 @@ test("refuse to enter fullscreen while an accessor gives no element", async () =
     expect(refused).toEqual(new TypeError("there is no element to show in fullscreen"));
 });
 
-test("toggle fullscreen on each click of a ref's element, until disposed", async () => {
+test("toggle on click", async () => {
     const element = document.createElement("div");
     const states: boolean[] = [];
     const dispose = createRoot((disposeRoot) => {

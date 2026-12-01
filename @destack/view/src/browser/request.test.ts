@@ -19,7 +19,7 @@ const view = defineView(
     { package: notes },
 );
 
-test("store no person's settings on a visitor's device, and the person's on theirs", () => {
+test("store settings per person only", () => {
     // list the stored types without a device, then on the person's device
     const device = principal.device.reference(
         "universe",

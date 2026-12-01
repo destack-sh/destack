@@ -66,7 +66,7 @@ export const cardsTwoCards = defineExample({
     },
 });
 
-test("render a view's example over the objects its declared calls bring about", async () => {
+test("render over declared calls", async () => {
     // render the example of the view holding two cards
     const element = document.createElement("main");
     onTestFinished(renderExample(element, { example: cardsTwoCards }, testBrowser()));

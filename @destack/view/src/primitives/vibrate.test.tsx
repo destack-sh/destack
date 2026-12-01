@@ -34,7 +34,7 @@ afterEach(() => {
     Reflect.deleteProperty(navigator, "vibrate");
 });
 
-test("vibrate once, or every interval until stopped", async () => {
+test("vibrate once or repeatedly", async () => {
     // vibrate once, then every half second for a second
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -52,7 +52,7 @@ test("vibrate once, or every interval until stopped", async () => {
     expect(vibrations).toEqual([200, [100, 50], [100, 50], [100, 50], 0]);
 });
 
-test("follow a vibration, restarting with its pattern as it changes, and stop on cleanup", async () => {
+test("follow a vibration pattern", async () => {
     // start a vibration in a tab, change its pattern and dispose it
     const { tab } = testWorld();
     const [pattern, setPattern] = createSignal<VibratePattern>(200);
@@ -68,14 +68,14 @@ test("follow a vibration, restarting with its pattern as it changes, and stop on
     expect([during, vibrations]).toEqual([true, [200, 300, 0]]);
 });
 
-test("turn a frequency into one cycle of vibration and pause", () => {
+test("convert frequency to a cycle", () => {
     expect([frequencyToPattern(2), frequencyToPattern(4, 0.25)]).toEqual([
         [250, 250],
         [63, 188],
     ]);
 });
 
-test("pulse a number of times a second, restarting at a changed frequency", async () => {
+test("pulse at a frequency", async () => {
     // pulse at a fixed frequency
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -104,7 +104,7 @@ test("pulse a number of times a second, restarting at a changed frequency", asyn
     ]);
 });
 
-test("stay still where the device cannot vibrate", async () => {
+test("stay still without a motor", async () => {
     // start a vibration on a device without a motor
     Reflect.deleteProperty(navigator, "vibrate");
     const { tab } = testWorld();

@@ -5,7 +5,7 @@ import { flush, untrack } from "solid-js";
 import { createPageRoot } from "../test/dom.ts";
 import { createMs, createRAF, loopFrames, targetFPS } from "./raf.ts";
 
-test("run a callback on each frame of the page's display once started, until stopped", async () => {
+test("run on each frame", async () => {
     // run frames for 60 milliseconds, then stop and let as long pass
     const { simulation, tab } = testWorld();
     const times: number[] = [];
@@ -28,7 +28,7 @@ test("run a callback on each frame of the page's display once started, until sto
     expect({ before, during, times }).toEqual({ before: false, during: true, times: [17, 34, 50] });
 });
 
-test("stop a frame loop from inside its own callback", async () => {
+test("stop from inside", async () => {
     // stop the loop on its second frame, then let more frames pass
     const { simulation, tab } = testWorld();
     const times: number[] = [];
@@ -43,7 +43,7 @@ test("stop a frame loop from inside its own callback", async () => {
     expect(times).toEqual([17, 34]);
 });
 
-test("run a frame callback at most at its frame rate", () => {
+test("cap the frame rate", () => {
     const times: number[] = [];
     const filtered = targetFPS((time) => times.push(time), 60);
     for (const time of [1000, 1017, 1024, 1034]) {
@@ -53,7 +53,7 @@ test("run a frame callback at most at its frame rate", () => {
     expect(times).toEqual([1000, 1017, 1034]);
 });
 
-test("count frame milliseconds from the first frame, from zero again at the limit", async () => {
+test("count frame time", async () => {
     // count at sixty frames a second up to a limit of thirty milliseconds
     const { simulation, tab } = testWorld();
     const { counter, dispose } = createPageRoot(

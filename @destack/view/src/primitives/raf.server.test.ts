@@ -5,7 +5,7 @@ import { createMs, createRAF, targetFPS } from "./raf.ts";
 /** A frame callback that does nothing. */
 function callback(): void {}
 
-test("keep frames stopped on the server, with the callback unchanged and the count at zero", () => {
+test("stay stopped on the server", () => {
     // start and stop a frame loop
     const [running, start, stop] = createRAF(() => {});
     start();

@@ -24,7 +24,7 @@ function stubShare(outcome: "resolve" | Error): ShareData[] {
     return shared;
 }
 
-test("refuse to share without a share sheet, and files the browser cannot share", async () => {
+test("refuse unsupported shares", async () => {
     // share without a share sheet, then files with one
     const share = makeWebShare();
     const without = await refusal(share({ url: "https://destack.sh" }));
@@ -41,7 +41,7 @@ test("refuse to share without a share sheet, and files the browser cannot share"
     ]);
 });
 
-test("follow a share from pending to success, and to failure with its reason", async () => {
+test("follow a share", async () => {
     const observed = await createRoot(async (disposeRoot) => {
         // share successfully
         const shared = stubShare("resolve");

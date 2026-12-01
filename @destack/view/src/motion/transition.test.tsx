@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { MOTION_SCALE } from "@destack/theme";
 import { startViewTransition } from "./index.ts";
 
-test("morph the given elements in the scope's own transition, naming them for it alone", async () => {
+test("morph elements in scope", async () => {
     // give the scope a transition of its own, recording each step
     const scope = document.createElement("div");
     const items = [document.createElement("span"), document.createElement("span")];
@@ -34,7 +34,7 @@ test("morph the given elements in the scope's own transition, naming them for it
     scope.remove();
 });
 
-test("change at once where the person wants less motion", async () => {
+test("skip motion when reduced", async () => {
     const scope = document.createElement("div");
     scope.style.setProperty(MOTION_SCALE, "0");
     document.body.append(scope);

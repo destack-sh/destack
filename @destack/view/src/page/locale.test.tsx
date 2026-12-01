@@ -16,7 +16,7 @@ function status(): string {
     return `${locale.tag}: ${locale.render(t`Saved ${"3"} notes`)}`;
 }
 
-test("render messages in the source language outside a provider, and in a locale a page provides", () => {
+test("render source or provided locale", () => {
     // read the status on its own and inside a provided German locale
     let provided = "";
     const alone = createRoot((dispose) => {

@@ -4,7 +4,7 @@ import { writeSecurity } from "./security.ts";
 /** The moment the files are written at. */
 const NOW = new Date("2026-10-08T12:00:00Z");
 
-test("write the contacts, the expiry a lifetime after now, languages and policy, canonical at the well-known address", () => {
+test("write security.txt", () => {
     expect(
         writeSecurity(
             "https://destack.sh",
@@ -34,7 +34,7 @@ function writeLifetime(lifetime: { days: number }) {
     return writeSecurity("https://destack.sh", { contact: ["mailto:a@b.c"], lifetime }, NOW);
 }
 
-test("refuse a lifetime of nothing or a year", async () => {
+test("refuse invalid lifetimes", async () => {
     expect([
         await refusal(() => writeLifetime({ days: 0 })),
         await refusal(() => writeLifetime({ days: 365 })),

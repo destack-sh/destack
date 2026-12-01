@@ -23,7 +23,7 @@ async function wait(milliseconds: number, simulation: Simulation): Promise<void>
     flush();
 }
 
-test("prompt after the idle timeout and go idle after the prompt timeout", async () => {
+test("prompt then go idle", async () => {
     const { simulation, tab } = testWorld();
     const timer = idleTimer({ idleTimeout: 5, promptTimeout: 5 }, tab);
     flush();
@@ -41,7 +41,7 @@ test("prompt after the idle timeout and go idle after the prompt timeout", async
     ]);
 });
 
-test("start, reset and stop the timers by hand", async () => {
+test("control timers by hand", async () => {
     const { simulation, tab } = testWorld();
     // start, go idle, reset and go idle again
     const timer = idleTimer({ idleTimeout: 5, startManually: true }, tab);
@@ -65,7 +65,7 @@ test("start, reset and stop the timers by hand", async () => {
     expect([unstarted, started, reset, again, stopped]).toEqual([false, true, false, true, false]);
 });
 
-test("go idle by hand, then report activity and run the timers as before", async () => {
+test("go idle by hand", async () => {
     const { simulation, tab } = testWorld();
     // go idle on an element watched for clicks
     const element = document.createElement("div");
@@ -102,7 +102,7 @@ test("go idle by hand, then report activity and run the timers as before", async
     });
 });
 
-test("watch only the chosen events on the chosen element", async () => {
+test("watch chosen events", async () => {
     const { simulation, tab } = testWorld();
     // run the timers to idle
     const element = document.createElement("div");

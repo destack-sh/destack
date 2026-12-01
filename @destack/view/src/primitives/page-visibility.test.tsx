@@ -6,7 +6,7 @@ afterEach(() => {
     Reflect.deleteProperty(document, "visibilityState");
 });
 
-test("follow whether the page is visible, until disposed", () => {
+test("follow page visibility", () => {
     // start prerendered, then show and hide the page
     let state = "prerender";
     Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });

@@ -21,7 +21,7 @@ const note = defineObject({
     access: { permissions: { read: none() } },
 });
 
-test("render a view's loading fallbacks before any host mounts it, as a prerender does", () => {
+test("prerender loading fallbacks", () => {
     // render a list of notes and the page's space before a mount, each under its own loading boundary
     const html = renderToString(() =>
         createComponent(EnvironmentContext, {

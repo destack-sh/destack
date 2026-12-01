@@ -17,7 +17,7 @@ function refused(reason: string, data?: JsonValue): Failure {
     });
 }
 
-test("request the permission a grant lacks or a fresh sign-in from a page's person, and nothing for another refusal", () => {
+test("request a missing permission or sign-in", () => {
     // refuse a call for a grant, a step-up, and another reason
     const permission = {
         packageId: "package-01996ab0-0000-7000-8000-000000000001",

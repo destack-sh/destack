@@ -19,7 +19,7 @@ function typeInto(handler: (event: Event) => string, values: readonly string[]):
     });
 }
 
-test("insert a string mask's literals as the value grows, and stop at its length", () => {
+test("insert mask literals", () => {
     expect(
         typeInto(createInputMask("9999-99-99"), [
             "11111",
@@ -44,7 +44,7 @@ test("replace a pattern mask's matches", () => {
     expect(typeInto(mask, ["https://meet.goto.com/test"])).toEqual(["test"]);
 });
 
-test("write the value and the rest of the pattern onto the element before the field", () => {
+test("show the rest of the pattern", () => {
     // mask a date with a label before the field
     const label = document.createElement("label");
     const input = document.createElement("input");

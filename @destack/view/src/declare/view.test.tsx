@@ -39,7 +39,7 @@ const budget = defineObject({
     },
 });
 
-test("describe a declared view by its name, presented and opened types, categories, packages and render mode without loading its component", () => {
+test("describe a view without loading it", () => {
     // declare a view of notes calling a package, whose component never loads
     const counter = Package.of(notes, {});
     const view = defineView(
@@ -73,7 +73,7 @@ test("describe a declared view by its name, presented and opened types, categori
     ]);
 });
 
-test("bind a view's keys to its own package's actions, by each action's declaration key", () => {
+test("bind keys to package actions", () => {
     // bind the note's status and title setters in a notes view
     const view = defineView(
         {
@@ -91,7 +91,7 @@ test("bind a view's keys to its own package's actions, by each action's declarat
     });
 });
 
-test("open each object type in the scopes it lives in: space types in the space and home, account types in the account", () => {
+test("open types in their scopes", () => {
     // read the space's notes and the account's budgets
     const view = defineView(
         {

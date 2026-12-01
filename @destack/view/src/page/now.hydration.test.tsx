@@ -8,7 +8,7 @@ import { CurrentTime } from "./now.fixture.tsx";
 /** The server's HTML of the fixture, which renders before any time is known. */
 const { CurrentTime: html = "" } = await renderOnServer("src/page/now.fixture.tsx");
 
-test("render no time on the server, hydrate without a mismatch, then show the tab's time once mounted", async () => {
+test("hydrate time without mismatch", async () => {
     // collect the warnings hydration gives for nodes it misses
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 

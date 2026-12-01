@@ -33,7 +33,7 @@ async function read(response: Response) {
     };
 }
 
-test("answer a refused page load with its state's page, a starting app reloading", async () => {
+test("answer refused loads with a page", async () => {
     // refuse a page load while the app starts, and for a missing view
     const starting = await ViewState.document(
         refused(
@@ -116,7 +116,7 @@ test("answer a refused page load with its state's page, a starting app reloading
     `);
 });
 
-test("tell a page load from other requests, as browsers mark a document navigation", () => {
+test("detect document navigations", () => {
     // load a page, fetch from one, and load a frame
     expect([
         ViewState.isPageLoad(requested("navigate", "document")),

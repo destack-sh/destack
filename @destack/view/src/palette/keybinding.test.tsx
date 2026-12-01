@@ -7,7 +7,7 @@ import { Keybinding } from "./keybinding.ts";
 /** The package declaring the bound actions. */
 const TASKS = PackageId.parse("package-019f7480-0000-7000-8000-000000000001");
 
-test("bind an action to the person's keys, else to its declared ones", () => {
+test("bind the person's keys", () => {
     const complete = { packageId: TASKS, name: "complete" };
     const archive = { packageId: TASKS, name: "archive" };
     const pin = { packageId: TASKS, name: "pin" };

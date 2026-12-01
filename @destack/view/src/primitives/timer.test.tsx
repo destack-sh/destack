@@ -10,7 +10,7 @@ import {
     makeTimer,
 } from "./timer.ts";
 
-test("run a timeout once after its delay", async () => {
+test("run a timeout", async () => {
     const { simulation, tab } = testWorld();
     let count = 0;
     makeTimer(() => count++, 100, "timeout", tab.clock);
@@ -23,7 +23,7 @@ test("run a timeout once after its delay", async () => {
     expect([early, fired, count]).toEqual([0, 1, 1]);
 });
 
-test("run an interval every delay until cleared", async () => {
+test("run an interval", async () => {
     const { simulation, tab } = testWorld();
     let count = 0;
     const clear = makeTimer(() => count++, 100, "interval", tab.clock);
@@ -35,7 +35,7 @@ test("run an interval every delay until cleared", async () => {
     expect([fired, count]).toEqual([3, 3]);
 });
 
-test("stop a timer made in a root once the caller cleans it up", async () => {
+test("stop on cleanup", async () => {
     const { simulation, tab } = testWorld();
     let count = 0;
     const dispose = createPageRoot((disposeRoot) => {
@@ -50,7 +50,7 @@ test("stop a timer made in a root once the caller cleans it up", async () => {
     expect(count).toBe(1);
 });
 
-test("stop timers when their root is disposed", async () => {
+test("stop on root disposal", async () => {
     const { simulation, tab } = testWorld();
     let timeouts = 0;
     let intervals = 0;
@@ -67,7 +67,7 @@ test("stop timers when their root is disposed", async () => {
     expect([timeouts, intervals]).toEqual([0, 0]);
 });
 
-test("run a timeout once and an interval every fixed delay until disposed", async () => {
+test("run until disposed", async () => {
     const { simulation, tab } = testWorld();
     let timeouts = 0;
     let intervals = 0;
@@ -94,7 +94,7 @@ test("run a timeout once and an interval every fixed delay until disposed", asyn
     ]);
 });
 
-test("pause timers while their delay is false, keeping the waited share", async () => {
+test("pause while false", async () => {
     const { simulation, tab } = testWorld();
     // pause right away, then resume
     let timeouts = 0;
@@ -138,7 +138,7 @@ test("pause timers while their delay is false, keeping the waited share", async 
     ]);
 });
 
-test("stop an interval while its delay is false, and restart it after", async () => {
+test("restart an interval", async () => {
     const { simulation, tab } = testWorld();
     let count = 0;
     const [delay, setDelay] = createSignal<number | false>(100);
@@ -162,7 +162,7 @@ test("stop an interval while its delay is false, and restart it after", async ()
     expect([first, paused, count]).toEqual([1, 1, 2]);
 });
 
-test("run a timeout loop every fixed delay until disposed", async () => {
+test("loop timeouts", async () => {
     const { simulation, tab } = testWorld();
     let count = 0;
     const dispose = createPageRoot((disposeRoot) => {
@@ -178,7 +178,7 @@ test("run a timeout loop every fixed delay until disposed", async () => {
     expect([fired, count]).toEqual([3, 3]);
 });
 
-test("read a timeout loop's new delay only between runs", async () => {
+test("read new delays between runs", async () => {
     const { simulation, tab } = testWorld();
     // change the delay mid-wait
     let count = 0;
@@ -205,7 +205,7 @@ test("read a timeout loop's new delay only between runs", async () => {
     expect([second, early, count]).toEqual([2, 2, 3]);
 });
 
-test("stop a timeout loop after the run that reads a false delay, and restart it on a number", async () => {
+test("stop and restart a loop", async () => {
     const { simulation, tab } = testWorld();
     // stop after the run reading false
     let count = 0;
@@ -234,7 +234,7 @@ test("stop a timeout loop after the run that reads a false delay, and restart it
     expect([last, stopped, count]).toEqual([2, 2, 4]);
 });
 
-test("poll a computation right away and after each delay, stopping when disposed", async () => {
+test("poll a computation", async () => {
     const { simulation, tab } = testWorld();
     let calls = 0;
     const { polled, dispose } = createPageRoot(
@@ -257,7 +257,7 @@ test("poll a computation right away and after each delay, stopping when disposed
     expect([...values, polled(), calls]).toEqual([1, 2, 3, 3, 3]);
 });
 
-test("poll a computation again when its dependencies change", async () => {
+test("poll on dependency change", async () => {
     const { tab } = testWorld();
     const [source, setSource] = createSignal(0);
     const { polled, dispose } = createPageRoot(
@@ -276,7 +276,7 @@ test("poll a computation again when its dependencies change", async () => {
     expect([before, after]).toEqual([0, 1]);
 });
 
-test("pass the initial value to a polled computation's first run", async () => {
+test("seed the first poll", async () => {
     const { tab } = testWorld();
     const { polled, dispose } = createPageRoot(
         (disposeRoot) => ({
@@ -317,7 +317,7 @@ test("poll at a reactive delay", async () => {
     expect(values).toEqual([1, 2, 3]);
 });
 
-test("poll on each delay before the accessor is first read", async () => {
+test("poll before first read", async () => {
     const { simulation, tab } = testWorld();
     let calls = 0;
     const { polled, dispose } = createPageRoot(
@@ -337,7 +337,7 @@ test("poll on each delay before the accessor is first read", async () => {
     expect(value).toBe(3);
 });
 
-test("count the delays that pass from zero, at a fixed or reactive delay", async () => {
+test("count delays", async () => {
     const { simulation, tab } = testWorld();
     // count at a fixed delay
     const fixed = createPageRoot(

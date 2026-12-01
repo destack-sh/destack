@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { OpenRequest, ViewAddress } from "./address.ts";
 
-test("write a location in an installation's view as an open path and read it back", () => {
+test("roundtrip a view location", () => {
     const address = ViewAddress.parse({
         space: "@ada/team",
         installation: "tasks",
@@ -18,7 +18,7 @@ test("write a location in an installation's view as an open path and read it bac
     });
 });
 
-test("write a space's front as an open path naming the space alone, and read it back", () => {
+test("roundtrip a space's front", () => {
     const path = OpenRequest.path({ kind: "space", space: "@ada/team" });
     const read = OpenRequest.read(new URL(path, "https://home.example"));
 
@@ -28,7 +28,7 @@ test("write a space's front as an open path naming the space alone, and read it 
     });
 });
 
-test("read no request from an open path naming an installation without its view", () => {
+test("read nothing without a view", () => {
     const url = new URL("https://home.example/.destack/open?space=%40ada&installation=tasks");
 
     expect(OpenRequest.read(url)).toBeUndefined();

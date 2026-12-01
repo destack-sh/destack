@@ -4,7 +4,7 @@ import { flush } from "solid-js";
 import { createReducedMotion } from "./index.ts";
 import { createPageRoot, frame } from "../test/dom.ts";
 
-test("hold motion still while the motion scale reads zero, and follow it as it changes", async () => {
+test("follow the motion scale", async () => {
     // pin the scale on the element, the test DOM resolving only an element's own custom properties
     const element = document.createElement("span");
     document.body.append(element);

@@ -11,7 +11,7 @@ const PLEX_MONO = fileURLToPath(
     ),
 );
 
-test("read a font file's family and adjust each local fallback to its metrics", async () => {
+test("adjust font fallbacks", async () => {
     // read IBM Plex Mono
     const font = await readFont(await testHost().files.readFile(PLEX_MONO));
 

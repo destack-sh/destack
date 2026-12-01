@@ -18,7 +18,7 @@ function press(key: string, timeStamp = 0, metaKey = false): KeyPress & { timeSt
     return { key, code: `Key${key.toUpperCase()}`, timeStamp, ...modifiers };
 }
 
-test("run a shortcut by its strokes, telling what may follow the first", () => {
+test("run a shortcut by strokes", () => {
     const sequence = new ShortcutSequence<string>();
     const first = sequence.press(press("g"), BINDINGS, true);
     flush();
@@ -43,7 +43,7 @@ test("run a shortcut by its strokes, telling what may follow the first", () => {
     });
 });
 
-test("hold a modifier between strokes, and leave a key that follows none", () => {
+test("hold modifiers between strokes", () => {
     const sequence = new ShortcutSequence<string>();
     const pressed = [
         sequence.press(press("k", 0, true), BINDINGS, true),
@@ -63,7 +63,7 @@ test("hold a modifier between strokes, and leave a key that follows none", () =>
     ]);
 });
 
-test("forget a stroke another does not follow in time", () => {
+test("forget late strokes", () => {
     const sequence = new ShortcutSequence<string>();
     sequence.press(press("g"), BINDINGS, true);
 
@@ -73,7 +73,7 @@ test("forget a stroke another does not follow in time", () => {
     });
 });
 
-test("prefer the longer of two shortcuts that start the same", () => {
+test("prefer longer shortcuts", () => {
     const sequence = new ShortcutSequence<string>();
     const bindings = [...BINDINGS, { key: "g", target: "go" }];
 

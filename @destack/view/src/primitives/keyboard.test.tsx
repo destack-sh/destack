@@ -35,7 +35,7 @@ function press(...names: string[]): void {
     }
 }
 
-test("follow the keys held down, in the order pressed", () => {
+test("follow held keys", () => {
     const observed = createPageRoot((disposeRoot) => {
         const keys = createKeyDownList();
         const seen = [keys()];
@@ -57,7 +57,7 @@ test("follow the keys held down, in the order pressed", () => {
     expect(observed).toEqual([[], ["A"], [], ["ALT", "Q"], []]);
 });
 
-test("forget every held key once Meta is released, as some platforms send no other key-up", () => {
+test("forget keys on Meta release", () => {
     const observed = createPageRoot((disposeRoot) => {
         const keys = createKeyDownList();
         key("Meta", "keydown", { metaKey: true });
@@ -91,7 +91,7 @@ test("follow the latest key-down event", () => {
     expect(observed).toEqual(["a", "Alt", "Alt"]);
 });
 
-test("follow the key held alone, and the sequence of held sets", () => {
+test("follow the lone key", () => {
     const observed = createPageRoot((disposeRoot) => {
         // hold a alone, then Alt and q together
         const held = createCurrentlyHeldKey();
@@ -124,7 +124,7 @@ test("follow the key held alone, and the sequence of held sets", () => {
     ]);
 });
 
-test("follow whether a key is held alone, preventing its default", () => {
+test("follow a held key", () => {
     const observed = createPageRoot((disposeRoot) => {
         const isHeld = createKeyHold("ALT");
         const before = isHeld();
@@ -140,7 +140,7 @@ test("follow whether a key is held alone, preventing its default", () => {
     expect(observed).toEqual([false, true, true, false]);
 });
 
-test("call back for a key going down on the document while enabled, until disposed", () => {
+test("call back on key down", () => {
     // listen to Escape, disabled at first
     const keys: string[] = [];
     const dispose = createPageRoot((disposeRoot) => {
@@ -164,7 +164,7 @@ test("call back for a key going down on the document while enabled, until dispos
     expect(keys).toEqual(["Escape", "Escape"]);
 });
 
-test("fire a shortcut on its full combination only, preventing its default", () => {
+test("fire on full combinations", () => {
     let fired = 0;
     const prevented = createPageRoot((disposeRoot) => {
         createShortcut(["Control", "Shift", "A"], () => fired++);
@@ -186,7 +186,7 @@ test("fire a shortcut on its full combination only, preventing its default", () 
     expect([fired, prevented]).toEqual([1, true]);
 });
 
-test("fire again on each press of the last key while the rest stay held", () => {
+test("fire on repeated last keys", () => {
     let fired = 0;
     createPageRoot((disposeRoot) => {
         createShortcut(["Control", "A"], () => fired++);
@@ -202,7 +202,7 @@ test("fire again on each press of the last key while the rest stay held", () => 
     expect(fired).toBe(2);
 });
 
-test("fire a Meta shortcut on every press, though some platforms send no key-up for the rest", () => {
+test("fire Meta shortcuts reliably", () => {
     let fired = 0;
     const prevented = createPageRoot((disposeRoot) => {
         createShortcut(["Meta", "P"], () => fired++);
@@ -220,7 +220,7 @@ test("fire a Meta shortcut on every press, though some platforms send no key-up 
     expect([fired, prevented]).toEqual([2, [true, true]]);
 });
 
-test("keep quiet in fields when told to, and fire anywhere else", () => {
+test("stay quiet in fields", () => {
     // press S in an input, a textarea, a select, an editable element and the body
     const input = document.createElement("input");
     const textarea = document.createElement("textarea");
@@ -246,7 +246,7 @@ test("keep quiet in fields when told to, and fire anywhere else", () => {
     expect([quiet, loud]).toEqual([1, 5]);
 });
 
-test("fire a shortcut pressed in any order when told to, and only in order otherwise", () => {
+test("fire in any order", () => {
     // press Control, Shift, M in the other order
     let anyOrder = 0;
     let inOrder = 0;
@@ -263,7 +263,7 @@ test("fire a shortcut pressed in any order when told to, and only in order other
     expect([anyOrder, inOrder]).toEqual([1, 0]);
 });
 
-test("fire a shortcut once until its keys are released, in any order", () => {
+test("fire once until released", () => {
     let fired = 0;
     createPageRoot((disposeRoot) => {
         createShortcut(["Control", "Shift", "M"], () => fired++, {
@@ -284,7 +284,7 @@ test("fire a shortcut once until its keys are released, in any order", () => {
     expect(fired).toBe(2);
 });
 
-test("read the letter Option types on Command platforms from its physical key", () => {
+test("read Option letters physically", () => {
     let fired = 0;
     createPageRoot((disposeRoot) => {
         createShortcut(["Alt", "D"], () => fired++);

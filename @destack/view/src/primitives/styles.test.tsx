@@ -50,7 +50,7 @@ test("read the root's font size", () => {
     expect(size).toBe(20);
 });
 
-test("follow the rem size after the probe's first resize, cleaning up the probe", () => {
+test("follow the rem size", () => {
     resizes = [];
     const before = disconnections;
     const { remSize, dispose } = createRoot((disposeRoot) => ({

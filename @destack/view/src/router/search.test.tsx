@@ -32,7 +32,7 @@ const notes = {
     tags: parseAsArrayOf(parseAsString).withDefault([]),
 };
 
-test("read each value from its text, refusing text that names none", () => {
+test("parse values from text", () => {
     expect([
         [parseAsInteger.parse("12"), parseAsInteger.parse("1.5"), parseAsInteger.parse("a")],
         [parseAsFloat.parse("1.5"), parseAsFloat.parse(""), parseAsFloat.parse("x")],
@@ -67,7 +67,7 @@ test("read each value from its text, refusing text that names none", () => {
     ]);
 });
 
-test("write links to values, leaving defaults out and keeping the base's other values and fragment", async () => {
+test("write value links", async () => {
     const serialize = createSerializer(notes, { urlKeys: { query: "q" } });
 
     expect([
@@ -129,7 +129,7 @@ function renderPage<Exposed>(path: string, read: () => Exposed) {
     return exposed;
 }
 
-test("follow values with their defaults, writing them back and replacing invalid or default text", () => {
+test("follow values with defaults", () => {
     // open the list with an invalid page, a default sort and a search under its short key, which the page rewrites at once
     const page = renderPage("/notes?q=milk&page=x&sort=title", () =>
         useQueryStates(notes, { urlKeys: { query: "q" } }),
@@ -153,7 +153,7 @@ test("follow values with their defaults, writing them back and replacing invalid
     ]);
 });
 
-test("follow one value, null without a default, and remove it by setting null", () => {
+test("follow one value", () => {
     const page = renderPage("/notes?tag=work", () => useQueryState("tag", parseAsString));
     const [tag, setTag] = page.value ?? [];
     const before = tag?.();
@@ -163,7 +163,7 @@ test("follow one value, null without a default, and remove it by setting null", 
     expect([before, tag?.(), page.search?.()]).toEqual(["work", null, ""]);
 });
 
-test("load values from an address or a query outside a component, at their defaults where missing or invalid", () => {
+test("load values outside components", () => {
     const load = createLoader(notes, { urlKeys: { query: "q" } });
 
     expect([
@@ -175,7 +175,7 @@ test("load values from an address or a query outside a component, at their defau
     ]);
 });
 
-test("set values from the current ones, resolve to the written query, and remove them all with null", async () => {
+test("set from current values", async () => {
     // add a tag from the current tags, then remove every value
     const page = renderPage("/notes?tags=a", () => useQueryStates(notes));
     const [values, set] = page.value ?? [];
@@ -188,7 +188,7 @@ test("set values from the current ones, resolve to the written query, and remove
     expect([added, page.search?.()]).toEqual([[["a", "b"], "tags=a%2Cb", "?tags=a%2Cb"], ""]);
 });
 
-test("follow one value as text without a parser, and set it from the current one", () => {
+test("follow raw text values", () => {
     const page = renderPage("/notes?q=mi", () => useQueryState("q"));
     const [query, setQuery] = page.value ?? [];
     void setQuery?.((old) => `${old ?? ""}lk`);

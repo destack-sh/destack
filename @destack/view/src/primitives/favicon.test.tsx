@@ -117,7 +117,7 @@ async function flushPending(): Promise<void> {
     flush();
 }
 
-test("make the favicon link when there is none, removing it on dispose", () => {
+test("create and remove the link", () => {
     const favicon = makeFavicon("/a.svg");
     const made = iconHref();
     favicon.setHref("/b.svg");
@@ -127,7 +127,7 @@ test("make the favicon link when there is none, removing it on dispose", () => {
     expect([made, changed, iconHref()]).toEqual(["/a.svg", "/b.svg", null]);
 });
 
-test("take over an existing link, putting back its address or its missing one, in nested order", () => {
+test("take over an existing link", () => {
     // take over a link with an address, twice, then one without
     const link = document.createElement("link");
     link.rel = "icon";
@@ -157,7 +157,7 @@ test("drive the link of another relation", () => {
     expect([shown, iconHref()]).toEqual(["/touch.png", null]);
 });
 
-test("follow a reactive favicon address, putting back the link on cleanup", async () => {
+test("follow a reactive address", async () => {
     const { tab } = testWorld();
     const [href, setHref] = createSignal("/first.svg", { ownedWrite: true });
     const observed = createPageRoot((disposeRoot) => {
@@ -174,7 +174,7 @@ test("follow a reactive favicon address, putting back the link on cleanup", asyn
     expect([observed, iconHref()]).toEqual([["/first.svg", ["/second.svg", true]], null]);
 });
 
-test("cycle favicon frames every interval, pausing, resuming and stopping after the last unless looping", async () => {
+test("cycle frames", async () => {
     const { simulation, tab } = testWorld();
     const looping = makeFaviconAnimation(
         ["/1.png", "/2.png", "/3.png"],
@@ -212,7 +212,7 @@ test("cycle favicon frames every interval, pausing, resuming and stopping after 
     });
 });
 
-test("cycle reactive frames, starting over when they change and pausing while the page is hidden", async () => {
+test("cycle reactive frames", async () => {
     const { simulation, tab } = testWorld();
     const [frames, setFrames] = createSignal<readonly string[]>(["/1.png", "/2.png"], {
         ownedWrite: true,
@@ -259,7 +259,7 @@ test("cycle reactive frames, starting over when they change and pausing while th
     });
 });
 
-test("draw a count, a capped count, a text or a dot as a badge, and nothing for falsy values", async () => {
+test("draw badges", async () => {
     // draw each kind of value
     const values = [3, 150, "new", true, 0, false, undefined, ""] as const;
     const hrefs: string[] = [];
@@ -282,7 +282,7 @@ test("draw a count, a capped count, a text or a dot as a badge, and nothing for 
     ]);
 });
 
-test("keep the plain favicon, reporting why, when its image fails to load", async () => {
+test("keep the favicon on failure", async () => {
     const reported: unknown[] = [];
     vi.stubGlobal("reportError", (error: unknown) => reported.push(error));
     const badge = makeFaviconBadge("error:missing.png", 3);
@@ -305,7 +305,7 @@ test("keep the plain favicon, reporting why, when its image fails to load", asyn
     ]);
 });
 
-test("leave the restored favicon alone when a drawing settles after disposal", async () => {
+test("skip late drawings", async () => {
     const link = document.createElement("link");
     link.rel = "icon";
     link.setAttribute("href", "/original.svg");
@@ -317,7 +317,7 @@ test("leave the restored favicon alone when a drawing settles after disposal", a
     expect(iconHref()).toBe("/original.svg");
 });
 
-test("draw a progress ring's track, and its arc from the top for a positive share, clamped", async () => {
+test("draw a progress ring", async () => {
     const hrefs: string[] = [];
     for (const progress of [undefined, 0, 50, 150] as const) {
         const ring = makeFaviconProgress("/base.png", progress, {
@@ -337,7 +337,7 @@ test("draw a progress ring's track, and its arc from the top for a positive shar
     ]);
 });
 
-test("redraw a reactive badge and ring, applying only the latest drawing", async () => {
+test("redraw reactively", async () => {
     const { tab } = testWorld();
     const [count, setCount] = createSignal<number>(1, { ownedWrite: true });
     const [progress, setProgress] = createSignal<number | undefined>(10, { ownedWrite: true });
@@ -365,7 +365,7 @@ test("redraw a reactive badge and ring, applying only the latest drawing", async
     expect(observed).toEqual(["text 3 #ffffff", true, new URL("/ring.png", document.baseURI).href]);
 });
 
-test("show the favicon of the device's scheme, following its changes and new icons", async () => {
+test("follow the device scheme", async () => {
     const { tab } = testWorld();
     // follow the scheme without an owner
     tab.display.emulate({ [DARK]: true });
@@ -401,7 +401,7 @@ test("show the favicon of the device's scheme, following its changes and new ico
     });
 });
 
-test("refuse an animation without frames, which would point the favicon at the page", () => {
+test("refuse empty animations", () => {
     expect(() => makeFaviconAnimation([], {}, testBrowser().clock)).toThrow(
         new RangeError("the favicon animation has no frame 0"),
     );

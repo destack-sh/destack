@@ -53,7 +53,7 @@ async function flushPending(): Promise<void> {
     flush();
 }
 
-test("follow a permission's state from unknown through its answer and changes", async () => {
+test("follow a permission's state", async () => {
     // query the camera and an unqueryable permission
     const camera = new StubStatus("camera", "denied");
     stubPermissions({ camera });

@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { NotReadyError } from "solid-js";
 import { createAudio, makeAudio, makeAudioPlayer } from "./audio.ts";
 
-test("play nothing on the server, keeping the length pending", () => {
+test("play nothing on the server", () => {
     const audio = createAudio("sound.mp3");
     let duration: unknown;
     try {

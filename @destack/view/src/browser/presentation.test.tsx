@@ -93,7 +93,7 @@ async function placing(environment: ReturnType<Simulation["environment"]>) {
     return { storage, place };
 }
 
-test("present a page in its person's language, their display settings' style and their keybindings, offering no commands once they turn the package off, and its device's own values over theirs", async () => {
+test("present in the person's settings", async () => {
     // place the person's dark appearance and their keybinding of the archive command, each under its own id
     await using simulation = testSimulation();
     const environment = simulation.environment("page");
@@ -149,7 +149,7 @@ test("present a page in its person's language, their display settings' style and
     });
 });
 
-test("present a page to an anonymous visitor in the browser's language and the theme's defaults, without keybindings of their own", () => {
+test("present to an anonymous visitor", () => {
     // present the notes page to a visitor, who keeps no settings anywhere
     const { home: _home, ...context } = page.context;
     const visited: Page = { ...page, context: { ...context, user: ANONYMOUS } };
@@ -162,7 +162,7 @@ test("present a page to an anonymous visitor in the browser's language and the t
     });
 });
 
-test("show a person the theme they chose, else Destack's, and a visitor the page's", async () => {
+test("show the chosen theme", async () => {
     // give the page a theme of its own, and place the person's choice of another
     await using simulation = testSimulation();
     const { storage, place } = await placing(simulation.environment("page"));
@@ -190,7 +190,7 @@ test("show a person the theme they chose, else Destack's, and a visitor the page
     );
 });
 
-test("remember a person's last presentation per installation, and miss an unknown or older one", () => {
+test("remember the last presentation", () => {
     // keep a presentation for the person, then read it back, for another person and from an older shape
     const storage = new SimulatedStorage();
     const presented = Presentation.resolve(page, { locale: "de-AT", chain: [] }, [], []);

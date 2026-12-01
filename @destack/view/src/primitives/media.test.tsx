@@ -10,7 +10,7 @@ import { createBreakpoints, createMediaQuery, sortBreakpoints } from "./media.ts
 /** The breakpoints of the tests. */
 const BREAKPOINTS = { sm: "640px", lg: "1024px", xl: "1280px" };
 
-test("match each breakpoint whose minimum width the viewport reaches, keyed by the last", async () => {
+test("match reached breakpoints", async () => {
     // match nothing, then small, then small and large
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -41,7 +41,7 @@ test("match each breakpoint whose minimum width the viewport reaches, keyed by t
     ]);
 });
 
-test("query breakpoints as minimum widths by default, or as another feature", async () => {
+test("query by feature", async () => {
     // record the queries each feature asks the display
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -65,7 +65,7 @@ test("query breakpoints as minimum widths by default, or as another feature", as
     ]);
 });
 
-test("follow a breakpoint as its query starts and stops matching", async () => {
+test("follow breakpoint changes", async () => {
     // widen the viewport past the small breakpoint, then narrow it again
     const { tab } = testWorld();
     const { matches, dispose } = createPageRoot(
@@ -83,7 +83,7 @@ test("follow a breakpoint as its query starts and stops matching", async () => {
     expect([widened, narrowed]).toEqual([{ sm: true, lg: false, xl: false, key: "sm" }, false]);
 });
 
-test("keep the breakpoints read once when told not to watch changes", async () => {
+test("read breakpoints once", async () => {
     // read the breakpoints narrow, then widen the display past the small breakpoint
     const { tab } = testWorld();
     const { breakpoints, dispose } = createPageRoot(
@@ -124,7 +124,7 @@ test("follow whether a media query matches", async () => {
     expect([before, after]).toEqual([false, true]);
 });
 
-test("sort breakpoints from the narrowest to the widest", () => {
+test("sort breakpoints", () => {
     expect(Object.entries(sortBreakpoints({ fhd: "1920px", hd: "1280px", sd: "720px" }))).toEqual([
         ["sd", "720px"],
         ["hd", "1280px"],

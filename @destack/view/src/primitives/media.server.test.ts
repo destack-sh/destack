@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { createBreakpoints, createMediaQuery } from "./media.ts";
 
-test("answer media queries and breakpoints with their fallbacks on the server", () => {
+test("fall back on the server", () => {
     // name the last fallback breakpoint that matches as the key, here the narrower one
     const matches = createBreakpoints(
         { sm: "640px", lg: "1024px" },

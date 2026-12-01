@@ -48,7 +48,7 @@ const panel = defineExample({
     render: () => <Panel />,
 });
 
-test("play each step on a rendered example: click, press, fill, a held pointer and the wheel", async () => {
+test("play scenario steps", async () => {
     // click the counter, press a key on it, fill the field, hold the secondary button and turn the wheel
     await using driver = ViewDriver.start({ examples: [panel] });
     const counter = { role: "button" };
@@ -72,7 +72,7 @@ test("play each step on a rendered example: click, press, fill, a held pointer a
     });
 });
 
-test("press as a pen or a finger where the scenario's globals say so", async () => {
+test("press as pen or finger", async () => {
     // press the counter with each kind of pointer
     const events: unknown[] = [];
     for (const pointer of ["pen", "touch"] as const) {

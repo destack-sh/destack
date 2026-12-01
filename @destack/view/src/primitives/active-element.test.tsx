@@ -14,7 +14,7 @@ function button(): HTMLButtonElement {
     return element;
 }
 
-test("call back with the focused element as focus moves, until cleared or disposed", () => {
+test("call back on focus moves", () => {
     // listen in a root, focus, and dispose
     const target = button();
     const seen: (Element | null)[] = [];
@@ -34,7 +34,7 @@ test("call back with the focused element as focus moves, until cleared or dispos
     expect(seen).toEqual([target, target]);
 });
 
-test("follow the focused element, null while the body holds the focus", () => {
+test("follow the focused element", () => {
     const target = button();
     const observed = createRoot((disposeRoot) => {
         const active = createActiveElement();
@@ -53,7 +53,7 @@ test("follow the focused element, null while the body holds the focus", () => {
     expect(observed).toEqual([null, target, null]);
 });
 
-test("report whether a ref's element holds the focus, until disposed", () => {
+test("report a ref's focus", () => {
     const target = button();
     const seen: boolean[] = [];
     createRoot((disposeRoot) => {

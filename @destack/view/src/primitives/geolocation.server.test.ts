@@ -20,7 +20,7 @@ function read(accessor: () => { latitude: number }): number | string {
     }
 }
 
-test("stay pending on the server unless seeded, and measure from the seed", async () => {
+test("stay pending on the server", async () => {
     const refused = await refusal(makeGeolocation()[0]());
 
     expect({

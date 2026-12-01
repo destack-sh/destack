@@ -17,7 +17,7 @@ async function hero(): Promise<Uint8Array<ArrayBuffer>> {
     return new Uint8Array(await image.png().toBuffer());
 }
 
-test("render each rendition of an image once, reading it from the build's cache by digest, width and format", async () => {
+test("cache image renditions", async () => {
     // render a wide PNG twice through one cache, counting what each pass writes
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");
@@ -43,7 +43,7 @@ test("render each rendition of an image once, reading it from the build's cache 
     }).toEqual({ firstWrites: first.files.length - 1, secondWrites: 0, isSame: true });
 });
 
-test("render an image's source set up to its own width in AVIF, WebP and its format, with a blurred rendition", async () => {
+test("render image source sets", async () => {
     // transform a wide PNG
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");
@@ -70,7 +70,7 @@ test("render an image's source set up to its own width in AVIF, WebP and its for
     });
 });
 
-test("build an imported image into metadata whose source set the build emits", async () => {
+test("build imported images", async () => {
     // build a module importing a PNG
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -105,7 +105,7 @@ test("build an imported image into metadata whose source set the build emits", a
     }).toEqual({ files: 15, size: [1200, 600, "png"], srcSet: 15, original: true });
 });
 
-test("plan an image's files at each width below its own and its own, in the formats and its own", () => {
+test("plan image files", () => {
     expect(imageFiles(1000, "png", { widths: [640, 828, 1920], formats: ["avif"] })).toEqual([
         { width: 640, format: "avif" },
         { width: 640, format: "png" },

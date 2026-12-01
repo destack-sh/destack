@@ -1,9 +1,8 @@
-// @vitest-environment node
-import { expect, refusal, test } from "@destack/test";
+import { expect, refusal, test, afterAll, beforeAll } from "@destack/test";
 import { present, schema, Version } from "@destack/schema";
 import { fileURLToPath } from "node:url";
-import { Workspace, CompilerPool } from "@destack/build";
-import { testStore, testSimulation } from "@destack/build/test";
+import { Workspace, CompilerPool, type LocalBuildStore } from "@destack/build";
+import { testStore, testSimulation, PackageCopy } from "@destack/build/test";
 import { ACTION_KIND } from "@destack/object";
 import { VIEW_KIND } from "../declare/view.ts";
 import { PackageVersion, type DeclarationDescription } from "@destack/package";
@@ -12,8 +11,11 @@ import { destackTheme } from "@destack/theme/declare";
 import { viewExtension } from "./build.ts";
 import { viewPlugins } from "./plugin.ts";
 import { Toolchain } from "@destack/check/toolchain";
-import { join } from "node:path";
+import { join, dirname, normalize } from "node:path";
 import { testHost } from "@destack/test/host";
+import type { Simulation } from "@destack/environment/simulation";
+
+// @vitest-environment node
 
 /** The notebook package, which declares a notebooks view. */
 const NOTEBOOK = fileURLToPath(new URL("../../tests/fixture/notebook/", import.meta.url));
@@ -69,7 +71,7 @@ function invoke(
     return Reflect.apply(hook.handler, undefined, parameters);
 }
 
-test("split each view into a browser chunk, starting the device worker from its start module alone", async () => {
+test("split views into chunks", async () => {
     // build the notebook package's browser output
     await using simulation = testSimulation();
     await using store = await testStore();
@@ -106,7 +108,7 @@ test("split each view into a browser chunk, starting the device worker from its 
     ]).toEqual([["notebooks"], true, true, true, ["worker"]]);
 });
 
-test("derive the view workload rendering an app's client views on each server output", async () => {
+test("derive the view workload", async () => {
     // build the notes app, whose views render on the client
     await using simulation = testSimulation();
     await using store = await testStore();
@@ -134,7 +136,7 @@ test("derive the view workload rendering an app's client views on each server ou
     });
 });
 
-test("link an app's image, inlining the builtins it runs with", async () => {
+test("link an app's image", async () => {
     // build and link the notes app
     await using simulation = testSimulation();
     await using store = await testStore();
@@ -146,11 +148,11 @@ test("link an app's image, inlining the builtins it runs with", async () => {
     const root = await store.root(image);
 
     // read the linked root's browser modules and source maps
-    const scripts = (await root.files()).filter(
+    const browserScripts = (await root.files()).filter(
         (file) => file.path.startsWith("output/browser/") && /\.[cm]?js$/u.test(file.path),
     );
     const mapped = new Set((await root.sourceMaps()).map((each) => each.generated));
-    const unmapped = scripts
+    const unmapped = browserScripts
         .filter((file) => file.size > 0 && !mapped.has(file.path))
         .map((file) => file.path);
     // expect source maps for all but the facades and the worker start
@@ -163,17 +165,17 @@ test("link an app's image, inlining the builtins it runs with", async () => {
 
     // expect the exports to import nothing, every builtin inlined
     const output = present(root.manifest.outputs["browser"], "the browser output");
-    const imported = Object.values(output.exports).flatMap((each) => each.imports);
+    const imports = Object.values(output.exports).flatMap((each) => each.imports);
     expect({
         exports: Object.keys(output.exports).toSorted(),
-        imported: [...new Set(imported)].toSorted(),
+        imported: [...new Set(imports)].toSorted(),
     }).toEqual({
         exports: ["./device", "./object", "./objects", "./package", "./view", "./view/notebooks"],
         imported: [],
     });
 });
 
-test("generate a view's mount with its theme, actions and capabilities", async () => {
+test("generate a view's mount", async () => {
     // compile a package with a view, a theme, three actions, the network and the camera
     const owner = PackageVersion.parse({
         id: "package-01996ab0-0000-7000-8000-00000000000c",
@@ -340,7 +342,7 @@ test("generate a view's mount with its theme, actions and capabilities", async (
     ]);
 });
 
-test("refuse Solid server functions in a browser output", async () => {
+test("refuse server functions in browsers", async () => {
     // transform a module declaring a server function through the framework plugin
     const [framework] = flatten(viewPlugins(false));
 
@@ -359,7 +361,7 @@ test("refuse Solid server functions in a browser output", async () => {
     ]);
 });
 
-test("serve a view live, sending a component's hot update when it is saved", async () => {
+test("serve views live", async () => {
     // serve the notes package and load its component, as a page does
     await using store = await testStore();
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
@@ -397,12 +399,12 @@ test("serve a view live, sending a component's hot update when it is saved", asy
 
     // save the component, restoring it after its update
     const path = join(NOTES, "src/view/app.tsx");
-    const source = await files.readTextFile(path);
+    const text = await files.readTextFile(path);
     try {
-        await files.writeTextFile(path, `${source}\n`);
+        await files.writeTextFile(path, `${text}\n`);
         await updated.promise;
     } finally {
-        await files.writeTextFile(path, source);
+        await files.writeTextFile(path, text);
         socket.close();
     }
 
@@ -419,5 +421,221 @@ test("serve a view live, sending a component's hot update when it is saved", asy
             ["connected", undefined],
             ["update", [["js-update", "/src/view/app.tsx"]]],
         ],
+    });
+});
+
+/** The site fixture, a package declaring one static view. */
+const SITE = new URL("../../tests/fixture/site/source/", import.meta.url);
+
+/** The outputs a static view's package ships: the browser's, and Bun's rendering its pages. */
+const OUTPUTS = {
+    browser: { kind: "module", runtime: "browser" },
+    bun: { kind: "module", runtime: "bun" },
+} as const;
+
+/** The world the test builds in. */
+let simulation: Simulation;
+/** The checkout's test store. */
+let store: LocalBuildStore;
+/** The compilers building into the store. */
+let compilers: CompilerPool;
+/** The site's copy. */
+let source: PackageCopy;
+
+beforeAll(async () => {
+    simulation = testSimulation();
+    store = await testStore();
+    compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    source = await PackageCopy.open(SITE, compilers);
+});
+
+afterAll(async () => {
+    await source[Symbol.asyncDispose]();
+    await compilers[Symbol.asyncDispose]();
+    await store[Symbol.asyncDispose]();
+    await simulation[Symbol.asyncDispose]();
+});
+
+/** List the module scripts a page loads. */
+function scripts(document: string): string[] {
+    return [...document.matchAll(/<script type="module"[^>]* src="([^"]+)"/gu)].map(
+        (match) => match[1] ?? "",
+    );
+}
+
+/** Read a module file's name without its directory, hash or extension. */
+function moduleName(path: string): string {
+    return path.slice(path.lastIndexOf("/") + 1).replace(/(?:-[\w-]+)?\.js$/u, "");
+}
+
+/** List the stylesheets a page links. */
+function stylesheets(document: string): string[] {
+    return [...document.matchAll(/<link rel="stylesheet" href="([^"]+)"/gu)].map(
+        (match) => match[1] ?? "",
+    );
+}
+
+/** List the font files a page preloads. */
+function fonts(document: string): string[] {
+    return [...document.matchAll(/<link rel="preload" as="font"[^>]* href="([^"]+)"/gu)].map(
+        (match) => match[1] ?? "",
+    );
+}
+
+/** List the text of a page's headings. */
+function headings(document: string): string[] {
+    return [...document.matchAll(/<h1[^>]*>([^<]*)<\/h1>/gu)].map((match) => match[1] ?? "");
+}
+
+test("prerender static pages", async () => {
+    // build the package with no output requested, the view requesting its own
+    const build = await source.build({ outputs: OUTPUTS });
+    const distributed = new Set((await build.references()).map((file) => file.path));
+    const read = async (path: string) =>
+        new TextDecoder().decode(await build.load(`output/browser/view/site/${path}`));
+
+    // read the view, and each page's headings, stylesheets and the scripts it loads
+    const view = build.manifest.outputs["browser"]?.views["site"];
+    const pages = await Promise.all(
+        ["index.html", "about/index.html", "404.html"].map(async (path) => {
+            const page = await read(path);
+
+            return {
+                path,
+                headings: headings(page),
+                stylesheets: stylesheets(page),
+                scripts: scripts(page),
+            };
+        }),
+    );
+    const entry = `/${view?.entrypoint ?? ""}`;
+    const linked = (view?.stylesheets ?? []).map((path) => `/${path}`);
+
+    // list the browser scripts carrying the site's origin, which only its build reads
+    const browserScripts = [...distributed].filter(
+        (path) => path.startsWith("output/browser/") && path.endsWith(".js"),
+    );
+    const carrying = [];
+    for (const path of browserScripts) {
+        const text = new TextDecoder().decode(await build.load(path));
+        if (text.includes("https://example.test")) {
+            carrying.push(path);
+        }
+    }
+    expect({
+        outputs: Object.keys(build.manifest.outputs).toSorted(),
+        render: view?.render,
+        isEntryDistributed: view === undefined ? false : distributed.has(view.entrypoint),
+        carrying,
+        pages,
+        sitemap: await read("sitemap.xml"),
+        favicon: await read("favicon.svg"),
+        logo: (await read("index.html"))
+            .match(/<img[^>]* src="([^"]+)"/u)?.[1]
+            ?.replace(/-[\w-]+\.png$/u, ".png"),
+        fonts: [...new Set(fonts(await read("index.html")).map((href) => dirname(href)))],
+    }).toEqual({
+        outputs: ["browser", "bun"],
+        render: { mode: "static" },
+        isEntryDistributed: true,
+        carrying: [],
+        pages: [
+            { path: "index.html", headings: ["Home"], stylesheets: linked, scripts: [entry] },
+            {
+                path: "about/index.html",
+                headings: ["About"],
+                stylesheets: linked,
+                scripts: [entry],
+            },
+            { path: "404.html", headings: ["Missing"], stylesheets: linked, scripts: [entry] },
+        ],
+        sitemap: [
+            `<?xml version="1.0" encoding="UTF-8"?>`,
+            `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`,
+            `  <url><loc>https://example.test/</loc></url>`,
+            `  <url><loc>https://example.test/about/</loc></url>`,
+            `</urlset>`,
+            ``,
+        ].join("\n"),
+        favicon: '<svg xmlns="http://www.w3.org/2000/svg"/>\n',
+        logo: "/.destack/asset/logo.png",
+        // address the view library's fonts where the origin publishes assets, as the package's own
+        fonts: ["/.destack/asset"],
+    });
+});
+
+/** The islands fixture, a static view whose counter alone hydrates. */
+const ISLANDS = new URL("../../tests/fixture/islands/source/", import.meta.url);
+
+/** List the package's own chunks a module imports statically, and those it loads on demand. */
+async function imported(
+    read: (path: string) => Promise<string>,
+    entry: string,
+): Promise<{ readonly loaded: string[]; readonly deferred: string[] }> {
+    // follow each relative static import from the entry, collecting the dynamic ones
+    const loaded = new Set<string>();
+    const deferred = new Set<string>();
+    const pending = [entry];
+    for (let path = pending.pop(); path !== undefined; path = pending.pop()) {
+        if (!loaded.has(path)) {
+            loaded.add(path);
+            const code = await read(path);
+            const directory = path.slice(0, path.lastIndexOf("/") + 1);
+            for (const match of code.matchAll(/(?:from|import)\s*"(\.\.?\/[^"]+\.js)"/gu)) {
+                pending.push(normalize(`${directory}${match[1] ?? ""}`));
+            }
+            for (const match of code.matchAll(/import\(\s*"(\.\.?\/[^"]+\.js)"\s*\)/gu)) {
+                deferred.add(normalize(`${directory}${match[1] ?? ""}`));
+            }
+        }
+    }
+
+    return { loaded: [...loaded].toSorted(), deferred: [...deferred].toSorted() };
+}
+
+test("prerender browser-only pages", async () => {
+    // build the islands fixture unminified, as the test reads its modules' imports as text
+    await using islands = await PackageCopy.open(ISLANDS, compilers);
+    const build = await islands.build({
+        outputs: { browser: { ...OUTPUTS.browser, minify: false } },
+    });
+    const read = async (path: string) => new TextDecoder().decode(await build.load(path));
+
+    // read the page, what its script loads of the package at once and on demand, and of other packages
+    const page = await read("output/browser/view/site/index.html");
+    const [script = ""] = scripts(page);
+    const entry = script.slice(1);
+    const { loaded, deferred } = await imported(read, entry);
+    const exported = build.manifest.outputs["browser"]?.exports["./view/site"];
+    const loadedCode = await Promise.all(loaded.map(read));
+    const counter = deferred.find((path) => moduleName(path) === "counter") ?? "";
+    const counterLoaded = await imported(read, counter);
+    const counterCode = (await Promise.all(counterLoaded.loaded.map(read))).join("\n");
+
+    // render the heading as HTML and the counter as an island root, loading no page code at once
+    expect({
+        headings: headings(page),
+        island: page.match(
+            /<div data-island="[^"]+" data-island-id="[^"]+" data-island-properties="[^"]+"/u,
+        )?.[0],
+        isPageLoaded: loadedCode.some((code) => code.includes("Static heading")),
+        deferred: deferred.map((path) => moduleName(path)).filter((name) => name === "counter"),
+        imports: exported?.imports,
+        prerender: build.manifest.outputs["prerender"]?.emit,
+        // claim the island's elements from the prerendered page in what its chunk loads, as hydration needs, instead of cloning new ones
+        isClaiming: counterCode.includes("getNextElement("),
+    }).toEqual({
+        headings: ["Static heading"],
+        island: '<div data-island="/src/islands/counter.tsx" data-island-id="/src/islands/counter.tsx#0" data-island-properties="{&quot;start&quot;:3}"',
+        isPageLoaded: false,
+        deferred: ["counter"],
+        imports: [
+            "@destack/view",
+            "@destack/view/baseline",
+            "@destack/view/runtime",
+            "@destack/view/static/browser",
+        ],
+        prerender: false,
+        isClaiming: true,
     });
 });

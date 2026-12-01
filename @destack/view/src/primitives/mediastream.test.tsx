@@ -79,7 +79,7 @@ async function flushPending(): Promise<void> {
     flush();
 }
 
-test("open a stream for each source, stopping the last, and mute and stop it", async () => {
+test("open and control streams", async () => {
     // open from constraints, then from a device
     const [source, setSource] = createSignal<MediaStreamConstraints | MediaDeviceInfo | undefined>({
         audio: true,
@@ -122,7 +122,7 @@ test("open a stream for each source, stopping the last, and mute and stop it", a
     });
 });
 
-test("capture the screen and stop it on cleanup", async () => {
+test("capture the screen", async () => {
     const { stream, dispose } = createRoot((disposeRoot) => {
         const [captured] = createScreen({ video: true });
 
@@ -135,7 +135,7 @@ test("capture the screen and stop it on cleanup", async () => {
     expect([isOpen, opened[0]?.track.isStopped]).toEqual([true, true]);
 });
 
-test("ask for both kinds of media by default, stopping the stream right away", async () => {
+test("ask both media kinds", async () => {
     await createMediaPermissionRequest();
     await createMediaPermissionRequest("audio");
 
@@ -145,7 +145,7 @@ test("ask for both kinds of media by default, stopping the stream right away", a
     ]);
 });
 
-test("follow a stream's loudness each frame, capped at a hundred", async () => {
+test("follow loudness", async () => {
     // stand in for the audio context with an analyser of fixed levels
     let level = 10;
     const states: string[] = [];

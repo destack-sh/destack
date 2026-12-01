@@ -7,7 +7,7 @@ import {
     makeIntersectionObserver,
 } from "./intersection-observer.ts";
 
-test("observe nothing on the server, reading elements as hidden or as their initial value", () => {
+test("observe nothing on the server", () => {
     // observe through accessors that record being read
     const read: string[] = [];
     const [entries, isVisible] = createIntersectionObserver(

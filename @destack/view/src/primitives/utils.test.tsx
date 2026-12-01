@@ -16,11 +16,11 @@ function diff(current: string[], previous: string[]): { added: string[]; removed
     return { added, removed };
 }
 
-test("add every item of a list that had none", () => {
+test("add every item", () => {
     expect(diff(["foo", "bar", "baz"], [])).toEqual({ added: ["foo", "bar", "baz"], removed: [] });
 });
 
-test("remove every item of a cleared list", () => {
+test("remove every item", () => {
     expect(diff([], ["foo", "bar", "baz"])).toEqual({ added: [], removed: ["foo", "bar", "baz"] });
 });
 
@@ -28,14 +28,14 @@ test("report nothing for an unchanged list", () => {
     expect(diff(["foo", "bar"], ["foo", "bar"])).toEqual({ added: [], removed: [] });
 });
 
-test("report the items a list gained and lost", () => {
+test("report list changes", () => {
     expect(diff(["foo", "bar", "hello", "world"], ["foo", "baz", "hello"])).toEqual({
         added: ["bar", "world"],
         removed: ["baz"],
     });
 });
 
-test("read the browser's value of a hydratable signal outside hydration", () => {
+test("read browser signal values", () => {
     const [state, setState] = createHydratableSignal("server", () => "client");
     const before = state();
     setState("written");

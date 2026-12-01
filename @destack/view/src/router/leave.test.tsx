@@ -18,7 +18,7 @@ test("block leaving the page until cleared", () => {
     expect([blocked, leave()]).toEqual([true, false]);
 });
 
-test("block leaving the page while enabled, by default, by flag or by signal", () => {
+test("block leaving the page", () => {
     const observed = createRoot((disposeRoot) => {
         // block by default and by a false flag
         const results: boolean[] = [];

@@ -41,7 +41,7 @@ async function mount(font = plex): Promise<void> {
     await wait(0);
 }
 
-test("name the files' family and stack its Arial fallback before the generic families", () => {
+test("stack the Arial fallback", () => {
     expect([
         plex.family,
         plex.stack,
@@ -53,7 +53,7 @@ test("name the files' family and stack its Arial fallback before the generic fam
     ]);
 });
 
-test("write a font's faces, its fallback adjusted by the file's metrics and a preload per file", async () => {
+test("write faces and preloads", async () => {
     // render the font
     await mount();
 
@@ -77,7 +77,7 @@ test("write a font's faces, its fallback adjusted by the file's metrics and a pr
     });
 });
 
-test("write a subset file's characters and leave it to load when the page uses them", async () => {
+test("load subsets on use", async () => {
     // render the family with a Latin Extended subset beside its Latin file
     const latin: FontFile = { ...plexSans, url: "/_assets/plex-sans-latin.woff2" };
     const extended: FontFile = { ...plexSans, url: "/_assets/plex-sans-latin-ext.woff2" };

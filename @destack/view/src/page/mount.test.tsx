@@ -20,7 +20,6 @@ import { Errored } from "../solid/flow.ts";
 import { useLocale } from "./locale.ts";
 import type { Catalog } from "@destack/locale";
 import { changed } from "../test/dom.ts";
-import type {} from "@destack/package/import-meta";
 import { ActionRegistry } from "../page/action.ts";
 
 /** A page origin that calls nothing, as a test page has none. */
@@ -99,7 +98,7 @@ function readText(locale: LocaleTag, environment: BrowserEnvironment): string {
     return text;
 }
 
-test("render a view under its localization, translated by its package's catalog and in the source language without one", async () => {
+test("localize a mounted view", async () => {
     await using simulation = testSimulation();
     const environment = new BrowserSimulation(simulation).environment("view");
 
@@ -158,7 +157,7 @@ function Count() {
     return <p>{`notes: ${notes() ?? "…"}`}</p>;
 }
 
-test("call a package the view declares where the host mounts it, and refuse it to a view declaring none", async () => {
+test("call declared packages only", async () => {
     // mount the counter below the view's space path, answering from a fetch recording the path
     await using simulation = testSimulation();
     const paths: string[] = [];
@@ -243,7 +242,7 @@ function Now() {
     return <p>{String(now())}</p>;
 }
 
-test("show the time on the view's clock, moving on each second until the view goes", async () => {
+test("tick the view's clock", async () => {
     // render the time on a simulated clock
     await using simulation = testSimulation();
     const { clock } = simulation;

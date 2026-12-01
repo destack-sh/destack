@@ -59,7 +59,7 @@ function titles(query: string, focus: Parameters<typeof Palette.rank>[2]): strin
     return Palette.rank(ENTRIES, query, focus).map((entry) => entry.title);
 }
 
-test("rank entries by how their title matches, the focused window's space, installation and objects first", () => {
+test("rank entries by match", () => {
     const note = { packageId: NOTES, type: "note", scope: HOME, id: "note-1" };
 
     expect([
@@ -81,7 +81,7 @@ test("rank entries by how their title matches, the focused window's space, insta
     ]);
 });
 
-test("offer the entries of every source the person leaves on: windows, spaces and recent objects by kind, packages by identifier", () => {
+test("offer every source's entries", () => {
     const entries: readonly PaletteEntry[] = [
         ...ENTRIES,
         { kind: "space", id: HOME, title: "personal.ada" },
@@ -127,7 +127,7 @@ test("offer the entries of every source the person leaves on: windows, spaces an
     ]);
 });
 
-test("read what a window shows from its location: the installation its origin names, and the object an opening or a view names, refusing a location the machine never writes", () => {
+test("read a window's location", () => {
     const note = { packageId: NOTES, type: "note", scope: HOME, id: "note-1" };
     const json = encodeURIComponent(JSON.stringify(note));
 

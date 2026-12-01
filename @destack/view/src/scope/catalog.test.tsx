@@ -10,7 +10,6 @@ import { Digest, schema } from "@destack/schema";
 import { deviceSetting, setting } from "@destack/setting/object";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
-import type {} from "@destack/package/import-meta";
 import { ActionRegistry } from "../page/action.ts";
 import { renderView } from "../page/mount.ts";
 import { changed } from "../test/dom.ts";
@@ -72,7 +71,7 @@ function Views() {
     );
 }
 
-test("list a type's views with saved ones in place of declared ones, each as the person arranged it", async () => {
+test("list saved and declared views", async () => {
     // keep the space's cards and views, and the person's settings, offline
     const { simulation, tab } = testWorld();
     const environment = simulation.environment("view");

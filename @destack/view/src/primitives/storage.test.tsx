@@ -13,7 +13,7 @@ const NOTES = {
     version: "2026.9.0",
 };
 
-test("keep a string under its key, reporting storage the browser refuses and failing on anything else", async () => {
+test("store strings and report refusals", async () => {
     // keep a string in a tab's storage, reporting to the world's telemetry
     const { tab } = testWorld();
     const recorded = new SimulatedTelemetry(tab);

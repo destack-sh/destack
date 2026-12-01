@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { createRoot, flush } from "solid-js";
 import { createEventProps } from "./event-props.ts";
 
-test("record the latest event of each name through its on property", () => {
+test("record the latest events", () => {
     const [[store, properties], dispose] = createRoot(
         (disposeRoot) => [createEventProps("keydown", "keyup"), disposeRoot] as const,
     );

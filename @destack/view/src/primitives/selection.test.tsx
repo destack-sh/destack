@@ -19,14 +19,14 @@ function editable(): HTMLElement {
     return element;
 }
 
-test("list the text nodes inside an element only", () => {
+test("list inner text nodes", () => {
     const element = editable();
     document.body.append("after");
 
     expect(getTextNodes(element).map((text) => text.data)).toEqual(["hello ", "world", "!"]);
 });
 
-test("select text in a field and read it back", () => {
+test("select in a field", () => {
     const input = document.createElement("input");
     input.value = "selectable";
     document.body.append(input);
@@ -45,7 +45,7 @@ test("select text in a field and read it back", () => {
     expect(observed).toEqual([[input, 2, 6], true, 2, 6]);
 });
 
-test("select text across an editable element's runs and read it back as offsets", () => {
+test("select across editable runs", () => {
     const element = editable();
     const observed = createRoot((disposeRoot) => {
         const [selection, setSelection] = createSelection();
@@ -65,7 +65,7 @@ test("select text across an editable element's runs and read it back as offsets"
     expect(observed).toEqual({ read: [element, 3, 8], text: "lo wo", ranges: 0 });
 });
 
-test("read no selection outside fields and editable elements", () => {
+test("ignore outside selections", () => {
     const plain = document.createElement("p");
     plain.append("plain");
     document.body.append(plain);

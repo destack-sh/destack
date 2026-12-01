@@ -26,7 +26,7 @@ function Code(properties: ErrorFallbackProperties): JSX.Element {
     return <p>{properties.failure.code}</p>;
 }
 
-test("draw a failed view with its own error part, else with the runtime's and its way out", async () => {
+test("draw failed views", async () => {
     // declare a missing page with an error part of its own, and one without
     const own = defineView({
         name: "own",
@@ -59,7 +59,7 @@ test("draw a failed view with its own error part, else with the runtime's and it
     ]);
 });
 
-test("draw a view again on retry after a failure that may pass", async () => {
+test("retry transient failures", async () => {
     // fail the first draw as an unavailable service does, then draw
     let draws = 0;
     const Flaky = (): JSX.Element => {
@@ -89,7 +89,7 @@ test("draw a view again on retry after a failure that may pass", async () => {
     ]);
 });
 
-test("hold a view's place while its data is pending, then draw it", async () => {
+test("hold the place while pending", async () => {
     // read a value that arrives once released
     const { promise: arriving, resolve: release } = Promise.withResolvers<string>();
     const Pending = (): JSX.Element => {

@@ -103,7 +103,7 @@ afterEach(() => {
     Reflect.deleteProperty(navigator, "geolocation");
 });
 
-test("query the position once, refusing after cleanup and rejecting with the platform's reason", async () => {
+test("query once", async () => {
     // query, then fail
     const [query, cleanup] = makeGeolocation();
     const located = await query();
@@ -123,7 +123,7 @@ test("query the position once, refusing after cleanup and rejecting with the pla
     ]);
 });
 
-test("watch the position into a plain object until cleared", () => {
+test("watch until cleared", () => {
     const [store, cleanup] = makeGeolocationWatcher();
     const located = store.location?.latitude;
     geolocation.report(failure("position unavailable"));
@@ -137,7 +137,7 @@ test("watch the position into a plain object until cleared", () => {
     ]);
 });
 
-test("suspend on the position until it answers, querying again on refetch and changed options", async () => {
+test("suspend until answered", async () => {
     const [options, setOptions] = createSignal<PositionOptions>({ enableHighAccuracy: false });
     const { location, refetch, dispose } = createRoot((disposeRoot) => {
         const [located, locateAgain] = createGeolocation(options);
@@ -159,7 +159,7 @@ test("suspend on the position until it answers, querying again on refetch and ch
     }).toEqual({ latitude: 48.8566, queries: [false, false, true] });
 });
 
-test("watch the position while enabled, pending until the first fix unless seeded, with its latest error", () => {
+test("watch while enabled", () => {
     // watch unseeded and seeded, disabled at first
     geolocation.watchers.clear();
     const [isEnabled, setIsEnabled] = createSignal(false, { ownedWrite: true });
@@ -208,7 +208,7 @@ test("watch the position while enabled, pending until the first fix unless seede
     });
 });
 
-test("follow the distance to a target and whether it lies within a radius", () => {
+test("follow distance to a target", () => {
     // start in Paris and measure to Paris and London
     geolocation.answer = position(coordinates(48.8566, 2.3522));
     const [target, setTarget] = createSignal(

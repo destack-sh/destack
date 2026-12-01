@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { createIdleTimer } from "./idle.ts";
 
-test("run no idle timer on the server", () => {
+test("run no timer on the server", () => {
     const timer = createIdleTimer();
     timer.start();
 

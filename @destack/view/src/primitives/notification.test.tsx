@@ -66,7 +66,7 @@ afterEach(() => {
     Reflect.deleteProperty(navigator, "permissions");
 });
 
-test("show a notification in place of the last, and close it", () => {
+test("replace and close notifications", () => {
     const [show, close] = makeNotification("Saved", { body: "Your note is saved" });
     show();
     show();
@@ -84,7 +84,7 @@ test("show a notification in place of the last, and close it", () => {
     ]);
 });
 
-test("refuse to show a notification without permission", async () => {
+test("refuse without permission", async () => {
     StubNotification.permission = "default";
     const [show] = makeNotification("Saved");
 
@@ -95,7 +95,7 @@ test("refuse to show a notification without permission", async () => {
     ]);
 });
 
-test("follow the shown notification through its events, closing it on cleanup", () => {
+test("follow notification events", () => {
     // show with handlers, click it, and let the system close it
     const seen: string[] = [];
     let title = "First";
@@ -128,7 +128,7 @@ test("follow the shown notification through its events, closing it on cleanup", 
     });
 });
 
-test("ask for the notification permission as an action", async () => {
+test("request permission", async () => {
     StubNotification.permission = "default";
     const { requestPermission, pending, dispose } = createRoot((disposeRoot) => ({
         ...createNotificationPermission(),

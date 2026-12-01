@@ -18,7 +18,7 @@ import { BrowserSimulation } from "@destack/environment/browser/simulation";
 /** The clock a server-side animation would run on. */
 const clock = testHost().clock;
 
-test("read plain favicon addresses on the server", async () => {
+test("read favicons on the server", async () => {
     // read each address on a display the server never asks
     await using simulation = testSimulation();
     const { display } = new BrowserSimulation(simulation).environment("tab");

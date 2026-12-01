@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { writeLlms } from "./llms.ts";
 
-test("write the title, summary and details, then each section's links to absolute Markdown", () => {
+test("write llms.txt", () => {
     expect(
         writeLlms("https://destack.sh", {
             title: "Destack",

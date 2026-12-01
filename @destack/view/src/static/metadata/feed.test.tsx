@@ -1,7 +1,7 @@
 import { expect, refusal, test } from "@destack/test";
 import { writeFeed } from "./feed.ts";
 
-test("write an Atom feed dated by its newest article, at absolute addresses, escaping XML", () => {
+test("write an Atom feed", () => {
     expect(
         writeFeed("https://destack.sh", {
             path: "/blog/feed.xml",
@@ -58,7 +58,7 @@ test("write an Atom feed dated by its newest article, at absolute addresses, esc
     );
 });
 
-test("refuse a feed without articles and an article with an invalid date", async () => {
+test("refuse invalid feeds", async () => {
     const feed = {
         path: "/blog/feed.xml",
         home: "/blog/",

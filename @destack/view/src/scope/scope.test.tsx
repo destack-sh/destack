@@ -16,7 +16,6 @@ import { defineSetting } from "@destack/setting/declare";
 import { deviceSetting, setting } from "@destack/setting/object";
 import { changed, frame } from "../test/dom.ts";
 import type { Environment } from "@destack/environment";
-import type {} from "@destack/package/import-meta";
 import { ActionRegistry } from "../page/action.ts";
 
 /** A page origin that calls nothing, as a test page has none. */
@@ -136,7 +135,7 @@ function failureMessage(failure: unknown): string {
     return failure.message;
 }
 
-test("show a query's rows after loading, and re-render only the row a predicted change renames", async () => {
+test("show and rerender rows", async () => {
     // render two predicted cards under a loading boundary
     const { simulation, tab } = testWorld();
     const client = await openClient(simulation.environment("view"));
@@ -192,7 +191,7 @@ test("show a query's rows after loading, and re-render only the row a predicted 
     expect([element.querySelectorAll("li")[1], rendered.at(-1)]).toEqual([bread, 2]);
 });
 
-test("follow another query as a filter changes, showing the last rows until it reads", async () => {
+test("follow a changing filter", async () => {
     // follow the cards with one title under a loading boundary
     const { simulation, tab } = testWorld();
     const client = await openClient(simulation.environment("view"));
@@ -256,7 +255,7 @@ test("follow another query as a filter changes, showing the last rows until it r
     expect([...new Set(shown)]).toEqual(["Apples", "Bread"]);
 });
 
-test("open and close another space with a component", async () => {
+test("open and close a space", async () => {
     // keep a card in a space the view's context does not open, and open it on request
     const { simulation, tab } = testWorld();
     const client = await openClient(simulation.environment("view"));
@@ -315,7 +314,7 @@ test("open and close another space with a component", async () => {
     expect({ asked, isClosed: closing?.aborted }).toEqual({ asked: [BOARD_ID], isClosed: true });
 });
 
-test("fail access to an object type the view's space does not hold into the error boundary", async () => {
+test("fail unheld types", async () => {
     // render a query of boards, which live outside every scope of the view, reading it
     const { simulation, tab } = testWorld();
     const client = await openClient(simulation.environment("view"));
@@ -373,7 +372,7 @@ function EditorMode() {
     return <p>{mode()}</p>;
 }
 
-test("show a setting's value for the page's person, and the device's value once it stores one", async () => {
+test("show a setting's value", async () => {
     // keep the person's settings and the device's own offline
     const { simulation, tab } = testWorld();
     const storage = await TestDatabase.create(ObjectClient.tables({ setting, deviceSetting }), {
@@ -438,7 +437,7 @@ const language = defineSetting({
     scope: "space",
 });
 
-test("refuse following a space's setting as the page's person into the error boundary", async () => {
+test("refuse a space setting", async () => {
     // render a space setting through the person's settings
     const { simulation, tab } = testWorld();
     const client = await openClient(simulation.environment("view"));

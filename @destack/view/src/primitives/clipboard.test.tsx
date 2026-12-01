@@ -47,7 +47,7 @@ afterEach(() => {
     document.body.replaceChildren();
 });
 
-test("write text to the clipboard, rejecting what the browser refuses", async () => {
+test("write text", async () => {
     await writeClipboard("written");
     const refused = await writeClipboard([]).then(
         () => "written",
@@ -60,7 +60,7 @@ test("write text to the clipboard, rejecting what the browser refuses", async ()
     ]);
 });
 
-test("start empty, then read the clipboard's items on refetch", async () => {
+test("read items on refetch", async () => {
     const { items, refetch, dispose } = createRoot((disposeRoot) => {
         const [read, readAgain] = createClipboard();
 
@@ -76,7 +76,7 @@ test("start empty, then read the clipboard's items on refetch", async () => {
     expect([before, after]).toEqual([[], [["text/plain", "initial"]]]);
 });
 
-test("write a signal to the clipboard as it changes, after its first value", async () => {
+test("write a signal", async () => {
     const [data, setData] = createSignal("first");
     const dispose = createRoot((disposeRoot) => {
         createClipboard(data);
@@ -92,7 +92,7 @@ test("write a signal to the clipboard as it changes, after its first value", asy
     expect(clipboard.texts).toEqual(["initial", "second"]);
 });
 
-test("copy a field's value, or an element's text, on each click, highlighting when asked", async () => {
+test("copy on click", async () => {
     // copy from a field, highlighting it, and from a paragraph
     const field = document.createElement("input");
     field.value = "from the field";

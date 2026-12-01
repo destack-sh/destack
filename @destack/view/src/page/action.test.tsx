@@ -1,4 +1,4 @@
-import { Localization, t } from "@destack/locale";
+import { Localization, t, argument, plural } from "@destack/locale";
 import { expect, expectTypeOf, onTestFinished, test, vi } from "@destack/test";
 import { createMemo, createSignal, flush } from "solid-js";
 import {
@@ -8,11 +8,27 @@ import {
     defineVariable,
     ObjectError,
     Place,
+    type Choice,
+    defineObject,
+    field,
+    picked,
+    searchable,
+    selected,
 } from "@destack/object";
 import { PackageId } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
-import { schema } from "@destack/schema";
-import { type ActionHandler, ActionRegistry } from "./action.ts";
+import { schema, type JsonValue, present } from "@destack/schema";
+import { type ActionHandler, ActionRegistry, type ActionQuestion } from "./action.ts";
+import { none, principal, relation } from "@destack/access";
+import { TestDatabase } from "@destack/db/test";
+import type { Environment } from "@destack/environment";
+import { ObjectRemote } from "@destack/object/client";
+import { ObjectClient } from "@destack/object/device";
+import { type ObjectReference, Scope } from "@destack/sync";
+import { testWorld } from "../test/browser.ts";
+import { render } from "../test/index.ts";
+import { useSearch } from "../scope/index.ts";
+import { useAction } from "./state.ts";
 
 /** Bold the selected text of an editor. */
 const bold = defineAction({
@@ -22,7 +38,7 @@ const bold = defineAction({
     keybinding: "mod+b",
 });
 
-test("run an action by the handler around the focus, else the page's, and only while enabled", async () => {
+test("run by the nearest handler", async () => {
     // handle bold in two editors, the inner one only with a selection, and on the page
     const ran: string[] = [];
     const [hasSelection, setSelection] = createSignal(false);
@@ -62,7 +78,7 @@ test("run an action by the handler around the focus, else the page's, and only w
     expect(ran).toEqual(["page", "outer", "inner", "outer"]);
 });
 
-test("list and offer only the actions that run now, refusing one none runs", async () => {
+test("list runnable actions", async () => {
     // handle bold on the page while enabled
     const [isEnabled, setEnabled] = createSignal(true);
     const actions = new ActionRegistry();
@@ -87,7 +103,7 @@ test("list and offer only the actions that run now, refusing one none runs", asy
     });
 });
 
-test("list the actions for a focus as handlers come and go, and hand the focus to the one that runs", async () => {
+test("follow handlers as they change", async () => {
     // handle bold within an editor while it stays handled
     const ran: (Element | null)[] = [];
     const editor = document.createElement("textarea");
@@ -168,7 +184,7 @@ function layOut() {
     return { calendar, day, note };
 }
 
-test("give a handled action the nearest place's values, what is given over them, and refuse a missing one", async () => {
+test("fill values from places", async () => {
     // give the page's week, the calendar's and the day's
     const { calendar, day, note } = layOut();
     const actions = new ActionRegistry();
@@ -199,11 +215,11 @@ test("give a handled action the nearest place's values, what is given over them,
     );
 });
 
-test("run the innermost action a key binds, by the person's keys, leaving fields and taken presses alone", async () => {
+test("run by the person's keys", async () => {
     // handle two actions on the same key, one in the calendar, and bind a third to the person's
     const { calendar, day, note } = layOut();
-    const field = document.createElement("input");
-    calendar.append(field);
+    const input = document.createElement("input");
+    calendar.append(input);
     const pick = defineAction({ name: "pick", title: t`Pick`, keybinding: "p" });
     const [keys, setKeys] = createSignal<Readonly<Record<string, string | null>>>({});
     const actions = new ActionRegistry({ keybindings: keys });
@@ -218,7 +234,7 @@ test("run the innermost action a key binds, by the person's keys, leaving fields
     const pressed = [
         pressOn(day, "p"),
         pressOn(note, "p"),
-        pressOn(field, "p"),
+        pressOn(input, "p"),
         pressOn(day, "p", true),
     ];
     setKeys({ [DeclarationReference.key(plan.reference)]: "q" });
@@ -239,7 +255,7 @@ test("run the innermost action a key binds, by the person's keys, leaving fields
     });
 });
 
-test("bind a view's key to an action over its own, and a person's own key over the view's", () => {
+test("override view keys", () => {
     // bind pick to v in the view, then to w for the person
     const pick = defineAction({ name: "pick", title: t`Pick`, keybinding: "p" });
     const other = defineAction({ name: "other", title: t`Other`, keybinding: "o" });
@@ -255,7 +271,7 @@ test("bind a view's key to an action over its own, and a person's own key over t
     expect([...viewed, actions.keybindings(pick, false)]).toEqual([["v"], ["o"], ["w"]]);
 });
 
-test("run a key on what the pointer rests on where nothing has the focus, but no destructive one", async () => {
+test("run keys on the hovered item", async () => {
     // handle an action and a destructive one in the calendar
     const { calendar, day } = layOut();
     const remove = defineAction({
@@ -288,7 +304,7 @@ test("run a key on what the pointer rests on where nothing has the focus, but no
     });
 });
 
-test("read the values an input has, and what the action runs on, from the innermost handler", async () => {
+test("read inputs from the handler", async () => {
     // handle a move on the page without either, and in a task with both
     const move = defineAction({ name: "move", title: t`Move`, input: { to: schema.string() } });
     const task = document.createElement("article");
@@ -321,7 +337,7 @@ test("read the values an input has, and what the action runs on, from the innerm
     ]);
 });
 
-test("run an action by strokes pressed after one another, which Escape or another key breaks off", async () => {
+test("run stroke sequences", async () => {
     // bind a sequence, and the first key of another by itself
     const ran: string[] = [];
     const go = defineAction({ name: "go", title: t`Go`, keybinding: "g m" });
@@ -346,7 +362,7 @@ test("run an action by strokes pressed after one another, which Escape or anothe
     });
 });
 
-test("list the actions on the nearest thing around an element, apart from the page's", async () => {
+test("list nearest actions", async () => {
     // handle actions on tabs and on notes in the page, with a tab in a note
     const tabs = defineVariable({ name: "tabs", value: schema.array(schema.string()) });
     const notes = defineVariable({ name: "notes", value: schema.array(schema.string()) });
@@ -389,7 +405,7 @@ test("list the actions on the nearest thing around an element, apart from the pa
     });
 });
 
-test("list the objects selected where a person is, the nearest of each type", () => {
+test("list selected objects", () => {
     const note = {
         packageId: PackageId.parse("package-019f7480-0000-7000-8000-000000000001"),
         type: "note",
@@ -405,7 +421,7 @@ test("list the objects selected where a person is, the nearest of each type", ()
     expect([actions.selection(list), actions.selection(null)]).toEqual([[note], []]);
 });
 
-test("type an action's values by its inputs, the optional ones left out as they may be", () => {
+test("type action values", () => {
     type Values = Parameters<Parameters<typeof handlePlan>[0]["run"]>[0]["values"];
 
     expectTypeOf<Values>().toEqualTypeOf<{ readonly week: number } & { readonly title?: string }>();
@@ -420,7 +436,7 @@ function handlePlan(handler: ActionHandler<PlanInputs>): void {
 /** The inputs of planning the week. */
 type PlanInputs = typeof plan extends Action<infer Inputs> ? Inputs : never;
 
-test("tell the person which action failed and why, and report what no declared error explains", async () => {
+test("report failed actions", async () => {
     // run an action whose error is declared, then one whose error is not
     const told: [string, string | undefined][] = [];
     const reported: unknown[] = [];
@@ -455,4 +471,407 @@ test("tell the person which action failed and why, and report what no declared e
         ],
         reported: [broken, refused],
     });
+});
+
+/** A board with cards. */
+const board = defineObject({
+    name: "board",
+    plural: "boards",
+    title: t`${plural(argument("count"), { one: "Board", other: "Boards" })}`,
+    scope: Scope.universe.id,
+    fields: {},
+    container: "scope",
+    access: { permissions: { read: none() } },
+});
+
+/** Cards of a board, each open or done. */
+const card = defineObject(
+    {
+        name: "card",
+        plural: "cards",
+        title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+        scope: board,
+        fields: {
+            owner: field.reference(principal.user).caller(),
+            title: field.string(schema.string()).labeled(t`Title`),
+            status: field.enum(["open", "done"]).default("open"),
+        },
+        access: { permissions: { read: relation("owner"), edit: relation("owner") } },
+        traits: [searchable({ text: ["title"] })],
+    },
+    (method) => ({
+        list: method.list("read"),
+        create: method.create("edit"),
+        update: method.update("edit"),
+        delete: method.delete("edit"),
+    }),
+);
+
+/** Finish the selected open cards. */
+const finish = defineAction({
+    name: "card.finish",
+    title: t`Finish`,
+    keybinding: "f",
+    input: { cards: selected(card, { status: "open" }) },
+    call: ({ cards }) => cards.prepare("update", { status: "done" }),
+});
+
+/** Put cards after another. */
+const follow = defineAction({
+    name: "card.follow",
+    title: t`Put after…`,
+    input: { cards: selected(card), after: picked(card) },
+    call: ({ cards, after }) => cards.prepare("update", { title: after.title }),
+});
+
+/** Add a card to the board. */
+const add = defineAction({
+    name: "card.add",
+    title: t`New card`,
+    keybinding: "c",
+    input: { title: field.string(schema.string()).labeled(t`Title`) },
+    call: ({ title }) => card.prepare("create", { title }),
+});
+
+/** Set where cards stand. */
+const markCard = defineAction({
+    name: "card.mark",
+    title: t`Mark`,
+    input: { cards: selected(card), state: field.enum(["open", "done"]) },
+    call: ({ cards, state }) => cards.prepare("update", { status: state }),
+});
+
+/** Two boards. */
+const BOARDS = [
+    schema.identifier("board").parse("board-01996ab0-0000-7000-8000-000000000001"),
+    schema.identifier("board").parse("board-01996ab0-0000-7000-8000-000000000002"),
+] as const;
+
+/** Open a board's cards offline, as a page keeps them, predicting every change locally. */
+async function openBoard(environment: Environment, scope: string) {
+    // keep the cards in a local database whose server never answers
+    const storage = await TestDatabase.create(ObjectClient.tables({ card }), { environment });
+    const client = await ObjectClient.open({
+        environment,
+        database: storage.database,
+        objects: { card },
+        scope,
+        caller: principal.user.reference(
+            Scope.universe.id,
+            "user-01996ab0-0000-7000-8000-000000000003",
+        ),
+        remote: ObjectRemote.unanswered(),
+    });
+    onTestFinished(async () => {
+        await client.close();
+        await storage.close();
+    });
+
+    return client;
+}
+
+/** Open a page with two boards and some cards on them, answering questions from a list. */
+async function openPage() {
+    // open both boards, and attach them to the page's actions
+    const { simulation } = testWorld();
+    const environment = simulation.environment("view");
+    const [first, second] = [
+        await openBoard(environment, BOARDS[0]),
+        await openBoard(environment, BOARDS[1]),
+    ];
+    const actions = new ActionRegistry();
+    actions.attach({
+        clients: new Map([
+            [BOARDS[0], first],
+            [BOARDS[1], second],
+        ]),
+        scope: BOARDS[0],
+    });
+    for (const action of [finish, follow, add]) {
+        actions.offer(action);
+    }
+
+    // add cards, and read the cards of both boards by title
+    const cards: ObjectReference[] = [];
+    for (const [client, title] of [
+        [first, "Apples"],
+        [first, "Bread"],
+        [second, "Cheese"],
+    ] as const) {
+        const { id } = await client.mutate(card).create({ title }).predicted;
+        cards.push(card.policy.reference(client.scope, id));
+    }
+    const state = async () =>
+        (
+            await Promise.all(
+                [first, second].map(async (client) => {
+                    const live = client
+                        .queryType(card)
+                        .findMany({ orderBy: { title: "asc" } })
+                        .subscribe();
+                    const rows = await live.read();
+                    await live.close();
+
+                    return rows;
+                }),
+            )
+        ).map((rows) => rows.map((row) => `${row.title} ${row.status}`));
+
+    return { actions, cards, clients: [first, second] as const, state };
+}
+
+test("call across spaces", async () => {
+    // select a card of each board in a part of the page
+    const { actions, cards, state } = await openPage();
+    const [apples, bread, cheese] = cards;
+    const part = document.createElement("section");
+    document.body.append(part);
+    onTestFinished(() => part.remove());
+    const several = [apples, cheese].filter((each) => each !== undefined);
+    const stop = actions.provide(() => new Place().with(selected(card), several), part);
+
+    // finish them by the key, then once more, and nowhere
+    const closing = new AbortController();
+    actions.listen(closing.signal);
+    onTestFinished(() => closing.abort());
+    const names = actions.actions(part).map(({ name }) => name);
+    part.dispatchEvent(new KeyboardEvent("keydown", { key: "f", bubbles: true, cancelable: true }));
+    await expect.poll(state).toEqual([["Apples done", "Bread open"], ["Cheese done"]]);
+    const again = await actions.run(finish, part).catch((error: unknown) => String(error));
+    const listed = (await actions.at(part)).map(({ name }) => name);
+    stop();
+
+    expect({
+        names,
+        listed,
+        again,
+        nowhere: actions.actions(part).map(({ name }) => name),
+        bread: bread?.scope,
+    }).toEqual({
+        names: ["card.finish", "card.follow", "card.add"],
+        // the finished cards offer no finish, their own methods and field setters beside the declared action
+        listed: [
+            "card.add",
+            "card.follow",
+            "card.update",
+            "card.delete",
+            "card.setTitle",
+            "card.setStatus",
+        ],
+        again: `FamilyError: cannot call 'card.update': it does not apply to card '${apples?.id}'`,
+        nowhere: ["card.add"],
+        bread: BOARDS[0],
+    });
+});
+
+test("ask for missing values", async () => {
+    // answer each question in turn, cancelling the first
+    const { actions, cards, state } = await openPage();
+    const [apples, bread] = cards;
+    actions.provide(() => Place.current(apples ?? card.policy.reference("", "")));
+    const asked: string[][] = [];
+    const answers = [undefined, { after: bread ?? null }, { title: "Dates" }];
+    actions.asks(async ({ action, asked: inputs }: ActionQuestion) => {
+        asked.push([action.name, ...inputs.map(({ name }) => name)]);
+
+        return answers.shift();
+    });
+
+    // put the page's card after another twice, then add one, asked and given
+    await actions.run(follow, null);
+    const cancelled = await state();
+    await actions.run(follow, null);
+    await actions.run(add, null);
+    await actions.run(add, null, { title: "Eggs" });
+
+    expect({ asked, cancelled, state: await state() }).toEqual({
+        asked: [
+            ["card.follow", "after"],
+            ["card.follow", "after"],
+            ["card.add", "title"],
+        ],
+        cancelled: [["Apples open", "Bread open"], ["Cheese open"]],
+        state: [["Bread open", "Bread open", "Dates open", "Eggs open"], ["Cheese open"]],
+    });
+});
+
+test("confirm permanent removal", async () => {
+    // remove the page's card by its own method, first with nobody to ask
+    const { actions, cards, state } = await openPage();
+    const [apples] = cards;
+    actions.provide(() => Place.current(apples ?? card.policy.reference("", "")));
+    const remove = (await actions.at(null)).find(({ name }) => name === "card.delete");
+    if (remove === undefined) {
+        throw new TypeError("the page offers no delete");
+    }
+    const refused = await actions.run(remove, null).catch((error: unknown) => String(error));
+    actions.asks(async () => ({}));
+    await actions.run(remove, null);
+
+    expect({ refused, state: await state() }).toEqual({
+        refused: `TypeError: action '${card.package.id}/card.delete' removes for good, and no part of the page asks to confirm it`,
+        state: [["Bread open"], ["Cheese open"]],
+    });
+});
+
+test("follow shared target values", async () => {
+    // select a card of each board, and follow where they stand
+    const { actions, cards } = await openPage();
+    const [apples, , cheese] = cards;
+    const several = [apples, cheese].filter((each) => each !== undefined);
+    actions.provide(() => Place.selected(several));
+    const [input] = actions.asked(markCard, null);
+    const told: (readonly JsonValue[])[] = [];
+    actions.offer(markCard);
+    const { container } = render(
+        () => {
+            const values = useAction(() => ({ action: markCard, element: null })).chosen;
+
+            return <output>{JSON.stringify(values())}</output>;
+        },
+        { actions },
+    );
+    const settle = async (expected: readonly JsonValue[]) => {
+        await expect
+            .poll(() => {
+                flush();
+
+                return container.textContent;
+            })
+            .toBe(JSON.stringify(expected));
+        told.push(expected);
+    };
+    await settle(["open"]);
+
+    // finish one, then both
+    actions.provide(() => Place.selected(several.slice(0, 1)));
+    await actions.run(finish, null);
+    await settle([]);
+    actions.provide(() => Place.selected(several));
+    await actions.run(markCard, null, { state: "done" });
+    await settle(["done"]);
+
+    expect({ names: input?.name, told }).toEqual({
+        names: "state",
+        told: [["open"], [], ["done"]],
+    });
+});
+
+/** Write the titles of some choices, nothing for none. */
+function titlesOf(choices: readonly Choice[] | undefined): string {
+    return (choices ?? []).map(({ title }) => title).join();
+}
+
+test("pick from search results", async () => {
+    // add more cards than a list shows, the last found by its words alone
+    const { actions, clients } = await openPage();
+    const [first] = clients;
+    for (let index = 0; index < 210; index += 1) {
+        await first.mutate(card).create({ title: `Card ${String(index)}` }).predicted;
+    }
+    await first.mutate(card).create({ title: "Zebra crossing" }).predicted;
+    const localization = Localization.of("en", []);
+    const input = present(
+        follow.inputs.find(({ name }) => name === "after"),
+        "the picked input",
+    );
+    const listed = await actions.choices(follow, input, null, localization);
+
+    // search as a person types, the choices found before staying until the next are read
+    const [text, setText] = createSignal<string | undefined>("zeb");
+    const { container } = render(
+        () => {
+            const found = useSearch(text, {
+                types: [card],
+                limit: 5,
+                scope: actions.scopeOf(follow, input, null),
+            });
+
+            return <output>{titlesOf(found.choices())}</output>;
+        },
+        { actions },
+    );
+    const shown: (string | null)[] = [];
+    const settle = async (expected: string) => {
+        await expect
+            .poll(() => {
+                flush();
+                shown.push(container.textContent);
+
+                return container.textContent;
+            })
+            .toBe(expected);
+    };
+    await settle("Zebra crossing");
+    shown.length = 0;
+    setText("cross");
+    await testWorld().simulation.sleep(200);
+    await settle("Zebra crossing");
+
+    expect({ listed: listed.length, blanks: shown.filter((each) => each === "") }).toEqual({
+        listed: 200,
+        blanks: [],
+    });
+});
+
+test("search scopes live", async () => {
+    // search the cards of the first board as a person types
+    const { actions, clients } = await openPage();
+    const [first, second] = clients;
+    await first.mutate(card).create({ title: "The order book" }).predicted;
+    await second.mutate(card).create({ title: "Order" }).predicted;
+    actions.attach({ clients: new Map([[BOARDS[0], first]]), scope: BOARDS[0] });
+    const [text, setText] = createSignal<string | undefined>("order");
+    const { container } = render(
+        () => {
+            const found = useSearch(text, { types: [card], limit: 5 });
+
+            return (
+                <output>
+                    {titlesOf(found.choices())}
+                    {found.isPending() ? " pending" : ""}
+                    {found.isCorrected() ? found.text() : ""}
+                </output>
+            );
+        },
+        { actions },
+    );
+    const settle = async (expected: string) => {
+        await expect
+            .poll(() => {
+                flush();
+
+                return container.textContent;
+            })
+            .toBe(expected);
+    };
+    await settle("The order book pending");
+
+    // attach the second board, and add and rename cards that match
+    actions.attach({
+        clients: new Map([
+            [BOARDS[0], first],
+            [BOARDS[1], second],
+        ]),
+        scope: BOARDS[0],
+    });
+    await settle("Order,The order book pending");
+    const { id } = await first.mutate(card).create({ title: "Order form" }).predicted;
+    await settle("Order,Order form,The order book pending");
+    await first.mutate(card).update({ id, title: "Margins" }).predicted;
+    await settle("Order,The order book pending");
+
+    // type on once typing pauses, and clear the text
+    setText("order b");
+    await testWorld().simulation.sleep(200);
+    await settle("The order book pending");
+
+    // correct a typo, until a card has it
+    setText("bokk");
+    await testWorld().simulation.sleep(200);
+    await settle("The order book pendingbook");
+    await first.mutate(card).create({ title: "Bokk choy" }).predicted;
+    await settle("Bokk choy pending");
+    setText(undefined);
+    await settle("");
 });

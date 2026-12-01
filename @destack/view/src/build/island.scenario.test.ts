@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { wrapIsland } from "./island.ts";
 
-test("wrap a named island component as the default island", () => {
+test("wrap named islands", () => {
     const code = [
         `import { createSignal } from "@destack/view";`,
         `export default function Counter(properties: { readonly start: number }) {`,
@@ -20,7 +20,7 @@ test("wrap a named island component as the default island", () => {
     ]);
 });
 
-test("bind an exported island expression as the component", () => {
+test("bind island expressions", () => {
     expect(
         wrapIsland(
             `export default () => <p>hi</p>;`,

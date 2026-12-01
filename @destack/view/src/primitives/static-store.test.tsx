@@ -6,7 +6,7 @@ import {
     createStaticStore,
 } from "./static-store.ts";
 
-test("update each key of a static store alone, leaving its input as it was", () => {
+test("update keys apart", () => {
     // write keys at once, then one from its previous value
     let updates = -1;
     const shape = { alpha: 1, beta: 2, gamma: 3, list: [0, 1, 2] };
@@ -42,13 +42,13 @@ test("update each key of a static store alone, leaving its input as it was", () 
     });
 });
 
-test("read the browser's state of a hydratable static store outside hydration", () => {
+test("read browser state after hydration", () => {
     const [state] = createHydratableStaticStore({ foo: "server" }, () => ({ foo: "client" }));
 
     expect({ ...state }).toEqual({ foo: "client" });
 });
 
-test("update each key of a derived static store alone", () => {
+test("update derived keys apart", () => {
     // derive a store and count what reads one key
     let updates = -1;
     const [source, setSource] = createSignal({ alpha: 1, beta: 2 });

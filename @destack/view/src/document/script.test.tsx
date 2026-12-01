@@ -20,7 +20,7 @@ async function mount(element: () => ReturnType<typeof Script>): Promise<void> {
     await wait(0);
 }
 
-test("load a script once after the page hydrates, however many components ask for it", async () => {
+test("load a script once", async () => {
     // ask for the same analytics script twice
     await mount(() => (
         <>
@@ -35,7 +35,7 @@ test("load a script once after the page hydrates, however many components ask fo
     ).toEqual([["data:text/javascript,0", true]]);
 });
 
-test("write a script that loads before hydration into the head", async () => {
+test("write a pre-hydration script", async () => {
     // ask for a consent script before the page hydrates
     await mount(() => <Script src="data:text/javascript,1" strategy="beforeInteractive" />);
 
@@ -46,7 +46,7 @@ test("write a script that loads before hydration into the head", async () => {
     ]).toEqual(["data:text/javascript,1", 0]);
 });
 
-test("tell a script's load to its callbacks, a later mount that it is ready, and a failure to its error callback", async () => {
+test("report script loads", async () => {
     // load a script, then mount another component asking for it
     const calls: string[] = [];
     await mount(() => (

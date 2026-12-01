@@ -30,7 +30,7 @@ function mount(element: () => JSX.Element): HTMLElement {
     return host;
 }
 
-test("show an image in its preferred format at its intrinsic size, lazily", () => {
+test("show the preferred format lazily", () => {
     // render the asset as a single image
     const image = mount(() => <Image src={hero} alt="The lattice" sizes="100vw" />).querySelector(
         "img",
@@ -58,7 +58,7 @@ test("show an image in its preferred format at its intrinsic size, lazily", () =
     });
 });
 
-test("offer a picture's better formats before its original", () => {
+test("offer better formats first", () => {
     // render the asset as a picture
     const picture = mount(() => <Picture src={hero} alt="The lattice" loading="eager" />);
 
@@ -80,7 +80,7 @@ test("offer a picture's better formats before its original", () => {
     });
 });
 
-test("show an image given by its address at its given dimensions", () => {
+test("show an addressed image", () => {
     // render an address with its size and no source set
     const image = mount(() => (
         <Image src="/logo.svg" alt="" width={32} height={32} />
@@ -88,7 +88,7 @@ test("show an image given by its address at its given dimensions", () => {
     expect([image?.getAttribute("width"), image?.getAttribute("srcset")]).toEqual(["32", null]);
 });
 
-test("drop the blurred rendition once the image loads, telling the caller", () => {
+test("drop the blur on load", () => {
     // render the asset, then load it
     const loads: string[] = [];
     const image = mount(() => (

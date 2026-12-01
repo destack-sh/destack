@@ -11,7 +11,7 @@ import {
 } from "solid-js";
 import { createSingletonRoot, createSubRoot } from "./rootless.ts";
 
-test("run a sub root as a root of its own, stopping when disposed", () => {
+test("run a sub root", () => {
     const captured: number[] = [];
     const [count, setCount] = createSignal(0);
     const dispose = createSubRoot((disposeSubRoot) => {
@@ -31,7 +31,7 @@ test("run a sub root as a root of its own, stopping when disposed", () => {
     expect(captured).toEqual([0, 1]);
 });
 
-test("dispose a sub root with its owner", () => {
+test("dispose with the owner", () => {
     const captured: number[] = [];
     const [count, setCount] = createSignal(0);
     const dispose = createRoot((disposeRoot) => {
@@ -53,7 +53,7 @@ test("dispose a sub root with its owner", () => {
     expect(captured).toEqual([0, 1]);
 });
 
-test("dispose a sub root with the first of several owners", () => {
+test("dispose with the first owner", () => {
     // create two owners and a sub root under both
     const captured: number[] = [];
     const [count, setCount] = createSignal(0);
@@ -89,7 +89,7 @@ test("dispose a sub root with the first of several owners", () => {
     expect(captured).toEqual([0, 1]);
 });
 
-test("share one singleton root between users until the last leaves", async () => {
+test("share a singleton root", async () => {
     // use the shared memo from two roots
     const [count, setCount] = createSignal(0);
     let runs = 0;
@@ -136,7 +136,7 @@ test("share one singleton root between users until the last leaves", async () =>
     ]);
 });
 
-test("dispose a singleton root once when its users leave in one tick", async () => {
+test("dispose a singleton once", async () => {
     let isAlive = false;
     const track = createSingletonRoot(() => {
         isAlive = true;

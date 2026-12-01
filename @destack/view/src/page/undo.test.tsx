@@ -71,7 +71,7 @@ async function openClient(environment: Environment) {
     return client;
 }
 
-test("undo the newest group across a page's stacks, apart at gestures, redo the last undone, and follow what it can undo and redo", async () => {
+test("undo and redo across stacks", async () => {
     // open two scopes' clients and close their groups at the page's gestures
     const { simulation, tab } = testWorld();
     const [first, second] = [await openClient(tab), await openClient(tab)];

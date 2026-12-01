@@ -10,7 +10,7 @@ const { NotesAtInvalidPage: html = "" } = await renderOnServer(
     "https://example.test/notes?q=milk&page=x",
 );
 
-test("render URL state on the server at its defaults, then hydrate without a mismatch and rewrite the invalid value away", async () => {
+test("hydrate URL state", async () => {
     // hydrate in the browser at the server's address, which canonicalises the query as hydration ends
     testBrowser().navigation.navigate("/notes?q=milk&page=x", { history: "replace" });
     const container = document.createElement("div");

@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { createElementBounds } from "./bounds.ts";
 
-test("read no element and keep null bounds on the server", () => {
+test("keep null bounds on the server", () => {
     let isRead = false;
     const bounds = createElementBounds(() => {
         isRead = true;

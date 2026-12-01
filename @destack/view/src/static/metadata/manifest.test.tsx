@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { writeManifest } from "./manifest.ts";
 
-test("write the manifest members the specification spells, starting at the root by default", () => {
+test("write manifest members", () => {
     expect(
         JSON.parse(
             writeManifest({

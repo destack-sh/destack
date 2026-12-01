@@ -16,7 +16,7 @@ function button(): HTMLButtonElement {
     return element;
 }
 
-test("follow whether an element, fixed or given by an accessor, holds the focus", async () => {
+test("follow element focus", async () => {
     const { tab } = testWorld();
     // focus one element before following, then move the focus
     const first = button();
@@ -41,7 +41,7 @@ test("follow whether an element, fixed or given by an accessor, holds the focus"
     ]);
 });
 
-test("focus a ref's element once rendered only when it asks for it", async () => {
+test("focus on render when asked", async () => {
     const { simulation, tab } = testWorld();
     const asking = button();
     asking.setAttribute("autofocus", "");
@@ -63,7 +63,7 @@ test("focus a ref's element once rendered only when it asks for it", async () =>
     expect(focused).toEqual([false, true]);
 });
 
-test("focus each element an accessor gives, and none after disposal", async () => {
+test("focus accessor elements", async () => {
     const { simulation, tab } = testWorld();
     const first = button();
     const second = button();

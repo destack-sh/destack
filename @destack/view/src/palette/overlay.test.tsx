@@ -116,7 +116,7 @@ function post(data: PaletteMessage, source: unknown): void {
     window.dispatchEvent(event);
 }
 
-test("list the page's actions and its selection to the palette's frame, run the ones it chooses, and ignore other windows", () => {
+test("relay actions to the palette", () => {
     // open the palette and answer its frame's list request, recording what the page sends it
     const { overlay, ran } = palette();
     overlay.open(null);
@@ -167,7 +167,7 @@ test("list the page's actions and its selection to the palette's frame, run the 
     });
 });
 
-test("list and run the actions handled where the person was when the palette opened", () => {
+test("run where the palette opened", () => {
     // handle bold in an editor, and record what the page sends each palette's frame
     const { overlay, actions, ran } = palette();
     const editor = document.createElement("textarea");
@@ -204,7 +204,7 @@ test("list and run the actions handled where the person was when the palette ope
     );
 });
 
-test("run an action on its keys, on the person's keys once rebound, from a field or editable text only when bound anywhere, and open the palette at a declared action", () => {
+test("run keys and open actions", () => {
     // press keys on a target as the platform's mod key
     const isCommand = Shortcut.isCommand(navigator.userAgent);
     const press = (key: string, target: EventTarget = window) =>
@@ -249,7 +249,7 @@ test("run an action on its keys, on the person's keys once rebound, from a field
     });
 });
 
-test("run the Edit menu's undo as the page's action, and leave it to a focused field", () => {
+test("route Edit menu undo", () => {
     // handle the standard undo on the page, and focus a field for the second choice
     const ran: string[] = [];
     const actions = new ActionRegistry();

@@ -48,7 +48,7 @@ async function flushPending(): Promise<void> {
     flush();
 }
 
-test("follow the devices, and each kind of them, as devices are plugged in", async () => {
+test("follow plugged devices", async () => {
     const { lists, dispose } = createRoot((disposeRoot) => ({
         lists: [createDevices(), createMicrophones(), createSpeakers(), createCameras()],
         dispose: disposeRoot,

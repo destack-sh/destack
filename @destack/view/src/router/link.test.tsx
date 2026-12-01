@@ -45,7 +45,7 @@ function renderLinks(): HTMLElement {
     return element;
 }
 
-test("link to paths through the router and to objects through the open path", () => {
+test("link to paths and objects", () => {
     // read each rendered anchor's address and router attributes
     const anchors = [...renderLinks().querySelectorAll("a")].map((anchor) => ({
         href: anchor.getAttribute("href"),

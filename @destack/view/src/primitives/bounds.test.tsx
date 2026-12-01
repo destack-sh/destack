@@ -53,14 +53,14 @@ async function flushPending(): Promise<void> {
     await wait(0);
 }
 
-test("read an element's rectangle, all null without an element", () => {
+test("read a rectangle", () => {
     expect([getElementBounds(document.createElement("div")), getElementBounds(undefined)]).toEqual([
         { top: 0, left: 0, bottom: 0, right: 0, width: 0, height: 0 },
         { top: null, left: null, bottom: null, right: null, width: null, height: null },
     ]);
 });
 
-test("follow a rectangle as its element resizes, its holder scrolls and the document mutates", async () => {
+test("follow resizes and scrolls", async () => {
     // follow an element in a scrolled container
     resizes = [];
     const { element, move } = movable();
@@ -95,7 +95,7 @@ test("follow a rectangle as its element resizes, its holder scrolls and the docu
     expect(tops).toEqual([0, 5, 10, 15]);
 });
 
-test("read null bounds while an accessor gives no element", () => {
+test("read null without an element", () => {
     const bounds = createRoot((disposeRoot) => {
         const nulled = { ...createElementBounds(() => undefined) };
         disposeRoot();

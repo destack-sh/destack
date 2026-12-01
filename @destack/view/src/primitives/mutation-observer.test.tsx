@@ -15,7 +15,7 @@ function append(...parents: Element[]): void {
     }
 }
 
-test("observe initial nodes with shared options, from the moment it starts", async () => {
+test("observe with shared options", async () => {
     // observe two parents once started
     const parents = [document.createElement("div"), document.createElement("div")];
     const targets: Node[] = [];
@@ -36,7 +36,7 @@ test("observe initial nodes with shared options, from the moment it starts", asy
     expect(targets).toEqual(parents);
 });
 
-test("observe nodes with their own options, and nodes added later", async () => {
+test("observe with own options", async () => {
     // observe one parent's children and another's attributes, then add a third
     const children = document.createElement("div");
     const attributes = document.createElement("div");
@@ -66,7 +66,7 @@ test("observe nodes with their own options, and nodes added later", async () => 
     expect(kinds).toEqual(["childList", "attributes", "attributes"]);
 });
 
-test("stop delivering records when stopped or disposed, dropping pending ones", async () => {
+test("stop delivering records", async () => {
     // stop with a record pending, and dispose another observer
     const parent = document.createElement("div");
     let count = 0;
@@ -93,7 +93,7 @@ test("stop delivering records when stopped or disposed, dropping pending ones", 
     expect(count).toBe(0);
 });
 
-test("observe the element a ref receives, until its owner is disposed", async () => {
+test("observe a ref's element", async () => {
     // observe through the ref, then dispose and mutate again
     const element = document.createElement("div");
     let count = 0;

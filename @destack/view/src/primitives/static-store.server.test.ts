@@ -5,7 +5,7 @@ import {
     createStaticStore,
 } from "./static-store.ts";
 
-test("render the server's values of static stores on the server", () => {
+test("render server values", () => {
     const [store] = createStaticStore({ foo: "server" });
     const [hydratable] = createHydratableStaticStore({ foo: "server" }, () => ({ foo: "client" }));
     const derived = createDerivedStaticStore(() => ({ foo: "server" }));

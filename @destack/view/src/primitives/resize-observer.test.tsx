@@ -101,7 +101,7 @@ test("disconnect a resize observer on cleanup", () => {
     expect(disconnections).toBe(before + 1);
 });
 
-test("observe one or several fixed targets from the first effect", () => {
+test("observe fixed targets", () => {
     const first = document.createElement("div");
     const second = document.createElement("div");
     const dispose = createRoot((disposeRoot) => {
@@ -116,7 +116,7 @@ test("observe one or several fixed targets from the first effect", () => {
     expect([during, observed.size]).toEqual([[first, second], 0]);
 });
 
-test("follow the targets of a signal or store, observing each element once", () => {
+test("follow reactive targets", () => {
     // observe through a signal and through a store
     const first = document.createElement("div");
     const second = document.createElement("div");
@@ -180,7 +180,7 @@ test("follow the targets of a signal or store, observing each element once", () 
     ]);
 });
 
-test("call back only when a target's rounded size changes", () => {
+test("call back on rounded changes", () => {
     const target = document.createElement("div");
     const sizes: number[][] = [];
     const dispose = createRoot((disposeRoot) => {
@@ -202,7 +202,7 @@ test("call back only when a target's rounded size changes", () => {
     ]);
 });
 
-test("read the window's size and an element's sizes, all null without an element", () => {
+test("read window and element sizes", () => {
     expect([
         getWindowSize(),
         getElementSize(document.createElement("div")),
@@ -226,7 +226,7 @@ test("measure a fixed element right away", () => {
     expect(size).toEqual({ width: 100, height: 200, clientWidth: 90, clientHeight: 190 });
 });
 
-test("follow the element an accessor gives through replacements and absences", () => {
+test("follow replaced elements", () => {
     // measure the first element once the effect runs
     const first = sized({ width: 100, height: 200, clientWidth: 90, clientHeight: 190 });
     const next = sized({ width: 300, height: 400, clientWidth: 290, clientHeight: 390 });

@@ -54,7 +54,7 @@ function frames(...rendered: ExampleFrame[]): HTMLElement[] {
     });
 }
 
-test("render an example in its globals' locale, direction, width and theme settings, giving components the frame's direction", () => {
+test("render in the frame's globals", () => {
     const [arabic, plain, mirrored] = frames(
         {
             example: greetingLoud,

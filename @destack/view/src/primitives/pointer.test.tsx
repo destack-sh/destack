@@ -24,7 +24,7 @@ function point(
     return event;
 }
 
-test("listen to pointer events on a target until disposed", () => {
+test("listen until disposed", () => {
     const target = document.createElement("div");
     const seen: string[] = [];
     createRoot((disposeRoot) => {
@@ -46,7 +46,7 @@ test("listen to pointer events on a target until disposed", () => {
     expect(seen).toEqual(["pointermove", "pointerenter", "pointerup", "gotpointercapture"]);
 });
 
-test("listen to the chosen pointer kinds only", () => {
+test("filter pointer kinds", () => {
     const target = document.createElement("div");
     const seen: string[] = [];
     createRoot((disposeRoot) => {
@@ -63,7 +63,7 @@ test("listen to the chosen pointer kinds only", () => {
     expect(seen).toEqual(["pen"]);
 });
 
-test("follow the target an accessor gives, from the first effect", () => {
+test("follow accessor targets", () => {
     const target = document.createElement("div");
     let count = 0;
     const [current, setCurrent] = createSignal<HTMLElement | undefined>(target);
@@ -86,7 +86,7 @@ test("follow the target an accessor gives, from the first effect", () => {
     expect(count).toBe(2);
 });
 
-test("follow each pointer from down to up with the handlers it registers", () => {
+test("follow each pointer", () => {
     // press two pointers and move both
     const target = document.createElement("div");
     const seen: string[] = [];
@@ -114,7 +114,7 @@ test("follow each pointer from down to up with the handlers it registers", () =>
     expect(seen).toEqual(["move 1", "move 2", "up 1", "move 2"]);
 });
 
-test("refuse handlers a followed pointer registers after its first event", () => {
+test("refuse late handlers", () => {
     const target = document.createElement("div");
     let late: (() => void) | undefined;
     const thrown = createRoot((disposeRoot) => {
@@ -141,7 +141,7 @@ test("refuse handlers a followed pointer registers after its first event", () =>
     );
 });
 
-test("follow the first pointer over a target, and every pointer in a list", () => {
+test("follow first and all pointers", () => {
     // enter with two pointers, move them, and let one leave
     const target = document.createElement("div");
     const observed = createRoot((disposeRoot) => {
@@ -179,7 +179,7 @@ test("follow the first pointer over a target, and every pointer in a list", () =
     });
 });
 
-test("report pointer position and hover of the element a ref receives", () => {
+test("report position and hover", () => {
     const element = document.createElement("div");
     const positions: number[] = [];
     const hovers: boolean[] = [];
@@ -203,7 +203,7 @@ test("report pointer position and hover of the element a ref receives", () => {
     ]);
 });
 
-test("move a viewport position into an element's coordinates", () => {
+test("convert viewport coordinates", () => {
     const element = document.createElement("div");
     element.getBoundingClientRect = () =>
         DOMRect.fromRect({ x: 10, y: 20, width: 100, height: 50 });

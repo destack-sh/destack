@@ -61,7 +61,7 @@ afterEach(() => {
     }
 });
 
-test("make a configured player with handlers, removed and paused by its cleanup", async () => {
+test("make and clean up a player", async () => {
     const seen: string[] = [];
     const [player, cleanup] = makeVideo(
         "clip.mp4",
@@ -80,7 +80,7 @@ test("make a configured player with handlers, removed and paused by its cleanup"
     ]);
 });
 
-test("give a player an address or a provider, clearing the other", () => {
+test("set address or provider", () => {
     const player = document.createElement("video");
     setVideoSrc(player, "clip.mp4");
     const address = [player.src.endsWith("clip.mp4"), player.srcObject];
@@ -93,7 +93,7 @@ test("give a player an address or a provider, clearing the other", () => {
     ]);
 });
 
-test("control a player: play, pause, seek, volume, muting, rate and looping", async () => {
+test("control playback", async () => {
     const [controls, cleanup] = makeVideoPlayer("clip.mp4");
     await controls.play();
     controls.pause();
@@ -116,7 +116,7 @@ test("control a player: play, pause, seek, volume, muting, rate and looping", as
     expect(state).toEqual([true, 12, 0.3, true, 1.5, true]);
 });
 
-test("follow a video's playback, end, seeking, error and length", async () => {
+test("follow playback events", async () => {
     // read before playing
     const { video, dispose } = createRoot((disposeRoot) => ({
         video: createVideo("clip.mp4"),
@@ -152,7 +152,7 @@ test("follow a video's playback, end, seeking, error and length", async () => {
     });
 });
 
-test("follow a video's volume, muting, rate, looping and readiness, from its first configuration", () => {
+test("follow playback settings", () => {
     const observed = createRoot((disposeRoot) => {
         const video = createVideoPlayer("clip.mp4", { volume: 0.5, playbackRate: 2 });
         const initial = [video.volume(), video.playbackRate(), video.loop()];
@@ -181,7 +181,7 @@ test("follow a video's volume, muting, rate, looping and readiness, from its fir
     ]);
 });
 
-test("follow a reactive source, seeking to the start of each", () => {
+test("follow a reactive source", () => {
     const [source, setSource] = createSignal("first.mp4", { ownedWrite: true });
     const observed = createRoot((disposeRoot) => {
         const video = createVideo(source);
@@ -200,7 +200,7 @@ test("follow a reactive source, seeking to the start of each", () => {
     expect(observed).toEqual([true, 0]);
 });
 
-test("call back once per frame of the video an accessor gives while started", () => {
+test("call back per frame", () => {
     // stand in for frame callbacks on two videos
     const requests = new Map<HTMLVideoElement, VideoFrameRequestCallback[]>();
     const videos = [document.createElement("video"), document.createElement("video")];

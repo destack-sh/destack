@@ -11,7 +11,7 @@ const site = PackageVersion.parse({
     version: "2026.9.0",
 });
 
-test("describe a static view by its origin and hydration, never loading its component, shell or pages", () => {
+test("describe a static view lazily", () => {
     // declare a static site with its own shell and pages module, none of which load
     const view = defineView(
         {

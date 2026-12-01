@@ -29,7 +29,7 @@ afterEach(() => {
     Reflect.deleteProperty(screen, "orientation");
 });
 
-test("call back with the orientation as the screen turns, until cleared", () => {
+test("call back on rotation", () => {
     const seen: OrientationState[] = [];
     const clear = makeOrientation((state) => seen.push(state));
     orientation.turn(90, "landscape-primary");

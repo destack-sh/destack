@@ -48,7 +48,7 @@ function renderBlocked(shouldBlock: BlockerFunction, history: "memory" | "browse
     return exposed;
 }
 
-test("hold a navigation while the condition holds, then let it through or drop it", () => {
+test("hold guarded navigations", () => {
     // navigate while dirty, then drop the held navigation
     let isDirty = true;
     const page = renderBlocked(() => isDirty);
@@ -78,7 +78,7 @@ test("hold a navigation while the condition holds, then let it through or drop i
     ]);
 });
 
-test("weigh each navigation by where the page is, where it goes and how it moves through history", async () => {
+test("weigh each navigation", async () => {
     // record every navigation the blocker weighs, holding none
     const weighed: [string, string | number, string][] = [];
     const page = renderBlocked(({ currentLocation, nextLocation, historyAction }) => {
@@ -104,7 +104,7 @@ test("weigh each navigation by where the page is, where it goes and how it moves
     ]);
 });
 
-test("undo a traversal of two entries taken outside the router while a guard holds it, in one move", () => {
+test("undo outside traversals", () => {
     // move two entries on while clean
     let isDirty = false;
     const page = renderBlocked(() => isDirty, "browser");
@@ -136,7 +136,7 @@ test("undo a traversal of two entries taken outside the router while a guard hol
     });
 });
 
-test("undo a back step taken outside the router while a guard holds it, and follow it once let through", () => {
+test("undo outside back steps", () => {
     // hold leaving while dirty, on the tab's session history, moving to the next page while clean
     let isDirty = false;
     const page = renderBlocked(() => isDirty, "browser");

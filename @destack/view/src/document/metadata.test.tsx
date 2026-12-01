@@ -66,7 +66,7 @@ function head() {
     };
 }
 
-test("fill the site's title template and resolve addresses against its base for a page", async () => {
+test("fill the title template", async () => {
     // render a post's metadata inside the site's
     await mount(() => (
         <Metadata {...site}>
@@ -100,7 +100,7 @@ test("fill the site's title template and resolve addresses against its base for 
     });
 });
 
-test("render the pages inside metadata once, inside its defaults", async () => {
+test("render nested metadata once", async () => {
     // count the renders of a page inside the site's metadata
     let renders = 0;
     const Page = () => {
@@ -121,7 +121,7 @@ test("render the pages inside metadata once, inside its defaults", async () => {
     });
 });
 
-test("show the site's default title and preview for a page naming none", async () => {
+test("show default title and preview", async () => {
     // render only the site's metadata
     await mount(() => <Metadata {...site} />);
 
@@ -133,7 +133,7 @@ test("show the site's default title and preview for a page naming none", async (
     });
 });
 
-test("write the viewport, the browser interface colors per scheme and the color schemes", async () => {
+test("write viewport and colors", async () => {
     // render a viewport with a light and a dark theme color
     const viewport = defineViewport({
         themeColor: [
@@ -162,7 +162,7 @@ test("write the viewport, the browser interface colors per scheme and the color 
     });
 });
 
-test("take an absolute title past the enclosing template, link icons of other relations, and limit the zoom", async () => {
+test("override title and icons", async () => {
     // nest a page with an absolute title and a mask icon in the site, with a zoom-limited viewport
     await mount(() => (
         <>

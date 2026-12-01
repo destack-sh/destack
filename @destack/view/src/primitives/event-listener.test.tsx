@@ -10,7 +10,7 @@ import {
     makeEventListenerStack,
 } from "./event-listener.ts";
 
-test("listen to an event until cleared or cleaned up", () => {
+test("listen until cleared", () => {
     // listen three times: kept, cleared by hand, and cleaned up with the root
     const target = new EventTarget();
     const captured: string[] = [];
@@ -29,7 +29,7 @@ test("listen to an event until cleared or cleaned up", () => {
     expect(captured).toEqual(["kept"]);
 });
 
-test("stop a stack of listeners together, by hand or on cleanup", () => {
+test("stop listeners together", () => {
     const target = new EventTarget();
     const captured: string[] = [];
     createRoot((disposeRoot) => {
@@ -46,7 +46,7 @@ test("stop a stack of listeners together, by hand or on cleanup", () => {
     expect(captured).toEqual(["first"]);
 });
 
-test("listen to one or several targets and types right away", () => {
+test("listen to several targets", () => {
     const target = new EventTarget();
     const other = document.createElement("p");
     const captured: string[] = [];
@@ -65,7 +65,7 @@ test("listen to one or several targets and types right away", () => {
     expect(captured).toEqual(["first", "second"]);
 });
 
-test("follow the targets an accessor gives, from the first effect on", () => {
+test("follow accessor targets", () => {
     // listen to the target the accessor gives, which waits for the effect
     const target = new EventTarget();
     const [current, setCurrent] = createSignal<EventTarget | undefined>(target);
@@ -93,7 +93,7 @@ test("follow the targets an accessor gives, from the first effect on", () => {
     expect([beforeEffect, count]).toEqual([0, 2]);
 });
 
-test("hold the latest event of a target, undefined before the first", () => {
+test("hold the latest event", () => {
     const target = new EventTarget();
     const event = new Event("test");
     const { dispose, latest } = createRoot((disposeRoot) => ({
@@ -110,7 +110,7 @@ test("hold the latest event of a target, undefined before the first", () => {
     expect([before, after === event]).toEqual([undefined, true]);
 });
 
-test("listen from a ref, swapping the handler when the properties change", () => {
+test("listen from a ref", () => {
     // listen on the element the ref receives, once the effect runs
     const element = document.createElement("div");
     const captured: string[] = [];
@@ -137,7 +137,7 @@ test("listen from a ref, swapping the handler when the properties change", () =>
     expect(captured).toEqual(["first", "second"]);
 });
 
-test("listen to a map of events, each with its own handler", () => {
+test("listen to a map", () => {
     const target = new EventTarget();
     const captured: string[] = [];
     createRoot((disposeRoot) => {

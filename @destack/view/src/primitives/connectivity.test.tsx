@@ -60,7 +60,7 @@ function setOnline(value: boolean): void {
     window.dispatchEvent(new Event(value ? "online" : "offline"));
 }
 
-test("call back as the browser goes offline and online, until disposed", () => {
+test("call back on connectivity", () => {
     const seen: boolean[] = [];
     createRoot((disposeRoot) => {
         makeConnectivityListener((value) => seen.push(value));
@@ -90,7 +90,7 @@ test("follow whether the browser is online", () => {
     expect(observed).toEqual([true, false, true]);
 });
 
-test("report the network's state on online changes and connection changes", () => {
+test("report network changes", () => {
     const seen: NetworkState[] = [];
     createRoot((disposeRoot) => {
         makeNetworkInformation((state) => seen.push(state));
@@ -128,7 +128,7 @@ test("report the network's state on online changes and connection changes", () =
     ]);
 });
 
-test("follow each property of the network's state", () => {
+test("follow network properties", () => {
     const observed = createRoot((disposeRoot) => {
         const network = createNetworkInformation();
         const read = (): unknown[] => [

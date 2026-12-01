@@ -68,7 +68,7 @@ function cellsOf(element: HTMLElement): (string | boolean | null)[][] {
     });
 }
 
-test("draw each cell in the page, look-only, with the cell's values", () => {
+test("draw each cell look-only", () => {
     const element = draw("greeting.default", { example: greetingDefault });
 
     // each cell renders the example in place with its tone, out of the focus and the pointer

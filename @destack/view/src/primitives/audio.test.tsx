@@ -53,7 +53,7 @@ afterEach(() => {
     }
 });
 
-test("make a player with handlers, removed and paused by its cleanup", async () => {
+test("make and clean up a player", async () => {
     const seen: string[] = [];
     const [player, cleanup] = makeAudio("sound.mp3", { playing: (event) => seen.push(event.type) });
     await player?.play();
@@ -63,7 +63,7 @@ test("make a player with handlers, removed and paused by its cleanup", async () 
     expect([player?.src.endsWith("sound.mp3"), seen]).toEqual([true, ["playing"]]);
 });
 
-test("control a player: play, pause, seek and set the volume", async () => {
+test("control playback", async () => {
     const [controls, cleanup] = makeAudioPlayer("sound.mp3");
     await controls.play();
     const isPlaying = controls.player?.paused === false;
@@ -76,7 +76,7 @@ test("control a player: play, pause, seek and set the volume", async () => {
     expect([isPlaying, state]).toEqual([true, [true, 12, 0.3]]);
 });
 
-test("follow whether a sound plays, its volume and its length, pausing on cleanup", async () => {
+test("follow playback state", async () => {
     // read before playing
     const { audio, dispose } = createRoot((disposeRoot) => ({
         audio: createAudio("sound.mp3"),
@@ -111,7 +111,7 @@ test("follow whether a sound plays, its volume and its length, pausing on cleanu
     });
 });
 
-test("follow a reactive source, seeking to the start of each", () => {
+test("follow a reactive source", () => {
     const [source, setSource] = createSignal("first.mp3", { ownedWrite: true });
     const observed = createRoot((disposeRoot) => {
         const audio = createAudio(source);

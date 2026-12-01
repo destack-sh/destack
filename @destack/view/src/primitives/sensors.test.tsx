@@ -107,7 +107,7 @@ function orient(alpha: number | null, beta: number | null, gamma: number | null,
     window.dispatchEvent(event);
 }
 
-test("call back with acceleration at most once an interval, with or without gravity, until cleared", () => {
+test("report acceleration", () => {
     const seen: AccelerometerReading[] = [];
     const clear = makeAccelerometer((reading) => seen.push(reading), { interval: 100 });
     const clearGravity = makeAccelerometer((reading) => seen.push(reading), {
@@ -144,7 +144,7 @@ test("follow acceleration from undefined", () => {
     expect(observed).toEqual([undefined, { x: 5, y: 0, z: 0 }]);
 });
 
-test("call back with orientation angles, keeping unreported ones null", () => {
+test("report orientation", () => {
     const seen: GyroscopeReading[] = [];
     const clear = makeGyroscope((reading) => seen.push(reading));
     orient(10, 20, 30, 0);
@@ -175,7 +175,7 @@ test("follow orientation angles from null", () => {
     ]);
 });
 
-test("start a sensor, call back on each reading, and stop it when cleared", () => {
+test("read a sensor until cleared", () => {
     const readings: (number | null)[] = [];
     const clear = makeSensor(StubSensor, (sensor) => readings.push(sensor.x), { frequency: 30 });
     const sensor = sensors[0];
@@ -192,13 +192,13 @@ test("start a sensor, call back on each reading, and stop it when cleared", () =
     ]);
 });
 
-test("throw when the browser refuses a sensor", () => {
+test("throw on refused sensors", () => {
     expect(() => makeSensor(RefusedSensor, () => {})).toThrow(
         new DOMException("sensor not allowed", "NotAllowedError"),
     );
 });
 
-test("follow a sensor through every reading, though it stays the same object", () => {
+test("follow a reused sensor object", () => {
     const observed = createRoot((disposeRoot) => {
         const sensor = createSensor(StubSensor);
         const before = sensor();
@@ -216,7 +216,7 @@ test("follow a sensor through every reading, though it stays the same object", (
     expect(observed).toEqual([undefined, 1, 2, false]);
 });
 
-test("follow the magnetometer, or nothing where the device has none", () => {
+test("follow the magnetometer", () => {
     // read without a magnetometer
     const missing = makeCompass(() => {});
 
@@ -244,7 +244,7 @@ test("follow the magnetometer, or nothing where the device has none", () => {
     ]);
 });
 
-test("follow the battery once it answers and on each change, attaching nothing once stopped", async () => {
+test("follow the battery", async () => {
     // answer with a battery the test changes
     const battery = Object.assign(new EventTarget(), {
         charging: true,

@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { writeRobots, writeSitemap } from "./sitemap.ts";
 
-test("list a site's pages at their absolute addresses, escaping XML", () => {
+test("list pages in the sitemap", () => {
     expect(writeSitemap("https://destack.sh", ["/", "/blog/seeing", "/docs?a=1&b=2"])).toBe(
         [
             '<?xml version="1.0" encoding="UTF-8"?>',
@@ -15,7 +15,7 @@ test("list a site's pages at their absolute addresses, escaping XML", () => {
     );
 });
 
-test("write each crawler rule and point crawlers at the sitemap", () => {
+test("write crawler rules", () => {
     expect(
         writeRobots(
             "https://destack.sh",

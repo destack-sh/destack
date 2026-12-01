@@ -3,7 +3,7 @@ import { BrowserEnvironment } from "@destack/environment/browser";
 import { testSimulation } from "@destack/test/world";
 import { siteEndpoints } from "./metadata.ts";
 
-test("answer each site file at its path with its media type, the robots naming the sitemap", async () => {
+test("answer site files", async () => {
     // answer every endpoint at the site's origin
     await using simulation = testSimulation();
     const environment = BrowserEnvironment.server(

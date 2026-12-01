@@ -3,7 +3,7 @@ import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import { expect, test } from "@destack/test";
 import { debounce, leading, leadingAndTrailing, scheduleIdle, throttle } from "./scheduled.ts";
 
-test("run nothing scheduled on the server, and only the first leading call", async () => {
+test("schedule nothing on the server", async () => {
     // trigger every schedule twice around a second of the server's clock
     await using simulation = testSimulation();
     const { clock } = simulation;

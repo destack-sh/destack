@@ -112,7 +112,7 @@ function at(top: number, left: number): DOMRectReadOnly {
     return DOMRectReadOnly.fromRect({ x: left, y: top, width: 0, height: 0 });
 }
 
-test("make an observer of initial elements that adds, removes, restarts and stops", () => {
+test("manage an observer", () => {
     // observe two elements with options
     const div = document.createElement("div");
     const img = document.createElement("img");
@@ -146,7 +146,7 @@ test("make an observer of initial elements that adds, removes, restarts and stop
     });
 });
 
-test("pass a made observer's entries and instance to its callback", () => {
+test("pass entries to the callback", () => {
     const div = document.createElement("div");
     const img = document.createElement("img");
     const observed = createRoot((disposeRoot) => {
@@ -165,7 +165,7 @@ test("pass a made observer's entries and instance to its callback", () => {
     expect(observed).toEqual({ targets: [div, img], isInstance: true });
 });
 
-test("hold each observed element's latest entry in a slot of its own", () => {
+test("hold each element's entry", () => {
     // observe two elements once the effect runs
     const div = document.createElement("div");
     const img = document.createElement("img");
@@ -197,7 +197,7 @@ test("hold each observed element's latest entry in a slot of its own", () => {
     ]);
 });
 
-test("read an element's visibility as pending until its first entry", () => {
+test("read pending visibility", () => {
     const div = document.createElement("div");
     const { isVisible, dispose } = createRoot((disposeRoot) => {
         const [, readVisibility] = createIntersectionObserver(() => [div]);
@@ -224,7 +224,7 @@ test("read an element's visibility as pending until its first entry", () => {
     expect([pending, shown, hidden]).toEqual(["pending", true, false]);
 });
 
-test("observe the elements a viewport observer starts from, in each argument form", () => {
+test("observe in each form", () => {
     // start from elements with one callback, from pairs, and from accessors of both
     const div = document.createElement("div");
     const img = document.createElement("img");
@@ -257,7 +257,7 @@ test("observe the elements a viewport observer starts from, in each argument for
     expect(counts).toEqual([2, 2, 2, 2]);
 });
 
-test("pass each element's entry to its own callback, added directly or through a ref", () => {
+test("call back per element", () => {
     // start from pairs, add one directly, and one through a ref factory
     const div = document.createElement("div");
     const img = document.createElement("img");
@@ -291,7 +291,7 @@ test("pass each element's entry to its own callback, added directly or through a
     ]);
 });
 
-test("follow one element's visibility, pending until the first entry unless given a start", () => {
+test("follow one element", () => {
     // read pending, and the initial values
     const div = document.createElement("div");
     const observed = createRoot((disposeRoot) => {
@@ -354,7 +354,7 @@ test("decide visibility through a setter", () => {
     expect(observed).toEqual([true, true, false]);
 });
 
-test("tell a setter where its element stands against the viewport", () => {
+test("locate against the viewport", () => {
     const div = document.createElement("div");
     const occurrences = createRoot((disposeRoot) => {
         const seen: string[] = [];
@@ -379,7 +379,7 @@ test("tell a setter where its element stands against the viewport", () => {
     expect(occurrences).toEqual(["Outside", "Entering", "Inside", "Leaving"]);
 });
 
-test("tell a setter the direction its element moves in", () => {
+test("report the direction", () => {
     const div = document.createElement("div");
     const directions = createRoot((disposeRoot) => {
         const seen: string[][] = [];
@@ -417,7 +417,7 @@ test("tell a setter the direction its element moves in", () => {
     ]);
 });
 
-test("refuse to observe an element with display: contents", () => {
+test("refuse display contents", () => {
     const element = document.createElement("div");
     element.style.display = "contents";
 

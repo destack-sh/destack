@@ -25,7 +25,7 @@ function overflow(): string {
     return document.documentElement.style.overflow;
 }
 
-test("read an element's scroll position, zero without a target", () => {
+test("read scroll position", () => {
     const target = document.createElement("div");
     document.body.append(target);
     scrollTo(target, 222, 123, false);
@@ -38,7 +38,7 @@ test("read an element's scroll position, zero without a target", () => {
     ]);
 });
 
-test("follow an element's scroll position through its scroll events", () => {
+test("follow scroll events", () => {
     const target = document.createElement("div");
     const positions = createRoot((disposeRoot) => {
         const scroll = createScrollPosition(target);
@@ -61,7 +61,7 @@ test("follow an element's scroll position through its scroll events", () => {
     ]);
 });
 
-test("follow the scroll position of the element an accessor gives", () => {
+test("follow accessor scroll", () => {
     const first = document.createElement("div");
     const second = document.createElement("div");
     scrollTo(first, 100, 34, false);
@@ -88,7 +88,7 @@ test("follow the scroll position of the element an accessor gives", () => {
     ]);
 });
 
-test("hide the document's overflow while scroll is prevented, restoring it on cleanup", () => {
+test("prevent document scroll", () => {
     const observed = createRoot((disposeRoot) => {
         createPreventScroll();
         flush();
@@ -101,7 +101,7 @@ test("hide the document's overflow while scroll is prevented, restoring it on cl
     expect(observed).toEqual(["hidden", "", false]);
 });
 
-test("leave the overflow alone when told not to hide the scrollbar or not enabled", () => {
+test("skip when disabled", () => {
     const observed = [{ hideScrollbar: false }, { enabled: false }].map((properties) =>
         createRoot((disposeRoot) => {
             createPreventScroll(properties);
@@ -116,7 +116,7 @@ test("leave the overflow alone when told not to hide the scrollbar or not enable
     expect(observed).toEqual(["", ""]);
 });
 
-test("prevent scroll while a signal enables it", () => {
+test("prevent by signal", () => {
     const observed = createRoot((disposeRoot) => {
         const [isEnabled, setIsEnabled] = createSignal(false, { ownedWrite: true });
         createPreventScroll({ enabled: isEnabled });
@@ -136,7 +136,7 @@ test("prevent scroll while a signal enables it", () => {
     expect(observed).toEqual(["", "hidden", ""]);
 });
 
-test("cancel wheel scrolling outside the element and let it through inside a scrolling one", () => {
+test("cancel outside wheels", () => {
     // allow scrolling a tall container only
     const container = document.createElement("div");
     container.style.overflowY = "auto";
@@ -167,7 +167,7 @@ test("cancel wheel scrolling outside the element and let it through inside a scr
     expect(cancelled).toEqual([true, false]);
 });
 
-test("handle wheel events in the latest instance only, restoring the document after the last", () => {
+test("handle wheels in the latest instance", () => {
     // stack two instances, each allowing its own element
     const first = document.createElement("div");
     const second = document.createElement("div");

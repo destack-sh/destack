@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { createElementSize, createResizeObserver, createWindowSize } from "./resize-observer.ts";
 
-test("read no targets and keep fallback sizes on the server", () => {
+test("keep fallback sizes on the server", () => {
     // observe through accessors that record being read
     const read: string[] = [];
     createResizeObserver(

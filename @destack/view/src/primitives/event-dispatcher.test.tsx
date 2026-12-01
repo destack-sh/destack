@@ -14,7 +14,7 @@ interface Properties {
     readonly nonEvent: string;
 }
 
-test("dispatch typed events to handlers, reporting cancellation", () => {
+test("dispatch typed events", () => {
     const observed = createRoot((disposeRoot) => {
         // handle steps and cancel the cancellation
         const [step, setStep] = createSignal("first", { ownedWrite: true });

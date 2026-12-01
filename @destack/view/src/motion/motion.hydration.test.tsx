@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { renderOnServer } from "../test/hydration.ts";
 
-test("render a reduced motion follower on the server without reading the display", async () => {
+test("render reduced motion on the server", async () => {
     // render the fixture on a server render's environment, which refuses the display
     const rendered = await renderOnServer("src/motion/motion.fixture.tsx");
 

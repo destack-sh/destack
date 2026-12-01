@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { removePages } from "./pages.ts";
 
-test("remove a static view's origin and pages module from its declaration, keeping its shell and client views", () => {
+test("strip static view modules", () => {
     // declare a static view and a client view
     const code = [
         `import { defineView } from "@destack/view/declare";`,
@@ -35,7 +35,7 @@ test("remove a static view's origin and pages module from its declaration, keepi
     ]);
 });
 
-test("leave a module without static views unchanged", () => {
+test("skip modules without static views", () => {
     expect(
         removePages(
             `export const notes = defineView({ name: "notes", component: load });`,

@@ -6,7 +6,7 @@ import {
     useNetworkInformation,
 } from "./connectivity.ts";
 
-test("read online with unknown quality on the server", () => {
+test("read online on the server", () => {
     const network = createNetworkInformation();
 
     expect([

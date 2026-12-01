@@ -14,7 +14,7 @@ afterEach(() => {
     document.body.style.removeProperty("cursor");
 });
 
-test("show cursors over the body and an element now, restoring them in stack order", () => {
+test("stack cursors", () => {
     const element = document.createElement("div");
     const seen: string[] = [];
     const restoreFirst = makeBodyCursor("pointer");
@@ -32,7 +32,7 @@ test("show cursors over the body and an element now, restoring them in stack ord
     expect(seen).toEqual(["help", "pointer", "", "wait", ""]);
 });
 
-test("follow a body cursor while an accessor gives one", () => {
+test("follow a body cursor", () => {
     const [isEnabled, setIsEnabled] = createSignal(true);
     const [value, setValue] = createSignal<CursorProperty>("pointer");
     const dispose = createRoot((disposeRoot) => {
@@ -57,7 +57,7 @@ test("follow a body cursor while an accessor gives one", () => {
     expect(seen).toEqual(["pointer", "help", "", "help", ""]);
 });
 
-test("move an element cursor between the elements an accessor gives", () => {
+test("move an element cursor", () => {
     // follow one element, then the other, disabled and enabled again
     const first = document.createElement("div");
     const second = document.createElement("div");
@@ -96,7 +96,7 @@ test("move an element cursor between the elements an accessor gives", () => {
     ]);
 });
 
-test("show grab over an element and grabbing over the body while it is dragged", () => {
+test("show grab while dragging", () => {
     // drag with the default cursors, ending with a lift and with a cancel
     const element = document.createElement("div");
     const read = (): string[] => [element.style.cursor, document.body.style.cursor];
@@ -132,7 +132,7 @@ test("show grab over an element and grabbing over the body while it is dragged",
     ]);
 });
 
-test("show a reactive cursor over a ref's element until disposed", () => {
+test("show a reactive cursor", () => {
     const element = document.createElement("div");
     const [value, setValue] = createSignal<CursorProperty>("pointer");
     const dispose = createRoot((disposeRoot) => {

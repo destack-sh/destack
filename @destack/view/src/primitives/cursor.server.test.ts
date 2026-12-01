@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { createBodyCursor, createElementCursor } from "./cursor.ts";
 
-test("read no target or cursor on the server", () => {
+test("read no cursor on the server", () => {
     const read: string[] = [];
     createBodyCursor(() => {
         read.push("body");

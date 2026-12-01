@@ -22,7 +22,7 @@ const PAGE_PACKAGE = PackageVersion.parse({
 /** The server's HTML of the page whose counter alone hydrates. */
 const { Page: html = "" } = await renderOnServer("src/static/island.fixture.tsx");
 
-test("render a page without hydration but for its island, then hydrate the island alone by its id", async () => {
+test("hydrate an island alone", async () => {
     // collect the warnings hydration gives for nodes it misses
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
@@ -76,7 +76,7 @@ test("render a page without hydration but for its island, then hydrate the islan
     });
 });
 
-test("hydrate an island around children the server rendered, keeping them as they are", async () => {
+test("hydrate around server children", async () => {
     // hydrate the disclosure's root with its slot, then open it
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const container = document.createElement("div");
