@@ -39,11 +39,11 @@ const BROWSER = {
     [EMITTER_ATTRIBUTES.userAgent]: "Mozilla/5.0 (Macintosh)",
 };
 
-test("append forwarded exports", async () => {
+test("store forwarded exports", async () => {
     await using fixture = await TestObservability.open();
     const now = fixture.clock.now();
 
-    // forward two records as the machine, and one as the member, who serves nothing
+    // forward two records as the machine, and a record and a failure as the member, who serves nothing
     const forwarded = await fixture.post(
         "logs",
         fixture.emitter.logs([
@@ -58,51 +58,69 @@ test("append forwarded exports", async () => {
             fixture.member,
         ),
     );
-
-    // keep the machine's records alone, stamped with the forwarder's installation and build
-    const kept = await (
-        await fixture.space.store()
-    ).events.query(log.eventKind(), { scopes: [ids.space] });
-    expect({
-        forwarded,
-        refused,
-        kept: kept.events.map((event) => ({
-            name: event.keys.name,
-            installationId: event.keys.installationId,
-            build: event.keys.build,
-        })),
-    }).toEqual({
-        forwarded: 200,
-        refused: ["NOT_FOUND", "NOT_FOUND", "items.0: log not found"],
-        kept: [
-            { name: "note.saved", installationId: fixture.notes, build: fixture.manifest },
-            { name: "note.conflict", installationId: fixture.notes, build: fixture.manifest },
-        ],
-    });
-});
-
-test("ignore refused exceptions", async () => {
-    await using fixture = await TestObservability.open();
-
-    // post a failure as the member, who serves nothing, so its append is refused
-    const refused = await refusal(
+    const refusedException = await refusal(
         fixture.post(
             "logs",
-            fixture.emitter.exceptions([fixture.renameFailure(fixture.clock.now(), "dana")]),
+            fixture.emitter.exceptions([fixture.renameFailure(now, "dana")]),
             fixture.member,
         ),
     );
-
-    // refuse its exception's append, hidden from the member, keeping neither the record nor an issue
     await fixture.count();
     const issues = await fixture.space.database.select().from(issue.table);
     const kept = await (
         await fixture.space.store()
     ).events.query(log.eventKind(), { scopes: [ids.space] });
-    expect({ refused, issues, kept: kept.events }).toEqual({
-        refused: ["NOT_FOUND", "NOT_FOUND", "items.0: exception not found"],
+
+    // post as JSON, to an unknown path, with GET, and as protobuf
+    const endpoint = fixture.machine.endpoint(observabilityPackage);
+    const exported = JSON.stringify(fixture.emitter.logs([{ time: now + 2, name: "note.saved" }]));
+    const answer = async (path: string, request: RequestInit) => {
+        const response = await endpoint.fetch(
+            new Request(`https://observability.test${path}`, request),
+        );
+
+        return [response.status, response.headers.get("allow"), await response.text()];
+    };
+    const json = { "content-type": "application/json" };
+    const answers = [
+        await answer("/v1/logs", { method: "POST", headers: json, body: exported }),
+        await answer("/v1/profiles", { method: "POST", headers: json, body: exported }),
+        await answer("/v1/logs", { method: "GET" }),
+        await answer("/v1/logs", {
+            method: "POST",
+            headers: { "content-type": "application/x-protobuf" },
+            body: new Uint8Array([10, 0]),
+        }),
+    ];
+
+    expect({
+        forwarded,
+        refused,
+        refusedException,
+        issues,
+        kept: kept.events.map((event) => ({
+            name: event.keys.name,
+            installationId: event.keys.installationId,
+            build: event.keys.build,
+        })),
+        answers,
+    }).toEqual({
+        forwarded: 200,
+        refused: ["NOT_FOUND", "NOT_FOUND", "items.0: log not found"],
+        // refuse the member's exception, hidden from them, keeping neither its record nor an issue
+        refusedException: ["NOT_FOUND", "NOT_FOUND", "items.0: exception not found"],
         issues: [],
-        kept: [],
+        // keep the machine's records alone, stamped with the forwarder's installation and build
+        kept: [
+            { name: "note.saved", installationId: fixture.notes, build: fixture.manifest },
+            { name: "note.conflict", installationId: fixture.notes, build: fixture.manifest },
+        ],
+        answers: [
+            [200, null, "{}"],
+            [404, null, ""],
+            [405, "POST", ""],
+            [415, null, ""],
+        ],
     });
 });
 
@@ -328,39 +346,6 @@ test("count retried exports once", async () => {
         logs: logs.events.length,
         issues: issues.map(({ count, people }) => ({ count, people })),
     }).toEqual({ logs: 2, issues: [{ count: 2, people: 2 }] });
-});
-
-test("answer OTLP exports", async () => {
-    await using fixture = await TestObservability.open();
-    const endpoint = fixture.machine.endpoint(observabilityPackage);
-    const exported = JSON.stringify(
-        fixture.emitter.logs([{ time: fixture.clock.now(), name: "note.saved" }]),
-    );
-    const answer = async (path: string, request: RequestInit) => {
-        const response = await endpoint.fetch(
-            new Request(`https://observability.test${path}`, request),
-        );
-
-        return [response.status, response.headers.get("allow"), await response.text()];
-    };
-
-    // post as JSON, to an unknown path, with GET, and as protobuf
-    const json = { "content-type": "application/json" };
-    expect([
-        await answer("/v1/logs", { method: "POST", headers: json, body: exported }),
-        await answer("/v1/profiles", { method: "POST", headers: json, body: exported }),
-        await answer("/v1/logs", { method: "GET" }),
-        await answer("/v1/logs", {
-            method: "POST",
-            headers: { "content-type": "application/x-protobuf" },
-            body: new Uint8Array([10, 0]),
-        }),
-    ]).toEqual([
-        [200, null, "{}"],
-        [404, null, ""],
-        [405, "POST", ""],
-        [415, null, ""],
-    ]);
 });
 
 test("record page analytics", async () => {

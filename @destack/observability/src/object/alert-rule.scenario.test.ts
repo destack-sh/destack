@@ -193,39 +193,42 @@ test("fire events conditions", async () => {
     });
 });
 
-test("refuse unmanaged rules", async () => {
-    // let the member edit alert rules without managing them
+test("refuse invalid alert rules", async () => {
+    // call an installation from a rule grouping by nothing, and watch a type no package serves here
     await using fixture = await TestObservability.open();
-    await fixture.allow([alertRule.permission("read"), alertRule.permission("write")]);
+    const condition: EventsCondition = {
+        kind: "events",
+        event: log.typeReference,
+        fold: "count",
+        group: [],
+        window: { minutes: 5 },
+        comparison: "above",
+        threshold: 1,
+    };
+    const ungrouped = await refusal(
+        rule(fixture, "Calling", condition, [{ kind: "call", method: "reconcile" }]),
+    );
+    const unserved = await refusal(
+        rule(fixture, "Unserved", {
+            ...condition,
+            event: { packageId: NOTES.id, type: "page-view" },
+        }),
+    );
 
-    // refuse the member's rule deploying the installation an error count names
+    // let the member edit alert rules without managing them, and refuse their rule deploying the installation
+    await fixture.allow([alertRule.permission("read"), alertRule.permission("write")]);
     const { member } = fixture;
     const id = Identifier.create("alert-rule", fixture.environment);
-    const calling = member.client(observabilityPackage).alertRule.create({
-        ...alertRule.in(ids.space),
-        id,
-        title: "Redeploy",
-        condition: {
-            kind: "events",
-            event: log.typeReference,
-            fold: "count",
-            group: ["installationId"],
-            window: { minutes: 5 },
-            comparison: "above",
-            threshold: 1,
-        },
-        actions: [{ kind: "call", method: "reconcile" }],
-        requestId: RequestId.create(fixture.environment),
-    });
-    expect(await refusal(calling)).toEqual([
-        "FORBIDDEN",
-        "PERMISSION_DENIED",
-        `permission 'alert-rule.manage' is forbidden: user '${member.subject.scope}/${member.subject.id}' cannot manage alert-rule '${ids.space}/${id}'`,
-    ]);
-});
-
-test("refuse withdrawn responses", async () => {
-    await using fixture = await TestObservability.open();
+    const unmanaged = await refusal(
+        member.client(observabilityPackage).alertRule.create({
+            ...alertRule.in(ids.space),
+            id,
+            title: "Redeploy",
+            condition: { ...condition, group: ["installationId"] },
+            actions: [{ kind: "call", method: "reconcile" }],
+            requestId: RequestId.create(fixture.environment),
+        }),
+    );
 
     // let the owner detach observability's installation from the space's stack and withdraw the capability, then let the machine apply it
     const owner = fixture.space.person(fixture.space.owner).client(stackPackage);
@@ -244,17 +247,32 @@ test("refuse withdrawn responses", async () => {
         requestId: RequestId.create(fixture.environment),
     });
     await fixture.space.simulation.idle();
+    const withdrawn = await refusal(
+        rule(fixture, "Redeploy", ERROR_COUNT, [{ kind: "call", method: "reconcile" }]),
+    );
 
-    // refuse the member's rule rolling the installation back
-    expect(
-        await refusal(
-            rule(fixture, "Redeploy", ERROR_COUNT, [{ kind: "call", method: "reconcile" }]),
-        ),
-    ).toEqual([
-        "PRECONDITION_FAILED",
-        "RESPOND_CAPABILITY_BLOCKED",
-        `cannot add a call action: needs observability's '${RESPOND_CAPABILITY}' capability`,
-    ]);
+    expect({ ungrouped, unserved, unmanaged, withdrawn }).toEqual({
+        ungrouped: [
+            "BAD_REQUEST",
+            "CALL_GROUP_REQUIRED",
+            "call action group by installation or issue is required",
+        ],
+        unserved: [
+            "BAD_REQUEST",
+            "EVENTS_TYPE_INVALID",
+            "events type page-view is invalid: unknown to the space",
+        ],
+        unmanaged: [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            `permission 'alert-rule.manage' is forbidden: user '${member.subject.scope}/${member.subject.id}' cannot manage alert-rule '${ids.space}/${id}'`,
+        ],
+        withdrawn: [
+            "PRECONDITION_FAILED",
+            "RESPOND_CAPABILITY_BLOCKED",
+            `cannot add a call action: needs observability's '${RESPOND_CAPABILITY}' capability`,
+        ],
+    });
 });
 
 test("call as the rule's author", async () => {
@@ -363,44 +381,6 @@ test("declare alert rules", async () => {
         "EVENTS_TYPE_INVALID",
         "events type page-view is invalid: unknown to the space",
     ]);
-});
-
-test("refuse unmatched rules", async () => {
-    await using fixture = await TestObservability.open();
-    const condition: EventsCondition = {
-        kind: "events",
-        event: log.typeReference,
-        fold: "count",
-        group: [],
-        window: { minutes: 5 },
-        comparison: "above",
-        threshold: 1,
-    };
-
-    // call an installation from a rule grouping by nothing, and watch a type no package serves here
-    const calling = await refusal(
-        rule(fixture, "Calling", condition, [{ kind: "call", method: "reconcile" }]),
-    );
-    const unserved = await refusal(
-        rule(fixture, "Unserved", {
-            ...condition,
-            event: { packageId: NOTES.id, type: "page-view" },
-        }),
-    );
-
-    // refuse both, naming what is missing
-    expect({ calling, unserved }).toEqual({
-        calling: [
-            "BAD_REQUEST",
-            "CALL_GROUP_REQUIRED",
-            "call action group by installation or issue is required",
-        ],
-        unserved: [
-            "BAD_REQUEST",
-            "EVENTS_TYPE_INVALID",
-            "events type page-view is invalid: unknown to the space",
-        ],
-    });
 });
 
 test("fire after the pending period", async () => {
