@@ -27,7 +27,7 @@ test("prove a client by key", async () => {
         [
             "UNAUTHORIZED",
             "CLIENT_KEY_UNAUTHENTICATED",
-            "authentication required: no client of this computer signed it",
+            "authentication required: unknown client signature",
         ],
     ]);
 });

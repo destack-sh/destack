@@ -326,7 +326,7 @@ export class AuthorizationEndpoint {
         // find the enabled client
         const clientId = query.get("client_id");
         if (clientId === null) {
-            throw OAuthError.of("REQUEST_INVALID", "request is invalid: it names no client");
+            throw OAuthError.of("REQUEST_INVALID", "request is invalid: missing client");
         }
         const party = await OAuthClient.find(
             clientId,
@@ -365,7 +365,7 @@ export class AuthorizationEndpoint {
         // check a new request's redirect, then store the request, returning its refusal to the redirect
         const redirectUri = parameters.get("redirect_uri");
         if (redirectUri === null) {
-            throw OAuthError.of("REQUEST_INVALID", "request is invalid: it names no redirect_uri");
+            throw OAuthError.of("REQUEST_INVALID", "request is invalid: missing redirect_uri");
         }
         party.requireRedirect(redirectUri);
         const stored = await this.#push(parameters, party, redirectUri, asked).catch(
@@ -392,7 +392,7 @@ export class AuthorizationEndpoint {
             .catch((error: unknown) => {
                 throw OAuthError.of(
                     "REQUEST_OBJECT_INVALID",
-                    "request object is invalid: it does not verify",
+                    "request object is invalid: does not verify",
                     {
                         cause: error,
                     },
@@ -409,7 +409,7 @@ export class AuthorizationEndpoint {
         if (named?.id !== signerSpace || claims["client_id"] !== party.clientId) {
             throw OAuthError.of(
                 "REQUEST_OBJECT_INVALID",
-                "request object is invalid: it is another client's",
+                "request object is invalid: another client's",
             );
         }
 
@@ -553,21 +553,18 @@ export class AuthorizationEndpoint {
         if (!parsed.success) {
             throw OAuthError.of(
                 "REQUEST_INVALID",
-                "authorization request is invalid: it does not match its schema",
+                "authorization request is invalid: does not match its schema",
             );
         }
         const asked = parsed.data;
         if (asked.response_type !== "code") {
-            throw OAuthError.of(
-                "RESPONSE_TYPE_INVALID",
-                "response_type is invalid: it must be code",
-            );
+            throw OAuthError.of("RESPONSE_TYPE_INVALID", "response_type is invalid: must be code");
         }
         // refuse another challenge method than S256
         else if (asked.code_challenge_method !== "S256") {
             throw OAuthError.of(
                 "REQUEST_INVALID",
-                "code_challenge_method is invalid: it must be S256",
+                "code_challenge_method is invalid: must be S256",
             );
         }
 
@@ -578,7 +575,7 @@ export class AuthorizationEndpoint {
         if (!prompts.success || (prompts.data.includes("none") && prompts.data.length > 1)) {
             throw OAuthError.of(
                 "REQUEST_INVALID",
-                "prompt is invalid: it must be known values, with none alone",
+                "prompt is invalid: must be known values, with 'none' alone",
             );
         }
         // refuse a resource of no package
@@ -588,7 +585,7 @@ export class AuthorizationEndpoint {
         ) {
             throw OAuthError.of(
                 "TARGET_INVALID",
-                `resource '${asked.resource}' is invalid: it names no package`,
+                `resource '${asked.resource}' is invalid: missing package`,
             );
         }
 
@@ -597,7 +594,7 @@ export class AuthorizationEndpoint {
         if (levels.some((level) => level === undefined)) {
             throw OAuthError.of(
                 "REQUEST_INVALID",
-                "acr_values is invalid: it must be aal1, aal2 or aal3",
+                "acr_values is invalid: must be aal1, aal2 or aal3",
             );
         }
         const assurance =
@@ -875,7 +872,7 @@ export async function requireOrigin(
     if (origin === null || !(await context).isTrustedOrigin(origin)) {
         throw AccountError.of(
             "ORIGIN_DENIED",
-            `decision is forbidden: it came from '${origin ?? "nowhere"}'`,
+            `decision is forbidden: came from '${origin ?? "nowhere"}'`,
         );
     }
 }
@@ -900,10 +897,7 @@ export async function requireBody<Body>(
     const body: unknown = await request.json().catch(() => undefined);
     const parsed = shape.safeParse(body);
     if (!parsed.success) {
-        throw AccountError.of(
-            "BODY_INVALID",
-            "request body is invalid: it does not match its schema",
-        );
+        throw AccountError.of("BODY_INVALID", "request body is invalid: does not match its schema");
     }
 
     return parsed.data;
@@ -933,21 +927,21 @@ export function codeGrant(
         if (asked.redirect_uri !== row.redirectUri) {
             throw OAuthError.of(
                 "GRANT_INVALID",
-                "redirect_uri is invalid: it does not match the code's",
+                "redirect_uri is invalid: does not match the code's",
             );
         }
         // refuse a verifier its challenge does not commit to (RFC 7636 4.6)
         else if (challenge !== row.codeChallenge) {
             throw OAuthError.of(
                 "GRANT_INVALID",
-                "code verifier is invalid: it does not match its challenge",
+                "code verifier is invalid: does not match its challenge",
             );
         }
         // refuse another package than the authorized one
         else if (asked.resource !== undefined && asked.resource !== row.resource) {
             throw OAuthError.of(
                 "TARGET_INVALID",
-                `resource '${asked.resource}' is invalid: it was not authorized`,
+                `resource '${asked.resource}' is invalid: was not authorized`,
             );
         }
 

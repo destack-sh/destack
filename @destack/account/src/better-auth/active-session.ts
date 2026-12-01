@@ -93,7 +93,7 @@ export class ActiveSession {
         if (active === undefined) {
             throw AccountError.of(
                 "SESSION_UNAUTHENTICATED",
-                "authentication required: the session is no longer authorized",
+                "authentication required: session revoked",
             );
         }
 

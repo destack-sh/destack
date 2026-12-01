@@ -56,7 +56,7 @@ export class DnsOverHttps implements DnsResolver {
         if (!response.ok) {
             throw AccountError.of(
                 "DNS_RESOLVER_UNAVAILABLE",
-                `the DNS resolver is unavailable: it answered the lookup of '${name}' with HTTP ${response.status}`,
+                `the DNS resolver is unavailable: answered the lookup of '${name}' with HTTP ${response.status}`,
             );
         }
 
@@ -75,7 +75,7 @@ export class DnsOverHttps implements DnsResolver {
         else {
             throw AccountError.of(
                 "DNS_LOOKUP_UNAVAILABLE",
-                `the DNS lookup of '${name}' is unavailable: it ended with status '${answer.Status}'`,
+                `the DNS lookup of '${name}' is unavailable: ended with status '${answer.Status}'`,
             );
         }
     }

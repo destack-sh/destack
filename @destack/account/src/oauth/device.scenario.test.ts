@@ -147,7 +147,7 @@ test("sign in by device code", async () => {
         400,
         {
             error: "invalid_grant",
-            error_description: "grant is invalid: the user may no longer sign in",
+            error_description: "grant is invalid: sign-in revoked",
         },
     ]);
 });
@@ -229,7 +229,7 @@ test("sign in a loopback client", async () => {
             400,
             {
                 error: "invalid_grant",
-                error_description: "code verifier is invalid: it does not match its challenge",
+                error_description: "code verifier is invalid: does not match its challenge",
             },
         ],
         [
@@ -243,7 +243,7 @@ test("sign in a loopback client", async () => {
             400,
             {
                 error: "invalid_grant",
-                error_description: "code is invalid: it is unknown or belongs to another client",
+                error_description: "code is invalid: unknown or belongs to another client",
             },
         ],
     ]);

@@ -76,14 +76,14 @@ export function emailGrant(options: EmailOptions): GrantType {
         if (audience === undefined) {
             throw OAuthError.of(
                 "TARGET_INVALID",
-                `resource '${resource}' is invalid: it names no package`,
+                `resource '${resource}' is invalid: missing package`,
             );
         }
 
         // spend the code, refusing a wrong or expired one
         await options.codes(email, code).catch((error: unknown) => {
             throw isAPIError(error)
-                ? OAuthError.of("GRANT_INVALID", "code is invalid: it is wrong or expired")
+                ? OAuthError.of("GRANT_INVALID", "code is invalid: wrong or expired")
                 : error;
         });
 
@@ -185,7 +185,7 @@ async function signUp(
     if (request.handle === undefined) {
         throw OAuthError.of(
             "GRANT_INVALID",
-            `email '${request.email}' is invalid: nobody signed up with it, so sign up with a handle`,
+            `email '${request.email}' is invalid: unknown, so sign up with a handle`,
         );
     }
     const values = SignUp.safeParse({
@@ -198,7 +198,7 @@ async function signUp(
     if (!values.success) {
         throw OAuthError.of(
             "REQUEST_INVALID",
-            "sign-up is invalid: it needs a name, a handle, a region, a time zone and a locale",
+            "sign-up is invalid: needs a name, a handle, a region, a time zone and a locale",
         );
     }
 
@@ -213,7 +213,7 @@ async function signUp(
             throw isAPIError(error) && error.body?.code === "HANDLE_EXISTS"
                 ? OAuthError.of(
                       "REQUEST_INVALID",
-                      `handle '${values.data.handle}' is invalid: it is taken, so choose another`,
+                      `handle '${values.data.handle}' is invalid: taken, so choose another`,
                   )
                 : error;
         });

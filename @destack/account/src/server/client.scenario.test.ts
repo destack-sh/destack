@@ -172,7 +172,7 @@ test("register and revoke clients", async () => {
     ).toEqual([
         "FORBIDDEN",
         "KEY_PROOF_DENIED",
-        "key proof is forbidden: it does not match an active key of the client",
+        "key proof is forbidden: does not match an active key of the client",
     ]);
     const proof = await prove(pair, laptop.id, fixture.store.clock.now(), fixture.environment);
     await link(proof);
@@ -182,7 +182,7 @@ test("register and revoke clients", async () => {
     expect(await refusal(link(proof))).toEqual([
         "BAD_REQUEST",
         "PROOF_INVALID",
-        "key proof is invalid: it was already used",
+        "key proof is invalid: was already used",
     ]);
 
     // prove the key again as the owner, linking no session, and refuse the spent proof
@@ -203,7 +203,7 @@ test("register and revoke clients", async () => {
     }).toEqual({
         proven: [laptop.id, fixture.store.clock.now()],
         linked: sortIds([owner.clientId, laptop.id]),
-        spent: ["BAD_REQUEST", "PROOF_INVALID", "key proof is invalid: it was already used"],
+        spent: ["BAD_REQUEST", "PROOF_INVALID", "key proof is invalid: was already used"],
     });
 
     // prove a request proof for its own request, refusing it for another
@@ -305,11 +305,7 @@ test("register and revoke clients", async () => {
             revokedAt: now,
         },
         ended: [{ revokedAt: now }],
-        afterRevoke: [
-            "PRECONDITION_FAILED",
-            "CREDENTIAL_BLOCKED",
-            "cannot use client: it is revoked",
-        ],
+        afterRevoke: ["PRECONDITION_FAILED", "CREDENTIAL_BLOCKED", "cannot use client: revoked"],
         exchanged: [
             "BAD_REQUEST",
             "GRANT_INVALID",

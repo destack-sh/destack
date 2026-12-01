@@ -60,10 +60,7 @@ async function update(
     // refuse an unknown time zone
     const timeZone = context.input.timeZone;
     if (typeof timeZone === "string" && !TimeZone.isKnown(timeZone)) {
-        throw AccountError.of(
-            "TIME_ZONE_INVALID",
-            `time zone '${timeZone}' is invalid: it is unknown`,
-        );
+        throw AccountError.of("TIME_ZONE_INVALID", `time zone '${timeZone}' is invalid: unknown`);
     }
 
     return next();

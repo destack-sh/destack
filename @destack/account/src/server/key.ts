@@ -93,7 +93,7 @@ async function holderOf(context: MethodContext, parent: ObjectReference) {
     else {
         throw AccountError.of(
             "PARENT_INVALID",
-            `key parent is invalid: a ${parent.type} has no keys`,
+            `key parent is invalid: ${parent.type}s are keyless`,
         );
     }
 }

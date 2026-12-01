@@ -475,7 +475,7 @@ function readColumns(source: Table, data: unknown): Row {
     const unknown = Object.keys(row).find((name) => !Object.hasOwn(source[TABLE].columns, name));
     if (unknown !== undefined) {
         throw new TypeError(
-            `column '${unknown}' of '${source[TABLE].name}' is invalid: it does not exist`,
+            `column '${unknown}' of '${source[TABLE].name}' is invalid: does not exist`,
         );
     }
 

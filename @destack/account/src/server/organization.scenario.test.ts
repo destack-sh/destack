@@ -216,7 +216,7 @@ test("change owners", async () => {
         [
             "PRECONDITION_FAILED",
             "RELATIONSHIP_BLOCKED",
-            `cannot remove 'owner' of organization '${organizationId}': it is the last one`,
+            `cannot remove 'owner' of organization '${organizationId}': the last one`,
         ],
         "done",
         "done",

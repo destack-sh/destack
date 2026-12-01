@@ -9,7 +9,7 @@ export const Revocation = {
         kind: string,
     ): Target {
         if (target.revokedAt !== null) {
-            throw AccountError.of("CREDENTIAL_BLOCKED", `cannot use ${kind}: it is revoked`);
+            throw AccountError.of("CREDENTIAL_BLOCKED", `cannot use ${kind}: revoked`);
         }
 
         return target;

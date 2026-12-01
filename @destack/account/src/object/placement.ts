@@ -144,7 +144,7 @@ export const Placement = Object.assign(PlacementSchema, {
         if (!isAccountMachine && !isCandidate) {
             throw AccountError.of(
                 "MACHINE_INVALID",
-                `machine '${target}' is invalid: it is not a standing machine of the space's account or one hosting it`,
+                `machine '${target}' is invalid: not a standing machine of the space's account or one hosting it`,
             );
         }
 
@@ -159,7 +159,7 @@ export const Placement = Object.assign(PlacementSchema, {
         if (row.epoch !== epoch) {
             throw AccountError.of(
                 "EPOCH_CONFLICT",
-                `cannot place this space at epoch ${epoch}: it is no longer placed at that epoch`,
+                `cannot place this space at epoch ${epoch}: not placed at that epoch`,
             );
         }
     },

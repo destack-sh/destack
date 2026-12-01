@@ -86,7 +86,7 @@ export function bearerGrant(options: BearerOptions): GrantType {
         if (!request.success) {
             throw OAuthError.of(
                 "REQUEST_INVALID",
-                "jwt-bearer request is invalid: it does not match its schema",
+                "jwt-bearer request is invalid: does not match its schema",
             );
         }
         const { assertion, resource, partition } = request.data;
@@ -95,7 +95,7 @@ export function bearerGrant(options: BearerOptions): GrantType {
         if (audience === undefined) {
             throw OAuthError.of(
                 "TARGET_INVALID",
-                `resource '${resource}' is invalid: it names no package`,
+                `resource '${resource}' is invalid: missing package`,
             );
         }
 

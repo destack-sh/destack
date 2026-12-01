@@ -50,7 +50,7 @@ export function refreshGrant(options: RefreshOptions): GrantType {
         if (found === undefined || found.consent.clientId !== party.clientId) {
             throw OAuthError.of(
                 "GRANT_INVALID",
-                "refresh token is invalid: it is unknown or belongs to another client",
+                "refresh token is invalid: unknown or belongs to another client",
             );
         }
         const { row, consent } = found;
@@ -67,14 +67,14 @@ export function refreshGrant(options: RefreshOptions): GrantType {
         else if (asked.resource !== undefined && asked.resource !== row.resource) {
             throw OAuthError.of(
                 "TARGET_INVALID",
-                `resource '${asked.resource}' is invalid: it was not granted`,
+                `resource '${asked.resource}' is invalid: was not granted`,
             );
         }
 
         // refuse a token spent before, revoking its family
         if (row.status === "rotated") {
             await RefreshToken.revoke(objects, database, row, environment);
-            throw OAuthError.of("GRANT_INVALID", "refresh token is invalid: it was used before");
+            throw OAuthError.of("GRANT_INVALID", "refresh token is invalid: was used before");
         }
 
         // describe the person through the client, until the token lapses, as offline access outlives the session

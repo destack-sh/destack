@@ -79,7 +79,7 @@ async function update(
         if (row?.scope !== context.target.id) {
             throw AccountError.of(
                 "PAYER_INVALID",
-                `payer '${payer}' is invalid: it is not an account of '${context.target.id}'`,
+                `payer '${payer}' is invalid: not an account of '${context.target.id}'`,
             );
         }
     }

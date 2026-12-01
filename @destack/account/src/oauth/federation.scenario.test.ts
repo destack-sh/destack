@@ -129,9 +129,9 @@ test("grant a trusted workflow a token", async () => {
         [
             "Bearer",
             refused("authentication required: assertion was already used"),
-            refused("workflow is invalid: no account trusts this workflow"),
-            refused("federated token is invalid: it does not verify"),
-            refused("federated token is invalid: it does not verify"),
+            refused("workflow is invalid: untrusted"),
+            refused("federated token is invalid: does not verify"),
+            refused("federated token is invalid: does not verify"),
         ],
         [["client", trusted.id]],
     ]);
@@ -177,7 +177,7 @@ test("grant a trusted workflow a token", async () => {
         revoked,
         again.id === trusted.id,
         await ask(await sign(signing.privateKey, WORKFLOW, ENDPOINT)),
-    ]).toEqual([refused("workflow is invalid: no account trusts this workflow"), false, "Bearer"]);
+    ]).toEqual([refused("workflow is invalid: untrusted"), false, "Bearer"]);
     await server.stop(true);
 });
 

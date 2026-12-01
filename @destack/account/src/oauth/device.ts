@@ -109,7 +109,7 @@ export class DeviceAuthorizationEndpoint {
         if (resource !== undefined && PackageResource.package(resource) === undefined) {
             throw OAuthError.of(
                 "TARGET_INVALID",
-                `resource '${resource}' is invalid: it names no package`,
+                `resource '${resource}' is invalid: missing package`,
             );
         }
 
@@ -192,7 +192,7 @@ export class DeviceAuthorizationEndpoint {
         if (reviewed.status !== "pending") {
             throw AccountError.of(
                 "DEVICE_AUTHORIZATION_BLOCKED",
-                `cannot review the device sign-in: it was ${reviewed.status}`,
+                `cannot review the device sign-in: was ${reviewed.status}`,
             );
         }
 
@@ -320,12 +320,12 @@ export function deviceGrant(options: Omit<DeviceOptions, "verification" | "sessi
         if (row === undefined || row.clientId !== party.clientId) {
             throw OAuthError.of(
                 "GRANT_INVALID",
-                "device code is invalid: it is unknown or belongs to another client",
+                "device code is invalid: unknown or belongs to another client",
             );
         }
         // refuse lapsed codes
         else if (row.expiresAt <= now) {
-            throw OAuthError.of("TOKEN_INVALID", "device code is invalid: it expired");
+            throw OAuthError.of("TOKEN_INVALID", "device code is invalid: expired");
         }
 
         // record a pending sign-in's poll, slowing a device that polls too soon
@@ -353,7 +353,7 @@ export function deviceGrant(options: Omit<DeviceOptions, "verification" | "sessi
             });
             throw OAuthError.of(
                 "CONSENT_INVALID",
-                "device sign-in is invalid: the person denied it",
+                "device sign-in is invalid: denied by the person",
             );
         }
 

@@ -125,7 +125,7 @@ export const AuthorizationCode = {
         if (row === undefined) {
             throw OAuthError.of(
                 "GRANT_INVALID",
-                "code is invalid: it is unknown or belongs to another client",
+                "code is invalid: unknown or belongs to another client",
             );
         }
 
@@ -140,7 +140,7 @@ export const AuthorizationCode = {
         if (consent.clientId !== clientId) {
             throw OAuthError.of(
                 "GRANT_INVALID",
-                "code is invalid: it is unknown or belongs to another client",
+                "code is invalid: unknown or belongs to another client",
             );
         }
 
@@ -170,12 +170,12 @@ export const AuthorizationCode = {
             );
             throw OAuthError.of(
                 "GRANT_INVALID",
-                "code is invalid: it is unknown or belongs to another client",
+                "code is invalid: unknown or belongs to another client",
             );
         }
         // refuse a lapsed code
         else if (row.expiresAt <= environment.clock.now()) {
-            throw OAuthError.of("GRANT_INVALID", "code is invalid: it expired");
+            throw OAuthError.of("GRANT_INVALID", "code is invalid: expired");
         }
 
         return { row, consent };

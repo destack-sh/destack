@@ -269,7 +269,7 @@ export const Client = {
         if (row !== undefined && row.scope !== userId) {
             throw AccountError.of(
                 "CLIENT_DENIED",
-                `client '${id}' is forbidden: it belongs to another person`,
+                `client '${id}' is forbidden: belongs to another person`,
             );
         } else if (row !== undefined) {
             return;

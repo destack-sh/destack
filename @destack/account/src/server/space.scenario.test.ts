@@ -201,7 +201,7 @@ test("refuse taken names", async () => {
         foreign: [
             "BAD_REQUEST",
             "MACHINE_INVALID",
-            `machine '${elsewhere.machineId}' is invalid: it is not a standing machine of the space's account or one hosting it`,
+            `machine '${elsewhere.machineId}' is invalid: not a standing machine of the space's account or one hosting it`,
         ],
         placements: [Account.home(person.account), work.id],
     });

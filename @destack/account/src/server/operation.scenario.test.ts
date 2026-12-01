@@ -66,7 +66,7 @@ test("chain identity operations", async () => {
     expect(await refusal(start("not.an.operation"))).toEqual([
         "BAD_REQUEST",
         "OPERATION_INVALID",
-        "operation is invalid: it is not an identity operation",
+        "operation is invalid: not an identity operation",
     ]);
 
     // start the identity only from the serving machine
@@ -83,7 +83,7 @@ test("chain identity operations", async () => {
     expect(await refusal(start(first, registry.stranger))).toEqual([
         "FORBIDDEN",
         "IDENTITY_START_DENIED",
-        `identity of '${space}' is forbidden: only the machine serving it can start it`,
+        `identity of '${space}' is forbidden: serving machine only`,
     ]);
     await start(first);
     expect(await read()).toEqual({
@@ -122,7 +122,7 @@ test("chain identity operations", async () => {
     const unrecoverable = [
         "PRECONDITION_FAILED",
         "OPERATION_BLOCKED",
-        `cannot apply the operation: it cannot nullify the later operations of '${space}'`,
+        `cannot apply the operation: cannot nullify the later operations of '${space}'`,
     ];
     const after = {
         subject: space,
@@ -230,7 +230,7 @@ test("refuse racing operations", async () => {
     const refused = [
         "PRECONDITION_FAILED",
         "OPERATION_BLOCKED",
-        `cannot apply the operation: it cannot nullify the later operations of '${space}'`,
+        `cannot apply the operation: cannot nullify the later operations of '${space}'`,
     ];
     // land one of the racing operations, whichever wins, refusing the other
     const landed = outcomes.filter((outcome) => outcome === "done").length;

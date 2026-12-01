@@ -126,7 +126,7 @@ export function exchangeGrant(options: ExchangeOptions): GrantType {
         if (!request.success) {
             throw OAuthError.of(
                 "REQUEST_INVALID",
-                "token exchange request is invalid: it does not match its schema",
+                "token exchange request is invalid: does not match its schema",
             );
         }
         const asked = request.data;
@@ -134,7 +134,7 @@ export function exchangeGrant(options: ExchangeOptions): GrantType {
         if (audience === undefined) {
             throw OAuthError.of(
                 "TARGET_INVALID",
-                `resource '${asked.resource}' is invalid: it names no package`,
+                `resource '${asked.resource}' is invalid: missing package`,
             );
         }
 
@@ -482,7 +482,7 @@ class PartitionVerification {
         if (!isLent && !isAdministered) {
             throw AccountError.of(
                 "IMPERSONATION_DENIED",
-                "impersonation is forbidden: it needs permission 'impersonate'",
+                "impersonation is forbidden: needs permission 'impersonate'",
             );
         }
 
@@ -531,7 +531,7 @@ class PartitionVerification {
         if (placement?.scope !== accountId) {
             throw AccountError.of(
                 "INSTALLATION_DENIED",
-                `${acting.type} is forbidden: it belongs to another account`,
+                `${acting.type} is forbidden: belongs to another account`,
             );
         }
     }
@@ -562,7 +562,7 @@ class PartitionVerification {
         if (selected === undefined) {
             throw AccountError.of(
                 "ACTIVE_ACCOUNT_DENIED",
-                `partition '${this.partition}' is forbidden: it has no active account`,
+                `partition '${this.partition}' is forbidden: missing active account`,
             );
         }
 
@@ -611,7 +611,7 @@ class PartitionVerification {
         else {
             throw AccountError.of(
                 "PARTITION_DENIED",
-                `partition '${partition}' is forbidden: it belongs to no account`,
+                `partition '${partition}' is forbidden: missing account`,
             );
         }
     }
@@ -766,7 +766,7 @@ async function requireClient(transaction: DatabaseConnection, clientId: string):
         .read(client.table)
         .findFirst({ where: { id: client.identifier(clientId) } });
     if (found === undefined) {
-        throw AccountError.of("CREDENTIAL_BLOCKED", "cannot bind the client: it is revoked");
+        throw AccountError.of("CREDENTIAL_BLOCKED", "cannot bind the client: revoked");
     }
     Revocation.requireUnrevoked(found, "client");
 
@@ -795,7 +795,7 @@ async function credentialEnd(
     else {
         const found = await requireClient(transaction, credential);
         if (found.scope !== person.id) {
-            throw AccountError.of("CLIENT_DENIED", "client is forbidden: it is another person's");
+            throw AccountError.of("CLIENT_DENIED", "client is forbidden: another person's");
         }
 
         return Number.POSITIVE_INFINITY;

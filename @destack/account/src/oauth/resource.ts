@@ -24,7 +24,7 @@ export const PackageResource = {
         if (audience === undefined) {
             throw OAuthError.of(
                 "TARGET_INVALID",
-                `resource '${identifier}' is invalid: it names no package`,
+                `resource '${identifier}' is invalid: missing package`,
             );
         }
 

@@ -47,7 +47,7 @@ export class ClientKey {
         if (!client.success || (await this.#keys.load(client.data)) === undefined) {
             throw AccountError.of(
                 "CLIENT_KEY_UNAUTHENTICATED",
-                "authentication required: no client of this computer signed it",
+                "authentication required: unknown client signature",
             );
         }
 

@@ -177,7 +177,7 @@ test("approve a client at the issuer", async () => {
         forgery: [
             403,
             "ORIGIN_DENIED",
-            "decision is forbidden: it came from 'https://elsewhere.test'",
+            "decision is forbidden: came from 'https://elsewhere.test'",
         ],
         callback: [redirect, "state-1", true],
     });
@@ -385,7 +385,7 @@ test("refuse malformed reviews", async () => {
     expect([await refused(authorization), await refused(device), await refused(decided)]).toEqual([
         [400, "QUERY_PARAMETER_REQUIRED", "query parameter 'request_uri' is required"],
         [400, "QUERY_PARAMETER_REQUIRED", "query parameter 'user_code' is required"],
-        [400, "BODY_INVALID", "request body is invalid: it does not match its schema"],
+        [400, "BODY_INVALID", "request body is invalid: does not match its schema"],
     ]);
 });
 
@@ -1011,7 +1011,7 @@ test("sign up and out by code", async () => {
             code: "UNAUTHORIZED",
             reason: "SESSION_UNAUTHENTICATED",
             domain: "@destack/account",
-            message: "authentication required: the session is no longer authorized",
+            message: "authentication required: session revoked",
         },
     ]);
 
@@ -1037,7 +1037,7 @@ test("sign up and out by code", async () => {
                 code: "UNAUTHORIZED",
                 reason: "SESSION_UNAUTHENTICATED",
                 domain: "@destack/account",
-                message: "authentication required: the session is no longer authorized",
+                message: "authentication required: session revoked",
             },
         ],
         true,
@@ -1449,8 +1449,7 @@ test("approve a device's client", async () => {
             400,
             {
                 error: "invalid_grant",
-                error_description:
-                    "device code is invalid: it is unknown or belongs to another client",
+                error_description: "device code is invalid: unknown or belongs to another client",
             },
         ],
     });
@@ -1549,7 +1548,7 @@ test("list and revoke sessions", async () => {
                 code: "UNAUTHORIZED",
                 reason: "SESSION_UNAUTHENTICATED",
                 domain: "@destack/account",
-                message: "authentication required: the session is no longer authorized",
+                message: "authentication required: session revoked",
             },
         ],
     ]);
@@ -1573,7 +1572,7 @@ test("list and revoke sessions", async () => {
                 code: "UNAUTHORIZED",
                 reason: "SESSION_UNAUTHENTICATED",
                 domain: "@destack/account",
-                message: "authentication required: the session is no longer authorized",
+                message: "authentication required: session revoked",
             },
         ],
     ]);

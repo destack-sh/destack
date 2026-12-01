@@ -46,16 +46,13 @@ export class UserInfoEndpoint {
         if (token === undefined) {
             throw OAuthError.of(
                 "TOKEN_UNAUTHENTICATED",
-                "authentication required: the request has no bearer token",
+                "authentication required: missing bearer token",
             );
         }
         const verified = await this.#tokens.verify(token, `${issuer}${USER_INFO_PATH}`);
         const claims = UserInfoClaims.safeParse(verified);
         if (!claims.success) {
-            throw OAuthError.of(
-                "TOKEN_UNAUTHENTICATED",
-                "authentication required: the token has no person",
-            );
+            throw OAuthError.of("TOKEN_UNAUTHENTICATED", "authentication required: missing person");
         }
         const { sub, scope } = claims.data;
         const scopes = spaceSeparated(scope);
@@ -68,7 +65,7 @@ export class UserInfoEndpoint {
         if (person === undefined || !(await User.maySignIn(database, sub))) {
             throw OAuthError.of(
                 "TOKEN_UNAUTHENTICATED",
-                "authentication required: the user may no longer sign in",
+                "authentication required: sign-in revoked",
             );
         }
 

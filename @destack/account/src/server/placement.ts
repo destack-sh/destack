@@ -105,7 +105,7 @@ async function place(
     if (!isRetained && !isAdvanced) {
         throw AccountError.of(
             "PLACEMENT_CONFLICT",
-            `cannot place this space on '${caller}': it is not placed on or moving to it at epoch ${epoch}`,
+            `cannot place this space on '${caller}': not placed on or moving to it at epoch ${epoch}`,
         );
     }
 

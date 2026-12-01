@@ -155,7 +155,7 @@ export const TokenResponse = Object.assign(
 
                 return AccountError.of(
                     "TOKEN_ENDPOINT_UNAVAILABLE",
-                    `token endpoint is unavailable: it answered '${response.status}'`,
+                    `token endpoint is unavailable: answered '${response.status}'`,
                     { data: retryAfter === undefined ? {} : { retryAfter } },
                 );
             }

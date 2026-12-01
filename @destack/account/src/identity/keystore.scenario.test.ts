@@ -153,11 +153,7 @@ test("rekey after a move", async () => {
         await verified(after),
         await refusal(moved.rotate(source.database, subject)),
     ]).toEqual([
-        [
-            "UNAUTHORIZED",
-            "KEY_UNAUTHENTICATED",
-            "authentication required: no key of the set signed the token",
-        ],
+        ["UNAUTHORIZED", "KEY_UNAUTHENTICATED", "authentication required: unknown token signer"],
         "user-1",
         [
             "UNAUTHORIZED",

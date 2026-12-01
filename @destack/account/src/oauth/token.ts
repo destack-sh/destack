@@ -140,7 +140,7 @@ export class TokenEndpoint {
         const type = body["grant_type"] ?? "";
         const grant = this.grants.get(type);
         if (grant === undefined) {
-            throw OAuthError.of("GRANT_TYPE_INVALID", "grant_type is invalid: it is unsupported");
+            throw OAuthError.of("GRANT_TYPE_INVALID", "grant_type is invalid: unsupported");
         }
 
         // grant in a span by its type, one of the endpoint's
@@ -205,10 +205,7 @@ export class TokenEndpoint {
             consent !== undefined &&
             !(await User.maySignIn(this.#options.database, consent.row.scope))
         ) {
-            throw OAuthError.of(
-                "GRANT_INVALID",
-                "grant is invalid: the user may no longer sign in",
-            );
+            throw OAuthError.of("GRANT_INVALID", "grant is invalid: sign-in revoked");
         }
 
         // address the package, and the person's claims with the openid scope
@@ -218,7 +215,7 @@ export class TokenEndpoint {
             ...(isOpenId ? [`${issuer}${USER_INFO_PATH}`] : []),
         ];
         if (audiences.length === 0) {
-            throw OAuthError.of("TARGET_INVALID", "resource is invalid: the request names none");
+            throw OAuthError.of("TARGET_INVALID", "resource is invalid: missing");
         }
 
         // sign the access token, and the person's ID and refresh tokens as the scopes grant
@@ -276,7 +273,7 @@ export class TokenEndpoint {
         // revoke outside the rolled back transaction, then refuse
         const { objects, database, environment } = this.#options;
         await RefreshToken.revoke(objects, database, error.token, environment);
-        throw OAuthError.of("GRANT_INVALID", "refresh token is invalid: it was used before");
+        throw OAuthError.of("GRANT_INVALID", "refresh token is invalid: was used before");
     }
 
     /** Read a grant check's refusal as an invalid grant, passing on other failures. */

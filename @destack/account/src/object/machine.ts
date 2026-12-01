@@ -326,7 +326,7 @@ export const machine = defineObject(
             if (input.host !== null && !isSelf) {
                 throw AccountError.of(
                     "HOST_REPORT_INVALID",
-                    "host report is invalid: a managed machine reports no host",
+                    "host report is invalid: missing host",
                 );
             } else if (input.host === null && isSelf) {
                 throw AccountError.of(

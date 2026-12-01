@@ -353,7 +353,7 @@ test("sign in by mailed code", async () => {
         wrong: [
             "BAD_REQUEST",
             "GRANT_INVALID",
-            "the token endpoint refused the request: invalid_grant: code is invalid: it is wrong or expired",
+            "the token endpoint refused the request: invalid_grant: code is invalid: wrong or expired",
         ],
         rows: [loginRow(signedIn, owner)],
         clients: [...before, { id: signedIn.client.id, isRevoked: false }],
@@ -393,12 +393,12 @@ test("sign up by mailed code", async () => {
         refused: [
             "BAD_REQUEST",
             "GRANT_INVALID",
-            `the token endpoint refused the request: invalid_grant: email '${email}' is invalid: nobody signed up with it, so sign up with a handle`,
+            `the token endpoint refused the request: invalid_grant: email '${email}' is invalid: unknown, so sign up with a handle`,
         ],
         taken: [
             "BAD_REQUEST",
             "REQUEST_INVALID",
-            "the token endpoint refused the request: invalid_request: handle 'bea' is invalid: it is taken, so choose another",
+            "the token endpoint refused the request: invalid_request: handle 'bea' is invalid: taken, so choose another",
         ],
         personal: [{ scope: present(signedIn, "the login").subject.id, kind: "personal" }],
     });

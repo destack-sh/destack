@@ -263,7 +263,7 @@ export class Platform {
             if (origin !== declared.origin) {
                 throw AccountError.of(
                     "ORIGIN_BLOCKED",
-                    `cannot publish managed machine '${row.id}': it is published at '${origin ?? "no origin"}', not its declared '${declared.origin}'`,
+                    `cannot publish managed machine '${row.id}': published at '${origin ?? "no origin"}', not its declared '${declared.origin}'`,
                 );
             }
         }
@@ -498,7 +498,7 @@ export class Platform {
             if (conflict !== undefined) {
                 throw AccountError.of(
                     "HANDLE_BLOCKED",
-                    `cannot reserve handle '${conflict.key}': it is claimed outside the operating organization`,
+                    `cannot reserve handle '${conflict.key}': claimed outside the operating organization`,
                 );
             }
 
@@ -525,7 +525,7 @@ export class Platform {
                 if (taken !== undefined) {
                     throw AccountError.of(
                         "HANDLE_BLOCKED",
-                        `cannot transfer handle '${handle}': another object than account '${recipient.id}' claims it`,
+                        `cannot transfer handle '${handle}': claimed by another object than account '${recipient.id}'`,
                     );
                 }
             }

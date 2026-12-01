@@ -267,7 +267,7 @@ function unknownMachine(caller: TestCaller): Refusal {
     return [
         "BAD_REQUEST",
         "MACHINE_INVALID",
-        `machine '${caller.subject.id}' is invalid: it is not a standing machine of the space's account or one hosting it`,
+        `machine '${caller.subject.id}' is invalid: not a standing machine of the space's account or one hosting it`,
     ];
 }
 
@@ -744,7 +744,7 @@ test("move as the serving machine", async () => {
             [
                 "CONFLICT",
                 "EPOCH_CONFLICT",
-                "cannot place this space at epoch 2: it is no longer placed at that epoch",
+                "cannot place this space at epoch 2: not placed at that epoch",
             ],
             "done",
         ],

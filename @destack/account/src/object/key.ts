@@ -170,7 +170,7 @@ export const Key = {
         if (standing.length === 0) {
             throw AccountError.of(
                 "KEY_UNAUTHENTICATED",
-                "authentication required: the machine token's key is no longer valid",
+                "authentication required: machine token key revoked",
             );
         }
     },
@@ -192,7 +192,7 @@ export const Key = {
             ])
             .catch((error: unknown) => {
                 throw CallError.of(error)?.code === "CONFLICT"
-                    ? IdentityError.of("PROOF_INVALID", "key proof is invalid: it was already used")
+                    ? IdentityError.of("PROOF_INVALID", "key proof is invalid: was already used")
                     : error;
             });
     },

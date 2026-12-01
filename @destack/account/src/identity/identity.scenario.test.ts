@@ -36,7 +36,7 @@ const NO_STANDING_KEY = [
     401,
     {
         error: "invalid_client",
-        error_description: "authentication required: assertion has no standing key",
+        error_description: "authentication required: missing standing key",
     },
 ];
 
@@ -408,7 +408,7 @@ test("refuse rotated keys", async () => {
             }),
     );
     expect([revoked, await grant(accounts, first), await grant(accounts, identity)]).toEqual([
-        ["PRECONDITION_FAILED", "CREDENTIAL_BLOCKED", "cannot use key: it is revoked"],
+        ["PRECONDITION_FAILED", "CREDENTIAL_BLOCKED", "cannot use key: revoked"],
         NO_STANDING_KEY,
         "done",
     ]);
@@ -621,7 +621,7 @@ test("disable and enable a machine", async () => {
     });
     expect([refused, await change(owner, "enable")]).toEqual([
         ["NOT_FOUND", "NOT_FOUND", `machine '${identity.machineId}' not found`],
-        ["PRECONDITION_FAILED", "OBJECT_BLOCKED", "cannot change machine: it is in the trash"],
+        ["PRECONDITION_FAILED", "OBJECT_BLOCKED", "cannot change machine: in the trash"],
     ]);
 });
 
@@ -767,7 +767,7 @@ test("authenticate a machine in its space", async () => {
         revoked: [
             "UNAUTHORIZED",
             "KEY_UNAUTHENTICATED",
-            "authentication required: the machine token's key is no longer valid",
+            "authentication required: machine token key revoked",
         ],
     });
 });

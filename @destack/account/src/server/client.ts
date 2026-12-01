@@ -156,7 +156,7 @@ async function requireProof(
     if (found === undefined) {
         throw AccountError.of(
             "KEY_PROOF_DENIED",
-            "key proof is forbidden: it does not match an active key of the client",
+            "key proof is forbidden: does not match an active key of the client",
         );
     }
 
@@ -225,7 +225,7 @@ function callingSession(context: MethodContext): Session["id"] {
     // read the session credential the call presented
     const { credential } = context.caller;
     if (credential?.kind !== "session") {
-        throw AccountError.of("SESSION_DENIED", "call is forbidden: it has no signed-in session");
+        throw AccountError.of("SESSION_DENIED", "call is forbidden: missing signed-in session");
     }
 
     return session.identifier(credential.id);
@@ -238,7 +238,7 @@ async function requireIssuable(context: MethodContextOf<typeof client, "issue">)
     if (issued.expiresAt <= context.now || issued.expiresAt > context.now + LIFETIME_MILLISECONDS) {
         throw AccountError.of(
             "TOKEN_EXPIRY_INVALID",
-            "token expiry is invalid: it must be within 366 days from now",
+            "token expiry is invalid: must be within 366 days from now",
         );
     }
 
@@ -247,7 +247,7 @@ async function requireIssuable(context: MethodContextOf<typeof client, "issue">)
         if (permission.scope === undefined) {
             throw AccountError.of(
                 "PERMISSION_SCOPE_REQUIRED",
-                `scope is required: token permission '${permission.type}.${permission.name}' has none`,
+                `scope of token permission '${permission.type}.${permission.name}' is required`,
             );
         }
         const served = context.objects.filter(
@@ -270,7 +270,7 @@ async function requireIssuable(context: MethodContextOf<typeof client, "issue">)
         if (served.length > 0 && !isDeclared) {
             throw AccountError.of(
                 "PERMISSION_INVALID",
-                `permission '${permission.type}.${permission.name}' is invalid: it is unknown`,
+                `permission '${permission.type}.${permission.name}' is invalid: unknown`,
             );
         }
     }
@@ -282,7 +282,7 @@ async function requireIssuable(context: MethodContextOf<typeof client, "issue">)
     if (unusable !== undefined) {
         throw AccountError.of(
             "SCOPE_UNUSABLE_INVALID",
-            `token scope '${unusable}' is invalid: the token cannot act in it`,
+            `token scope '${unusable}' is invalid: not usable by the token`,
         );
     }
 }

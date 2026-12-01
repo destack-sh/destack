@@ -48,7 +48,7 @@ test("sign in by mailed code", async () => {
     const issuedAt = Math.floor(fixture.clock.now() / 1000);
     const wrongCode = [
         400,
-        { error: "invalid_grant", error_description: "code is invalid: it is wrong or expired" },
+        { error: "invalid_grant", error_description: "code is invalid: wrong or expired" },
     ];
     expect({
         wrong: await answered(wrong),

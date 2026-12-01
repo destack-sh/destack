@@ -78,7 +78,7 @@ test("verify a domain by TXT record", async () => {
     expect(await refusal(verify(claimed.id))).toEqual([
         "PRECONDITION_FAILED",
         "DOMAIN_BLOCKED",
-        `cannot verify domain '${name}': it is already verified`,
+        `cannot verify domain '${name}': already verified`,
     ]);
     expect(await owner.domain.get({ scope: accountId, id: claimed.id })).toEqual(verified);
 

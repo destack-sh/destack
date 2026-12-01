@@ -76,7 +76,7 @@ export function defineAccount(
         if (typeof binding.role === "string" && !Object.hasOwn(account.roles ?? {}, binding.role)) {
             throw PackageError.of(
                 "DEFINITION_INVALID",
-                `role '${binding.role}' is invalid: it is unknown`,
+                `role '${binding.role}' is invalid: unknown`,
             );
         }
     }

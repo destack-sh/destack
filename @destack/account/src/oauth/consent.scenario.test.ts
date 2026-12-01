@@ -215,12 +215,12 @@ test("bind exchanged tokens to the client", async () => {
         elsewhere: [
             "BAD_REQUEST",
             "GRANT_INVALID",
-            "the token endpoint refused the request: invalid_grant: client is forbidden: it is another person's",
+            "the token endpoint refused the request: invalid_grant: client is forbidden: another person's",
         ],
         revoked: [
             "BAD_REQUEST",
             "GRANT_INVALID",
-            "the token endpoint refused the request: invalid_grant: cannot use client: it is revoked",
+            "the token endpoint refused the request: invalid_grant: cannot use client: revoked",
         ],
     });
 });

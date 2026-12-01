@@ -90,7 +90,7 @@ async function relay(
     if (context.target.kind === "managed") {
         throw AccountError.of(
             "MACHINE_MANAGED_DENIED",
-            `machine '${context.target.id}' is forbidden: it is a managed machine, so it answers at its URL`,
+            `machine '${context.target.id}' is forbidden: a managed machine, so it answers at its URL`,
         );
     }
 

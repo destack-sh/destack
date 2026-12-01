@@ -145,7 +145,7 @@ test("rotate and revoke tokens", async () => {
             400,
             {
                 error: "invalid_target",
-                error_description: "resource is invalid: the request names none",
+                error_description: "resource is invalid: missing",
             },
         ],
         renewed: 200,
@@ -153,15 +153,14 @@ test("rotate and revoke tokens", async () => {
             400,
             {
                 error: "invalid_grant",
-                error_description: "refresh token is invalid: it was used before",
+                error_description: "refresh token is invalid: was used before",
             },
         ],
         revoked: [
             400,
             {
                 error: "invalid_grant",
-                error_description:
-                    "refresh token is invalid: it is unknown or belongs to another client",
+                error_description: "refresh token is invalid: unknown or belongs to another client",
             },
         ],
         repeated: [
@@ -182,7 +181,7 @@ test("rotate and revoke tokens", async () => {
             400,
             {
                 error: "invalid_grant",
-                error_description: "code is invalid: it is unknown or belongs to another client",
+                error_description: "code is invalid: unknown or belongs to another client",
             },
         ],
     });
@@ -384,21 +383,21 @@ test("issue and revoke a token client", async () => {
         ),
     );
     expect(refusals).toEqual([
-        ["BAD_REQUEST", "PERMISSION_INVALID", "permission 'account.fly' is invalid: it is unknown"],
+        ["BAD_REQUEST", "PERMISSION_INVALID", "permission 'account.fly' is invalid: unknown"],
         [
             "BAD_REQUEST",
             "SCOPE_UNUSABLE_INVALID",
-            "token scope 'elsewhere' is invalid: the token cannot act in it",
+            "token scope 'elsewhere' is invalid: not usable by the token",
         ],
         [
             "BAD_REQUEST",
             "TOKEN_EXPIRY_INVALID",
-            "token expiry is invalid: it must be within 366 days from now",
+            "token expiry is invalid: must be within 366 days from now",
         ],
         [
             "BAD_REQUEST",
             "TOKEN_EXPIRY_INVALID",
-            "token expiry is invalid: it must be within 366 days from now",
+            "token expiry is invalid: must be within 366 days from now",
         ],
     ]);
 
@@ -448,7 +447,7 @@ test("issue and revoke a token client", async () => {
             "GRANT_INVALID",
             "the token endpoint refused the request: invalid_grant: authentication required: the personal access token is invalid",
         ],
-        again: ["PRECONDITION_FAILED", "CREDENTIAL_BLOCKED", "cannot use client: it is revoked"],
+        again: ["PRECONDITION_FAILED", "CREDENTIAL_BLOCKED", "cannot use client: revoked"],
     });
 });
 
@@ -557,7 +556,7 @@ test("exchange installation tokens", async () => {
         [
             "BAD_REQUEST",
             "GRANT_INVALID",
-            "the token endpoint refused the request: invalid_grant: installation is forbidden: it belongs to another account",
+            "the token endpoint refused the request: invalid_grant: installation is forbidden: belongs to another account",
         ],
     ]);
 });
@@ -644,7 +643,7 @@ test("refuse an expired refresh", async () => {
     expect(await refusal(person.tokens())).toEqual([
         "BAD_REQUEST",
         "GRANT_INVALID",
-        "the token endpoint refused the request: invalid_grant: refresh token is invalid: it is unknown or belongs to another client",
+        "the token endpoint refused the request: invalid_grant: refresh token is invalid: unknown or belongs to another client",
     ]);
 });
 
@@ -662,7 +661,7 @@ test("sign in again after a month", async () => {
         [
             "BAD_REQUEST",
             "GRANT_INVALID",
-            "the token endpoint refused the request: invalid_grant: refresh token is invalid: it is unknown or belongs to another client",
+            "the token endpoint refused the request: invalid_grant: refresh token is invalid: unknown or belongs to another client",
         ],
     ]);
 });

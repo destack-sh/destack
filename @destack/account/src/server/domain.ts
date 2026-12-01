@@ -63,7 +63,7 @@ async function verify(
     if (claimed.verifiedAt !== null) {
         throw AccountError.of(
             "DOMAIN_BLOCKED",
-            `cannot verify domain '${claimed.name}': it is already verified`,
+            `cannot verify domain '${claimed.name}': already verified`,
         );
     }
     // refuse a domain another owner verified

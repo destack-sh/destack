@@ -156,7 +156,7 @@ export class OAuthClient {
     /** Refuse new authorizations of a disabled application. */
     requireEnabled(): void {
         if (this.application?.isDisabled === true) {
-            throw OAuthError.of("CLIENT_INVALID", "client is invalid: it is disabled");
+            throw OAuthError.of("CLIENT_INVALID", "client is invalid: disabled");
         }
     }
 
@@ -166,10 +166,7 @@ export class OAuthClient {
         const { registration } = this;
         if (registration.kind === "application") {
             if (!registration.application.redirectUris.includes(uri)) {
-                throw OAuthError.of(
-                    "REQUEST_INVALID",
-                    "redirect_uri is invalid: it is not registered",
-                );
+                throw OAuthError.of("REQUEST_INVALID", "redirect_uri is invalid: not registered");
             }
         }
         // match an installation origin's open path exactly
@@ -177,7 +174,7 @@ export class OAuthClient {
             if (uri !== `${registration.origin}${OriginPath.open}`) {
                 throw OAuthError.of(
                     "REQUEST_INVALID",
-                    "redirect_uri is invalid: it is not the origin's open path",
+                    "redirect_uri is invalid: not the origin's open path",
                 );
             }
         }
@@ -194,7 +191,7 @@ export class OAuthClient {
             if (!isLoopback) {
                 throw OAuthError.of(
                     "REQUEST_INVALID",
-                    "redirect_uri is invalid: it is no loopback redirect",
+                    "redirect_uri is invalid: not a loopback redirect",
                 );
             }
         }
@@ -210,10 +207,7 @@ export class OAuthClient {
                   ? INSTALLATION_GRANTS
                   : DEVICE_GRANTS;
         if (!grants.has(grantType)) {
-            throw OAuthError.of(
-                "CLIENT_INVALID",
-                `client is invalid: it may not use '${grantType}'`,
-            );
+            throw OAuthError.of("CLIENT_INVALID", `client is invalid: may not use '${grantType}'`);
         }
     }
 
@@ -269,7 +263,7 @@ export const ClientAuthentication = {
         if (!parsed.success) {
             throw OAuthError.of(
                 "REQUEST_INVALID",
-                `'${grantType}' request is invalid: it does not match its schema`,
+                `'${grantType}' request is invalid: does not match its schema`,
             );
         }
 
@@ -291,7 +285,7 @@ export const ClientAuthentication = {
         if (clientId === undefined) {
             throw OAuthError.of(
                 "CLIENT_UNAUTHENTICATED",
-                "authentication required: the request names no client",
+                "authentication required: missing client",
             );
         }
 
@@ -306,7 +300,7 @@ export const ClientAuthentication = {
         if (method === "none" && secret !== undefined) {
             throw OAuthError.of(
                 "CLIENT_UNAUTHENTICATED",
-                "authentication required: a public client has no secret",
+                "authentication required: public client without a secret",
             );
         }
         // refuse a secret sent another way than the client registered

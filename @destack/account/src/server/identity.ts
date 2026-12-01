@@ -29,7 +29,7 @@ async function create(
     if (claims.subject !== subject || claims.previous !== null) {
         throw AccountError.of(
             "IDENTITY_INVALID",
-            `operation is invalid: it does not start an identity of '${subject}'`,
+            `operation is invalid: does not start an identity of '${subject}'`,
         );
     }
 
@@ -49,7 +49,7 @@ async function create(
     if (!isUniverse && !isServing) {
         throw AccountError.of(
             "IDENTITY_START_DENIED",
-            `identity of '${subject}' is forbidden: only the machine serving it can start it`,
+            `identity of '${subject}' is forbidden: serving machine only`,
         );
     }
 

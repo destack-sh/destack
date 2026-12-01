@@ -316,15 +316,11 @@ test("refuse a cloud machine's tunnel", async () => {
     );
 
     expect([reported, relayed]).toEqual([
-        [
-            "BAD_REQUEST",
-            "HOST_REPORT_INVALID",
-            "host report is invalid: a managed machine reports no host",
-        ],
+        ["BAD_REQUEST", "HOST_REPORT_INVALID", "host report is invalid: missing host"],
         [
             "FORBIDDEN",
             "MACHINE_MANAGED_DENIED",
-            `machine '${cloud.machineId}' is forbidden: it is a managed machine, so it answers at its URL`,
+            `machine '${cloud.machineId}' is forbidden: a managed machine, so it answers at its URL`,
         ],
     ]);
 });

@@ -33,7 +33,7 @@ async function create(
     if (claims.subject !== subject) {
         throw AccountError.of(
             "SUBJECT_INVALID",
-            `operation is invalid: it changes '${claims.subject}', not '${subject}'`,
+            `operation is invalid: changes '${claims.subject}', not '${subject}'`,
         );
     }
 
@@ -55,7 +55,7 @@ async function create(
     if (first !== undefined && !isRecoverable(first, priority, context.now)) {
         throw AccountError.of(
             "OPERATION_BLOCKED",
-            `cannot apply the operation: it cannot nullify the later operations of '${subject}'`,
+            `cannot apply the operation: cannot nullify the later operations of '${subject}'`,
         );
     }
     await context.mutate(
@@ -85,7 +85,7 @@ function following(previous: Operation | undefined, subject: string) {
     if (previous === undefined) {
         throw AccountError.of(
             "OPERATION_BLOCKED",
-            `cannot apply the operation: it does not follow a current operation of '${subject}'`,
+            `cannot apply the operation: does not follow a current operation of '${subject}'`,
         );
     }
 

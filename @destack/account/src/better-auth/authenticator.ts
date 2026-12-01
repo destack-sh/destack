@@ -576,7 +576,7 @@ async function mail(
         if (MailError.is(error)) {
             throw AccountError.of(
                 "MAIL_UNAVAILABLE",
-                `sign-in mail to '${address}' is unavailable: it was not sent, ${error.message}`,
+                `sign-in mail to '${address}' is unavailable: ${error.message}`,
                 { cause: error },
             );
         }

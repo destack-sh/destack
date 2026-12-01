@@ -342,7 +342,7 @@ async function answer(
     if (token === null || token === false) {
         throw AccountError.of(
             "CHALLENGE_UNAUTHENTICATED",
-            "authentication required: the sign-in has no second step in progress",
+            "authentication required: missing second step",
         );
     }
     const digest = await Challenge.digest(token, environment.crypto);
@@ -353,7 +353,7 @@ async function answer(
     if (pending === null) {
         throw AccountError.of(
             "CHALLENGE_UNAUTHENTICATED",
-            "authentication required: the sign-in has no second step in progress",
+            "authentication required: missing second step",
         );
     }
     Challenge.require(pending, environment.clock.now());

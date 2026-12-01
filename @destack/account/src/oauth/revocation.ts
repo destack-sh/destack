@@ -47,7 +47,7 @@ export class RevocationEndpoint {
         const party = await ClientAuthentication.verify(body, request.headers, this.#options);
         const token = body["token"];
         if (token === undefined) {
-            throw OAuthError.of("REQUEST_INVALID", "request is invalid: it names no token");
+            throw OAuthError.of("REQUEST_INVALID", "request is invalid: missing token");
         }
 
         // refuse an access token, which lives its short lifetime out
@@ -89,7 +89,7 @@ export class IntrospectionEndpoint {
         const party = await ClientAuthentication.verify(body, request.headers, this.#options);
         const token = body["token"];
         if (token === undefined) {
-            throw OAuthError.of("REQUEST_INVALID", "request is invalid: it names no token");
+            throw OAuthError.of("REQUEST_INVALID", "request is invalid: missing token");
         }
 
         // describe a live access token by its claims

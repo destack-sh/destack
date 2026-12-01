@@ -56,17 +56,17 @@ test("classify token refusals", async () => {
         [
             "SERVICE_UNAVAILABLE",
             "TOKEN_ENDPOINT_UNAVAILABLE",
-            "token endpoint is unavailable: it answered '500'",
+            "token endpoint is unavailable: answered '500'",
         ],
         [
             "SERVICE_UNAVAILABLE",
             "TOKEN_ENDPOINT_UNAVAILABLE",
-            "token endpoint is unavailable: it answered '503'",
+            "token endpoint is unavailable: answered '503'",
         ],
         [
             "SERVICE_UNAVAILABLE",
             "TOKEN_ENDPOINT_UNAVAILABLE",
-            "token endpoint is unavailable: it answered '429'",
+            "token endpoint is unavailable: answered '429'",
         ],
     ]);
 });

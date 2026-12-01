@@ -75,7 +75,7 @@ test("change a user's time zone", async () => {
         unknown: [
             "BAD_REQUEST",
             "TIME_ZONE_INVALID",
-            "time zone 'Mars/Olympus' is invalid: it is unknown",
+            "time zone 'Mars/Olympus' is invalid: unknown",
         ],
         changed: {
             ...current,
@@ -249,7 +249,7 @@ test("refuse a revoked client's exchange", async () => {
     ).toEqual([
         "BAD_REQUEST",
         "GRANT_INVALID",
-        "the token endpoint refused the request: invalid_grant: cannot use client: it is revoked",
+        "the token endpoint refused the request: invalid_grant: cannot use client: revoked",
     ]);
 });
 
@@ -285,7 +285,7 @@ test("exchange tokens as a user", async () => {
     const refused = [
         "BAD_REQUEST",
         "GRANT_INVALID",
-        "the token endpoint refused the request: invalid_grant: impersonation is forbidden: it needs permission 'impersonate'",
+        "the token endpoint refused the request: invalid_grant: impersonation is forbidden: needs permission 'impersonate'",
     ];
     expect(await refusal(exchange(administrator))).toEqual(refused);
     administrator = await fixture.elevate(administrator);

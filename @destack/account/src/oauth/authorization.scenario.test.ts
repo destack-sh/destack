@@ -177,7 +177,7 @@ test("authorize an application with PKCE", async () => {
         400,
         {
             error: "invalid_grant",
-            error_description: "code is invalid: it is unknown or belongs to another client",
+            error_description: "code is invalid: unknown or belongs to another client",
         },
     ];
     expect([
@@ -190,8 +190,7 @@ test("authorize an application with PKCE", async () => {
             400,
             {
                 error: "invalid_grant",
-                error_description:
-                    "refresh token is invalid: it is unknown or belongs to another client",
+                error_description: "refresh token is invalid: unknown or belongs to another client",
             },
         ],
         200,
@@ -211,7 +210,7 @@ test("authorize an application with PKCE", async () => {
             400,
             {
                 error: "invalid_grant",
-                error_description: "code verifier is invalid: it does not match its challenge",
+                error_description: "code verifier is invalid: does not match its challenge",
             },
         ],
     ]);
@@ -260,8 +259,7 @@ test("authorize an application with PKCE", async () => {
             400,
             {
                 error: "invalid_grant",
-                error_description:
-                    "refresh token is invalid: it is unknown or belongs to another client",
+                error_description: "refresh token is invalid: unknown or belongs to another client",
             },
         ],
         200,
@@ -290,8 +288,7 @@ test("authorize an application with PKCE", async () => {
             400,
             {
                 error: "invalid_grant",
-                error_description:
-                    "refresh token is invalid: it is unknown or belongs to another client",
+                error_description: "refresh token is invalid: unknown or belongs to another client",
             },
         ],
         [

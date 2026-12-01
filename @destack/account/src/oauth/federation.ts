@@ -91,10 +91,7 @@ export class FederatedVerifier {
                       .read(client.table)
                       .findFirst({ where: { issuer, subject, revokedAt: { isNull: true } } });
         if (issuer === undefined || subject === undefined || trusted === undefined) {
-            throw OAuthError.of(
-                "GRANT_INVALID",
-                "workflow is invalid: no account trusts this workflow",
-            );
+            throw OAuthError.of("GRANT_INVALID", "workflow is invalid: untrusted");
         }
 
         // refuse a plain HTTP issuer unless the universe itself answers over plain HTTP, as a local stage does
@@ -122,14 +119,14 @@ export class FederatedVerifier {
             },
             this.#environment.crypto,
         ).catch((error: unknown) => {
-            throw OAuthError.of("GRANT_INVALID", "federated token is invalid: it does not verify", {
+            throw OAuthError.of("GRANT_INVALID", "federated token is invalid: does not verify", {
                 cause: error,
             });
         });
         if (claims.exp === undefined || claims.jti === undefined) {
             throw OAuthError.of(
                 "GRANT_INVALID",
-                "federated token is invalid: it has no expiry or identifier",
+                "federated token is invalid: missing expiry or identifier",
             );
         }
 
@@ -176,14 +173,14 @@ export class FederatedVerifier {
             await response.body?.cancel();
             throw OAuthError.of(
                 "GRANT_INVALID",
-                `issuer '${issuer}' is invalid: it publishes no discovery document`,
+                `issuer '${issuer}' is invalid: missing discovery document`,
             );
         }
         const discovery = Discovery.parse(await response.json());
         if (discovery.issuer !== issuer) {
             throw OAuthError.of(
                 "GRANT_INVALID",
-                `issuer '${issuer}' is invalid: it discovers another issuer`,
+                `issuer '${issuer}' is invalid: discovers another issuer`,
             );
         }
 
