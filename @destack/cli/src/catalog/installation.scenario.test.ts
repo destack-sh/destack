@@ -19,15 +19,16 @@ const Installed = schema.object({
 const Statuses = schema.array(
     schema.looseObject({
         version: schema.string(),
-        installation: schema.looseObject({ servedRevisionId: schema.string().nullable() }),
+        installation: schema.looseObject({
+            servedRevision: schema.looseObject({ id: schema.string() }).nullable(),
+        }),
     }),
 );
 
 /** The printed activities of the space's history, as far as the scenario reads them. */
 const Activities = schema.array(
     schema.looseObject({
-        parentType: schema.string(),
-        parentId: schema.string(),
+        parent: schema.looseObject({ type: schema.string(), id: schema.string() }),
         fields: schema.array(schema.string()),
         changes: schema.number(),
     }),
@@ -75,7 +76,7 @@ test("install a published app, returning once the space serves its revision", as
         followed: [
             installed.follows,
             statuses.at(-1)?.version,
-            statuses.at(-1)?.installation.servedRevisionId,
+            statuses.at(-1)?.installation.servedRevision?.id,
         ],
         served: served.servedRevision?.id,
         installed,
@@ -84,9 +85,8 @@ test("install a published app, returning once the space serves its revision", as
         calls: calls
             .map((call) => call.data.method)
             .filter((method) => method.split(".")[0] === "notebook"),
-        activities: activities.map(({ parentType, parentId, fields, changes }) => ({
-            parentType,
-            parentId,
+        activities: activities.map(({ parent, fields, changes }) => ({
+            parent: { type: parent.type, id: parent.id },
             fields,
             changes,
         })),
@@ -109,8 +109,7 @@ test("install a published app, returning once the space serves its revision", as
         // record the creation as one activity on the notebook, with the fields it wrote
         activities: [
             {
-                parentType: "notebook",
-                parentId: notebook.id,
+                parent: { type: "notebook", id: notebook.id },
                 fields: ["owner", "title"],
                 changes: 1,
             },
@@ -151,12 +150,12 @@ test("place an installation below home by default, below a parent asked for, or 
                     id: schema.string(),
                     name: schema.string(),
                     kind: schema.string(),
-                    parentId: schema.string().nullable(),
+                    parent: schema.looseObject({ id: schema.string() }).nullable(),
                 }),
             )
             .parse(JSON.parse((await run(["installations", "--json"])).output));
         const notebooks = listed.find(({ name }) => name === "notebooks");
-        const parent = listed.find(({ id }) => id === notebooks?.parentId);
+        const parent = listed.find(({ id }) => id === notebooks?.parent?.id);
 
         return [notebooks?.kind, parent?.name ?? null];
     };

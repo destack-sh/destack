@@ -1033,10 +1033,12 @@ async function* watch(
     });
     const following = client.follow(stopped);
     try {
-        // yield the rows as JSON once the replica has them, and after every change
-        const { table } = noun.type;
-        for await (const rows of client.queryType(noun.type).findMany(query).watch(stopped)) {
-            yield rows.map((row) => table[TABLE].encode(row));
+        // yield the records as JSON once the replica has them, and after every change
+        const definition = noun.type.table[TABLE];
+        for await (const records of client.queryType(noun.type).findMany(query).watch(stopped)) {
+            yield records.map((record) =>
+                definition.record(definition.encode(definition.row(record))),
+            );
         }
         if (failure !== undefined) {
             throw failure;
