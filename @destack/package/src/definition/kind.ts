@@ -75,8 +75,6 @@ export class Kind<
     readonly description: Description;
     /** How providers provision the kind's declarations, absent for a kind nothing provisions. */
     readonly provisioned: Provisioned;
-    /** The declarations of this kind each read build declares, parsed once, by reader. */
-    readonly #read = new WeakMap<BuildReader, Promise<Declaration<schema.Output<Description>>[]>>();
 
     /** Name a kind of a package, with its descriptions' schema and provisioning. */
     constructor(
@@ -161,18 +159,10 @@ export class Kind<
 
     /** Read a build's declarations of this kind, parsed by its schema once per reader. */
     read(build: BuildReader): Promise<Declaration<schema.Output<Description>>[]> {
-        // reuse a reader's parse, as its build never changes
-        const known = this.#read.get(build);
-        if (known !== undefined) {
-            return known;
-        }
-
-        // parse once, forgetting a failed parse
-        const reading = build.declarations().then((declarations) => this.select(declarations));
-        this.#read.set(build, reading);
-        reading.catch(() => this.#read.delete(build));
-
-        return reading;
+        // parse once per release, shared by every reader of the same build
+        return build.derive(build.manifest.lists.declarations, this, async () =>
+            this.select(await build.declarations()),
+        );
     }
 
     /** Select this kind's declarations, their descriptions parsed by its schema. */

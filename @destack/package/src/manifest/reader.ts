@@ -45,6 +45,8 @@ export class BuildListCache {
     >();
     /** The source bytes of the kept lists. */
     #bytes = 0;
+    /** The values derived from each kept list, by its digest, then by release and deriver. */
+    readonly #derived = new Map<Digest, Map<string, WeakMap<object, Promise<unknown>>>>();
 
     /** Read a list's value, parsing it once per digest while kept. */
     read(file: PackageFile, parse: () => Promise<unknown>): Promise<unknown> {
@@ -74,13 +76,40 @@ export class BuildListCache {
         return value;
     }
 
-    /** Forget a kept list. */
+    /** Derive a value from a list once per release and deriver, kept while the list is. */
+    derive(
+        file: PackageFile,
+        release: string,
+        deriver: object,
+        derive: () => Promise<unknown>,
+    ): Promise<unknown> {
+        // take the value this deriver derived for the release
+        const byRelease =
+            this.#derived.get(file.digest) ?? new Map<string, WeakMap<object, Promise<unknown>>>();
+        this.#derived.set(file.digest, byRelease);
+        const byDeriver = byRelease.get(release) ?? new WeakMap<object, Promise<unknown>>();
+        byRelease.set(release, byDeriver);
+        const kept = byDeriver.get(deriver);
+        if (kept !== undefined) {
+            return kept;
+        }
+
+        // derive it once, forgetting a failed one
+        const value = derive();
+        byDeriver.set(deriver, value);
+        value.catch(() => byDeriver.delete(deriver));
+
+        return value;
+    }
+
+    /** Forget a kept list and the values derived from it. */
     #forget(digest: Digest): void {
         const kept = this.#lists.get(digest);
         if (kept !== undefined) {
             this.#lists.delete(digest);
             this.#bytes -= kept.bytes;
         }
+        this.#derived.delete(digest);
     }
 }
 
@@ -435,6 +464,24 @@ export class BuildReader {
                 );
             }
         }
+    }
+
+    /** Derive a value from one of its lists, once per release and deriver on the machine. */
+    async derive<Value>(
+        file: PackageFile,
+        deriver: object,
+        derive: () => Promise<Value>,
+    ): Promise<Value> {
+        // key it by the release: a Destack package by its identifier, an npm unit by its name
+        const { manifest } = this;
+        const owner = BuildManifest.isPackage(manifest)
+            ? manifest.package.id
+            : manifest.package.name;
+        const release = `${owner}@${manifest.package.version}`;
+        const derived = await this.#lists.derive(file, release, deriver, derive);
+
+        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the deriver keeps one value type under its release
+        return derived as Value;
     }
 
     /** Read a listed JSON file, typed by its verified digest as the build wrote it. */
