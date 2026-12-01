@@ -4,7 +4,7 @@ import { BlobPack } from "./pack.ts";
 /** The size of a body large enough for a pack of its own: 1 MiB. */
 const LARGE = 1024 * 1024;
 
-test("group bodies in order, each large body alone and each run of small ones together", () => {
+test("group bodies into packs", () => {
     // group small, small, large, small, unsized, large, large bodies by their sizes
     const sizes = [5, 7, LARGE, 3, undefined, LARGE + 1, LARGE];
     const groups = BlobPack.groups(sizes.map((size) => (size === undefined ? {} : { size })));

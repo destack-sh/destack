@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { Address } from "./address.ts";
 
-test("split an address into the segments it was joined from", () => {
+test("split addresses", () => {
     const address = Address.join("table", "task", "column", "name");
 
     expect([address, Address.split(address)]).toEqual([

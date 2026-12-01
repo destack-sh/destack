@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { ResourceError, unreachablePlan } from "./error.ts";
 
-test("refuse a plan no declaration change reaches as a conflict listing every problem", () => {
+test("refuse unreachable plans", () => {
     const problems = [
         { target: "table/note", detail: "declare a conversion to version 2" },
         { target: "table/tag", detail: "declare the dropped column" },

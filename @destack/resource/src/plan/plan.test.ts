@@ -28,7 +28,7 @@ function plan(
     }
 }
 
-test("plan schema changes by the readers each must serve", () => {
+test("plan schema changes by readers", () => {
     const small = schema.enum(["a"]);
     const large = schema.enum(["a", "b"]);
     const other = schema.number();
@@ -82,7 +82,7 @@ test("plan schema changes by the readers each must serve", () => {
     ]);
 });
 
-test("classify a plan by its most consequential step and digest its reviewed steps", async () => {
+test("classify and digest plans", async () => {
     const add: Step = {
         action: "create",
         target: "table/note/column/priority",

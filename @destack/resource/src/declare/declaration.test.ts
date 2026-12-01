@@ -16,7 +16,7 @@ const KIND = defineKind(
     { package: owner },
 );
 
-test("declare a resource's create input with the stack's options", () => {
+test("declare create input", () => {
     const api = new ResourceDeclaration(owner, KIND, { name: "api", spec: {} });
     const definition = {
         definitionPackageId: owner.id,

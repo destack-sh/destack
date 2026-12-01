@@ -18,7 +18,7 @@ async function textOf(chunks: AsyncIterable<Uint8Array>): Promise<string> {
     );
 }
 
-test("store blobs in packs, read each by its placement, key a lone blob by its digest, delete packs twice alike, and refuse other bytes", async () => {
+test("store blobs in packs", async () => {
     // store two blobs in one pack, and one alone
     const { crypto } = testSimulation().environment("test");
     const storage = new MemoryBlobStorage(crypto);

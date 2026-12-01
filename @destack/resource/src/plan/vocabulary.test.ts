@@ -25,7 +25,7 @@ function plan(vocabulary: Vocabulary, terms: Record<string, Digest>) {
     }
 }
 
-test("advance a vocabulary through removal and restoration, refusing a redefined term", () => {
+test("advance a vocabulary", () => {
     const first = Vocabulary.advance(
         {},
         release({ "object/note/relation/owner": OWNER, "object/note/relation/editor": EDITOR }),

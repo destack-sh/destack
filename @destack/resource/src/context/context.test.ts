@@ -17,7 +17,7 @@ const KIND = defineKind(
     { package: owner },
 );
 
-test("bind one client per declaration and refuse missing or repeated bindings", async () => {
+test("bind one client per declaration", async () => {
     const notes = new ResourceDeclaration<string>(owner, KIND, {
         name: "notes",
         spec: {},
