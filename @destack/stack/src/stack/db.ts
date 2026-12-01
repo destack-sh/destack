@@ -1,5 +1,5 @@
 import type { Table } from "@destack/db";
-import { type Follow, type Package, tablesOf } from "@destack/object";
+import { type ObjectType, type Package, tablesOf } from "@destack/object";
 import settingPackage from "@destack/setting/package";
 import {
     account,
@@ -34,8 +34,8 @@ export const spaceReplicated: readonly Table[] = [
 export function spaceTables(host: {
     /** The packages the host serves in addition to the platform's. */
     readonly packages?: readonly Pick<Package, "objects" | "tables">[];
-    /** The shapes the host follows in addition to the space's own. */
-    readonly follows?: readonly Follow[];
+    /** The types the host follows in addition to the space's own. */
+    readonly follows?: readonly ObjectType[];
     /** The host's own tables. */
     readonly tables?: readonly Table[];
 }): { readonly tables: readonly Table[]; readonly replicated?: readonly Table[] } {
