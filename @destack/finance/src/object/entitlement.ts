@@ -1,5 +1,5 @@
 import type { Decision, FeatureReference } from "@destack/object";
-import { defineShape, type Shape, type ShapeKey } from "@destack/object";
+import { type ObjectQueryInput, type RowShape, Shape } from "@destack/object";
 import { space, Space, type Tenancy } from "@destack/account/object";
 import type { DatabaseConnection, Snapshot, Watch } from "@destack/db/database";
 import { type Identifier, schema } from "@destack/schema";
@@ -20,47 +20,6 @@ export type EntitlementUse =
     | { readonly kind: "tenancy"; readonly tenancy: Tenancy }
     | { readonly kind: "feature"; readonly feature: FeatureReference };
 
-/** The rows an account's plan derives from, which its spaces replicate from the universe. */
-export const entitlementShape = defineShape({
-    name: "entitlement",
-    parameters: schema.object({ account: schema.identifier("account") }),
-    objects: [seller, product, productFeature, subscription, subscriptionItem, quota],
-    queries: ({ account: accountId }) => [
-        // replicate every seller's default products with their features, the catalog's few rows
-        seller.query({ scopes: "every" }),
-        product.query({ scopes: "every", where: { isDefault: true } }),
-        productFeature.query({ scopes: "every" }),
-        // replicate the account's own subscriptions, their items and its quotas
-        subscription.query({ scopes: "every", where: { account: { id: accountId } } }),
-        // TODO #Performance: select the items by their subscription's account, not by a read check over every item
-        subscriptionItem.query({ scopes: "every", permission: "read" }),
-        quota.query({ scopes: "every", where: { account: { id: accountId } } }),
-    ],
-});
-
-/** Every account's plan rows, which the universe replicates from the sellers' home. */
-export const financeShape = defineShape({
-    name: "finance",
-    parameters: schema.object({}),
-    objects: [seller, product, productFeature, subscription, subscriptionItem, quota],
-    queries: () => [
-        seller.query({ scopes: "every" }),
-        product.query({ scopes: "every", where: { isDefault: true } }),
-        productFeature.query({ scopes: "every" }),
-        subscription.query({ scopes: "every" }),
-        subscriptionItem.query({ scopes: "every" }),
-        quota.query({ scopes: "every" }),
-    ],
-});
-
-/** Follow the plan of the account of each space a database serves, from the universe. */
-export const entitlementFollow = entitlementShape.per(space, {
-    key: async (row, view) =>
-        (await Space.isServing(view, row.id))
-            ? { key: { scope: Scope.universe.id, account: row.scope } }
-            : undefined,
-});
-
 /** The condition of a use before the account's plan finishes replicating: not yet known. */
 const PENDING: Decision = {
     status: "unknown",
@@ -74,24 +33,71 @@ export class Entitlement {
     readonly accountId: Identifier<"account">;
     /** The database replicating the account's plan. */
     readonly #database: DatabaseConnection;
-    /** The follow the plan's rows replicate through, pending until it synced. */
-    readonly #replica: { readonly shape: Shape; readonly key: ShapeKey<object> };
+    /** The scope the plan's rows replicate from. */
+    readonly #source: string;
 
-    /** Read an account's plan from a database replicating it through a follow. */
-    constructor(
-        database: DatabaseConnection,
-        accountId: Identifier<"account">,
-        replica: { readonly shape: Shape; readonly key: ShapeKey<object> },
-    ) {
+    /** Read an account's plan from a database replicating it from a scope. */
+    constructor(database: DatabaseConnection, accountId: Identifier<"account">, source: string) {
         this.accountId = accountId;
         this.#database = database;
-        this.#replica = replica;
+        this.#source = source;
+    }
+
+    /** The object types a plan derives from. */
+    static readonly objects = [
+        seller,
+        product,
+        productFeature,
+        subscription,
+        subscriptionItem,
+        quota,
+    ];
+
+    /** Read the queries of one account's plan rows, or every account's, at a scope. */
+    static shape(account: Identifier<"account"> | "every", source: string): Shape {
+        return { scope: source, queries: Entitlement.#queries(account) };
+    }
+
+    /** Write the queries of the plan rows of one account, or of every account. */
+    static #queries(account: Identifier<"account"> | "every"): ObjectQueryInput[] {
+        // replicate every seller's default products with their features, the catalog's few rows
+        const catalog = [
+            seller.query({ scopes: "every" }),
+            product.query({ scopes: "every", where: { isDefault: true } }),
+            productFeature.query({ scopes: "every" }),
+        ];
+
+        // replicate the account's own subscriptions, their items and its quotas, or everyone's
+        const owned = account === "every" ? {} : { account: { id: account } };
+        const isOwned = account === "every" ? {} : { permission: "read" as const };
+        const plans = [
+            subscription.query({ scopes: "every", where: owned }),
+            // TODO #Performance: select the items by their subscription's account, not by a read check over every item
+            subscriptionItem.query({ scopes: "every", ...isOwned }),
+            quota.query({ scopes: "every", where: owned }),
+        ];
+
+        return [...catalog, ...plans];
+    }
+
+    /** Follow the plan of the account of each space a database serves, from the universe. */
+    static perSpace(): RowShape {
+        return Shape.per(space, {
+            shape: async (row, view) => {
+                // follow the plan of a space this database serves
+                const isServing = await Space.isServing(view, row.id);
+                const account = schema.identifier("account").parse(row.scope);
+
+                return isServing ? Entitlement.shape(account, Scope.universe.id) : undefined;
+            },
+        });
     }
 
     /** Decide a use of the plan now, pending until the plan replicated. */
     async decide(use: EntitlementUse, now: number): Promise<Decision> {
         // wait while the plan replicates
-        if (!(await this.#replica.shape.isSynced(this.#database, this.#replica.key))) {
+        const plan = Entitlement.shape(this.accountId, this.#source);
+        if (!(await Shape.isSynced(this.#database, plan, Entitlement.objects))) {
             return PENDING;
         }
 

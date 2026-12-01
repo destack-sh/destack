@@ -1,13 +1,14 @@
 import { Table } from "@destack/db";
 import { type Environment } from "@destack/environment";
 import type { DatabaseConnection } from "@destack/db/database";
-import { QueriesParameters, QUERIES_PUBLICATION, Shape } from "@destack/object";
+import { QueriesParameters, Shape } from "@destack/object";
 import { Identifier, schema } from "@destack/schema";
 import { ReplicaSet, replica, replicaPosition, replicaSubscription, Scope } from "@destack/sync";
 import type { FeatureGrant } from "../feature/grant.ts";
 import { account } from "@destack/account/object";
 import { price } from "../object/price.ts";
 import { seller } from "../object/seller.ts";
+import { Entitlement } from "../object/entitlement.ts";
 import { subscription, subscriptionItem } from "../object/subscription.ts";
 
 /** The billing period of a subscription a test grants, a month in milliseconds. */
@@ -26,19 +27,13 @@ const FREE_TERMS = {
 
 /** Accounts' plans as a test writes them into a follower's replica, standing in for its follow. */
 export const TestPlan = {
-    /** Mark a follower's replica of a shape's key at a scope complete, beside its earlier ones. */
-    async follow(
-        database: DatabaseConnection,
-        followed: { readonly shape: Shape; readonly key: object; readonly scope: string },
-    ): Promise<void> {
-        // record the shape's key among the replica's queries, as the follow's subscription would
-        const { scope } = followed;
-        const name = Shape.replicaName(QUERIES_PUBLICATION, scope);
-        const subscribed = Shape.subscription(
-            scope,
-            [{ shape: followed.shape, keys: [followed.key] }],
-            { target: scope },
-        );
+    /** Mark a follower's replica of a plan's shape complete, beside its earlier queries. */
+    async follow(database: DatabaseConnection, shape: Shape): Promise<void> {
+        // record the shape's queries among the replica's, as its subscription would
+        const subscribed = Shape.subscription([shape], Entitlement.objects, {
+            target: shape.scope,
+        });
+        const { name, scope } = subscribed;
         const recorded = await new ReplicaSet(database).subscription(name, scope);
         const queries = {
             ...QueriesParameters.parse(recorded?.parameters ?? {}).queries,
@@ -79,7 +74,7 @@ export const TestPlan = {
         database: DatabaseConnection,
         accountId: Identifier<"account">,
         granted: FeatureGrant,
-        followed: { readonly shape: Shape; readonly key: object; readonly scope: string },
+        followed: Shape,
         home: Identifier<"space">,
         environment: Environment,
     ): Promise<void> {

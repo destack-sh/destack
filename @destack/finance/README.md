@@ -137,7 +137,7 @@ export const storage = defineSku({
 `Entitlement` decides a use of an account's plan over a database replicating it, at each read.
 
 ```ts
-import { Entitlement, entitlementShape } from "@destack/finance/object";
+import { Entitlement } from "@destack/finance/object";
 import type { DatabaseConnection } from "@destack/db/database";
 import { PackageId } from "@destack/package";
 import type { Identifier } from "@destack/schema";
@@ -148,11 +148,8 @@ export async function canCall(database: DatabaseConnection, accountId: Identifie
     // decide the feature's use by the account's grants and quotas
     const packageId = PackageId.parse("package-01996ab0-0000-7000-8000-000000000001");
     const feature = { packageId, name: "api.calls" };
-    const replica = {
-        shape: entitlementShape,
-        key: { scope: Scope.universe.id, account: accountId },
-    };
-    const decision = await new Entitlement(database, accountId, replica).decide(
+    const plan = new Entitlement(database, accountId, Scope.universe.id);
+    const decision = await plan.decide(
         { kind: "feature", feature },
         Date.now(),
     );

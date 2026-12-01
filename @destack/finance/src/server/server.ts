@@ -7,7 +7,7 @@ import { implementProduct } from "./product.ts";
 import { implementProductFeature } from "./product-feature.ts";
 import { implementSeller } from "./seller.ts";
 import { implementSubscription } from "./subscription.ts";
-import { accountsShape } from "@destack/account/object";
+import { account, machine } from "@destack/account/object";
 import { Scope } from "@destack/sync";
 import { Billing } from "./billing.ts";
 import type { Metering } from "./metering.ts";
@@ -62,6 +62,12 @@ export function implementFinance(
 
         // follow every account and machine from the universe, which billing and quotas authorize by
         // TODO #Architecture: follow a seller's buyers alone once sellers beside the platform sell, standing their rows on each call
-        follows: [accountsShape.at({ key: { scope: Scope.universe.id } })],
+        follows: [account, machine],
+        shapes: [
+            {
+                scope: Scope.universe.id,
+                queries: [account.query({ scopes: "every" }), machine.query({ scopes: "every" })],
+            },
+        ],
     };
 }

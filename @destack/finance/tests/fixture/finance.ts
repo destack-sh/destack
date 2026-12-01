@@ -1,4 +1,4 @@
-import { Entitlement, entitlementShape, quota, type Quota } from "../../src/object/index.ts";
+import { Entitlement, quota, type Quota } from "../../src/object/index.ts";
 import { Scope } from "@destack/sync";
 import { DeclarationReference } from "@destack/package/declare";
 import { type Message, t } from "@destack/locale";
@@ -346,14 +346,8 @@ export class Finance {
     /** Derive an account's plan as its spaces read it, in a stable order. */
     async entitlements(accountId: Identifier<"account">): Promise<Resolution[]> {
         const now = this.fixture.environment.clock.now();
-        const replica = {
-            shape: entitlementShape,
-            key: { scope: Scope.universe.id, account: accountId },
-        };
-        const resolutions = await new Entitlement(this.database, accountId, replica).resolve(
-            this.database.snapshot(),
-            now,
-        );
+        const plan = new Entitlement(this.database, accountId, Scope.universe.id);
+        const resolutions = await plan.resolve(this.database.snapshot(), now);
 
         return resolutions.toSorted(
             (left, right) =>
