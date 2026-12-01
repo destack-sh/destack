@@ -360,6 +360,8 @@ export class Space {
     readonly #pulled = new Map<Digest, Promise<BuildImage>>();
     /** The root build of each image opened, by image, read once with the lists it parsed. */
     readonly #roots = new Map<Digest, Promise<BuildReader>>();
+    /** The package description of each revision's declarations, by their digest, parsed once. */
+    readonly #descriptions = new Map<Digest, Promise<PackageDescription | undefined>>();
     /** Whether the space serves every installation at its revision, and why not. */
     readonly health: Health;
     /** The identities of the space and its installations, reusing their tokens, by subject. */
@@ -794,17 +796,31 @@ export class Space {
         for (const row of installed) {
             const revision = revisions.find((each) => each.id === row.targetRevision?.id);
             if (revision !== undefined) {
-                const declarations = await this.blobs.readJson(
-                    revision.declarations,
-                    schema.array(graph.Declaration),
-                );
-                const description = PackageDescription.find(declarations);
+                const description = await this.#describe(revision.declarations);
                 const required = Installation.requires(row, revision, description);
                 requirements.push(...required.filter((each) => !own.has(each.package.id)));
             }
         }
 
         return { installed, requirements };
+    }
+
+    /** Read the package description some declarations carry, parsing each digest once. */
+    #describe(declarations: Digest): Promise<PackageDescription | undefined> {
+        // reuse the description parsed before, as declarations never change under their digest
+        const known = this.#descriptions.get(declarations);
+        if (known !== undefined) {
+            return known;
+        }
+
+        // parse the declarations and keep their description
+        const description = this.blobs
+            .readJson(declarations, schema.array(graph.Declaration))
+            .then((parsed) => PackageDescription.find(parsed));
+        this.#descriptions.set(declarations, description);
+        description.catch(() => this.#descriptions.delete(declarations));
+
+        return description;
     }
 
     /** Read the build a package's installation runs, else its linked or selected release. */
