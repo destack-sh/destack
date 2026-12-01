@@ -92,7 +92,7 @@ export class Project {
         if (manifest === undefined) {
             throw CheckError.of(
                 "CONFIGURATION_INVALID",
-                `package '${absolute}' is invalid: it has no package.json`,
+                `package '${absolute}' is invalid: missing package.json`,
             );
         }
 
@@ -336,7 +336,7 @@ export class Project {
         if (workspace === undefined) {
             throw CheckError.of(
                 "CONFIGURATION_INVALID",
-                `package '${this.directory}' is invalid: it is in no workspace`,
+                `package '${this.directory}' is invalid: outside a workspace`,
             );
         }
 

@@ -66,7 +66,7 @@ async function lintPackage(options: CheckOptions, fix: boolean): Promise<CheckRe
         if (!(await files.exists(resolve(directory, entry)))) {
             throw CheckError.of(
                 "CONFIGURATION_INVALID",
-                `selected path '${entry}' is invalid: it does not exist`,
+                `selected path '${entry}' is invalid: does not exist`,
             );
         }
     }
@@ -167,7 +167,7 @@ async function readmeManifest(file: string, files: FileSystem): Promise<Manifest
     else if (read.name === undefined || read.description === undefined) {
         throw CheckError.of(
             "CONFIGURATION_INVALID",
-            `package '${dirname(file)}' is invalid: its package.json has no name or no description`,
+            `package '${dirname(file)}' is invalid: missing name or description in package.json`,
         );
     }
 

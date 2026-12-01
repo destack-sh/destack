@@ -57,7 +57,7 @@ export async function main(environment: Environment<"files" | "process" | "host"
         if (base === undefined) {
             throw CheckError.of(
                 "CONFIGURATION_INVALID",
-                "command 'affected' is invalid: it needs a base commit",
+                "command 'affected' is invalid: needs a base commit",
             );
         }
         const directories = await listAffected(options.directory, base, environment);
@@ -74,7 +74,7 @@ export async function main(environment: Environment<"files" | "process" | "host"
         if (workspace === undefined) {
             throw CheckError.of(
                 "CONFIGURATION_INVALID",
-                `command 'schedule' is invalid: '${options.directory}' is in no workspace`,
+                `command 'schedule' is invalid: '${options.directory}' is outside a workspace`,
             );
         }
         const store = await TestStore.open(environment);
@@ -97,7 +97,7 @@ export async function main(environment: Environment<"files" | "process" | "host"
     } else {
         throw CheckError.of(
             "CONFIGURATION_INVALID",
-            `command '${command}' is invalid: it must be check, fix, format, format-check, configure, readme, affected or schedule`,
+            `command '${command}' is invalid: must be check, fix, format, format-check, configure, readme, affected or schedule`,
         );
     }
 

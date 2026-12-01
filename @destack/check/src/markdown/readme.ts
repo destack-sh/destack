@@ -40,7 +40,7 @@ export const Readme = {
         if (!(await files.exists(source))) {
             throw CheckError.of(
                 "CONFIGURATION_INVALID",
-                `package '${directory}' is invalid: it has no README.md`,
+                `package '${directory}' is invalid: missing README.md`,
             );
         }
 

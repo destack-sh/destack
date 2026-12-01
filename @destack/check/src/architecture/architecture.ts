@@ -102,7 +102,7 @@ export class Architecture {
         if (workspace === undefined) {
             throw CheckError.of(
                 "CONFIGURATION_INVALID",
-                `architecture '${directory}' is invalid: it has no workspace lockfile`,
+                `architecture '${directory}' is invalid: missing workspace lockfile`,
             );
         }
         const members = workspace.members.filter((member) =>

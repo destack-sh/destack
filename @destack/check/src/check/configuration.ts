@@ -329,7 +329,7 @@ async function readPreloads(
             if (typeof target !== "string") {
                 throw CheckError.of(
                     "CONFIGURATION_INVALID",
-                    `'${specifier}' is invalid: it is no single module its package exports`,
+                    `'${specifier}' is invalid: not a single module its package exports`,
                 );
             }
 
@@ -558,7 +558,7 @@ export async function checkConfiguration(
             if (!isDeepStrictEqual(JSON.parse(source), configuration)) {
                 throw CheckError.of(
                     "CONFIGURATION_INVALID",
-                    `'${name}' is invalid: it differs from the shared configuration; run configure`,
+                    `'${name}' is invalid: differs from the shared configuration; run configure`,
                 );
             }
         }
@@ -572,7 +572,7 @@ export async function checkConfiguration(
         if (existing !== agentsFile(await readStandard(files), existing)) {
             throw CheckError.of(
                 "CONFIGURATION_INVALID",
-                "'AGENTS.md' is invalid: it differs from the toolchain's standard; run configure",
+                "'AGENTS.md' is invalid: differs from the toolchain's standard; run configure",
             );
         }
     }

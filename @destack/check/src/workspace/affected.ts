@@ -36,7 +36,7 @@ async function readWorkspace(
     if (workspace === undefined) {
         throw CheckError.of(
             "CONFIGURATION_INVALID",
-            `directory '${directory}' is invalid: it is not inside a workspace`,
+            `directory '${directory}' is invalid: not inside a workspace`,
         );
     }
 
