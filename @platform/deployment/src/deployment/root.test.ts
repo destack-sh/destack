@@ -3,7 +3,7 @@ import { expect, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import { Root, ROOT, TOFU_VARIABLES, WRANGLER_VARIABLES } from "./index.ts";
 
-test("select each tier's root and keep each deployment's remote state key", () => {
+test("select tier roots", () => {
     // read the root, state key and data directory of every deployment kind
     const environment = testSimulation().environment("operator");
     const selected = [["access"], ["global"], ["production", "universe"], ["production", "eu"]].map(
@@ -43,7 +43,7 @@ test("select each tier's root and keep each deployment's remote state key", () =
     ]);
 });
 
-test("refuse a scope outside the universe and the regions", () => {
+test("refuse outside scopes", () => {
     const environment = testSimulation().environment("operator");
     expect(() => new Root(["production", "global"], environment)).toThrow(
         new Error("select 'access, global', or production followed by 'universe|eu|us'"),
@@ -63,7 +63,7 @@ const OPERATOR = {
     BW_SESSION: "vault",
 };
 
-test("run each tool with the host's variables and its own, leaving out the company's secrets", () => {
+test("run tools without secrets", () => {
     expect({
         tofu: Root.inherited(OPERATOR, TOFU_VARIABLES),
         wrangler: Root.inherited(OPERATOR, WRANGLER_VARIABLES),

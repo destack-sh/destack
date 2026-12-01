@@ -23,7 +23,7 @@ const SEAL: EnvelopeConfiguration = {
 /** The same key under another ARN, as a replaced region key would be. */
 const MOVED: EnvelopeConfiguration = { ...SEAL, keyId: `${TEST_KMS_KEY_ID}-moved` };
 
-test("seal the keys a universe lacks inside KMS once, read them as each deploy does, refuse a moved key and a missing record, and open them as each Worker does", async () => {
+test("seal keys in KMS", async () => {
     // seal the universe's and two machines' keys, then seal again with nothing missing
     const world = testSimulation().environment("operator");
     const directory = await world.files.makeTemporaryDirectory("destack-custody-");

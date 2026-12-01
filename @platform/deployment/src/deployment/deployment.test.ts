@@ -26,7 +26,7 @@ function names(domain: string, space: string, machine: string, site: string) {
     ];
 }
 
-test("declare each universe's universe with its regions, the reserved handles and a managed machine per region at its origin under the key its custody keeps", async () => {
+test("declare each universe", async () => {
     // keep each machine's key in a local custody record
     const host = testSimulation().environment("deployment");
     const custody = await Custody.local(
@@ -128,7 +128,7 @@ test("declare each universe's universe with its regions, the reserved handles an
     });
 });
 
-test("select the platform home's stack release with the routes of the platform's domains", async () => {
+test("select the platform home stack", async () => {
     // select the home of both universes over a build answering each export with what it places
     const host = testSimulation().environment("deployment");
     const build = {
@@ -154,7 +154,7 @@ test("select the platform home's stack release with the routes of the platform's
     });
 });
 
-test("refuse the local universe where a deployment is asked for", () => {
+test("refuse the local universe", () => {
     const host = testSimulation().environment("deployment");
     expect(() => Deployment.cloudflare("local", host)).toThrow(
         new Error("universe 'local' is not deployed: use 'production'"),
@@ -174,7 +174,7 @@ test("charge through Stripe in production alone", () => {
     });
 });
 
-test("sign people in through GitHub, Google and Microsoft with each secret a universe holds, binding them on the universe's script alone", async () => {
+test("configure social sign-in", async () => {
     // read the applications with every secret, and with none
     const host = testSimulation().environment("deployment");
     const custody = await Custody.local(
