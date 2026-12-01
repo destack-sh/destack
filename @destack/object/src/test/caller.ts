@@ -1,6 +1,5 @@
 import type { Simulation } from "@destack/environment/simulation";
 import type { ClientSocket, Environment } from "@destack/environment";
-import type { Example } from "@destack/package/declare";
 import { principal, universe } from "@destack/access";
 import { schema } from "@destack/schema";
 import { type Call, type ObjectTypeReference, RequestId, Scope, type Subject } from "@destack/sync";
@@ -207,27 +206,5 @@ export class TestCaller {
         const [result] = MethodContext.results([type], [called], [answered]);
 
         return result;
-    }
-
-    /** Make an example's calls in the served space, each through the caller's client. */
-    async given(example: Pick<Example, "objects">): Promise<void> {
-        for (const [scope, calls] of Object.entries(example.objects)) {
-            // refuse calls in a scope the store does not serve
-            if (scope !== "space") {
-                throw new TypeError(
-                    `the test store serves its space alone, not the example's '${scope}'`,
-                );
-            }
-
-            // call each method in the served scope through the package's client
-            for (const { object, method, input } of calls) {
-                const served = this.#scope.named(object.name);
-                if (served === undefined) {
-                    throw new TypeError(`the test store serves no object type ${object.name}`);
-                }
-                const { type } = served;
-                await this.call(type.call(method, { ...type.in(this.#scope.scope), ...input }));
-            }
-        }
     }
 }

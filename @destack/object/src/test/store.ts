@@ -94,6 +94,8 @@ export interface TestObjectStoreOptions {
     readonly simulation?: Simulation;
     /** The node it runs as in its world, `store` by default. */
     readonly node?: string;
+    /** Its database's name in its world's images, none when it is never imaged. */
+    readonly mount?: string;
     /** The scope it serves, a new space by default. */
     readonly scope?: ObjectReference;
     /** The further scopes it serves at the universe, each its own owner, such as people's. */
@@ -331,17 +333,22 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
 
         // derive and migrate the database from the core and served packages and their follows, in the store's world
         const follows = implementations.flatMap((each) => each.package.follows);
-        const storage = await TestDatabase.create(
-            defineDatabase({
-                name: "main",
-                ...tablesOf({
-                    packages: [objectPackage, ...implementations.map((each) => each.package)],
-                    follows,
-                    tables: options.tables ?? [],
-                }),
+        const declared = defineDatabase({
+            name: "main",
+            ...tablesOf({
+                packages: [objectPackage, ...implementations.map((each) => each.package)],
+                follows,
+                tables: options.tables ?? [],
             }),
-            { isMigrated: true, environment },
-        );
+        });
+        const storage =
+            options.mount === undefined
+                ? await TestDatabase.create(declared, { isMigrated: true, environment })
+                : await TestDatabase.open(declared, {
+                      simulation: present(options.simulation, "the world of an imaged store"),
+                      mount: options.mount,
+                      environment,
+                  });
 
         // take the store's scope
         const scope =
@@ -379,16 +386,21 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
             environment,
         });
 
-        // open the store's born scope to its owners, and the further scopes as their own owners
-        await TestObjectStore.#openScope(
-            store,
-            scope,
-            options.visibility ?? "public",
-            options.owners ?? [],
-            "born",
-        );
-        for (const further of options.scopes ?? []) {
-            await TestObjectStore.#openScope(store, further, "private", [], "replicated");
+        // open the store's born scope to its owners and the further scopes as their own, unless restored with them
+        const isRestored =
+            options.mount !== undefined &&
+            options.simulation?.restored(options.mount) !== undefined;
+        if (!isRestored) {
+            await TestObjectStore.#openScope(
+                store,
+                scope,
+                options.visibility ?? "public",
+                options.owners ?? [],
+                "born",
+            );
+            for (const further of options.scopes ?? []) {
+                await TestObjectStore.#openScope(store, further, "private", [], "replicated");
+            }
         }
 
         // serve it, closing the ephemeral and durable databases after the servers

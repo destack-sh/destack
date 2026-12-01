@@ -15,7 +15,7 @@ import { FileSystemError } from "@destack/environment";
 import { startTelemetry } from "@destack/telemetry/bun";
 import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import { reportError } from "../error/report.ts";
-import { testWorldOptions } from "@destack/test/world";
+import { testSimulationOptions } from "@destack/test/world";
 
 /** Hide the notes from carol, and refuse everyone else but alice. */
 const authorize: NonNullable<
@@ -511,7 +511,7 @@ test("capture unknown failures once", async ({ onTestFinished }) => {
     const world = testSimulation().environment("test");
     // record the message of each captured exception, in a world
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: Date.UTC(2026, 9, 24),
     });
@@ -598,7 +598,7 @@ test("hide host failures", async ({ onTestFinished }) => {
     // record the message of each captured exception, in a world
     const world = testSimulation().environment("test");
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: Date.UTC(2026, 9, 24),
     });

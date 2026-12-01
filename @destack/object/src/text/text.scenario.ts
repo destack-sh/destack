@@ -9,8 +9,11 @@ const PAGES = 20;
 
 /** Create the pages a text scenario writes in, unmeasured. */
 const created = {
+    call: "page.create",
+    as: "alice",
+    input: { title: "page {n}" },
+    bind: "pages",
     times: PAGES,
-    step: { call: "page.create", as: "alice", input: { title: "page {n}" }, bind: "pages" },
 } as const;
 
 /** Type a sentence into each page, unmeasured or measured. */
@@ -41,19 +44,19 @@ export const typeIntoPages = defineScenario({
     interaction: objectInteraction,
     name: "typeIntoPages",
     description: t`Type a sentence into empty pages, each edit within its statements.`,
-    given: { examples: [trackerExample] },
+    from: trackerExample,
     parameters: { calls: 10, warmup: 10 },
     when: [
         created,
         {
+            ...typed,
             operation: "page.edit",
             times: "{calls}",
             warmup: "{warmup}",
-            step: typed,
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 15 }],
         },
     ],
-    then: [{ observe: { count: "page" }, is: PAGES }],
+    then: [{ count: "page", is: PAGES }],
 });
 
 /** Type inside text typed earlier, each edit within its statements. */
@@ -62,20 +65,20 @@ export const typeInsideText = defineScenario({
     interaction: objectInteraction,
     name: "typeInsideText",
     description: t`Type a word inside each page's earlier sentence, each edit within its statements.`,
-    given: { examples: [trackerExample] },
+    from: trackerExample,
     parameters: { calls: 10, warmup: 10 },
     when: [
         created,
-        { times: PAGES, step: typed },
+        { ...typed, times: PAGES },
         {
+            ...inside,
             operation: "page.edit",
             times: "{calls}",
             warmup: "{warmup}",
-            step: inside,
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 13 }],
         },
     ],
-    then: [{ observe: { count: "page" }, is: PAGES }],
+    then: [{ count: "page", is: PAGES }],
 });
 
 /** Delete exact pieces around a word typed inside them, each edit within its statements. */
@@ -84,27 +87,25 @@ export const deletePieces = defineScenario({
     interaction: objectInteraction,
     name: "deletePieces",
     description: t`Delete each page's quick, keeping the word another person typed inside it, each edit within its statements.`,
-    given: { examples: [trackerExample] },
+    from: trackerExample,
     parameters: { calls: 10, warmup: 10 },
     when: [
         created,
-        { times: PAGES, step: typed },
-        { times: PAGES, step: inside },
+        { ...typed, times: PAGES },
+        { ...inside, times: PAGES },
         {
+            call: "page.edit",
+            as: "alice",
+            input: {
+                id: "$pages.{n}",
+                field: "body",
+                edits: [{ delete: [{ run: "a.{n}", start: 4, text: 6 }] }],
+            },
             operation: "page.edit",
             times: "{calls}",
             warmup: "{warmup}",
-            step: {
-                call: "page.edit",
-                as: "alice",
-                input: {
-                    id: "$pages.{n}",
-                    field: "body",
-                    edits: [{ delete: [{ run: "a.{n}", start: 4, text: 6 }] }],
-                },
-            },
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 11 }],
         },
     ],
-    then: [{ observe: { count: "page" }, is: PAGES }],
+    then: [{ count: "page", is: PAGES }],
 });

@@ -19,7 +19,6 @@ import {
     shareable,
 } from "../index.ts";
 import {
-    type TestCaller,
     TestObjectStore,
     testSimulation,
     testIdentity,
@@ -53,39 +52,6 @@ import type { ServerContext } from "@destack/object/workload";
 import { TestRemote } from "../test/publisher.ts";
 import { type ObjectConnection } from "../client/index.ts";
 import { ObjectReplica } from "../device/index.ts";
-
-test("serve and call examples", async () => {
-    // serve the notes in a space of the fixture's space type
-    await using objects = await TestObjectStore.open({
-        packages: [notesPackage],
-        scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000200"),
-    });
-
-    // make alice's notebook through the example's calls, then settle the controllers
-    await objects.as(users.alice).given({
-        objects: {
-            space: [{ object: notebook, method: "create", input: { name: "Research" } }],
-        },
-    });
-    await objects.simulation.idle();
-
-    // read it as its owner alone, and refuse a scope or a type the store does not serve
-    const names = async (user: typeof users.alice) =>
-        (
-            await objects.as(user).client(notesPackage).notebook.findMany({ scope: objects.scope })
-        ).map((item) => item.name);
-    const given = (example: Parameters<TestCaller["given"]>[0]) =>
-        objects.as(users.alice).given(example);
-    expect([await names(users.alice), await names(users.bob)]).toEqual([["Research"], []]);
-    await expect(given({ objects: { account: [] } })).rejects.toThrow(
-        new TypeError("the test store serves its space alone, not the example's 'account'"),
-    );
-    await expect(
-        given({
-            objects: { space: [{ object: { name: "ledger" }, method: "create", input: {} }] },
-        }),
-    ).rejects.toThrow(new TypeError("the test store serves no object type ledger"));
-});
 
 test("refuse a package served twice", async () => {
     // serve the notes package's notebooks and notes through two servers

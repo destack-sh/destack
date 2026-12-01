@@ -1,6 +1,6 @@
 import { testIdentity } from "./index.ts";
 import { schema } from "@destack/schema";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { PackageVersion } from "@destack/package";
 import { archivable, defineObject, definePackage, field, numbered, shareable } from "../index.ts";
 import { space } from "./space.ts";
@@ -79,7 +79,7 @@ export const trackerPackage = definePackage(
 );
 
 /** The tracker package served on its own, as object scenarios are given it. */
-export const trackerExample = defineExample({
+export const trackerExample = defineScenario({
     of: trackerPackage,
     name: "tracker",
     description: t`Keyed teams, their numbered and archived issues, and pages written together.`,

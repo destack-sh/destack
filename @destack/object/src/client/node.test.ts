@@ -51,7 +51,7 @@ import { TestRemote } from "../test/publisher.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { note, notebook } from "../test/note.ts";
 import { Simulation } from "@destack/environment/simulation";
-import { testWorldOptions } from "@destack/test/world";
+import { testSimulationOptions } from "@destack/test/world";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
 import { ObjectReplicaHandle, type BrowserTabWorker, DeviceElection } from "./browser.ts";
 import { type BrowserDevice } from "../device/browser.ts";
@@ -835,7 +835,7 @@ test("forward writes to a moved scope", async () => {
 
     // serve the space on its source and on the machine it moves to, and fence the source
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: Date.UTC(2026, 9, 1),
     });
@@ -894,7 +894,7 @@ test("forward writes to a moved scope", async () => {
 test("follow a moved scope separately", async () => {
     // serve the space on its source and on the machine it moves to, and fence the source
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: Date.UTC(2026, 9, 1),
     });
@@ -2091,7 +2091,7 @@ function openElection(worker: BrowserTabWorker, environment: Environment<"locks"
 
 test("back off after dropped connections", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: Date.UTC(2026, 9, 1),
     });
@@ -2157,7 +2157,7 @@ test("back off after dropped connections", async () => {
 
 test("reject a step-up refusal once", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: Date.UTC(2026, 9, 1),
     });

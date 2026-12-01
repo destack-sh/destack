@@ -3,7 +3,7 @@ import type { Simulation, SimulatedTelemetry } from "@destack/environment/simula
 import type { SetStep } from "@destack/package/declare";
 import { type JsonValue, nth } from "@destack/schema";
 import type { Driver } from "@destack/test";
-import { testSimulation } from "./world.ts";
+import type { Scenario } from "@destack/package/declare";
 import { type TextObservation, type TextStep, textInteraction } from "../scenario/text.ts";
 import {
     RICH_TEXT,
@@ -71,47 +71,48 @@ export class TextDriver implements Driver<TextStep, TextObservation> {
         return this.#simulation.telemetry;
     }
 
-    /** Start a world with an empty text. */
-    static start(): TextDriver {
-        return new TextDriver(testSimulation());
+    /** Start an empty text in a world, which lives in the driver alone. */
+    static start(_scenario: Scenario, simulation: Simulation): TextDriver {
+        return new TextDriver(simulation);
     }
 
-    /** Close the world. */
+    /** Leave the world to its owner. */
     async [Symbol.asyncDispose](): Promise<void> {
-        await this.#simulation[Symbol.asyncDispose]();
+        await Promise.resolve();
     }
 
     /** Take one step on the text. */
     act(step: SetStep | TextStep): void {
         // refuse example properties
-        if (step.action === "set") {
+        if ("set" in step) {
             throw new TypeError("a text world takes no example properties");
         }
 
         // edit through the operation's family, or read the spans
         const { length } = this.#rope;
-        if (step.action === "type") {
-            const words = Array.from({ length: step.words }, () => this.#word()).join(" ");
+        if ("type" in step) {
+            const words = Array.from({ length: step.type.words }, () => this.#word()).join(" ");
             this.#change(this.#below(length + 1), 0, `${words} `);
-        } else if (step.action === "append") {
-            this.#change(length, 0, this.#characters(step.characters));
-        } else if (step.action === "prepend") {
-            this.#change(0, 0, this.#characters(step.characters));
-        } else if (step.action === "delete") {
-            const from = this.#below(Math.max(1, length - step.characters));
-            this.#change(from, Math.min(step.characters, length - from), "");
-        } else if (step.action === "mark") {
-            this.#mark(step.type, length);
-        } else if (step.action === "unmark") {
+        } else if ("append" in step) {
+            this.#change(length, 0, this.#characters(step.append.characters));
+        } else if ("prepend" in step) {
+            this.#change(0, 0, this.#characters(step.prepend.characters));
+        } else if ("delete" in step) {
+            const { characters } = step.delete;
+            const from = this.#below(Math.max(1, length - characters));
+            this.#change(from, Math.min(characters, length - from), "");
+        } else if ("mark" in step) {
+            this.#mark(step.mark, length);
+        } else if ("unmark" in step) {
             this.#unmark();
-        } else if (step.action === "node") {
+        } else if ("insertBlock" in step) {
             this.#node(length);
-        } else if (step.action === "convert") {
+        } else if ("convert" in step) {
             this.#convert();
-        } else if (step.action === "spans") {
+        } else if ("read" in step) {
             this.#rope.read().spans(SCHEMA);
         } else {
-            this.#merge(step.parties, step.changes);
+            this.#merge(step.merge.parties, step.merge.changes);
         }
     }
 

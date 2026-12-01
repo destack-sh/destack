@@ -7,7 +7,7 @@ import { note, notebook } from "../test/note.ts";
 import { QueriesParameters } from "../replica/replica.ts";
 import { type JsonObject, JsonValue, present, schema } from "@destack/schema";
 import { Simulation } from "@destack/environment/simulation";
-import { testWorldOptions } from "@destack/test/world";
+import { testSimulationOptions } from "@destack/test/world";
 
 /** The rows an include adds, read for their titles. */
 const TITLED_ROWS = schema.array(schema.looseObject({ title: schema.string() }));
@@ -290,7 +290,7 @@ test("filter by related rows", async () => {
 
 test("follow a merged feed", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: Date.UTC(2026, 9, 1),
     });

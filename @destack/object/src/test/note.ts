@@ -1,7 +1,7 @@
 import { testIdentity } from "./index.ts";
 import { schema } from "@destack/schema";
 import { defineDatabase } from "@destack/db";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { PackageVersion } from "@destack/package";
 import {
     archivable,
@@ -94,7 +94,7 @@ export const notesDatabase = defineDatabase({
 });
 
 /** The notes package served on its own, as object scenarios are given it. */
-export const notesExample = defineExample({
+export const notesExample = defineScenario({
     of: notesPackage,
     name: "notes",
     description: t`Notebooks and notes, with their sharing, trash and sync.`,

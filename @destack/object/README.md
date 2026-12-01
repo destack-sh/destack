@@ -12,6 +12,7 @@ Packages declare object types:
 - `field`: a field's type and modifiers, such as `field.string().optional()`.
 - `field.text`: a collaborative text with marks and nodes, read as `TextSpan[]`.
 - Traits, such as `shareable` and `nested`: columns, permissions and methods a type adopts.
+- `nested`, `attach`, `extend` and `link`: an object under another.
 - `method`: a type's methods, standard or its own.
 - `defineAction`: an operation people run from keys, menus, the palette or a notification, calling a method or handled by a view.
 - `Place`: what a part of a page gives to actions, such as its selected objects.
@@ -96,6 +97,7 @@ export async function finishTask(client: ObjectClient<ObjectsOf<typeof tasks>>, 
 | `traits`                  | the traits the type adopts                                     |
 | `constraints`, `indexes`  | checks, indexes, unique constraints and foreign keys           |
 | `aggregates`              | counts and sums kept on referenced objects                     |
+| `attachments`             | the types that attach to or extend its objects                 |
 | `storage`                 | where the objects live, such as the event log                  |
 | `convert`                 | how each edition converts stored rows, numbered from 2         |
 | `mapping`                 | another package's table the objects live in                    |
@@ -214,7 +216,7 @@ A trait adds fields, methods and rules to a type, each declared with its options
 | Trait         | What it does                                              | Options                                              | Example                                                     |
 | ------------- | --------------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------- |
 | `shareable`   | shares objects through relationships and invitations      | `{ by }` or `{ isPublic }`, and `read`               | `shareable({})`                                             |
-| `nested`      | nests objects under a parent, or in a tree of their type  | `{ in, add, delete, optional, move }`                | `nested({ in: notebook, delete: "cascade", add: "write" })` |
+| `nested`      | nests objects under a parent, or in a tree of their type  | `{ in, add, delete, optional, once, move }`          | `nested({ in: notebook, delete: "cascade", add: "write" })` |
 | `searchable`  | finds objects by text, and indexes filter and sort fields | `{ text, filter, sort }`, each a list of fields      | `searchable({ text: ["title"], sort: ["title"] })`          |
 | `orderable`   | orders objects among their siblings, and moves them       | none, or `{ within, move }`                          | `orderable({ within: "state", move: "write" })`             |
 | `presentable` | shows objects with an icon, a cover, a color and views    | none, or `{ title, subtitle, icon, color, cover }`   | `presentable({ subtitle: "summary" })`                      |
@@ -231,6 +233,17 @@ A trait adds fields, methods and rules to a type, each declared with its options
 | `propagated`  | replicates objects into the scopes inside theirs          | `{ where }`                                          | `propagated({})`                                            |
 | `audited`     | records reads in the audit, beside writes                 | `{ reads }`                                          | `audited({ reads: true })`                                  |
 | `declarable`  | lets stacks declare the objects                           | the fields a stack declares                          | `declarable(["release"])`                                   |
+
+### Composition
+
+An object can nest in, attache to, extend or link to any other object.
+
+| Way | Per parent | Child declares | Parent declares | Example |
+| --- | --- | --- | --- | --- |
+| nest | many | `nested({ in: notebook, add })` | nothing | notes in a notebook |
+| attach | many | `nested({ in: "any", add })` | `attachments: [comment.attach({ by })]` | comments on a task |
+| extend | one | `nested({ in: "any", once: true, add })` | `attachments: [task.extend({ by })]` | an email that is a task |
+| link | many | the `link` type | nothing | a task that blocks another |
 
 ### Moving
 
@@ -308,10 +321,8 @@ Every type has the standard methods, as AIP-131 to AIP-135 have them, each with 
 | `updateMany`, `deleteMany`            | changes or deletes every matching object               |
 | `updateItems`                         | updates listed objects at their revisions, all or none |
 | `query(options)`, `mutation(options)` | declares a method of the type's own, as in tRPC        |
-
-A collection reads with `findMany`, `findFirst`, `get`, `aggregate` and `groups`: awaited once, or followed with `.subscribe()`.
-Its writes return a `Submission`: awaited for the home's answer, with `.predicted` for the local prediction.
-The client names each write's request, so a retried call runs once.
+| `findMany`, `findFirst`, `aggregate`, `groups` | reads, awaited once or followed with `.subscribe()` |
+| any write | returns a `Submission`: awaited for the home's answer, `.predicted` for the local one |
 
 ### MethodContext
 
@@ -325,73 +336,37 @@ An implementation's method takes a `MethodContext`.
 | `query`, `read`                    | reads through methods, or reads rows                  |
 | `check`, `require`, `permits`      | decides permissions                                   |
 
-### Call phases
+### Calls
 
-A method's implementation gives a handler, or the phases a call runs in this order.
+A method's implementation gives a handler, or these phases, run in order.
 
-```text
-authorize(call)          refuse the call before any outside work
-relate(call, object)     a creation's owner and the subjects it starts related to
-expand(call)             the calls to run first, each as its own caller
-prepare(call)            outside work before the transaction, under call.idempotencyKey, returning call.prepared
-handle(call, next)       the rows the call writes inside the transaction, next() running the standard behaviour
-confirm(call, prepared)  after the transaction committed, at least once
-cancel(call, prepared)   after it failed, at least once, prepared absent when prepare crashed before returning
-```
-
-### Calls on a server
-
-A space's store runs a call: it checks access, runs the phases, writes one transaction, and logs the change for replicas.
-
-```text
-request ─► authorize ─► relate ─► expand ─► prepare (settlement reserved) ─► transaction: handle ─► log ─► confirm or cancel
-                                                                                 └ lost race: run again
-```
-
-A settlement row keeps a prepared call's outside work, so a controller confirms or cancels it after a crash.
-
-### Calls on a client
-
-An `ObjectReplica` follows a scope into a local replica, predicts its own writes there, and sends them to the store.
-
-```text
-client.task.move(...) ─► predicted on the replica at once ─► sent ─► the store's change replaces the prediction
-                      │                                   └ refused: the prediction is rolled back
-                      └ joins the latest unsent mutation when it composes into it, as OT clients buffer
-```
-
-`prepare`, `confirm` and `cancel` run on the server only, so a method with outside work is never predicted.
+| Phase | Runs | What it does |
+| --- | --- | --- |
+| `authorize(call)` | server or sandbox | refuses the call before any outside work |
+| `relate(call, object)` | server or sandbox | names a creation's owner and the subjects it starts related to |
+| `expand(call)` | server or sandbox | lists the calls to run first, each as its own caller |
+| `prepare(call)` | server or sandbox | does outside work under `call.idempotencyKey`, so the method is never predicted |
+| `handle(call, next)` | server or sandbox, predicted on a client | writes the call's rows, `next()` running the standard behaviour |
+| `confirm(call, prepared)`, `cancel(call, prepared)` | server | finishes or undoes the outside work after the transaction, at least once |
 
 ### Undo
 
-`client.$undoStack` undoes and redoes the changes the client made, each against the object as it is now.
+`client.$undoStack` undoes and redoes the client's own changes, each against the object as it is now.
 
-| Verb            | What it does                                                        |
-| --------------- | ------------------------------------------------------------------- |
-| `undo`, `redo`  | inverts the newest group as one mutation, resolving whether one was |
-| `close()`       | ends the open group, as a page does on each pointer press and focus |
-| `watch(signal)` | yields `{ canUndo, canRedo }` now and after each change             |
+| Verb | What it does |
+| --- | --- |
+| `undo`, `redo` | inverts the newest group as one mutation |
+| `close()` | ends the open group, as a page does on each pointer press and focus |
+| `watch(signal)` | yields `{ canUndo, canRedo }` now and after each change |
 
-### Undo groups
+A change joins the open group when it composes into it within 500 ms.
 
-A change joins the open group when it composes into it within 500 ms, so one undo takes back a burst of typing.
-
-| Method                  | Composes into the previous change when                   |
-| ----------------------- | -------------------------------------------------------- |
-| `update`, `move`        | it changes the same object, keeping the first revision   |
-| text `edit`             | it types or deletes characters next to the previous ones |
-| `mutation({ compose })` | `compose(previous, next)` returns one step doing both    |
-| any other method        | never                                                    |
-
-### Calls in a sandbox
-
-An installation running in a sandbox serves its types' phases from its own process, one request per phase in its call's session.
-
-```text
-store ─► sandbox: authorize, relate, expand, prepare, handle(next ─► store) ─► store: confirm, cancel
-```
-
-`confirm` and `cancel` run at the store, where the settlement is kept.
+| Method | Composes into the previous change when |
+| --- | --- |
+| `update`, `move` | it changes the same object |
+| text `edit` | it types or deletes next to the previous characters |
+| `mutation({ compose })` | `compose(previous, next)` returns one step |
+| any other method | never |
 
 ### defineAction
 
@@ -479,66 +454,6 @@ A place is what a part of a page gives to the actions in it, and an input reads 
 
 ## Examples
 
-### Create, read, update and delete
-
-Every type has the standard methods, and `recoverable` adds `restore` to bring a deleted object back.
-
-```ts
-import { argument, plural, t } from "@destack/locale";
-import { defineObject, definePackage, field, recoverable, shareable } from "@destack/object";
-import type { ObjectClient, ObjectsOf } from "@destack/object/client";
-
-// declare projects, each a scope
-const project = defineObject({
-    name: "project",
-    plural: "projects",
-    title: t`${plural(argument("count"), { one: "Project", other: "Projects" })}`,
-    container: "scope",
-    fields: { name: field.string() },
-});
-
-// declare todos in projects, restorable for 30 days
-const todo = defineObject({
-    name: "todo",
-    plural: "todos",
-    title: t`${plural(argument("count"), { one: "Todo", other: "Todos" })}`,
-    scope: project,
-    fields: { title: field.string(), isDone: field.boolean().default(false) },
-    traits: [shareable({}), recoverable({ within: { days: 30 }, by: "write" })],
-});
-
-// declare the package
-const todos = definePackage({
-    title: t`Todos`,
-    description: t`Track todos in projects.`,
-    icon: "check-square",
-    color: "green",
-    objects: [project, todo],
-});
-
-/** Create a todo, read and finish it, find the open ones, then delete and restore it. */
-export async function walkTodo(client: ObjectClient<ObjectsOf<typeof todos>>, projectId: string) {
-    // create a todo, then read it back by its identifier
-    const created = await client.todo.create({ projectId, title: "Write the README" });
-    const read = await client.todo.get({ scope: projectId, id: created.id });
-
-    // finish it, then find the open todos, newest first
-    await client.todo.update({ projectId, id: read.id, isDone: true });
-    const open = await client.todo.findMany({
-        scope: projectId,
-        where: { isDone: false },
-        orderBy: { createdAt: "desc" },
-        limit: 20,
-    });
-
-    // delete it to the trash, then restore it
-    await client.todo.delete({ projectId, id: read.id });
-    const restored = await client.todo.restore({ projectId, id: read.id });
-
-    return { open, restored };
-}
-```
-
 ### Share an object
 
 `shareable` gives a type `grant`, `revoke`, `relationships` and `explain`.
@@ -547,8 +462,8 @@ A grant relates a person to the object by a relation, such as `editor`.
 ```ts
 import { argument, plural, t } from "@destack/locale";
 import { principal } from "@destack/access";
-import { definePackage, defineObject, field, shareable } from "@destack/object";
-import type { ObjectClient, ObjectsOf } from "@destack/object/client";
+import { defineObject, field, shareable } from "@destack/object";
+import type { ObjectReplica } from "@destack/object/device";
 
 // declare shareable notebooks
 const notebook = defineObject({
@@ -559,17 +474,10 @@ const notebook = defineObject({
     fields: { name: field.string() },
     traits: [shareable({})],
 });
-const notes = definePackage({
-    title: t`Notes`,
-    description: t`Keep notes.`,
-    icon: "note",
-    color: "yellow",
-    objects: [notebook],
-});
 
 /** Let Bob edit a notebook. */
 export async function shareWithBob(
-    client: ObjectClient<ObjectsOf<typeof notes>>,
+    client: ObjectReplica<{ readonly notebook: typeof notebook }>,
     scope: string,
     notebookId: string,
     bob: string,
@@ -615,6 +523,103 @@ export const note = defineObject({
 });
 ```
 
+### Make an email a task
+
+`extend` makes an email a task.
+
+```ts
+import { principal, through, union } from "@destack/access";
+import { argument, plural, t } from "@destack/locale";
+import { defineObject, field, nested } from "@destack/object";
+import type { ObjectReplica } from "@destack/object/device";
+
+/** A task, on its own or extending another object. */
+export const task = defineObject(
+    {
+        name: "task",
+        plural: "tasks",
+        title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+        scope: [principal.space],
+        fields: { title: field.string(), isDone: field.boolean().default(false) },
+        access: {
+            permissions: {
+                read: union(through("parent", "read"), through("scope", "read")),
+                write: union(through("parent", "write"), through("scope", "write")),
+            },
+        },
+        traits: [nested({ in: "any", once: true, optional: true, add: "write" })],
+    },
+    (method) => ({ create: method.create("write") }),
+);
+
+/** An email, which can be a task. */
+export const email = defineObject(
+    {
+        name: "email",
+        plural: "emails",
+        title: t`${plural(argument("count"), { one: "Email", other: "Emails" })}`,
+        scope: [principal.space],
+        fields: { subject: field.string() },
+        access: { permissions: ["read", "write"] },
+        attachments: [task.extend({ by: "write" })],
+    },
+    (method) => ({ create: method.create("write") }),
+);
+
+/** Make an email a task, and list the emails whose task is open. */
+export async function payInvoice(
+    client: ObjectReplica<{ readonly email: typeof email; readonly task: typeof task }>,
+    scope: string,
+) {
+    const invoice = await client.email.create({ scope, subject: "Invoice" });
+    await client.task.create({ scope, parent: email.reference(scope, invoice.id), title: "Pay" });
+
+    return await client.email.findMany({ scope, where: { task: { isDone: false } } });
+}
+```
+
+### Link tasks
+
+`link` relates two objects by a kind.
+
+```ts
+import { principal } from "@destack/access";
+import { argument, plural, t } from "@destack/locale";
+import { defineObject, field, link } from "@destack/object";
+import type { ObjectReplica } from "@destack/object/device";
+import type { Identifier } from "@destack/schema";
+
+/** A task in a space. */
+export const task = defineObject(
+    {
+        name: "task",
+        plural: "tasks",
+        title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+        scope: [principal.space],
+        fields: { title: field.string() },
+        access: { permissions: ["read", "write", "link"] },
+    },
+    (method) => ({ create: method.create("write") }),
+);
+
+/** Make one task block another, then read the blocked one with its backlinks. */
+export async function block(
+    client: ObjectReplica<{ readonly link: typeof link; readonly task: typeof task }>,
+    scope: string,
+    release: Identifier<"task">,
+    launch: Identifier<"task">,
+) {
+    await client.link.create({
+        scope,
+        parent: task.reference(scope, release),
+        kind: "blocks",
+        target: task.reference(scope, launch),
+    });
+
+    return await client.task.findMany({ scope, where: { id: launch }, with: { backlinks: true } });
+}
+```
+
 ### Create or update by a unique key
 
 `onConflict` answers the existing object whose `key` the created row matches, changing the fields `update` lists.
@@ -646,8 +651,8 @@ The value is unique among the live objects of its scope, and deleting the object
 
 ```ts
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, definePackage, field, recoverable, shareable } from "@destack/object";
-import type { ObjectClient, ObjectsOf } from "@destack/object/client";
+import { defineObject, field, recoverable, shareable } from "@destack/object";
+import type { ObjectReplica } from "@destack/object/device";
 
 // declare projects, each a scope
 const project = defineObject({
@@ -675,17 +680,11 @@ const board = defineObject(
     }),
 );
 
-// declare the package
-const boards = definePackage({
-    title: t`Boards`,
-    description: t`Plan work on boards.`,
-    icon: "kanban",
-    color: "purple",
-    objects: [project, board],
-});
-
 /** Get the roadmap board by its name, delete it, and create a new one under the same name. */
-export async function replaceRoadmap(client: ObjectClient<ObjectsOf<typeof boards>>, projectId: string) {
+export async function replaceRoadmap(
+    client: ObjectReplica<{ readonly board: typeof board }>,
+    projectId: string,
+) {
     const roadmap = await client.board.get({ scope: projectId, id: "roadmap" });
     await client.board.delete({ projectId, id: roadmap.id });
 
@@ -721,8 +720,8 @@ export const card = defineObject({
 
 ```ts
 import { argument, plural, t } from "@destack/locale";
-import { definePackage, defineObject, field, numbered, Numbered } from "@destack/object";
-import type { ObjectClient, ObjectsOf } from "@destack/object/client";
+import { defineObject, field, numbered, Numbered } from "@destack/object";
+import type { ObjectReplica } from "@destack/object/device";
 import type { Snapshot } from "@destack/db/database";
 import type { Identifier } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
@@ -765,17 +764,9 @@ const invoice = defineObject({
     access: { permissions: ["read", "write"] },
     traits: [numbered({ within: "team", at: "finalize", identifier: "frozen", prefix: "INV-" })],
 });
-const tracker = definePackage({
-    title: t`Tracker`,
-    description: t`Track issues and bill for them.`,
-    icon: "kanban",
-    color: "red",
-    objects: [team, issue, invoice],
-});
-
 /** File an issue, and read the identifier its store issued. */
 export async function file(
-    client: ObjectClient<ObjectsOf<typeof tracker>>,
+    client: ObjectReplica<{ readonly issue: typeof issue }>,
     scope: string,
     team: ObjectReference & { readonly id: Identifier<"team"> },
     reader: Pick<Snapshot, "read">,
@@ -797,8 +788,8 @@ export async function open(scope: string, named: string, reader: Pick<Snapshot, 
 
 ```ts
 import { argument, plural, t } from "@destack/locale";
-import { definePackage, defineObject, field, searchable } from "@destack/object";
-import type { ObjectClient, ObjectsOf } from "@destack/object/client";
+import { defineObject, field, searchable } from "@destack/object";
+import type { ObjectReplica } from "@destack/object/device";
 
 // declare articles searched by title
 const article = defineObject({
@@ -809,16 +800,12 @@ const article = defineObject({
     fields: { title: field.string(), status: field.enum(["draft", "published"]) },
     traits: [searchable({ text: ["title"], sort: ["title"] })],
 });
-const blog = definePackage({
-    title: t`Blog`,
-    description: t`Publish articles.`,
-    icon: "article",
-    color: "red",
-    objects: [article],
-});
 
 /** Find the published articles about Ada, by title. */
-export async function findAboutAda(client: ObjectClient<ObjectsOf<typeof blog>>, scope: string) {
+export async function findAboutAda(
+    client: ObjectReplica<{ readonly article: typeof article }>,
+    scope: string,
+) {
     return await client.article.findMany({
         scope,
         where: { AND: [{ SEARCH: "ada" }, { status: "published" }] },
@@ -1070,47 +1057,28 @@ export function show(files: ObjectFileClient, shown: ObjectReference, image: HTM
 }
 ```
 
-### Rename a field
+### Convert stored rows
 
-`convert` reads stored rows of an earlier edition into the new field.
+`convert` reads rows and inputs of an earlier edition into the current fields.
 
 ```ts
 import { Expression } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field } from "@destack/object";
 
-// read the old name column as the new field
+// read the old name column as the new field, and derive the label from the kind the edition removes
 export const contact = defineObject({
     name: "contact",
     plural: "contacts",
     title: t`${plural(argument("count"), { one: "Contact", other: "Contacts" })}`,
     container: "scope",
-    fields: { fullName: field.string() },
-    convert: { 2: { fullName: Expression.column("name") } },
-});
-```
-
-### Derive a field from one an edition removes
-
-`convert` reads each stored row, and each input of a caller built against an earlier edition, as that edition wrote it.
-
-```ts
-import { Expression } from "@destack/db";
-import { argument, plural, t } from "@destack/locale";
-import { defineObject, field } from "@destack/object";
-
-// derive the label from the kind the second edition removes
-export const task = defineObject({
-    name: "task",
-    plural: "tasks",
-    title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
-    container: "scope",
-    fields: { label: field.string() },
+    fields: { fullName: field.string(), label: field.string() },
     convert: {
         2: {
+            fullName: Expression.column("name"),
             label: Expression.case(
                 Expression.column("kind"),
-                [{ when: "bug", then: Expression.literal("Bug") }],
+                [{ when: "lead", then: Expression.literal("Lead") }],
                 Expression.literal("Other"),
             ),
         },
@@ -1118,7 +1086,7 @@ export const task = defineObject({
 });
 ```
 
-Editions only go forward: each one converts from the one before it, and a type's outputs only gain fields.
+Editions only go forward, and a type's outputs only gain fields.
 
 ## Comparison
 

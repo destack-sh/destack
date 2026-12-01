@@ -1,4 +1,4 @@
-import type { Given, SetStep } from "@destack/package/declare";
+import type { Scenario, SetStep } from "@destack/package/declare";
 import type { Clock } from "@destack/environment";
 import type { SimulatedTelemetry, Simulation } from "@destack/environment/simulation";
 import { TestDatabase } from "@destack/db/test";
@@ -10,17 +10,13 @@ import { ObjectReplica } from "../device/index.ts";
 import type { ObjectPackage } from "../server/index.ts";
 import { ObjectType } from "../object/index.ts";
 import {
+    CallStep,
     type ClientStep,
     clientInteraction,
-    ObjectStep,
     type ObjectObservation,
 } from "../scenario/interaction.ts";
-import { ObjectDriver } from "./driver.ts";
+import { ObjectDriver, ObjectWorldRecord } from "./driver.ts";
 import { TestObjectStore } from "./store.ts";
-import { testSimulation } from "./world.ts";
-
-/** The output of a call that creates or changes an object: its identifier. */
-const CallOutput = schema.looseObject({ id: schema.string() });
 
 /** One person's client: its replica's database, the client and its running loops. */
 interface PersonClient {
@@ -53,7 +49,7 @@ export class ClientDriver implements Driver<ClientStep, ObjectObservation> {
     /** Each person's client, by name, opened on their first step. */
     readonly #people = new Map<string, Promise<PersonClient>>();
     /** The identifiers each call bound, by name, in call order. */
-    readonly #bound = new Map<string, string[]>();
+    readonly #bound = new Map<string, JsonValue[]>();
     /** What disposal closes: the clients, their loops and their databases. */
     readonly #disposables = new AsyncDisposableStack();
 
@@ -85,27 +81,45 @@ export class ClientDriver implements Driver<ClientStep, ObjectObservation> {
         return this.#simulation.telemetry;
     }
 
-    /** Start a world serving the packages the given examples render, as the object driver does. */
-    static async start(given: Given<ObjectPackage>): Promise<ClientDriver> {
-        // serve the packages the examples render in a world of their own
-        const simulation = testSimulation();
-        const packages = given.examples.map((example) =>
-            present(example.render?.(), `the package example ${example.name} renders`),
-        );
+    /** Start a home serving the package a scenario renders, as the object driver does. */
+    static async start(
+        scenario: Scenario<unknown, ClientStep, ObjectObservation, unknown, ObjectPackage>,
+        simulation: Simulation,
+    ): Promise<ClientDriver> {
+        // serve the package over the world's imaged store, in the scope the image kept
+        const restored = ObjectWorldRecord.read(simulation);
+        const packages = [
+            present(scenario.render?.({}), `the package scenario ${scenario.name} renders`),
+        ];
         const store = await TestObjectStore.open({
             packages,
             simulation,
-            ...ObjectDriver.scope(packages, simulation),
+            mount: "store",
+            ...ObjectDriver.scope(packages, simulation, restored.scope),
         });
+        const driver = new ClientDriver(simulation, store, packages);
 
-        return new ClientDriver(simulation, store, packages);
+        // take the people and bindings the image kept, and keep them in the world's images
+        for (const [name, user] of Object.entries(restored.people)) {
+            driver.#users.set(name, schema.identifier("user").parse(user));
+        }
+        for (const [name, outputs] of Object.entries(restored.bound)) {
+            driver.#bound.set(name, outputs);
+        }
+        ObjectWorldRecord.mount(simulation, () => ({
+            scope: store.scope,
+            people: Object.fromEntries(driver.#users),
+            bound: Object.fromEntries(driver.#bound),
+        }));
+
+        return driver;
     }
 
     /** Take a person's step through their client: a call, or a query of its replica. */
     async act(step: SetStep | ClientStep): Promise<void> {
-        // refuse the set step, as a client world has no example properties
-        if ("action" in step) {
-            throw new TypeError("a client world takes no example properties");
+        // refuse the set step, as a client world has no properties
+        if ("set" in step) {
+            throw new TypeError("a client world takes no properties");
         }
         const person = await this.#person(step.as);
 
@@ -121,26 +135,44 @@ export class ClientDriver implements Driver<ClientStep, ObjectObservation> {
         }
         // call a method through the client, waiting for its prediction or confirmation
         else {
-            const { type, method } = ObjectStep.target(step);
-            const input = ObjectStep.input(step.input, this.#bound, (name) =>
+            const { type, method } = CallStep.target(step.call);
+            const input = CallStep.input(step.input, this.#bound, (name) =>
                 principal.user.reference(Scope.universe.id, this.#user(name)),
             );
             const mutation = person.client.$call(this.#type(type), method, input);
-            const output = step.until === "confirmed" ? await mutation : await mutation.predicted;
+            const output = step.until === "predicted" ? await mutation.predicted : await mutation;
 
-            // bind the object it returns
+            // bind the output it returns
             if (step.bind !== undefined) {
                 const bound = this.#bound.get(step.bind) ?? [];
-                this.#bound.set(step.bind, [...bound, CallOutput.parse(output).id]);
+                this.#bound.set(step.bind, [...bound, schema.json().parse(output)]);
             }
         }
     }
 
-    /** Count the objects of a type the home holds. */
+    /** Read one observation of the home: a count, rows, or a query method's answer as a person. */
     async observe(observation: ObjectObservation): Promise<JsonValue> {
-        const type = this.#type(observation.count);
+        return ObjectDriver.read(
+            observation,
+            this.#store,
+            (name) => this.#type(name),
+            async (call, as, given) => {
+                // answer the call at the home as the person, over the package serving its type
+                const { type, method } = CallStep.target(call);
+                const served = present(
+                    this.#packages.find((each) =>
+                        Object.values(each.objects).includes(this.#type(type)),
+                    ),
+                    `the package serving ${type}`,
+                );
+                const input = CallStep.input(given, this.#bound, (name) =>
+                    principal.user.reference(Scope.universe.id, this.#user(name)),
+                );
+                const remote = this.#store.as(this.#user(as)).connect(served);
 
-        return (await this.#store.database.select().from(type.table)).length;
+                return schema.json().parse(await remote.run(this.#type(type), method, input));
+            },
+        );
     }
 
     /** Read the fingerprint of everything the world did so far. */
