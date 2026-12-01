@@ -119,23 +119,28 @@ export class Recording {
     /** List the checks an operation's repetitions fail, a metric's growth per repetition. */
     failures(operation: string, times: number, checks: readonly Check[]): string[] {
         return checks.flatMap((check) => {
-            // count the spans that ended
+            // count the spans that ended, and list them by label
             if ("spans" in check) {
-                const count = this.spans.filter((span) =>
+                const ended = this.spans.filter((span) =>
                     matches(
                         check.spans,
                         span.name,
                         hostOf(span.resource.attributes),
                         span.attributes,
                     ),
-                ).length;
+                );
+                const count = ended.length;
+                const byLabel = Map.groupBy(ended, (span) =>
+                    SpanPath.label(span.name, span.attributes),
+                );
+                const labels = [...byLabel].map(([label, spans]) => `${label} ×${spans.length}`);
 
                 // expect the exact count
                 if ("count" in check) {
                     return count === check.count
                         ? []
                         : [
-                              `${operation} ended ${count} spans ${describe(check.spans)}, not ${check.count}`,
+                              `${operation} ended ${count} spans ${describe(check.spans)}, not ${check.count}: ${labels.join(", ")}`,
                           ];
                 }
                 // refuse a bound on spans that never ended
