@@ -1,4 +1,4 @@
-import { type JsonObject, JsonValue, present, type schema } from "@destack/schema";
+import { type JsonObject, JsonValue, present, schema } from "@destack/schema";
 import { Condition, type JsonCondition } from "../query/condition.ts";
 import type { Row } from "./row.ts";
 import type { ColumnValue } from "./column.ts";
@@ -10,7 +10,7 @@ const PRESENCE = ["isNull", "isNotNull"] as const;
 export class Composite<Value extends JsonObject = JsonObject, Columns extends string = string> {
     /** The schema each whole value meets. */
     readonly schema: schema.Schema<Value>;
-    /** The schema each written value meets, its shared parts optional. */
+    /** The schema each written value meets, its shared parts and constants optional. */
     readonly input: schema.Schema<JsonObject>;
     /** The column of each stored part, by part. */
     readonly parts: Readonly<Record<string, Columns>>;
@@ -45,14 +45,18 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
         this.#constants = definition.constants ?? (() => ({}));
         this.key = definition.key;
 
-        // take each shared part from the row when a written value leaves it out
-        const optional = Object.fromEntries(
-            Object.keys(this.shared).map((part) => [
-                part,
-                present(definition.schema.shape[part], `the shared part ${part}`).exactOptional(),
-            ]),
-        );
-        this.input = definition.schema.extend(optional);
+        // make each shared part and constant optional, once the type resolves its constants
+        this.input = schema.lazy(() => {
+            const omitted = [...Object.keys(this.shared), ...Object.keys(this.constants)];
+            const optional = Object.fromEntries(
+                omitted.map((part) => [
+                    part,
+                    present(definition.schema.shape[part], `the part ${part}`).exactOptional(),
+                ]),
+            );
+
+            return definition.schema.extend(optional);
+        });
     }
 
     /** The value of each part every row has, stored in no column, by part. */
