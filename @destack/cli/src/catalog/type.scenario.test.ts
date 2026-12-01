@@ -44,7 +44,7 @@ function failure(code: string, message: string): string {
     return `${JSON.stringify({ error: { code, message, causes: [] } })}\n`;
 }
 
-test("create, get, change and call a card by its singular noun, plain and qualified", async () => {
+test("call a type by its noun", async () => {
     // create, retitle, list the relationships of, and get a card
     const terminal = await open(WORK_BOARD);
     const id = await create(terminal, "Plans");
@@ -72,7 +72,7 @@ test("create, get, change and call a card by its singular noun, plain and qualif
     });
 });
 
-test("create and get a card through its plural noun", async () => {
+test("call a type by its plural", async () => {
     // create a card and get it through the plural
     const terminal = await open(WORK_BOARD);
     const created = await line(terminal, ["cards", "new", "--title", "Plans", "--json"]);
@@ -87,7 +87,7 @@ test("create and get a card through its plural noun", async () => {
     });
 });
 
-test("read a method's input from standard input and from a file", async () => {
+test("read input from files", async () => {
     // write the input file
     const terminal = await open(WORK_BOARD);
     const { files } = testHost();
@@ -117,7 +117,7 @@ test("read a method's input from standard input and from a file", async () => {
     });
 });
 
-test("list a type's objects by its plural, restricted by field flags, a filter, an order and a limit", async () => {
+test("list and filter objects", async () => {
     // create three cards
     const terminal = await open(WORK_BOARD);
     const [plans, ideas] = [await create(terminal, "Plans"), await create(terminal, "Ideas")];
@@ -166,7 +166,7 @@ test("list a type's objects by its plural, restricted by field flags, a filter, 
     ]);
 });
 
-test("draw a view as another layout grouped by a field", async () => {
+test("group a view", async () => {
     // create two cards
     const terminal = await open(WORK_BOARD);
     await create(terminal, "Plans");
@@ -191,7 +191,7 @@ test("draw a view as another layout grouped by a field", async () => {
     ]);
 });
 
-test("offer every object type an installation lists as a noun, and refuse a word two installations serve", async () => {
+test("offer installed nouns", async () => {
     // open the work board with mention published by example
     const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, WORK_BOARD, {
         organizations: [PUBLISHER],
@@ -236,7 +236,7 @@ test("offer every object type an installation lists as a noun, and refuse a word
     });
 });
 
-test("refuse a list's zero limit and a dash value without an equals sign", async () => {
+test("refuse invalid flags", async () => {
     // list with a zero limit, and with a descending order as its own word
     const terminal = await open(WORK_BOARD);
     const refused = async (words: string[]) => {
@@ -256,7 +256,7 @@ test("refuse a list's zero limit and a dash value without an equals sign", async
     ]);
 });
 
-test("refuse a word in place of an unkeyed object's identifier, pointing at the list", async () => {
+test("refuse words for identifiers", async () => {
     // show a card by the word list, as one might mean to list them
     const terminal = await open(WORK_BOARD);
     const { code, error } = await line(terminal, ["card", "list"]);
@@ -267,7 +267,7 @@ test("refuse a word in place of an unkeyed object's identifier, pointing at the 
     ]);
 });
 
-test("report a refused call with its service code, exiting with 1", async () => {
+test("report refused calls", async () => {
     // update a card at a revision it moved past
     const terminal = await open(WORK_BOARD);
     const id = await create(terminal, "Plans");
@@ -290,7 +290,7 @@ test("report a refused call with its service code, exiting with 1", async () => 
     });
 });
 
-test("print help for a command line without words as destack help does, and a noun's methods and flags", async () => {
+test("print help", async () => {
     // print the root's help, and the help of the cards' commands
     const terminal = await open(WORK_BOARD);
     const root = await line(terminal, []);
@@ -360,7 +360,7 @@ Usage: destack card new
     });
 });
 
-test("pass a flag with an object's identifier or key, refusing a key of another account", async () => {
+test("pass object flags", async () => {
     // create spaces on the region's pool machine by its identifier, and on the owner's laptop by its name
     const terminal = await open();
     const { universe, owner } = terminal.computer.world;
@@ -399,7 +399,7 @@ test("pass a flag with an object's identifier or key, refusing a key of another 
     });
 });
 
-test("list a union input's flags in a method's help, one per path", async () => {
+test("list union flags", async () => {
     // read the flags of a bucket's open
     const terminal = await open();
     const help = await line(terminal, ["bucket", BUCKET, "open", "--help"]);
@@ -438,7 +438,7 @@ Usage: destack bucket ${BUCKET} open
     });
 });
 
-test("run a declared action on an object, refusing one its condition excludes", async () => {
+test("run an action", async () => {
     // retitle a card to Ideas, then try again once it is titled Ideas
     const terminal = await open(WORK_BOARD);
     const id = await create(terminal, "Plans");
@@ -467,7 +467,7 @@ test("run a declared action on an object, refusing one its condition excludes", 
     });
 });
 
-test("run a declared action without a target as a verb of its noun, setting its input", async () => {
+test("run a targetless action", async () => {
     // create a card through the noun's verb
     const terminal = await open(WORK_BOARD);
     const created = await line(terminal, ["card", "new-ideas", "--json"]);
@@ -481,7 +481,7 @@ test("run a declared action without a target as a verb of its noun, setting its 
     });
 });
 
-test("create a platform repository in the account's registry by its noun, and list it", async () => {
+test("create a repository", async () => {
     // create a platform repository of the owner's account, whose registry its region's home serves
     const terminal = await open();
     const { account } = terminal.computer.world.owner;
@@ -512,7 +512,7 @@ test("create a platform repository in the account's registry by its noun, and li
     });
 });
 
-test("watch a noun's objects as JSON lines, printing them again at each change, until interrupted", async () => {
+test("watch objects", async () => {
     // watch the cards, then create one
     const terminal = await open(WORK_BOARD);
     const watching = terminal.start(["--space", "home", "cards", "--watch", "--json"]);
@@ -533,7 +533,7 @@ test("watch a noun's objects as JSON lines, printing them again at each change, 
     });
 });
 
-test("watch one object as JSON lines, printing it again at each change, until interrupted", async () => {
+test("watch one object", async () => {
     // watch a card, then retitle it
     const terminal = await open(WORK_BOARD);
     const id = await create(terminal, "Plans");
@@ -562,7 +562,7 @@ test("watch one object as JSON lines, printing it again at each change, until in
     });
 });
 
-test("send a file through a flag and download it, refusing a wrong file and to replace one", async () => {
+test("upload and download files", async () => {
     // write a picture longer than one part, and a text
     const terminal = await open(WORK_BOARD);
     const { files } = testHost();

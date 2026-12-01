@@ -97,7 +97,7 @@ function ran(step: PagerStep): unknown {
         : step.kind;
 }
 
-test("move a ticket through its next transition, ask an edit's fields, and confirm a delete", () => {
+test("transition edit and delete", () => {
     expect({
         start: ran(pressed(["s", "Enter"]).step),
         finish: ran(pressed(["ArrowDown", "s", "Enter"]).step),
@@ -113,7 +113,7 @@ test("move a ticket through its next transition, ask an edit's fields, and confi
     });
 });
 
-test("run an action on every selected ticket, filter by title, switch views, and quit", () => {
+test("act filter and switch", () => {
     expect({
         both: ran(
             pressed([" ", "ArrowDown", " ", ":", "d", "e", "l", "Enter", "y", "e", "s", "Enter"])

@@ -117,7 +117,7 @@ async function complete(
     return output.trimEnd().split("\n");
 }
 
-test("pass the typed words and the partial one to the program, and offer its answers in bash and zsh", async () => {
+test("complete through the program", async () => {
     // offer the words after the program's name, the partial one last, an empty one, and colons zsh escapes
     const lines = [
         ["my-tool", "note", "cr"],
@@ -134,7 +134,7 @@ test("pass the typed words and the partial one to the program, and offer its ans
     });
 });
 
-test("complete names, the nouns the root loads and their methods, arguments, option values and flags", async () => {
+test("complete names and flags", async () => {
     // run the tree in a context whose device nothing opens, as completing these words opens none
     const environment = testSimulation().environment("cli");
     await using context = new CommandContext(

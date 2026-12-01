@@ -10,7 +10,7 @@ const OTHER_EMAIL = "other@example.test";
 /** A printed invitation's identifier. */
 const Invited = schema.looseObject({ id: schema.string() });
 
-test("share a space with a person by email, who accepts it and then switches to it", async () => {
+test("share a space", async () => {
     // open the owner's home with a desk beside it, and sign a second person in on the computer
     const terminal = await TerminalFixture.open({ NO_COLOR: "1" });
     const { device } = terminal;

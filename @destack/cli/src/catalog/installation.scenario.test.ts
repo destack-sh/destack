@@ -46,7 +46,7 @@ function identify(printed: { readonly output: string }) {
     return [id, name];
 }
 
-test("install a published app, returning once the space serves its revision", async () => {
+test("install a published app", async () => {
     // open the owner's home, the notebooks published by their example organization
     const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], EXAMPLE);
     const run = (words: readonly string[]) => terminal.printed(["--space", "home", ...words]);
@@ -117,7 +117,7 @@ test("install a published app, returning once the space serves its revision", as
     });
 });
 
-test("keep a package's one installation on a second install, and refuse another name for it", async () => {
+test("reinstall a package", async () => {
     // install example's published notebooks in the owner's home
     const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], EXAMPLE);
     const run = (words: readonly string[], input: TerminalInput = {}) =>
@@ -139,7 +139,7 @@ test("keep a package's one installation on a second install, and refuse another 
     });
 });
 
-test("place an installation below home by default, below a parent asked for, or at the top", async () => {
+test("place an installation", async () => {
     // install example's notebooks in the owner's home, then place them each way
     const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], EXAMPLE);
     const run = (words: readonly string[]) => terminal.printed(["--space", "home", ...words]);
@@ -193,7 +193,7 @@ test("place an installation below home by default, below a parent asked for, or 
     });
 });
 
-test("uninstall and purge a package once confirmed, and refuse one the space lacks", async () => {
+test("uninstall and purge", async () => {
     // install the example notebooks in the owner's home
     const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], EXAMPLE);
     const run = (words: readonly string[]) => terminal.printed(["--space", "home", ...words]);

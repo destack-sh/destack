@@ -15,7 +15,7 @@ const APPROVAL = schema
 /** A space the rendered results belong to. */
 const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000001");
 
-test("render a plan's steps with field diffs, then its totals, risk, digest and deferral", async () => {
+test("render a plan", async () => {
     const { crypto } = testSimulation().environment("cli");
 
     const plan: Plan = {
@@ -75,7 +75,7 @@ function condition(status: "true" | "false", reason: string) {
     return { status, observedGeneration: 1, reason, message: "", lastTransitionAt: 0 };
 }
 
-test("render a stack's readiness with aligned resources and the plan it waits on", async () => {
+test("render stack readiness", async () => {
     const { crypto } = testSimulation().environment("cli");
 
     const stack = {
@@ -151,7 +151,7 @@ test("render a stack's readiness with aligned resources and the plan it waits on
     );
 });
 
-test("render an application waiting to be granted more access, approved by its name", async () => {
+test("render a pending grant", async () => {
     const { crypto } = testSimulation().environment("cli");
     const revisionId = schema
         .identifier("installation-revision")

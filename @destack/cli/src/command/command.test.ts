@@ -16,7 +16,7 @@ async function help(words: string[]): Promise<string[]> {
     return lines((await TerminalFixture.printed(words)).output);
 }
 
-test("print the version, and refuse invalid usage as text or JSON", async () => {
+test("print version and usage errors", async () => {
     const cases = [
         {
             arguments: ["--version", "--json"],
@@ -118,7 +118,7 @@ test("print the version, and refuse invalid usage as text or JSON", async () => 
     expect(outcomes).toEqual(cases);
 });
 
-test("leave hidden commands and options out of help, showing their own help", async () => {
+test("hide hidden commands", async () => {
     // list the distribution's commands and the uninstall's options
     expect({
         self: await help(["self", "--help"]),
@@ -148,7 +148,7 @@ test("leave hidden commands and options out of help, showing their own help", as
     });
 });
 
-test("read a negatable option as its value, false when negated, and refuse both together", () => {
+test("read negatable options", () => {
     // declare a command whose parent option negates
     const command: Command = {
         description: "Place an installation",
@@ -184,7 +184,7 @@ test("read a negatable option as its value, false when negated, and refuse both 
     ]);
 });
 
-test("report a failure without a service code as internal, exiting with 1", async () => {
+test("report internal failures", async () => {
     // report a broken service's failure as JSON on a terminal of its own
     const running = TerminalFixture.process({}, testHost().scheduler);
     const terminal = new Terminal(running, { timeZone: "UTC", locale: "en-US" });
@@ -203,7 +203,7 @@ test("report a failure without a service code as internal, exiting with 1", asyn
     });
 });
 
-test("report each cause of a failure below its message, outermost first", async () => {
+test("report causes outermost first", async () => {
     // report a failure wrapping two causes, as text and as JSON
     const running = TerminalFixture.process({}, testHost().scheduler);
     const terminal = new Terminal(running, { timeZone: "UTC", locale: "en-US" });
@@ -231,7 +231,7 @@ test("report each cause of a failure below its message, outermost first", async 
     ]);
 });
 
-test("exit an interrupted command as an interrupted program, printing nothing", async () => {
+test("exit on interrupt", async () => {
     // report an interrupt and a usage error on a terminal of its own
     const running = TerminalFixture.process({}, testHost().scheduler);
     const terminal = new Terminal(running, { timeZone: "UTC", locale: "en-US" });

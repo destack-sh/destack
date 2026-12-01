@@ -108,7 +108,7 @@ function isReady(target: Installation): boolean {
     return Status.progress(target) === "current";
 }
 
-test("follow a package's latest release, then pin the installation to the release", async () => {
+test("follow latest then pin", async () => {
     // open the owner's terminal in the world publishing the starter template
     const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], PUBLISHED);
 
@@ -167,7 +167,7 @@ test("follow a package's latest release, then pin the installation to the releas
     });
 });
 
-test("publish a committed checkout at the registry's next release, and refuse uncommitted changes before pushing", async () => {
+test("publish a checkout", async () => {
     // open the owner's terminal in the world publishing the starter template
     const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], PUBLISHED);
 
@@ -200,7 +200,7 @@ test("publish a committed checkout at the registry's next release, and refuse un
     });
 });
 
-test("publish a checkout whose universe remote names a missing repository, replacing the remote", async () => {
+test("replace a missing remote", async () => {
     // point a committed checkout's remote of the universe at a repository the universe lacks
     const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], PUBLISHED);
     const { name, directory } = await notebooks(terminal, "committed");

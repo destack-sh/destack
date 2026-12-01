@@ -22,7 +22,7 @@ function events(terminal: Terminal): string[] {
     ];
 }
 
-test("write an event, a question and a hint with their word in one gutter, and a heading with its identifier", () => {
+test("write events in a gutter", () => {
     // write each kind of line for a person, without colour
     const person = open(true, { NO_COLOR: "1" });
     expect([
@@ -42,7 +42,7 @@ test("write an event, a question and a hint with their word in one gutter, and a
     ]);
 });
 
-test("paint an event's word by its state for a person, and write a program the words alone", () => {
+test("paint by state", () => {
     // paint the word orange while it runs, green once done, red once failed, on a truecolor terminal
     const person = open(true, { COLORTERM: "truecolor" });
     const program = open(false);
@@ -57,7 +57,7 @@ test("paint an event's word by its state for a person, and write a program the w
     });
 });
 
-test("paint a swatch in 24-bit colour on a truecolor terminal, else in the nearest of 256", () => {
+test("paint swatches by depth", () => {
     expect(
         [open(true, { COLORTERM: "truecolor" }), open(true)].map((terminal) =>
             terminal.swatch("red", "x"),

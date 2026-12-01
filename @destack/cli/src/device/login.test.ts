@@ -15,7 +15,7 @@ function environment(variables: Readonly<Record<string, string>> = {}) {
     };
 }
 
-test("ask a new person's region and name to sign them up by handle", async () => {
+test("ask region and name", async () => {
     // answer each question in turn, recording it
     const asked: string[] = [];
     const prompt = answering(asked, "eu", "Bea");
@@ -31,7 +31,7 @@ test("ask a new person's region and name to sign them up by handle", async () =>
     });
 });
 
-test("refuse a sign-up's unknown region and empty name", async () => {
+test("refuse invalid sign-ups", async () => {
     // answer each question in turn, recording it
     const asked: string[] = [];
 
@@ -63,7 +63,7 @@ test("refuse a sign-up's unknown region and empty name", async () => {
     });
 });
 
-test("sign in without a sign-up when no handle is given", async () => {
+test("sign in without a handle", async () => {
     // answer each question in turn, recording it
     const asked: string[] = [];
 
@@ -74,7 +74,7 @@ test("sign in without a sign-up when no handle is given", async () => {
     expect({ signUp, asked }).toEqual({ signUp: undefined, asked: [] });
 });
 
-test("read the email by flag, else from the environment, else by asking", async () => {
+test("read the email", async () => {
     // answer each question in turn, recording it
     const asked: string[] = [];
     const prompt = (...answers: string[]) => answering(asked, ...answers);

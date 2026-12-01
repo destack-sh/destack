@@ -23,7 +23,7 @@ function pressed(
     return keys.reduce((state, key) => page.press(state, key, height), from);
 }
 
-test("move down and up, fold a subtree and step out to its parent, unfold it and step into it", () => {
+test("navigate and fold", () => {
     // fold the write's subtree, then step from the commit-less write out to the request
     const folded = pressed(["down", "down", "left"]);
     const outOfWrite = pressed(["left"], LINES, 13, folded);
@@ -49,7 +49,7 @@ test("move down and up, fold a subtree and step out to its parent, unfold it and
     });
 });
 
-test("open a line's details and close them, select lines for bulk actions, and scroll to the cursor", () => {
+test("open details and select", () => {
     // open and close the read's details
     const opened = pressed(["down", "enter"]);
     const closed = pressed(["enter"], LINES, 13, opened);
@@ -76,7 +76,7 @@ test("open a line's details and close them, select lines for bulk actions, and s
     });
 });
 
-test("follow the cursor's object when new lines arrive above it", () => {
+test("follow the cursor's object", () => {
     // stand on the write, then let a new span arrive first
     const onWrite = pressed(["down", "down"]);
     const arrived = new Page(

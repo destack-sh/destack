@@ -11,7 +11,7 @@ async function output(terminal: TerminalFixture, words: readonly string[]): Prom
     return shown.output;
 }
 
-test("set, list and reset a device setting in this computer's local objects", async () => {
+test("set device settings", async () => {
     const terminal = await TerminalFixture.open();
     const link = "destack-local://example/home";
 
@@ -40,7 +40,7 @@ test("set, list and reset a device setting in this computer's local objects", as
     });
 });
 
-test("show a setting's effective value and where it comes from without --scope, bare for a program", async () => {
+test("show effective settings", async () => {
     const terminal = await TerminalFixture.open();
     const link = "destack-local://example/home";
     await output(terminal, ["setting", "start", "set", link, "--scope", "device"]);
@@ -71,7 +71,7 @@ test("show a setting's effective value and where it comes from without --scope, 
     });
 });
 
-test("complete a boolean setting's values, and none for a setting taking any text", async () => {
+test("complete setting values", async () => {
     // complete the value of the autostart toggle and of the start link
     const terminal = await TerminalFixture.open();
     const toggle = await terminal.printed(["__complete", "setting", "autostart", "set", ""]);

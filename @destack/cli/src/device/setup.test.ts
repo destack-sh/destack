@@ -171,7 +171,7 @@ function supervising(executable: string): string[] {
     return [`supervise ${executable}`];
 }
 
-test("stop the machine and the desktop, activate the staged release, and start both again in it", async () => {
+test("activate a staged release", async () => {
     const device = new RunningSetup("2026.9.1", "2026.9.2");
 
     // restart into the staged release
@@ -190,7 +190,7 @@ test("stop the machine and the desktop, activate the staged release, and start b
     });
 });
 
-test("start the device again in the previous release when activation fails, and report the failure", async () => {
+test("roll back failed activation", async () => {
     const device = new RunningSetup("2026.9.1", "2026.9.1");
     const failure = new Error("the disk is full");
 
@@ -207,7 +207,7 @@ test("start the device again in the previous release when activation fails, and 
     ]);
 });
 
-test("stay stopped when the activation leaves the files disagreeing with their record", async () => {
+test("stay stopped on mismatch", async () => {
     const device = new RunningSetup("2026.9.1", "2026.9.1");
     const failure = UpdateError.of("ACTIVATION_BROKEN", "the release record is torn");
 
@@ -216,7 +216,7 @@ test("stay stopped when the activation leaves the files disagreeing with their r
     expect(device.done).toEqual(["pause", "stop", "desktop quit", "activate 2026.9.2"]);
 });
 
-test("refuse a restarted machine running another release than the activated one", async () => {
+test("refuse wrong releases", async () => {
     const device = new RunningSetup("2026.9.1", "2026.9.1");
 
     // restart into a machine still reporting the previous release

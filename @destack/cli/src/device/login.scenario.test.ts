@@ -23,7 +23,7 @@ function typed(code: string): string {
     return code;
 }
 
-test("sign a person in with a mailed code, and switch to their home when no space is set", async () => {
+test("sign in by mailed code", async () => {
     // sign the owner in again, then once more after they switched to a space
     const terminal = await TerminalFixture.open();
     const { device } = terminal;
@@ -53,7 +53,7 @@ test("sign a person in with a mailed code, and switch to their home when no spac
     });
 });
 
-test("act as a person signing in beside another, in their home instead of the other's space", async () => {
+test("sign in beside another person", async () => {
     // leave a second person signed in, acting in their home
     const terminal = await TerminalFixture.open();
     const { device } = terminal;
@@ -79,7 +79,7 @@ test("act as a person signing in beside another, in their home instead of the ot
     });
 });
 
-test("refuse a sign-in the universe refused, with its reason", async () => {
+test("report a refused sign-in", async () => {
     // sign in typing a code nobody mailed
     const terminal = await TerminalFixture.open();
     const refused = await terminal.signIn(
@@ -99,7 +99,7 @@ test("refuse a sign-in the universe refused, with its reason", async () => {
     });
 });
 
-test("sign a person out of this computer", async () => {
+test("sign out", async () => {
     // sign out, reporting the login signed out
     const terminal = await TerminalFixture.open();
     expect([
@@ -111,7 +111,7 @@ test("sign a person out of this computer", async () => {
     ]);
 });
 
-test("sign in again after signing out the person the login setting picked", async () => {
+test("sign in again after sign-out", async () => {
     // pick the owner as the person the terminal acts as, then sign them out
     const terminal = await TerminalFixture.open();
     const { device } = terminal;
@@ -141,7 +141,7 @@ test("sign in again after signing out the person the login setting picked", asyn
     });
 });
 
-test("sign a new person up with a handle and a region, then show who they are and their spaces", async () => {
+test("sign up", async () => {
     // sign Ada up with a mailed code, then show the login and list the spaces
     const terminal = await TerminalFixture.open();
     const email = "ada@example.test";

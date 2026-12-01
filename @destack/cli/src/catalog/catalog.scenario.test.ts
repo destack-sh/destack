@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { TerminalFixture } from "../test/terminal.ts";
 import { Catalog } from "./catalog.ts";
 
-test("serve each noun at the innermost store serving its type", async () => {
+test("serve nouns at the innermost store", async () => {
     // describe the stores of the device, the machine, the universe and the home
     const terminal = await TerminalFixture.open();
     const catalog = await terminal.wait(Catalog.of(terminal.context("home")));

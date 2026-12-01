@@ -4,7 +4,6 @@ import { principal, relation, union } from "@destack/access";
 import { Filter } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { schema } from "@destack/schema";
-
 import { FlagSet } from "./flag.ts";
 import { argument, plural, t } from "@destack/locale";
 
@@ -56,7 +55,7 @@ function day(month: number, date: number): number {
     return Date.UTC(2026, month - 1, date);
 }
 
-test("restrict a list by flags of its row fields: any of comma values, the person, dates and weekdays", () => {
+test("filter lists by flags", () => {
     const flags = FlagSet.rows(task);
     const filter = flags.filter("user-1", NOW, "UTC");
 
@@ -92,7 +91,7 @@ test("restrict a list by flags of its row fields: any of comma values, the perso
     });
 });
 
-test("build a method's input from flags over a JSON input, refusing values outside an enumeration", async () => {
+test("build input from flags", async () => {
     const flags = FlagSet.input(task, "create");
     const filter = flags.filter("user-1", NOW, "UTC");
 
@@ -119,7 +118,7 @@ test("build a method's input from flags over a JSON input, refusing values outsi
     ]);
 });
 
-test("read today and the coming days in the person's time zone, across a change of its offset", () => {
+test("read relative days", () => {
     // stand at 23:30 UTC on 24 October 2026, already the 25th in Vienna, whose offset falls from +2 to +1 that night
     const filter = FlagSet.rows(task).filter(
         undefined,
@@ -139,7 +138,7 @@ test("read today and the coming days in the person's time zone, across a change 
     ]);
 });
 
-test("take a subject as one flag of a person, written as one value, and clear it by null", async () => {
+test("take a subject flag", async () => {
     const flags = FlagSet.input(card, "create");
     const filter = flags.filter("user-1", NOW, "UTC");
 

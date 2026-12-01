@@ -14,7 +14,7 @@ async function output(terminal: TerminalFixture, words: readonly string[]): Prom
     return shown.output;
 }
 
-test("open a link as a window of the running desktop", async () => {
+test("open a link", async () => {
     const terminal = await TerminalFixture.open({ DESTACK_PROFILE: "local" });
     const { device } = terminal;
     const link = "destack-local://example/home/inbox";
@@ -40,7 +40,7 @@ test("open a link as a window of the running desktop", async () => {
     });
 });
 
-test("open an object by its identifier as a window of the running desktop", async () => {
+test("open an object", async () => {
     // create a card in the board installed in the owner's home
     const terminal = await TerminalFixture.open({ DESTACK_PROFILE: "local" });
     await terminal.publish("board");
@@ -82,7 +82,7 @@ test("open an object by its identifier as a window of the running desktop", asyn
     });
 });
 
-test("open a view's page in the browser on its installation's origin", async () => {
+test("open a view", async () => {
     // install the start page in a work space of the owner's, reaching their home's settings
     const terminal = await TerminalFixture.open({ DESTACK_PROFILE: "local" });
     const work = await terminal.space("work");

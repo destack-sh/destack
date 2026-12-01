@@ -4,7 +4,7 @@ import { expect, onTestFinished, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { TerminalFixture } from "../test/terminal.ts";
 
-test("register this program as git's credential helper at the universe's origin, which serves every repository", async () => {
+test("register the git credential helper", async () => {
     // set git up in a terminal whose global git configuration is a file of its own
     const { files, process: host } = testHost();
     const directory = await files.makeTemporaryDirectory("destack-git-");

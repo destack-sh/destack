@@ -23,7 +23,7 @@ const card = defineObject({
     traits: [presentable({ title: "headline" })],
 });
 
-test("list a type's title first, then its other fields, its identifier last", () => {
+test("order a type's fields", () => {
     expect(Frame.columns(card, { kind: "table" })).toEqual(["headline", "author", "body", "id"]);
 });
 
@@ -65,7 +65,7 @@ const cards = [
     { id: "card-2", headline: "Intel start", author: "grace", body: "Fix it", color: "red" },
 ];
 
-test("show a person a table with the identifiers last and the rows counted", () => {
+test("show a table", () => {
     expect(
         new Frame(TerminalFixture.terminal(TerminalSize.VT100), NOW, new Map()).table(
             cards,
@@ -84,7 +84,7 @@ test("show a person a table with the identifiers last and the rows counted", () 
     );
 });
 
-test("show a person one object under its title and identifier with its shown fields, and a program every field", () => {
+test("show one object", () => {
     const [launch] = cards;
     expect({
         person: new Frame(TerminalFixture.terminal(TerminalSize.VT100), NOW, new Map()).record(
@@ -98,7 +98,7 @@ test("show a person one object under its title and identifier with its shown fie
     });
 });
 
-test("draw states by stage, numbers at the end and near times relative, fitted to the terminal", () => {
+test("draw states", () => {
     // draw three issues at 80 columns, and every field at 40, where columns hide
     const issues = [
         {
@@ -226,7 +226,7 @@ const steps = [
     },
 ];
 
-test("draw steps as a tree under their parents with their key fields, and depths for a program", () => {
+test("draw steps as a tree", () => {
     const tree = viewOf({ kind: "tree", id: "span", parent: "parent" });
 
     expect({
@@ -249,7 +249,7 @@ test("draw steps as a tree under their parents with their key fields, and depths
     });
 });
 
-test("draw steps as a waterfall: a tick axis, eighth-block bars nested under their parents, the critical path", () => {
+test("draw a waterfall", () => {
     const timeline = viewOf({
         kind: "timeline",
         start: "time",
@@ -273,7 +273,7 @@ test("draw steps as a waterfall: a tick axis, eighth-block bars nested under the
     ]);
 });
 
-test("draw steps on a board by state as cards side by side, and as records for a program", () => {
+test("draw a board", () => {
     const board = viewOf({ kind: "board" }, "state");
 
     expect({
@@ -295,7 +295,7 @@ test("draw steps on a board by state as cards side by side, and as records for a
     });
 });
 
-test("draw issues on a calendar: the month beside its agenda when it fits, else above it", () => {
+test("draw a calendar", () => {
     // place three issues: one due three hours ago, two due in two days
     const rows = [
         {

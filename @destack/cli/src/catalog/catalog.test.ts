@@ -5,7 +5,6 @@ import { defineObject, ObjectTypePool, ObjectTypeEntry } from "@destack/object";
 import { ObjectStoreDescription } from "@destack/object/client";
 import { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
-
 import { CatalogEntry, Catalog } from "./catalog.ts";
 import { argument, plural, t } from "@destack/locale";
 
@@ -65,7 +64,7 @@ function ambiguousCatalog(): Catalog {
     );
 }
 
-test("find nouns by singular, plural and qualified words", () => {
+test("find nouns by word", () => {
     // resolve nouns one installation serves, and qualified nouns
     const catalog = ambiguousCatalog();
     const resolved = [
@@ -92,7 +91,7 @@ test("find nouns by singular, plural and qualified words", () => {
     ]);
 });
 
-test("qualify plurals that collide with another noun or a verb", () => {
+test("qualify colliding plurals", () => {
     // list each noun by its plural, qualified where another noun or a root verb takes a word of it
     const catalog = ambiguousCatalog();
     expect([catalog.plurals([]), catalog.plurals(["note"])]).toEqual([
@@ -115,7 +114,7 @@ test("qualify plurals that collide with another noun or a verb", () => {
     ]);
 });
 
-test("refuse a noun two installations serve, listing qualified nouns", async () => {
+test("refuse ambiguous nouns", async () => {
     // refuse a singular and a plural, each listing the qualified nouns
     const catalog = ambiguousCatalog();
     expect([
@@ -135,7 +134,7 @@ test("refuse a noun two installations serve, listing qualified nouns", async () 
     ]);
 });
 
-test("find an object's noun by the longest prefix of its identifier", () => {
+test("find nouns by identifier", () => {
     const catalog = new Catalog(
         [noun("space", "installation"), noun("space", "revision", "installation-revision")],
         [],
@@ -151,7 +150,7 @@ test("find an object's noun by the longest prefix of its identifier", () => {
     ).toEqual(["revision", "installation", undefined]);
 });
 
-test("find the noun of an identity, taking the type of its prefix over types borrowing it", async () => {
+test("find identity nouns", async () => {
     const catalog = new Catalog(
         [
             noun("account", "machine"),

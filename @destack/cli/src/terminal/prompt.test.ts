@@ -15,7 +15,7 @@ function refuseRawMode(): never {
     throw new TypeError("standard input is invalid: it is no terminal");
 }
 
-test("read an answer from piped input, then cancel the open input once disposed", async () => {
+test("read piped answers", async () => {
     // pipe one answer on an input that stays open, as a fifo or an idle terminal does
     const cancelled = Promise.withResolvers<unknown>();
     const readable = new ReadableStream<Uint8Array>({
@@ -38,7 +38,7 @@ test("read an answer from piped input, then cancel the open input once disposed"
     });
 });
 
-test("cancel input a question still waits on once disposed, ending the question", async () => {
+test("cancel on dispose", async () => {
     // ask on an input that never sends a line
     const readable = new ReadableStream<Uint8Array>();
     const prompt = new Prompt({
@@ -58,7 +58,7 @@ test("cancel input a question still waits on once disposed, ending the question"
     ]);
 });
 
-test("confirm a piped yes, refuse any other answer, and leave a question unanswered once input ends", async () => {
+test("confirm piped answers", async () => {
     // pipe a yes and a maybe, then end the input
     const readable = new ReadableStream<Uint8Array>({
         start: (controller) => {

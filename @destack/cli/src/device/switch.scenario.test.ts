@@ -19,7 +19,7 @@ function whoami(terminal: TerminalFixture, space: string | null): string {
     return JSON.stringify({ ...terminal.login, space });
 }
 
-test("switch to a space as this computer's space setting, which --space overrides and whoami shows", async () => {
+test("switch spaces", async () => {
     // open the owner's home with a desk beside it
     const terminal = await TerminalFixture.open();
     const desk = await terminal.space("desk");
@@ -104,7 +104,7 @@ test("switch to a space as this computer's space setting, which --space override
     });
 });
 
-test("refuse whoami and universe nouns while nobody is signed in", async () => {
+test("refuse signed-out commands", async () => {
     // sign the owner out
     const terminal = await TerminalFixture.open();
     const { device } = terminal;
@@ -128,7 +128,7 @@ test("refuse whoami and universe nouns while nobody is signed in", async () => {
     });
 });
 
-test("act in the space DESTACK_SPACE gives when the command line gives no --space", async () => {
+test("act in DESTACK_SPACE", async () => {
     // act in the home by the variable
     const terminal = await TerminalFixture.open({ DESTACK_SPACE: "home" });
     const missing = terminal.address("missing");
@@ -150,7 +150,7 @@ test("act in the space DESTACK_SPACE gives when the command line gives no --spac
     ]);
 });
 
-test("create a space on this computer's machine, switch to it, and list the installations its stack applied", async () => {
+test("create a space", async () => {
     // create the space on this computer's machine, and wait until it serves its stack
     const terminal = await TerminalFixture.open();
     const machine = terminal.computer.machine.id;
@@ -182,7 +182,7 @@ test("create a space on this computer's machine, switch to it, and list the inst
     });
 });
 
-test("delete a space once the person takes the step-up its delete asks, in the browser", async () => {
+test("delete a space", async () => {
     // create a desk beside the owner's home
     const terminal = await TerminalFixture.open({ NO_COLOR: "1" });
     const desk = await terminal.space("desk");

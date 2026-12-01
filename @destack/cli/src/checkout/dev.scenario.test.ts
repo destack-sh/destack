@@ -5,7 +5,7 @@ import { WebSocketUpgrade } from "@destack/environment";
 import { present, schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { jsonLines, TerminalFixture } from "../test/terminal.ts";
-import type greeterPackage from "../../tests/fixture/greeter/src/package.ts";
+import greeterPackage from "../../tests/fixture/greeter/src/package.ts";
 import { createClient } from "@destack/object/client";
 import { RequestId } from "@destack/sync";
 
@@ -85,7 +85,7 @@ async function notes(terminal: TerminalFixture) {
     return { directory, name, versions };
 }
 
-test("build a checkout's working tree at the commit its push answers, until the build ends", async () => {
+test("build a checkout", async () => {
     // build the new package's checkout in the owner's home
     const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], FIXTURES);
     const { directory, name } = await notes(terminal);
@@ -104,7 +104,7 @@ test("build a checkout's working tree at the commit its push answers, until the 
     ]);
 });
 
-test("build an organization's package in a member's own home, its repository at the organization's", async () => {
+test("build an organization's package", async () => {
     // make the organization's widget, whose repository the organization's home keeps
     const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], FIXTURES);
     const directory = join(terminal.device.home, "widget");
@@ -127,7 +127,7 @@ test("build an organization's package in a member's own home, its repository at 
     ]);
 });
 
-test("develop a checkout in its own space", async () => {
+test("develop a checkout", async () => {
     // develop the checkout from the home
     const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, FIXTURES);
     const { directory } = await notes(terminal);
@@ -168,7 +168,7 @@ test("develop a checkout in its own space", async () => {
     }).toEqual({ code: [130, ""], isOutsideHome: true, homed: 0, selection: "checkout" });
 });
 
-test("serve a developed view live, sending a hot update at each saved change", async () => {
+test("serve views live", async () => {
     // make a package with a view from its template, without dependencies
     const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, FIXTURES);
     const directory = join(terminal.device.home, "viewer");
@@ -286,7 +286,7 @@ test("serve a developed view live, sending a hot update at each saved change", a
     });
 });
 
-test("print a failed sync while developing, and its recovery at the next save", async () => {
+test("print failed syncs", async () => {
     // make a package with a view from its template, without dependencies
     const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, FIXTURES);
     const directory = join(terminal.device.home, "viewer");
@@ -324,7 +324,7 @@ test("print a failed sync while developing, and its recovery at the next save", 
     ]);
 });
 
-test("run a developed workload's saved server code live, recording no build", async () => {
+test("run server code live", async () => {
     // make the greeter from its template, without dependencies as a fresh clone has none
     const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, FIXTURES);
     const directory = join(terminal.device.home, "greeter");

@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { GitCredentialRequest } from "./git.ts";
 
-test("answer git's credential request with a user and the token as its password, ephemeral where git can mark it", () => {
+test("answer git credentials", () => {
     // read a request of a git with the authtype capability, and one of an earlier git
     const recent = GitCredentialRequest.parse(
         "capability[]=authtype\nprotocol=https\nhost=universe.test\n\n",

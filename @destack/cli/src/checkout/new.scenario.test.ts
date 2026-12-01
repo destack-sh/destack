@@ -25,7 +25,7 @@ async function git(directory: string, ...command: readonly string[]): Promise<st
     return output.trim();
 }
 
-test("make a package from a published template in a new repository and its checkout, installed, committed and pushed to its forge", async () => {
+test("make a package from a template", async () => {
     // open the owner's home, the template published by their example organization
     const published = { organizations: [PUBLISHER], published: ["starter"] };
     const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], published);

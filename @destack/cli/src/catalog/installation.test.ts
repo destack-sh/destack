@@ -1,7 +1,7 @@
 import { expect, refusal, test } from "@destack/test";
 import { PackageSpecifier } from "./installation.ts";
 
-test("read a package's release or tag and a checkout's directory, refusing a name with a branch", async () => {
+test("parse package and checkout arguments", async () => {
     expect({
         latest: PackageSpecifier.read("@ada/notes"),
         pinned: PackageSpecifier.read("@ada/notes@2026.11.0"),
