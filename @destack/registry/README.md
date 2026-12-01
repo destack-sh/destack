@@ -81,11 +81,10 @@ A publisher pushes the image below its handle, then publishes once: the forge re
 import { RemoteBuildStore, type BuildStore } from "@destack/build/store";
 import type { Environment } from "@destack/environment";
 import type { Fetch } from "@destack/object";
-import { createClient } from "@destack/object/client";
+import { ObjectCollection } from "@destack/object/client";
 import type { AccountReference } from "@destack/account/object";
 import registryPackage from "@destack/registry/package";
 import type { Digest, Identifier } from "@destack/schema";
-import { RequestId } from "@destack/sync";
 
 /** Publish a stored image's packages, built from a commit, at an account's forge. */
 export async function publish(
@@ -102,10 +101,9 @@ export async function publish(
     await new RemoteBuildStore(builds, forge.fetch).push(store, [image]);
 
     // publish the account's packages in it
-    const registry = createClient(registryPackage, forge, environment);
+    const registry = ObjectCollection.http(registryPackage, forge, environment);
     const { releases } = await registry.package.publish({
         spaceId: forge.home,
-        requestId: RequestId.create(environment),
         account,
         image,
         commit,
