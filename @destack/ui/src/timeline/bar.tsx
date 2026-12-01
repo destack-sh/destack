@@ -639,9 +639,10 @@ function Outside(): JSX.Element {
 
         // take the side the bar lies past, where no neighbour lies past it too
         const isNearestBefore =
-            later === undefined || control.window.share(control.tree.drawn(later).end) >= 0;
+            later === undefined || control.tree.drawn(later).end >= control.window.range().start;
         const isNearestAfter =
-            earlier === undefined || control.window.share(control.tree.drawn(earlier).start) <= 1;
+            earlier === undefined ||
+            control.tree.drawn(earlier).start <= control.window.range().end;
         if (to() < 0 && isNearestBefore) {
             return "start";
         } else if (from() > 1 && isNearestAfter) {

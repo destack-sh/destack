@@ -273,11 +273,13 @@ export interface TimelineMarkerProperties extends Omit<
 
 /** Render a line at a time, down every row or on the track it is in, while the window shows it. */
 export function TimelineMarker(properties: TimelineMarkerProperties): JSX.Element {
-    // place the marker by its share of the window
+    // show the marker while the window spans its time, placed by its share of the window
     const control = useTimeline();
     const isInTrack = useContext(TimelineTrackContext);
     const share = () => control.window.share(properties.at);
-    const isShown = (): boolean => share() >= 0 && share() <= 1;
+    const isShown = (): boolean =>
+        properties.at >= control.window.range().start &&
+        properties.at <= control.window.range().end;
     const rest = omit(properties, "at", "onAtChange", "children");
 
     // slide it where the caller takes its place

@@ -387,7 +387,8 @@ export class TimelineControl {
         // leave a window that shows any of it
         if (TimelineItem.isDated(item)) {
             const { start, end } = this.tree.drawn(item);
-            const isShown = this.window.share(end) >= 0 && this.window.share(start) <= 1;
+            const range = this.window.range();
+            const isShown = end >= range.start && start <= range.end;
             if (!isShown) {
                 this.window.reveal((start + end) / 2);
             }
