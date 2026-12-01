@@ -199,39 +199,32 @@ src/test/index.ts            the drivers, such as NotesDriver, beside the packag
 
 ## Conventions
 
-### Titles
+### Format
 
-A title states the scenario and its outcome as one imperative clause, in the code's own nouns.
+A title says what happens, _plainly_, verb first, in eight words or less.
 
-| Write                                                 | Instead of                                                                                                  |
-| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `key destinations by channel and address`             | `key each destination by its channel and address, matching one address across its other fields`             |
-| `rotate an endpoint's secret and release the old one` | `let the installation consume an endpoint's new secret as the manager who sets it, and release the old one` |
-| `unsubscribe a browser its push service answers gone` | `forget a browser its push service forgot, as the space, once its push fails as gone`                       |
-| `read transport refusals as outcomes`                 | `refuse an email message as its transport refuses it: %#`                                                   |
-| `refuse a put under another consumer's name`          | `let installations put their own secrets, refusing another consumer their replacement`                      |
-| `conceal a missing version from a stranger`           | `reveal a missing version only to readers of the secret`                                                    |
+- `rotate an endpoint secret`
+- `conceal missing versions`
+- `sign up by mailed code`
 
-### Verbs
+The steps go in the body's comments:
 
-A title's verb says what the caller observes.
+```ts
+import { expect, test } from "@destack/test";
 
-| Verb                   | Outcome                                                |
-| ---------------------- | ------------------------------------------------------ |
-| `refuse`               | The caller gets an error.                              |
-| `conceal`              | The caller gets "not found" for something that exists. |
-| `fail`                 | A job ends failed, and no caller gets an error.        |
-| `keep`                 | State survives what happened.                          |
-| `read`, `list`, `find` | The caller gets one, many, or those matching a filter. |
-| a method's own verb    | The test calls that method.                            |
+/** Count the words of a text. */
+function count(text: string): number {
+    return text.split(/\s+/u).filter(Boolean).length;
+}
 
-### Scope
+test("count words across spaces", () => {
+    // write a text with doubled and trailing spaces
+    const text = "rotate  an endpoint secret ";
 
-A test fails only when its own package is wrong.
-
-### Bodies
-
-A test sets up, acts once and asserts the whole outcome, with one commented block for each.
+    // count four words, skipping the empty runs
+    expect(count(text)).toBe(4);
+});
+```
 
 ### Tiers
 
@@ -242,6 +235,60 @@ A test file runs in the tier of what it starts, as Google's test sizes classify 
 | `unit`     | `page.test.ts`          | nothing, or a simulation          | 100 ms     | 5 s         |
 | `scenario` | `page.scenario.test.ts` | a prepared image or a server      | 5 s        | 60 s        |
 | `bench`    | `page.scenario.ts`      | a scenario's operations, measured | none       | 600 s       |
+
+### Files
+
+Tests live next to the code they test, as in Go: `page.ts` is tested by `page.test.ts`, and so on.
+The suffix declares how the test runs:
+
+| File                        | Runs                                     |
+| --------------------------- | ---------------------------------------- |
+| `page.test.ts`              | in process, in the unit tier             |
+| `page.scenario.test.ts`     | on a world, in the scenario tier         |
+| `page.scenario.ts`          | as measured scenarios, in the bench tier |
+| `page.browser.scenario.tsx` | in a browser                             |
+| `page.server.test.tsx`      | against the server render                |
+| `page.hydration.test.tsx`   | against hydration                        |
+| `page.test-d.ts`            | in the type checker                      |
+
+There are no test files named after concepts, such as `contained.test.ts`.
+If a file's tests want concept names, the file wants splitting, and its tests follow.
+
+### Folders
+
+Tests that reach into a package's code sit beside it in `src/`.
+Tests that use only its exports sit in `tests/`, like Rust's integration tests:
+
+| Path                   | Holds                                                           |
+| ---------------------- | --------------------------------------------------------------- |
+| `src/<path>.test.ts`   | the tests of `src/<path>.ts`                                    |
+| `src/test/`            | the package's test kit, exported as `./test` for other packages |
+| `tests/<name>.test.ts` | tests that import the package by name                           |
+| `tests/fixture/`       | fixture packages and data                                       |
+
+### Fixtures
+
+Scenarios run on worlds, one fixture per layer, each built on the one below:
+
+- `TestUniverse`: a universe in the test's process.
+- `TestComputer`: a machine and its device in a simulated world.
+- `TestSpace`: a space a machine serves.
+- `Test<Package>`: a space with the package installed, and its client.
+- `Test<Service>`: a fake outside service, such as `TestStripe`.
+
+A test opens its world with the fixture's `open` and acts through the fixture's methods.
+
+### Identifiers
+
+Identifiers a world draws come from the world, never from a run's output:
+
+```ts
+/** Write the refusal a stranger's update of a space answers. */
+export function refused(stranger: { readonly scope: string; readonly id: string }, space: string) {
+    // derive the stranger's identifier from the world
+    return `user '${stranger.scope}/${stranger.id}' cannot update space '${space}'`;
+}
+```
 
 ## Comparison
 
