@@ -151,8 +151,8 @@ export class TestObservability implements AsyncDisposable {
     /** Serve a space with observability responding to alerts, notes installed, and an observer. */
     static async open(start = START): Promise<TestObservability> {
         // copy the space with its installations and observing member into a fork of its world
-        const template = TestObservability.template(start);
-        const { space, world } = await TestSpace.copy(template, { ...SPACE_OPTIONS, start });
+        const fixture = TestObservability.fixture(start);
+        const { space, world } = await TestSpace.copy(fixture, { ...SPACE_OPTIONS, start });
 
         // serve it, driving the work through the fork
         return TestObservability.#open(space, world);
@@ -189,9 +189,9 @@ export class TestObservability implements AsyncDisposable {
         });
     }
 
-    /** Define the fixture's space's template at a start, which every test at that start copies. */
-    static template(start = START) {
-        return TestSpace.template(
+    /** Define the fixture's space's fixture at a start, which every test at that start copies. */
+    static fixture(start = START) {
+        return TestSpace.fixture(
             { ...SPACE_OPTIONS, start },
             {
                 name: "observability",

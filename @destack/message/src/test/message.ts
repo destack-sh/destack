@@ -225,7 +225,7 @@ export class TestMessage {
     ): Promise<TestMessage> {
         // copy the space with message and documents installed, its mail bound to the transport
         const mails = new TestMailTransport(options.mails);
-        const { space: hosted, world } = await TestSpace.copy(TestMessage.template(), {
+        const { space: hosted, world } = await TestSpace.copy(TestMessage.fixture(), {
             ...SPACE_OPTIONS,
             servers: [VAULT.server, options.server ?? messageServer, documentsServer],
             connectors: [mailConnector(MAIL_PROVIDER, mails)],
@@ -253,9 +253,9 @@ export class TestMessage {
         return { ...MESSAGE, build: await messageBuild(crypto) };
     }
 
-    /** Define the template of the fixture's space, which every test copies. */
-    static template() {
-        return TestSpace.template(SPACE_OPTIONS, {
+    /** Define the fixture of the fixture's space, which every test copies. */
+    static fixture() {
+        return TestSpace.fixture(SPACE_OPTIONS, {
             name: "message",
             spaces: [{ home: OWNER_EMAIL }],
             value: MessageWorld,

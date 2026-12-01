@@ -181,7 +181,7 @@ export class TestNotification implements AsyncDisposable {
             readonly mails?: readonly TestMailAnswer[];
         } = {},
     ): Promise<TestNotification> {
-        // copy the template's world with the mail bound to the transport and the notifications batched as asked
+        // copy the fixture's world with the mail bound to the transport and the notifications batched as asked
         const { batch } = options;
         const mails = new TestMailTransport(options.mails);
         const servers = SPACE_OPTIONS.servers.map((server) =>
@@ -192,7 +192,7 @@ export class TestNotification implements AsyncDisposable {
                       new NotificationServer({ batch }).definition(),
                   ),
         );
-        const { space, spaces } = await TestSpace.copy(TestNotification.template(), {
+        const { space, spaces } = await TestSpace.copy(TestNotification.fixture(), {
             ...SPACE_OPTIONS,
             servers,
             connectors: [mailConnector(MAIL_PROVIDER, mails)],
@@ -259,9 +259,9 @@ export class TestNotification implements AsyncDisposable {
         });
     }
 
-    /** Define the template of the fixture's world, which every test copies. */
-    static template() {
-        return TestSpace.template(SPACE_OPTIONS, {
+    /** Define the fixture of the fixture's world, which every test copies. */
+    static fixture() {
+        return TestSpace.fixture(SPACE_OPTIONS, {
             name: "notification",
             value: schema.null(),
             spaces: [

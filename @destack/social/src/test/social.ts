@@ -81,8 +81,8 @@ type SocialWorld = schema.Infer<typeof SocialWorld>;
 /** The space the fixture's tests copy: its packages, shipped servers and start. */
 const SPACE_OPTIONS = { ...TestPackage.options(PACKAGES), start: START };
 
-/** The template of the fixture's space, which the run writes once and every test copies. */
-export const SOCIAL_TEMPLATE = TestSpace.template(SPACE_OPTIONS, {
+/** The fixture of the fixture's space, which the run writes once and every test copies. */
+export const SOCIAL_FIXTURE = TestSpace.fixture(SPACE_OPTIONS, {
     name: "social",
     value: SocialWorld,
     write: (space) => TestSocial.write(space),
@@ -138,7 +138,7 @@ export class TestSocial implements AsyncDisposable {
     /** Serve a space with articles, social and an agent, read by four people, in a test's world. */
     static async open(): Promise<TestSocial> {
         // copy the space with its installations, people and roles into a fork of its world
-        const { space, world } = await TestSpace.copy(SOCIAL_TEMPLATE, SPACE_OPTIONS);
+        const { space, world } = await TestSpace.copy(SOCIAL_FIXTURE, SPACE_OPTIONS);
 
         // serve it, settling the work under the fork
         return TestSocial.#open(space, world);

@@ -109,7 +109,7 @@ export interface FinanceUse {
 export interface FinanceFixtureOptions {
     /** Open the payment provider billing through for the home, none by default. */
     readonly provider?: (home: string) => PaymentProvider;
-    /** The moment the test starts at, as the template's world left it by default. */
+    /** The moment the test starts at, as the fixture's world left it by default. */
     readonly start?: number;
 }
 
@@ -221,7 +221,7 @@ export class TestFinance {
     /** What finance's server implements in the home, which the test builds its readers from. */
     readonly #implementation: FinanceDefinition;
 
-    /** Keep the home serving finance and the world the template wrote. */
+    /** Keep the home serving finance and the world the fixture wrote. */
     private constructor(fields: {
         readonly space: TestSpace;
         readonly store: ObjectStore;
@@ -245,7 +245,7 @@ export class TestFinance {
         this.#implementation = fields.implementation;
     }
 
-    /** Serve a copy of the template's home with package releases, billing through a provider. */
+    /** Serve a copy of the fixture's home with package releases, billing through a provider. */
     static async open(
         releases: readonly (readonly [PackageVersion, readonly (Feature | Meter | Sku)[]])[],
         options: FinanceFixtureOptions = {},
@@ -264,7 +264,7 @@ export class TestFinance {
         const server = financeServer(published, charging, (definition) =>
             implemented.resolve(definition),
         );
-        const { space: home, world } = await TestSpace.copy(TestFinance.template(), {
+        const { space: home, world } = await TestSpace.copy(TestFinance.fixture(), {
             ...HOME_OPTIONS,
             servers: HOME_OPTIONS.servers.map((each) =>
                 each.package.id === financePackage.id ? server : each,
@@ -298,9 +298,9 @@ export class TestFinance {
         });
     }
 
-    /** Define the template of the fixture's world, which every test copies. */
-    static template() {
-        return TestSpace.template(HOME_OPTIONS, {
+    /** Define the fixture world every test copies. */
+    static fixture() {
+        return TestSpace.fixture(HOME_OPTIONS, {
             name: "finance",
             value: FinanceWorld,
             spaces: [{ platform: true }],
