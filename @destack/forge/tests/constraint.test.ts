@@ -52,7 +52,7 @@ test("refuse repository rows mixing the columns of their origins", async () => {
         await insert({ hosting: "platform", remote }),
         await insert({ hosting: "git", remote, authentication: "anonymous" }),
         await insert({ hosting: "git", remote, authentication: "credential" }),
-        await insert({ hosting: "machine", machineId, remote }),
+        await insert({ hosting: "machine", machineScope: Scope.universe.id, machineId, remote }),
         await insert({
             hosting: "git",
             remote,
