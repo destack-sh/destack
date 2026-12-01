@@ -9,7 +9,6 @@ import {
     type BuildReader,
     MODULE_TYPE,
     ModuleResolution,
-    BuildManifest,
 } from "@destack/package/manifest";
 import { present, schema } from "@destack/schema";
 import type { TestProject } from "@destack/test";
@@ -62,7 +61,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
         map,
         image.root,
         { builds: base, modules: `${OriginPath.module}/` },
-        async (build) => BuildManifest.dependencies(await store.get(build), "browser"),
+        (build) => store.get(build),
         host.crypto,
     );
     const example = present(
