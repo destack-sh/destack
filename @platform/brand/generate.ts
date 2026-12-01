@@ -42,7 +42,7 @@ for (const channel of ["", "-local"]) {
     const master = `${directory}/icon/icon${channel}`;
     const source = await files.readTextFile(`${master}.svg`);
     if (!source.includes(SQUARE)) {
-        throw new Error(`icon '${master}.svg' is invalid: it must clip to a square`);
+        throw new Error(`icon '${master}.svg' is invalid: must clip to a square`);
     }
     await files.writeTextFile(`${master}-rounded.svg`, source.replace(SQUARE, ROUNDED));
 
