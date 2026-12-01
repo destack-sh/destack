@@ -6,8 +6,8 @@ import { TEST_UNIVERSE } from "@destack/universe/test";
 import accountPackage from "@destack/account/package";
 import { RequestId } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
-import relayPackage from "../src/package.ts";
-import { Relay, Tunnel } from "../src/server/index.ts";
+import relayPackage from "../package.ts";
+import { Relay, Tunnel } from "./index.ts";
 import {
     type Renewal,
     TUNNEL_PROTOCOL,
@@ -15,7 +15,7 @@ import {
     TunnelError,
     TunnelProtocol,
 } from "@destack/tunnel";
-import { TestTunnelMachine } from "../src/test/index.ts";
+import { TestTunnelMachine } from "../test/index.ts";
 
 /** Describe the refusal of a name that resolves to nothing. */
 function unresolved(name: string) {
@@ -45,7 +45,7 @@ function event(computer: TestTunnelMachine, name: string, reason?: string) {
     return [name, reason === undefined ? machine : { ...machine, "destack.tunnel.reason": reason }];
 }
 
-test("forward a request for a space's name or S3 origin through its machine's tunnel, preserving its name, method and body", async () => {
+test("forward through tunnels", async () => {
     await using computer = await TestTunnelMachine.open();
     const relay = await computer.relay();
     await computer.tunnel(relay);
@@ -71,7 +71,7 @@ test("forward a request for a space's name or S3 origin through its machine's tu
     );
 });
 
-test("end a forwarded request at its machine once the relay stops while the machine streams its answer", async () => {
+test("end on relay stop", async () => {
     // answer with a stream the machine leaves open until its request aborts
     await using computer = await TestTunnelMachine.open();
     const relay = await computer.relay();
@@ -95,7 +95,7 @@ test("end a forwarded request at its machine once the relay stops while the mach
     ]);
 });
 
-test("forward a client's request to its machine with exactly the client's headers, its own authorization included", async () => {
+test("forward exact headers", async () => {
     await using computer = await TestTunnelMachine.open();
     const relay = await computer.relay();
     await computer.tunnel(relay);
@@ -116,7 +116,7 @@ test("forward a client's request to its machine with exactly the client's header
     ]);
 });
 
-test("route a machine's name within its account through its tunnel", async () => {
+test("route machine names", async () => {
     await using computer = await TestTunnelMachine.open();
     const relay = await computer.relay();
     await computer.tunnel(relay);
@@ -128,7 +128,7 @@ test("route a machine's name within its account through its tunnel", async () =>
     ]).toEqual(["hello GET /status", unresolved("missing--example.destack.computer")]);
 });
 
-test("keep a machine's origin through its rename, answering its new name and refusing its old one", async () => {
+test("keep origins through renames", async () => {
     await using computer = await TestTunnelMachine.open();
     const relay = await computer.relay();
     await computer.tunnel(relay, { heartbeat: 60_000 });
@@ -153,7 +153,7 @@ test("keep a machine's origin through its rename, answering its new name and ref
     ]).toEqual([[computer.origin()], "hello GET /status", "hello GET /status", unresolved(before)]);
 });
 
-test("refuse names that lead nowhere, and a named machine that has no tunnel and whose endpoint does not answer", async () => {
+test("refuse unroutable names", async () => {
     await using computer = await TestTunnelMachine.open();
     const relay = await computer.relay();
 
@@ -171,7 +171,7 @@ test("refuse names that lead nowhere, and a named machine that has no tunnel and
     ]);
 });
 
-test("refuse a forwarded request without its host, and one for a name another relay has no tunnel to", async () => {
+test("refuse invalid forwards", async () => {
     await using computer = await TestTunnelMachine.open();
     const relay = await computer.relay();
     computer.managed("eu", "cloud");
@@ -196,7 +196,7 @@ test("refuse a forwarded request without its host, and one for a name another re
     ]);
 });
 
-test("refuse the installation's own calls to a tunnel without a handshake or a client's head, and calls the tunnels and the root do not answer", async () => {
+test("refuse invalid tunnel calls", async () => {
     await using computer = await TestTunnelMachine.open();
     const relay = await computer.relay();
 
@@ -225,7 +225,7 @@ test("refuse the installation's own calls to a tunnel without a handshake or a c
     ]);
 });
 
-test("refuse a handshake with a person's token, of a machine left keyless, and of a deleted machine", async () => {
+test("refuse invalid handshakes", async () => {
     await using computer = await TestTunnelMachine.open();
     const relay = await computer.relay();
     const host = await computer.host("eu");
@@ -276,7 +276,7 @@ test("refuse a handshake with a person's token, of a machine left keyless, and o
     ]);
 });
 
-test("publish a machine's tunnel as the relay accepting it, at the machine's origin and its token's lapse", async () => {
+test("publish tunnels", async () => {
     await using computer = await TestTunnelMachine.open();
     const relay = await computer.relay();
     const renewals: Renewal[] = [];
@@ -293,7 +293,7 @@ test("publish a machine's tunnel as the relay accepting it, at the machine's ori
     ]);
 });
 
-test("refuse a machine's handshake at a relay of another region than its account's", async () => {
+test("refuse other regions", async () => {
     // offer the eu machine's token to the us relay
     await using computer = await TestTunnelMachine.open();
     const us = await computer.relay({ region: "us" });
@@ -318,7 +318,7 @@ test("refuse a machine's handshake at a relay of another region than its account
     ]);
 });
 
-test("leave a machine deleted elsewhere alone, starting no tunnel partition for it", async () => {
+test("skip deleted machines", async () => {
     await using computer = await TestTunnelMachine.open();
     const relay = await computer.relay();
     await computer.tunnel(relay);
@@ -340,7 +340,7 @@ test("leave a machine deleted elsewhere alone, starting no tunnel partition for 
     expect(relay.partitions).toEqual([undefined, Tunnel.partition(computer.machine.id)]);
 });
 
-test("refuse a tunnel without a valid machine token among its subprotocols", async () => {
+test("require machine tokens", async () => {
     await using computer = await TestTunnelMachine.open();
     const relay = await computer.relay();
 
@@ -390,7 +390,7 @@ test("refuse a tunnel without a valid machine token among its subprotocols", asy
     ]);
 });
 
-test("open a tunnel with the token offered as a subprotocol, answering the tunnel protocol only", async () => {
+test("offer tokens as subprotocols", async () => {
     await using computer = await TestTunnelMachine.open();
     const relay = await computer.relay();
 
@@ -407,7 +407,7 @@ test("open a tunnel with the token offered as a subprotocol, answering the tunne
     expect(protocol).toBe(TUNNEL_PROTOCOL);
 });
 
-test("restore the route when the machine reconnects after its relay restarts", async () => {
+test("restore routes on reconnect", async () => {
     await using computer = await TestTunnelMachine.open();
     const first = await computer.relay();
     await computer.tunnel(first);
@@ -426,7 +426,7 @@ test("restore the route when the machine reconnects after its relay restarts", a
     ]);
 });
 
-test("route a branch to its space's machine under the branch's name", async () => {
+test("route branches", async () => {
     await using computer = await TestTunnelMachine.open();
     const relay = await computer.relay();
     await computer.tunnel(relay);
@@ -438,7 +438,7 @@ test("route a branch to its space's machine under the branch's name", async () =
     ]);
 });
 
-test("forward a name or an S3 origin a managed machine serves to the machine's endpoint, preserving the host asked for", async () => {
+test("forward to managed machines", async () => {
     await using computer = await TestTunnelMachine.open();
     const relay = await computer.relay();
     computer.managed("eu", "cloud");
@@ -453,7 +453,7 @@ test("forward a name or an S3 origin a managed machine serves to the machine's e
     ]).toEqual([`cloud host=${name};proto=http`, `cloud host=${s3};proto=http`]);
 });
 
-test("route the name of a space whose account lives in another region through the directory", async () => {
+test("route across regions", async () => {
     // place a space of a us account on the us managed machine, and route its name from the eu relay
     await using computer = await TestTunnelMachine.open("us");
     const relay = await computer.relay();
@@ -465,7 +465,7 @@ test("route the name of a space whose account lives in another region through th
     expect(await computer.request(relay, name, "/")).toBe(`us host=${name};proto=http`);
 });
 
-test("route a request from an eu relay to a space on a personal machine tunnelled to a us relay", async () => {
+test("route eu to us personal machines", async () => {
     // tunnel a us account's machine to the us relay, and start the eu relay
     await using computer = await TestTunnelMachine.open("us");
     const us = await computer.relay({ region: "us" });
@@ -479,7 +479,7 @@ test("route a request from an eu relay to a space on a personal machine tunnelle
     ]);
 });
 
-test("route a request from an eu relay to a machine's name in the us region through the us relay, until its tunnel lapses", async () => {
+test("route through the us relay", async () => {
     // tunnel a us account's machine to the us relay, offering its first token alone, and start the eu relay
     await using computer = await TestTunnelMachine.open("us");
     const us = await computer.relay({ region: "us" });
@@ -530,7 +530,7 @@ test("follow a space's rename", async () => {
     ]).toEqual(["hello GET /", "hello GET /", "hello GET /"]);
 });
 
-test("resolve a handle from the relay's replica after the account renames it", async () => {
+test("resolve renamed handles", async () => {
     await using computer = await TestTunnelMachine.open();
     const relay = await computer.relay();
     await computer.tunnel(relay);
@@ -557,7 +557,7 @@ test("resolve a handle from the relay's replica after the account renames it", a
     ]).toEqual(["hello GET /", "hello GET /", "hello GET /"]);
 });
 
-test("end a deleted machine's tunnel at once, refuse its names, and emit the opening and the close", async () => {
+test("end deleted machines' tunnels", async () => {
     await using computer = await TestTunnelMachine.open();
     const relay = await computer.relay();
     await computer.tunnel(relay);
@@ -594,7 +594,7 @@ test("end a deleted machine's tunnel at once, refuse its names, and emit the ope
     ]);
 });
 
-test("end a tunnel at once as its relay restarts, when its machine was deleted meanwhile", async () => {
+test("end tunnels of deleted machines", async () => {
     await using computer = await TestTunnelMachine.open();
     const relay = await computer.relay();
     await computer.tunnel(relay);
@@ -625,7 +625,7 @@ test("end a tunnel at once as its relay restarts, when its machine was deleted m
     ]);
 });
 
-test("end a machine's tunnel once its last key is revoked, emitting why", async () => {
+test("end tunnels on key revocation", async () => {
     await using computer = await TestTunnelMachine.open();
     const relay = await computer.relay();
     await computer.tunnel(relay);
@@ -665,7 +665,7 @@ test("end a machine's tunnel once its last key is revoked, emitting why", async 
     ]);
 });
 
-test("end a disabled machine's tunnel, and route to it again once it is enabled and reconnects", async () => {
+test("end disabled machines' tunnels", async () => {
     await using computer = await TestTunnelMachine.open();
     const relay = await computer.relay();
     await computer.tunnel(relay);
@@ -695,7 +695,7 @@ test("end a disabled machine's tunnel, and route to it again once it is enabled 
     ]);
 });
 
-test("end a machine's socket once its token lapses, and route to the machine again once it reconnects", async () => {
+test("end lapsed sockets", async () => {
     await using computer = await TestTunnelMachine.open();
     const relay = await computer.relay();
 
@@ -732,7 +732,7 @@ test("end a machine's socket once its token lapses, and route to the machine aga
     ]);
 });
 
-test("close a machine's tunnel as moved at a relay its endpoint no longer leads to", async () => {
+test("close moved tunnels", async () => {
     // reconcile the machine as another relay of the region, recording its calls
     await using computer = await TestTunnelMachine.open();
     const relay = await computer.relay();
@@ -764,7 +764,7 @@ test("close a machine's tunnel as moved at a relay its endpoint no longer leads 
     expect(told).toEqual([["close", { reason: "moved" }]]);
 });
 
-test("forward a client's WebSocket to its machine through the tunnel, its messages both ways and its close", async () => {
+test("forward WebSockets", async () => {
     await using computer = await TestTunnelMachine.open();
     const relay = await computer.relay({ names: [computer.notes] });
     await computer.tunnel(relay);

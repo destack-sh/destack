@@ -214,7 +214,7 @@ function event(name: string, reason?: string) {
     };
 }
 
-test("forward through the newest socket, fall back to the older once the newest closes, and close the rest at once", async () => {
+test("forward through the newest socket", async () => {
     const { tunnel: running, connect, simulation, telemetry: recorded } = openTunnel();
     using telemetry = recorded;
     const later = simulation.clock.now() + 60_000;
@@ -246,7 +246,7 @@ test("forward through the newest socket, fall back to the older once the newest 
     ]);
 });
 
-test("run an accepted socket only once its host delivers its first event, and forget one that closes before", async () => {
+test("run sockets after the first event", async () => {
     const {
         tunnel: running,
         accept,
@@ -283,7 +283,7 @@ test("run an accepted socket only once its host delivers its first event, and fo
     ]);
 });
 
-test("renew a socket's token through a stream the machine opens, answering its name and lapse, and refuse other paths, other machines and lapsed tokens", async () => {
+test("renew socket tokens", async () => {
     const {
         tunnel: running,
         connect,
@@ -341,7 +341,7 @@ test("renew a socket's token through a stream the machine opens, answering its n
     ]);
 });
 
-test("refuse a renewal of a machine left keyless or missing from the directory meanwhile, lapsing and closing its socket at once", async () => {
+test("refuse invalid renewals", async () => {
     const {
         tunnel: running,
         connect,
@@ -405,7 +405,7 @@ test("refuse a renewal of a machine left keyless or missing from the directory m
     ]);
 });
 
-test("keep a lapsed socket open until the next use, which closes it and forwards through the newest socket left", async () => {
+test("close lapsed sockets on use", async () => {
     const { tunnel: running, connect, simulation, telemetry: recorded } = openTunnel();
     using telemetry = recorded;
 
@@ -427,7 +427,7 @@ test("keep a lapsed socket open until the next use, which closes it and forwards
     ]);
 });
 
-test("close a socket that lapsed while the partition slept on the next wake, forwarding nothing through it", async () => {
+test("close lapsed sockets on wake", async () => {
     const { connect, wake, simulation, telemetry: recorded } = openTunnel();
     using telemetry = recorded;
     await connect("host", TEST_START + 1000);
@@ -445,7 +445,7 @@ test("close a socket that lapsed while the partition slept on the next wake, for
     ]);
 });
 
-test("verify woken sockets once their standing reads, again after a failed read, closing those of a revoked key", async () => {
+test("verify woken sockets", async () => {
     const { connect, wake, standing, telemetry: recorded } = openTunnel();
     using telemetry = recorded;
     await connect("host", TEST_START + 60_000);
@@ -473,7 +473,7 @@ test("verify woken sockets once their standing reads, again after a failed read,
     ]);
 });
 
-test("forward only through woken sockets whose key the universe still lists", async () => {
+test("forward through listed keys", async () => {
     // wake a new instance after the key's revoke, before any lapse check runs
     const { connect, wake, standing, telemetry: recorded } = openTunnel();
     using telemetry = recorded;
@@ -492,7 +492,7 @@ test("forward only through woken sockets whose key the universe still lists", as
     ]);
 });
 
-test("answer a renewal the root fails to read without lapsing the socket", async () => {
+test("survive failed renewal reads", async () => {
     // renew while the root's standing read fails
     const { connect, machines, attachments, standing, telemetry: recorded } = openTunnel();
     using _telemetry = recorded;
@@ -510,7 +510,7 @@ test("answer a renewal the root fails to read without lapsing the socket", async
     ]);
 });
 
-test("refuse a request beyond a machine's open requests, and time out the ones the machine answers no head for", async () => {
+test("limit and time out requests", async () => {
     // connect a machine that never answers
     const { tunnel: running, connect, simulation, telemetry: recorded } = openTunnel();
     using _telemetry = recorded;
@@ -536,7 +536,7 @@ test("refuse a request beyond a machine's open requests, and time out the ones t
     ]);
 });
 
-test("read a tunnel's partition back to its machine, and no partition from other names", () => {
+test("read tunnel partitions", () => {
     const partition = Tunnel.partition(machineId);
 
     expect([
