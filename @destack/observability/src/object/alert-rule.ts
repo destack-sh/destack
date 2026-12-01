@@ -269,7 +269,7 @@ export class AlertRule {
             if (Duration.milliseconds(rule.pending) > 0) {
                 throw ObservabilityError.of(
                     "ISSUE_INVALID",
-                    "issue condition is invalid: it takes no pending time",
+                    "issue condition is invalid: pending time must be 0",
                 );
             }
         }
@@ -289,7 +289,7 @@ export class AlertRule {
             if (!writing.enabled(RESPOND_CAPABILITY)) {
                 throw ObservabilityError.of(
                     "RESPOND_CAPABILITY_BLOCKED",
-                    `cannot add a call action: it needs observability's '${RESPOND_CAPABILITY}' capability`,
+                    `cannot add a call action: needs observability's '${RESPOND_CAPABILITY}' capability`,
                 );
             }
             const reference = alertRule.reference(rule.scope, rule.id);
@@ -869,7 +869,7 @@ export class AlertRule {
         } else if (condition.measure === undefined && condition.fold !== "count" && !isQuantile) {
             throw ObservabilityError.of(
                 "MEASURE_REQUIRED",
-                `measured key is required: a '${condition.fold}' fold reads it`,
+                `measured key is required: '${condition.fold}' fold`,
             );
         } else if (
             rule.actions.some((action) => action.kind === "call") &&
@@ -915,7 +915,7 @@ function eventsTypeOf(objects: readonly ObjectType[], reference: ObjectTypeRefer
     if (found === undefined) {
         throw ObservabilityError.of(
             "EVENTS_TYPE_INVALID",
-            `events type ${reference.type} is invalid: the space has no such type`,
+            `events type ${reference.type} is invalid: unknown to the space`,
         );
     }
 

@@ -183,7 +183,7 @@ test("manage issue states", async () => {
             [
                 "BAD_REQUEST",
                 "REVISION_INVALID",
-                `revision '${foreign}' is invalid: it is not a revision of this installation`,
+                `revision '${foreign}' is invalid: not a revision of this installation`,
             ],
             [
                 "BAD_REQUEST",

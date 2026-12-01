@@ -374,7 +374,7 @@ export const Issue = {
         } else if (until.kind === "time" && until.at <= call.now) {
             throw ObservabilityError.of(
                 "UNTIL_INVALID",
-                `until time '${until.at}' is invalid: it has passed`,
+                `until time '${until.at}' is invalid: in the past`,
             );
         }
 
@@ -386,7 +386,7 @@ export const Issue = {
             if (found === undefined) {
                 throw ObservabilityError.of(
                     "REVISION_INVALID",
-                    `revision '${until.after}' is invalid: it is not a revision of this installation`,
+                    `revision '${until.after}' is invalid: not a revision of this installation`,
                 );
             }
         }

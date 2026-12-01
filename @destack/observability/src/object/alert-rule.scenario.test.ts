@@ -253,7 +253,7 @@ test("refuse withdrawn responses", async () => {
     ).toEqual([
         "PRECONDITION_FAILED",
         "RESPOND_CAPABILITY_BLOCKED",
-        `cannot add a call action: it needs observability's '${RESPOND_CAPABILITY}' capability`,
+        `cannot add a call action: needs observability's '${RESPOND_CAPABILITY}' capability`,
     ]);
 });
 
@@ -361,7 +361,7 @@ test("declare alert rules", async () => {
     expect(refused).toEqual([
         "BAD_REQUEST",
         "EVENTS_TYPE_INVALID",
-        "events type page-view is invalid: the space has no such type",
+        "events type page-view is invalid: unknown to the space",
     ]);
 });
 
@@ -398,7 +398,7 @@ test("refuse unmatched rules", async () => {
         unserved: [
             "BAD_REQUEST",
             "EVENTS_TYPE_INVALID",
-            "events type page-view is invalid: the space has no such type",
+            "events type page-view is invalid: unknown to the space",
         ],
     });
 });

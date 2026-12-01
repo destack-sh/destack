@@ -257,7 +257,7 @@ class OtlpDecoder {
                 if (end < start) {
                     throw ObservabilityError.of(
                         "SPAN_TIMES_INVALID",
-                        `span '${span.spanId}' is invalid: it ends before it starts`,
+                        `span '${span.spanId}' is invalid: ends before it starts`,
                     );
                 }
                 const split = this.#split(attributesOf(span.attributes));
@@ -375,7 +375,7 @@ class OtlpDecoder {
         else {
             throw ObservabilityError.of(
                 "METRIC_INVALID",
-                `metric '${metric.name}' is invalid: it must be a delta sum, gauge or exponential histogram`,
+                `metric '${metric.name}' is invalid: must be a delta sum, gauge or exponential histogram`,
             );
         }
     }
@@ -568,7 +568,7 @@ class OtlpDecoder {
         } else if (status === undefined) {
             throw ObservabilityError.of(
                 "SESSION_STATUS_INVALID",
-                `session status ${JSON.stringify(value)} is invalid: it must be a known status`,
+                `session status ${JSON.stringify(value)} is invalid: must be a known status`,
             );
         }
 
@@ -595,7 +595,7 @@ class OtlpDecoder {
         if (instance === undefined && claimed !== undefined && claimed !== verified) {
             throw ObservabilityError.of(
                 "PERSON_DENIED",
-                `person '${claimed}' is forbidden: a page record names it, and its machine did not verify it`,
+                `person '${claimed}' is forbidden: unverified machine`,
             );
         }
         const person = verified ?? claimed ?? null;
@@ -662,7 +662,7 @@ function requireDelta(metric: OtlpMetric, temporality: number | undefined): void
     if (temporality !== undefined && temporality !== DELTA) {
         throw ObservabilityError.of(
             "TEMPORALITY_INVALID",
-            `metric '${metric.name}' is invalid: it is cumulative and must export deltas`,
+            `metric '${metric.name}' is invalid: cumulative and must export deltas`,
         );
     }
 }

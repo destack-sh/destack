@@ -139,7 +139,7 @@ function parseGrouping(value: Attributes[string]): readonly string[] {
     if (!Array.isArray(list)) {
         throw ObservabilityError.of(
             "FINGERPRINT_INVALID",
-            "exception.fingerprint is invalid: it must be a list",
+            "exception.fingerprint is invalid: must be a list",
         );
     }
 
@@ -153,7 +153,7 @@ function parseJson(json: string): unknown {
     } catch (error) {
         throw ObservabilityError.of(
             "FINGERPRINT_INVALID",
-            "exception.fingerprint is invalid: it must be JSON",
+            "exception.fingerprint is invalid: must be JSON",
             {
                 cause: error,
             },
@@ -170,7 +170,7 @@ function readFrames(text: string): StackFrame[] {
     } catch (error) {
         throw ObservabilityError.of(
             "FRAMES_INVALID",
-            "exception frame list is invalid: it must be JSON",
+            "exception frame list is invalid: must be JSON",
             {
                 cause: error,
             },
@@ -182,7 +182,7 @@ function readFrames(text: string): StackFrame[] {
     if (!frames.success) {
         throw ObservabilityError.of(
             "FRAMES_INVALID",
-            "exception frame list is invalid: it must be a list of frames",
+            "exception frame list is invalid: must be a list of frames",
         );
     }
 

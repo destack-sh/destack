@@ -73,11 +73,11 @@ const framed = (frames: string) => () =>
 
 test("refuse invalid frames", async () => {
     expect([await refusal(framed("frames")), await refusal(framed('[{"line":"one"}]'))]).toEqual([
-        ["BAD_REQUEST", "FRAMES_INVALID", "exception frame list is invalid: it must be JSON"],
+        ["BAD_REQUEST", "FRAMES_INVALID", "exception frame list is invalid: must be JSON"],
         [
             "BAD_REQUEST",
             "FRAMES_INVALID",
-            "exception frame list is invalid: it must be a list of frames",
+            "exception frame list is invalid: must be a list of frames",
         ],
     ]);
 });
@@ -85,11 +85,7 @@ test("refuse invalid frames", async () => {
 test("refuse invalid groupings", async () => {
     // read a key's grouping that is not JSON, and one that is JSON but not a list
     expect([await refusal(grouped("quota")), await refusal(grouped('{"quota":1}'))]).toEqual([
-        ["BAD_REQUEST", "FINGERPRINT_INVALID", "exception.fingerprint is invalid: it must be JSON"],
-        [
-            "BAD_REQUEST",
-            "FINGERPRINT_INVALID",
-            "exception.fingerprint is invalid: it must be a list",
-        ],
+        ["BAD_REQUEST", "FINGERPRINT_INVALID", "exception.fingerprint is invalid: must be JSON"],
+        ["BAD_REQUEST", "FINGERPRINT_INVALID", "exception.fingerprint is invalid: must be a list"],
     ]);
 });

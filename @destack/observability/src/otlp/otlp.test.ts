@@ -232,7 +232,7 @@ test("refuse a cumulative metric", async () => {
     expect(await decode("metrics", metricsExport(START))).toEqual([
         "BAD_REQUEST",
         "TEMPORALITY_INVALID",
-        "metric 'note.render.cumulative' is invalid: it is cumulative and must export deltas",
+        "metric 'note.render.cumulative' is invalid: cumulative and must export deltas",
     ]);
 });
 
@@ -288,7 +288,7 @@ test("refuse incomplete records", async () => {
         unknown: [
             "BAD_REQUEST",
             "SESSION_STATUS_INVALID",
-            `session status "lost" is invalid: it must be a known status`,
+            `session status "lost" is invalid: must be a known status`,
         ],
         unvalued: [
             "BAD_REQUEST",
@@ -298,7 +298,7 @@ test("refuse incomplete records", async () => {
         bucketed: [
             "BAD_REQUEST",
             "METRIC_INVALID",
-            "metric 'note.render' is invalid: it must be a delta sum, gauge or exponential histogram",
+            "metric 'note.render' is invalid: must be a delta sum, gauge or exponential histogram",
         ],
     });
 });
@@ -312,7 +312,7 @@ test("take a page's person", async () => {
     const refusedClaim = [
         "FORBIDDEN",
         "PERSON_DENIED",
-        "person 'dana' is forbidden: a page record names it, and its machine did not verify it",
+        "person 'dana' is forbidden: unverified machine",
     ];
     expect({
         verified: await personsOf(
