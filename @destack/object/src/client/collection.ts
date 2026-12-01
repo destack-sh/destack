@@ -94,7 +94,7 @@ export const ObjectSource = {
         const refuse = (object: ObjectType, name: string): never => {
             throw ObjectError.of(
                 "METHOD_INVALID",
-                `call of '${object.name}.${name}' is invalid: '${where}' only reads`,
+                `call of '${object.name}.${name}' is invalid: read-only in '${where}'`,
             );
         };
 

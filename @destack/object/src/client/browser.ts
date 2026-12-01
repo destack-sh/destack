@@ -133,7 +133,7 @@ export class ObjectReplicaHandle<
     ): ObjectCollection<Object, Objects[keyof Objects]> {
         // require a type the tab holds
         if (!this.$objects.some((type) => type.same(object))) {
-            throw new TypeError(`the tab has no object '${object.name}'`);
+            throw new TypeError(`object '${object.name}' unknown to the tab`);
         }
 
         return ObjectCollection.of(this.$source, object, this.#moment);

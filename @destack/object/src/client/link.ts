@@ -163,7 +163,7 @@ export class ObjectLink implements ObjectSource {
         if (field !== undefined && scope === undefined) {
             throw ObjectError.of(
                 "READ_INVALID",
-                `read of '${object.name}' over HTTP is invalid: its scope must be given`,
+                `read of '${object.name}' over HTTP is invalid: missing scope`,
             );
         }
         const scoped = field === undefined ? {} : { [field]: scope };
@@ -230,7 +230,7 @@ export class ObjectLink implements ObjectSource {
         if (field !== undefined && input[field] === undefined) {
             throw ObjectError.of(
                 "METHOD_INVALID",
-                `call of '${object.name}.${name}' over HTTP is invalid: '${field}' must be given`,
+                `call of '${object.name}.${name}' over HTTP is invalid: missing '${field}'`,
             );
         }
 
@@ -241,7 +241,7 @@ export class ObjectLink implements ObjectSource {
     static #refuseLive(object: ObjectType): never {
         throw ObjectError.of(
             "READ_INVALID",
-            `live read of '${object.name}' is invalid: over HTTP, without a replica`,
+            `live read of '${object.name}' over HTTP is invalid: must use a replica`,
         );
     }
 }

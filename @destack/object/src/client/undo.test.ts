@@ -447,7 +447,7 @@ test("share an outbox across scopes", async () => {
     expect({ queued, undo, refused }).toEqual({
         queued: 1,
         undo: { space: spaceId, own: undefined },
-        refused: `the client of scope '${spaceId}' runs through its base client`,
+        refused: `cannot run client '${spaceId}': its base client runs it`,
     });
 });
 

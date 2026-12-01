@@ -954,9 +954,7 @@ class Replica<
     async $run(signal: AbortSignal): Promise<void> {
         // refuse running a scope client, whose base runs the shared store
         if (this.#base !== undefined) {
-            throw new TypeError(
-                `the client of scope '${this.$scope}' runs through its base client`,
-            );
+            throw new TypeError(`cannot run client '${this.$scope}': its base client runs it`);
         }
 
         await Promise.all([this.$push(signal), this.$follow(signal)]);
@@ -978,7 +976,7 @@ class Replica<
     ): ObjectCollection<Object, Objects[keyof Objects]> {
         // require a type the client holds
         if (!this.$objects.some((type) => type.same(object))) {
-            throw new TypeError(`the client has no object ${object.name}`);
+            throw new TypeError(`object '${object.name}' unknown to the client`);
         }
 
         return ObjectCollection.of(this.$source, object, this.#moment);
@@ -988,7 +986,9 @@ class Replica<
     $ask(object: ObjectType, name: string, input: JsonObject): Promise<unknown> {
         // refuse a local object, which only its queries read
         if (object.storage === "local") {
-            throw new TypeError(`local object ${object.name} can only be read through its queries`);
+            throw new TypeError(
+                `read of local object '${object.name}' is invalid: must use its queries`,
+            );
         }
 
         return this.#remote.call(this.$scope, this.#recordCall(object, name, input));
@@ -1087,7 +1087,7 @@ class Replica<
     ): Follow {
         // split the query by storage
         if (!this.$objects.some((type) => type.same(object))) {
-            throw new TypeError(`the client has no object ${object.name}`);
+            throw new TypeError(`object '${object.name}' unknown to the client`);
         }
         const split = this.#split(object, query);
         const whole = ObjectQueryInput.parse({
@@ -2011,7 +2011,7 @@ class Replica<
     #routed(object: ObjectType, mutates: boolean): Readonly<Record<string, Method>> {
         // require a known object type
         if (!this.$objects.some((type) => type.same(object))) {
-            throw new TypeError(`the client has no object ${object.name}`);
+            throw new TypeError(`object '${object.name}' unknown to the client`);
         }
 
         return Object.fromEntries(
