@@ -163,17 +163,19 @@ export function refuseLostWrite(path: string): never {
 
 ## Conventions
 
-A message fills its condition's shape with the facts of the failed call.
+### Messages
 
-| Rule                                         | Write                                                               | Not                                          |
-| -------------------------------------------- | ------------------------------------------------------------------- | ----------------------------------------------------- |
-| The noun is the thing acted on.              | `claim 'destack' is forbidden: machine 'release' cannot resolve it` | `permission 'resolve' is forbidden`          |
-| The clause after the colon adds a fact.      | `'x-key' header is invalid: it is not base64`                       | `'x-key' header is invalid: it is not valid` |
-| `<who>` is a subject, by its type and name.  | `machine 'release' cannot resolve it`                               | `the caller cannot resolve it`               |
-| Each check has its own message.              | `token is invalid: it must expire after its issue`                  | one sentence for every check of a token      |
-| A `BROKEN` message states the fact it found. | `compiler returned 'ready' for a 'build' request`                   | `unexpected compiler result`                 |
+A message says what failed and why; shared messages live in one method (such as `PermissionReference.forbidden`).
 
-A message thrown from more than one place has one producer: a verb on its noun, such as `PermissionReference.forbidden`.
+| Rule                                     | Example                                                           |
+| ---------------------------------------- | ----------------------------------------------------------------- |
+| The noun is the thing acted on.          | `claim 'destack' is forbidden: unresolvable by machine 'release'` |
+| The clause states the rule.              | `'x-key' header is invalid: must be base64`                       |
+| A missing piece is `missing <what>`.     | `request is invalid: missing client`                              |
+| The clause stands alone.                 | `measured key is required: 'sum' fold`                            |
+| A subject is its type and name.          | `machine 'release'`                                               |
+| Each check has its own message.          | `token is invalid: must expire after its issue`                   |
+| A `BROKEN` message states what it found. | `compiler returned 'ready' for a 'build' request`                 |
 
 ## Comparison
 
