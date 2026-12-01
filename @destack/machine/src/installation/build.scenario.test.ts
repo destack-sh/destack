@@ -1,3 +1,4 @@
+import { Scope } from "@destack/sync";
 import { Failure } from "@destack/error";
 import { Commit, Identifier, schema, Digest } from "@destack/schema";
 import { expect, Recording, test } from "@destack/test";
@@ -35,6 +36,7 @@ test("retain each source's latest builds and every build a revision applies", as
                         destack: import.meta.destack.package.version,
                     }),
                     commit,
+                    runnerScope: Scope.universe.id,
                     runnerId: fixture.machine.id,
                     outputs: ["bun"],
                     state: image === null ? "failed" : "succeeded",
@@ -135,6 +137,7 @@ test("decide the retention of many builds in at most two statements and one rete
                             destack: import.meta.destack.package.version,
                         }),
                         commit,
+                        runnerScope: Scope.universe.id,
                         runnerId: fixture.machine.id,
                         outputs: ["bun" as const],
                         state: "succeeded" as const,

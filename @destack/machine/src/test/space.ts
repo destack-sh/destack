@@ -2100,6 +2100,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
                         destack: import.meta.destack.package.version,
                     }),
                     commit: source.commit,
+                    runnerScope: Scope.universe.id,
                     runnerId: this.machine.id,
                     outputs: ["bun"],
                     state: "succeeded",
