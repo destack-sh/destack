@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { BunEnvironment } from "../bun.ts";
 import { BunNetwork } from "./bun.ts";
 import { Simulation } from "../simulation/index.ts";
-import { testWorldOptions } from "@destack/test/world";
+import { testSimulationOptions } from "@destack/test/world";
 
 /** The host's network, with no proxy variables. */
 const NETWORK = new BunNetwork({});
@@ -22,7 +22,7 @@ test("fetch over Unix sockets", async () => {
     try {
         const response = await NETWORK.fetch(new Request("http://localhost/"), { unix });
         await using simulation = new Simulation({
-            world: testWorldOptions(),
+            ...testSimulationOptions(),
             seed: 1,
             start: START,
         });

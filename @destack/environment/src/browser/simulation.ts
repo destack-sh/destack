@@ -1,4 +1,11 @@
 import { present } from "@destack/schema";
+import { Compression } from "../compression/compression.ts";
+import { Crypto } from "../crypto/crypto.ts";
+import type { Network } from "../network/network.ts";
+import type { ProcessOptions } from "../process/simulated.ts";
+import type { Server } from "../server/server.ts";
+import type { SimulationRuntime } from "../simulation/runtime.ts";
+import { BrowserEnvironment } from "./environment.ts";
 import type { Display } from "./display/display.ts";
 import type { NavigateOptions, Navigation, NavigationEntry } from "./navigation/navigation.ts";
 import type { Broadcast, BroadcastPort } from "./broadcast/broadcast.ts";
@@ -550,5 +557,74 @@ export class BrowserSimulation {
         this.#environments.set(node, environment);
 
         return environment;
+    }
+}
+
+/** The runtime a page's nodes run on: a fixed build. */
+const PAGE_RUNTIME = { revision: "0".repeat(40), isStandalone: false } as const;
+
+/** A page running simulations: worlds in memory, on the platform's crypto and network. */
+export class BrowserSimulationRuntime implements SimulationRuntime {
+    /** The platform's WebCrypto operations. */
+    readonly crypto = Crypto.system;
+    /** The platform's compression streams. */
+    readonly compression = Compression.system;
+    /** The server of a page, which cannot listen. */
+    readonly server: Server = {
+        http: () => {
+            throw new TypeError("a page cannot listen for requests");
+        },
+        socket: async () => {
+            throw new TypeError("a page cannot listen for connections");
+        },
+    };
+
+    /** The host's process, which a page has none of. */
+    readonly host = undefined;
+
+    /** Find no command, as a page has no host files. */
+    which(): undefined {
+        return undefined;
+    }
+
+    /** The page's own network. */
+    get network(): Network {
+        return BrowserEnvironment.system.network;
+    }
+
+    /** Name a world's root and home, which live in memory. */
+    open(name: string): { readonly root: string; readonly home: string } {
+        const root = `/destack-simulation-${name}`;
+
+        return { root, home: `${root}/home` };
+    }
+
+    /** Remove a world's root, which a page keeps in memory alone. */
+    remove(): Promise<void> {
+        return Promise.resolve();
+    }
+
+    /** Refuse the host's files, which a page lacks. */
+    files(): never {
+        throw new TypeError("a page has no files of its own: keep a world's files in memory");
+    }
+
+    /** Read the process a node runs as: the page's, in the world's root. */
+    process(root: string, home: string): ProcessOptions {
+        return {
+            arguments: [],
+            variables: { HOME: home },
+            workingDirectory: root,
+            id: 1,
+            userId: undefined,
+            executable: "",
+            script: "",
+            runtime: PAGE_RUNTIME,
+        };
+    }
+
+    /** Refuse a bridge, as a page runs no host processes. */
+    bridge(): never {
+        throw new TypeError("a page runs no host processes to bridge");
     }
 }

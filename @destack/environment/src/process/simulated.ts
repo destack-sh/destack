@@ -1,5 +1,5 @@
 import type { Scheduler } from "../scheduler/scheduler.ts";
-import { BunProcess } from "./bun.ts";
+import type { SimulationRuntime } from "../simulation/runtime.ts";
 import { ProcessError } from "./error.ts";
 import {
     type Input,
@@ -81,8 +81,8 @@ export class SimulatedProcess implements Process {
     readonly #listeners = new Map<Signal, Set<() => void>>();
     /** The listeners of failures nothing caught. */
     readonly #failures = new Set<(error: unknown) => Promise<void> | void>();
-    /** The host's process, which starts the children and loads the modules. */
-    readonly #host = new BunProcess();
+    /** The runtime, whose host process starts the children and loads the modules. */
+    readonly #runtime: Pick<SimulationRuntime, "host" | "which">;
     /** The scheduler each child's long operations count on. */
     readonly #scheduler: Scheduler;
     /** The ids of the children the node started that have not exited. */
@@ -94,7 +94,14 @@ export class SimulatedProcess implements Process {
     }
 
     /** Give a node its process from given values, its children counted on a scheduler. */
-    constructor(options: ProcessOptions, scheduler: Scheduler) {
+    constructor(
+        options: ProcessOptions,
+        scheduler: Scheduler,
+        runtime: Pick<SimulationRuntime, "host" | "which">,
+    ) {
+        // keep the runtime
+        this.#runtime = runtime;
+
         // store the given values
         this.arguments = options.arguments;
         this.variables = options.variables;
@@ -135,9 +142,18 @@ export class SimulatedProcess implements Process {
         this.stderr = SimulatedProcess.#output(terminal);
     }
 
+    /** Read the runtime's host process, refusing a runtime without, such as a page. */
+    get #host(): Process {
+        if (this.#runtime.host === undefined) {
+            throw new TypeError("this runtime runs no host processes");
+        }
+
+        return this.#runtime.host;
+    }
+
     /** Find a command on the process's search path, on the host's files. */
     which(command: string): string | undefined {
-        return BunProcess.which(command, this.variables["PATH"]);
+        return this.#runtime.which(command, this.variables["PATH"]);
     }
 
     /** Report whether the host's loader finds a shared library. */

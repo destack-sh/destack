@@ -170,6 +170,8 @@ export class SimulatedTelemetry implements Telemetry {
     readonly #spans = new InMemorySpanExporter();
     /** The emitted log records. */
     readonly #logs = new InMemoryLogRecordExporter();
+    /** The further processors each log record passes through, such as a readback's. */
+    readonly #processors: readonly LogRecordProcessor[];
     /** The readers collecting the world's metrics and each host's. */
     readonly #readers: CollectedMetrics[] = [];
     /** The host duration of every ended span. */
@@ -182,9 +184,14 @@ export class SimulatedTelemetry implements Telemetry {
     readonly #hosts = new Map<string, Telemetry>();
 
     /** Record a world's telemetry in memory, drawing identifiers from its clock and randomness. */
-    constructor(environment: { readonly clock: Clock; readonly random: Random }) {
-        // set the clock, and record every span, record and metric in memory
+    constructor(environment: {
+        readonly clock: Clock;
+        readonly random: Random;
+        readonly processors?: readonly LogRecordProcessor[];
+    }) {
+        // set the clock and the further processors, and record every span, record and metric in memory
         this.clock = environment.clock;
+        this.#processors = environment.processors ?? [];
         this.#identifiers = new TraceIdGenerator(environment);
         const providers = this.#providers(resourceFromAttributes({}));
         this.tracers = providers.tracers;
@@ -251,6 +258,7 @@ export class SimulatedTelemetry implements Telemetry {
                 processors: [
                     new SimpleLogRecordProcessor({ exporter: this.#logs }),
                     this.#exceptions,
+                    ...this.#processors,
                 ],
             }),
         };

@@ -1,32 +1,27 @@
-import { BunCrypto } from "../crypto/bun.ts";
-import { mkdirSync, realpathSync } from "node:fs";
-import { rm } from "node:fs/promises";
-import { join } from "node:path";
 import { Crypto } from "../crypto/crypto.ts";
 import { Environment, type HostCapability } from "../environment/environment.ts";
 import type { Host } from "../host/host.ts";
-import { BunFileSystem } from "../file/bun.ts";
-import { BunProcess } from "../process/bun.ts";
 import { SimulatedOpener } from "../opener/opener.ts";
 import { SimulatedWorkerHost } from "../worker/simulated.ts";
-import { SimulatedCompression } from "../compression/simulated.ts";
 import { MemoryFileSystem } from "../file/memory.ts";
-import { SimulatedFileSystem } from "../file/simulated.ts";
 import { SimulatedTelemetry } from "../telemetry/simulated.ts";
 import { type ProcessOptions, SimulatedProcess } from "../process/simulated.ts";
 import { SimulatedClock } from "../clock/simulated.ts";
 import { SeverityNumber } from "@opentelemetry/api";
-import { SIMULATION_SCOPE, SimulatedScheduler } from "../scheduler/simulated.ts";
+import { SIMULATION_SCOPE, SITES_VARIABLE, SimulatedScheduler } from "../scheduler/simulated.ts";
 import { SimulatedNetwork } from "../network/simulated.ts";
-import { HostBridge } from "./bridge.ts";
+import type { SimulationBridge, SimulationFiles, SimulationRuntime } from "./runtime.ts";
 import { InstrumentedProcess } from "../process/instrumented.ts";
 import type { Process } from "../process/process.ts";
 import { SimulatedRandom } from "../random/simulated.ts";
 import { Random } from "../random/random.ts";
-import type { World, WorldStep } from "../world/world.ts";
+import type { SimulationStep } from "./step.ts";
+import { LineExporter } from "../telemetry/line.ts";
+import type { SimulationImage } from "./image.ts";
+import type { JsonValue } from "@destack/schema";
 import { Clock } from "../clock/clock.ts";
 import { yieldToEventLoop } from "../clock/wait.ts";
-import { WorldOptions } from "./options.ts";
+import type { ReadableSpan } from "@opentelemetry/sdk-trace";
 
 /** The node a bridged host process's requests come from. */
 const BRIDGE_NODE = "host";
@@ -58,17 +53,14 @@ const HOST: Omit<Host, "home"> = {
     load: () => [0, 0, 0],
 };
 
+/** The variable that runs every world with jitter, exposing unscheduled real work, when `1`. */
+const JITTER_VARIABLE = "DESTACK_SIMULATION_JITTER";
+
+/** The variable that prints each world's span tree and histograms as it ends, when `tree`. */
+const TELEMETRY_VARIABLE = "DESTACK_TELEMETRY";
+
 /** The marker a world's root takes in its fingerprint, the same in every play. */
 const ROOT = "<root>";
-
-/** The directory of simulation roots: a 56-byte root and 38-byte socket fit a 104-byte sun_path. */
-const ROOT_DIRECTORY = "/tmp";
-
-/** The name every simulation root starts with. */
-const ROOT_NAME = "destack-simulation-";
-
-/** The prefix of this process's simulation roots, each named after the process that owns it. */
-const ROOT_PREFIX = BunFileSystem.owned(ROOT_NAME);
 
 /** The random bytes of a simulation root's name: 64 bits, distinct across any run's simulations. */
 const ROOT_BYTES = 8;
@@ -87,9 +79,6 @@ const LOCALE = "en-US";
 
 /** The time zone every node of a simulation formats in unless it gives another. */
 const TIME_ZONE = "UTC";
-
-/** The runtime every node runs on unless the simulation gives another process: a fixed build. */
-const RUNTIME = { revision: "0".repeat(40), isStandalone: false } as const;
 
 /** Something that happened in a simulation, in the order it happened. */
 export type SimulationEvent =
@@ -281,8 +270,16 @@ export interface SimulationOptions {
     readonly longStallTimeout?: number;
     /** The turns world work may spin between completions before it fails as busy. */
     readonly livelockTurns?: number;
-    /** The options the run gives every world: jitter and readback. */
-    readonly world: WorldOptions;
+    /** The runtime the simulation runs on, such as Bun or a page. */
+    readonly runtime: SimulationRuntime;
+    /** Whether real work settles after a seeded random real delay, exposing untracked real work. */
+    readonly isJittered?: boolean;
+    /** Whether each work records where it began, which the world's failures list. */
+    readonly isRecordingSites?: boolean;
+    /** The stream the world's span tree and histograms go to as it ends, none when absent. */
+    readonly readback?: Process["stderr"];
+    /** Export the world's host spans as it ends, none when absent. */
+    readonly export?: (spans: readonly ReadableSpan[]) => Promise<void>;
     /** Whether the world's telemetry records its events and tracked work, off by default. */
     readonly isTracing?: boolean;
     /** The most each node's clock is off the world's and drifts from it, none by default. */
@@ -292,6 +289,30 @@ export interface SimulationOptions {
     /** Whether host processes reach the world's network through a proxy, off by default. */
     readonly isBridged?: boolean;
 }
+
+/** The options of simulations. */
+export const SimulationOptions = {
+    /** Read the options a run gives every world from its process's variables, on a runtime. */
+    of(
+        process: Pick<Process, "variables"> & Partial<Pick<Process, "stderr">>,
+        runtime: SimulationRuntime,
+        exported: ((spans: readonly ReadableSpan[]) => Promise<void>) | undefined,
+    ): Pick<
+        SimulationOptions,
+        "runtime" | "isJittered" | "isRecordingSites" | "readback" | "export"
+    > {
+        const { variables, stderr } = process;
+        const isTree = variables[TELEMETRY_VARIABLE] === "tree";
+
+        return {
+            runtime,
+            isJittered: variables[JITTER_VARIABLE] === "1",
+            isRecordingSites: variables[SITES_VARIABLE] === "1",
+            ...(isTree && stderr !== undefined ? { readback: stderr } : {}),
+            ...(exported === undefined ? {} : { export: exported }),
+        };
+    },
+};
 
 /** How far nodes' clocks stray from the world's: each node draws its offset and drift within. */
 export interface Skew {
@@ -324,7 +345,7 @@ export class Simulation {
     /** Each skewed node's view of the world's clock, which a bump moves. */
     readonly #views = new Map<string, ReturnType<SimulatedClock["view"]>>();
     /** Each node's files, whose locks its crash releases. */
-    readonly #files = new Map<string, MemoryFileSystem | SimulatedFileSystem>();
+    readonly #files = new Map<string, SimulationFiles>();
     /** The telemetry every node emits, recorded in memory. */
     readonly telemetry: SimulatedTelemetry;
     /** How the nodes run, as given, which a fork runs with too. */
@@ -334,9 +355,12 @@ export class Simulation {
     /** The machine each node runs on, with its home in the world's root unless given. */
     readonly #host: Host;
     /** Whether this process removed ended processes' roots, which it does once. */
-    static #isPruned = false;
     /** The nodes, by name. */
     readonly #nodes = new Map<string, SimulatedNode>();
+    /** How each mount writes its durable state into an image, by its name. */
+    readonly #mounts = new Map<string, (directory: string) => Promise<JsonValue>>();
+    /** What each mount wrote into the image the world started from, none in a fresh world. */
+    #restored: Readonly<Record<string, JsonValue>> = {};
     /** The listeners of node crashes. */
     readonly #crashListeners = new Set<(node: string) => void>();
     /** Move the world's clock, which its loop alone does. */
@@ -360,7 +384,7 @@ export class Simulation {
     /** The failure of the loop, refusing later waits, thrown at dispose unless a wait took it. */
     #failure: { readonly error: unknown; readonly isTaken: boolean } | undefined;
     /** The proxy host processes reach the world's network through, absent unless bridged. */
-    readonly #bridge: HostBridge | undefined;
+    readonly #bridge: SimulationBridge | undefined;
     /** The world's disposal, absent until it began. */
     #disposed: Promise<void> | undefined;
     /** The events that happened, traced or not, which the loop reads as progress. */
@@ -380,17 +404,32 @@ export class Simulation {
         const identifiers = new SimulatedRandom(
             SimulatedRandom.split(options.seed, TELEMETRY_LABEL),
         );
-        this.telemetry = new SimulatedTelemetry({ clock: this.clock, random: identifiers });
+        // stream the world's log records as lines when the run reads it back
+        const { readback } = options;
+        const processors =
+            readback === undefined
+                ? []
+                : [new LineExporter((line) => readback.writeSync(line)).processor];
+        this.telemetry = new SimulatedTelemetry({
+            clock: this.clock,
+            random: identifiers,
+            processors,
+        });
         this.#options = options;
         this.scheduler = new SimulatedScheduler({
             isOrdered: true,
             world: this,
-            ...(options.world.isJittered ? { jitter: options.seed } : {}),
-            isRecordingSites: options.world.isRecordingSites,
+            ...(options.isJittered === true ? { jitter: options.seed } : {}),
+            isRecordingSites: options.isRecordingSites === true,
             ...(options.isTracing === true ? { telemetry: this.telemetry } : {}),
         });
-        this.network = new SimulatedNetwork(this.clock, this.scheduler, this.random, (event) =>
-            this.record(event),
+        const { runtime } = options;
+        this.network = new SimulatedNetwork(
+            this.clock,
+            this.scheduler,
+            this.random,
+            runtime,
+            (event) => this.record(event),
         );
         this.opener = new SimulatedOpener();
         this.workers = new SimulatedWorkerHost({
@@ -401,10 +440,8 @@ export class Simulation {
 
         // give the nodes their process, machine and a root for their files
         const name = crypto.getRandomValues(new Uint8Array(ROOT_BYTES)).toHex();
-        Simulation.#prune();
-        this.root = join(realpathSync(ROOT_DIRECTORY), `${ROOT_PREFIX}${name}`);
-        const home = join(this.root, "home");
-        mkdirSync(home, { recursive: true });
+        const { root, home } = runtime.open(name);
+        this.root = root;
         this.#memory =
             options.files === "memory"
                 ? MemoryFileSystem.create({
@@ -418,11 +455,11 @@ export class Simulation {
         // bridge host processes into the world's network when asked
         this.#bridge =
             options.isBridged === true
-                ? new HostBridge(join(this.root, "bridge"), (request) =>
+                ? runtime.bridge(this.root, (request) =>
                       this.environment(BRIDGE_NODE).network.fetch(request),
                   )
                 : undefined;
-        const process = options.process ?? Simulation.#hostProcess(this.root, home);
+        const process = options.process ?? runtime.process(this.root, home);
         this.#process = {
             ...process,
             variables: { ...process.variables, ...this.#bridge?.variables },
@@ -433,22 +470,41 @@ export class Simulation {
         this.#moving = this.#move();
     }
 
-    /** Fork a recorded world by a label into a world of the split seed at the recorded time. */
-    static fork(
-        recorded: { readonly seed: number; readonly start: number },
-        label: string,
-        options: SimulationOptions,
-    ): Simulation {
-        return new Simulation({
+    /** Start a world from an image at its time, its seed split by a label, its mounts restored. */
+    static restore(image: SimulationImage, label: string, options: SimulationOptions): Simulation {
+        const restored = new Simulation({
             ...options,
-            seed: SimulatedRandom.split(recorded.seed, label),
-            start: recorded.start,
+            seed: SimulatedRandom.split(image.seed, label),
+            start: image.time,
         });
+        restored.#restored = image.mounts;
+
+        return restored;
     }
 
-    /** Fork this world by a label into a world of the split seed at this world's time. */
-    fork(label: string): Simulation {
-        return Simulation.fork({ seed: this.seed, start: this.clock.now() }, label, this.#options);
+    /** Mount durable state by a name: how it writes itself below a directory into its record. */
+    mount(name: string, write: (directory: string) => Promise<JsonValue>): void {
+        if (this.#mounts.has(name)) {
+            throw new TypeError(`the world already mounts '${name}'`);
+        }
+        this.#mounts.set(name, write);
+    }
+
+    /** Read a mount's record from the image the world started from, absent in a fresh world. */
+    restored(name: string): JsonValue | undefined {
+        return this.#restored[name];
+    }
+
+    /** Image the world at its time: each mount written below the directory, by its name. */
+    async image(directory: string): Promise<SimulationImage> {
+        const time = this.clock.now();
+        const written = await Promise.all(
+            [...this.#mounts].map(
+                async ([name, write]) => [name, await write(`${directory}/${name}`)] as const,
+            ),
+        );
+
+        return { seed: this.seed, time, mounts: Object.fromEntries(written) };
     }
 
     /** Stop the world's loop, remove the nodes' files, and stop the telemetry's context, once. */
@@ -462,7 +518,10 @@ export class Simulation {
     async #dispose(): Promise<void> {
         // export what the world spent and stop the loop, then remove the files however it stopped
         try {
-            await this.#options.world.end(this.telemetry);
+            if (this.#options.readback !== undefined) {
+                this.#options.readback.writeSync(`${await this.telemetry.describe()}\n`);
+            }
+            await this.#options.export?.(this.telemetry.hostSpans);
             this.#isRunning = false;
             this.#wake?.();
             await this.#moving;
@@ -471,7 +530,7 @@ export class Simulation {
             this.telemetry.context.disable();
             this.#bridge?.close();
         } finally {
-            await rm(this.root, { recursive: true, force: true });
+            await this.#options.runtime.remove(this.root);
         }
 
         // refuse a failure no wait took
@@ -536,9 +595,9 @@ export class Simulation {
             clock: this.#clockOf(name),
             scheduler,
             random,
-            crypto: Crypto.run(BunCrypto, scheduler),
+            crypto: Crypto.run(this.#options.runtime.crypto, scheduler),
             network: this.network.of(name),
-            compression: SimulatedCompression,
+            compression: this.#options.runtime.compression,
             telemetry: this.telemetry.host(name),
             locale: this.#options.locale ?? LOCALE,
             timeZone: this.#options.timeZone ?? TIME_ZONE,
@@ -548,7 +607,7 @@ export class Simulation {
             host: this.#host,
             opener: this.opener.of(name),
         };
-        const spawn = () => new SimulatedProcess(this.#process, scheduler);
+        const spawn = () => new SimulatedProcess(this.#process, scheduler, this.#options.runtime);
         const instrumented = Environment.instrument(effects, effects.telemetry);
         const node = new SimulatedNode(name, this, instrumented, spawn, () => this.#release(name));
         this.#nodes.set(name, node);
@@ -556,37 +615,32 @@ export class Simulation {
         return node;
     }
 
-    /** Start a world's simulation from its seed and start, its steps left to take. */
-    static of(world: World<unknown>, options: SimulationOptions): Simulation {
-        return new Simulation({ ...options, seed: world.seed, start: world.start });
-    }
-
-    /** Take a step every world shares, then wait for the world's next idle point. */
-    async take(step: WorldStep): Promise<void> {
-        // run the world on time, or move its clock at once
+    /** Take one of its own steps, then wait for the world's next idle point. */
+    async take(step: SimulationStep): Promise<void> {
+        // wait on time, or move the clock at once
         const { network } = this;
-        if (step.action === "run") {
-            await this.run(this.clock.now() + step.milliseconds);
-        } else if (step.action === "jump") {
-            await this.jump(this.clock.now() + step.milliseconds);
+        if ("wait" in step) {
+            await this.run(this.clock.now() + step.wait);
+        } else if ("jump" in step) {
+            await this.jump(this.clock.now() + step.jump);
         }
         // cut, join or isolate nodes
-        else if (step.action === "partition") {
-            network.partition(...step.nodes);
-        } else if (step.action === "heal") {
-            network.heal(...(step.nodes ?? []));
-        } else if (step.action === "isolate") {
-            network.isolate(step.node);
-        } else if (step.action === "rejoin") {
-            network.rejoin(step.node);
+        else if ("partition" in step) {
+            network.partition(...step.partition);
+        } else if ("heal" in step) {
+            network.heal(...step.heal);
+        } else if ("isolate" in step) {
+            network.isolate(step.isolate);
+        } else if ("rejoin" in step) {
+            network.rejoin(step.rejoin);
         }
         // crash a node, degrade the network, or bump a node's clock
-        else if (step.action === "crash") {
-            this.node(step.node).crash();
-        } else if (step.action === "degrade") {
-            network.degrade(step);
+        else if ("crash" in step) {
+            this.node(step.crash).crash();
+        } else if ("degrade" in step) {
+            network.degrade(step.degrade);
         } else {
-            this.bump(step.node, step.milliseconds);
+            this.bump(step.bump.node, step.bump.milliseconds);
         }
 
         await this.idle();
@@ -608,9 +662,10 @@ export class Simulation {
     }
 
     /** Make a node's files: a view of the world's memory, or the host's below its root. */
-    #filesOf(node: string): MemoryFileSystem | SimulatedFileSystem {
+    #filesOf(node: string): SimulationFiles {
         const files =
-            this.#memory?.view() ?? new SimulatedFileSystem(this.root, this.scheduler, this.random);
+            this.#memory?.view() ??
+            this.#options.runtime.files(this.root, this.scheduler, this.random);
         this.#files.set(node, files);
 
         return files;
@@ -843,36 +898,6 @@ export class Simulation {
             this.#jump = undefined;
             this.#failure = { error, isTaken };
         }
-    }
-
-    /** Remove the roots of ended processes, once per process before its first root. */
-    static #prune(): void {
-        if (!Simulation.#isPruned) {
-            Simulation.#isPruned = true;
-            BunFileSystem.prune(ROOT_NAME, realpathSync(ROOT_DIRECTORY));
-        }
-    }
-
-    /** Read the process a node runs as without another, with the host's paths and executable. */
-    static #hostProcess(root: string, home: string): ProcessOptions {
-        // take the host's search path, refusing a host without one
-        const host = new BunProcess();
-        const { PATH } = host.variables;
-        if (PATH === undefined) {
-            throw new TypeError("the host process has no PATH");
-        }
-
-        // put the home and the working directory in the world's root
-        return {
-            arguments: [],
-            variables: { PATH, HOME: home },
-            workingDirectory: root,
-            id: 1,
-            userId: host.userId,
-            executable: host.executable,
-            script: host.script,
-            runtime: RUNTIME,
-        };
     }
 
     /** Run pending work until a macrotask turn passes without progress or real work in flight. */

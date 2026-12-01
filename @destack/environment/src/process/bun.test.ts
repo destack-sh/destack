@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { expect, test } from "@destack/test";
 import { Simulation } from "../simulation/index.ts";
 import { BunProcess } from "./bun.ts";
-import { testWorldOptions } from "@destack/test/world";
+import { testSimulationOptions } from "@destack/test/world";
 
 /** The start of the simulated clock. */
 const START = Date.UTC(2026, 9, 24);
@@ -19,7 +19,7 @@ await parent.disconnected;
 test("echo through a connected child", async () => {
     // start the echoing child connected
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });

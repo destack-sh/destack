@@ -13,6 +13,8 @@
         "./browser": "./src/browser/index.ts",
         "./baseline": "./src/browser/baseline/install.ts",
         "./simulation": "./src/simulation/index.ts",
+        "./simulation/step": "./src/simulation/step.ts",
+        "./simulation/bun": "./src/simulation/bun.ts",
         "./browser/simulation": "./src/browser/simulation.ts",
         "./workerd": "./src/workerd/index.ts",
         "./destack.json": "./destack.json"

@@ -13,6 +13,14 @@
             "runtimes": ["bun"],
             "internal": true
         },
+        "./simulation/step": {
+            "runtimes": ["browser", "bun", "workerd"],
+            "internal": true
+        },
+        "./simulation/bun": {
+            "runtimes": ["bun"],
+            "internal": true
+        },
         "./browser": {
             "runtimes": ["browser", "bun", "workerd"],
             "internal": true

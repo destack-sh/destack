@@ -1,6 +1,6 @@
 import { expect, test } from "@destack/test";
 import { Simulation } from "../simulation/simulation.ts";
-import { testWorldOptions } from "@destack/test/world";
+import { testSimulationOptions } from "@destack/test/world";
 
 /** The start of the world, in UTC epoch milliseconds. */
 const START = Date.UTC(2026, 9, 1);
@@ -11,7 +11,7 @@ const MODULE = new URL("https://app.test/echo.worker.js");
 test("run a worker on its node", async () => {
     // define a body echoing each message with its node's time
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -47,7 +47,7 @@ test("run a worker on its node", async () => {
 test("report a failing worker", async () => {
     // define a body failing as it starts, as a worker failing to load does
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });

@@ -15,14 +15,18 @@ const OPTIONS = {
     runtime: { revision: "0".repeat(40), isStandalone: false },
 } as const;
 
+/** A runtime without host processes, as a page is. */
+const PAGE = { host: undefined, which: () => undefined };
+
 test("report terminal size and raw mode", async () => {
     // run one process on a terminal and one on a pipe
     await using simulation = testSimulation();
     const terminal = new SimulatedProcess(
         { ...OPTIONS, terminal: TerminalSize.VT100 },
         simulation.scheduler,
+        PAGE,
     );
-    const piped = new SimulatedProcess(OPTIONS, simulation.scheduler);
+    const piped = new SimulatedProcess(OPTIONS, simulation.scheduler, PAGE);
 
     // switch the terminal to raw mode, and refuse it on the pipe
     terminal.stdin.setRawMode(true);

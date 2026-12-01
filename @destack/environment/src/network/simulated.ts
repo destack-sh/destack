@@ -1,5 +1,3 @@
-import { BunNetwork } from "./bun.ts";
-import { BunServer } from "../server/bun.ts";
 import { Network } from "./network.ts";
 import type {
     Listener,
@@ -22,15 +20,13 @@ import {
     type Socket,
 } from "./socket/socket.ts";
 import { Random } from "../random/random.ts";
-import { SimulatedCompression } from "../compression/simulated.ts";
+import type { Compression } from "../compression/compression.ts";
+import type { SimulationRuntime } from "../simulation/runtime.ts";
 import { copyRequest } from "./request.ts";
 import type { SimulatedClock } from "../clock/simulated.ts";
 import type { Scheduler } from "../scheduler/scheduler.ts";
 import type { SimulationEvent } from "../simulation/simulation.ts";
 import { WebSocketClosure, MemoryWebSocket } from "./websocket.ts";
-
-/** The host's own network, reaching host processes through Unix sockets, which need no proxy. */
-const HOST_NETWORK = new BunNetwork({});
 
 /** The scheme of a WebSocket over a Unix socket: `ws+unix://<path>:<route>`. */
 const UNIX_WEBSOCKET = "ws+unix:";
@@ -295,20 +291,24 @@ export class SimulatedNetwork {
     readonly #scheduler: Scheduler;
     /** The simulation's randomness, which latency and loss draw from. */
     readonly #random: Random;
+    /** The runtime the simulation runs on, whose network reaches host processes. */
+    readonly #runtime: SimulationRuntime;
     /** Record what happens, in order. */
     readonly #record: (event: SimulationEvent) => void;
 
-    /** Connect the network to its simulation's clock, randomness and trace. */
+    /** Connect the network to its simulation's clock, randomness, runtime and trace. */
     constructor(
         clock: SimulatedClock,
         scheduler: Scheduler,
         random: Random,
+        runtime: SimulationRuntime,
         record: (event: SimulationEvent) => void,
     ) {
         // store the effects the network runs on
         this.#clock = clock;
         this.#scheduler = scheduler;
         this.#random = random;
+        this.#runtime = runtime;
         this.#record = record;
     }
 
@@ -329,7 +329,7 @@ export class SimulatedNetwork {
             fetch: async (request, options) => {
                 // send through a Unix socket on the host to a host process, which may call back in
                 if (options?.unix !== undefined) {
-                    return this.#scheduler.waitUntil(HOST_NETWORK.fetch(request, options));
+                    return this.#scheduler.waitUntil(this.#runtime.network.fetch(request, options));
                 }
 
                 // refuse a private host by its name, the simulated network routing by name
@@ -340,7 +340,9 @@ export class SimulatedNetwork {
                 // decode the response's content encoding, as Bun's fetch does unless asked to keep it
                 const response = await this.#transit(this.#fetch(node, request));
 
-                return options?.decompress === false ? response : decoded(response);
+                return options?.decompress === false
+                    ? response
+                    : decoded(response, this.#runtime.compression);
             },
             connect: (address, options) => {
                 // refuse a private host by its name, the simulated network routing by name
@@ -357,7 +359,7 @@ export class SimulatedNetwork {
             websocket: (url, protocols) =>
                 // open a Unix socket's WebSocket on the host
                 url.startsWith(UNIX_WEBSOCKET)
-                    ? HOST_NETWORK.websocket(url, protocols)
+                    ? this.#runtime.network.websocket(url, protocols)
                     : this.#websocket(node, url, protocols),
             // route by name, each name its own address
             resolve: async (hostname) => [hostname],
@@ -381,7 +383,7 @@ export class SimulatedNetwork {
         const simulated = this.#serve(node, options);
 
         // listen on the host at a free port, counting its answers as the world's work
-        const host = BunServer.http({
+        const host = this.#runtime.server.http({
             ...options,
             port: 0,
             fetch: (request, peer) =>
@@ -400,7 +402,7 @@ export class SimulatedNetwork {
     /** Bridge the host into the world as a node, `<host>.localhost` reaching `https://<host>`. */
     bridge(node: string, options: { readonly port?: number } = {}): Listener {
         // listen on the loopback address, counting each answer as the world's work
-        return BunServer.http<MemoryWebSocket>({
+        return this.#runtime.server.http<MemoryWebSocket>({
             hostname: "127.0.0.1",
             port: options.port ?? 0,
             fetch: (request) => this.#scheduler.task(() => this.#bridged(node, request)),
@@ -1349,7 +1351,7 @@ function refusal(message: string, code: string): TypeError {
 }
 
 /** Decode a response's gzip or deflate encoding, dropping the encoding and length it states. */
-function decoded(response: Response): Response {
+function decoded(response: Response, compression: Compression): Response {
     // keep a response without a body or an encoding the web's streams decode
     const encoding = response.headers.get("content-encoding");
     if (response.body === null || (encoding !== "gzip" && encoding !== "deflate")) {
@@ -1360,7 +1362,7 @@ function decoded(response: Response): Response {
     const headers = new Headers(response.headers);
     headers.delete("content-encoding");
     headers.delete("content-length");
-    const body = response.body.pipeThrough(SimulatedCompression.decompress(encoding));
+    const body = response.body.pipeThrough(compression.decompress(encoding));
 
     return new Response(body, {
         status: response.status,

@@ -6,7 +6,9 @@ import { recordSpanException } from "../telemetry/exception.ts";
 import type { Telemetry } from "../telemetry/telemetry.ts";
 import type { RunOptions, Scheduler } from "./scheduler.ts";
 import type { Simulation } from "../simulation/simulation.ts";
-import { SITES_VARIABLE } from "../simulation/options.ts";
+
+/** The variable that records where each world's work began, listed in its failures, when `1`. */
+export const SITES_VARIABLE = "DESTACK_SIMULATION_SITES";
 
 /** The instrumentation scope of a world's spans and log records. */
 export const SIMULATION_SCOPE = "destack.simulation";
@@ -73,6 +75,7 @@ export class SimulatedScheduler implements Scheduler {
     readonly #telemetry: Telemetry | undefined;
     /** The world the scheduler runs, absent for a scheduler outside one. */
     readonly world: Simulation | undefined;
+    // TODO #Incomplete: a page has no AsyncLocalStorage, which keeps the simulation off pages
     /** The operation the running code started in, absent in the world's own code. */
     readonly #operation = new AsyncLocalStorage<Flight>();
     /** The state of the seeded generator delaying real work's settling, absent without jitter. */
