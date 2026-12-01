@@ -58,7 +58,7 @@ export interface ExceptionItem {
     /** The issue it is grouped into. */
     readonly issue: Identifier<"issue">;
     /** The installation that ran it. */
-    readonly installationId: Identifier<"installation">;
+    readonly installation: { readonly id: Identifier<"installation"> };
     /** The person it happened to, null when unknown. */
     readonly person: string | null;
     /** Its issue's opening and its revision's time. */
@@ -204,7 +204,7 @@ class IssueGroup {
             id: event.id,
             time: event.occurrence.time,
             issue: id,
-            installationId: event.occurrence.installation,
+            installation: { id: event.occurrence.installation },
             person: event.occurrence.person,
             data: {
                 opening: new IssueGroup([event]).opening,

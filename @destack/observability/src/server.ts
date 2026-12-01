@@ -200,7 +200,12 @@ export default implementPackage(observabilityPackage, {
                     const revision =
                         input.lastRevisionId === undefined || !isLatest
                             ? {}
-                            : { lastRevisionId: input.lastRevisionId };
+                            : {
+                                  lastRevision: installationRevision.reference(
+                                      target.scope,
+                                      input.lastRevisionId,
+                                  ),
+                              };
                     const row = await call.update({
                         level: Issue.severest(target.level, input.level),
                         lastSeenAt: Math.max(target.lastSeenAt, input.lastSeenAt),
