@@ -373,7 +373,16 @@ export class CommandContext implements AsyncDisposable {
             "Allow it?",
         ].join("\n");
 
-        return (await this.terminal.prompt.confirm(question)) ? "approve" : "deny";
+        // approve a yes, and refuse with --yes once nothing answers, as every confirmation does
+        const answer = await this.terminal.prompt.confirm(question);
+        if (answer === "unanswered") {
+            throw CliError.of(
+                "COMMAND_BLOCKED",
+                `cannot grant what '${request.package}' asks: nothing answered, so confirm it with --yes`,
+            );
+        }
+
+        return answer === "yes" ? "approve" : "deny";
     }
 
     /** Open a package with the toolchain it pins, as eslint and prettier run the local install. */
@@ -404,13 +413,9 @@ export class CommandContext implements AsyncDisposable {
         return toolchain.Project.open(absolute, this.environment);
     }
 
-    /** Report whether the person confirms a question, asked on a terminal unless approved. */
+    /** Report whether the person confirms a question on a terminal or a pipe, unless approved. */
     async isConfirmed(isApproved: boolean, question: string): Promise<boolean> {
-        return (
-            isApproved ||
-            (this.environment.process.stdin.isTerminal &&
-                (await this.terminal.prompt.confirm(question)))
-        );
+        return isApproved || (await this.terminal.prompt.confirm(question)) === "yes";
     }
 
     /** Find the setting of a name or a package-qualified name, at its latest release. */

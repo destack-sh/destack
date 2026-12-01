@@ -57,3 +57,23 @@ test("cancel input a question still waits on once disposed, ending the question"
         "standard input is invalid: it ended before the answer to 'Code'",
     ]);
 });
+
+test("confirm a piped yes, refuse any other answer, and leave a question unanswered once input ends", async () => {
+    // pipe a yes and a maybe, then end the input
+    const readable = new ReadableStream<Uint8Array>({
+        start: (controller) => {
+            controller.enqueue(new TextEncoder().encode("YES\nmaybe\n"));
+            controller.close();
+        },
+    });
+    const prompt = new Prompt({
+        stdin: { readable, isTerminal: false, setRawMode: refuseRawMode },
+        stderr: SILENT,
+    });
+
+    expect([
+        await prompt.confirm("Delete?"),
+        await prompt.confirm("Delete?"),
+        await prompt.confirm("Delete?"),
+    ]).toEqual(["yes", "no", "unanswered"]);
+});

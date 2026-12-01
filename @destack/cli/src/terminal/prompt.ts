@@ -24,26 +24,42 @@ export class Prompt implements AsyncDisposable {
 
     /** Ask a question on a terminal, or read the next piped line, refusing the end of input. */
     async ask(question: string): Promise<string> {
-        // ask on the terminal, or read silently from a pipe
-        const { stdin, stderr } = this.#process;
-        if (stdin.isTerminal) {
-            await stderr.write(`${question}: `);
-        }
-        this.#lines ??= this.#read();
-        const next = await this.#lines.next();
-        if (next.done === true) {
+        // refuse input that ended before the answer
+        const answer = await this.#answer(question);
+        if (answer === undefined) {
             throw CliError.of(
                 "USAGE_INVALID",
                 `standard input is invalid: it ended before the answer to '${question}'`,
             );
         }
 
-        return next.value.trim();
+        return answer;
     }
 
-    /** Ask a yes or no question, refusing anything but yes. */
-    async confirm(question: string): Promise<boolean> {
-        return (await this.ask(this.#question(question))).toLowerCase() === "yes";
+    /** Ask a yes or no question, unanswered once input ends, which a caller then refuses. */
+    async confirm(question: string): Promise<"yes" | "no" | "unanswered"> {
+        // take yes alone as yes
+        const answer = await this.#answer(this.#question(question));
+        if (answer === undefined) {
+            return "unanswered";
+        }
+
+        return answer.toLowerCase() === "yes" ? "yes" : "no";
+    }
+
+    /** Ask on the terminal, or read silently from a pipe, absent once input ended. */
+    async #answer(question: string): Promise<string | undefined> {
+        // write the question on a terminal alone
+        const { stdin, stderr } = this.#process;
+        if (stdin.isTerminal) {
+            await stderr.write(`${question}: `);
+        }
+
+        // read the next line
+        this.#lines ??= this.#read();
+        const next = await this.#lines.next();
+
+        return next.done === true ? undefined : next.value.trim();
     }
 
     /** Read the rest of standard input as text. */
