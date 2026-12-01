@@ -1,4 +1,4 @@
-import { Duration, schema } from "@destack/schema";
+import { Duration, PlainDate, schema, TimeZone } from "@destack/schema";
 import { Placeholder } from "../sql/index.ts";
 
 /** Microseconds per millisecond. */
@@ -110,53 +110,17 @@ export const now = new Now();
 
 /** Read the start of a moment's day, ISO week or month in its time zone, some days from there. */
 function startOf(moment: Moment, unit: NowUnit, days: number): number {
-    // read the moment's local date and ISO weekday
-    const parts = new Intl.DateTimeFormat("en-US", {
-        timeZone: moment.timeZone,
-        year: "numeric",
-        month: "numeric",
-        day: "numeric",
-    }).formatToParts(moment.now);
-    const part = (type: Intl.DateTimeFormatPartTypes) =>
-        Number(parts.find((each) => each.type === type)?.value);
-    const date = Date.UTC(part("year"), part("month") - 1, part("day"));
-    const weekday = new Date(date).getUTCDay() || 7;
-
-    // step back to the unit's first date and by the days, then to that date's local midnight
+    // step back from the moment's local date to the unit's first date
+    const date = TimeZone.date(moment.timeZone, moment.now);
     const start =
         unit === "day"
             ? date
             : unit === "week"
-              ? date - (weekday - 1) * DAY_MILLISECONDS
-              : Date.UTC(part("year"), part("month") - 1, 1);
-    const first = start + days * DAY_MILLISECONDS;
+              ? PlainDate.add(date, { days: 1 - PlainDate.dayOfWeek(date) })
+              : PlainDate.with(date, { day: 1 });
 
-    return first - offsetOf(first - offsetOf(first, moment.timeZone), moment.timeZone);
-}
+    // move by the days, then to that date's local midnight
+    const first = PlainDate.add(start, { days });
 
-/** Read a time zone's offset from UTC at an instant, in milliseconds. */
-function offsetOf(instant: number, timeZone: string): number {
-    // read the zone's wall clock at the instant as if it were UTC
-    const parts = new Intl.DateTimeFormat("en-US", {
-        timeZone,
-        hourCycle: "h23",
-        year: "numeric",
-        month: "numeric",
-        day: "numeric",
-        hour: "numeric",
-        minute: "numeric",
-        second: "numeric",
-    }).formatToParts(instant);
-    const part = (type: Intl.DateTimeFormatPartTypes) =>
-        Number(parts.find((each) => each.type === type)?.value);
-    const wall = Date.UTC(
-        part("year"),
-        part("month") - 1,
-        part("day"),
-        part("hour"),
-        part("minute"),
-        part("second"),
-    );
-
-    return wall - Math.floor(instant / 1000) * 1000;
+    return TimeZone.instant(moment.timeZone, first, "00:00");
 }
