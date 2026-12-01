@@ -53,7 +53,7 @@ export async function publish(
     const unexpected = files.find((path) => !PUBLIC_PATH.test(path));
     if (unexpected !== undefined) {
         throw new Error(
-            `file '${unexpected}' is invalid: it does not belong in the public release repository`,
+            `file '${unexpected}' is invalid: does not belong in the public release repository`,
         );
     }
     if (!files.includes(TIMESTAMP)) {

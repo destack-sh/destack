@@ -51,7 +51,7 @@ export async function readReleaseCommit(
     // refuse uncommitted changes, as every release is built from a commit
     const changed = await read("git", ["status", "--porcelain"], environment, root);
     if (changed.trim() !== "") {
-        throw new Error(`cannot release '${root}': it has uncommitted changes, commit them first`);
+        throw new Error(`cannot release '${root}': has uncommitted changes, commit them first`);
     }
 
     return await readCommit(root, environment);

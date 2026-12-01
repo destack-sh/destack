@@ -42,7 +42,7 @@ async function removeKeys(environment: Environment<"files" | "process">): Promis
         !basename(directory).startsWith("destack-release-keys-")
     ) {
         throw new Error(
-            "cannot remove the credential directory: it is outside the runner's temporary directory",
+            "cannot remove the credential directory: outside the runner's temporary directory",
         );
     }
     await environment.files.remove(directory, { recursive: true, force: true });
