@@ -372,12 +372,12 @@ test("reserve and confirm a space's names only as the space itself", async () =>
         [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'claim.claim' is forbidden: machine 'universe/machine-01a0f4c2-c400-773f-8013-e748830ef4b5' cannot claim claim 'universe/claim-01a0f4c2-c400-776e-9797-9a45470e54af'",
+            "permission 'claim.claim' is forbidden: machine 'universe/machine-01a0f4c2-c400-773f-8013-e748830ef4b5' cannot claim a new claim in 'universe'",
         ],
         [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'claim.claim' is forbidden: machine 'universe/machine-01a0f4c2-c400-7734-abf3-3afaa5176dc3' cannot claim claim 'universe/claim-01a0f4c2-c400-7773-83ec-a07e1fe614f8'",
+            "permission 'claim.claim' is forbidden: machine 'universe/machine-01a0f4c2-c400-7734-abf3-3afaa5176dc3' cannot claim a new claim in 'universe'",
         ],
         "done",
         { scope: accountId, id: laptop, state: "active" },
