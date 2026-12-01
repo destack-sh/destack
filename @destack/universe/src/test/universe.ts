@@ -39,7 +39,6 @@ import {
 import { AccessContext, Caller, principal } from "@destack/access";
 import { CallKey, ObjectType } from "@destack/object";
 import objectPackage from "@destack/object/package";
-import type { Example } from "@destack/package/declare";
 import { Identifier, present, schema } from "@destack/schema";
 import { RequestId, Scope } from "@destack/sync";
 import type { UniverseDefinition } from "../universe/definition.ts";
@@ -642,43 +641,6 @@ export class TestUniverse implements AsyncDisposable {
         const codes = await this.mail.codes();
 
         return present(codes.at(-1), "a mailed code").otp;
-    }
-
-    /** Make an example's calls in the person's account as the person, each through their client. */
-    async given(example: Pick<Example, "objects">, person: TestPerson): Promise<void> {
-        for (const [scope, calls] of Object.entries(example.objects)) {
-            // refuse calls in a scope the universe does not serve
-            if (scope !== "account") {
-                throw new TypeError(
-                    `the test universe serves accounts alone, not the example's '${scope}'`,
-                );
-            }
-
-            // call each method as the person in their account, through the package's client
-            for (const { object, method, input } of calls) {
-                const served = this.#types.get(object.name);
-                if (served === undefined) {
-                    throw new TypeError(`the test universe serves no object type ${object.name}`);
-                }
-                const { type, handle } = served;
-                const procedure: unknown = Reflect.get(
-                    Reflect.get(person.client(handle), type.key),
-                    method,
-                );
-                if (typeof procedure !== "function") {
-                    throw new TypeError(`${type.name} has no method '${method}'`);
-                }
-                await Reflect.apply(procedure, undefined, [
-                    {
-                        ...type.in(person.account),
-                        ...(type.method(method).mutates
-                            ? { requestId: RequestId.create(this.environment) }
-                            : {}),
-                        ...input,
-                    },
-                ]);
-            }
-        }
     }
 
     /** Open a region's managed machine following the directory, from a world when restored. */

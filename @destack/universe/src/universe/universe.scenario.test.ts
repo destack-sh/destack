@@ -87,32 +87,6 @@ test("apply a definition once", async () => {
     });
 });
 
-test("sign up and call examples", async () => {
-    // start the universe and sign ada up, as a native client signs a new person in
-    await using started = await TestUniverse.open();
-    const ada = await started.signIn("ada@example.test");
-
-    // make a group in her personal account through the example's calls, then settle
-    await started.given(
-        { objects: { account: [{ object: group, method: "create", input: { name: "Friends" } }] } },
-        ada,
-    );
-    await started.simulation.idle();
-
-    // read the group as ada, and refuse a scope or a type the universe does not serve
-    const listed = await ada.client(accountPackage).group.findMany({ scope: ada.account });
-    expect(listed.map((item) => item.name)).toEqual(["Friends"]);
-    await expect(started.given({ objects: { space: [] } }, ada)).rejects.toThrow(
-        new TypeError("the test universe serves accounts alone, not the example's 'space'"),
-    );
-    await expect(
-        started.given(
-            { objects: { account: [{ object: { name: "ledger" }, method: "create", input: {} }] } },
-            ada,
-        ),
-    ).rejects.toThrow(new TypeError("the test universe serves no object type ledger"));
-});
-
 test("place a person's home", async () => {
     // sign ada up and follow the directory as the region's machine
     await using started = await TestUniverse.open();
