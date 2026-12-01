@@ -74,30 +74,28 @@ A host's `commentCount` field counts its comments, and a comment's `reactionCoun
 Start a thread with a mention, reply, and resolve it.
 
 ```ts
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { Identifier } from "@destack/schema";
 import type socialPackage from "@destack/social/package";
 import type { ObjectReference, Subject } from "@destack/sync";
 
 /** Ask a person about an article, then answer and resolve the thread as them. */
 export async function askAndResolve(
-    client: ClientOf<typeof socialPackage>,
+    client: ObjectClient<ObjectsOf<typeof socialPackage>>,
     spaceId: Identifier<"space">,
     article: ObjectReference,
     carol: Subject,
-    requestId: string,
 ) {
     // start a thread mentioning carol
     const thread = await client.comment.create({
         spaceId,
-        requestId,
         parent: { packageId: article.packageId, type: article.type, id: article.id },
         body: [{ node: { type: "mention", value: carol } }, { text: ", tighten the intro" }],
     });
 
     // reply in the thread, and resolve it
-    await client.comment.reply({ spaceId, id: thread.id, requestId, body: [{ text: "Done" }] });
-    await client.comment.resolve({ spaceId, id: thread.id, requestId });
+    await client.comment.reply({ spaceId, id: thread.id, body: [{ text: "Done" }] });
+    await client.comment.resolve({ spaceId, id: thread.id });
 }
 ```
 
@@ -106,20 +104,19 @@ export async function askAndResolve(
 A principal reacts once per emoji to a host or a comment, and each is counted on it.
 
 ```ts
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { Identifier } from "@destack/schema";
 import type socialPackage from "@destack/social/package";
 import type { ObjectReference, Subject } from "@destack/sync";
 
 /** Give an article a thumbs up. */
 export async function thumbsUp(
-    client: ClientOf<typeof socialPackage>,
+    client: ObjectClient<ObjectsOf<typeof socialPackage>>,
     spaceId: Identifier<"space">,
     article: ObjectReference,
-    requestId: string,
 ) {
     const parent = { packageId: article.packageId, type: article.type, id: article.id };
-    await client.reaction.create({ spaceId, requestId, parent, emoji: "👍" });
+    await client.reaction.create({ spaceId, parent, emoji: "👍" });
 }
 ```
 
@@ -128,42 +125,40 @@ export async function thumbsUp(
 Each reader has one receipt and one favourite per host, private to them.
 
 ```ts
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { Identifier } from "@destack/schema";
 import type socialPackage from "@destack/social/package";
 import type { ObjectReference, Subject } from "@destack/sync";
 
 /** Mark an article read, and star it. */
 export async function readAndStar(
-    client: ClientOf<typeof socialPackage>,
+    client: ObjectClient<ObjectsOf<typeof socialPackage>>,
     spaceId: Identifier<"space">,
     article: ObjectReference,
-    requestId: string,
 ) {
     const parent = { packageId: article.packageId, type: article.type, id: article.id };
-    await client.receipt.create({ spaceId, requestId, parent });
-    await client.favourite.create({ spaceId, requestId, parent });
+    await client.receipt.create({ spaceId, parent });
+    await client.favourite.create({ spaceId, parent });
 }
 ```
 
 ### Show who is editing
 
-A presence is ephemeral, keyed by the writing client's `writerId`, and says what the person does on a host and where.
+A presence is ephemeral, keyed by the writing client, which names itself, and says what the person does on a host and where.
 
 ```ts
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { Identifier } from "@destack/schema";
 import type socialPackage from "@destack/social/package";
 import type { ObjectReference, Subject } from "@destack/sync";
 
 /** Show that the person is editing an article's body at a position. */
 export async function showEditing(
-    client: ClientOf<typeof socialPackage>,
+    client: ObjectClient<ObjectsOf<typeof socialPackage>>,
     spaceId: Identifier<"space">,
     article: ObjectReference,
     run: string,
     offset: number,
-    writerId: string,
 ) {
     // place the cursor after a character of the body's text
     const at = { element: { run, offset }, side: "after" } as const;
@@ -172,7 +167,6 @@ export async function showEditing(
 
     return await client.presence.create({
         spaceId,
-        writerId,
         parent,
         status: "editing",
         selection,

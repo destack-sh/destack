@@ -5,7 +5,7 @@ import { type Simulation, type SimulatedClock } from "@destack/environment/simul
 import { notification } from "@destack/notification/object";
 import { TestNotification } from "@destack/notification/test";
 import { ObjectType } from "@destack/object";
-import { ObjectClient } from "@destack/object/device";
+import { ObjectReplica } from "@destack/object/device";
 import { type TestCaller, testBuild } from "@destack/object/test";
 import { PackageVersion } from "@destack/package";
 import { MemoryBuild } from "@destack/package/test";
@@ -256,12 +256,12 @@ export class TestSocial implements AsyncDisposable {
         // replicate presence into a local database through the actor's endpoint of social
         const caller = this.#callers[actor];
         const environment = this.simulation.environment(`follower-${actor}`);
-        const database = await connectBunSqlite(":memory:", ObjectClient.tables({ presence }), {
+        const database = await connectBunSqlite(":memory:", ObjectReplica.tables({ presence }), {
             environment,
         });
         const resources = new AsyncDisposableStack();
         resources.defer(() => database.close());
-        const client = await ObjectClient.open({
+        const client = await ObjectReplica.open({
             environment,
             database,
             objects: { presence },
@@ -291,7 +291,7 @@ export class TestSocial implements AsyncDisposable {
 /** A client following presence, reading its rows each time they change. */
 export class TestFollower {
     /** The client replicating presence. */
-    readonly #client: ObjectClient<{ readonly presence: typeof presence }>;
+    readonly #client: ObjectReplica<{ readonly presence: typeof presence }>;
     /** The resources the client runs on, such as its local database. */
     readonly #resources: AsyncDisposableStack;
     /** The cancellation of the client's run and its watch. */
@@ -307,7 +307,7 @@ export class TestFollower {
 
     /** Run a client and watch its presence rows. */
     constructor(
-        client: ObjectClient<{ readonly presence: typeof presence }>,
+        client: ObjectReplica<{ readonly presence: typeof presence }>,
         resources: AsyncDisposableStack,
         settle: <Value>(work: Promise<Value>) => Promise<Value>,
     ) {
@@ -315,8 +315,8 @@ export class TestFollower {
         this.#client = client;
         this.#resources = resources;
         this.#settle = settle;
-        this.#running = client.run(this.#stopping.signal);
-        this.#values = client.query.presence.findMany().subscribe().watch(this.#stopping.signal);
+        this.#running = client.$run(this.#stopping.signal);
+        this.#values = client.presence.findMany().subscribe().watch(this.#stopping.signal);
     }
 
     /** Read the rows once they differ from the rows read last, under the simulation. */
@@ -347,7 +347,7 @@ export class TestFollower {
         // stop the run, then close the client and its database
         this.#stopping.abort();
         await this.#running;
-        await this.#client.close();
+        await this.#client.$close();
         await this.#resources.disposeAsync();
     }
 }
