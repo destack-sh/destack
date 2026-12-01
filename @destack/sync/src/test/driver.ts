@@ -201,11 +201,31 @@ export class FeedDriver implements Driver<FeedStep, FeedObservation> {
         }
     }
 
-    /** Count the rows the first follower holds, or the last snapshot held. */
-    observe(observation: FeedObservation): JsonValue {
-        return observation.count === "snapshot"
-            ? this.#snapshot
-            : present(this.#followers[0], "a follower").replica.rows.size;
+    /** Count the rows the first follower holds or holds out of date, or the last snapshot held. */
+    async observe(observation: FeedObservation): Promise<JsonValue> {
+        // count the last snapshot's rows
+        if (observation.count === "snapshot") {
+            return this.#snapshot;
+        }
+        // count the first follower's rows
+        else if (observation.count === "followed") {
+            return present(this.#followers[0], "a follower").replica.rows.size;
+        }
+        // count the rows the first follower and a fresh snapshot of its queries disagree on
+        else {
+            const first = present(this.#followers[0], "a follower");
+            const fresh = first.fresh();
+            fresh.start();
+            await fresh.wait(await this.#source.log.position());
+            await fresh.stop();
+            const keys = new Set([...first.replica.rows.keys(), ...fresh.replica.rows.keys()]);
+
+            return [...keys].filter(
+                (key) =>
+                    JSON.stringify(first.replica.rows.get(key)) !==
+                    JSON.stringify(fresh.replica.rows.get(key)),
+            ).length;
+        }
     }
 
     /** Read the fingerprint of everything the world did so far. */

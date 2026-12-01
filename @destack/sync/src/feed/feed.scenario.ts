@@ -59,7 +59,7 @@ export const writeToHundredSubscribers = defineScenario({
             ],
         },
     ],
-    then: [{ observe: { count: "followed" }, is: 224 }],
+    then: [{ observe: { count: "stale" }, is: 0 }],
 });
 
 /** Rank one task a thousand direct subscribers follow. */
@@ -114,7 +114,7 @@ export const writeAcrossDistinctAccess = defineScenario({
             ],
         },
     ],
-    then: [{ observe: { count: "followed" }, is: 313 }],
+    then: [{ observe: { count: "stale" }, is: 0 }],
 });
 
 /** Rename a project back and forth, flipping its tasks in and out of a lookup. */
@@ -138,7 +138,7 @@ export const flipRowsThroughLookup = defineScenario({
             ],
         },
     ],
-    then: [{ observe: { count: "followed" }, is: 4 }],
+    then: [{ observe: { count: "stale" }, is: 0 }],
 });
 
 /** Write rows one follower of every query set follows at scale. */
@@ -165,7 +165,7 @@ export const followEveryQuerySet = defineScenario({
             ],
         },
     ],
-    then: [{ observe: { count: "followed" }, is: 2857 }],
+    then: [{ observe: { count: "stale" }, is: 0 }],
 });
 
 /** Comment on tasks a window of the ten most commented among ten thousand follows. */

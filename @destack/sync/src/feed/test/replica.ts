@@ -124,6 +124,8 @@ export class Follower {
     readonly #feed: Feed;
     /** The subscriber's audience. */
     readonly #audience: Audience | undefined;
+    /** The tables the replica's rows belong to. */
+    readonly #tables: readonly Table[];
     /** The persisted replica and its database. */
     readonly #persisted:
         | { readonly replica: Replica; readonly database: DatabaseConnection }
@@ -155,10 +157,21 @@ export class Follower {
         this.#feed = feed;
         this.#queries = queries;
         this.#audience = options.audience;
+        this.#tables = tables;
         this.#persisted = options.replica;
         this.replica = new MemoryReplica(tables);
         this.#stop = new AbortController();
         this.#running = Promise.resolve();
+    }
+
+    /** Create a follower of the same feed, queries and audience, with an empty replica. */
+    fresh(): Follower {
+        return new Follower(
+            this.#feed,
+            this.#queries,
+            this.#tables,
+            this.#audience === undefined ? {} : { audience: this.#audience },
+        );
     }
 
     /** Follow from the replica's position. */

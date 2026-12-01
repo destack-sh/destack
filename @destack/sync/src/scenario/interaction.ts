@@ -86,8 +86,8 @@ export type FeedStep = schema.Infer<typeof FeedStep>;
 
 /** An observation of a feed world: the rows a follower or a snapshot holds. */
 export const FeedObservation = schema.object({
-    /** Count the rows the first follower holds, or the last snapshot held. */
-    count: schema.enum(["followed", "snapshot"]),
+    /** Count the rows the first follower holds or holds out of date, or the last snapshot held. */
+    count: schema.enum(["followed", "stale", "snapshot"]),
 });
 /** An observation of a feed world. */
 export type FeedObservation = schema.Infer<typeof FeedObservation>;
