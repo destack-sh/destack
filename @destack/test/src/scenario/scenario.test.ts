@@ -152,7 +152,7 @@ const TallyDriver: DriverType<Marking, Marks, Tally> = {
     },
 };
 
-test("check observations after steps and at the end", async () => {
+test("check observations", async () => {
     // expect other marks after the second step and at the end
     const misread = {
         ...createTallyMarkTwice,
@@ -175,7 +175,7 @@ test("check observations after steps and at the end", async () => {
     ]);
 });
 
-test("measure an operation in Go benchmark lines", async () => {
+test("measure in Go benchmark lines", async () => {
     // mark four times after two unmeasured marks and one warm-up mark
     const {
         measurements: measured,
@@ -218,7 +218,7 @@ test("measure an operation in Go benchmark lines", async () => {
     ]);
 });
 
-test("name the first step two plays differ after", () => {
+test("name the first differing step", () => {
     // compare a play with itself and with one that marks once more after its second step
     const play = {
         failures: [],
@@ -296,7 +296,7 @@ function point(name: string, attributes: Record<string, string>, value: number) 
     return { name, host: undefined, attributes, value };
 }
 
-test("count statements by operation and table, and wakes by job and table", () => {
+test("count statements and wakes", () => {
     // record two selects of one table, a transaction, and a job woken twice by a table
     const select = { "db.operation.name": "SELECT", "db.collection.name": "note" };
     const recording = new Recording(

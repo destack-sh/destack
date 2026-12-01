@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { TestPlan } from "./plan.ts";
 
-test("derive one target per tier, environment and database, scenario modules benched, types once", () => {
+test("derive targets per tier", () => {
     // plan a package's files of every kind against both databases
     const targets = TestPlan.derive(
         [

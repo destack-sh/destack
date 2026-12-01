@@ -44,7 +44,7 @@ function cachedSimulation(variables: Readonly<Record<string, string>> = {}) {
     });
 }
 
-test("run each project once per combination of its targets, named after them, with the root's setup in each extending project", async () => {
+test("run projects per target", async () => {
     await using simulation = cachedSimulation();
 
     // declare a root matrix, a project with targets and a colored label, and one extending the root
@@ -112,7 +112,7 @@ test("run each project once per combination of its targets, named after them, wi
     ]);
 });
 
-test("run the whole configuration once per combination of its targets without declared projects", async () => {
+test("run configurations per target", async () => {
     await using simulation = cachedSimulation();
 
     // declare a matrix and a setup on the root alone
@@ -167,7 +167,7 @@ function excluded(configuration: ReturnType<typeof defineConfiguration>) {
     };
 }
 
-test("run only the projects of the tiers a run lists, and nothing of a configuration outside them, targets or not", async () => {
+test("run listed tiers only", async () => {
     await using simulation = cachedSimulation({ [TIERS_VARIABLE]: "unit" });
     const environment = simulation.environment("test");
 

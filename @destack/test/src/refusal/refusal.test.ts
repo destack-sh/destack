@@ -27,11 +27,11 @@ class NoteError extends Error {
     }
 }
 
-test("answer done for a call that succeeds", async () => {
+test("answer done", async () => {
     expect(await refusal(Promise.resolve(1))).toBe("done");
 });
 
-test("answer a refusal's code, reason and message, a package error's as its caller receives it, a thrown one too", async () => {
+test("answer refusals", async () => {
     expect([
         await refusal(Promise.reject(new ReasonedFailure("no note"))),
         await refusal(Promise.reject(new NoteError("note taken"))),
@@ -45,7 +45,7 @@ test("answer a refusal's code, reason and message, a package error's as its call
     ]);
 });
 
-test("rethrow a failure without a code and reason, failing the test that awaits it", async () => {
+test("rethrow codeless failures", async () => {
     const failure = new Error("broken");
 
     await expect(refusal(Promise.reject(failure))).rejects.toBe(failure);
