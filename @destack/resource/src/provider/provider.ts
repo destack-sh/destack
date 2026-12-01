@@ -40,7 +40,7 @@ export const ResourceRecord = {
         if (record.reference === null) {
             throw ResourceError.of(
                 "RESOURCE_UNAVAILABLE",
-                "resource is unavailable: it is not provisioned",
+                "resource is unavailable: not provisioned",
             );
         }
 

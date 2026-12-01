@@ -7,10 +7,6 @@ test("read provisioned references", async () => {
         await refusal(() => ResourceRecord.reference({ reference: null })),
     ]).toEqual([
         "bucket-1",
-        [
-            "SERVICE_UNAVAILABLE",
-            "RESOURCE_UNAVAILABLE",
-            "resource is unavailable: it is not provisioned",
-        ],
+        ["SERVICE_UNAVAILABLE", "RESOURCE_UNAVAILABLE", "resource is unavailable: not provisioned"],
     ]);
 });

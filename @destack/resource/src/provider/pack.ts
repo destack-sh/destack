@@ -63,7 +63,7 @@ export const BlobPack = {
         else if (body.size !== undefined && size !== body.size) {
             throw ResourceError.of(
                 "DIGEST_INVALID",
-                `blob '${digest}' is invalid: it has ${size} bytes and must have ${body.size} bytes`,
+                `blob '${digest}' is invalid: has ${size} bytes and must have ${body.size} bytes`,
             );
         }
     },
