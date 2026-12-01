@@ -18,14 +18,18 @@ import {
     ObjectConnection,
     ObjectCollection,
 } from "@destack/object/client";
-import type { ObjectRemote } from "@destack/object";
+import { type ObjectRemote, type Shape } from "@destack/object";
 import type { PackageId } from "@destack/package";
 import objectPackage from "@destack/object/package";
-import type { ObjectReference } from "@destack/sync";
+import { type ObjectReference, Scope } from "@destack/sync";
 import { account } from "../object/account.ts";
 import { space } from "../object/space.ts";
 import { Endpoint, endpoint } from "../object/endpoint.ts";
 import { machine } from "../object/machine.ts";
+import { claim } from "../object/claim.ts";
+import { key } from "../object/key.ts";
+import { listing } from "../object/listing.ts";
+import { region } from "../object/region.ts";
 import { placement, type PlacementEndpoint } from "../object/placement.ts";
 import { SpaceAddress, type SpaceOrigin } from "../address/address.ts";
 import type {} from "@destack/package/import-meta";
@@ -47,6 +51,31 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
     /** Resolve over a view of the directory's rows, a snapshot or a call's reads. */
     constructor(snapshot: View) {
         this.snapshot = snapshot;
+    }
+
+    /** The object types the directory replicates. */
+    static readonly objects = [region, placement, claim, machine, key, endpoint, listing];
+
+    /** The directory's rows at the universe. */
+    static shape(): Shape {
+        return {
+            scope: Scope.universe.id,
+            queries: [
+                region.query({ scopes: "every" }),
+                placement.query({ scopes: "every" }),
+                claim.query({ scopes: "every" }),
+                listing.query({ scopes: "every" }),
+                machine.query({ scopes: "every" }),
+                // replicate the keys of machines alone, leaving out people's clients
+                key.query({
+                    scopes: "every",
+                    where: {
+                        parent: { packageId: machine.typeReference.packageId, type: machine.name },
+                    },
+                }),
+                endpoint.query({ scopes: "every" }),
+            ],
+        };
     }
 
     /** Find the account claiming a handle, none for a handle the platform organization reserves. */

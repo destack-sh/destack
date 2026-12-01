@@ -30,4 +30,3 @@ export * from "./stack-release.ts";
 export * from "./identity.ts";
 export * from "./endpoint.ts";
 export * from "./listing.ts";
-export * from "./shape.ts";

@@ -10,7 +10,7 @@ import type { Crypto } from "@destack/environment";
 import { Scope } from "@destack/sync";
 import type { SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
-import { defineObject, field, nested } from "@destack/object";
+import { defineObject, field, nested, type Shape } from "@destack/object";
 import { IdentityOperation, KeySet, PublicKey } from "@destack/identity";
 import { Key } from "./key.ts";
 import { Digest, schema } from "@destack/schema";
@@ -117,6 +117,17 @@ export type Operation = SelectRecord<typeof operation.table>;
 
 /** The reads of identities from their logs. */
 export const Identity = {
+    /** The object types of identities and their logs. */
+    objects: [identity, operation],
+
+    /** Every identity and its log at the universe, which tokens verify against. */
+    shape(): Shape {
+        return {
+            scope: Scope.universe.id,
+            queries: [identity.query({ scopes: "every" }), operation.query({ scopes: "every" })],
+        };
+    },
+
     /** List an identity's log in order, nullified operations included. */
     async log(reader: Pick<Snapshot, "read">, subject: string): Promise<Operation[]> {
         // read the subject's identity, none before its first operation

@@ -17,11 +17,9 @@ import { Directory } from "../client/index.ts";
 import {
     account,
     assignment,
-    directoryShape,
     endpoint,
     Endpoint,
     machine,
-    machineShape,
     Placement,
     placement,
     space,
@@ -144,7 +142,7 @@ async function machines(copier: TestCaller): Promise<unknown[][]> {
     const controller = new AbortController();
     const pages = await copier.connect(accountPackage).store.stream(
         {
-            ...Shape.subscription(Scope.universe.id, [{ shape: directoryShape, keys: [{}] }], {
+            ...Shape.subscription([Directory.shape()], Directory.objects, {
                 target: copier.subject.id,
             }),
             revision: FOLLOWER_REVISION,
@@ -237,13 +235,21 @@ async function assignments(caller: TestCaller): Promise<unknown[]> {
     const pages = await caller.connect(accountPackage).store.stream(
         {
             ...Shape.subscription(
-                Scope.universe.id,
                 [
                     {
-                        shape: machineShape,
-                        keys: [{ machine: schema.identifier("machine").parse(caller.subject.id) }],
+                        scope: Scope.universe.id,
+                        queries: [
+                            assignment.query({
+                                where: {
+                                    machine: {
+                                        id: schema.identifier("machine").parse(caller.subject.id),
+                                    },
+                                },
+                            }),
+                        ],
                     },
                 ],
+                [assignment],
                 { target: caller.subject.id },
             ),
             revision: FOLLOWER_REVISION,
