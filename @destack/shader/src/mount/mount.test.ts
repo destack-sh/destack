@@ -12,7 +12,7 @@ function frames(density: Density, start: number, interval: number): number {
     return now;
 }
 
-test("coarsen the density on a slow window and sharpen it only after four smooth windows", () => {
+test("adapt density to frame time", () => {
     const density = new Density();
 
     // one window at 30 frames a second coarsens a step at once
@@ -29,7 +29,7 @@ test("coarsen the density on a slow window and sharpen it only after four smooth
     expect([slow, waiting, density.factor]).toEqual([0.75, 0.75, 1]);
 });
 
-test("ignore the gaps of paused pages when judging frames", () => {
+test("ignore paused gaps", () => {
     const density = new Density();
 
     // frames a second apart are pauses, not slow frames
