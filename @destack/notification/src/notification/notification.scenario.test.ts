@@ -887,7 +887,6 @@ test("follow owned spaces", async () => {
     await fixture.serve(Account.home(fixture.space.account));
     await fixture.space.owner.client(objectPackage).relationship.create({
         scope: fixture.space.owner.id,
-        requestId: RequestId.create(fixture.environment),
         object: account.reference(fixture.space.owner.id, fixture.space.account),
         relation: "owner",
         subject: fixture.subject("alice"),

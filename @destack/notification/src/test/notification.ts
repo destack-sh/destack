@@ -9,7 +9,7 @@ import { type TestMailAnswer, TestMailTransport } from "@destack/mail/test";
 import { mailConnector } from "@destack/mail/transport";
 import { MAIL_PROVIDER, subscribeBrowser, TestMessage, type Browser } from "@destack/message/test";
 import { message } from "@destack/message/object";
-import { MethodContext, ViewSubscriber } from "@destack/object";
+import { MethodContext, ViewSource } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { implementPackage } from "@destack/object/server";
 import { testBuild, type TestCaller } from "@destack/object/test";
@@ -300,7 +300,6 @@ export class TestNotification implements AsyncDisposable {
             const person = space.universe.person(TestNotification.#email(name));
             await person.client(accountPackage).user.update({
                 id: person.id,
-                requestId: RequestId.create(space.universe.environment),
                 name,
             });
             await TestNotification.#relate(space, person, "guest");
@@ -407,7 +406,6 @@ export class TestNotification implements AsyncDisposable {
     ): Promise<void> {
         await space.owner.client(objectPackage).relationship.create({
             scope: space.account,
-            requestId: RequestId.create(space.universe.environment),
             object: account.space.reference(space.account, space.id),
             relation,
             subject: person.subject,
@@ -422,7 +420,6 @@ export class TestNotification implements AsyncDisposable {
         const signedIn = this.people[person];
         await signedIn.client(accountPackage).user.update({
             id: signedIn.id,
-            requestId: RequestId.create(this.environment),
             ...profile,
         });
     }
@@ -442,7 +439,6 @@ export class TestNotification implements AsyncDisposable {
             value: schema.json().parse(value),
             release: declared.package.version,
             edition: 1,
-            requestId: RequestId.create(this.environment),
         });
     }
 
@@ -456,7 +452,6 @@ export class TestNotification implements AsyncDisposable {
         const signedIn = this.people[person];
         const created = await signedIn.client(accountPackage).client.create({
             scope: signedIn.id,
-            requestId: RequestId.create(this.environment),
             name: "Desktop",
             kind: "native",
         });
@@ -479,7 +474,6 @@ export class TestNotification implements AsyncDisposable {
         const browser = await subscribeBrowser(this.environment);
         const created = await clients.create({
             scope: signedIn.id,
-            requestId: RequestId.create(this.environment),
             name: "Browser",
             kind: "browser",
         });
@@ -487,7 +481,6 @@ export class TestNotification implements AsyncDisposable {
         await clients.subscribe({
             scope: signedIn.id,
             id: created.id,
-            requestId: RequestId.create(this.environment),
             push: { url, keys: browser.keys },
         });
 
@@ -500,7 +493,6 @@ export class TestNotification implements AsyncDisposable {
         await signedIn.client(accountPackage).client.revoke({
             scope: signedIn.id,
             id,
-            requestId: RequestId.create(this.environment),
         });
     }
 
@@ -523,10 +515,11 @@ export class TestNotification implements AsyncDisposable {
         const { space } = await this.home(person);
         const { database } = space;
         const store = await space.store();
-        const rows = await ViewSubscriber.queries(
+        const rows = await ViewSource.collections(
             { notification, activity },
             store.relations,
             (table) => database.snapshot().read(table),
+            () => ({ now: this.clock.now(), timeZone: "UTC" }),
         ).notification.findMany({ with: { activity: true } });
 
         return new Inbox(rows, this.clock.now());
