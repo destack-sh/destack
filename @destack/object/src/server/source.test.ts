@@ -1,0 +1,1783 @@
+import { worldTelemetry } from "../test/world.ts";
+import {
+    testSimulation,
+    serversOf,
+    subjectContext,
+    testEvents,
+    TestObjectStore,
+    testIdentity,
+} from "../test/index.ts";
+import {
+    CONTAINED,
+    none,
+    principal,
+    through,
+    AccessContext,
+    AccessError,
+    Caller,
+    relation,
+    union,
+} from "@destack/access";
+import { asc, defineDatabase, TABLE, Table, eq } from "@destack/db";
+import { ControlLoop } from "@destack/db/database";
+import { TestDatabase } from "@destack/db/test";
+import { Package, definePackage } from "@destack/object";
+import { testCallKey } from "@destack/object/test";
+import { Identifier, schema, Uuid } from "@destack/schema";
+import {
+    Scope,
+    type Subscription,
+    ReplicaSet,
+    RequestId,
+    Subject,
+    replica,
+    replicaKey,
+    replicaSubscription,
+    replicaScope,
+    replicaTables,
+    type Page,
+} from "@destack/sync";
+import { expect, onTestFinished, test, refusal } from "@destack/test";
+import {
+    defineObject,
+    defineShape,
+    field,
+    followKey,
+    activity,
+    grant,
+    QUERIES_PUBLICATION,
+    Shape,
+    type CallableName,
+    type MethodOutput,
+} from "../index.ts";
+import { implementPackage, ObjectStore } from "./index.ts";
+import { openSpace, space, spacePrincipal } from "../test/space.ts";
+import type { Simulation } from "@destack/environment/simulation";
+import { tablesOf } from "../stack/db.ts";
+import objectPackage from "../package.ts";
+import { argument, plural, t } from "@destack/locale";
+import { TestRemote } from "../test/publisher.ts";
+import { FOLLOWER_REVISION } from "@destack/sync/test";
+import { users, userContext } from "../../tests/fixture/user.ts";
+import { TestAccess } from "@destack/access/test";
+import { RequestContext } from "@destack/object/server";
+import { ResourceContext } from "@destack/resource/context";
+import { spaceId } from "../../tests/fixture/device.ts";
+import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
+import { call } from "@orpc/server";
+import type { ObjectRemote } from "../client/index.ts";
+import type { Environment } from "@destack/environment";
+import {
+    comment,
+    folder,
+    objectDatabase,
+    task,
+    taskVersion,
+    team,
+} from "../../tests/fixture/schema.ts";
+import { request, type RequestInput } from "../../tests/fixture/request.ts";
+
+/** How long a test waits for a replica: 5 s, far above its milliseconds. */
+const REPLICA_MILLISECONDS = 5000;
+
+/** How long an acquired key stays followed in these tests: ten minutes. */
+const TTL_MINUTES = 10;
+
+/** The space of the store following the cards on demand. */
+const followerId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000032");
+
+/** Cards of a space, read by anyone the space allows. */
+const card = defineObject({
+    name: "card",
+    plural: "cards",
+    title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+    scope: space,
+    fields: { title: field.string() },
+    access: {
+        permissions: { read: through("scope", "read"), write: none() },
+    },
+});
+
+/** The cards with one title. */
+const titleShape = defineShape({
+    name: "cards",
+    parameters: schema.object({ title: schema.string() }),
+    objects: [card],
+    queries: ({ title }) => [card.query({ where: { title } })],
+});
+
+/** The follow of cards by title, each title followed ten minutes after its last acquisition. */
+const byTitle = titleShape.onDemand({ minutes: TTL_MINUTES });
+
+/** A machine of a space, whose row stands for it as a caller. */
+const machine = defineObject({
+    name: "machine",
+    plural: "machines",
+    title: t`${plural(argument("count"), { one: "Machine", other: "Machines" })}`,
+    scope: space,
+    fields: {},
+    access: {
+        represents: principal.machine,
+        permissions: { read: through("scope", "read"), write: none() },
+    },
+});
+
+/** The row of one machine. */
+const machineShape = defineShape({
+    name: "machine",
+    parameters: schema.object({ machine: schema.identifier("machine") }),
+    objects: [machine],
+    queries: ({ machine: id }) => [machine.query({ scopes: "every", where: { id } })],
+});
+
+/** The follow of a calling machine's row, acquired as it enters. */
+const byMachine = machineShape.onDemand({ minutes: TTL_MINUTES });
+
+/** The follower's database: its tables, the replicated cards and the callers' rows. */
+const followerDatabase = defineDatabase({
+    name: "main",
+    ...tablesOf({ packages: [], follows: [byTitle, byMachine], tables: [] }),
+});
+
+/** Serve the cards at home and a follower acquiring them by title on a clock the test moves. */
+async function openStores(): Promise<{
+    readonly follower: ObjectStore;
+    readonly simulation: Simulation;
+    readonly titles: () => Promise<readonly string[]>;
+    readonly keys: () => Promise<readonly string[]>;
+    readonly machineId: Identifier<"machine">;
+}> {
+    // run in a world of its own, at a fixed time
+    const simulation = testSimulation(Date.UTC(2026, 9, 16));
+    const world = simulation.environment("test");
+
+    // create three cards at home in a public space
+    const homeDatabase = await TestDatabase.create(
+        tablesOf({
+            packages: [objectPackage, { objects: { card, machine }, tables: [] }],
+            follows: [],
+            tables: [],
+        }).tables,
+        { environment: world, isMigrated: true },
+    );
+    const followerTest = await TestDatabase.create(followerDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(async () => {
+        await Promise.all([homeDatabase.close(), followerTest.close()]);
+    });
+    await openSpace(homeDatabase.database, world, spaceId);
+    for (const title of ["Milk", "Bread", "Eggs"]) {
+        await homeDatabase.database.transaction(
+            async (transaction) =>
+                await transaction.insert(card.table).values({
+                    id: Identifier.create("card", world),
+                    scope: spaceId,
+                    title,
+                    createdAt: 1,
+                    updatedAt: 1,
+                }),
+        );
+    }
+    const machineId = Identifier.create("machine", world);
+    await homeDatabase.database.transaction(
+        async (transaction) =>
+            await transaction.insert(machine.table).values({
+                id: machineId,
+                scope: spaceId,
+                createdAt: 1,
+                updatedAt: 1,
+            }),
+    );
+    const home = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([card, machine]),
+        database: homeDatabase.database,
+        callKey: testCallKey,
+        events: await testEvents(homeDatabase.database, world),
+        origin: { package: card.package },
+    });
+
+    // follow the cards by title from the home as the follower's space, and run its replicas
+    const decided = { subject: spacePrincipal(followerId), parent: Scope.universe.id };
+    const publisher = TestRemote.of({
+        request: (asked: Subscription) => home.source.request(asked),
+        stream: (asked: Subscription, signal: AbortSignal) =>
+            home.source.replicate(asked, asked.after, decided, signal),
+    });
+    const follower = TestObjectStore.of({
+        chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
+        environment: world,
+        principal: spacePrincipal(followerId),
+        servers: [
+            implementPackage(Package.of(card.package, {}), {
+                follows: [byTitle],
+                standing: [byMachine],
+            }),
+        ],
+        database: followerTest.database,
+        origin: { package: card.package },
+        publisher: () => publisher,
+        remote: publisher,
+    });
+    const controller = new AbortController();
+    const loop = new ControlLoop(followerTest.database, [follower.syncing()]);
+    const running = loop.run(controller.signal);
+    onTestFinished(async () => {
+        controller.abort();
+        await running;
+        expect(worldTelemetry(follower.environment).exceptions()).toEqual([]);
+    });
+
+    // read the replicated titles and the followed keys
+    const titles = async () =>
+        (
+            await followerTest.database
+                .select({ title: card.table.title })
+                .from(card.table)
+                .orderBy(asc(card.table.title))
+        ).map((row) => row.title);
+    const keys = async () =>
+        (
+            await followerTest.database
+                .select({ parameters: followKey.parameters })
+                .from(followKey)
+                .orderBy(asc(followKey.parameters))
+        ).map((row) => row.parameters);
+
+    return { follower, simulation, titles, keys, machineId };
+}
+
+test("follow keys on demand", async () => {
+    const { follower, simulation, titles, keys } = await openStores();
+    const { clock } = simulation;
+    const signal = () => clock.timeout(REPLICA_MILLISECONDS);
+
+    // acquire one title, then a second, replicating only their cards
+    await follower.acquire(byTitle, { key: { scope: spaceId, title: "Milk" } }, signal());
+    const milk = await titles();
+    await follower.acquire(byTitle, { key: { scope: spaceId, title: "Bread" } }, signal());
+    const both = await titles();
+
+    // leave a key acquired again within half its time unchanged
+    const expiry = async () =>
+        (await follower.database.select({ expiresAt: followKey.expiresAt }).from(followKey))
+            .flatMap((row) => (row.expiresAt === null ? [] : [row.expiresAt]))
+            .toSorted((left, right) => left - right);
+    const before = await expiry();
+    await simulation.jump(clock.now() + 60_000);
+    await follower.acquire(byTitle, { key: { scope: spaceId, title: "Milk" } }, signal());
+    const renewedEarly = await expiry();
+
+    // renew a key acquired again past half its time
+    await simulation.jump(clock.now() + (TTL_MINUTES / 2) * 60_000);
+    await follower.acquire(byTitle, { key: { scope: spaceId, title: "Milk" } }, signal());
+    const renewed = (await expiry()).map((at) => at - clock.now());
+
+    // let both lapse, dropping them and their cards, then acquire a third title
+    await simulation.jump(clock.now() + TTL_MINUTES * 60_000);
+    await follower.database.log.waitUntil(async () => (await titles()).length === 0, signal());
+    const lapsed = { keys: await keys(), titles: await titles() };
+    await follower.acquire(byTitle, { key: { scope: spaceId, title: "Eggs" } }, signal());
+    await follower.database.log.waitUntil(async () => (await titles()).length === 1, signal());
+
+    // expect the replica to have exactly the keys followed at each step
+    expect({
+        milk,
+        both,
+        isUnchanged: renewedEarly.join() === before.join(),
+        renewed,
+        lapsed,
+        keys: await keys(),
+        titles: await titles(),
+    }).toEqual({
+        milk: ["Milk"],
+        both: ["Bread", "Milk"],
+        isUnchanged: true,
+        renewed: [(TTL_MINUTES - 6) * 60_000, TTL_MINUTES * 60_000],
+        lapsed: { keys: [], titles: [] },
+        keys: ['{"title":"Eggs"}'],
+        titles: ["Eggs"],
+    });
+});
+
+test("follow calling machines on demand", async () => {
+    const { follower, keys, machineId } = await openStores();
+    const world = follower.environment;
+    const caller = principal.machine.reference(spaceId, machineId);
+    const user = principal.user.reference(Scope.universe.id, Identifier.create("user", world));
+
+    // know the machine's space, as a replica of its chain does
+    await openSpace(follower.database, world, spaceId);
+
+    // enter as a user and as the machine, reading the scopes the machine's row places it inside
+    const before = await follower.source.within(caller, follower.database);
+    await follower.enter(
+        subjectContext(user, undefined, { environment: world }),
+        followerId,
+        false,
+    );
+    const afterUser = await keys();
+    await follower.enter(
+        subjectContext(caller, undefined, { environment: world }),
+        followerId,
+        false,
+    );
+    const after = await follower.source.within(caller, follower.database);
+
+    // expect the machine's row followed once it entered, placing it inside its space
+    expect({ before, afterUser, keys: await keys(), after }).toEqual({
+        before: [],
+        afterUser: [],
+        keys: [`{"machine":"${machineId}"}`],
+        after: [{ ...space.reference(Scope.universe.id, spaceId), relation: CONTAINED }],
+    });
+});
+
+/** A mention of a person in a space, readable by that person wherever a replica has it. */
+const mention = defineObject(
+    {
+        name: "mention",
+        plural: "mentions",
+        title: t`${plural(argument("count"), { one: "Mention", other: "Mentions" })}`,
+        scope: space,
+        fields: { recipient: field.subject(), text: field.string() },
+        access: {
+            relations: { recipient: { subjects: [principal.user] } },
+            permissions: { read: relation("recipient"), post: none() },
+        },
+    },
+    (method) => ({
+        create: method.create("post", {
+            fields: ["recipient", "text"],
+        }),
+    }),
+);
+
+/** People, whose home space follows their replicas on their behalf. */
+const person = defineObject({
+    name: "user",
+    plural: "users",
+    title: t`${plural(argument("count"), { one: "User", other: "Users" })}`,
+    scope: "universe",
+    fields: {},
+    access: {
+        represents: principal.user,
+        relations: { home: { subjects: [principal.space] } },
+        permissions: { follow: relation("home") },
+    },
+});
+
+/** The mentions of a space a home follows for its person. */
+const mentionShape = defineShape({
+    name: "mentions",
+    parameters: schema.object({}),
+    objects: [mention],
+    queries: () => [mention.query({})],
+});
+
+test("refuse lapsed follows", async () => {
+    // serve a space's mentions on a simulated clock
+    const simulation = testSimulation(Date.UTC(2026, 9, 1));
+    const { clock } = simulation;
+    const world = simulation.environment("test");
+    const storage = await TestDatabase.create(
+        tablesOf({
+            packages: [objectPackage, { objects: { mention }, tables: [] }],
+            follows: [],
+            tables: [...replicaTables],
+        }).tables,
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await openSpace(database, world, spaceId);
+    const store = TestObjectStore.of({
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([mention]),
+        database,
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: mention.package },
+    });
+
+    // sign alice in, let her credential lapse, then follow the space's mentions as her
+    const alice = principal.user.reference("universe", users.alice);
+    const following = new AbortController();
+    onTestFinished(() => following.abort());
+    const context = subjectContext(alice, spaceId, {
+        signal: following.signal,
+        environment: world,
+    });
+    await simulation.jump(clock.now() + TOKEN_LIFETIME_MILLISECONDS);
+    await Promise.resolve();
+    const pages = store.source.relayed(
+        {
+            ...store.source.queriesPublication.subscription({
+                name: "objects",
+                scope: spaceId,
+                target: spaceId,
+                parameters: { queries: { mentions: mention.query() } },
+            }),
+            revision: FOLLOWER_REVISION,
+        },
+        context,
+    );
+    expect(await refusal(pages.next())).toEqual([
+        "UNAUTHORIZED",
+        "CREDENTIAL_UNAUTHENTICATED",
+        "authentication required: the caller's credential lapsed",
+    ]);
+});
+
+test("follow mentions as replicas", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // store a mention of alice in another space beside her home, both readable by anyone
+    const storage = await TestDatabase.create(
+        tablesOf({
+            packages: [objectPackage, { objects: { mention }, tables: [] }],
+            follows: [],
+            tables: [...replicaTables],
+        }).tables,
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const other = Identifier.create("space", world);
+    await openSpace(database, world, spaceId);
+    await openSpace(database, world, other);
+    const store = TestObjectStore.of({
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([mention]),
+        database,
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: mention.package },
+    });
+    const alice = principal.user.reference("universe", users.alice);
+    const [created] = await store.mutate(
+        AccessContext.of(Caller.of(spacePrincipal(other)), world.clock.now()),
+        {
+            id: RequestId.create(world),
+            calls: [
+                mention.call("create", {
+                    spaceId: other,
+                    recipient: alice,
+                    text: "@alice",
+                }),
+            ],
+        },
+    );
+    const { id } = schema.looseObject({ id: schema.string() }).parse(created);
+
+    // follow the home's mentions as alice, then store the mention in a replica decided for her below the home, as a follow on her behalf writes it
+    const listed = async () => {
+        const { items } = schema
+            .looseObject({ items: schema.array(schema.looseObject({ id: schema.string() })) })
+            .parse(
+                await store.query(
+                    AccessContext.of(Caller.of(alice), world.clock.now()),
+                    mention.call("list", { spaceId }),
+                ),
+            );
+
+        return items.map((item) => item.id);
+    };
+    const following = new AbortController();
+    onTestFinished(() => following.abort());
+    const pages = store.source.relayed(
+        {
+            ...store.source.queriesPublication.subscription({
+                name: "objects",
+                scope: spaceId,
+                target: spaceId,
+                parameters: { queries: { mentions: mention.query() } },
+            }),
+            revision: FOLLOWER_REVISION,
+        },
+        subjectContext(alice, spaceId, { environment: world, signal: following.signal }),
+    );
+    const first = await pages.next();
+    const before = await listed();
+    const table = mention.table[TABLE].sqlName;
+    await database.transaction(async (replicating) => {
+        await replicating
+            .insert(replica)
+            .values(
+                Table.completeRow(
+                    replica,
+                    Table.values(replica, { name: "mentions", scope: other, tables: [table] }),
+                ),
+            );
+        await replicating.insert(replicaScope).values(
+            Table.completeRow(
+                replicaScope,
+                Table.values(replicaScope, {
+                    name: "mentions",
+                    scope: other,
+                    table,
+                    living: other,
+                }),
+            ),
+        );
+        await replicating.insert(replicaSubscription).values(
+            ReplicaSet.subscriptionColumns(
+                { name: "mentions", scope: other },
+                {
+                    name: "mentions",
+                    publication: QUERIES_PUBLICATION,
+                    scope: other,
+                    target: spaceId,
+                    subject: alice,
+                    parameters: {},
+                },
+                "caller",
+            ),
+        );
+        await replicating.insert(replicaKey).values(
+            Table.completeRow(
+                replicaKey,
+                Table.values(replicaKey, {
+                    name: "mentions",
+                    scope: other,
+                    table,
+                    key: JSON.stringify([table, id]),
+                    concealed: [],
+                }),
+            ),
+        );
+    });
+
+    // list the replicated mention in the home, and send it to the follower once the replica appears
+    const inserted = async () => {
+        for await (const page of pages) {
+            const changes = page.changes.filter((change) => change.table === table);
+            if (changes.length > 0) {
+                return changes.map((change) => [
+                    change.operation,
+                    change.row["id"],
+                    change.row["scope"],
+                ]);
+            }
+        }
+
+        return [];
+    };
+    expect([first.done, before, await listed(), await inserted()]).toEqual([
+        false,
+        [],
+        [id],
+        [["insert", id, other]],
+    ]);
+});
+
+test("follow mentions for a person", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // store mentions of alice and bob in a space, and relate alice's home as her home
+    const storage = await TestDatabase.create(
+        tablesOf({
+            packages: [objectPackage, { objects: { mention, person }, tables: [] }],
+            follows: [],
+            tables: [...replicaTables],
+        }).tables,
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const home = Identifier.create("space", world);
+    const stranger = Identifier.create("space", world);
+    await openSpace(database, world, spaceId);
+    const store = TestObjectStore.of({
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([mention, person]),
+        database,
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: mention.package },
+    });
+    const aliceId = Identifier.create("user", world);
+    const alice = principal.user.reference("universe", aliceId);
+    const bob = principal.user.reference("universe", Identifier.create("user", world));
+    await store.mutate(AccessContext.of(Caller.of(spacePrincipal(spaceId)), world.clock.now()), {
+        id: RequestId.create(world),
+        calls: [alice, bob].map((recipient) =>
+            mention.call("create", {
+                spaceId,
+                recipient: Subject.object(recipient),
+                text: "@",
+            }),
+        ),
+    });
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(person.table).values(
+                Table.completeRow(
+                    person.table,
+                    Table.values(person.table, {
+                        id: aliceId,
+                        scope: "universe",
+                        createdAt: 0,
+                        updatedAt: 0,
+                    }),
+                ),
+            ),
+    );
+    await new TestAccess(database, world).replicateRelationship(
+        person.reference("universe", aliceId),
+        "home",
+        spacePrincipal(home),
+    );
+
+    // read the first page of alice's mentions as a space, for the readers below it
+    const subscription = Shape.subscription(spaceId, [{ shape: mentionShape, keys: [{}] }], {
+        target: home,
+        subject: alice,
+    });
+    const first = async (context: RequestContext) => {
+        const pages = store.source.relayed(
+            { ...subscription, revision: FOLLOWER_REVISION },
+            context,
+        );
+        const page = await pages.next();
+        await pages.return(undefined);
+
+        return page.done === true
+            ? []
+            : page.value.changes.map((change) => [change.operation, change.row["recipientId"]]);
+    };
+    const following = new AbortController();
+    onTestFinished(() => following.abort());
+    const as = (principalOf: string) =>
+        subjectContext(spacePrincipal(principalOf), spaceId, {
+            environment: world,
+            signal: following.signal,
+        });
+
+    // decide the home's page for alice alone, and refuse a space alice does not relate
+    expect(await first(as(home))).toEqual([["insert", alice.id]]);
+    await expect(first(as(stranger))).rejects.toThrow(
+        AccessError.of(
+            "PERMISSION_DENIED",
+            `permission 'user.follow' is forbidden: space 'universe/${stranger}' cannot follow user 'universe/${alice.id}'`,
+            {
+                data: {
+                    permission: "user.follow",
+                    object: `user universe/${alice.id}`,
+                    caller: `space universe/${stranger}`,
+                },
+            },
+        ),
+    );
+});
+
+test("allow bound home follows", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // store a mention of alice in a space, and her user row without any relationship
+    const storage = await TestDatabase.create(
+        tablesOf({
+            packages: [objectPackage, { objects: { mention, person }, tables: [] }],
+            follows: [],
+            tables: [...replicaTables],
+        }).tables,
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await openSpace(database, world, spaceId);
+    const store = TestObjectStore.of({
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([mention, person]),
+        database,
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: mention.package },
+    });
+    const aliceId = Identifier.create("user", world);
+    const alice = principal.user.reference("universe", aliceId);
+    await store.mutate(AccessContext.of(Caller.of(spacePrincipal(spaceId)), world.clock.now()), {
+        id: RequestId.create(world),
+        calls: [
+            mention.call("create", {
+                spaceId,
+                recipient: alice,
+                text: "@",
+            }),
+        ],
+    });
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(person.table).values(
+                Table.completeRow(
+                    person.table,
+                    Table.values(person.table, {
+                        id: aliceId,
+                        scope: "universe",
+                        createdAt: 0,
+                        updatedAt: 0,
+                    }),
+                ),
+            ),
+    );
+
+    // follow alice's mentions as her home with a token bound to the followed space, stating its sets
+    const home = spacePrincipal(Identifier.create("space", world));
+    const subscription = Shape.subscription(spaceId, [{ shape: mentionShape, keys: [{}] }], {
+        target: home.id,
+        subject: alice,
+    });
+    const following = new AbortController();
+    onTestFinished(() => following.abort());
+    const bound = (sets: readonly Subject[]) => {
+        const now = world.clock.now();
+        const httpRequest = new Request("https://test.local", { signal: following.signal });
+
+        return new RequestContext(httpRequest, {
+            audience: mention.package.id,
+            scope: spaceId,
+            authentication: {
+                caller: { ...Caller.of(home), groups: sets },
+                credential: {
+                    kind: "space-key",
+                    id: home.id,
+                    audience: mention.package.id,
+                    scope: spaceId,
+                    verifiedAt: now,
+                    expiresAt: now + 60_000,
+                },
+            },
+            resources: new ResourceContext(),
+            environment: world,
+        });
+    };
+    const first = async (context: RequestContext) => {
+        const pages = store.source.relayed(
+            { ...subscription, revision: FOLLOWER_REVISION },
+            context,
+        );
+        const page = await pages.next();
+        await pages.return(undefined);
+
+        return page.done === true
+            ? []
+            : page.value.changes.map((change) => [change.operation, change.row["recipientId"]]);
+    };
+
+    // allow the token stating her home set, and refuse one without it
+    expect([
+        await first(bound([{ ...alice, relation: "home" }])),
+        await refusal(first(bound([]))),
+    ]).toEqual([
+        [["insert", alice.id]],
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            `permission 'user.follow' is forbidden: space 'universe/${home.id}' cannot follow user 'universe/${aliceId}'`,
+        ],
+    ]);
+});
+
+test("refuse anonymous and foreign followers", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // serve a space's mentions and the people a home follows them for
+    const storage = await TestDatabase.create(
+        tablesOf({
+            packages: [objectPackage, { objects: { mention, person }, tables: [] }],
+            follows: [],
+            tables: [...replicaTables],
+        }).tables,
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await openSpace(database, world, spaceId);
+    const store = TestObjectStore.of({
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([mention, person]),
+        database,
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: mention.package },
+    });
+
+    // follow alice's mentions without a credential, then as a space she does not relate
+    const alice = principal.user.reference("universe", Identifier.create("user", world));
+    const subscription = Shape.subscription(spaceId, [{ shape: mentionShape, keys: [{}] }], {
+        target: spaceId,
+        subject: alice,
+    });
+    const first = (context: RequestContext) =>
+        store.source.relayed({ ...subscription, revision: FOLLOWER_REVISION }, context).next();
+    const anonymous = new RequestContext(new Request("https://test.local"), {
+        audience: mention.package.id,
+        scope: spaceId,
+        resources: new ResourceContext(),
+        environment: world,
+    });
+    const strangerId = Identifier.create("space", world);
+    const stranger = subjectContext(spacePrincipal(strangerId), spaceId, {
+        environment: world,
+    });
+
+    // ask the anonymous follower to authenticate, and deny the authenticated stranger
+    expect([await refusal(first(anonymous)), await refusal(first(stranger))]).toEqual([
+        [
+            "UNAUTHORIZED",
+            "CREDENTIAL_UNAUTHENTICATED",
+            "authentication required: caller credential is missing",
+        ],
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            `permission 'user.follow' is forbidden: space 'universe/${strangerId}' cannot follow user 'universe/${alice.id}'`,
+        ],
+    ]);
+});
+
+test("refuse malformed chains", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // serve a space's mentions
+    const storage = await TestDatabase.create(
+        tablesOf({
+            packages: [objectPackage, { objects: { mention }, tables: [] }],
+            follows: [],
+            tables: [...replicaTables],
+        }).tables,
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await openSpace(database, world, spaceId);
+    const store = TestObjectStore.of({
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([mention]),
+        database,
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: mention.package },
+    });
+
+    // follow the space's chain as the space itself with parameters listing no scopes
+    const following = new AbortController();
+    onTestFinished(() => following.abort());
+    const pages = store.source.relayed(
+        {
+            name: `chain:${spaceId}`,
+            publication: store.source.chainPublication.name,
+            scope: spaceId,
+            target: spaceId,
+            parameters: { local: [] },
+            revision: FOLLOWER_REVISION,
+        },
+        subjectContext(spacePrincipal(spaceId), spaceId, {
+            environment: world,
+            signal: following.signal,
+        }),
+    );
+
+    // refuse the parameters as the follower's bad input, listing the missing fields
+    expect(await refusal(pages.next())).toEqual([
+        "BAD_REQUEST",
+        "PARAMETERS_INVALID",
+        "publication 'chain' is invalid: its parameters do not match: 'scopes: invalid input: expected array, received undefined; replicated: invalid input: expected array, received undefined; via: invalid input: expected array, received undefined; between: invalid input: expected array, received undefined'",
+    ]);
+});
+
+test("end streams on newly served types", async () => {
+    // store a space's mentions and memos, serving the mentions alone
+    const simulation = testSimulation(Date.UTC(2026, 9, 1));
+    const { clock } = simulation;
+    const world = simulation.environment("test");
+    const memo = defineObject(
+        {
+            name: "memo",
+            plural: "memos",
+            title: t`${plural(argument("count"), { one: "Memo", other: "Memos" })}`,
+            scope: space,
+            fields: { text: field.string() },
+            access: { permissions: { read: none(), write: none() } },
+        },
+        (method) => ({ create: method.create("write", { fields: ["text"] }) }),
+    );
+    const storage = await TestDatabase.create(
+        tablesOf({
+            packages: [objectPackage, { objects: { mention, memo }, tables: [] }],
+            follows: [],
+            tables: [...replicaTables],
+        }).tables,
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await openSpace(database, world, spaceId);
+    const store = TestObjectStore.of({
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([mention]),
+        database,
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: mention.package },
+    });
+
+    // follow the space's memos as alice, which the store answers with none
+    const alice = principal.user.reference("universe", users.alice);
+    const following = new AbortController();
+    onTestFinished(() => following.abort());
+    const pages = store.source.relayed(
+        {
+            name: QUERIES_PUBLICATION,
+            publication: store.source.queriesPublication.name,
+            scope: spaceId,
+            target: spaceId,
+            parameters: schema.jsonObject().parse({ queries: { memos: memo.query({}) } }),
+            revision: FOLLOWER_REVISION,
+        },
+        subjectContext(alice, spaceId, { signal: following.signal, environment: world }),
+    );
+    const first = await pages.next();
+
+    // serve the memos, then read the stream to its end
+    store.apply(serversOf([mention, memo]), []);
+    await simulation.jump(clock.now() + 60_000);
+    const rest = await Array.fromAsync(pages);
+
+    // end the stream at once, for its follower to resume and compile the memos
+    expect([first.done === false && first.value.complete, rest]).toEqual([true, []]);
+});
+
+test("answer replicated queries", async () => {
+    // store a realm's row as a replica of a home it has no route to
+    const world = testSimulation().environment("test");
+    const { store, realm, realmId, owner } = await openRealms(world);
+
+    // answer the realm's query as its owner, and refuse renaming it, which its home does
+    const caller = subjectContext(owner, realmId, { environment: world }).access();
+    expect({
+        described: await store.query(caller, realm.call("describe", { id: realmId })),
+        renamed: await refusal(
+            store.mutate(caller, {
+                id: RequestId.create(world),
+                calls: [realm.call("rename", { id: realmId, title: "Globe" })],
+            }),
+        ),
+    }).toEqual({
+        described: { title: "Atlas" },
+        renamed: [
+            "PRECONDITION_FAILED",
+            "REPLICA_BLOCKED",
+            "cannot change 'realm' rows: they are replicas here, so send changes to their home",
+        ],
+    });
+});
+
+test("forward replicated changes home", async () => {
+    // store a realm's row as a replica of a home it reaches, which records the pushes and refuses them
+    const world = testSimulation().environment("test");
+    const pushed: unknown[] = [];
+    const refused = {
+        code: "FORBIDDEN" as const,
+        reason: "PERMISSION_DENIED",
+        domain: "@destack/access",
+        message:
+            "permission 'node.write' is forbidden: user 'universe/user-1' cannot write node 'space-1/node-1'",
+    };
+    const silent = { [Symbol.asyncIterator]: () => ({ next: () => new Promise<never>(() => {}) }) };
+    const home = TestRemote.of(
+        { stream: () => silent, request: async () => {} },
+        {
+            push: async (scope, push) => {
+                const methods = push.mutations.flatMap((mutation) =>
+                    mutation.calls.map((entry) => entry.method),
+                );
+                pushed.push([scope, methods]);
+                const outcomes = push.mutations.map((mutation) => ({
+                    id: mutation.id,
+                    outcome: { error: refused },
+                }));
+                const watermark = {
+                    scope,
+                    log: "home",
+                    epoch: "01996ab0-0000-7000-8000-000000000001",
+                    sequence: 1,
+                };
+
+                return { outcomes, queued: [], watermark };
+            },
+        },
+    );
+    const { store, realm, realmId, owner } = await openRealms(world, home);
+
+    // rename the realm as its owner
+    const caller = subjectContext(owner, realmId, { environment: world }).access();
+    const renamed = await refusal(
+        store.mutate(caller, {
+            id: RequestId.create(world),
+            calls: [realm.call("rename", { id: realmId, title: "Globe" })],
+        }),
+    );
+
+    // send the rename to the realm's home, answering its refusal
+    expect([pushed, renamed]).toEqual([
+        [[Scope.universe.id, ["rename"]]],
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            "permission 'node.write' is forbidden: user 'universe/user-1' cannot write node 'space-1/node-1'",
+        ],
+    ]);
+});
+
+test("filter replicated rows by permission", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // store two loans alice reads, the first one hers to use
+    const loan = defineObject(
+        {
+            name: "loan",
+            plural: "loans",
+            title: t`${plural(argument("count"), { one: "Loan", other: "Loans" })}`,
+            scope: space,
+            fields: { reader: field.subject(), consumer: field.subject(), title: field.string() },
+            access: {
+                relations: {
+                    reader: { subjects: [principal.user] },
+                    consumer: { subjects: [principal.user] },
+                },
+                permissions: {
+                    read: union(relation("reader"), relation("consumer")),
+                    use: relation("consumer"),
+                    post: none(),
+                },
+            },
+        },
+        (method) => ({
+            create: method.create("post", {
+                fields: ["reader", "consumer", "title"],
+            }),
+            update: method.update("post", {
+                fields: ["consumer"],
+            }),
+        }),
+    );
+    const storage = await TestDatabase.create(
+        tablesOf({
+            packages: [objectPackage, { objects: { loan }, tables: [] }],
+            follows: [],
+            tables: [],
+        }).tables,
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await openSpace(database, world, spaceId);
+    const store = TestObjectStore.of({
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([loan]),
+        database,
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: loan.package },
+    });
+    const alice = principal.user.reference("universe", users.alice);
+    const bob = principal.user.reference("universe", users.bob);
+    const self = AccessContext.of(Caller.of(spacePrincipal(spaceId)), world.clock.now());
+    const create = async (title: string, consumer: Subject) => {
+        const [created] = await store.mutate(self, {
+            id: RequestId.create(world),
+            calls: [
+                loan.call("create", {
+                    spaceId,
+                    reader: Subject.object(alice),
+                    consumer: Subject.object(consumer),
+                    title,
+                }),
+            ],
+        });
+
+        return schema
+            .looseObject({ id: schema.string(), revision: schema.number() })
+            .parse(created);
+    };
+    const lent = await create("Lent", alice);
+    const read = await create("Read", bob);
+
+    // list the loans alice reads, and those she may also use
+    const list = async (permission?: "use") => {
+        const listed = await store.query(
+            subjectContext(alice, spaceId, { environment: world }).access(),
+            loan.call("list", { spaceId, ...(permission === undefined ? {} : { permission }) }),
+        );
+
+        return listed.items.map((item) => item.id).toSorted();
+    };
+    const listed = { read: await list(), used: await list("use") };
+
+    // follow the loans alice may use, as alice
+    const following = new AbortController();
+    onTestFinished(() => following.abort());
+    const pages = store.source.relayed(
+        {
+            ...store.source.queriesPublication.subscription({
+                name: "loans",
+                scope: spaceId,
+                target: spaceId,
+                parameters: { queries: { loans: loan.query({ permission: "use" }) } },
+            }),
+            revision: FOLLOWER_REVISION,
+        },
+        subjectContext(alice, spaceId, { environment: world, signal: following.signal }),
+    );
+    const table = loan.table[TABLE].sqlName;
+    const titles = async () => {
+        // read the open stream's pages until one changes the loans
+        for (;;) {
+            const next = await pages.next();
+            const changes = next.done === true ? [] : next.value.changes;
+            const loans = changes.filter((change) => change.table === table);
+            if (next.done === true || loans.length > 0) {
+                return loans.map((change) => [change.operation, change.row["id"]]);
+            }
+        }
+    };
+    const first = await titles();
+
+    // let bob use the first loan instead, which alice still reads
+    await store.mutate(self, {
+        id: RequestId.create(world),
+        calls: [
+            loan.call("update", {
+                spaceId,
+                id: lent.id,
+                revision: lent.revision,
+                consumer: Subject.object(bob),
+            }),
+        ],
+    });
+    const second = await titles();
+
+    // list and replicate the loan alice may use alone, drop it once she may no longer use it, and refuse an undeclared permission
+    const undeclared = await refusal(
+        store.source
+            .relayed(
+                {
+                    ...store.source.queriesPublication.subscription({
+                        name: "loans",
+                        scope: spaceId,
+                        target: spaceId,
+                        parameters: {
+                            queries: {
+                                loans: {
+                                    object: "loan",
+                                    package: loan.package.id,
+                                    permission: "lend",
+                                },
+                            },
+                        },
+                    }),
+                    revision: FOLLOWER_REVISION,
+                },
+                subjectContext(alice, spaceId, { environment: world, signal: following.signal }),
+            )
+            .next(),
+    );
+    expect([listed, first, second, undeclared]).toEqual([
+        { read: [lent.id, read.id].toSorted(), used: [lent.id] },
+        [["insert", lent.id]],
+        [["delete", lent.id]],
+        [
+            "BAD_REQUEST",
+            "PERMISSION_INVALID",
+            "permission 'lend' is invalid: object loan has no such permission",
+        ],
+    ]);
+});
+
+test("answer uninstalled follows empty", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // serve mentions alone in the space
+    const storage = await TestDatabase.create(
+        tablesOf({
+            packages: [objectPackage, { objects: { mention }, tables: [] }],
+            follows: [],
+            tables: [],
+        }).tables,
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await openSpace(database, world, spaceId);
+    const store = TestObjectStore.of({
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([mention]),
+        database,
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: mention.package },
+    });
+
+    // follow a type of a package the space does not install, as alice
+    const following = new AbortController();
+    onTestFinished(() => following.abort());
+    const alice = principal.user.reference("universe", users.alice);
+    const pages = store.source.relayed(
+        {
+            ...store.source.queriesPublication.subscription({
+                name: "activity",
+                scope: spaceId,
+                target: spaceId,
+                parameters: { queries: { activity: activity.query() } },
+            }),
+            revision: FOLLOWER_REVISION,
+        },
+        subjectContext(alice, spaceId, { environment: world, signal: following.signal }),
+    );
+    const first = await pages.next();
+
+    // answer the follow as complete and empty, and leave it open for when the type arrives
+    expect(
+        first.done === true ? "ended" : [first.value.complete, first.value.changes.length],
+    ).toEqual([true, 0]);
+});
+
+test("answer unserved follows empty", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // open a space serving mentions alone
+    const storage = await TestDatabase.create(
+        tablesOf({
+            packages: [objectPackage, { objects: { mention }, tables: [] }],
+            follows: [],
+            tables: [],
+        }).tables,
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await openSpace(database, world, spaceId);
+    const store = TestObjectStore.of({
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([mention]),
+        database,
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: mention.package },
+    });
+
+    // follow the grants in the space as the space
+    const following = new AbortController();
+    onTestFinished(() => following.abort());
+    const pages = store.source.relayed(
+        {
+            ...store.source.queriesPublication.subscription({
+                name: spaceId,
+                scope: spaceId,
+                target: spaceId,
+                parameters: { queries: { grants: grant.query({ scopes: "every" }) } },
+            }),
+            revision: FOLLOWER_REVISION,
+        },
+        subjectContext(spacePrincipal(spaceId), spaceId, {
+            environment: world,
+            signal: following.signal,
+        }),
+    );
+    const first = await pages.next();
+
+    // answer it as complete and empty, as the store serves no grant type
+    expect(
+        first.done === true ? "ended" : [first.value.complete, first.value.changes.length],
+    ).toEqual([true, 0]);
+});
+
+test("forward strangers' pushes", async () => {
+    // store a realm's row as a replica of a home it reaches, the home refusing every push
+    const world = testSimulation().environment("test");
+    const pushed: unknown[] = [];
+    const refused = {
+        code: "FORBIDDEN" as const,
+        reason: "PERMISSION_DENIED",
+        domain: "@destack/access",
+        message:
+            "permission 'node.write' is forbidden: user 'universe/user-1' cannot write node 'space-1/node-1'",
+    };
+    const silent = { [Symbol.asyncIterator]: () => ({ next: () => new Promise<never>(() => {}) }) };
+    const home = TestRemote.of(
+        { stream: () => silent, request: async () => {} },
+        {
+            push: async (scope, push) => {
+                pushed.push([scope, push.mutations.length]);
+                const outcomes = push.mutations.map((mutation) => ({
+                    id: mutation.id,
+                    outcome: { error: refused },
+                }));
+                const watermark = {
+                    scope,
+                    log: "home",
+                    epoch: "01996ab0-0000-7000-8000-000000000001",
+                    sequence: 1,
+                };
+
+                return { outcomes, queued: [], watermark };
+            },
+        },
+    );
+    const { store, realm, realmId } = await openRealms(world, home);
+
+    // push a rename of the realm as a stranger to its scope
+    const stranger = principal.user.reference(Scope.universe.id, users.other);
+    const id = RequestId.create(world);
+    const answered = await call(
+        store.procedures().push,
+        {
+            scope: Scope.universe.id,
+            mutations: [{ id, calls: [realm.call("rename", { id: realmId, title: "Globe" })] }],
+        },
+        { context: subjectContext(stranger, Scope.universe.id, { environment: world }) },
+    );
+
+    // send it to the home, which refuses it, without this store deciding it
+    expect([answered.queued, answered.outcomes, pushed]).toEqual([
+        [],
+        [{ id, outcome: { error: refused } }],
+        [[Scope.universe.id, 1]],
+    ]);
+});
+
+test("refuse read-only pushes", async () => {
+    // store a realm's row as a replica of a home that records each push
+    const world = testSimulation().environment("test");
+    const pushed: unknown[] = [];
+    const silent = { [Symbol.asyncIterator]: () => ({ next: () => new Promise<never>(() => {}) }) };
+    const home = TestRemote.of(
+        { stream: () => silent, request: async () => {} },
+        {
+            push: async (scope, push) => {
+                pushed.push([scope, push.mutations.length]);
+                throw new Error("the home receives no push of a caller reading alone");
+            },
+        },
+    );
+    const { store, realm, realmId } = await openRealms(world, home);
+
+    // push a rename of the realm as a person whose credential reads alone
+    const reader = principal.user.reference(Scope.universe.id, users.other);
+    const id = RequestId.create(world);
+    const answered = await refusal(
+        call(
+            store.procedures().push,
+            {
+                scope: Scope.universe.id,
+                mutations: [{ id, calls: [realm.call("rename", { id: realmId, title: "Globe" })] }],
+            },
+            {
+                context: subjectContext(reader, Scope.universe.id, {
+                    environment: world,
+                    access: "read",
+                }),
+            },
+        ),
+    );
+
+    // refuse it at this store, sending nothing to the home
+    expect([answered, pushed]).toEqual([
+        [
+            "FORBIDDEN",
+            "WRITE_DENIED",
+            `write to scope '${Scope.universe.id}' is forbidden: the caller's credential reads alone`,
+        ],
+        [],
+    ]);
+});
+
+/** Store a realm's row as a replica of its home, reached through a remote when given. */
+async function openRealms(world: Environment, remote?: ObjectRemote) {
+    // store a realm's row as a replica of its home, enclosing the notes the store serves
+    const realm = defineObject(
+        {
+            name: "realm",
+            plural: "realms",
+            title: t`${plural(argument("count"), { one: "Realm", other: "Realms" })}`,
+            scope: "universe",
+            fields: { title: field.string() },
+            container: "partition",
+            access: {
+                permissions: { read: none(), write: none() },
+            },
+        },
+        (method) => ({
+            rename: method.update("write", { fields: ["title"] }),
+            update: false,
+            /** Read the realm's title. */
+            describe: method.query({
+                title: t`Describe`,
+                permission: "read",
+                output: schema.object({ title: schema.string() }),
+            }),
+        }),
+    ).implement({
+        methods: { describe: async (described) => ({ title: described.target.title }) },
+    });
+    const note = defineObject(
+        {
+            name: "note",
+            plural: "notes",
+            title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+            scope: realm,
+            fields: { text: field.string() },
+            access: {
+                permissions: { read: none(), write: none() },
+            },
+        },
+        (method) => ({ create: method.create("write") }),
+    );
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { note }, tables: [] }],
+                // replicate the realms, which their home serves
+                follows: [
+                    defineShape({
+                        name: "realms",
+                        parameters: schema.object({}),
+                        objects: [realm],
+                        queries: () => [realm.query({})],
+                    }).at(),
+                ],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const realmId = Identifier.create("realm", world);
+    const owner = principal.user.reference(Scope.universe.id, users.owner);
+    const access = new TestAccess(database, world);
+    await access.replicateScope(realm.reference(Scope.universe.id, realmId), realm.policy);
+    await access.replicateOwner(realm.reference(Scope.universe.id, realmId), owner);
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(realm.table).values(
+                Table.completeRow(
+                    realm.table,
+                    Table.values(realm.table, {
+                        id: realmId,
+                        scope: Scope.universe.id,
+                        title: "Atlas",
+                        createdAt: 1,
+                        updatedAt: 1,
+                    }),
+                ),
+            ),
+    );
+
+    // serve the notes, which make the enclosing realm known
+    const store = TestObjectStore.of({
+        servers: [
+            implementPackage(
+                definePackage({
+                    ...testIdentity,
+                    objects: [note],
+                }),
+                {},
+            ),
+        ],
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(realmId),
+        database,
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: note.package },
+        ...(remote === undefined ? {} : { remote }),
+    });
+
+    return { store, realm, realmId, owner };
+}
+
+/** How long a short grant lasts, in milliseconds. */
+const GRANT_MILLISECONDS = 300;
+
+/** Serve two tasks of the first user and follow what the second user sees. */
+async function serveTasks(world: Environment) {
+    const storage = await TestDatabase.create(objectDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const database = storage.database;
+    await openSpace(database, world, spaceId);
+
+    // insert two tasks of the first user
+    const insert = async (title: string) => {
+        const id = Identifier.create("task", world);
+        await database.transaction(
+            async (transaction) =>
+                await transaction.insert(task.table).values(
+                    Table.completeRow(
+                        task.table,
+                        Table.values(task.table, {
+                            id,
+                            scope: spaceId,
+                            owner: principal.user.reference(Scope.universe.id, users.frank),
+                            title,
+                            estimate: 5,
+                            createdAt: world.clock.now(),
+                            updatedAt: world.clock.now(),
+                        }),
+                    ),
+                ),
+        );
+
+        return id;
+    };
+    const first = await insert("First");
+    const second = await insert("Second");
+
+    // serve methods as each user and follow the tasks the second user sees
+    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([task, team, comment, taskVersion, folder]),
+        database,
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: {
+            package: task.package,
+        },
+    });
+    const controller = new AbortController();
+    onTestFinished(() => controller.abort());
+    const context = userContext(users.grace, spaceId, {
+        environment: world,
+        signal: controller.signal,
+    });
+    const execute = async <
+        Object extends typeof task | typeof team,
+        Name extends CallableName<Object>,
+    >(
+        caller: Identifier<"user">,
+        object: Object,
+        name: Name,
+        input: NoInfer<RequestInput<Object, Name>>,
+    ): Promise<MethodOutput<Object, Name>> => {
+        return request(
+            store,
+            object,
+            name,
+            spaceId,
+            input,
+            userContext(caller, spaceId, { environment: world }),
+        );
+    };
+    const pages = store.source.relayed(
+        {
+            ...store.source.queriesPublication.subscription({
+                name: "objects",
+                scope: spaceId,
+                target: spaceId,
+                parameters: {},
+            }),
+            revision: FOLLOWER_REVISION,
+        },
+        context,
+    );
+    const next = async (): Promise<[boolean, string, unknown, unknown][]> => {
+        // skip the bare pages that only move the position and read the next page of changes
+        let page = await nextPage(pages);
+        while (page.changes.length === 0) {
+            page = await nextPage(pages);
+        }
+
+        return page.changes.map((change) => [
+            page.reset,
+            change.operation,
+            change.row["title"],
+            change.row["estimate"],
+        ]);
+    };
+
+    // read a snapshot of every object type while none exist yet
+    const snapshot: Page[] = [];
+    while (snapshot.at(-1)?.complete !== true) {
+        snapshot.push(await nextPage(pages));
+    }
+    expect(snapshot.flatMap((page) => page.changes)).toEqual([]);
+
+    return { database, execute, next, first, second };
+}
+
+test("follow visible tasks", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    const { database, execute, next, first, second } = await serveTasks(world);
+
+    // select the task a grant relates the caller to
+    const viewer = principal.user.reference("universe", users.grace);
+    const shared = await execute(users.frank, task, "grant", {
+        id: first,
+        requestId: RequestId.create(world),
+        relation: "viewer",
+        subject: viewer,
+    });
+    expect(await next()).toEqual([[false, "insert", "First", undefined]]);
+
+    // send changes of visible tasks, never of invisible ones
+    await execute(users.frank, task, "update", {
+        id: second,
+        requestId: RequestId.create(world),
+        revision: 1,
+        title: "Hidden",
+    });
+    await execute(users.frank, task, "update", {
+        id: first,
+        requestId: RequestId.create(world),
+        revision: 1,
+        title: "Renamed",
+    });
+    expect(await next()).toEqual([[false, "update", "Renamed", undefined]]);
+
+    // select the task once ownership moves to the caller, and drop it when ownership leaves
+    await database.transaction(
+        async (transaction) =>
+            await transaction
+                .update(task.table)
+                .set(
+                    Table.values(task.table, {
+                        owner: principal.user.reference(Scope.universe.id, users.grace),
+                    }),
+                )
+                .where(eq(task.table.id, second)),
+    );
+    expect(await next()).toEqual([[false, "insert", "Hidden", 5]]);
+    await database.transaction(
+        async (transaction) =>
+            await transaction
+                .update(task.table)
+                .set(
+                    Table.values(task.table, {
+                        owner: principal.user.reference(Scope.universe.id, users.frank),
+                    }),
+                )
+                .where(eq(task.table.id, second)),
+    );
+    expect(await next()).toEqual([[false, "delete", undefined, undefined]]);
+
+    // leave the task once the grant is revoked
+    await execute(users.frank, task, "revoke", {
+        id: first,
+        requestId: RequestId.create(world),
+        relationshipId: shared.id,
+    });
+    expect(await next()).toEqual([[false, "delete", undefined, undefined]]);
+});
+
+test("follow team grants", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    const { database, execute, next, first } = await serveTasks(world);
+
+    // let the first user's team view the first task, before the caller belongs to it
+    const teamId = schema.identifier("team").parse(`team-${Uuid.v7(world)}`);
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(team.table).values(
+                Table.completeRow(
+                    team.table,
+                    Table.values(team.table, {
+                        id: teamId,
+                        scope: spaceId,
+                        owner: principal.user.reference(Scope.universe.id, users.frank),
+                        createdAt: world.clock.now(),
+                        updatedAt: world.clock.now(),
+                    }),
+                ),
+            ),
+    );
+    await execute(users.frank, task, "grant", {
+        id: first,
+        requestId: RequestId.create(world),
+        relation: "viewer",
+        subject: { ...team.reference(spaceId, teamId), relation: "member" },
+    });
+
+    // select the task once the caller joins the team, only a relationship on the team
+    await execute(users.frank, team, "grant", {
+        id: teamId,
+        requestId: RequestId.create(world),
+        relation: "member",
+        subject: principal.user.reference("universe", users.grace),
+    });
+    expect(await next()).toEqual([[false, "insert", "First", undefined]]);
+});
+
+test("drop expired grants", async () => {
+    // run in a world of its own, moving its time while the stream waits
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+
+    const { execute, next, first } = await serveTasks(world);
+
+    // select a task through a grant that expires shortly
+    await execute(users.frank, task, "grant", {
+        id: first,
+        requestId: RequestId.create(world),
+        relation: "viewer",
+        subject: principal.user.reference("universe", users.grace),
+        expiresAt: world.clock.now() + GRANT_MILLISECONDS,
+    });
+    expect(await simulation.wait(next())).toEqual([[false, "insert", "First", undefined]]);
+
+    // drop it once the grant expires
+    expect(await simulation.wait(next())).toEqual([[false, "delete", undefined, undefined]]);
+});
+
+/** Read the next page of a sync stream, refusing an ended stream. */
+async function nextPage(pages: AsyncGenerator<Page>): Promise<Page> {
+    const read = await pages.next();
+    if (read.done === true) {
+        throw new TypeError("the sync stream ended");
+    }
+
+    return read.value;
+}

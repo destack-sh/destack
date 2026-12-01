@@ -16,7 +16,7 @@ function read(inputs: Readonly<Record<string, Parameters<typeof ActionInput.of>[
     });
 }
 
-test("read the limits and the format of numbers", () => {
+test("read limits and formats", () => {
     const share = { minimum: 0, maximum: 1, format: { style: "percent" } } as const;
     const stars = { minimum: 0, maximum: 5, step: 1 };
 
@@ -51,7 +51,7 @@ test("take numbers within the limits", () => {
     ]);
 });
 
-test("refuse a format of no number, and a schema of other numbers", () => {
+test("refuse invalid formats", () => {
     const failures = [
         () => field.string().formatted({ style: "percent" }),
         () => field.integer(schema.number()),
@@ -73,7 +73,7 @@ test("refuse a format of no number, and a schema of other numbers", () => {
     ]);
 });
 
-test("describe a number field by its schema and format", () => {
+test("describe number fields", () => {
     const described = field
         .number(schema.number().min(0))
         .labeled(t`Price`)

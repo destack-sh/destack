@@ -1,14 +1,41 @@
-import { testIdentity } from "../test/index.ts";
-import { none, Policy } from "@destack/access";
+import {
+    testIdentity,
+    testCallKey,
+    testEvents,
+    testServerContext,
+    testSimulation,
+} from "../test/index.ts";
+import { none, Policy, principal } from "@destack/access";
 import { defineErrorFamily } from "@destack/error";
-import { expect, refusal, test } from "@destack/test";
-import { schema } from "@destack/schema";
-import { PackageId, PackageVersion } from "@destack/package";
-import { Procedure } from "../procedure/index.ts";
+import { expect, refusal, test, onTestFinished } from "@destack/test";
+import { schema, type Identifier, nth } from "@destack/schema";
+import { PackageId, PackageVersion, graph } from "@destack/package";
+import { Procedure, type ProcedureRouter } from "../procedure/index.ts";
 import { defineMount, definePackage, type ObjectDeclaration } from "../declare/package.ts";
-import type { ProcedureRouter } from "../procedure/index.ts";
 import { comparePackage, describePackage } from "./package.ts";
-import { t } from "@destack/locale";
+import { t, argument, plural } from "@destack/locale";
+import { defineDatabase, TABLE } from "@destack/db";
+import { TestDatabase } from "@destack/db/test";
+import type { Environment } from "@destack/environment";
+import { MemoryBlobStorage } from "@destack/resource";
+import { RequestId } from "@destack/sync";
+import {
+    defineObject,
+    field,
+    Isolate,
+    OBJECT_KIND,
+    ObjectDescription,
+    ObjectType,
+    ObjectTypePool,
+    Package,
+    PACKAGE_KIND,
+    shareable,
+    tablesOf,
+} from "../index.ts";
+import objectPackage from "../package.ts";
+import { ObjectStore } from "../server/index.ts";
+import { openSpace, space, spacePrincipal } from "../test/space.ts";
+import { spaceId } from "../../tests/fixture/device.ts";
 
 /** The release under comparison. */
 const RELEASE = "2026.9.0";
@@ -60,7 +87,7 @@ function releaseMounts(mounts: Readonly<Record<string, `/${string}`>>) {
     );
 }
 
-test("plan a package's mount changes: adding is safe, removing or moving breaks callers", () => {
+test("plan mount changes", () => {
     // define two releases of the package's mounts
     const before = releaseMounts({ feed: "/feed", npm: "/npm", retired: "/retired" });
     const after = releaseMounts({ feed: "/feed", npm: "/registry", archive: "/archive" });
@@ -88,7 +115,7 @@ test("plan a package's mount changes: adding is safe, removing or moving breaks 
     ]);
 });
 
-test("plan granting what a release asks of the space beyond the earlier one, with the capabilities the installation enables", () => {
+test("plan new permission grants", () => {
     // ask to read notes always, and to write them with the optional export capability
     const note = new Policy(MODULE.package, {
         name: "note",
@@ -135,7 +162,7 @@ test("plan granting what a release asks of the space beyond the earlier one, wit
     });
 });
 
-test("describe a package's routes, mounts, views, requested permissions, capabilities and errors, with its types' hooks", () => {
+test("describe a package", () => {
     // route the package's query with hooks
     const custom = { ...query({}), hooks: { create: ["authorize"] } };
     const user = new Policy(MODULE.package, { name: "user", permissions: { recipient: none() } });
@@ -196,7 +223,7 @@ test("describe a package's routes, mounts, views, requested permissions, capabil
     });
 });
 
-test("refuse a package listing an object type another package defines, which that package alone serves", () => {
+test("refuse foreign type listings", () => {
     const foreign: ObjectDeclaration = {
         ...query({}),
         package: { name: "@destack/board" },
@@ -217,9 +244,9 @@ test("refuse a package listing an object type another package defines, which tha
     );
 });
 
-test("refuse a mount at an object's routes, which would take its calls", async () => {
+test("refuse mounts on routes", async () => {
     // declare an object routed at the path a mount also takes
-    const create = Procedure.of({
+    const procedure = Procedure.of({
         package: PackageVersion.of(import.meta.destack.package),
         authentication: "public",
         permission: "anyone",
@@ -230,7 +257,7 @@ test("refuse a mount at an object's routes, which would take its calls", async (
         name: "note",
         typeReference: { packageId: "package-01a0d462-1b26-7401-be27-6258e0a32141", type: "note" },
         hooks: {},
-        procedures: { create: create.route({ method: "POST", path: "/notes" }) },
+        procedures: { create: procedure.route({ method: "POST", path: "/notes" }) },
         requireValid: () => {},
         permissionSet: {},
     };
@@ -243,4 +270,181 @@ test("refuse a mount at an object's routes, which would take its calls", async (
         "DEFINITION_INVALID",
         "mount path '/notes' is invalid: it overlaps an object's routes",
     ]);
+});
+
+/** A build declaration, as a isolate receives it. */
+type Declaration = Pick<graph.Declaration, "symbol" | "kind" | "kindPackageId" | "description">;
+
+/** The notebooks package. */
+const notebooks = PackageVersion.parse({
+    id: "package-01996ab0-0000-7000-8000-0000000000b1",
+    name: "@example/notebooks",
+    version: "2026.9.0",
+});
+
+/** The tasks package. */
+const tasks = PackageVersion.parse({
+    id: "package-01996ab0-0000-7000-8000-0000000000b2",
+    name: "@example/tasks",
+    version: "2026.9.0",
+});
+
+/** A named record of one package, as that package declares it. */
+const named = (name: string, pluralName: string) =>
+    defineObject(
+        {
+            name,
+            plural: pluralName,
+            title: t`${plural(argument("count"), { one: "Record", other: "Records" })}`,
+            scope: space,
+            fields: { title: field.string(schema.string().min(1)) },
+            traits: [shareable({})],
+        },
+        (method) => ({
+            create: method.create("manage"),
+        }),
+    );
+
+/** A listing of titled objects. */
+const Listed = schema.looseObject({
+    /** The listed objects. */
+    items: schema.array(schema.looseObject({ title: schema.string() })),
+});
+
+/** The space's main database resource, which applies every installation's tables. */
+const MAIN_DATABASE = "database-01996ab0-0000-7000-8000-0000000000e1";
+
+/** The declarations the packages' types refer to. */
+const KNOWN = [space, ...Object.values(principal)];
+
+/** Create a titled object of a type in the space. */
+function create(type: ObjectType, title: string) {
+    return type.call("create", { ...type.in(spaceId), title });
+}
+
+/** Open the isolate of an installation in a world, whose types have no hooks. */
+async function unhooked(
+    owner: PackageVersion,
+    id: Identifier<"installation">,
+    declarations: readonly Declaration[],
+    environment: Environment,
+): Promise<Isolate> {
+    return new Isolate({
+        server: { ...(await testServerContext(owner, spaceId, environment)), installation: id },
+        declarations,
+        send: () => Promise.reject(new TypeError("the installation has no hooks")),
+    });
+}
+
+/** Describe a package's one type and its handle routing it, as its build's declarations do. */
+function declarationsOf(owner: PackageVersion, type: ObjectType, route: string): Declaration[] {
+    // describe the type as the package's own, and its handle routing it
+    const description = { ...ObjectDescription.of(type), package: owner };
+    const own = nth(ObjectTypePool.of(KNOWN).declare([description]), 0);
+    const handle = Package.of(owner, { objects: [own] });
+    const symbol = graph.Moniker.of({ packageId: owner.id, module: "src/index.ts", name: route });
+
+    return [
+        { symbol, ...OBJECT_KIND.identity, description },
+        {
+            symbol,
+            ...PACKAGE_KIND.identity,
+            description: describePackage({ ...handle, ...testIdentity }),
+        },
+    ];
+}
+
+test("serve two packages from one store", async () => {
+    // serve the notebooks' and the tasks' isolated types from one store over the space's database
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { space }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const isolates = [
+        await unhooked(
+            notebooks,
+            schema
+                .identifier("installation")
+                .parse("installation-01996ab0-0000-7000-8000-0000000000c1"),
+            declarationsOf(notebooks, named("notebook", "notebooks"), "notebook"),
+            world,
+        ),
+        await unhooked(
+            tasks,
+            schema
+                .identifier("installation")
+                .parse("installation-01996ab0-0000-7000-8000-0000000000c2"),
+            declarationsOf(tasks, named("task", "tasks"), "task"),
+            world,
+        ),
+    ];
+    const store = new ObjectStore({
+        servers: [],
+        chain: async () => undefined,
+        environment: world,
+        blobs: new MemoryBlobStorage(world.crypto),
+        principal: spacePrincipal(spaceId),
+        database: storage.database,
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: { package: notebooks },
+        policies: [space],
+        isolates,
+    });
+
+    // migrate both packages' tables as the space's main database resource does
+    const types = store.objects.filter((type) =>
+        [notebooks.id, tasks.id].some((id) => id === type.package.id),
+    );
+    const tables = types.flatMap((type) => type.tables);
+    await storage.database.migrate(tables, {
+        manager: MAIN_DATABASE,
+        packages: [notebooks.id, tasks.id],
+    });
+    const [notebook, task] = [nth(types, 0), nth(types, 1)];
+    const caller = store.as(notebook);
+
+    // write a notebook and a task in one mutation
+    await store.mutate(caller, {
+        id: RequestId.create(world),
+        calls: [create(notebook, "Work"), create(task, "Plan the week")],
+    });
+
+    // write neither when the task's call fails
+    const refused = await store
+        .mutate(caller, {
+            id: RequestId.create(world),
+            calls: [create(notebook, "Home"), create(task, "")],
+        })
+        .then(
+            () => "written",
+            () => "refused",
+        );
+
+    // read both packages' objects through the one store
+    const list = async (type: ObjectType) =>
+        Listed.parse(await store.query(caller, type.call("list", type.in(spaceId)))).items.map(
+            (item) => item.title,
+        );
+    expect({
+        refused,
+        notebooks: await list(notebook),
+        tasks: await list(task),
+        tables: types.map((type) => type.table[TABLE].sqlName),
+    }).toEqual({
+        refused: "refused",
+        notebooks: ["Work"],
+        tasks: ["Plan the week"],
+        tables: ["example__notebooks__notebook", "example__tasks__task"],
+    });
 });

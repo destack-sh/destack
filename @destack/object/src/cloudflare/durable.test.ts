@@ -2,7 +2,7 @@ import { testSimulation } from "../test/index.ts";
 import { expect, test } from "@destack/test";
 import { DurableObjectWorkload } from "./durable.ts";
 
-test("start the workload on the object's alarm before any event, serve requests and run alarms through it for at most ten minutes", async () => {
+test("start on alarm and serve", async () => {
     // record the object's alarm and its events in order
     const events: string[] = [];
     const storage = {

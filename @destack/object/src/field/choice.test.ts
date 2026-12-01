@@ -57,7 +57,7 @@ const task = defineObject({
     access: { permissions: { edit: none() } },
 });
 
-test("list an enum's and a state's values in order, each looking as declared, else as stored", () => {
+test("list choice values in order", () => {
     expect(
         [task.fields.priority, task.fields.size, task.fields.review, task.fields.title].map(
             (each) => each.choices?.map((choice) => Choice.of(choice, SOURCE)),
@@ -79,7 +79,7 @@ test("list an enum's and a state's values in order, each looking as declared, el
     ]);
 });
 
-test("take an integer's choices by number, and store only the numbers chosen from", () => {
+test("store integer choices", () => {
     // declare a rank of three numbers, two looking as declared
     const rank = field.integer({
         0: { title: t`None`, icon: "minus" },
@@ -108,13 +108,13 @@ test("take an integer's choices by number, and store only the numbers chosen fro
     });
 });
 
-test("refuse integer choices keyed by no whole number", () => {
+test("refuse non-integer keys", () => {
     expect(() => field.integer({ high: { title: t`High` } })).toThrow(
         new TypeError("an integer field's choices are keyed by whole numbers"),
     );
 });
 
-test("describe how an enum's and a state's values look, and declare them the same from data", () => {
+test("roundtrip choice looks", () => {
     // declare the type anew from its description as JSON stores it
     const stored = schema.json().parse(JSON.parse(JSON.stringify(ObjectDescription.of(task))));
     const [declared] = ObjectTypePool.of([space, status]).declare([
@@ -128,7 +128,7 @@ test("describe how an enum's and a state's values look, and declare them the sam
     ]);
 });
 
-test("refuse a look of a state no transition reaches, and an enum of no value", () => {
+test("refuse invalid looks", () => {
     // declare a state machine with a state too many, and an empty enum
     expect(() =>
         field.state({
@@ -141,7 +141,7 @@ test("refuse a look of a state no transition reaches, and an enum of no value", 
     expect(() => field.enum({})).toThrow(new TypeError("an enum field needs a value"));
 });
 
-test("read a stored value with its title, one no longer listed as stored", () => {
+test("read stale stored values", () => {
     expect([
         ObjectValue.of(task, "priority", "urgent", SOURCE),
         ObjectValue.of(task, "priority", "gone", SOURCE),
@@ -159,7 +159,7 @@ test("read a stored value with its title, one no longer listed as stored", () =>
     ]);
 });
 
-test("group objects by a reference in the given order, those of a value no longer listed first", () => {
+test("group by reference order", () => {
     // group two tasks by status, one with a status that is gone
     const view: ObjectView = {
         name: "board",
@@ -188,14 +188,14 @@ test("group objects by a reference in the given order, those of a value no longe
     });
 });
 
-test("order objects within a reference's objects, a move writing the reference", () => {
+test("order within references", () => {
     expect({ ordering: task.ordering, moves: task.method("move").fields }).toEqual({
         ordering: { within: ["statusId"] },
         moves: ["status"],
     });
 });
 
-test("keep a text field's marks and nodes through its modifiers, as a label", () => {
+test("keep text marks", () => {
     expect([
         field.text(RICH_TEXT).labeled(t`Notes`).textSchema,
         field.string().labeled(t`Title`).textSchema,

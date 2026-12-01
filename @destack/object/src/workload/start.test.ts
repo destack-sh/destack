@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { CLIENT_HEAD_HEADER, ClientHead } from "./start.ts";
 
-test("restore a client's request a front door handed on with exactly its head and body, dropping the headers the hand-off added", async () => {
+test("restore handed-on requests", async () => {
     // hand on a client's request with its own credential, beside the host's transport headers
     const client = new Request("https://notes.example.com/blog?page=2", {
         method: "POST",

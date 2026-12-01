@@ -243,7 +243,7 @@ test.for([5, 23, 77])(
     },
 );
 
-test("restore only the elements a deletion hid, leaving another party's earlier deletion in place", () => {
+test("restore only hidden elements", () => {
     // delete "quick " as one party and "the quick brown" as another, undoing only the second
     const base = new TextSequence().apply({
         insert: "the quick brown fox",
@@ -259,7 +259,7 @@ test("restore only the elements a deletion hid, leaving another party's earlier 
     expect([first.apply(second).text(), undone.text()]).toEqual([" fox", "the brown fox"]);
 });
 
-test("find elements by visible offset and offsets by element, across tombstones", () => {
+test("map offsets and elements", () => {
     // type, delete the middle, and read positions on both sides of the tombstone
     const sequence = new TextSequence()
         .apply({ insert: "hello world", run: "a.1", start: 0 })
@@ -273,7 +273,7 @@ test("find elements by visible offset and offsets by element, across tombstones"
     ]).toEqual(["helloworld", { run: "a.1", offset: 6 }, 5, 5, undefined]);
 });
 
-test("number a site's elements by its clock, one run wherever it types", () => {
+test("number elements by clock", () => {
     // type a word key by key, then type at the start, then after another party's insertion
     const keys = "hello"
         .split("")
@@ -300,7 +300,7 @@ test("number a site's elements by its clock, one run wherever it types", () => {
     });
 });
 
-test("grow bold as people type after it, never a link, and neither at its start, as Peritext marks do", () => {
+test("grow marks like Peritext", () => {
     // mark "hello" bold and "world" as a link by their types' ranges
     const text = new TextSequence().apply({ insert: "hello world", run: "a.1", start: 0 });
     const bold: TextMark = {
@@ -334,7 +334,7 @@ test("grow bold as people type after it, never a link, and neither at its start,
     ]);
 });
 
-test("resolve each character to its latest single mark, keeping every overlapping highlight and removing what code excludes", () => {
+test("resolve overlapping marks", () => {
     // bold, unbold, highlight and code overlapping ranges
     const text = new TextSequence().apply({ insert: "the quick brown fox", run: "a.1", start: 0 });
     const highlight = SCHEMA.markType("highlight");
@@ -356,7 +356,7 @@ test("resolve each character to its latest single mark, keeping every overlappin
     ]);
 });
 
-test("insert, change and delete nodes as single elements, undoing each exactly", () => {
+test("edit nodes as elements", () => {
     // insert a heading marker before the text, raise its level, and mention someone after it
     const text = new TextSequence().apply({ insert: "plans", run: "a.1", start: 0 });
     const heading = { type: "heading", value: { level: 2 } };
@@ -447,7 +447,7 @@ test.for([7, 41])(
     },
 );
 
-test("record a deletion's length alone, and restore exactly the characters it removed", () => {
+test("record and restore deletions", () => {
     // delete the middle of a text and record only its length
     const typed = new TextSequence().apply({ insert: "abcdef", run: "a.1", start: 0 });
     const deletion: TextEdit = { delete: [{ run: "a.1", start: 1, text: 3 }] };
@@ -482,7 +482,7 @@ test("record a deletion's length alone, and restore exactly the characters it re
     );
 });
 
-test("keep what another party typed inside a deleted range when the deletion runs after it, and undo the deletion exactly", () => {
+test("keep text typed into deletions", () => {
     // delete "quick " on one replica while another types "very " inside it, the server taking the typing first
     const base = new TextSequence().apply({ insert: "the quick brown fox", run: "a.1", start: 0 });
     const [deletion] = base.change({ from: 4, to: 10, insert: "" }, { run: "b", offset: 0 });
@@ -507,7 +507,7 @@ test("keep what another party typed inside a deleted range when the deletion run
     ]).toEqual(["the very brown fox", "the quivery ck brown fox", []]);
 });
 
-test("find the one replacement between two texts, around their common start and end", () => {
+test("find one replacement", () => {
     // typing, deleting, replacing a word, and a repeated letter the end must not overlap
     expect([
         TextChange.between("hello", "hello!"),
@@ -529,7 +529,7 @@ function item(indent: number) {
     return { type: "list", value: { style: "bullet", indent } };
 }
 
-test("read blocks from their nodes on, nested by their indents and kept where they are the same", () => {
+test("read nested blocks", () => {
     // write a first line, a heading and a list with a nested item
     const steps: TextEdit[] = [
         { insert: "first", run: "a.1", start: 0 },

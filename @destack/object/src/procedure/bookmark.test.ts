@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { Bookmark } from "./bookmark.ts";
 
-test("record the newest watermark per scope, and the one of the log a moved scope writes to now", () => {
+test("record watermarks per scope", () => {
     // merge two positions of one log, and then one of the log the scope moved to
     const bookmark = new Bookmark();
     bookmark.observe({ scope: "space-1", log: "log-a", epoch: "epoch-1", sequence: 7 });

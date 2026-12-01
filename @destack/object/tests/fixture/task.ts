@@ -4,7 +4,7 @@ import { relation, through, union, principal } from "@destack/access";
 import { defineDatabase } from "@destack/db";
 import { definePackage } from "@destack/object";
 import { defineObject, field } from "../../src/index.ts";
-import { user } from "../schema.ts";
+import { user } from "./schema.ts";
 import { space } from "../../src/test/space.ts";
 import { tablesOf } from "../../src/index.ts";
 import objectPackage from "../../src/package.ts";

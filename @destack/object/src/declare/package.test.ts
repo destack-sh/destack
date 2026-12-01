@@ -27,7 +27,7 @@ const note: ObjectDeclaration = {
     permissionSet: {},
 };
 
-test("declare a package handle with its identity, the router its objects derive, and its mounts", async () => {
+test("declare a package handle", async () => {
     // declare notes with an npm mount for anyone, a hook mount for users and a sync mount for itself
     const npm = defineMount({ name: "npm", path: "/npm" });
     const hook = defineMount({ name: "hook", path: "/hook", callers: [principal.user] });
@@ -64,7 +64,7 @@ test("declare a package handle with its identity, the router its objects derive,
     });
 });
 
-test("refuse mounts at an empty path, and mounts at or below another's path", async () => {
+test("refuse overlapping mounts", async () => {
     // refuse a mount at the mount itself
     expect(await refusal(() => defineMount({ name: "root", path: "/" }))).toEqual([
         "BAD_REQUEST",
@@ -102,7 +102,7 @@ test("refuse mounts at an empty path, and mounts at or below another's path", as
     ]);
 });
 
-test("refuse a name taken twice in one namespace, resources and secrets sharing one", async () => {
+test("refuse duplicate names", async () => {
     const npm = defineMount({ name: "npm", path: "/npm" });
     const module = { package: PackageVersion.of(import.meta.destack.package) };
     const api = defineInstallationBinding(
@@ -135,7 +135,7 @@ test("refuse a name taken twice in one namespace, resources and secrets sharing 
     ]);
 });
 
-test("route each object type under its name", () => {
+test("route types by name", () => {
     const notebook = { ...note, name: "notebook" };
     expect(
         Object.keys(
@@ -147,7 +147,7 @@ test("route each object type under its name", () => {
     ).toEqual(["note", "notebook"]);
 });
 
-test("bundle what a capability needs: its sandbox abilities, permissions and features", () => {
+test("bundle capability needs", () => {
     // declare an optional Gmail import calling Gmail's API on paid plans
     const importing = {
         reason: t`Import contacts from Gmail`,
@@ -172,7 +172,7 @@ test("bundle what a capability needs: its sandbox abilities, permissions and fea
     ]).toEqual([{ "gmail-import": importing }, [["unrecognized_keys", "sandbox.camera"]]]);
 });
 
-test("grant each person's use of a package's views every permission on its own types", () => {
+test("grant view users their types", () => {
     // declare notes read in their space, with a view and without, a mount standing in for the view
     const read = Permission.parse({
         packageId: note.typeReference.packageId,

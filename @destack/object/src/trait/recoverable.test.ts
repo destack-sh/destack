@@ -1,0 +1,523 @@
+import {
+    TestObjectStore,
+    testSimulation,
+    testEvents,
+    serversOf,
+    auditedActions,
+    settleControl,
+    testIdentity,
+} from "../test/index.ts";
+import { eq, defineDatabase } from "@destack/db";
+import { RequestId, Scope } from "@destack/sync";
+import { testCallKey } from "@destack/object/test";
+import { TestDatabase } from "@destack/db/test";
+import { expect, refusal, onTestFinished, test } from "@destack/test";
+import { principal, relation, through } from "@destack/access";
+import { schema } from "@destack/schema";
+import {
+    defineObject,
+    field,
+    type CallableName,
+    type ObjectType,
+    tablesOf,
+    controlled,
+    nested,
+    recoverable,
+    call,
+    CallEvent,
+    definePackage,
+    shareable,
+} from "../index.ts";
+import { openSpace, space, spacePrincipal } from "../test/space.ts";
+import { userContext, users } from "../../tests/fixture/user.ts";
+import { request, type RequestInput } from "../../tests/fixture/request.ts";
+import objectPackage from "../package.ts";
+import { argument, plural, t } from "@destack/locale";
+
+/** The space containing the credentials. */
+const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000001");
+
+/** Credentials that retain their record after a purge, reserved to their custodian. */
+const credential = defineObject(
+    {
+        name: "credential",
+        plural: "credentials",
+        title: t`${plural(argument("count"), { one: "Credential", other: "Credentials" })}`,
+        scope: space,
+        fields: {
+            owner: field.reference(principal.user).caller(),
+            custodian: field.reference(principal.user),
+            value: field.string().optional(),
+        },
+        access: {
+            permissions: {
+                read: relation("owner"),
+                write: relation("owner"),
+                purge: relation("custodian"),
+            },
+        },
+        traits: [
+            recoverable({ within: { minutes: 1 }, by: "write", purge: "purge", retain: "record" }),
+        ],
+    },
+    (method) => ({
+        create: method.create("write", { fields: ["custodian", "value"] }),
+    }),
+);
+
+/** The database with the credentials, their access and the journal. */
+const credentialDatabase = defineDatabase({
+    name: "main",
+    ...tablesOf({
+        packages: [objectPackage, { objects: { credential }, tables: [] }],
+        follows: [],
+        tables: [],
+    }),
+});
+
+test("purge and restore records", async () => {
+    // run in a world of its own
+    const simulation = testSimulation();
+    const { clock } = simulation;
+    const world = simulation.environment("test");
+
+    const storage = await TestDatabase.create(credentialDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const database = storage.database;
+    await openSpace(database, world, spaceId);
+
+    // serve credentials with a purge handler that destroys the value
+    const handled = credential.implement({
+        methods: {
+            purge: async (target, next) => {
+                await target.update({ value: null });
+
+                return next();
+            },
+        },
+    });
+    const events = await testEvents(database, world);
+    const serve = (object: ObjectType) =>
+        TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+            chain: async () => undefined,
+            principal: spacePrincipal(spaceId),
+            servers: serversOf([object]),
+            database,
+            callKey: testCallKey,
+            events,
+            origin: {
+                package: credential.package,
+            },
+            environment: world,
+        });
+    let context = userContext(users.frank, spaceId, { environment: world });
+    const execute = <Object extends typeof credential, Name extends CallableName<Object>>(
+        object: Object,
+        name: Name,
+        input: NoInfer<RequestInput<Object, Name>>,
+    ) => serve(object).then((store) => request(store, object, name, spaceId, input, context));
+    // restore within the declared window
+    const created = await execute(handled, "create", {
+        custodian: principal.user.reference(Scope.universe.id, users.grace),
+        value: "hunter2",
+    });
+    await execute(handled, "delete", { id: created.id, revision: created.revision });
+    const restored = await execute(handled, "restore", { id: created.id });
+    expect(restored.deletedAt).toBeNull();
+
+    // refuse restoring past the declared window
+    const lapsed = await execute(handled, "create", {
+        custodian: principal.user.reference("universe", users.grace),
+        value: "old",
+    });
+    await execute(handled, "delete", { id: lapsed.id, revision: lapsed.revision });
+    await database.transaction(
+        async (transaction) =>
+            await transaction
+                .update(credential.table)
+                .set({ deletedAt: clock.now() - 120_000 })
+                .where(eq(credential.table.id, lapsed.id)),
+    );
+    expect(await refusal(execute(handled, "restore", { id: lapsed.id }))).toEqual([
+        "PRECONDITION_FAILED",
+        "RECOVERY_BLOCKED",
+        "cannot restore credential: it is past its recovery window",
+    ]);
+
+    // reserve purging to the custodian, even for the owner deleting and restoring
+    await execute(handled, "delete", { id: created.id, revision: restored.revision });
+    expect(await refusal(execute(handled, "purge", { id: created.id }))).toEqual([
+        "FORBIDDEN",
+        "PERMISSION_DENIED",
+        `permission 'credential.purge' is forbidden: user 'universe/${users.frank}' cannot purge credential '${spaceId}/${created.id}'`,
+    ]);
+
+    // refuse a record-retaining purge without a handler destroying the content
+    context = userContext(users.grace, spaceId, { environment: world });
+    await expect(execute(credential, "purge", { id: created.id })).rejects.toThrow(
+        new TypeError(
+            "object credential keeps purged records, so its purge must destroy their content",
+        ),
+    );
+
+    // destroy the value and retain the record, marked purged
+    await execute(handled, "purge", { id: created.id });
+    const purged = await database
+        .snapshot()
+        .read(credential.table)
+        .findFirst({ where: { id: created.id } });
+    // record the owner as the deleter and the custodian as the last writer
+    expect(purged).toEqual({
+        ...created,
+        value: null,
+        revision: 5,
+        updatedAt: clock.now(),
+        updatedBy: principal.user.reference("universe", users.grace),
+        deletedAt: clock.now(),
+        deletedBy: principal.user.reference("universe", users.frank),
+        purgedAt: clock.now(),
+    });
+
+    // refuse purging and restoring a purged record
+    expect(await refusal(execute(handled, "purge", { id: created.id }))).toEqual([
+        "PRECONDITION_FAILED",
+        "PURGE_BLOCKED",
+        "cannot purge credential: it is already purged",
+    ]);
+    context = userContext(users.frank, spaceId, { environment: world });
+    expect(await refusal(execute(handled, "restore", { id: created.id }))).toEqual([
+        "PRECONDITION_FAILED",
+        "PURGE_BLOCKED",
+        "cannot restore credential: it is purged",
+    ]);
+
+    // purge the lapsed record as the system, through its handler, once
+    const store = await serve(handled);
+    const later = clock.now() + 120_000;
+    await simulation.jump(later);
+    await settleControl(store);
+    await settleControl(store);
+    expect(await auditedActions(database, "component")).toEqual(["credential.purge"]);
+    const [record] = await database
+        .select({ value: credential.table.value, purgedAt: credential.table.purgedAt })
+        .from(credential.table)
+        .where(eq(credential.table.id, lapsed.id));
+    expect(record).toEqual({ value: null, purgedAt: later });
+
+    // purge the next deletion once its window ends, and not a millisecond before
+    const pending = await execute(handled, "create", {
+        custodian: principal.user.reference(Scope.universe.id, users.grace),
+        value: "later",
+    });
+    await execute(handled, "delete", { id: pending.id, revision: pending.revision });
+    const deleted = clock.now();
+    const window = 60_000;
+    await simulation.jump(deleted + window - 1);
+    await settleControl(store);
+    const early = await auditedActions(database, "component");
+    await simulation.jump(deleted + window);
+    await settleControl(store);
+    expect([early, await auditedActions(database, "component")]).toEqual([
+        ["credential.purge"],
+        ["credential.purge", "credential.purge"],
+    ]);
+});
+
+/** Drawers holding letters, trashed with their letters on delete. */
+const drawer = defineObject(
+    {
+        name: "drawer",
+        plural: "drawers",
+        title: t`${plural(argument("count"), { one: "Drawer", other: "Drawers" })}`,
+        scope: space,
+        fields: { owner: field.reference(principal.user).caller() },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+        },
+        traits: [controlled()],
+    },
+    (method) => ({
+        create: method.create("write", { fields: [] }),
+        delete: method.delete("write"),
+    }),
+);
+
+/** Letters in a drawer that keep their record after a purge, trashed with their drawer. */
+const letter = defineObject(
+    {
+        name: "letter",
+        plural: "letters",
+        title: t`${plural(argument("count"), { one: "Letter", other: "Letters" })}`,
+        scope: space,
+        fields: { text: field.string().optional() },
+        access: {
+            permissions: { read: through("parent", "read"), write: through("parent", "write") },
+        },
+        traits: [
+            nested({ in: drawer, delete: "trash", add: "write" }),
+            recoverable({ within: { minutes: 1 }, by: "write", retain: "record" }),
+        ],
+    },
+    (method) => ({
+        create: method.create("write", { fields: ["text"] }),
+    }),
+);
+
+test("discard after purge", async () => {
+    // run in a world of its own
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+
+    // serve drawers and letters as frank in a space, a letter's purge destroying its text
+    const purging = letter.implement({
+        methods: {
+            purge: async (target, next) => {
+                await target.update({ text: null });
+
+                return next();
+            },
+        },
+    });
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { drawer, letter }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const database = storage.database;
+    await openSpace(database, world, spaceId);
+    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([drawer, purging]),
+        database,
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: drawer.package },
+        environment: world,
+    });
+    const context = userContext(users.frank, spaceId, { environment: world });
+    const made = await request(store, drawer, "create", spaceId, {}, context);
+    const written = await request(
+        store,
+        letter,
+        "create",
+        spaceId,
+        { parent: { id: made.id }, text: "secret" },
+        context,
+    );
+    await request(
+        store,
+        letter,
+        "delete",
+        spaceId,
+        { id: written.id, revision: written.revision },
+        context,
+    );
+
+    // discard the trashed letter as its installation, refused until purged, then removed
+    const discard = () =>
+        store.mutate(store.as(letter), {
+            id: RequestId.create(world),
+            calls: [letter.call("discard", letter.target({ scope: spaceId, id: written.id }))],
+        });
+    const kept = await refusal(discard());
+    await request(store, letter, "purge", spaceId, { id: written.id }, context);
+    await discard();
+    const remaining = await database.select({ id: letter.table.id }).from(letter.table);
+    expect([kept, remaining]).toEqual([
+        ["PRECONDITION_FAILED", "PURGE_BLOCKED", "cannot discard letter: it is not purged"],
+        [],
+    ]);
+});
+
+/** A folder of pages, trashed and restored with them. */
+const folder = defineObject(
+    {
+        name: "folder",
+        plural: "folders",
+        title: t`${plural(argument("count"), { one: "Folder", other: "Folders" })}`,
+        scope: space,
+        fields: { name: field.string(schema.string().min(1)) },
+        traits: [
+            recoverable({ within: { days: 30 }, by: "manage", purge: "manage" }),
+            shareable({}),
+        ],
+    },
+    (method) => ({ create: method.create("manage") }),
+);
+
+/** A page of a folder, going to the trash with its folder. */
+const page = defineObject({
+    name: "page",
+    plural: "pages",
+    title: t`${plural(argument("count"), { one: "Page", other: "Pages" })}`,
+    scope: space,
+    fields: { title: field.string(schema.string().min(1)) },
+    traits: [
+        nested({ in: folder, delete: "trash", add: "manage" }),
+        recoverable({ within: { days: 30 }, by: "manage" }),
+        shareable({}),
+    ],
+});
+
+/** Folders and their pages. */
+const pagesPackage = definePackage({
+    ...testIdentity,
+    objects: [folder, page],
+});
+
+test("trash and restore with children", async () => {
+    // serve alice's folder with two pages, one trashed on its own first
+    await using objects = await TestObjectStore.open({
+        packages: [pagesPackage],
+        scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000300"),
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const client = objects.as(users.alice).client(pagesPackage);
+    const scope = objects.scope;
+    const input = () => ({
+        spaceId: scope,
+        requestId: RequestId.create(objects.environment),
+    });
+    const kept = await client.folder.create({ ...input(), name: "Plans" });
+    await client.page.create({ ...input(), parent: { id: kept.id }, title: "First" });
+    const second = await client.page.create({
+        ...input(),
+        parent: { id: kept.id },
+        title: "Second",
+    });
+    await client.page.delete({ ...input(), id: second.id });
+
+    // trash the folder, then restore it
+    await client.folder.delete({ ...input(), id: kept.id });
+    const trashed = await objects.database.select().from(page.table);
+    const [folderRow] = await objects.database.select().from(folder.table);
+    const refused = await refusal(
+        client.page.create({ ...input(), parent: { id: kept.id }, title: "Third" }),
+    );
+    await client.folder.restore({ ...input(), id: kept.id });
+    const restored = await objects.database.select().from(page.table);
+
+    // purge the folder from the trash with its pages
+    await client.folder.delete({ ...input(), id: kept.id });
+    await client.folder.purge({ ...input(), id: kept.id });
+    const purged = await objects.database.select().from(page.table);
+
+    // trash the first page with the folder and restore it alone, the second staying trashed
+    const folderDeleted = folderRow?.deletedAt;
+    const secondDeleted = trashed.find((row) => row.id === second.id)?.deletedAt;
+    expect({
+        trashed: deletedAt(trashed),
+        refused,
+        restored: deletedAt(restored),
+        purged,
+    }).toEqual({
+        trashed: [
+            ["First", folderDeleted],
+            ["Second", secondDeleted],
+        ],
+        refused: [
+            "PRECONDITION_FAILED",
+            "OBJECT_BLOCKED",
+            `cannot add to folder '${kept.id}': it is in the trash`,
+        ],
+        restored: [
+            ["First", "live"],
+            ["Second", secondDeleted],
+        ],
+        purged: [],
+    });
+});
+
+test("record only the parent deletion", async () => {
+    // serve alice's folder with a page, and trash the folder as her
+    await using objects = await TestObjectStore.open({
+        packages: [pagesPackage],
+        scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000301"),
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const client = objects.as(users.alice).client(pagesPackage);
+    const input = () => ({
+        spaceId: objects.scope,
+        requestId: RequestId.create(objects.environment),
+    });
+    const folderCreated = await client.folder.create({ ...input(), name: "Plans" });
+    await client.page.create({
+        ...input(),
+        parent: { id: folderCreated.id },
+        title: "First",
+    });
+    await client.folder.delete({ ...input(), id: folderCreated.id });
+
+    // read the recorded deletions
+    const recorded = await objects.store.events.query(
+        call.eventKind(),
+        { scopes: [objects.scope] },
+        { limit: 100 },
+    );
+    const calls = recorded.events.map((event) => CallEvent.parse(event.data));
+    const deletions = calls.filter((each) => each.method.endsWith(".delete"));
+
+    // expect alice's deletion of the folder alone, the page's deletion taking effect within it
+    expect(
+        deletions.map((each) => ({
+            method: each.method,
+            caller: each.execution.context.caller.subject.id,
+        })),
+    ).toEqual([{ method: "folder.delete", caller: users.alice }]);
+});
+
+test("refuse invalid child trash", () => {
+    // validate a note type under the folder with a given trash, as serving it does
+    expect([
+        refusalOf(() => declareNote(undefined)),
+        refusalOf(() => declareNote({ within: { days: 7 }, by: "manage" })),
+    ]).toEqual([
+        "object note moves to the trash with its parent, so both must have a trash",
+        "object note moves to the trash with its parent, so it must stay recoverable as long as its parent",
+    ]);
+});
+
+/** Declare notes trashed with their folder, with a trash of their own or none. */
+function declareNote(trash: { within: { days: number }; by: "manage" } | undefined) {
+    return defineObject({
+        name: "note",
+        plural: "notes",
+        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        scope: space,
+        fields: {},
+        traits: [
+            nested({ in: folder, delete: "trash", add: "manage" }),
+            shareable({}),
+            ...(trash === undefined ? [] : [recoverable(trash)]),
+        ],
+    }).requireValid();
+}
+
+/** Read the message a declaration throws. */
+function refusalOf(declare: () => unknown): string {
+    try {
+        declare();
+
+        return "declared";
+    } catch (error) {
+        return error instanceof TypeError ? error.message : "not a type error";
+    }
+}
+
+/** List pages by title with their deletion time, or live. */
+function deletedAt(rows: readonly { readonly title: string; readonly deletedAt: number | null }[]) {
+    return rows
+        .map((row) => [row.title, row.deletedAt === null ? "live" : row.deletedAt] as const)
+        .toSorted((left, right) => left[0].localeCompare(right[0]));
+}

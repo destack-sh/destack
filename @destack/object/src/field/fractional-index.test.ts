@@ -2,7 +2,7 @@ import { testSimulation } from "../test/index.ts";
 import { expect, test } from "@destack/test";
 import { FractionalIndex } from "./fractional-index.ts";
 
-test("generate indexes between others, either end open, with appended keys short and refusing a malformed index or a pair out of order", () => {
+test("generate indexes between others", () => {
     // append a thousand keys after each other and prepend a thousand before each other
     let last: string | undefined;
     let first: string | undefined;
@@ -38,7 +38,7 @@ test("generate indexes between others, either end open, with appended keys short
     });
 });
 
-test("place concurrent indexes in one gap apart from each other and between their neighbours, each valid", () => {
+test("place concurrent indexes", () => {
     // place many indexes in the same gaps, including one whose middle is a prefix of the upper end
     const gaps: readonly [string | undefined, string | undefined][] = [
         ["a0", "a1"],

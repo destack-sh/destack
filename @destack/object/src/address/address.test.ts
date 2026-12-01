@@ -16,7 +16,7 @@ const PATHS = [
 /** View states: none, one value, and values needing escapes. */
 const STATES = [{}, { search: "ship" }, { search: "ship it & more", group: "list" }];
 
-test("write and read every address back to its parts", () => {
+test("roundtrip every address", () => {
     // write each combination, leaving out a relative address without a path, which locates nothing
     const parts: AddressParts[] = ACCOUNTS.flatMap((account) =>
         PATHS.flatMap((path) =>
@@ -30,7 +30,7 @@ test("write and read every address back to its parts", () => {
     expect(read).toEqual(parts);
 });
 
-test("write an address as people type it, and refuse text that is none", () => {
+test("parse typed addresses", () => {
     // write absolute and relative addresses, and read malformed text
     const written = [
         Address.of({ account: "florian", path: [], state: {} }),

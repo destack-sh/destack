@@ -64,7 +64,7 @@ function progressOf(upload: Upload): string[] {
 /** What the uploads are called and are. */
 const INPUT = { name: "a.bin", type: "application/octet-stream" };
 
-test("send a file in parts in its order, telling how far it is", async () => {
+test("upload parts in order", async () => {
     const { client, environment, requests } = serve();
     const body = new Blob([new Uint8Array(PART_BYTES).fill(1), "end"]);
     const upload = client.upload(body, INPUT);
@@ -88,7 +88,7 @@ test("send a file in parts in its order, telling how far it is", async () => {
     });
 });
 
-test("send a part again after a lost connection and a busy server, and fail on a refusal", async () => {
+test("retry parts on failure", async () => {
     const { client, requests, simulation } = serve((_, count) =>
         count === 1
             ? new TypeError("connection lost")
@@ -129,7 +129,7 @@ test("send a part again after a lost connection and a busy server, and fail on a
     });
 });
 
-test("wait as long as a server over its rate asks, however often", async () => {
+test("wait as the server asks", async () => {
     const { client, requests, simulation } = serve((_, count) =>
         count <= 6
             ? new Response(null, { status: 429, headers: { "retry-after": "60" } })
@@ -148,7 +148,7 @@ test("wait as long as a server over its rate asks, however often", async () => {
     });
 });
 
-test("pause before the next part, go on, and cancel for good", async () => {
+test("pause and cancel uploads", async () => {
     const { client, requests } = serve();
     const paused = client.upload(new Blob(["hello"]), { ...INPUT, type: "" });
     paused.pause();
@@ -174,7 +174,7 @@ test("pause before the next part, go on, and cancel for good", async () => {
     });
 });
 
-test("write the address of an object's file", () => {
+test("write file addresses", () => {
     const { client } = serve();
     const id = schema.identifier("photo").parse("photo-01996ab0-0000-7000-8000-0000000000c1");
 

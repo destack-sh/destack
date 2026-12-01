@@ -7,7 +7,7 @@ import { implementHealth, RequestHandler } from "./index.ts";
 import { CallError } from "../error/index.ts";
 import { fixturePackage } from "../test/fixture.ts";
 
-test("stream current health and subsequent readiness changes", async () => {
+test("stream health changes", async () => {
     const world = testSimulation().environment("test");
     // serve the health procedures
     const readiness = new Health("notes");
@@ -71,7 +71,7 @@ test("stream current health and subsequent readiness changes", async () => {
     expect(await stream.next()).toEqual({ done: true, value: undefined });
 });
 
-test("wait for a server to serve, refusing at once with its reason once it fails while starting", async () => {
+test("wait for serving", async () => {
     // wait on a server that serves, and on one that fails before serving
     const serving = new Health("notes");
     const failing = new Health("files");
@@ -97,7 +97,7 @@ test("wait for a server to serve, refusing at once with its reason once it fails
     });
 });
 
-test("answer a starting server's readiness probe with when to ask again", () => {
+test("answer starting readiness probes", () => {
     // probe a server still starting, and one that is down
     const starting = new Health("notes");
     const down = new Health("files");

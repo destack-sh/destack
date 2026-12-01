@@ -4,12 +4,10 @@ import { schema } from "@destack/schema";
 import { CallError, findDenial } from "./call.ts";
 import { ObjectError } from "./error.ts";
 
-import type {} from "@destack/package/import-meta";
-
 /** The machine a misdirected answer moves the scope to. */
 const MOVED = schema.identifier("machine").parse("machine-01996ab0-0000-7000-8000-0000000000e1");
 
-test("decode a call error from its body with its reason and domain, read an oRPC failure as HTTP's, and refuse a plain error", () => {
+test("decode call errors", () => {
     // decode the body a client reads from a refused call
     const sent = new CallError("MISDIRECTED_REQUEST", {
         reason: "SCOPE_MOVED",
@@ -33,7 +31,7 @@ test("decode a call error from its body with its reason and domain, read an oRPC
     ]);
 });
 
-test("read a misdirected answer's declared data from a failure and a response, and nothing from another answer", async () => {
+test("read misdirected answers", async () => {
     // misdirect to a machine and to a partition, and answer otherwise
     const moved = new CallError("MISDIRECTED_REQUEST", {
         reason: "SCOPE_MOVED",
@@ -63,7 +61,7 @@ test("read a misdirected answer's declared data from a failure and a response, a
     ]);
 });
 
-test("follow a misdirected answer once, handing the second attempt where its scope is served", async () => {
+test("follow a misdirection once", async () => {
     // misdirect every attempt to another machine
     const attempts: unknown[] = [];
     const answered = await CallError.follow(async (misdirected) => {
@@ -96,7 +94,7 @@ function read(error: CallError<string, unknown> | undefined) {
         : [error.code, error.reason, error.domain, error.status, error.data];
 }
 
-test("find the denial a missing scope conceals, through a family failure, and none behind a plain missing one", () => {
+test("find concealed denials", () => {
     // conceal a refusal behind the scope's absence, and fail with a missing scope alone
     const denial = ObjectError.of(
         "PERMISSION_DENIED",

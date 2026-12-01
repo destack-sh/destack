@@ -1,0 +1,149 @@
+import { testSimulation, testEvents, TestObjectStore } from "../test/index.ts";
+import { AccessContext, Caller } from "@destack/access";
+import { TestDatabase } from "@destack/db/test";
+import { PackageVersion } from "@destack/package";
+import { RequestId, Scope, type Publisher } from "@destack/sync";
+import { testCallKey } from "@destack/object/test";
+import { present, schema } from "@destack/schema";
+import { expect, onTestFinished, test } from "@destack/test";
+import { defineShape } from "../index.ts";
+import { implementPackage } from "../server/index.ts";
+import { page, pageDatabase, pagesPackage } from "../../tests/fixture/page.ts";
+import { openSpace, spacePrincipal } from "../test/space.ts";
+
+/** The space with the pages. */
+const spaceId = schema.identifier("space").parse(`space-01996ab0-0000-7000-8000-00000000a005`);
+
+/** The pages of a title, wherever their scope has them. */
+const titled = defineShape({
+    name: "titled",
+    parameters: schema.object({ title: schema.string() }),
+    objects: [page],
+    queries: ({ title }) => [page.query({ where: { title } })],
+});
+
+/** The pages with an icon. */
+const iconed = defineShape({
+    name: "iconed",
+    parameters: schema.object({ icon: schema.string() }),
+    objects: [page],
+    queries: ({ icon }) => [page.query({ where: { icon } })],
+});
+
+/** Follow the universe's pages titled Plan. */
+const plans = titled.at({ key: { scope: Scope.universe.id, title: "Plan" } });
+
+/** Follow the pages of each icon the space's pages show. */
+const icons = iconed.per(page, {
+    key: async (row) =>
+        row.icon === null ? undefined : { key: { scope: row.scope, icon: row.icon } },
+});
+
+test("subscribe by fixed and row keys", async () => {
+    // run in a world of its own
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+
+    // compose the pages with the follows over the space's database, with each scope's publisher
+    const storage = await TestDatabase.create(pageDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const publishers = new Map<string, Publisher>();
+    const store = TestObjectStore.of({
+        servers: [implementPackage(pagesPackage, { follows: [plans, icons] })],
+        chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
+        environment: world,
+        origin: { package: PackageVersion.of(pagesPackage) },
+        principal: spacePrincipal(spaceId),
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        database: storage.database,
+        publisher: (scope) => {
+            // use one publisher per scope
+            const publisher = publishers.get(scope) ?? {
+                request: async () => {},
+                stream: () => (async function* () {})(),
+            };
+            publishers.set(scope, publisher);
+
+            return publisher;
+        },
+    });
+    const subscriber = present(store.subscriber, "the store's subscriber");
+
+    // create a page with an icon, list the subscriptions, then add a page of another icon
+    const create = (title: string, icon: string | null) =>
+        store.mutate(AccessContext.of(Caller.of(spacePrincipal(spaceId)), world.clock.now()), {
+            id: RequestId.create(world),
+            calls: [page.call("create", { spaceId, title, ...(icon === null ? {} : { icon }) })],
+        });
+    await create("Plan", "📌");
+    await create("Notes", null);
+    const listed = async () =>
+        (await subscriber.subscriptions(storage.database.snapshot())).map(
+            ({ subscription, home }) => ({
+                name: subscription.name,
+                publication: subscription.publication,
+                scope: subscription.scope,
+                target: subscription.target,
+                parameters: subscription.parameters,
+                isScopePublisher: subscriber.publisher(home) === publishers.get(subscription.scope),
+            }),
+        );
+    const first = await listed();
+    await simulation.jump(simulation.clock.now() + 1);
+    await create("Ideas", "💡");
+    const second = await listed();
+
+    // follow each scope's keys as one replica, naming each key's queries by its shape and parameters
+    const followed = (scope: string, queries: Record<string, unknown>) => ({
+        name: `follow:${scope}`,
+        publication: "queries",
+        scope,
+        target: spaceId,
+        parameters: { queries },
+        isScopePublisher: true,
+    });
+    const plan = followed(Scope.universe.id, {
+        "titled:Plan:0:page": page.query({ where: { title: "Plan" } }),
+    });
+    const icon = (...glyphs: readonly string[]) =>
+        followed(
+            spaceId,
+            Object.fromEntries(
+                glyphs.map((glyph) => [
+                    `iconed:${glyph}:0:page`,
+                    page.query({ where: { icon: glyph } }),
+                ]),
+            ),
+        );
+    // follow the store's scope chain beside the follows in one replica from the space's publisher, with the grants at the universe
+    const chained = [
+        {
+            name: `chain:${spaceId}`,
+            publication: "chain",
+            scope: spaceId,
+            target: spaceId,
+            parameters: {
+                scopes: [spaceId, Scope.universe.id],
+                local: [page.typeReference],
+                replicated: [spaceId, Scope.universe.id].map((scope) => ({ scope, types: [] })),
+                via: [],
+                between: [],
+            },
+            isScopePublisher: true,
+        },
+    ];
+    expect({
+        first,
+        second,
+        isWatched: store.watched.includes(page.table),
+    }).toEqual({
+        first: [...chained, plan, icon("📌")],
+        second: [...chained, plan, icon("📌", "💡")],
+        isWatched: true,
+    });
+});

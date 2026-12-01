@@ -1,0 +1,526 @@
+import { isDeepStrictEqual } from "node:util";
+import type { Environment } from "@destack/environment";
+import { principal } from "@destack/access";
+import { RequestId, Scope } from "@destack/sync";
+import { expect, refusal, test, onTestFinished } from "@destack/test";
+import { TestDatabase } from "@destack/db/test";
+import { type Identifier, present, schema } from "@destack/schema";
+import { type ObjectConnection } from "../client/index.ts";
+import { ObjectClient } from "../device/index.ts";
+import {
+    ObjectAppearance,
+    defineObject,
+    definePackage,
+    field,
+    numbered,
+    Numbered,
+    recoverable,
+    shareable,
+} from "../index.ts";
+import { TestObjectStore, testIdentity } from "../test/index.ts";
+import { space } from "../test/space.ts";
+import { users } from "../../tests/fixture/user.ts";
+import { argument, plural, t } from "@destack/locale";
+import objectPackage from "../package.ts";
+
+/** How long a device waits on the simulated clock for its replica to reach a value: a minute. */
+const WAIT_MILLISECONDS = 60_000;
+
+/** A team addressed by its key, such as TRK, its old keys resolving after a rename. */
+const team = defineObject(
+    {
+        name: "team",
+        plural: "teams",
+        title: t`${plural(argument("count"), { one: "Team", other: "Teams" })}`,
+        scope: space,
+        key: { on: "key", renamed: "former" },
+        fields: { key: field.string(schema.string().min(1)) },
+        traits: [shareable({})],
+    },
+    (method) => ({
+        create: method.create("manage"),
+        update: method.update("manage", { fields: ["key"] }),
+    }),
+);
+
+/** An issue of a team, numbered within it as TRK-214 and moved between teams. */
+const issue = defineObject(
+    {
+        name: "issue",
+        plural: "issues",
+        title: t`${plural(argument("count"), { one: "Issue", other: "Issues" })}`,
+        scope: space,
+        fields: {
+            team: field.reference(team, { delete: "restrict" }),
+            title: field.string(schema.string().min(1)),
+        },
+        traits: [
+            numbered({ within: "team", identifier: "live" }),
+            recoverable({ within: { days: 30 }, by: "manage", purge: "manage" }),
+            shareable({}),
+        ],
+    },
+    (method) => ({
+        create: method.create("manage"),
+        createMany: method.createMany("manage", { fields: ["team", "title"] }),
+        update: method.update("manage", { fields: ["team", "title"] }),
+    }),
+);
+
+/** An order of a space, numbered from #1001. */
+const order = defineObject(
+    {
+        name: "order",
+        plural: "orders",
+        title: t`${plural(argument("count"), { one: "Order", other: "Orders" })}`,
+        scope: space,
+        fields: { total: field.integer() },
+        traits: [numbered({ start: 1001, identifier: "live", prefix: "#" }), shareable({})],
+    },
+    (method) => ({ create: method.create("manage") }),
+);
+
+/** A team's invoice, numbered once finalized, its identifier printed as issued. */
+const invoice = defineObject(
+    {
+        name: "invoice",
+        plural: "invoices",
+        title: t`${plural(argument("count"), { one: "Invoice", other: "Invoices" })}`,
+        scope: space,
+        fields: {
+            team: field.reference(team, { delete: "restrict" }),
+            status: field.state({
+                initial: "draft",
+                final: [],
+                transitions: {
+                    finalize: { from: ["draft"], to: "open", permission: "manage" },
+                },
+            }),
+        },
+        traits: [
+            numbered({ within: "team", at: "finalize", identifier: "frozen", prefix: "INV-" }),
+            shareable({}),
+        ],
+    },
+    (method) => ({
+        create: method.create("manage"),
+        update: method.update("manage", { fields: ["team"] }),
+        delete: method.delete("manage"),
+    }),
+);
+
+/** Teams with their issues and invoices, orders, and object's roles granting their permissions. */
+const issuesPackage = definePackage({
+    ...testIdentity,
+    objects: [...Object.values(objectPackage.objects), team, issue, order, invoice],
+});
+
+test("number issues per team", async () => {
+    // serve alice's two teams
+    await using objects = await TestObjectStore.open({
+        packages: [issuesPackage],
+        scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000320"),
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const client = objects.as(users.alice).client(issuesPackage);
+    const spaceId = objects.scope;
+    const request = () => ({ spaceId, requestId: RequestId.create(objects.environment) });
+    const tracker = await client.team.create({ ...request(), key: "TRK" });
+    const engine = await client.team.create({ ...request(), key: "ENG" });
+    const create = (teamId: string, title: string) =>
+        client.issue.create({
+            ...request(),
+            team: team.reference(spaceId, team.identifier(teamId)),
+            title,
+        });
+
+    // number two issues in the tracker and one in the engine, then purge the tracker's last
+    await create(tracker.id, "Sign-up");
+    const usage = await create(tracker.id, "Usage page");
+    await create(engine.id, "Sync");
+    await client.issue.delete({ ...request(), id: usage.id });
+    await client.issue.purge({ ...request(), id: usage.id });
+
+    // number the tracker's next issue past the purged one, and two more at once
+    const billing = await create(tracker.id, "Billing");
+    await client.issue.createMany({
+        ...request(),
+        items: [
+            { team: team.reference(tracker.scope, tracker.id), title: "Export" },
+            { team: team.reference(tracker.scope, tracker.id), title: "Import" },
+        ],
+    });
+
+    // move billing to the engine, which numbers it after the engine's last
+    const moved = await client.issue.update({
+        ...request(),
+        id: billing.id,
+        team: team.reference(engine.scope, engine.id),
+    });
+    const after = await create(tracker.id, "Search");
+
+    // read each issue's identifier, and find issues by identifier, billing also by its old one
+    const reader = objects.database.snapshot();
+    const identifiers = await Promise.all(
+        (await client.issue.list({ spaceId })).items.map((item) =>
+            Numbered.identifier(issue, item, reader),
+        ),
+    );
+    const titleOf = async (named: string) =>
+        (await Numbered.find(issue, spaceId, named, reader))?.["title"];
+    const found = await Promise.all(["TRK-4", "ENG-2", "TRK-3", "TRK-2", "TRK"].map(titleOf));
+
+    // rename the engine's key, which renames its issues' identifiers and keeps the old ones finding them
+    await client.team.update({ ...request(), id: engine.id, key: "EN" });
+    const renamed = [
+        await Numbered.identifier(issue, moved, reader),
+        await titleOf("EN-2"),
+        await titleOf("ENG-2"),
+        (await client.team.get({ spaceId, id: "ENG" })).key,
+    ];
+
+    // let a new team take the old key, which then names it alone
+    await client.team.create({ ...request(), key: "ENG" });
+    const retaken = [await titleOf("ENG-2"), (await client.team.get({ spaceId, id: "ENG" })).key];
+
+    expect({
+        billing: billing.number,
+        moved: moved.number,
+        after: after.number,
+        found,
+        identifiers: identifiers
+            .map((each) => present(each, "an issued identifier"))
+            .toSorted((left, right) => left.localeCompare(right)),
+        renamed,
+        retaken,
+    }).toEqual({
+        billing: 3,
+        moved: 2,
+        after: 6,
+        found: ["Export", "Billing", "Billing", undefined, undefined],
+        renamed: ["EN-2", "Billing", "Billing", "EN"],
+        retaken: [undefined, "ENG"],
+        identifiers: ["ENG-1", "ENG-2", "TRK-1", "TRK-4", "TRK-5", "TRK-6"],
+    });
+});
+
+test("keep imported numbers", async () => {
+    // serve alice's tracker team
+    await using objects = await TestObjectStore.open({
+        packages: [issuesPackage],
+        scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000321"),
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const client = objects.as(users.alice).client(issuesPackage);
+    const spaceId = objects.scope;
+    const request = () => ({ spaceId, requestId: RequestId.create(objects.environment) });
+    const tracker = await client.team.create({ ...request(), key: "TRK" });
+    const create = (title: string, number?: number) =>
+        client.issue.create({
+            ...request(),
+            team: team.reference(tracker.scope, tracker.id),
+            title,
+            ...(number === undefined ? {} : { number }),
+        });
+
+    // import issue 214, then one at 120 below it, and create two after them
+    const imported = [await create("Usage page", 214), await create("Billing", 120)];
+    const created = [await create("Export"), await create("Import")];
+    const taken = await refusal(create("Search", 120));
+
+    // let bob plan issues in the space without assigning numbers, and refuse his number
+    const scoped = () => ({ scope: spaceId, requestId: RequestId.create(objects.environment) });
+    const planner = await client.role.create({
+        ...scoped(),
+        name: "planner",
+        description: "Plans issues",
+        permissions: [issue.permission("manage")],
+    });
+    await client.relationship.create({
+        ...scoped(),
+        object: space.reference(Scope.universe.id, spaceId),
+        role: planner.id,
+        subject: principal.user.reference(Scope.universe.id, users.bob),
+    });
+    const bob = objects.as(users.bob).client(issuesPackage);
+    const planned = (number?: number) =>
+        bob.issue.create({
+            ...request(),
+            team: team.reference(tracker.scope, tracker.id),
+            title: "Plan",
+            ...(number === undefined ? {} : { number }),
+        });
+    const assigned = await refusal(planned(300));
+    const unassigned = await planned();
+
+    expect({
+        numbers: [...imported, ...created].map((item) => [item.title, item.number]),
+        taken,
+        assigned,
+        bob: unassigned.number,
+    }).toEqual({
+        numbers: [
+            ["Usage page", 214],
+            ["Billing", 120],
+            ["Export", 215],
+            ["Import", 216],
+        ],
+        taken: [
+            "CONFLICT",
+            "OBJECT_EXISTS",
+            "'issue' with the same 'team and number' already exists",
+        ],
+        assigned: ["FORBIDDEN", "FIELD_DENIED", "field 'number' is forbidden: it is not writable"],
+        bob: 217,
+    });
+});
+
+test("number orders from 1001", async () => {
+    // serve alice's space, and take three orders
+    await using objects = await TestObjectStore.open({
+        packages: [issuesPackage],
+        scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000322"),
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const client = objects.as(users.alice).client(issuesPackage);
+    const spaceId = objects.scope;
+    const request = () => ({ spaceId, requestId: RequestId.create(objects.environment) });
+    const orders = [
+        await client.order.create({ ...request(), total: 40 }),
+        await client.order.create({ ...request(), total: 75 }),
+    ];
+
+    // read their identifiers, and find the second by its own
+    const reader = objects.database.snapshot();
+    const identifiers = await Promise.all(
+        orders.map((each) => Numbered.identifier(order, each, reader)),
+    );
+    const found = await Numbered.find(order, spaceId, "#1002", reader);
+
+    expect({ identifiers, found: found?.["total"] }).toEqual({
+        identifiers: ["#1001", "#1002"],
+        found: 75,
+    });
+});
+
+test("number invoices on finalize", async () => {
+    // serve alice's ACME team with two draft invoices, and delete one
+    await using objects = await TestObjectStore.open({
+        packages: [issuesPackage],
+        scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000323"),
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const client = objects.as(users.alice).client(issuesPackage);
+    const spaceId = objects.scope;
+    const request = () => ({ spaceId, requestId: RequestId.create(objects.environment) });
+    const acme = await client.team.create({ ...request(), key: "ACME" });
+    const other = await client.team.create({ ...request(), key: "OTHER" });
+    const kept = await client.invoice.create({
+        ...request(),
+        team: team.reference(acme.scope, acme.id),
+    });
+    const dropped = await client.invoice.create({
+        ...request(),
+        team: team.reference(acme.scope, acme.id),
+    });
+    await client.invoice.delete({ ...request(), id: dropped.id });
+
+    // finalize the kept one, then rename the team and try to move the invoice
+    const finalized = await client.invoice.finalize({ ...request(), id: kept.id });
+    await client.team.update({ ...request(), id: acme.id, key: "ACMECO" });
+    const moved = await refusal(
+        client.invoice.update({
+            ...request(),
+            id: kept.id,
+            team: team.reference(other.scope, other.id),
+        }),
+    );
+    const reader = objects.database.snapshot();
+
+    expect({
+        draft: [kept.number, kept.identifier],
+        finalized: [finalized.number, finalized.identifier],
+        printed: await Numbered.identifier(invoice, finalized, reader),
+        found: (await Numbered.find(invoice, spaceId, "INV-ACME-1", reader))?.["id"],
+        moved,
+    }).toEqual({
+        draft: [null, null],
+        finalized: [1, "INV-ACME-1"],
+        printed: "INV-ACME-1",
+        found: kept.id,
+        moved: [
+            "PRECONDITION_FAILED",
+            "OBJECT_BLOCKED",
+            "cannot move invoice: its identifier is frozen",
+        ],
+    });
+});
+
+test("number device-created orders", async () => {
+    // serve alice's space, and open two of her devices offline
+    await using objects = await TestObjectStore.open({
+        packages: [issuesPackage],
+        scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000324"),
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const connection = () => objects.as(users.alice).connect(issuesPackage);
+    const laptop = await openDevice(objects.environment, objects.scope, users.alice, connection());
+    const phone = await openDevice(objects.environment, objects.scope, users.alice, connection());
+
+    // create an order on each, unnumbered while predicted
+    const first = laptop.client.mutate(order).create({ total: 40 });
+    const second = phone.client.mutate(order).create({ total: 75 });
+    await Promise.all([first.predicted, second.predicted]);
+    const predicted = [await laptop.numbers(), await phone.numbers()];
+
+    // go online, the laptop first, and read both devices once each has both orders
+    laptop.online();
+    await first.confirmed;
+    phone.online();
+    await second.confirmed;
+    const confirmed: (readonly [number, number | null])[] = [
+        [40, 1001],
+        [75, 1002],
+    ];
+    await laptop.waitFor(confirmed);
+    await phone.waitFor(confirmed);
+
+    // undo the laptop's creation, then create another order, which takes no number again
+    await laptop.client.undoStack.undo().confirmed;
+    await laptop.client.mutate(order).create({ total: 20 }).confirmed;
+
+    expect({ predicted, recreated: await laptop.numbers() }).toEqual({
+        predicted: [[[40, null]], [[75, null]]],
+        recreated: [
+            [20, 1003],
+            [75, 1002],
+        ],
+    });
+});
+
+test("refuse invalid numbering", () => {
+    // declare issues numbered within an optional team, and issues moved between teams in bulk
+    expect([
+        refusalOf(() => declareTicket({ optional: true }, "update")),
+        refusalOf(() => declareTicket({ optional: false }, "updateMany")),
+        refusalOf(() => declareTicket({ optional: false }, "update")),
+    ]).toEqual([
+        "object 'ticket' numbers within 'teamId', which every object must have",
+        "object ticket numbers within 'teamId', so it cannot apply many updates to it at once",
+        "declared",
+    ]);
+});
+
+/** Declare tickets numbered within a team, moved one at a time or in bulk. */
+function declareTicket(within: { optional: boolean }, methods: "update" | "updateMany") {
+    return defineObject(
+        {
+            name: "ticket",
+            plural: "tickets",
+            title: t`${plural(argument("count"), { one: "Ticket", other: "Tickets" })}`,
+            scope: space,
+            fields: {
+                team: within.optional
+                    ? field.reference(team, { delete: "restrict" }).optional()
+                    : field.reference(team, { delete: "restrict" }),
+                title: field.string(),
+            },
+            traits: [numbered({ within: "team" }), shareable({})],
+        },
+        (method) =>
+            methods === "update"
+                ? { update: method.update("manage", { fields: ["team"] }) }
+                : {
+                      move: method.updateMany("manage", {
+                          fields: ["team"],
+                          match: ["title"],
+                      }),
+                  },
+    ).requireValid();
+}
+
+/** Read the message a declaration throws. */
+function refusalOf(declare: () => unknown): string {
+    try {
+        declare();
+
+        return "declared";
+    } catch (error) {
+        return error instanceof TypeError ? error.message : "not a type error";
+    }
+}
+
+/** Open a user's device replicating a space's orders, offline until it goes online. */
+async function openDevice(
+    world: Environment,
+    scope: string,
+    user: Identifier<"user">,
+    remote: ObjectConnection,
+) {
+    // create the local database and replicate the space's orders in it
+    const storage = await TestDatabase.create(ObjectClient.tables({ order }), {
+        environment: world,
+        dialect: "sqlite",
+        storage: "file",
+    });
+    const client = await ObjectClient.open({
+        environment: world,
+        database: storage.database,
+        objects: { order },
+        scope,
+        caller: principal.user.reference("universe", user),
+        remote,
+    });
+    client.query.order.findMany().subscribe();
+    const controller = new AbortController();
+    const loops: Promise<void>[] = [];
+    onTestFinished(async () => {
+        controller.abort();
+        await Promise.all(loops);
+        await storage.close();
+    });
+
+    // read the device's orders by total with their numbers, null until the store numbers one
+    const numbers = async () =>
+        (
+            await client.database
+                .select({ total: order.table.total, number: order.table.number })
+                .from(order.table)
+        )
+            .map((row) => [row.total, row.number] as const)
+            .toSorted((left, right) => left[0] - right[0]);
+
+    return {
+        client,
+        numbers,
+        online: () => {
+            loops.push(client.push(controller.signal), client.follow(controller.signal));
+        },
+        waitFor: async (expected: readonly (readonly [number, number | null])[]) => {
+            const isReached = async () => isDeepStrictEqual(await numbers(), expected);
+            await client.database.log.waitUntil(isReached, world.clock.timeout(WAIT_MILLISECONDS));
+        },
+    };
+}
+
+test("read the public identifier", () => {
+    expect({
+        issue: ObjectAppearance.identifier(
+            issue,
+            { id: "issue-1", number: 214, teamId: "team-1" },
+            "TRK",
+        ),
+        order: ObjectAppearance.identifier(order, { id: "order-1", number: 1001 }, undefined),
+        invoice: ObjectAppearance.identifier(
+            invoice,
+            { id: "invoice-1", number: 7, identifier: "INV-TRK-7" },
+            undefined,
+        ),
+        draft: ObjectAppearance.identifier(invoice, { id: "invoice-2", number: null }, undefined),
+    }).toEqual({ issue: "TRK-214", order: "#1001", invoice: "INV-TRK-7", draft: "invoice-2" });
+
+    // refuse a live identifier without the key it counts within
+    expect(() =>
+        ObjectAppearance.identifier(issue, { id: "issue-1", number: 214 }, undefined),
+    ).toThrow(new TypeError("the identifier of issue 'issue-1' needs the key it counts within"));
+});

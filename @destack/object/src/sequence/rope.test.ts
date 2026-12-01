@@ -160,7 +160,7 @@ test.for([3, 29, 113])(
     },
 );
 
-test("rewrite only the chunks an edit names, leaving the others as they were", () => {
+test("rewrite only named chunks", () => {
     // hold three chunks of one run, then type after the middle chunk's last element
     const rope = new TextRope([
         new TextSequence([{ run: "a", start: 0, text: "one " }]),
@@ -184,14 +184,14 @@ test("rewrite only the chunks an edit names, leaving the others as they were", (
     });
 });
 
-test("refuse an edit naming an element no chunk holds", () => {
+test("refuse unknown elements", () => {
     const rope = new TextRope([new TextSequence([{ run: "a", start: 0, text: "one" }])]);
     expect(() => rope.apply({ delete: [{ run: "b.1", start: 0, text: 1 }] })).toThrow(
         new RangeError("element 'b.1' at offset 0 is invalid: no chunk has it"),
     );
 });
 
-test("end chunks between words, whatever pieces they were typed in", () => {
+test("end chunks between words", () => {
     // type sentences with spaces and without in pieces of seven characters, and lay them out
     const laidOut = ["The margins of the order form. ", "東京都庁、手紙を買う。"].map(
         (sentence) => {

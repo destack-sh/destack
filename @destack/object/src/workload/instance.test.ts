@@ -2,8 +2,8 @@ import { BuildLayer } from "@destack/package/manifest";
 import { schema } from "@destack/schema";
 import { ResourceContext } from "@destack/resource/context";
 import { MemoryBuild } from "@destack/package/test";
-import { defineTable, text, Table } from "@destack/db";
-import { ControlLoop, type Controller } from "@destack/db/database";
+import { defineTable, text, Table, TABLE } from "@destack/db";
+import { ControlLoop, type Controller, type DatabaseConnection } from "@destack/db/database";
 import { TestDatabase } from "@destack/db/test";
 import { expect, onTestFinished, test } from "@destack/test";
 import { defineWorkload, type ServerContext } from "./workload.ts";
@@ -16,6 +16,16 @@ import { Environment, waitAborted } from "@destack/environment";
 import { tablesOf } from "../index.ts";
 import { testSimulation } from "../test/world.ts";
 import { TestRemote } from "../test/publisher.ts";
+import { FOLLOWER_REVISION } from "@destack/sync/test";
+import { testEvents, serversOf, TestObjectStore } from "../test/index.ts";
+import { users } from "../../tests/fixture/user.ts";
+import { principal } from "@destack/access";
+import { subjectContext } from "@destack/object/test";
+import { RequestId, Scope } from "@destack/sync";
+import type { RequestContext } from "@destack/object/server";
+import { notebook, note, notesDatabase } from "../test/note.ts";
+import { openSpace, spacePrincipal, space } from "../test/space.ts";
+import { spaceId } from "../../tests/fixture/device.ts";
 
 /** The first fixture package. */
 const first = Package.of(
@@ -82,7 +92,7 @@ const serverIn = async (world: Environment): Promise<ServerContext> => ({
     }),
 });
 
-test("release startup resources when the workload shuts down during startup", async () => {
+test("release resources on early shutdown", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -119,7 +129,7 @@ test("release startup resources when the workload shuts down during startup", as
     expect(events).toEqual(["resources"]);
 });
 
-test("start two packages and drain accepted requests before shared cleanup", async () => {
+test("drain before shared cleanup", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -183,7 +193,7 @@ test("start two packages and drain accepted requests before shared cleanup", asy
     expect(events).toEqual(["shutdown", "resources"]);
 });
 
-test("retain shared resources until an overdue request observes cancellation", async () => {
+test("retain resources until cancelled", async () => {
     // run in a world of its own, moving its time while the drain waits
     const simulation = testSimulation();
     const world = simulation.environment("test");
@@ -260,7 +270,7 @@ test("retain shared resources until an overdue request observes cancellation", a
     expect(events).toEqual(["resources"]);
 });
 
-test("reject a package served twice and release startup resources", async () => {
+test("reject a package served twice", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -295,7 +305,7 @@ test("reject a package served twice and release startup resources", async () => 
     expect(events).toEqual(["resources"]);
 });
 
-test("give a starting workload its server context", async () => {
+test("pass the server context", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
     const server = await serverIn(world);
@@ -327,7 +337,7 @@ test("give a starting workload its server context", async () => {
     expect([instance.packages, received]).toEqual([[], server]);
 });
 
-test("serve the next start once a reload starts it, drain the previous start beside it, and release both by close", async () => {
+test("reload beside the previous start", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -370,7 +380,7 @@ test("serve the next start once a reload starts it, drain the previous start bes
     expect(events).toEqual(["release 1", "release 2"]);
 });
 
-test("fold the reloads requested during a start into one start after it", async () => {
+test("fold pending reloads", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -414,7 +424,7 @@ test("fold the reloads requested during a start into one start after it", async 
     await instance.close();
 });
 
-test("close the instance while a reload starts, never running the unfinished start's store", async () => {
+test("close during reload", async () => {
     // run in a world of its own, recording which starts run their store
     const world = testSimulation().environment("test");
     const runs: number[] = [];
@@ -458,7 +468,7 @@ test("close the instance while a reload starts, never running the unfinished sta
     expect(runs).toEqual([1]);
 });
 
-test("run one start's controllers at a time, stopping the previous start's before the next start's run", async () => {
+test("run one start's controllers", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -533,3 +543,83 @@ test("run one start's controllers at a time, stopping the previous start's befor
     // stop the first start's controller before the second start's runs
     expect(events).toEqual(["run 1", "stop 1", "run 2", "stop 2"]);
 });
+
+test("follow writes across instances", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // serve one database from two instances with separate connections
+    const storage = await TestDatabase.create(notesDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const east = await serve(world, storage.database);
+    const west = await serve(world, await storage.connect(notesDatabase));
+
+    // follow the notebooks on the west instance, snapshot first
+    const controller = new AbortController();
+    onTestFinished(() => controller.abort());
+    const pages = west.source.relayed(
+        {
+            ...west.source.queriesPublication.subscription({
+                name: "objects",
+                scope: spaceId,
+                target: spaceId,
+                parameters: {
+                    queries: { notebooks: notebook.query() },
+                },
+            }),
+            revision: FOLLOWER_REVISION,
+        },
+        requestContext(controller.signal, world),
+    );
+    const next = await pages.next();
+    if (next.done === true) {
+        throw new TypeError("the sync stream ended before its snapshot");
+    }
+    const snapshot = next.value;
+
+    // write on the east instance and follow on the west
+    const created = await east
+        .mutate(requestContext(controller.signal, world).access(), {
+            id: RequestId.create(world),
+            calls: [notebook.call("create", { spaceId, name: "Travel" })],
+        })
+        .then(([written]) => written);
+    let names: unknown[] = [];
+    for await (const page of pages) {
+        names = page.changes
+            .filter((change) => change.table === notebook.table[TABLE].sqlName)
+            .map((change) => [change.operation, change.row["id"], change.row["name"]]);
+        if (names.length > 0) {
+            break;
+        }
+    }
+    expect([snapshot.complete, names]).toEqual([true, [["insert", created.id, "Travel"]]]);
+});
+
+/** Serve the notes over one connection as alice. */
+async function serve(world: Environment, database: DatabaseConnection) {
+    return await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([notebook, note]),
+        database,
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: {
+            package: notebook.package,
+        },
+    });
+}
+
+/** Build alice's request context in the space, ending with the signal. */
+function requestContext(signal: AbortSignal, world: Environment): RequestContext {
+    return subjectContext(principal.user.reference("universe", users.alice), spaceId, {
+        environment: world,
+        signal,
+    });
+}

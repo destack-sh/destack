@@ -199,7 +199,7 @@ test("read every construct as blocks", () => {
     ]);
 });
 
-test("write blocks as Markdown that reads as the same blocks", () => {
+test("roundtrip blocks", () => {
     const blocks = Markdown.parse(DOCUMENT);
     const written = Markdown.stringify(blocks);
 
@@ -207,7 +207,7 @@ test("write blocks as Markdown that reads as the same blocks", () => {
     expect(Markdown.stringify(Markdown.parse(written))).toBe(written);
 });
 
-test("write any blocks as Markdown that reads as the same, in pieces too", () => {
+test("roundtrip any blocks in pieces", () => {
     // draw documents from text that looks like marks, links, lists and tables
     const random = new Random(1);
     const changed: string[] = [];
@@ -233,7 +233,7 @@ test("write any blocks as Markdown that reads as the same, in pieces too", () =>
     expect(changed).toEqual([]);
 });
 
-test("read a todo with a paragraph under it", () => {
+test("read todos with paragraphs", () => {
     expect(outlineOf(Markdown.parse("- [ ] Send\n\n  the proof"))).toEqual([
         {
             type: "todo",
@@ -265,7 +265,7 @@ test.for([1, 3, 7, 40])("read text in pieces of %i as whole, finished blocks the
     expect(redrawn).toBe(0);
 });
 
-test("close the marks of the last block while it is written", () => {
+test("close marks while streaming", () => {
     expect([
         last("It is **bol"),
         last("It is *ital"),
@@ -304,7 +304,7 @@ test("close the marks of the last block while it is written", () => {
     ]);
 });
 
-test("show no mark of an unfinished block at any point", () => {
+test("hide unfinished marks", () => {
     // read a sentence character by character
     const text = "Use **bold**, *italics*, `code`, ~~gone~~ and [a link](https://example.com).";
     const shown: string[] = [];
@@ -454,7 +454,7 @@ function shownOf(blocks: readonly Block[]): unknown[] {
     });
 }
 
-test("read a link to a subject as a mention, and write a mention back as that link", () => {
+test("roundtrip mentions as links", () => {
     // mention a person in a paragraph
     const ada = Subject.parse({
         packageId: "package-01a0c80b-614e-739e-a21a-66fd749e17ca",

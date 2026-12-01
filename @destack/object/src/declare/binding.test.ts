@@ -51,7 +51,7 @@ const notes = definePackage(
     { package: NOTES },
 );
 
-test("call a bound installation at its reference with the credential the host lends, speaking its procedures' release, for the served caller a call passes", async () => {
+test("call a bound installation", async () => {
     // answer health checks
     const calls: (string | null)[][] = [];
     const world = testSimulation().environment("test");
@@ -103,7 +103,7 @@ test("call a bound installation at its reference with the credential the host le
     ]);
 });
 
-test("refuse connecting an installation binding the host lends no credential", async () => {
+test("refuse bindings without credentials", async () => {
     const binding = defineInstallationBinding("notes", notes);
     const world = testSimulation().environment("test");
 

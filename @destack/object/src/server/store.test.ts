@@ -1,0 +1,1646 @@
+import { Scope, type Call, RequestId, type Subject, ObjectReference } from "@destack/sync";
+import { expect, test, onTestFinished, refusal } from "@destack/test";
+import {
+    Package,
+    CallSite,
+    defineObject,
+    field,
+    HandlerAnswer,
+    HandlerRequest,
+    Isolate,
+    HookServer,
+    ObjectDescription,
+    ObjectType,
+    ObjectTypePool,
+    SessionRequest,
+    tablesOf,
+    controlled,
+    definePackage,
+    shareable,
+} from "../index.ts";
+import {
+    type TestCaller,
+    TestObjectStore,
+    testSimulation,
+    testIdentity,
+    testEvents,
+    TestBearer,
+} from "../test/index.ts";
+import { note, notebook, notesPackage, notesDatabase } from "../test/note.ts";
+import { space, openSpace, spacePrincipal } from "../test/space.ts";
+import { users, userContext } from "../../tests/fixture/user.ts";
+import { MemoryBlobStorage } from "@destack/resource";
+import { defineDatabase, TABLE } from "@destack/db";
+import { Failure } from "@destack/error";
+import { principal, relation } from "@destack/access";
+import { TestDatabase } from "@destack/db/test";
+import { type Identifier, schema, present, type JsonValue } from "@destack/schema";
+import { graph, PackageVersion } from "@destack/package";
+import { OBJECT_KIND, PACKAGE_KIND, type PackageIdentity, defineMount } from "@destack/object";
+import { describePackage } from "@destack/object/inspect";
+import { testCallKey, testServerContext, testKeys } from "@destack/object/test";
+import { MemoryBuild } from "@destack/package/test";
+import { implementPackage, ObjectStore, type MountFetch, type ObjectPackage } from "./index.ts";
+import { spaceId } from "../../tests/fixture/device.ts";
+import { Environment } from "@destack/environment";
+import objectPackage from "../package.ts";
+import { argument, plural, t } from "@destack/locale";
+import { pagesPackage, page, pageDatabase } from "../../tests/fixture/page.ts";
+import { BuildLayer } from "@destack/package/manifest";
+import { ResourceContext } from "@destack/resource/context";
+import { createClient } from "@destack/object/client";
+import type { ServerContext } from "@destack/object/workload";
+import { TestRemote } from "../test/publisher.ts";
+import { type ObjectConnection } from "../client/index.ts";
+import { ObjectClient } from "../device/index.ts";
+
+test("serve and call examples", async () => {
+    // serve the notes in a space of the fixture's space type
+    await using objects = await TestObjectStore.open({
+        packages: [notesPackage],
+        scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000200"),
+    });
+
+    // make alice's notebook through the example's calls, then settle the controllers
+    await objects.as(users.alice).given({
+        objects: {
+            space: [{ object: notebook, method: "create", input: { name: "Research" } }],
+        },
+    });
+    await objects.simulation.idle();
+
+    // read it as its owner alone, and refuse a scope or a type the store does not serve
+    const names = async (user: typeof users.alice) =>
+        (
+            await objects.as(user).client(notesPackage).notebook.list({ spaceId: objects.scope })
+        ).items.map((item) => item.name);
+    const given = (example: Parameters<TestCaller["given"]>[0]) =>
+        objects.as(users.alice).given(example);
+    expect([await names(users.alice), await names(users.bob)]).toEqual([["Research"], []]);
+    await expect(given({ objects: { account: [] } })).rejects.toThrow(
+        new TypeError("the test store serves its space alone, not the example's 'account'"),
+    );
+    await expect(
+        given({
+            objects: { space: [{ object: { name: "ledger" }, method: "create", input: {} }] },
+        }),
+    ).rejects.toThrow(new TypeError("the test store serves no object type ledger"));
+});
+
+test("refuse a package served twice", async () => {
+    // serve the notes package's notebooks and notes through two servers
+    const opening = TestObjectStore.open({
+        packages: [
+            Package.of(notebook.package, { objects: [notebook] }),
+            Package.of(notebook.package, { objects: [note] }),
+        ],
+        scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000202"),
+    });
+    await expect(opening).rejects.toThrow(
+        new TypeError(`package '${notesPackage.name}' is served twice`),
+    );
+});
+
+/** A declaration of a build, as a isolate receives it. */
+type Declaration = Pick<graph.Declaration, "symbol" | "kind" | "kindPackageId" | "description">;
+
+/** Cards their owner remarks on. */
+const card = defineObject(
+    {
+        name: "card",
+        plural: "cards",
+        title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+        scope: space,
+        fields: {
+            owner: field.reference(principal.user).caller(),
+            name: field.string(schema.string().min(1)),
+        },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+        },
+    },
+    (method) => ({
+        create: method.create("write"),
+        update: method.update("write"),
+        remark: method.mutation({
+            title: t`Remark`,
+            permission: "write",
+            input: schema.object({ text: schema.string() }),
+        }),
+        stamp: method.update("write", { fields: ["name"], visibility: "package" }),
+        mark: method.update("write", { fields: ["name"], visibility: "installation" }),
+    }),
+);
+
+/** Notes of the cards' package, which no hook implements. */
+const cardNote = defineObject(
+    {
+        name: "note",
+        plural: "notes",
+        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        scope: space,
+        fields: { owner: field.reference(principal.user).caller(), text: field.string() },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+        },
+    },
+    (method) => ({ create: method.create("write") }),
+);
+
+/** Photos of the platform, each image stored as a file. */
+const photo = defineObject({
+    name: "photo",
+    plural: "photos",
+    title: t`${plural(argument("count"), { one: "Photo", other: "Photos" })}`,
+    scope: space,
+    fields: {
+        owner: field.reference(principal.user).caller(),
+        image: field.file({ accept: ["image/*"] }),
+    },
+    access: {
+        permissions: { read: relation("owner"), write: relation("owner") },
+    },
+});
+
+/** The package defining the view declaration kind, as a build names it. */
+const VIEW_PACKAGE = "package-01996ab0-0000-7000-8000-0000000000da";
+
+/** The package of the installed cards, apart from the platform's. */
+const OTHER_PACKAGE = schema
+    .identifier("package")
+    .parse("package-01996ab0-0000-7000-8000-0000000000e1");
+
+/** One message of a isolate's exchange with its store, its session told apart by its order. */
+type Message = readonly JsonValue[];
+
+/** Send a value through JSON, as a request between processes sends it. */
+function travel(value: unknown): unknown {
+    return JSON.parse(JSON.stringify(value));
+}
+
+/** Serve cards whose hooks run in a isolate of the package's installation. */
+async function serveCards(
+    world: Environment,
+    cards: Package & PackageIdentity,
+    owner: PackageVersion = card.package,
+) {
+    // store the space's cards in memory
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { card, note: cardNote, space }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await storage.database.transaction(
+        async (transaction) =>
+            await transaction.insert(space.table).values({
+                id: spaceId,
+                scope: "universe",
+                createdAt: 1,
+                updatedAt: 1,
+            }),
+    );
+    await openSpace(storage.database, world, spaceId);
+
+    // label each session by its order, and record the exchange through JSON
+    const exchange: Message[] = [];
+    const sessions: string[] = [];
+    const session = (token: string) => {
+        if (!sessions.includes(token)) {
+            sessions.push(token);
+        }
+
+        return `session ${sessions.indexOf(token) + 1}`;
+    };
+
+    // run the hooks in a isolate called through the store's isolate hooks
+    const context = await testServerContext(owner, spaceId, world);
+    const hooks: { isolate?: Isolate } = {};
+    const server = new HookServer({
+        packages: [cards],
+        server: context,
+        session: async (message) => {
+            const { mutation, request: asked } = SessionRequest.parse(travel(message));
+            exchange.push([session(mutation), asked.kind, schema.json().parse(asked)]);
+            const answer = await present(hooks.isolate, "the isolate").answer({
+                mutation,
+                request: asked,
+            });
+            exchange.push([session(mutation), "answer", describe(answer)]);
+
+            return answer;
+        },
+    });
+    const isolate = new Isolate({
+        server: context,
+        declarations: [...declarationsOf(cards), dependency],
+        send: async (message) => {
+            const sent = HandlerRequest.parse(travel(message));
+            const { call } = sent;
+            exchange.push([
+                session(sent.mutation),
+                sent.hook.phase,
+                { method: call.method, input: call.input, target: call.target?.["name"] ?? null },
+            ]);
+            const answer = HandlerAnswer.parse(travel(await server.answer(sent)));
+            exchange.push([session(sent.mutation), "answer", describe(answer)]);
+
+            return answer;
+        },
+    });
+    hooks.isolate = isolate;
+
+    // serve the cards as the build describes them, their routed hooks run in the isolate
+    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        servers: [],
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        database: storage.database,
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: { package: card.package },
+        policies: [space],
+        isolates: [isolate],
+    });
+
+    return { store, exchange };
+}
+
+/** Describe the card type and the package routing it, as the cards' build declares them. */
+function declarationsOf(cards: Package & PackageIdentity): Declaration[] {
+    const symbol = graph.Moniker.of({ packageId: cards.id, module: "src/index.ts", name: "cards" });
+
+    return [
+        ...Object.values(cards.objects)
+            .filter((routed): routed is ObjectType => routed instanceof ObjectType)
+            .map((type) => ({
+                symbol,
+                ...OBJECT_KIND.identity,
+                description: ObjectDescription.of(type),
+            })),
+        { symbol, ...PACKAGE_KIND.identity, description: describePackage(cards) },
+    ];
+}
+
+/** A bundled dependency of the cards' package. */
+const bundled = PackageVersion.parse({
+    id: "package-01996ab0-0000-7000-8000-0000000000d9",
+    name: "@example/dependency",
+    version: "2026.9.0",
+});
+
+/** A sticker the bundled dependency declares. */
+const sticker = defineObject(
+    {
+        name: "sticker",
+        plural: "stickers",
+        title: t`${plural(argument("count"), { one: "Sticker", other: "Stickers" })}`,
+        scope: space,
+        fields: {
+            /** The sticker's text. */
+            text: field.string(),
+        },
+        access: {
+            permissions: ["read"],
+        },
+    },
+    () => ({}),
+    { package: bundled },
+);
+
+/** The bundled dependency's package declaration, at its symbol, which no isolate serves. */
+const dependency: Declaration = {
+    symbol: graph.Moniker.of({ packageId: bundled.id, module: "src/index.ts", name: "default" }),
+    ...PACKAGE_KIND.identity,
+    description: describePackage({
+        ...Package.of(bundled, { objects: [sticker] }),
+        ...testIdentity,
+    }),
+};
+
+/** Move the card type of a declaration into another package, its scope left in the platform's. */
+function moved(entry: Declaration, installed: PackageVersion): Declaration {
+    // rewrite the declaration's package and every reference to the card type
+    const reference = schema.looseObject({
+        packageId: schema.literal(card.package.id),
+        type: schema.literal("card"),
+    });
+    const owner = schema.looseObject({ id: schema.literal(card.package.id) });
+    const description: unknown = JSON.parse(
+        JSON.stringify(entry.description),
+        (_key, value: unknown): unknown => {
+            const referenced = reference.safeParse(value);
+            const parsed = owner.safeParse(value);
+
+            return referenced.success
+                ? { ...referenced.data, packageId: installed.id }
+                : parsed.success
+                  ? { ...parsed.data, id: installed.id, name: installed.name }
+                  : value;
+        },
+    );
+
+    const symbol = graph.Moniker.of({
+        packageId: installed.id,
+        module: "src/index.ts",
+        name: "cards",
+    });
+
+    return { ...entry, symbol, description: schema.jsonObject().parse(description) };
+}
+
+/** Summarize an answer: a result's card name, else the failure's code. */
+function describe(answer: HandlerAnswer): JsonValue {
+    if ("error" in answer) {
+        return { error: answer.error.code };
+    }
+    const named = schema.looseObject({ name: schema.string() }).safeParse(answer.result);
+
+    return named.success ? { name: named.data.name } : answer.result;
+}
+
+/** Run a call of a card method as a user, alice by default, answering the card. */
+async function run(store: ObjectStore, call: Call, user = users.alice) {
+    const [result] = await store.mutate(
+        userContext(user, spaceId, { environment: store.environment }).access(),
+        {
+            id: RequestId.create(store.environment),
+            calls: [call],
+        },
+    );
+
+    return schema
+        .looseObject({ id: schema.identifier("card"), name: schema.string() })
+        .parse(result);
+}
+
+test("run hooks in an isolate", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // create a card whose isolated create hook capitalizes its name, then remark on it
+    const { store, exchange } = await serveCards(
+        world,
+        definePackage({
+            ...testIdentity,
+            objects: [
+                card.implement({
+                    methods: {
+                        create: (call, next) =>
+                            next(
+                                call.with({
+                                    input: { ...call.input, name: call.input.name.toUpperCase() },
+                                }),
+                            ),
+                        remark: async (call) => {
+                            // read the card and rename it with the remark as the caller
+                            const read = await call
+                                .read(card)
+                                .findFirst({ where: { id: call.target.id } });
+                            await call.mutate(call.caller, [
+                                card.call("update", {
+                                    spaceId,
+                                    id: call.target.id,
+                                    name: `${present(read, "the card").name}: ${call.input.text}`,
+                                }),
+                            ]);
+
+                            return call.target;
+                        },
+                    },
+                }),
+            ],
+        }),
+    );
+    const created = await run(store, card.call("create", { spaceId, name: "plan" }));
+    const remarked = await run(
+        store,
+        card.call("remark", { spaceId, id: created.id, text: "ship it" }),
+    );
+    const stored = await store.query(
+        userContext(users.alice, spaceId, { environment: world }).access(),
+        card.call("get", { spaceId, id: created.id }),
+    );
+
+    // send each hook with its call, answer its next, read and nested call in a new session, then the hook
+    expect({
+        created: created.name,
+        remarked: remarked.name,
+        stored: stored.name,
+        exchange,
+    }).toEqual({
+        created: "PLAN",
+        remarked: "PLAN",
+        stored: "PLAN: ship it",
+        exchange: [
+            ["session 1", "handle", { method: "create", input: { name: "plan" }, target: null }],
+            ["session 1", "next", { kind: "next", input: { name: "PLAN" } }],
+            ["session 1", "answer", { name: "PLAN" }],
+            ["session 1", "answer", { name: "PLAN" }],
+            [
+                "session 2",
+                "handle",
+                { method: "remark", input: { text: "ship it" }, target: "PLAN" },
+            ],
+            [
+                "session 2",
+                "findFirst",
+                {
+                    kind: "findFirst",
+                    table: card.table[TABLE].sqlName,
+                    where: { id: created.id },
+                    columns: "logged",
+                },
+            ],
+            ["session 2", "answer", { name: "PLAN" }],
+            [
+                "session 2",
+                "call",
+                {
+                    kind: "call",
+                    as: "caller",
+                    call: {
+                        type: card.typeReference,
+                        method: "update",
+                        input: { spaceId, id: created.id, name: "PLAN: ship it" },
+                        release: card.package.version,
+                        edition: 1,
+                    },
+                    mutates: true,
+                },
+            ],
+            ["session 2", "answer", { name: "PLAN: ship it" }],
+            ["session 2", "answer", { name: "PLAN" }],
+        ],
+    });
+});
+
+test("rerun hooks on conflicts", async () => {
+    // run in a world of its own, moving its time while the work waits
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    await (async () => {
+        // rename the card concurrently while the first attempt's hook runs
+        const attempts: string[] = [];
+        const served: { store?: ObjectStore } = {};
+        const { store, exchange } = await serveCards(
+            world,
+            definePackage({
+                ...testIdentity,
+                objects: [
+                    card.implement({
+                        methods: {
+                            remark: async (call) => {
+                                // read the card, renaming it concurrently on the first attempt
+                                const read = await call
+                                    .read(card)
+                                    .findFirst({ where: { id: call.target.id } });
+                                attempts.push(present(read, "the card").name);
+                                if (attempts.length === 1) {
+                                    await run(
+                                        present(served.store, "the store"),
+                                        card.call("update", {
+                                            spaceId,
+                                            id: call.target.id,
+                                            name: "Roadmap",
+                                        }),
+                                    );
+                                }
+
+                                // rename it with the remark
+                                await call.mutate(call.caller, [
+                                    card.call("update", {
+                                        spaceId,
+                                        id: call.target.id,
+                                        name: `${present(read, "the card").name}: ${call.input.text}`,
+                                    }),
+                                ]);
+
+                                return call.target;
+                            },
+                        },
+                    }),
+                ],
+            }),
+        );
+        served.store = store;
+        const created = await run(store, card.call("create", { spaceId, name: "Plan" }));
+        await run(store, card.call("remark", { spaceId, id: created.id, text: "ship it" }));
+        const stored = await store.query(
+            userContext(users.alice, spaceId, { environment: world }).access(),
+            card.call("get", { spaceId, id: created.id }),
+        );
+
+        // read the concurrent name in the second attempt's session, seeing only its change
+        expect({
+            attempts,
+            stored: stored.name,
+            sessions: exchange.filter(([, kind]) => kind === "handle").map(([name]) => name),
+        }).toEqual({
+            attempts: ["Plan", "Roadmap"],
+            stored: "Roadmap: ship it",
+            sessions: ["session 1", "session 2"],
+        });
+    })();
+});
+
+test("read cards in a hook", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // title a remark after the cards the hook lists and reads, and the caller's query
+    const other: { id?: string } = {};
+    const { store } = await serveCards(
+        world,
+        definePackage({
+            ...testIdentity,
+            objects: [
+                card.implement({
+                    methods: {
+                        remark: async (call) => {
+                            const listed = await call.read(card).findMany();
+                            const read = await call.read(card).findFirst({
+                                where: { id: card.identifier(present(other.id, "bob's card")) },
+                            });
+                            const asCaller = await call
+                                .query(
+                                    call.caller,
+                                    card.call("get", {
+                                        spaceId,
+                                        id: present(other.id, "bob's card"),
+                                    }),
+                                )
+                                .then(
+                                    () => "found",
+                                    (error: unknown) =>
+                                        schema.looseObject({ code: schema.string() }).parse(error)
+                                            .code,
+                                );
+                            const seen = {
+                                listed: listed.map((row) => row.name).toSorted(),
+                                read: read?.name ?? null,
+                                asCaller,
+                            };
+                            await call.mutate(call.caller, [
+                                card.call("update", {
+                                    spaceId,
+                                    id: call.target.id,
+                                    name: JSON.stringify(seen),
+                                }),
+                            ]);
+
+                            return call.target;
+                        },
+                    },
+                }),
+            ],
+        }),
+    );
+
+    // create bob's card and alice's, then remark on alice's as alice
+    const hidden = await run(store, card.call("create", { spaceId, name: "Secret" }), users.bob);
+    other.id = hidden.id;
+    const created = await run(store, card.call("create", { spaceId, name: "Plan" }));
+    await run(store, card.call("remark", { spaceId, id: created.id, text: "ship it" }));
+    const stored = await store.query(
+        userContext(users.alice, spaceId, { environment: world }).access(),
+        card.call("get", { spaceId, id: created.id }),
+    );
+
+    // list and read bob's card as the package, and find it hidden from alice's query
+    expect(JSON.parse(stored.name)).toEqual({
+        listed: ["Plan", "Secret"],
+        read: "Secret",
+        asCaller: "NOT_FOUND",
+    });
+});
+
+/** Cards whose remark stamps the card through its package method. */
+const stamping = definePackage({
+    ...testIdentity,
+    objects: [
+        card.implement({
+            methods: {
+                remark: async (call) => {
+                    await call.mutate(call.caller, [
+                        card.call("stamp", { spaceId, id: call.target.id, name: call.input.text }),
+                    ]);
+
+                    return call.target;
+                },
+            },
+        }),
+    ],
+});
+
+test("call package methods from hooks", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // remark by stamping the card through its package method
+    const { store } = await serveCards(world, stamping);
+    const created = await run(store, card.call("create", { spaceId, name: "Plan" }));
+    const remarked = await run(
+        store,
+        card.call("remark", { spaceId, id: created.id, text: "ship it" }),
+    );
+    const stored = await store.query(
+        userContext(users.alice, spaceId, { environment: world }).access(),
+        card.call("get", { spaceId, id: created.id }),
+    );
+
+    expect({ remarked: remarked.name, stored: stored.name }).toEqual({
+        remarked: "Plan",
+        stored: "ship it",
+    });
+});
+
+test("use hook session capabilities", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // remark by deciding the caller's permissions and drawing from the mutation as the isolate sees it
+    const seen: JsonValue[] = [];
+    const { store, exchange } = await serveCards(
+        world,
+        definePackage({
+            ...testIdentity,
+            objects: [
+                card.implement({
+                    methods: {
+                        remark: async (call) => {
+                            const reference = card.reference(call.scope, call.target.id);
+                            const decision = await call.check(card.permission("write"), reference);
+                            await call.require(card.permission("write"), reference);
+                            const id = await call.generateId(cardNote);
+                            seen.push({
+                                isAllowed: decision.isAllowed,
+                                isNote: cardNote.idSchema.safeParse(id).success,
+                                hasBase: typeof call.base === "object",
+                                self: schema.json().parse(call.self.subject ?? null),
+                            });
+
+                            return call.target;
+                        },
+                    },
+                }),
+            ],
+        }),
+    );
+    const created = await run(store, card.call("create", { spaceId, name: "Plan" }));
+    await run(store, card.call("remark", { spaceId, id: created.id, text: "ship it" }));
+    const context = await testServerContext(card.package, spaceId, world);
+
+    // answer the check, the requirement and the position in the hook's session
+    const reference = { packageId: card.package.id, type: "card", scope: spaceId, id: created.id };
+    const write = { packageId: card.package.id, type: "card", name: "write" };
+    expect({ seen, exchange: exchange.filter(([, kind]) => kind !== "handle") }).toEqual({
+        seen: [
+            {
+                isAllowed: true,
+                isNote: true,
+                hasBase: true,
+                self: schema
+                    .json()
+                    .parse(principal.installation.reference(spaceId, context.installation)),
+            },
+        ],
+        exchange: [
+            ["session 1", "check", { kind: "check", permission: write, object: reference }],
+            ["session 1", "answer", { isAllowed: true }],
+            ["session 1", "require", { kind: "require", permission: write, object: reference }],
+            ["session 1", "answer", null],
+            ["session 1", "position", { kind: "position" }],
+            ["session 1", "answer", 0],
+            ["session 1", "answer", { name: "Plan" }],
+        ],
+    });
+});
+
+test("serve the installation's own package", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    const { store } = await serveCards(
+        world,
+        definePackage({
+            ...testIdentity,
+            objects: [card],
+        }),
+    );
+
+    expect(store.packages.map((served) => served.package.id)).toEqual([card.package.id]);
+});
+
+test("scope method callers by kind", () => {
+    // ask each site for the package stamp, the installation mark and the client get
+    const sites: readonly CallSite[] = [
+        CallSite.store,
+        CallSite.package(card.package.id, (type) => type.package.id),
+        CallSite.package(OTHER_PACKAGE, () => OTHER_PACKAGE),
+        CallSite.package(OTHER_PACKAGE, (type) => type.package.id),
+        { kind: "installation" },
+        CallSite.client,
+    ];
+    const covered = sites.map((site) =>
+        ["stamp", "mark", "get"].map((name) => CallSite.covers(site, card, card.method(name))),
+    );
+
+    expect(covered).toEqual([
+        [true, true, true],
+        [true, true, true],
+        [true, true, true],
+        [false, true, true],
+        [false, true, true],
+        [false, false, true],
+    ]);
+});
+
+test("read hookless types", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // remark by titling the card after the caller's notes
+    const { store } = await serveCards(
+        world,
+        definePackage({
+            ...testIdentity,
+            objects: [
+                card.implement({
+                    methods: {
+                        remark: async (call) => {
+                            const notes = await call.read(cardNote).findMany();
+                            await call.mutate(call.caller, [
+                                card.call("update", {
+                                    spaceId,
+                                    id: call.target.id,
+                                    name: notes.map((row) => row.text).join(", "),
+                                }),
+                            ]);
+
+                            return call.target;
+                        },
+                    },
+                }),
+                cardNote,
+            ],
+        }),
+    );
+
+    // write a note and a card as alice, then remark on the card
+    const caller = userContext(users.alice, spaceId, { environment: world }).access();
+    await store.mutate(caller, {
+        id: RequestId.create(store.environment),
+        calls: [cardNote.call("create", { spaceId, text: "ship it" })],
+    });
+    const created = await run(store, card.call("create", { spaceId, name: "Plan" }));
+    await run(store, card.call("remark", { spaceId, id: created.id, text: "now" }));
+    const stored = await store.query(caller, card.call("get", { spaceId, id: created.id }));
+
+    expect(stored.name).toBe("ship it");
+});
+
+test("refuse two installations of a package", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // install the cards twice in the space, each in a separate isolate
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { card, note: cardNote, space }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const cards = definePackage({
+        ...testIdentity,
+        objects: [card],
+    });
+    const installed = await testServerContext(card.package, spaceId, world);
+    const isolate = (id: Identifier<"installation">) =>
+        new Isolate({
+            server: { ...installed, installation: id },
+            declarations: declarationsOf(cards),
+            send: () => Promise.reject(new TypeError("the cards have no hooks")),
+        });
+    const first = schema
+        .identifier("installation")
+        .parse("installation-01996ab0-0000-7000-8000-0000000000d1");
+    const second = schema
+        .identifier("installation")
+        .parse("installation-01996ab0-0000-7000-8000-0000000000d2");
+
+    // serve both from one store
+    const events = await testEvents(storage.database, world);
+    const serve = () =>
+        new ObjectStore({
+            servers: [],
+            chain: async () => undefined,
+            environment: world,
+            blobs: new MemoryBlobStorage(world.crypto),
+            principal: spacePrincipal(spaceId),
+            database: storage.database,
+            callKey: testCallKey,
+            events,
+            origin: { package: card.package },
+            policies: [space],
+            isolates: [isolate(first), isolate(second)],
+        });
+
+    // refuse the second installation alone, serving the first
+    expect(serve().refused).toEqual([
+        {
+            installation: second,
+            error: new TypeError(
+                `installation '${first}' and installation '${second}' both implement card objects of '${card.package.id}'`,
+            ),
+        },
+    ]);
+});
+
+test("serve platform and package cards", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // declare an installed package's card type beside the platform's
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { card, note: cardNote, space }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const cards = definePackage({
+        ...testIdentity,
+        objects: [card],
+    });
+    const installed = { ...card.package, id: OTHER_PACKAGE, name: "@app/cards" };
+    const isolate = new Isolate({
+        server: await testServerContext(installed, spaceId, world),
+        declarations: declarationsOf(cards).map((entry) => moved(entry, installed)),
+        send: () => Promise.reject(new TypeError("the cards have no hooks")),
+    });
+
+    // serve the platform's cards and the installation's from one store
+    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        servers: [implementPackage(cards, {})],
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        database: storage.database,
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: { package: card.package },
+        policies: [space],
+        isolates: [isolate],
+    });
+
+    // serve both types, each package routing its type under the card route
+    expect(store.objects.map((type) => type.typeReference)).toEqual([
+        { packageId: card.package.id, type: "card" },
+        { packageId: OTHER_PACKAGE, type: "card" },
+    ]);
+    expect(store.packages.map((served) => Object.keys(served.router))).toEqual([
+        ["card"],
+        ["card"],
+    ]);
+});
+
+test("describe both packages", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // serve the platform's photos and an installed package's cards from one store
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { photo, card, space }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const photos = definePackage({
+        ...testIdentity,
+        objects: [photo],
+    });
+    const cards = definePackage({
+        ...testIdentity,
+        objects: [card],
+    });
+    const installed = { ...card.package, id: OTHER_PACKAGE, name: "@app/cards" };
+    const isolate = new Isolate({
+        server: await testServerContext(installed, spaceId, world),
+        declarations: declarationsOf(cards).map((entry) => moved(entry, installed)),
+        send: () => Promise.reject(new TypeError("the cards have no hooks")),
+    });
+    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        servers: [implementPackage(photos, {})],
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        database: storage.database,
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: { package: card.package },
+        policies: [space],
+        isolates: [isolate],
+    });
+
+    // declare every type the store describes, the photo's image with its limits
+    const types = ObjectTypePool.of([]).declare(store.describe());
+    const described = present(
+        types.find((type) => type.name === "photo"),
+        "the described photo type",
+    );
+    expect({
+        types: types.map((type) => [type.package.id, type.name]),
+        limits: described.fields["image"]?.limits,
+    }).toEqual({
+        types: [
+            [OTHER_PACKAGE, "card"],
+            [space.package.id, "space"],
+            [card.package.id, "photo"],
+        ],
+        limits: { accept: ["image/*"] },
+    });
+});
+
+test("list hook phases", () => {
+    // declare controlled machines handling their creation, and implement the trait's observe
+    const machine = defineObject(
+        {
+            name: "machine",
+            plural: "machines",
+            title: t`${plural(argument("count"), { one: "Machine", other: "Machines" })}`,
+            scope: space,
+            fields: { owner: field.reference(principal.user).caller() },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+            },
+            traits: [controlled()],
+        },
+        (method) => ({
+            create: method.create("write").handle((context, next) => next(context)),
+        }),
+    );
+    const implemented = machine.implement({ methods: { observe: { authorize: async () => {} } } });
+
+    // list only the package's phases
+    expect({ declared: machine.hooks, implemented: implemented.hooks }).toEqual({
+        declared: { create: ["handle"] },
+        implemented: { create: ["handle"], observe: ["authorize"] },
+    });
+});
+
+test("rethrow hook failures faithfully", async () => {
+    // fail a hook, and read its answer as JSON on the other side
+    const thrown = new TypeError("the card has no title");
+    const answer = HandlerAnswer.parse(
+        JSON.parse(
+            JSON.stringify(
+                await HandlerAnswer.of(() => {
+                    throw thrown;
+                }),
+            ),
+        ),
+    );
+
+    // throw its code, status and message, caused by an error at the thrown stack
+    const failed = (() => {
+        try {
+            return HandlerAnswer.result(answer);
+        } catch (error) {
+            return error;
+        }
+    })();
+    const cause = failed instanceof Error ? failed.cause : undefined;
+    expect([
+        Failure.of(failed),
+        cause instanceof Error ? [cause.message, cause.stack] : cause,
+    ]).toEqual([
+        Failure.http("INTERNAL_SERVER_ERROR", "the card has no title"),
+        ["the card has no title", thrown.stack],
+    ]);
+});
+
+test("describe a view-only installation", async () => {
+    // run in a world of its own, over the platform's tables alone
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({ packages: [objectPackage], follows: [], tables: [] }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+
+    // install a package whose build declares one view and no objects, its hooks in a isolate
+    const pagesVersion = PackageVersion.parse({
+        id: OTHER_PACKAGE,
+        name: "@example/pages",
+        version: "2026.9.0",
+    });
+    const view = {
+        kind: "view",
+        kindPackageId: VIEW_PACKAGE,
+        name: "home",
+        description: { categories: ["home"] },
+    };
+    const installed = {
+        ...(await testServerContext(pagesVersion, spaceId, world)),
+        build: await MemoryBuild.of(pagesVersion, [view], world.crypto),
+    };
+    const isolate = new Isolate({
+        server: installed,
+        declarations: [],
+        send: () => Promise.reject(new TypeError("the pages have no hooks")),
+    });
+    const store = new ObjectStore({
+        servers: [],
+        chain: async () => undefined,
+        environment: world,
+        blobs: new MemoryBlobStorage(world.crypto),
+        principal: spacePrincipal(spaceId),
+        database: storage.database,
+        origin: { package: PackageVersion.of(objectPackage) },
+        policies: [space],
+        isolates: [isolate],
+    });
+
+    // describe it with no types and the view it declares, asking for views
+    const asked = {
+        kind: view.kind,
+        kindPackageId: schema.identifier("package").parse(view.kindPackageId),
+    };
+    const described = await store.describePackages([asked]);
+    expect(described.find((each) => each.packageId === pagesVersion.id)).toEqual({
+        packageId: pagesVersion.id,
+        scope: spaceId,
+        installation: { id: installed.installation, name: installed.name },
+        types: [],
+        declarations: [view],
+    });
+});
+
+/** The handle of the labels package, which the store serves only once applied. */
+const LABELS = PackageVersion.parse({
+    id: "package-01996ab0-0000-7000-8000-0000000000a9",
+    name: "@example/labels",
+    version: "2026.9.0",
+});
+
+/** A label in a space. */
+const label = defineObject(
+    {
+        name: "label",
+        plural: "labels",
+        title: t`${plural(argument("count"), { one: "Label", other: "Labels" })}`,
+        scope: space,
+        fields: { name: field.string(schema.string().min(1)) },
+        traits: [shareable({})],
+    },
+    (method) => ({ create: method.create("manage") }),
+    { package: LABELS },
+);
+
+/** The package of labels. */
+const labelsPackage = definePackage(
+    {
+        ...testIdentity,
+        objects: [label],
+    },
+    { package: LABELS },
+);
+
+test("serve a later applied package", async () => {
+    // serve notes and pages over a database that stores labels too
+    const simulation = testSimulation();
+    const scope = space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000400");
+    await using objects = await TestObjectStore.open({
+        packages: [notesPackage, pagesPackage],
+        tables: label.tables,
+        scope,
+        simulation,
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const [, pagesVersion] = objects.store.packages;
+
+    // serve labels as the scope's own, then apply them beside the others
+    const labels = implementPackage(labelsPackage, {});
+    objects.apply([...objects.store.servers, labels]);
+
+    // create a label through the applied package, pages keeping its handler
+    const created = await objects
+        .as(users.alice)
+        .client(labelsPackage)
+        .label.create({
+            spaceId: objects.scope,
+            requestId: RequestId.create(objects.environment),
+            name: "Urgent",
+        });
+    const [, kept] = objects.store.packages;
+
+    expect({
+        served: objects.store.packages.map((handler) => handler.package.id),
+        isKept: kept === pagesVersion,
+        name: created.name,
+    }).toEqual({
+        served: [notesPackage.id, pagesPackage.id, labelsPackage.id],
+        isKept: true,
+        name: "Urgent",
+    });
+});
+
+test("wait for the reloaded loop", async () => {
+    // serve notes and pages, idle once the loop runs
+    const simulation = testSimulation();
+    const scope = space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000401");
+    await using objects = await TestObjectStore.open({
+        packages: [notesPackage, pagesPackage],
+        tables: label.tables,
+        scope,
+        simulation,
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    await objects.store.idle();
+
+    // apply labels, which reloads the loop, then idle on the next loop before a deadline
+    objects.apply([...objects.store.servers, implementPackage(labelsPackage, {})]);
+    const { clock } = objects.environment;
+    const deadline = clock.now() + 1000;
+    await objects.store.idle(deadline);
+    const settled = clock.now();
+    await objects.store.idle();
+
+    // settle through the next loop before the deadline, serving labels beside the others
+    expect({
+        isBeforeDeadline: settled < deadline,
+        served: objects.store.packages.map((handler) => handler.package.id),
+    }).toEqual({
+        isBeforeDeadline: true,
+        served: [notesPackage.id, pagesPackage.id, labelsPackage.id],
+    });
+});
+
+test("drop positions of removed jobs", async () => {
+    // serve notes, and leave a position of a release that no longer runs
+    const simulation = testSimulation();
+    const scope = space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000401");
+    await using objects = await TestObjectStore.open({
+        packages: [notesPackage],
+        tables: label.tables,
+        scope,
+        simulation,
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const { log } = objects.store.database;
+    await objects.store.idle();
+    const running = await log.checkpoints("control:");
+    await log.advance({ name: "control:replaced", tables: [] }, 0, Number.MAX_SAFE_INTEGER);
+
+    // apply labels, which restarts the loop over the changed jobs, dropping the replaced position alone
+    objects.apply([...objects.store.servers, implementPackage(labelsPackage, {})]);
+    await objects.store.idle();
+    const kept = await log.checkpoints("control:");
+    expect(kept.filter((name) => running.includes(name) || name === "control:replaced")).toEqual(
+        running,
+    );
+});
+
+/** Build a call's space and a new request. */
+function input(world: Environment) {
+    return { spaceId, requestId: RequestId.create(world) };
+}
+
+/** The refusal of a method in the capped space, stating the way out of the cap. */
+function refused(method: string): readonly [string, string, string] {
+    return [
+        "TOO_MANY_REQUESTS",
+        "STORAGE_EXHAUSTED",
+        `'${method}' exceeds the storage cap of scope '${spaceId}': delete data or change the plan`,
+    ];
+}
+
+/** Serve the notes of a space as an installation storing them, with a client acting as alice. */
+async function serveInstalledNotes(world: Environment) {
+    // store the space's notes
+    const storage = await TestDatabase.create(notesDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const database = storage.database;
+    await openSpace(database, world, spaceId);
+
+    // serve them as the notes installation, which sees nothing beyond its database here
+    const server: ServerContext = {
+        installation: schema
+            .identifier("installation")
+            .parse("installation-01996ab0-0000-7000-8000-000000000003"),
+        name: "notes",
+        scope: spaceId,
+        build: await MemoryBuild.write(
+            new Map(),
+            { role: "app", package: note.package },
+            world.crypto,
+        ),
+        environment: world,
+        resources: new ResourceContext(),
+        fetch: (sent) => Promise.reject(new Error(`the notes reach no '${sent.url}'`)),
+        url: "https://notes--home.test",
+        universe: "https://destack.test",
+        remote: TestRemote.of({
+            request: async () => {},
+            stream: () => {
+                throw new TypeError("the fixture streams no replicas");
+            },
+        }),
+        distribution: BuildLayer.empty(),
+        settings: {},
+        capabilities: [],
+        keys: await testKeys(world),
+        connect: () => {
+            throw new TypeError("the fixture reaches no installation");
+        },
+        connectAs: () => {
+            throw new TypeError("the fixture acts for no subject");
+        },
+        at: () => {
+            throw new TypeError("the fixture fetches no address");
+        },
+    };
+    const store = new ObjectStore({
+        chain: async () => undefined,
+        environment: world,
+        blobs: new MemoryBlobStorage(world.crypto),
+        server,
+        servers: [implementPackage(notesPackage, { objects: [notebook, note] })],
+        database,
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: note.package },
+    });
+    const served = TestObjectStore.serve(store);
+    onTestFinished(() => served[Symbol.asyncDispose]());
+
+    return {
+        environment: world,
+        database,
+        alice: createClient(notesPackage, served.as(users.alice).endpoint(notesPackage), world),
+    };
+}
+
+test("cap writes over storage", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // create a notebook with two notes
+    const { database, alice } = await serveInstalledNotes(world);
+    const book = await alice.notebook.create({ ...input(world), name: "Travel" });
+    const packing = await alice.note.create({ ...input(world), title: "Packing" });
+    const tickets = await alice.note.create({ ...input(world), title: "Tickets" });
+
+    // cap the space's storage, as the replica of its scope row arrives from its machine
+    await database.commit((transaction) => Scope.cap(transaction, spaceId, world.clock.now()));
+    const created = await refusal(alice.note.create({ ...input(world), title: "Hotels" }));
+    const updated = await refusal(
+        alice.notebook.update({ ...input(world), id: book.id, name: "Trips" }),
+    );
+
+    // list the notes, and move one to the trash, which frees storage
+    const listed = await alice.note.list({ spaceId });
+    await alice.note.delete({ ...input(world), id: packing.id });
+    const restored = await refusal(alice.note.restore({ ...input(world), id: packing.id }));
+
+    // lift the cap, writing again
+    await database.commit((transaction) => Scope.cap(transaction, spaceId, null));
+    const hotels = await alice.note.create({ ...input(world), title: "Hotels" });
+
+    // state the refused method and the way out of the cap
+    expect({
+        created,
+        updated,
+        listed: listed.items.map((item) => item.title).toSorted(),
+        restored,
+        hotels: hotels.title,
+        remaining: (await alice.note.list({ spaceId })).items.map((item) => item.id).toSorted(),
+    }).toEqual({
+        created: refused("note.create"),
+        updated: refused("notebook.update"),
+        listed: ["Packing", "Tickets"],
+        restored: refused("note.restore"),
+        hotels: "Hotels",
+        remaining: [tickets.id, hotels.id].toSorted(),
+    });
+});
+
+/** The pages with a feed mount answering below /feed. */
+const pages = definePackage({
+    ...testIdentity,
+    objects: [page],
+    mounts: [defineMount({ name: "feed", path: "/feed" })],
+});
+
+/** The pages with a feed mount answering the space's installation alone. */
+const customPages = definePackage({
+    ...testIdentity,
+    objects: [page],
+    mounts: [defineMount({ name: "feed", path: "/feed", callers: "self" })],
+});
+
+/** Answer a feed request with the path and query it arrived at. */
+const feed: MountFetch = async (request) => {
+    const url = new URL(request.url);
+
+    return Response.json({ path: url.pathname, query: url.search });
+};
+
+/** The pages as any served package, whose mounts any answers may claim to answer. */
+const anyPackage: ObjectPackage = pages;
+
+/** Serve the pages over a space's database, answering the given mounts. */
+async function servePages(
+    world: Environment,
+    mounts: Readonly<Record<string, MountFetch>>,
+    handle: ObjectPackage = anyPackage,
+) {
+    const storage = await TestDatabase.create(pageDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const events = await testEvents(storage.database, world);
+
+    return async () =>
+        await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+            servers: [implementPackage(handle, { mounts })],
+            chain: async () => undefined,
+            environment: world,
+            origin: { package: PackageVersion.of(handle) },
+            principal: spacePrincipal(spaceId),
+            callKey: testCallKey,
+            events,
+            database: storage.database,
+        });
+}
+
+test("answer below the mount", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // serve the pages with their feed
+    const composed = await servePages(world, { feed });
+    const store = TestObjectStore.serve(await composed());
+    onTestFinished(() => store[Symbol.asyncDispose]());
+    const server = store.server(pages);
+
+    // send requests below the feed, at it, and beside it
+    const answer = async (path: string) => {
+        const response = await server.fetch(new Request(`https://pages.test${path}`));
+
+        return response.status === 200
+            ? schema.json().parse(await response.json())
+            : response.status;
+    };
+
+    expect([
+        await answer("/feed/rss?limit=2"),
+        await answer("/feed"),
+        await answer("/feeds"),
+    ]).toEqual([{ path: "/rss", query: "?limit=2" }, { path: "/", query: "" }, 404]);
+});
+
+test("refuse unanswered mounts", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // serve the pages with each wrong answer
+    const unanswered = await servePages(world, {});
+    const stray = await servePages(world, { feed, atom: feed });
+
+    await expect(unanswered()).rejects.toThrow(
+        new TypeError(`package '${pages.name}' does not implement mount 'feed'`),
+    );
+    await expect(stray()).rejects.toThrow(
+        new TypeError(`package '${pages.name}' does not declare mount 'atom'`),
+    );
+});
+
+test("answer as the installation", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // serve the feed to the space itself, its bearer the space's identifier
+    const composed = await servePages(world, { feed }, customPages);
+    const store = TestObjectStore.serve(await composed());
+    onTestFinished(() => store[Symbol.asyncDispose]());
+    const server = store.server(customPages);
+
+    // call the feed as the space, as a user, and as no one
+    const status = async (caller: Subject | undefined) => {
+        const headers = caller === undefined ? {} : { authorization: TestBearer.header(caller) };
+        const response = await server.fetch(new Request("https://pages.test/feed", { headers }));
+        await response.body?.cancel();
+
+        return response.status;
+    };
+    expect([
+        await status(spacePrincipal(spaceId)),
+        await status(principal.user.reference("universe", users.alice)),
+        await status(undefined),
+    ]).toEqual([200, 403, 401]);
+});
+
+/** A page its owner reads. */
+const privatePage = defineObject(
+    {
+        name: "page",
+        plural: "pages",
+        title: t`${plural(argument("count"), { one: "Page", other: "Pages" })}`,
+        scope: space,
+        fields: { owner: field.reference(principal.user).caller(), title: field.string() },
+        access: { permissions: { read: relation("owner"), write: relation("owner") } },
+    },
+    (method) => ({ create: method.create("write"), list: method.list("read") }),
+);
+
+/** A task its owner reads. */
+const task = defineObject(
+    {
+        name: "task",
+        plural: "tasks",
+        title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+        scope: space,
+        fields: { owner: field.reference(principal.user).caller(), title: field.string() },
+        access: { permissions: { read: relation("owner"), write: relation("owner") } },
+    },
+    (method) => ({ create: method.create("write"), list: method.list("read") }),
+);
+
+/** A bookmark of a page or a task. */
+const bookmark = defineObject(
+    {
+        name: "bookmark",
+        plural: "bookmarks",
+        title: t`${plural(argument("count"), { one: "Bookmark", other: "Bookmarks" })}`,
+        scope: space,
+        fields: {
+            owner: field.reference(principal.user).caller(),
+            /** The bookmarked page or task. */
+            target: field.object(privatePage, task),
+        },
+        access: { permissions: { read: relation("owner"), write: relation("owner") } },
+    },
+    (method) => ({ create: method.create("write"), list: method.list("read") }),
+);
+
+/** The package. */
+const bookmarksPackage = definePackage({ ...testIdentity, objects: [privatePage, task, bookmark] });
+
+/** The types a client follows. */
+const OBJECTS = { page: privatePage, task, bookmark };
+
+/** A row with a title, or none. */
+const TITLED = schema.looseObject({ title: schema.string().nullable() });
+
+/** The space's database. */
+const bookmarksDatabase = defineDatabase({
+    name: "main",
+    ...tablesOf({
+        packages: [objectPackage, { objects: OBJECTS, tables: [] }],
+        follows: [],
+        tables: [],
+    }),
+});
+
+test("include several reference types", async () => {
+    // create alice's page and task, and bob's page
+    const world = testSimulation().environment("test");
+    const { connect, connection } = await serveBookmarks(world);
+    const alice = connect(users.alice);
+    const bob = connect(users.bob);
+    const create = () => ({ spaceId: spaceId, requestId: RequestId.create(world) });
+    const plan = await alice.page.create({ ...create(), title: "Plan" });
+    const ship = await alice.task.create({ ...create(), title: "Ship" });
+    const secret = await bob.page.create({ ...create(), title: "Secret" });
+
+    // bookmark all three as alice
+    const references = [
+        privatePage.reference(spaceId, plan.id),
+        task.reference(spaceId, ship.id),
+        privatePage.reference(spaceId, secret.id),
+    ];
+    for (const reference of references) {
+        await alice.bookmark.create({
+            spaceId: spaceId,
+            requestId: RequestId.create(world),
+            target: reference,
+        });
+    }
+
+    // read the targets through the include and through get
+    const device = await openClient(world, users.alice, connection(users.alice));
+    const included = device.query.bookmark.findMany({ with: { target: true } }).subscribe();
+    const got = device.get(references);
+    onTestFinished(async () => {
+        await included.close();
+        await got.close();
+    });
+    await Promise.all([included.ready, got.ready]);
+    const titles = (await included.read()).map(
+        (item) => TITLED.parse(item.target ?? { title: null }).title,
+    );
+    const rows = await got.read();
+
+    // expect bob's page absent from both
+    expect([
+        titles,
+        references.map((reference) => rows.get(ObjectReference.key(reference))?.["title"] ?? null),
+    ]).toEqual([
+        ["Plan", "Ship", null],
+        ["Plan", "Ship", null],
+    ]);
+});
+
+/** Serve the space to its users. */
+async function serveBookmarks(world: Environment) {
+    // store the space's objects
+    const storage = await TestDatabase.create(bookmarksDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+
+    // authenticate each request as the user its bearer credential identifies
+    const served = TestObjectStore.serve(
+        await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+            servers: [implementPackage(bookmarksPackage, {})],
+            chain: async () => undefined,
+            environment: world,
+            origin: { package: PackageVersion.of(bookmarksPackage) },
+            principal: spacePrincipal(spaceId),
+            callKey: testCallKey,
+            events: await testEvents(storage.database, world),
+            database: storage.database,
+        }),
+    );
+    onTestFinished(() => served[Symbol.asyncDispose]());
+    const connection = (name: Identifier<"user">) => served.as(name).connect(bookmarksPackage);
+    const connect = (name: Identifier<"user">) => served.as(name).client(bookmarksPackage);
+
+    return { connect, connection };
+}
+
+/** Open a user's device client of the space. */
+async function openClient(world: Environment, name: Identifier<"user">, remote: ObjectConnection) {
+    // create the local database
+    const storage = await TestDatabase.create(ObjectClient.tables(OBJECTS), {
+        environment: world,
+        dialect: "sqlite",
+        storage: "file",
+    });
+    onTestFinished(() => storage.close());
+    const client = await ObjectClient.open({
+        environment: world,
+        database: storage.database,
+        objects: OBJECTS,
+        scope: spaceId,
+        caller: principal.user.reference("universe", name),
+        remote,
+    });
+
+    // push and follow until the test finishes
+    const stop = new AbortController();
+    const running = client.run(stop.signal);
+    onTestFinished(async () => {
+        stop.abort();
+        await running;
+        await client.close();
+    });
+
+    return client;
+}

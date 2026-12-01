@@ -4,9 +4,7 @@ import { RetryAfter } from "./detail.ts";
 import { ObjectError } from "./error.ts";
 import { reportError } from "./report.ts";
 
-import type {} from "@destack/package/import-meta";
-
-test("write a wait on headers in whole seconds, and read seconds or a date back in milliseconds", () => {
+test("roundtrip wait headers", () => {
     // write a wait of one and a half seconds, and data without a wait
     const stated = new Headers();
     const unstated = new Headers();
@@ -28,7 +26,7 @@ test("write a wait on headers in whole seconds, and read seconds or a date back 
     ]).toEqual(["2", 2000, 30_000, 0, undefined, undefined, undefined]);
 });
 
-test("attach the wait a refusal states in its body to its headers, leaving every other answer", async () => {
+test("attach waits to headers", async () => {
     // answer a limited call as a procedure does: its call error as JSON, without the header
     const { telemetry } = testSimulation().environment("test");
     const limited = reportError(
@@ -63,7 +61,7 @@ test("attach the wait a refusal states in its body to its headers, leaving every
     ]);
 });
 
-test("send again after each pause a starting server asks for, until the deadline", async () => {
+test("retry while starting", async () => {
     // expect the served answer within the deadline, and the starting one once the next pause passes it
     expect([await waitUntil(5000), await waitUntil(1500)]).toEqual([
         [200, 3, 2000],

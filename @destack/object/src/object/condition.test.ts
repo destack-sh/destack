@@ -13,7 +13,7 @@ function read(conditions: Readonly<Record<string, ReturnType<typeof condition>>>
     return [Status.progress(record), Status.message(record), Status.condition(record)?.reason];
 }
 
-test("read a record current once ready after a synced pass, failed on a lasting failure, waiting otherwise, with what it reports", () => {
+test("read a record's condition", () => {
     // read each state of a record whose latest change is generation 2
     const synced = condition("true", "ReconcileSuccess");
     expect({

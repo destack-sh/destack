@@ -4,7 +4,7 @@ import { expect, test } from "@destack/test";
 import { InstallationRoot } from "../workload/root.ts";
 import { CallKey } from "./key.ts";
 
-test("derive an installation's journal key alike on each of its hosts and apart from another installation's", async () => {
+test("derive journal keys per installation", async () => {
     // derive each installation's journal key from its root, twice for the first
     const world = testSimulation().environment("test");
     const space = Derivation.of(

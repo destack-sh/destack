@@ -1,0 +1,2270 @@
+import { ReplicaSet, RequestId, Scope, type Page, SyncError } from "@destack/sync";
+import { worldTelemetry } from "../test/world.ts";
+import {
+    testSimulation,
+    testIdentity,
+    FeedPublisher,
+    testEvents,
+    serversOf,
+    TestObjectStore,
+} from "../test/index.ts";
+import { testCallKey } from "@destack/object/test";
+import { TestDatabase } from "@destack/db/test";
+import { expect, onTestFinished, test, refusal } from "@destack/test";
+import {
+    none,
+    principal,
+    relation,
+    accessTables,
+    AccessContext,
+    Caller,
+    AccessError,
+} from "@destack/access";
+import { TestAccess } from "@destack/access/test";
+import { defineDatabase, eq, Table } from "@destack/db";
+import { ControlLoop, type DatabaseConnection } from "@destack/db/database";
+import { Identifier, present, schema, nth } from "@destack/schema";
+import { definePackage } from "@destack/object";
+import { createClient } from "@destack/object/client";
+import { Feed } from "@destack/sync/dataflow";
+import {
+    defineObject,
+    defineShape,
+    field,
+    propagated,
+    tablesOf,
+    shareable,
+    journal,
+    ViewSubscriber,
+} from "../index.ts";
+import { ObjectConnection, RelationalQuery, type ObjectRemote } from "./index.ts";
+import { ObjectClient } from "../device/index.ts";
+import { ObjectStore } from "../server/index.ts";
+import { Bookmark } from "../procedure/bookmark.ts";
+import { spacePrincipal, space, openSpace } from "../test/space.ts";
+import { TEST_CONNECTION_URL } from "../test/caller.ts";
+import { calledPath, tapSocket } from "../../tests/fixture/socket.ts";
+import { userContext, users, userName } from "../../tests/fixture/user.ts";
+import { Environment } from "@destack/environment";
+import objectPackage from "../package.ts";
+import { argument, plural, t } from "@destack/locale";
+import { TestRemote } from "../test/publisher.ts";
+import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
+import { note, notebook } from "../test/note.ts";
+import { Simulation } from "@destack/environment/simulation";
+import { testWorldOptions } from "@destack/test/world";
+import { FOLLOWER_REVISION } from "@destack/sync/test";
+import { BrowserTab, type BrowserTabWorker, DeviceElection } from "./browser.ts";
+import { type BrowserDevice } from "../device/browser.ts";
+import { deviceDatabase, deviceWorker, holdRemote } from "../../tests/fixture/browser.ts";
+import { BrowserSimulation } from "@destack/environment/browser/simulation";
+
+/** How long a commit may take to arrive at a replica: 5 s, far above the milliseconds it takes. */
+const REPLICA_MILLISECONDS = 5000;
+
+/** The person whose preferences live at their home. */
+const personId = schema.identifier("person").parse("person-01996ab0-0000-7000-8000-000000000031");
+
+/** The person's room, whose machine replicates the person's preferences. */
+const roomId = schema.identifier("room").parse("room-01996ab0-0000-7000-8000-000000000032");
+
+/** A person outside the room's chain. */
+const otherPersonId = schema
+    .identifier("person")
+    .parse("person-01996ab0-0000-7000-8000-000000000033");
+
+/** How long a wait may take once the home confirms: 2 s, far below the feed's 10 s heartbeat. */
+const CONFIRM_MILLISECONDS = 2000;
+
+/** People, the scopes their preferences live in. */
+const person = defineObject({
+    name: "person",
+    plural: "people",
+    title: t`${plural(argument("count"), { one: "Person", other: "People" })}`,
+    scope: "universe",
+    fields: {},
+    container: "partition",
+    access: {
+        relations: { self: { subjects: [principal.user] } },
+        permissions: { read: relation("self"), write: none() },
+    },
+});
+
+/** Rooms within a person, whose replicas store the person's preferences. */
+const room = defineObject({
+    name: "room",
+    plural: "rooms",
+    title: t`${plural(argument("count"), { one: "Room", other: "Rooms" })}`,
+    scope: person,
+    fields: {},
+    container: "scope",
+    access: {
+        permissions: { read: none(), write: none() },
+    },
+});
+
+/** Preferences a person sets, propagated to their rooms. */
+const preference = defineObject(
+    {
+        name: "preference",
+        plural: "preferences",
+        title: t`${plural(argument("count"), { one: "Preference", other: "Preferences" })}`,
+        scope: [person, room],
+        fields: { name: field.string(), value: field.string() },
+        access: {
+            permissions: { read: none(), write: none() },
+        },
+        traits: [propagated({})],
+    },
+    (method) => ({
+        create: method.create("write"),
+        update: method.update("write", { fields: ["value"] }),
+    }),
+);
+
+/** The package serving the preferences. */
+const preferences = definePackage({
+    ...testIdentity,
+    objects: [preference],
+});
+
+/** Serve alice's preferences at their home and a replica at her room's machine. */
+async function serveHomes(world: Environment, options: { readonly isFollowing?: boolean } = {}) {
+    // store alice's person and room at home, with her as owner
+    const homeStorage = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { person, room, preference }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    const replicateStorage = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({ packages: [objectPackage], follows: [HOME_FOLLOW], tables: [] }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(async () => {
+        await Promise.all([homeStorage.close(), replicateStorage.close()]);
+    });
+    const alice = principal.user.reference(Scope.universe.id, users.alice);
+    const fixture = new TestAccess(homeStorage.database, world);
+    await fixture.replicateScope(person.reference(Scope.universe.id, personId), person.policy);
+    await fixture.replicateScope(room.reference(personId, roomId), room.policy);
+    await fixture.replicateOwner(person.reference(Scope.universe.id, personId), alice);
+    await fixture.replicateRelationship(
+        person.reference(Scope.universe.id, personId),
+        "self",
+        alice,
+    );
+    await homeStorage.database.transaction(
+        async (transaction) =>
+            await transaction.insert(person.table).values(
+                Table.completeRow(
+                    person.table,
+                    Table.values(person.table, {
+                        id: personId,
+                        scope: Scope.universe.id,
+                        createdAt: 1,
+                        updatedAt: 1,
+                    }),
+                ),
+            ),
+    );
+    await homeStorage.database.transaction(
+        async (transaction) =>
+            await transaction.insert(room.table).values(
+                Table.completeRow(
+                    room.table,
+                    Table.values(room.table, {
+                        id: roomId,
+                        scope: personId,
+                        createdAt: 1,
+                        updatedAt: 1,
+                    }),
+                ),
+            ),
+    );
+
+    // serve the preferences at home
+    const home = await TestObjectStore.receive(space.reference(Scope.universe.id, personId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(personId),
+        servers: serversOf([preference]),
+        policies: [person, room],
+        database: homeStorage.database,
+        callKey: testCallKey,
+        events: await testEvents(homeStorage.database, world),
+        origin: { package: preference.package },
+    });
+
+    // replicate the room's scope chain from home into the room's machine and serve the replica
+    const feed = new Feed(
+        homeStorage.database,
+        [...accessTables, person.table, room.table, preference.table],
+        {},
+    );
+    const replica: ObjectStore = TestObjectStore.of({
+        chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
+        environment: world,
+        principal: spacePrincipal(roomId),
+        servers: serversOf([preference], {
+            follows: [HOME_FOLLOW],
+        }),
+        policies: [person, room],
+        database: replicateStorage.database,
+        remote: TestRemote.of(
+            FeedPublisher.of(
+                feed,
+                (subscription) => replica.source.buildReplica(subscription).queries,
+            ),
+        ),
+        callKey: testCallKey,
+        events: await testEvents(replicateStorage.database, world),
+        origin: { package: preference.package },
+    });
+    const follow = () => followChain(replica, replicateStorage.database, homeStorage.database);
+    if (options.isFollowing !== false) {
+        await follow();
+    }
+
+    // call each server as alice, recording the requests each receives
+    const writes: string[] = [];
+    const homeServed = TestObjectStore.serve(home);
+    const replicaServed = TestObjectStore.serve(replica);
+    const recorded =
+        (name: string, served: TestObjectStore) =>
+        (scope: string): ObjectConnection =>
+            ObjectConnection.open({
+                scope,
+                url: TEST_CONNECTION_URL,
+                authorize: served.as(users.alice).authorize(preferences),
+                websocket: (url, protocols) =>
+                    tapSocket(
+                        served.as(users.alice).websocket(preferences)(url, protocols),
+                        (frame) => {
+                            // record each procedure the server receives
+                            const path = calledPath(frame);
+                            if (path !== undefined) {
+                                writes.push(`${name} ${path}`);
+                            }
+
+                            return frame;
+                        },
+                    ),
+                homes: (enclosing) => recorded("home", homeServed)(enclosing),
+                environment: world,
+            });
+    onTestFinished(async () => {
+        await replicaServed[Symbol.asyncDispose]();
+        await homeServed[Symbol.asyncDispose]();
+    });
+
+    return {
+        environment: world,
+        home,
+        replica,
+        homeDatabase: homeStorage.database,
+        follow,
+        writes,
+        homeConnection: recorded("home", homeServed),
+        replicaConnection: recorded("replica", replicaServed),
+    };
+}
+
+/** Follow the replicas a room's store derives: the universe's rows, then the chains via them. */
+async function followChain(
+    replica: ObjectStore,
+    database: TestDatabase["database"],
+    home: TestDatabase["database"],
+): Promise<void> {
+    // run the store's replicas until the test ends: its consumer lists them, its controller follows each
+    const controller = new AbortController();
+    const loop = new ControlLoop(database, [replica.syncing()]);
+    const running = loop.run(controller.signal);
+    onTestFinished(async () => {
+        controller.abort();
+        await running;
+    });
+
+    // wait for the requested replicas until the scopes their rows bring request no more, each at the home's head
+    const head = await home.log.position();
+    const followed = new Set<string>();
+    for (let isGrowing = true; isGrowing;) {
+        await loop.idle();
+        const keys = (await replica.sink.followed())
+            .map(({ subscription }) => `${subscription.name} ${subscription.scope}`)
+            .filter((entry) => !followed.has(entry));
+        for (const key of keys) {
+            followed.add(key);
+            const [name, scope] = key.split(" ");
+            const listed = { name: present(name, "a name"), scope: present(scope, "a scope") };
+            await new ReplicaSet(database).waitAt([listed], head, controller.signal);
+        }
+        isGrowing = keys.length > 0;
+    }
+}
+
+/** Open alice's client of her room, calling her person's home for its rows. */
+async function openRoom(world: Environment, served: Awaited<ReturnType<typeof serveHomes>>) {
+    // replicate the room's preferences on the device
+    const storage = await TestDatabase.create(ObjectClient.tables({ preference }), {
+        environment: world,
+        dialect: "sqlite",
+        isMigrated: true,
+    });
+    const client = await ObjectClient.open({
+        database: storage.database,
+        objects: { preference },
+        scope: roomId,
+        caller: principal.user.reference(Scope.universe.id, users.alice),
+        environment: world,
+        remote: served.replicaConnection(roomId),
+    });
+    const live = client.query.preference.findMany().subscribe();
+
+    // follow and push until the test ends
+    const controller = new AbortController();
+    const loops = client.run(controller.signal);
+    const failures = () => worldTelemetry(world).exceptions();
+    onTestFinished(async () => {
+        controller.abort();
+        await loops;
+        await client.close();
+        await storage.close();
+    });
+    await live.ready;
+
+    return { client, failures };
+}
+
+/** Write alice's theme at her person's home, answering its identifier. */
+async function setTheme(home: ObjectStore, value: string): Promise<Identifier<"preference">> {
+    const [created] = await home.mutate(
+        userContext(users.alice, personId, { environment: home.environment }).access(),
+        {
+            id: RequestId.create(home.environment),
+            calls: [preference.call("create", { scope: personId, name: "theme", value })],
+        },
+    );
+
+    return schema.identifier("preference").parse(present(created, "the created theme").id);
+}
+
+/** Wait until a client's database meets a condition, failing after the replica's bound. */
+async function waitFor(client: ObjectClient, condition: () => Promise<boolean>): Promise<void> {
+    const isMet = await client.database.log.waitUntil(
+        condition,
+        client.environment.clock.timeout(REPLICA_MILLISECONDS),
+    );
+    if (!isMet) {
+        throw new Error("the client's replica never met the condition");
+    }
+}
+
+/** Wait until the client's replica has no queued mutation, its home's commits streamed back. */
+async function settled(client: ObjectClient): Promise<void> {
+    await waitFor(client, async () => {
+        const { pending, executed } = (await client.inspect()).mutations;
+
+        return pending + executed === 0;
+    });
+}
+
+/** Wait until the client's replica has a preference. */
+async function replicatedTo(client: ObjectClient, id: string): Promise<void> {
+    await waitFor(
+        client,
+        async () => (await client.row(client.database, preference, id)) !== undefined,
+    );
+}
+
+/** Read the theme's value at home. */
+async function homeTheme(database: TestDatabase["database"], id: string): Promise<string> {
+    const [row] = await database
+        .select({ value: preference.table.value })
+        .from(preference.table)
+        .where(eq(preference.table.id, preference.identifier(id)));
+
+    return present(row, "the theme at home").value;
+}
+
+/** A preference's value as a client's replica stores it. */
+const Valued = schema.looseObject({ value: schema.string() });
+
+/** The people, their rooms and their preferences, which a room's machine reads. */
+const HOME = defineShape({
+    name: "home",
+    parameters: schema.object({}),
+    objects: [person, room, preference],
+    queries: () => [
+        person.query({}),
+        room.query({ scopes: "every" }),
+        preference.query({ scopes: "every" }),
+    ],
+});
+
+/** The follow of the people, their rooms and their preferences at the universe. */
+const HOME_FOLLOW = HOME.at({ key: { scope: Scope.universe.id } });
+
+test("send enclosing writes home", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // wait for alice's theme in her room's replica
+    const served = await serveHomes(world);
+    const id = await setTheme(served.home, "light");
+    const { client, failures } = await openRoom(world, served);
+    await replicatedTo(client, id);
+
+    // switch it to dark through the room's client
+    const submitted = client.mutate(preference).update({ id, value: "dark" });
+    await submitted.predicted;
+    const predicted = Valued.parse(await client.row(client.database, preference, id)).value;
+    await submitted.confirmed;
+    await settled(client);
+    const replicated = Valued.parse(await client.row(client.database, preference, id)).value;
+
+    // predict dark at once, push it to the person's home, and settle once the room's replica has it
+    expect({
+        predicted,
+        replicated,
+        home: await homeTheme(served.homeDatabase, id),
+        writes: served.writes.filter((write) => !write.endsWith("/store/stream")),
+        failures: failures(),
+    }).toEqual({
+        predicted: "dark",
+        replicated: "dark",
+        home: "dark",
+        writes: ["home /store/push", "replica /store/watermark"],
+        failures: [],
+    });
+});
+
+test("push replica writes to subscribers", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // subscribe alice's client of her room, then write her theme at her person's home
+    const served = await serveHomes(world);
+    const { client, failures } = await openRoom(world, served);
+    const id = await setTheme(served.home, "light");
+
+    // receive the theme through the room's replica into the client's replica
+    await replicatedTo(client, id);
+    expect({
+        value: Valued.parse(await client.row(client.database, preference, id)).value,
+        failures: failures(),
+    }).toEqual({ value: "light", failures: [] });
+});
+
+test("read universe rows through a room", async () => {
+    // replicate alice's person and the room's preferences on her device
+    const world = testSimulation().environment("test");
+    const served = await serveHomes(world);
+    const storage = await TestDatabase.create(ObjectClient.tables({ person, preference }), {
+        environment: world,
+        dialect: "sqlite",
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const client = await ObjectClient.open({
+        database: storage.database,
+        objects: { person, preference },
+        scope: roomId,
+        caller: principal.user.reference(Scope.universe.id, users.alice),
+        environment: world,
+        remote: served.replicaConnection(roomId),
+    });
+
+    // follow her person through the room until it arrives
+    const controller = new AbortController();
+    const loops = client.run(controller.signal);
+    const failures = () => worldTelemetry(world).exceptions();
+    onTestFinished(async () => {
+        controller.abort();
+        await loops;
+        await client.close();
+    });
+    const live = client.query.person
+        .findMany({ scopes: "every", where: { id: personId } })
+        .subscribe();
+    await live.ready;
+
+    // read the person row the room's replica holds
+    const rows = await live.read();
+    expect({ ids: rows.map((row) => row.id), failures: failures() }).toEqual({
+        ids: [personId],
+        failures: [],
+    });
+});
+
+test("read one's own universe row", async () => {
+    // replicate alice's person on her device, through a client of her person's scope at its home
+    const world = testSimulation().environment("test");
+    const served = await serveHomes(world);
+    const storage = await TestDatabase.create(ObjectClient.tables({ person, preference }), {
+        environment: world,
+        dialect: "sqlite",
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const client = await ObjectClient.open({
+        database: storage.database,
+        objects: { person, preference },
+        scope: personId,
+        caller: principal.user.reference(Scope.universe.id, users.alice),
+        environment: world,
+        remote: served.homeConnection(personId),
+    });
+
+    // follow her person until it arrives
+    const controller = new AbortController();
+    const loops = client.run(controller.signal);
+    const failures = () => worldTelemetry(world).exceptions();
+    onTestFinished(async () => {
+        controller.abort();
+        await loops;
+        await client.close();
+    });
+    const live = client.query.person
+        .findMany({ scopes: "every", where: { id: personId } })
+        .subscribe();
+    await live.ready;
+
+    // read the person row her home stores
+    const rows = await live.read();
+    expect({ ids: rows.map((row) => row.id), failures: failures() }).toEqual({
+        ids: [personId],
+        failures: [],
+    });
+});
+
+test("push ancestor rows to early subscribers", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // subscribe alice's client of her room before the room follows its chain
+    const served = await serveHomes(world, { isFollowing: false });
+    const opening = openRoom(world, served);
+    await served.follow();
+    const { client, failures } = await opening;
+
+    // write her theme at her person's home, an ancestor of the room
+    const id = await setTheme(served.home, "light");
+
+    // receive the theme through the room's stream once the room learned its chain
+    await replicatedTo(client, id);
+    expect({
+        value: Valued.parse(await client.row(client.database, preference, id)).value,
+        failures: failures(),
+    }).toEqual({ value: "light", failures: [] });
+});
+
+test("wait for an outside home commit", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // commit a person outside the room's chain at home
+    const served = await serveHomes(world);
+    await served.homeDatabase.transaction(
+        async (transaction) =>
+            await transaction.insert(person.table).values(
+                Table.completeRow(
+                    person.table,
+                    Table.values(person.table, {
+                        id: otherPersonId,
+                        scope: Scope.universe.id,
+                        createdAt: 1,
+                        updatedAt: 1,
+                    }),
+                ),
+            ),
+    );
+    const head = await served.homeDatabase.log.position();
+
+    // wait through the room's store for the home's head, far within the feed's heartbeat
+    const isCaughtUp = await served.replica.wait(
+        { scope: personId, ...head },
+        world.clock.timeout(CONFIRM_MILLISECONDS),
+    );
+
+    // arrive at the position by the home's confirmation
+    expect(isCaughtUp).toBe(true);
+});
+
+test("wait for a watermark elsewhere", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // take the head of the room's store, whose room row a replica of the home stores
+    const served = await serveHomes(world);
+    const head = await served.replica.database.log.position();
+
+    // arrive at it on the store's log, far within the feed's heartbeat
+    expect(
+        await served.replica.wait(
+            { scope: roomId, ...head },
+            world.clock.timeout(CONFIRM_MILLISECONDS),
+        ),
+    ).toBe(true);
+});
+
+test("enter a scope after its chain", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // serve the person's preferences through a store of the universe over the home's database
+    const served = await serveHomes(world);
+    const universal = TestObjectStore.of({
+        chain: async () => undefined,
+        environment: served.home.environment,
+        principal: Scope.universe,
+        partitions: [personId],
+        servers: serversOf([preference]),
+        policies: [person, room],
+        database: served.homeDatabase,
+        callKey: testCallKey,
+        events: await testEvents(served.homeDatabase, world),
+        origin: { package: preference.package },
+    });
+    await using universalServed = TestObjectStore.serve(universal);
+
+    // write alice's theme in her person's scope, keeping the watermark the write answers
+    const bookmark = new Bookmark();
+    const client = createClient(
+        preferences,
+        {
+            ...universalServed
+                .as(principal.user.reference("universe", users.alice))
+                .endpoint(preferences),
+            bookmark,
+        },
+        world,
+    );
+    const { id } = await client.preference.create({
+        scope: personId,
+        requestId: RequestId.create(served.home.environment),
+        name: "theme",
+        value: "dark",
+    });
+
+    // enter the room with the write's watermark, finding the theme in its replica as soon as the entry returns
+    await served.replica.enter(
+        userContext(users.alice, roomId, { environment: world, bookmark }),
+        roomId,
+        false,
+    );
+    const replicated = await served.replica.database
+        .select({ id: preference.table.id })
+        .from(preference.table)
+        .where(eq(preference.table.id, id));
+    expect({ scopes: bookmark.watermarks.map((each) => each.scope), replicated }).toEqual({
+        scopes: [personId],
+        replicated: [{ id }],
+    });
+});
+
+/** Describe the refusal of a scope outside the request's scope. */
+function outsideRequest(scope: string): readonly string[] {
+    return [
+        "NOT_FOUND",
+        "SCOPE_OUTSIDE_REQUEST_NOT_FOUND",
+        `scope '${scope}' in the request's scope not found`,
+    ];
+}
+
+test("read ancestors without writing", async () => {
+    // serve the room in its person's scope, and call it as alice bound to the room
+    const world = testSimulation().environment("test");
+    const served = await serveHomes(world);
+    const context = userContext(users.alice, roomId, {
+        environment: world,
+        bookmark: new Bookmark(),
+    });
+
+    // enter the person's scope above the room to read and to write, and another person's to read
+    expect([
+        await refusal(served.replica.enter(context, personId, false)),
+        await refusal(served.replica.enter(context, personId, true)),
+        await refusal(served.replica.enter(context, otherPersonId, false)),
+    ]).toEqual(["done", outsideRequest(personId), outsideRequest(otherPersonId)]);
+});
+
+test("read alone without writing", async () => {
+    // call the room as alice with a read-only credential
+    const world = testSimulation().environment("test");
+    const served = await serveHomes(world);
+    const context = userContext(users.alice, roomId, { environment: world, access: "read" });
+
+    // enter the room to read and to write
+    expect([
+        await refusal(served.replica.enter(context, roomId, false)),
+        await refusal(served.replica.enter(context, roomId, true)),
+    ]).toEqual([
+        "done",
+        [
+            "FORBIDDEN",
+            "WRITE_DENIED",
+            `write to scope '${roomId}' is forbidden: the caller's credential reads alone`,
+        ],
+    ]);
+});
+
+test("enter past outside watermarks", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // observe a position far ahead in a person's scope the room's chain lacks
+    const served = await serveHomes(world);
+    const head = await served.homeDatabase.log.position();
+    const bookmark = new Bookmark();
+    bookmark.observe({ scope: otherPersonId, ...head, sequence: head.sequence + 1000 });
+
+    // enter the room without waiting for the other person's scope
+    const entered = await served.replica
+        .enter(userContext(users.alice, roomId, { environment: world, bookmark }), roomId, false)
+        .then(() => "entered");
+    expect(entered).toBe("entered");
+});
+
+test("refuse writes to two homes", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // change alice's theme at her person's home and create a preference in her room at once
+    const served = await serveHomes(world);
+    const id = await setTheme(served.home, "light");
+    const { client } = await openRoom(world, served);
+    await replicatedTo(client, id);
+    const submitted = client.mutation(async (mutation) => {
+        await mutation.call(preference).update({ id, value: "dark" });
+        await mutation.call(preference).create({ name: "font", value: "serif" });
+    });
+
+    expect(await refusal(submitted.predicted)).toEqual([
+        "BAD_REQUEST",
+        "HOMES_INVALID",
+        `mutation is invalid: a mutation must change rows of one home, but its calls change rows of '${personId}' and '${roomId}'`,
+    ]);
+});
+
+test("send undo of enclosing writes home", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // switch alice's theme to dark through her room's client, then undo it
+    const served = await serveHomes(world);
+    const id = await setTheme(served.home, "light");
+    const { client, failures } = await openRoom(world, served);
+    await replicatedTo(client, id);
+    await client.mutate(preference).update({ id, value: "dark" }).confirmed;
+    await client.undoStack.undo().confirmed;
+    await settled(client);
+
+    // run the undo at the person's home as well
+    expect({
+        home: await homeTheme(served.homeDatabase, id),
+        replicated: Valued.parse(await client.row(client.database, preference, id)).value,
+        writes: served.writes.filter((write) => !write.endsWith("/store/stream")),
+        failures: failures(),
+    }).toEqual({
+        home: "light",
+        replicated: "light",
+        writes: [
+            "home /store/push",
+            "replica /store/watermark",
+            "home /store/push",
+            "replica /store/watermark",
+        ],
+        failures: [],
+    });
+});
+
+test("reread after a one-shot read", async () => {
+    // replicate the room's preferences on alice's device, with her theme at her person's home
+    const world = testSimulation().environment("test");
+    const served = await serveHomes(world);
+    const { client, failures } = await openRoom(world, served);
+    const id = await setTheme(served.home, "dark");
+
+    // wait through one live query until the theme arrives
+    const live = client.query.preference.findFirst({ where: { id } }).subscribe();
+    await live.ready;
+    await waitFor(client, async () => (await live.read()) !== undefined);
+    await live.close();
+
+    // read it once at a time, each read following the query again right after the last unfollowed it
+    const values: (string | undefined)[] = [];
+    for (let i = 0; i < 4; i++) {
+        values.push((await client.query.preference.findFirst({ where: { id } }))?.value);
+    }
+
+    expect({ values, failures: failures() }).toEqual({
+        values: ["dark", "dark", "dark", "dark"],
+        failures: [],
+    });
+});
+
+/** The connection URL of the machine the space moves from. */
+const SOURCE_URL = "wss://source.test/store/connect";
+
+/** The connection URL of the machine the space moves to. */
+const TARGET_URL = "wss://target.test/store/connect";
+
+/** A labelled marker of a space, whose label stays editable while the space moves. */
+const marker = defineObject(
+    {
+        name: "marker",
+        plural: "markers",
+        title: t`${plural(argument("count"), { one: "Marker", other: "Markers" })}`,
+        scope: space,
+        fields: { label: field.string() },
+        access: { moving: ["write"] },
+        traits: [shareable({})],
+    },
+    (method) => ({
+        create: method.create("manage"),
+        update: method.update("write", { fields: ["label"] }),
+    }),
+);
+
+test("forward writes to a moved scope", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // serve the space on its source and on the machine it moves to, and fence the source
+    await using simulation = new Simulation({
+        world: testWorldOptions(),
+        seed: 1,
+        start: Date.UTC(2026, 9, 1),
+    });
+    const source = await serveNotes({ simulation, node: "source" });
+    const target = await serveNotes({ simulation, node: "target" });
+    const { clock, environment } = source;
+    const moved = Identifier.create("machine", world);
+    await source.database.commit((transaction) =>
+        Scope.fence(transaction, spaceId, moved, clock.now()),
+    );
+
+    // push through the source, reconnecting to the machine its refusal refers to
+    const storage = await TestDatabase.create(ObjectClient.tables({ notebook, note }), {
+        environment,
+        dialect: "sqlite",
+    });
+    onTestFinished(() => storage.close());
+    const machines: string[] = [];
+    const client = await ObjectClient.open({
+        environment,
+        database: storage.database,
+        objects: { notebook, note },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: ObjectConnection.open({
+            scope: spaceId,
+            url: SOURCE_URL,
+            authorize: source.authorize(users.alice),
+            machine: (machine) => {
+                machines.push(machine);
+
+                return TARGET_URL;
+            },
+            websocket: (url, protocols) =>
+                (url === TARGET_URL ? target : source).websocket(users.alice)(url, protocols),
+            environment,
+        }),
+    });
+    const stopping = new AbortController();
+    const running = client.run(stopping.signal);
+    onTestFinished(async () => {
+        stopping.abort();
+        await running;
+    });
+
+    // confirm the note only on the new machine, without a captured failure
+    await client.mutate(note).create({ title: "Ideas" }).confirmed;
+    expect([
+        machines,
+        worldTelemetry(environment).exceptions(),
+        await titles(source.database),
+        await titles(target.database),
+    ]).toEqual([[moved], [], [], ["Ideas"]]);
+});
+
+test("follow a moved scope separately", async () => {
+    // serve the space on its source and on the machine it moves to, and fence the source
+    await using simulation = new Simulation({
+        world: testWorldOptions(),
+        seed: 1,
+        start: Date.UTC(2026, 9, 1),
+    });
+    const source = await serveNotes({ simulation, node: "source" });
+    const target = await serveNotes({ simulation, node: "target" });
+    const { clock, environment } = source;
+    const world = testSimulation().environment("test");
+    const moved = Identifier.create("machine", world);
+    await source.database.commit((transaction) =>
+        Scope.fence(transaction, spaceId, moved, clock.now()),
+    );
+
+    // connect the space and another scope of the origin over one socket, recording each opening
+    const opened: string[] = [];
+    const connection = ObjectConnection.open({
+        scope: spaceId,
+        url: SOURCE_URL,
+        authorize: source.authorize(users.alice),
+        machine: () => TARGET_URL,
+        websocket: (url, protocols) => {
+            opened.push(url);
+
+            return (url === TARGET_URL ? target : source).websocket(users.alice)(url, protocols);
+        },
+        environment,
+    });
+    onTestFinished(() => connection.close());
+    const other = connection.at(Identifier.create("space", world));
+
+    // describe through the other scope, then push the moved space's note, then describe again
+    await other.describe();
+    const storage = await TestDatabase.create(ObjectClient.tables({ notebook, note }), {
+        environment,
+        dialect: "sqlite",
+    });
+    onTestFinished(() => storage.close());
+    const client = await ObjectClient.open({
+        environment,
+        database: storage.database,
+        objects: { notebook, note },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: connection,
+    });
+    const stopping = new AbortController();
+    const running = client.run(stopping.signal);
+    onTestFinished(async () => {
+        stopping.abort();
+        await running;
+    });
+    await client.mutate(note).create({ title: "Ideas" }).confirmed;
+    await other.describe();
+
+    // expect one socket at each machine: the other scope stays on the origin's
+    expect([opened, await titles(target.database)]).toEqual([[SOURCE_URL, TARGET_URL], ["Ideas"]]);
+});
+
+test("allow only moving calls when fenced", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // store a marker in a space, then fence the space toward another machine
+    const storage = await TestDatabase.create(
+        tablesOf({
+            packages: [objectPackage, { objects: { marker }, tables: [] }],
+            follows: [],
+            tables: [],
+        }).tables,
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await openSpace(database, world, spaceId);
+    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([marker]),
+        database,
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: marker.package },
+    });
+    const mutate = (call: ReturnType<typeof marker.call>) =>
+        store.mutate(AccessContext.of(Caller.of(spacePrincipal(spaceId)), world.clock.now()), {
+            id: RequestId.create(world),
+            calls: [call],
+        });
+    const [created] = await mutate(marker.call("create", { spaceId, label: "draft" }));
+    const { id } = schema.looseObject({ id: schema.string() }).parse(created);
+    const moved = Identifier.create("machine", world);
+    await database.commit((transaction) =>
+        Scope.fence(transaction, spaceId, moved, world.clock.now()),
+    );
+
+    // relabel the marker through its moving permission and refuse a new marker with the new machine
+    await mutate(marker.call("update", { spaceId, id, label: "final" }));
+    expect([
+        await refusal(mutate(marker.call("create", { spaceId, label: "late" }))),
+        (await database.select({ label: marker.table.label }).from(marker.table)).map(
+            (row) => row.label,
+        ),
+    ]).toEqual([
+        ["MISDIRECTED_REQUEST", "SCOPE_MOVED", `space '${spaceId}' moved to '${moved}'`],
+        ["final"],
+    ]);
+});
+
+/** Read the titles of the notes in a database. */
+async function titles(database: DatabaseConnection): Promise<string[]> {
+    const rows = await database.select({ title: note.table.title }).from(note.table);
+
+    return rows.map((row) => row.title);
+}
+
+/** The feed's heartbeat, after which a caught-up stream publishes its position: 10 s. */
+const HEARTBEAT_MILLISECONDS = 10_000;
+
+test("share move and sync notes", async () => {
+    const { connect, openDevice, environment } = await serveNotes();
+    const alice = connect(users.alice);
+    const bob = connect(users.bob);
+
+    // store a notebook's notes and a loose note private to their owner
+    const research = await alice.notebook.create({
+        spaceId,
+        requestId: RequestId.create(environment),
+        name: "Research",
+    });
+    const filed = await alice.note.create({
+        spaceId,
+        requestId: RequestId.create(environment),
+        parent: { id: research.id },
+        title: "Sources",
+    });
+    const loose = await alice.note.create({
+        spaceId,
+        requestId: RequestId.create(environment),
+        title: "Ideas",
+    });
+    expect((await bob.note.list({ spaceId })).items).toEqual([]);
+
+    // refuse a grant through both a relation and a role
+    expect(
+        await refusal(
+            alice.notebook.grant({
+                spaceId,
+                id: research.id,
+                requestId: RequestId.create(environment),
+                relation: "editor",
+                role: "role-01996ab0-0000-7000-8000-0000000000a8",
+                subject: principal.user.reference("universe", users.bob),
+            }),
+        ),
+    ).toEqual([
+        "BAD_REQUEST",
+        "CALL_INVALID",
+        "grant is invalid: it must have exactly one relation or role",
+    ]);
+
+    // share the notebook: its notes follow, loose notes stay private
+    await alice.notebook.grant({
+        spaceId,
+        id: research.id,
+        requestId: RequestId.create(environment),
+        relation: "editor",
+        subject: principal.user.reference("universe", users.bob),
+    });
+    const listTitles = async () =>
+        (await bob.note.list({ spaceId })).items.map((item) => item.title).toSorted();
+    expect(await listTitles()).toEqual(["Sources"]);
+    const edited = await bob.note.update({
+        spaceId,
+        id: filed.id,
+        requestId: RequestId.create(environment),
+        revision: filed.revision,
+        text: "Three papers",
+    });
+    expect(edited.text).toBe("Three papers");
+    expect(
+        await refusal(
+            bob.note.delete({
+                spaceId,
+                id: filed.id,
+                requestId: RequestId.create(environment),
+                revision: 2,
+            }),
+        ),
+    ).toEqual([
+        "FORBIDDEN",
+        "PERMISSION_DENIED",
+        `permission 'note.manage' is forbidden: user 'universe/${users.bob}' cannot manage note '${spaceId}/${filed.id}'`,
+    ]);
+
+    // move a note only as its manager into an editable notebook
+    await alice.note.move({
+        spaceId,
+        id: loose.id,
+        requestId: RequestId.create(environment),
+        revision: loose.revision,
+        parent: { id: research.id },
+    });
+    expect(await listTitles()).toEqual(["Ideas", "Sources"]);
+    expect(
+        await refusal(
+            bob.note.move({
+                spaceId,
+                id: loose.id,
+                requestId: RequestId.create(environment),
+                revision: 2,
+                parent: null,
+            }),
+        ),
+    ).toEqual([
+        "FORBIDDEN",
+        "PERMISSION_DENIED",
+        `permission 'note.manage' is forbidden: user 'universe/${users.bob}' cannot manage note '${spaceId}/${loose.id}'`,
+    ]);
+
+    // leave deleted notes restorable from the trash, and refuse changing them there
+    await alice.note.delete({
+        spaceId,
+        id: loose.id,
+        requestId: RequestId.create(environment),
+        revision: 2,
+    });
+    expect(await listTitles()).toEqual(["Sources"]);
+    expect(
+        (await alice.note.list({ spaceId, deleted: "only" })).items.map((item) => item.title),
+    ).toEqual(["Ideas"]);
+    expect(
+        await refusal(
+            alice.note.update({
+                spaceId,
+                id: loose.id,
+                requestId: RequestId.create(environment),
+                text: "Late",
+            }),
+        ),
+    ).toEqual(["PRECONDITION_FAILED", "OBJECT_BLOCKED", "cannot change note: it is in the trash"]);
+    expect(
+        await refusal(
+            alice.note.grant({
+                spaceId,
+                id: loose.id,
+                requestId: RequestId.create(environment),
+                relation: "viewer",
+                subject: principal.user.reference("universe", users.bob),
+            }),
+        ),
+    ).toEqual(["PRECONDITION_FAILED", "OBJECT_BLOCKED", "cannot change note: it is in the trash"]);
+
+    // list the trashed note's relationships
+    expect(await alice.note.relationships({ spaceId, id: loose.id })).toEqual({
+        items: [],
+        cursor: null,
+    });
+    await alice.note.restore({
+        spaceId,
+        id: loose.id,
+        requestId: RequestId.create(environment),
+    });
+    expect(await listTitles()).toEqual(["Ideas", "Sources"]);
+
+    // follow the notes on bob's device and write into the shared notebook, predicted at once
+    const device = await openDevice(users.bob);
+    device.online();
+    await device.waitFor(() => device.titles(), ["Ideas", "Sources"]);
+    const questions = device.client
+        .mutate(note)
+        .create({ parent: { id: research.id }, title: "Questions" });
+    expect((await questions.predicted).owner).toEqual(
+        principal.user.reference("universe", users.bob),
+    );
+    expect(await device.titles()).toEqual(["Ideas", "Questions", "Sources"]);
+    await questions.confirmed;
+    expect((await alice.note.list({ spaceId })).items.map((item) => item.title).toSorted()).toEqual(
+        ["Ideas", "Questions", "Sources"],
+    );
+    expect(device.errors).toEqual([]);
+});
+
+test("queue and rebase offline writes", async () => {
+    const { connect, connection, database, openDevice, environment } = await serveNotes();
+    const alice = connect(users.alice);
+
+    // queue a notebook and its first note in one offline mutation
+    const device = await openDevice(users.alice);
+    const travel = device.client.mutation(async (mutation) => {
+        const book = await mutation.call(notebook).create({ name: "Travel" });
+        const first = await mutation
+            .call(note)
+            .create({ parent: { id: book.id }, title: "Packing" });
+
+        return { book, first };
+    });
+    const { book, first } = await travel.predicted;
+    expect(await device.titles()).toEqual(["Packing"]);
+    expect((await alice.notebook.list({ spaceId })).items).toEqual([]);
+
+    // retain the queue and the prediction when the device restarts
+    const queued = await device.client.prediction.pending(device.client.database);
+    await device.offline();
+    const reconnected = await device.storage.connect(ObjectClient.tables({ notebook, note }));
+    const restarted = await ObjectClient.open({
+        environment,
+        database: reconnected,
+        objects: { notebook, note },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: connection(users.alice).at(spaceId),
+    });
+    expect(await restarted.prediction.pending(restarted.database)).toEqual(queued);
+    expect(queued.map((mutation) => mutation.calls)).toEqual([
+        [
+            {
+                type: notebook.typeReference,
+                method: "create",
+                release: notebook.package.version,
+                edition: 1,
+                input: { name: "Travel", id: book.id, spaceId },
+            },
+            {
+                type: note.typeReference,
+                method: "create",
+                release: note.package.version,
+                edition: 1,
+                input: {
+                    parent: { id: book.id },
+                    title: "Packing",
+                    id: first.id,
+                    spaceId,
+                },
+            },
+        ],
+    ]);
+    await reconnected.close();
+
+    // execute the batch on the server once online, and confirm it through the replica
+    device.online();
+    await travel.confirmed;
+    expect((await alice.notebook.get({ spaceId, id: book.id })).name).toBe("Travel");
+    expect(await device.titles()).toEqual(["Packing"]);
+
+    // rebase a predicted title onto a text change another device made meanwhile
+    const [listed] = (await alice.note.list({ spaceId })).items;
+    const packing = present(listed, "the packing note");
+    await device.offline();
+    const retitled = device.client.mutate(note).update({ id: packing.id, title: "Luggage" });
+    await retitled.predicted;
+    await alice.note.update({
+        spaceId,
+        id: packing.id,
+        requestId: RequestId.create(environment),
+        text: "passport, charger",
+    });
+    device.follow();
+    const local = async () => {
+        const [row] = await device.client.database.select().from(note.table);
+        const { title, text } = present(row, "the local note");
+
+        return [title, text];
+    };
+    await device.waitFor(local, ["Luggage", "passport, charger"]);
+
+    // push the new title beside the other device's text
+    device.push();
+    await retitled.confirmed;
+    expect(await local()).toEqual(["Luggage", "passport, charger"]);
+    const stored = await alice.note.get({ spaceId, id: packing.id });
+    expect([stored.title, stored.text]).toEqual(["Luggage", "passport, charger"]);
+
+    // refuse a batch the server forbids as a whole, and revert both of its predictions
+    const bob = await openDevice(users.bob);
+    await alice.notebook.grant({
+        spaceId,
+        id: book.id,
+        requestId: RequestId.create(environment),
+        relation: "viewer",
+        subject: principal.user.reference("universe", users.bob),
+    });
+    bob.online();
+    await bob.waitFor(() => bob.titles(), ["Luggage"]);
+    const intrusion = bob.client.mutation(async (mutation) => {
+        await mutation.call(notebook).create({ name: "Mine" });
+        await mutation.call(note).create({ parent: { id: book.id }, title: "Graffiti" });
+    });
+    await intrusion.predicted;
+    expect(await refusal(intrusion.confirmed)).toEqual([
+        "FORBIDDEN",
+        "PERMISSION_DENIED",
+        `permission 'notebook.write' is forbidden: user 'universe/${users.bob}' cannot write notebook '${spaceId}/${book.id}'`,
+    ]);
+    expect(await bob.titles()).toEqual(["Luggage"]);
+    expect(
+        (await bob.client.database.select({ name: notebook.table.name }).from(notebook.table)).map(
+            (row) => row.name,
+        ),
+    ).toEqual(["Travel"]);
+    expect((await alice.notebook.list({ spaceId })).items.map((item) => item.name)).toEqual([
+        "Travel",
+    ]);
+    expect([device.errors, bob.errors]).toEqual([[], []]);
+
+    // push again a note the server confirmed and lost when its database was restored
+    await device.offline();
+    device.push();
+    const lost = device.client.mutate(note).create({ parent: { id: book.id }, title: "Tickets" });
+    const { id: lostId } = await lost.predicted;
+    await device.waitFor(() => device.client.prediction.pending(device.client.database), []);
+    await database.transaction(
+        async (transaction) =>
+            await transaction.delete(note.table).where(eq(note.table.id, lostId)),
+    );
+    await database.transaction(async (transaction) => await transaction.delete(journal));
+    await database.log.renew();
+    device.follow();
+    await lost.confirmed;
+    expect((await alice.note.get({ spaceId, id: lostId })).title).toBe("Tickets");
+    expect(await device.titles()).toEqual(["Luggage", "Tickets"]);
+    expect(device.errors).toEqual([]);
+});
+
+test("replicate subscribed queries only", async () => {
+    const { connect, openDevice, environment } = await serveNotes();
+    const alice = connect(users.alice);
+
+    // file notes into two notebooks
+    const notebookNamed = (name: string) =>
+        alice.notebook.create({ spaceId, requestId: RequestId.create(environment), name });
+    const noteIn = (parentId: string, title: string) =>
+        alice.note.create({
+            spaceId,
+            requestId: RequestId.create(environment),
+            parent: { id: schema.identifier("notebook").parse(parentId) },
+            title,
+        });
+    const travel = await notebookNamed("Travel");
+    const work = await notebookNamed("Work");
+    await noteIn(travel.id, "Packing");
+    const plan = await noteIn(work.id, "Plan");
+
+    // replicate the travel notes and the notebook they belong to, nothing of work
+    const device = await openDevice(users.alice, []);
+    const travelNotes = device.client.query.note
+        .findMany({ where: { parent: { id: travel.id } }, with: { parent: true } })
+        .subscribe();
+    device.online();
+    await travelNotes.ready;
+    const books = async () =>
+        (await device.client.database.select({ name: notebook.table.name }).from(notebook.table))
+            .map((row) => row.name)
+            .toSorted();
+    expect([await device.titles(), await books()]).toEqual([["Packing"], ["Travel"]]);
+
+    // take a note in when it moves into travel and let it go when it moves out
+    await alice.note.move({
+        spaceId,
+        id: plan.id,
+        requestId: RequestId.create(environment),
+        parent: { id: travel.id },
+    });
+    await device.waitFor(() => device.titles(), ["Packing", "Plan"]);
+    await alice.note.move({
+        spaceId,
+        id: plan.id,
+        requestId: RequestId.create(environment),
+        parent: { id: work.id },
+    });
+    await device.waitFor(() => device.titles(), ["Packing"]);
+
+    // add the work notebook with its notes and stop following travel
+    const workBook = device.client.query.notebook
+        .findMany({ where: { name: "Work" }, with: { notes: true } })
+        .subscribe();
+    await workBook.ready;
+    expect([await device.titles(), await books()]).toEqual([
+        ["Packing", "Plan"],
+        ["Travel", "Work"],
+    ]);
+    await travelNotes.close();
+    await device.waitFor(() => device.titles(), ["Plan"]);
+    expect(await books()).toEqual(["Work"]);
+
+    // resume from the recorded queries after a restart, without starting over
+    await device.offline();
+    device.online();
+    await device.waitFor(() => device.titles(), ["Plan"]);
+    expect(device.errors).toEqual([]);
+});
+
+test("count notes predictively", async () => {
+    const { connect, openDevice, environment } = await serveNotes();
+    const alice = connect(users.alice);
+    const travel = await alice.notebook.create({
+        spaceId,
+        requestId: RequestId.create(environment),
+        name: "Travel",
+    });
+    expect(travel.noteCount).toBe(0);
+
+    // predict the count of a note created offline, before the server has it
+    const device = await openDevice(users.alice);
+    device.follow();
+    await device.waitFor(
+        async () => device.client.database.select({ id: notebook.table.id }).from(notebook.table),
+        [{ id: travel.id }],
+    );
+    const created = device.client
+        .mutate(note)
+        .create({ parent: { id: travel.id }, title: "Packing" });
+    const { id } = await created.predicted;
+    const count = async () => {
+        const [row] = await device.client.database
+            .select({ count: notebook.table.noteCount })
+            .from(notebook.table);
+
+        return present(row, "the notebook's count").count;
+    };
+    expect([
+        await count(),
+        (await alice.notebook.get({ spaceId, id: travel.id })).noteCount,
+    ]).toEqual([1, 0]);
+
+    // take the server's count after it executes the note, excluding trashed notes
+    device.push();
+    await created.confirmed;
+    expect([
+        await count(),
+        (await alice.notebook.get({ spaceId, id: travel.id })).noteCount,
+    ]).toEqual([1, 1]);
+    await alice.note.delete({ spaceId, id, requestId: RequestId.create(environment) });
+    expect((await alice.notebook.get({ spaceId, id: travel.id })).noteCount).toBe(0);
+    await device.waitFor(count, 0);
+    expect(device.errors).toEqual([]);
+});
+
+test("share a device between tabs", async () => {
+    const simulation = testSimulation();
+    const { connect, connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = connect(users.alice);
+
+    // share one browser's locks, channel and device worker between tabs
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const objects = { notebook, note };
+    const caller = principal.user.reference("universe", users.alice);
+    const device = principal.device.reference("universe", "device-browser");
+    let served: BrowserDevice | undefined;
+    const worker = deviceWorker({
+        database: await deviceDatabase(objects, environment),
+        objects,
+        caller,
+        device,
+        remote: (scope: string) => connection(users.alice).at(scope),
+        environment,
+        served: (opened) => {
+            served = opened;
+        },
+    });
+    const open = () =>
+        BrowserTab.open({
+            environment,
+            name: "notes",
+            objects,
+            scope: spaceId,
+            caller,
+            election: openElection(worker, environment),
+        });
+
+    // lead the device in the first tab, and share it with the second
+    const first = open();
+    await first.ready;
+    const second = open();
+    await second.ready;
+    await second.query.notebook.findMany().subscribe().ready;
+    await second.query.note.findMany().subscribe().ready;
+
+    // write through the second tab
+    const travel = second.mutate(notebook).create({ name: "Travel" });
+    const { id } = await travel.predicted;
+    await travel.confirmed;
+    expect((await alice.notebook.get({ spaceId, id })).name).toBe("Travel");
+
+    // search through the second tab, each hit's type read back as the tab's own
+    const searched = second.search(" ", { types: [notebook], limit: 5 });
+    const { hits } = await searched.read();
+    await searched.close();
+    expect(hits.map((hit) => [hit.type === notebook, hit.reference, hit.row["name"]])).toEqual([
+        [true, notebook.reference(spaceId, id), "Travel"],
+    ]);
+
+    // follow a tab's query at the device while the tab reads it, and let it lapse once the tab closes
+    const followed = async () =>
+        (await present(served, "the served device").client.inspect()).followed
+            .filter((query) => query.expiresAt === null)
+            .map((query) => query.name)
+            .toSorted();
+    const before = await followed();
+    const third = open();
+    await third.ready;
+    const notes = third.query.note.findMany({ where: { title: "Packing" } }).subscribe();
+    await notes.ready;
+    const during = await followed();
+    await notes.close();
+    await third.close();
+    await present(served, "the served device").client.database.log.waitUntil(
+        async () => (await followed()).length === before.length,
+        environment.clock.timeout(5000),
+    );
+
+    // expect one more query followed while the tab read it, and none once it closed
+    expect([during.length - before.length, (await followed()).length - before.length]).toEqual([
+        1, 0,
+    ]);
+
+    // hand the device over once the leading tab closes, and go on writing through the second
+    await first.close();
+    const packing = second.mutate(note).create({ parent: { id: id }, title: "Packing" });
+    await packing.confirmed;
+    expect((await alice.note.list({ spaceId })).items.map((item) => item.title)).toEqual([
+        "Packing",
+    ]);
+    await second.close();
+});
+
+test("end an aborted undo watch", async () => {
+    const simulation = testSimulation();
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+
+    // open a tab over a device
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const objects = { notebook, note };
+    const caller = principal.user.reference("universe", users.alice);
+    const worker = deviceWorker({
+        database: await deviceDatabase(objects, environment),
+        objects,
+        caller,
+        device: principal.device.reference("universe", "device-browser"),
+        remote: (scope: string) => connection(users.alice).at(scope),
+        environment,
+    });
+    const tab = BrowserTab.open({
+        environment,
+        name: "notes",
+        objects,
+        scope: spaceId,
+        caller,
+        election: openElection(worker, environment),
+    });
+    await tab.ready;
+
+    // watch its undo stack, aborting after the first state
+    const stopping = new AbortController();
+    const states: unknown[] = [];
+    for await (const state of tab.undoStack.watch(stopping.signal)) {
+        states.push(state);
+        stopping.abort();
+    }
+    await tab.close();
+
+    // expect the watch ended after the first state, without the abort as its failure
+    expect(states).toEqual([{ canUndo: false, canRedo: false }]);
+});
+
+test("reject a refused queued write", async () => {
+    const simulation = testSimulation();
+    const { connect, connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = connect(users.alice);
+    const request = () => ({
+        spaceId,
+        requestId: RequestId.create(simulation.environment("test")),
+    });
+
+    // open a tab over a device whose pushes to the home wait until released
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const objects = { notebook, note };
+    const caller = principal.user.reference("universe", users.alice);
+    const device = principal.device.reference("universe", "device-browser");
+    const released = Promise.withResolvers<void>();
+    const home = connection(users.alice);
+    const worker = deviceWorker({
+        database: await deviceDatabase(objects, environment),
+        objects,
+        caller,
+        device,
+        remote: (scope: string) => holdRemote(home.at(scope), released.promise, new Set(["push"])),
+        environment,
+    });
+    const tab = BrowserTab.open({
+        environment,
+        name: "notes",
+        objects,
+        scope: spaceId,
+        caller,
+        election: openElection(worker, environment),
+    });
+    onTestFinished(() => tab.close());
+    await tab.ready;
+
+    // rename a notebook in the tab, which its device queues, then archive it at the home
+    const plans = await alice.notebook.create({ ...request(), name: "Plans" });
+    const live = tab.query.notebook.findMany({ archived: "include" }).subscribe();
+    await live.ready;
+    for await (const notebooks of live.watch(simulation.clock.timeout(5000))) {
+        if (notebooks.length === 1) {
+            break;
+        }
+    }
+    const renamed = tab.mutate(notebook).update({ id: plans.id, name: "Old plans" });
+    await renamed.predicted;
+    await alice.notebook.archive({ ...request(), id: plans.id });
+
+    // release the device's push, and expect the home's refusal to reach the tab through its device
+    released.resolve();
+    expect(await refusal(renamed.confirmed)).toEqual([
+        "PRECONDITION_FAILED",
+        "OBJECT_BLOCKED",
+        "cannot change notebook: it is archived",
+    ]);
+});
+
+test("decide checks from replicated access", async () => {
+    const { connect, openDevice, environment } = await serveNotes();
+    const alice = connect(users.alice);
+
+    // create a notebook of alice, which bob's device cannot read yet
+    const research = await alice.notebook.create({
+        spaceId,
+        requestId: RequestId.create(environment),
+        name: "Research",
+    });
+    const device = await openDevice(users.bob);
+    device.online();
+    const checks = async () => [
+        await device.client.check(notebook, research.id, "read"),
+        await device.client.check(notebook, research.id, "write"),
+        await device.client.check(notebook, research.id, "manage"),
+    ];
+    expect(await checks()).toEqual([false, false, false]);
+
+    // let bob edit once the grant arrives at the device, without managing
+    const granted = await alice.notebook.grant({
+        spaceId,
+        id: research.id,
+        requestId: RequestId.create(environment),
+        relation: "editor",
+        subject: principal.user.reference("universe", users.bob),
+    });
+    await device.waitFor(checks, [true, true, false]);
+
+    // take the access away again once the revocation arrives at the device
+    await alice.notebook.revoke({
+        spaceId,
+        id: research.id,
+        requestId: RequestId.create(environment),
+        relationshipId: granted.id,
+    });
+    await device.waitFor(checks, [false, false, false]);
+    expect(device.errors).toEqual([]);
+});
+
+test("decide group checks on the device", async () => {
+    const team = { ...principal.group.reference("universe", "team"), relation: "member" };
+    const { connect, openDevice, environment } = await serveNotes({
+        groups: new Map([[users.bob, [team]]]),
+    });
+    const alice = connect(users.alice);
+    const bob = connect(users.bob);
+
+    // share alice's notebook with the team bob is vouched into
+    const research = await alice.notebook.create({
+        spaceId,
+        requestId: RequestId.create(environment),
+        name: "Research",
+    });
+    await alice.notebook.grant({
+        spaceId,
+        id: research.id,
+        requestId: RequestId.create(environment),
+        relation: "editor",
+        subject: team,
+    });
+
+    // allow on the device exactly what the server allows bob
+    const device = await openDevice(users.bob);
+    device.online();
+    const checks = async () => [
+        await device.client.check(notebook, research.id, "read"),
+        await device.client.check(notebook, research.id, "write"),
+        await device.client.check(notebook, research.id, "manage"),
+    ];
+    expect((await bob.notebook.get({ spaceId, id: research.id })).name).toBe("Research");
+    await device.waitFor(checks, [true, true, false]);
+    expect(device.errors).toEqual([]);
+});
+
+test("resume a stream under its access", async () => {
+    // run in a world of its own
+    const simulation = testSimulation();
+    const { connect, connection, environment } = await serveNotes({ simulation });
+    const alice = connect(users.alice);
+    await alice.notebook.create({
+        spaceId,
+        requestId: RequestId.create(environment),
+        name: "Research",
+    });
+    const { store } = connection(users.alice);
+    const subscription = {
+        name: "access",
+        publication: "access",
+        scope: spaceId,
+        target: spaceId,
+        parameters: {},
+        revision: FOLLOWER_REVISION,
+    };
+
+    // read a stream's first complete page and the access its first page marks, from a position or from a snapshot
+    const complete = async (resumed?: {
+        readonly position: Page["position"];
+        readonly access: string | undefined;
+    }) => {
+        const controller = new AbortController();
+        const pages = await store.stream(
+            resumed === undefined
+                ? subscription
+                : {
+                      ...subscription,
+                      after: resumed.position,
+                      ...(resumed.access === undefined ? {} : { access: resumed.access }),
+                  },
+            { signal: controller.signal },
+        );
+        let access: string | undefined;
+        for await (const page of pages) {
+            access ??= page.access;
+            if (page.complete) {
+                controller.abort();
+
+                return { reset: page.reset, position: page.position, access };
+            }
+        }
+        throw new TypeError("the stream ended before a complete page");
+    };
+
+    // resume a second stream after the first one's position under its access, and a third under other access
+    const first = await complete();
+    const resumed = await complete(first);
+    const other = await complete({ position: first.position, access: "other" });
+    expect([first, resumed, other].map(({ reset, position }) => ({ reset, position }))).toEqual([
+        { reset: true, position: first.position },
+        { reset: false, position: first.position },
+        { reset: true, position: first.position },
+    ]);
+});
+
+test("follow one's own access rows", async () => {
+    // run in a world of its own, alice with a notebook
+    const simulation = testSimulation();
+    const { connect, connection, environment } = await serveNotes({ simulation });
+    await connect(users.alice).notebook.create({
+        spaceId,
+        requestId: RequestId.create(environment),
+        name: "Research",
+    });
+    const { store } = connection(users.alice);
+    const subscription = {
+        name: "access",
+        publication: "access",
+        scope: spaceId,
+        target: spaceId,
+        parameters: {},
+        revision: FOLLOWER_REVISION,
+    };
+
+    // read the rows up to the first complete page, without a subject and with alice as it
+    const complete = async (subject?: ReturnType<typeof principal.user.reference>) => {
+        const controller = new AbortController();
+        const asked = subject === undefined ? subscription : { ...subscription, subject };
+        const changes: Page["changes"][number][] = [];
+        for await (const page of await store.stream(asked, { signal: controller.signal })) {
+            changes.push(...page.changes);
+            if (page.complete) {
+                controller.abort();
+
+                return changes;
+            }
+        }
+        throw new TypeError("the stream ended before a complete page");
+    };
+    const alice = principal.user.reference("universe", users.alice);
+    const own = await complete();
+    expect({ isFilled: own.length > 0, onBehalf: await complete(alice) }).toEqual({
+        isFilled: true,
+        onBehalf: own,
+    });
+});
+
+test("restart only on relevant access changes", async () => {
+    // run in a world of its own
+    const simulation = testSimulation();
+    const { connect, connection, environment } = await serveNotes({ simulation });
+    const alice = connect(users.alice);
+    const research = await alice.notebook.create({
+        spaceId,
+        requestId: RequestId.create(environment),
+        name: "Research",
+    });
+
+    // follow bob's access rows, recording every page
+    const controller = new AbortController();
+    onTestFinished(() => controller.abort());
+    const pages: Page[] = [];
+    const { store } = connection(users.bob);
+    const subscription = {
+        name: "access",
+        publication: "access",
+        scope: spaceId,
+        target: spaceId,
+        parameters: {},
+    };
+    const errors: unknown[] = [];
+    const following = (async () => {
+        for await (const page of await store.stream(
+            { ...subscription, revision: FOLLOWER_REVISION },
+            { signal: controller.signal },
+        )) {
+            pages.push(page);
+        }
+    })().catch((error: unknown) => {
+        // record failures other than the closing abort
+        if (!controller.signal.aborted) {
+            errors.push(error);
+        }
+    });
+    await simulation.waitUntil(() => pages.some((page) => page.complete));
+
+    // share the notebook with carol, then with bob
+    const share = async (user: (typeof users)[keyof typeof users]) =>
+        await alice.notebook.grant({
+            spaceId,
+            id: research.id,
+            requestId: RequestId.create(environment),
+            relation: "viewer",
+            subject: principal.user.reference("universe", user),
+        });
+    await share(users.carol);
+
+    // have bob's stream publish the position past carol's share at the feed's next heartbeat, so a restart for it would show first
+    const watermark = await connection(users.alice).store.watermark({
+        scope: spaceId,
+        homes: [],
+    });
+    await simulation.sleep(
+        simulation.clock.now() + HEARTBEAT_MILLISECONDS - simulation.clock.now(),
+    );
+    const isPast = () =>
+        pages.some(
+            (page) =>
+                page.complete &&
+                page.position.log === watermark.log &&
+                page.position.sequence >= watermark.sequence,
+        );
+    await simulation.waitUntil(isPast);
+    const resetsPastCarol = pages.filter((page) => page.reset).length;
+    const shared = await share(users.bob);
+
+    // start one snapshot for bob's share alone, none for carol's, and deliver the share
+    const resets = () => pages.filter((page) => page.reset).length;
+    await simulation.waitUntil(() => resets() === 2);
+    const isShared = pages.some((page) =>
+        page.changes.some((change) => change.row["id"] === shared.id),
+    );
+    expect([resetsPastCarol, resets(), isShared]).toEqual([1, 2, true]);
+    controller.abort();
+    await following;
+    expect(errors).toEqual([]);
+});
+
+test("show relationships to readers only", async () => {
+    const { connect, environment } = await serveNotes();
+    const alice = connect(users.alice);
+    const bob = connect(users.bob);
+    const carol = connect(users.carol);
+    const dave = connect(users.dave);
+
+    // share alice's notebook with bob as editor and carol as viewer
+    const research = await alice.notebook.create({
+        spaceId,
+        requestId: RequestId.create(environment),
+        name: "Research",
+    });
+    for (const [user, role] of [
+        [users.bob, "editor"],
+        [users.carol, "viewer"],
+    ] as const) {
+        await alice.notebook.grant({
+            spaceId,
+            id: research.id,
+            requestId: RequestId.create(environment),
+            relation: role,
+            subject: principal.user.reference("universe", user),
+        });
+    }
+
+    // list the same relationships for each reader, and refuse a stranger
+    const listed = async (caller: typeof alice) =>
+        (await caller.notebook.relationships({ spaceId, id: research.id })).items
+            .map(
+                (item) =>
+                    `${"relation" in item ? item.relation : item.role}:${userName(item.subject.id)}`,
+            )
+            .toSorted();
+    expect([await listed(alice), await listed(bob), await listed(carol)]).toEqual([
+        ["editor:bob", "viewer:carol"],
+        ["editor:bob", "viewer:carol"],
+        ["editor:bob", "viewer:carol"],
+    ]);
+    expect(await refusal(dave.notebook.relationships({ spaceId, id: research.id }))).toEqual([
+        "NOT_FOUND",
+        "NOT_FOUND",
+        `notebook '${research.id}' not found`,
+    ]);
+});
+
+test("read with limited includes", async () => {
+    const { connect, database, relations, environment } = await serveNotes();
+    const alice = connect(users.alice);
+
+    // file two notes into travel, one into work, and keep one loose
+    const create = (name: string) =>
+        alice.notebook.create({ spaceId, requestId: RequestId.create(environment), name });
+    const file = (title: string, parentId?: string) =>
+        alice.note.create({
+            spaceId,
+            requestId: RequestId.create(environment),
+            title,
+            ...(parentId === undefined
+                ? {}
+                : { parent: { id: schema.identifier("notebook").parse(parentId) } }),
+        });
+    const travel = await create("Travel");
+    const work = await create("Work");
+    await file("Packing", travel.id);
+    await file("Tickets", travel.id);
+    await file("Plan", work.id);
+    await file("Ideas");
+
+    // read both directions of the notebook relation through the live view, as a method does
+    const queries = ViewSubscriber.queries({ notebook, note }, relations, (table) =>
+        database.snapshot().read(table),
+    );
+    const books = await queries.notebook.findMany({
+        orderBy: { name: "asc" },
+        with: { notes: { orderBy: { title: "asc" } } },
+    });
+    const firsts = await queries.notebook.findMany({
+        orderBy: { name: "asc" },
+        with: { notes: { orderBy: { title: "asc" }, limit: 1 } },
+    });
+    const notes = await queries.note.findMany({
+        orderBy: { title: "asc" },
+        with: { parent: true },
+    });
+
+    // expect every note under its notebook, the first per notebook, and a loose note's notebook null
+    expect({
+        books: books.map((book) => [book.name, book.notes.map((each) => each.title)]),
+        firsts: firsts.map((book) => [book.name, book.notes.map((each) => each.title)]),
+        notes: notes.map((each) => [each.title, each.parent?.name ?? null]),
+    }).toEqual({
+        books: [
+            ["Travel", ["Packing", "Tickets"]],
+            ["Work", ["Plan"]],
+        ],
+        firsts: [
+            ["Travel", ["Packing"]],
+            ["Work", ["Plan"]],
+        ],
+        notes: [
+            ["Ideas", null],
+            ["Packing", "Travel"],
+            ["Plan", "Work"],
+            ["Tickets", "Travel"],
+        ],
+    });
+});
+
+test("watch queries until aborted", async () => {
+    const { connect, openDevice, environment } = await serveNotes();
+    const alice = connect(users.alice);
+    const create = (name: string) =>
+        alice.notebook.create({ spaceId, requestId: RequestId.create(environment), name });
+
+    // watch the notebooks' names, and the names beside the notes' titles
+    const device = await openDevice(users.alice);
+    device.online();
+    const { query } = device.client;
+    const watching = new AbortController();
+    const names = query.notebook.findMany({ orderBy: { name: "asc" } }).watch(watching.signal);
+    const together = RelationalQuery.latest(
+        {
+            books: query.notebook.findMany({ orderBy: { name: "asc" } }),
+            notes: query.note.findMany({ orderBy: { title: "asc" } }),
+        },
+        watching.signal,
+    );
+    const named = async () =>
+        (await reached(names, (rows) => rows.length === 2)).map((row) => row.name);
+    const joined = async () => {
+        const { books, notes } = await reached(together, (rows) => rows.books.length === 2);
+
+        return [books.map((row) => row.name), notes.map((row) => row.title)];
+    };
+
+    // see both notebooks once the second arrives, then nothing after the abort
+    await create("Travel");
+    await create("Work");
+    const seen = [await named(), await joined()];
+    watching.abort();
+    const ended = [(await names.next()).done, (await together.next()).done];
+    expect({ seen, ended }).toEqual({
+        seen: [
+            ["Travel", "Work"],
+            [["Travel", "Work"], []],
+        ],
+        ended: [true, true],
+    });
+});
+
+/** Read a watched value until one meets a condition. */
+async function reached<Value>(
+    values: AsyncGenerator<Value>,
+    isReached: (value: Value) => boolean,
+): Promise<Value> {
+    for (let next = await values.next(); next.done !== true; next = await values.next()) {
+        if (isReached(next.value)) {
+            return next.value;
+        }
+    }
+    throw new TypeError("the watch ended before the value was reached");
+}
+
+test("fail queries the source refuses", async () => {
+    const { connection, environment } = await serveNotes();
+
+    // follow a space the store does not serve, as alice
+    const storage = await TestDatabase.create(ObjectClient.tables({ notebook, note }), {
+        environment,
+        dialect: "sqlite",
+        storage: "file",
+    });
+    const client = await ObjectClient.open({
+        database: storage.database,
+        objects: { notebook, note },
+        scope: schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000ff"),
+        caller: principal.user.reference("universe", users.alice),
+        environment,
+        remote: connection(users.alice).at(
+            schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000ff"),
+        ),
+    });
+    const stopping = new AbortController();
+    const running = client.run(stopping.signal);
+    onTestFinished(async () => {
+        stopping.abort();
+        await running;
+        await client.close();
+        await storage.close();
+    });
+
+    // watch the notebooks and read them, then read the notes after the refusal, refused each time
+    const outside = [
+        "NOT_FOUND",
+        "SCOPE_OUTSIDE_REQUEST_NOT_FOUND",
+        "scope 'space-01996ab0-0000-7000-8000-0000000000ff' in the request's scope not found",
+    ];
+    const watched = client.query.notebook.findMany().watch(stopping.signal);
+    const failed = await Promise.allSettled([watched.next(), client.query.notebook.findMany()]);
+    const again = await Promise.allSettled([client.query.note.findMany()]);
+    const reasons = [...failed, ...again].map((outcome) =>
+        outcome.status === "rejected"
+            ? refusal(Promise.reject(outcome.reason))
+            : Promise.resolve(outcome.value),
+    );
+
+    // expect each query to fail with the refusal, which every refused follow captured
+    const captured = worldTelemetry(environment)
+        .take()
+        .map((exception) => exception.message);
+    expect({
+        reasons: await Promise.all(reasons),
+        captured: [...new Set(captured)],
+    }).toEqual({ reasons: [outside, outside, outside], captured: [nth(outside, 2)] });
+});
+
+test("refuse archived changes on the device", async () => {
+    // archive a notebook on the server, and follow it onto alice's device with the archive
+    const { connect, openDevice, environment } = await serveNotes();
+    const alice = connect(users.alice);
+    const request = () => ({ spaceId: spaceId, requestId: RequestId.create(environment) });
+    const plans = await alice.notebook.create({ ...request(), name: "Plans" });
+    await alice.notebook.archive({ ...request(), id: plans.id });
+    const device = await openDevice(users.alice, []);
+    device.client.query.notebook.findMany({ archived: "include" }).subscribe();
+    device.online();
+    const archived = async () =>
+        (
+            await device.client.database
+                .select({ archivedAt: notebook.table.archivedAt })
+                .from(notebook.table)
+        ).map((row) => row.archivedAt !== null);
+    await device.waitFor(archived, [true]);
+
+    // rename it on the device, which refuses before queueing the change
+    const renamed = device.client.mutate(notebook).update({ id: plans.id, name: "Old plans" });
+
+    expect(await refusal(renamed.predicted)).toEqual([
+        "PRECONDITION_FAILED",
+        "OBJECT_BLOCKED",
+        "cannot change notebook: it is archived",
+    ]);
+});
+
+/** Stand for the notes device's election with a worker for the rest of the test. */
+function openElection(worker: BrowserTabWorker, environment: Environment<"locks">): DeviceElection {
+    const election = DeviceElection.start("notes", worker, environment);
+    onTestFinished(() => election.close());
+
+    return election;
+}
+
+test("back off after dropped connections", async () => {
+    await using simulation = new Simulation({
+        world: testWorldOptions(),
+        seed: 1,
+        start: Date.UTC(2026, 9, 1),
+    });
+    const { connection, clock, environment } = await serveNotes({ simulation });
+    const alice = connection(users.alice);
+
+    // fail the first two pushes as a dropped connection does, recording each start
+    const attempts: number[] = [];
+    const remote: ObjectRemote = {
+        stream: (subscription, signal) => alice.stream(subscription, signal),
+        request: (subscription) => alice.request(subscription),
+        push: async (home, push, signal) => {
+            attempts.push(clock.now());
+            if (attempts.length <= 2) {
+                throw SyncError.of("CONNECTION_UNAVAILABLE", "connection is unavailable: dropped");
+            }
+
+            return await alice.push(home, push, signal);
+        },
+        call: (scope, call, signer) => alice.call(scope, call, signer),
+        broadcast: (scope, object, event, signer) => alice.broadcast(scope, object, event, signer),
+    };
+
+    // push with retries after 20 ms and 40 ms
+    const storage = await TestDatabase.create(ObjectClient.tables({ notebook, note }), {
+        environment,
+        dialect: "sqlite",
+    });
+    onTestFinished(() => storage.close());
+    const client = await ObjectClient.open({
+        environment,
+        database: storage.database,
+        objects: { notebook, note },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        retry: { initialInterval: 20 },
+        remote,
+    });
+    client.query.note.findMany().subscribe();
+    const stopping = new AbortController();
+    const running = client.run(stopping.signal);
+    onTestFinished(async () => {
+        stopping.abort();
+        await running;
+    });
+
+    // confirm the note after two captured failures with doubling retry waits, moving time for them
+    const created = client.mutate(note).create({ title: "Ideas" });
+    await simulation.wait(created.confirmed);
+    const waits = attempts.slice(1).map((at, position) => at - nth(attempts, position));
+    expect([
+        worldTelemetry(environment)
+            .take()
+            .map((captured) => captured.message),
+        attempts.length,
+        nth(waits, 0) >= 20 && nth(waits, 1) >= 40,
+    ]).toEqual([
+        ["connection is unavailable: dropped", "connection is unavailable: dropped"],
+        3,
+        true,
+    ]);
+});
+
+test("reject a step-up refusal once", async () => {
+    await using simulation = new Simulation({
+        world: testWorldOptions(),
+        seed: 1,
+        start: Date.UTC(2026, 9, 1),
+    });
+    const { connection, environment } = await serveNotes({ simulation });
+    const alice = connection(users.alice);
+
+    // refuse the first push as a call needing a step-up does, counting each push
+    let pushes = 0;
+    const remote: ObjectRemote = {
+        stream: (subscription, signal) => alice.stream(subscription, signal),
+        request: (subscription) => alice.request(subscription),
+        push: async (home, push, signal) => {
+            pushes += 1;
+            if (pushes === 1) {
+                throw AccessError.of(
+                    "ASSURANCE_UNAUTHENTICATED",
+                    "authentication required: authentication assurance is too low",
+                    { data: { assurance: 2 } },
+                );
+            }
+
+            return await alice.push(home, push, signal);
+        },
+        call: (scope, call, signer) => alice.call(scope, call, signer),
+        broadcast: (scope, object, event, signer) => alice.broadcast(scope, object, event, signer),
+    };
+
+    // open a client pushing through it
+    const storage = await TestDatabase.create(ObjectClient.tables({ notebook, note }), {
+        environment,
+        dialect: "sqlite",
+    });
+    onTestFinished(() => storage.close());
+    const client = await ObjectClient.open({
+        environment,
+        database: storage.database,
+        objects: { notebook, note },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        retry: { initialInterval: 20 },
+        remote,
+    });
+    client.query.note.findMany().subscribe();
+    const stopping = new AbortController();
+    const running = client.run(stopping.signal);
+    onTestFinished(async () => {
+        stopping.abort();
+        await running;
+    });
+
+    // reject the refused note without a retry, then confirm the next one
+    const refused = client.mutate(note).create({ title: "Ideas" });
+    const rejection = await simulation.wait(
+        refused.confirmed.then(
+            () => "",
+            (error: Error) => error.message,
+        ),
+    );
+    const created = client.mutate(note).create({ title: "Plans" });
+    await simulation.wait(created.confirmed);
+    const noteTitles = (await client.query.note.findMany()).map((each) => each.title);
+    expect([rejection, pushes, noteTitles]).toEqual([
+        "authentication required: authentication assurance is too low",
+        2,
+        ["Plans"],
+    ]);
+});

@@ -25,7 +25,7 @@ function outcomeOf(call: Promise<unknown>): Promise<string> {
     return refusal(call).then((refused) => (refused === "done" ? "accepted" : refused.join(": ")));
 }
 
-test("reauthenticate completed snapshot subscriptions and report revoked access", async () => {
+test("reauthenticate snapshot subscriptions", async () => {
     const world = testSimulation().environment("test");
     // serve a finite snapshot subscription
     let requests = 0;
@@ -196,7 +196,7 @@ test.for([
     },
 );
 
-test("drain complete HTTP response streams before reporting the server stopped", async () => {
+test("drain streams before stopping", async () => {
     const world = testSimulation().environment("test");
     // declare health and an open stream
     const release = Promise.withResolvers<void>();
@@ -343,7 +343,7 @@ test("drain complete HTTP response streams before reporting the server stopped",
     });
 });
 
-test("end a stream that follows its context signal once the server drains, stopping within the deadline", async () => {
+test("end streams on drain", async () => {
     const world = testSimulation().environment("test");
     // declare a stream that yields until its context signal aborts
     const procedures = {
@@ -399,7 +399,7 @@ test("end a stream that follows its context signal once the server drains, stopp
     expect(server.health.status).toBe("stopped");
 });
 
-test("end a request's context signal once its response is answered", async () => {
+test("end request signals", async () => {
     const world = testSimulation().environment("test");
     // record the context of a call that answers at once
     let seen: RequestContext | undefined;
@@ -447,7 +447,7 @@ test("end a request's context signal once its response is answered", async () =>
     expect([answer, seen?.signal.aborted]).toEqual(["answered", true]);
 });
 
-test("serialize authentication failures and preserve drain timeout causes", async () => {
+test("serialize authentication failures", async () => {
     // run in a world of its own, moving its time while the drain waits
     await using simulation = testSimulation();
     const world = simulation.environment("test");
@@ -550,7 +550,7 @@ test("serialize authentication failures and preserve drain timeout causes", asyn
     expect(server.health.status).toBe("stopped");
 });
 
-test("return observed watermarks and require them on the client's later requests", async () => {
+test("return observed watermarks", async () => {
     const world = testSimulation().environment("test");
     // observe write watermarks and require read watermarks
     const procedures = {
@@ -623,7 +623,7 @@ test("return observed watermarks and require them on the client's later requests
     }
 });
 
-test("require the watermarks a caller's credential has beside its bookmark's", async () => {
+test("require credential watermarks", async () => {
     const world = testSimulation().environment("test");
     // authenticate callers whose credentials include the position their grant was written at
     const granted = { scope: "universe", log: "log-1", epoch: "epoch-1", sequence: 3 };
@@ -787,7 +787,7 @@ async function collectGarbage(): Promise<void> {
     }
 }
 
-test("report a handler's invalid output as an internal failure and a caller's invalid input as the caller's", async () => {
+test("classify invalid input and output", async () => {
     const world = testSimulation().environment("test");
     // serve a procedure whose handler breaks its output schema
     const routes = {
@@ -831,7 +831,7 @@ test("report a handler's invalid output as an internal failure and a caller's in
     ]);
 });
 
-test("delay a request while starting and answer it once ready, and refuse it with a retry pause past the window", async () => {
+test("delay requests while starting", async () => {
     // run in a world of its own, moving its time by hand
     await using simulation = testSimulation();
     const world = simulation.environment("test");
@@ -890,7 +890,7 @@ test("delay a request while starting and answer it once ready, and refuse it wit
     ]).toEqual([503, "1", { text: "hello" }, "up"]);
 });
 
-test("refuse waiting for a server stopped while it waits for readiness, ending the wait quietly", async () => {
+test("end waits on stop", async () => {
     const world = testSimulation().environment("test");
     // start a server whose readiness waits until its stop aborts it
     const server = Server.start({
@@ -920,7 +920,7 @@ test("refuse waiting for a server stopped while it waits for readiness, ending t
     ]);
 });
 
-test("refuse a caller authenticated for another package as unauthenticated, auditing the denial", async () => {
+test("refuse foreign package callers", async () => {
     // serve an audited procedure to a caller with a credential for another package
     const procedures = {
         get: Procedure.of({
@@ -969,7 +969,7 @@ test("refuse a caller authenticated for another package as unauthenticated, audi
     ]);
 });
 
-test("refuse a connection the server drains while authenticating it, and finish the drain", async () => {
+test("refuse during drain", async () => {
     // serve a store connection whose caller verifies only once released
     const world = testSimulation().environment("test");
     const release = Promise.withResolvers<void>();

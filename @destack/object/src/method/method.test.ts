@@ -1,0 +1,1713 @@
+import { worldTelemetry } from "../test/world.ts";
+import {
+    TestObjectStore,
+    testSimulation,
+    testEvents,
+    serversOf,
+    auditedActions,
+    settleControl,
+} from "../test/index.ts";
+import type { Simulation } from "@destack/environment/simulation";
+import type { Environment } from "@destack/environment";
+import {
+    type CallableName,
+    AuditTarget,
+    defineObject,
+    field,
+    method,
+    settlement,
+    suspendable,
+    Suspendable,
+} from "../index.ts";
+import { RequestId, Scope, Subject } from "@destack/sync";
+import { testCallKey } from "@destack/object/test";
+import { TestDatabase } from "@destack/db/test";
+import { expect, onTestFinished, refusal, test } from "@destack/test";
+import { CallError } from "@destack/object";
+import { eq, Table } from "@destack/db";
+import { Identifier, present, schema, toJsonSchema, Uuid } from "@destack/schema";
+import { Settlement } from "../server/index.ts";
+import { describeAuditAction } from "../inspect/index.ts";
+import {
+    comment,
+    folder,
+    objectDatabase,
+    task,
+    taskCopy,
+    taskVersion,
+} from "../../tests/fixture/schema.ts";
+import {
+    AccessContext,
+    Caller,
+    type GrantPermission,
+    none,
+    principal,
+    type GrantClaim,
+    accessInvitation,
+    Invitation,
+    INVITATION_LIFETIME_MILLISECONDS,
+} from "@destack/access";
+import { TestAccess } from "@destack/access/test";
+import { openSpace, space, spacePrincipal } from "../test/space.ts";
+import { userContext, users } from "../../tests/fixture/user.ts";
+import { request, type RequestInput } from "../../tests/fixture/request.ts";
+import { invitation } from "../access/index.ts";
+import { argument, plural, t } from "@destack/locale";
+
+/** The space containing the tasks. */
+const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000001");
+
+/** The grant a delegate acts under for the current user. */
+const grantId = schema.identifier("grant").parse("grant-01996ab0-0000-7000-8000-000000000002");
+
+/** The routes of derived procedures, by method name. */
+const PROCEDURES = schema.record(
+    schema.string(),
+    schema.looseObject({
+        "~orpc": schema.looseObject({
+            route: schema.looseObject({ method: schema.string(), path: schema.string() }),
+        }),
+    }),
+);
+
+test("derive and describe routes", () => {
+    // derive one route per method under the object's scope
+    expect(
+        Object.fromEntries(
+            Object.entries(PROCEDURES.parse(task.procedures)).map(([name, procedure]) => [
+                name,
+                `${procedure["~orpc"].route.method} ${procedure["~orpc"].route.path}`,
+            ]),
+        ),
+    ).toEqual({
+        get: "GET /spaces/{spaceId}/tasks/{id}",
+        list: "POST /spaces/{spaceId}/tasks/query",
+        create: "POST /spaces/{spaceId}/tasks",
+        update: "PATCH /spaces/{spaceId}/tasks/{id}",
+        delete: "DELETE /spaces/{spaceId}/tasks/{id}",
+        archive: "POST /spaces/{spaceId}/tasks/{id}/archive",
+        archiveAll: "POST /spaces/{spaceId}/tasks/archive-all",
+        export: "POST /spaces/{spaceId}/tasks/{id}/export",
+        complete: "POST /spaces/{spaceId}/tasks/{id}/complete",
+        reopen: "POST /spaces/{spaceId}/tasks/{id}/reopen",
+        restore: "POST /spaces/{spaceId}/tasks/{id}/restore",
+        purge: "POST /spaces/{spaceId}/tasks/{id}/purge",
+        relationships: "GET /spaces/{spaceId}/tasks/{id}/relationships",
+        grant: "POST /spaces/{spaceId}/tasks/{id}/relationships",
+        revoke: "DELETE /spaces/{spaceId}/tasks/{id}/relationships/{relationshipId}",
+        explain: "GET /spaces/{spaceId}/tasks/{id}/access",
+        detach: "POST /spaces/{spaceId}/tasks/{id}/detach",
+        attach: "POST /spaces/{spaceId}/tasks/{id}/attach",
+    });
+
+    // audit each change with its target, and reads only of read-audited types
+    expect([describeAuditAction(task.audit("archive")), task.isReadAudited]).toEqual([
+        {
+            name: "task.archive",
+            package: {
+                id: task.policy.definition.packageId,
+                name: "@destack/object",
+                version: task.package.version,
+            },
+            target: toJsonSchema(AuditTarget),
+            details: toJsonSchema(task.audit("archive").details),
+        },
+        false,
+    ]);
+
+    // take every writable field in an update, requiring only the target and request
+    const update = present(task.procedures["update"], "the update procedure")["~orpc"];
+    const updateInput = schema
+        .looseObject({
+            properties: schema.record(schema.string(), schema.unknown()),
+            required: schema.array(schema.string()),
+        })
+        .parse(toJsonSchema(present(update.inputSchema, "the update input")));
+    expect([Object.keys(updateInput.properties), updateInput.required]).toEqual([
+        ["spaceId", "id", "requestId", "revision", "title", "estimate", "current", "labels"],
+        ["id", "requestId", "spaceId"],
+    ]);
+});
+
+test("route named creations", () => {
+    // declare a type created by create and by import
+    const note = defineObject(
+        {
+            name: "note",
+            plural: "notes",
+            title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+            scope: "universe",
+            fields: { title: field.string(schema.string().min(1)) },
+            access: {
+                permissions: { write: none() },
+            },
+        },
+        (declared) => ({
+            create: declared.create("write", { fields: ["title"] }),
+            import: declared.create("write", { fields: ["title"] }),
+        }),
+    );
+
+    // route create at the collection and import below it
+    const routes = PROCEDURES.parse(note.procedures);
+    expect(
+        ["create", "import"].map((name) => {
+            const { route } = present(routes[name], `the ${name} procedure`)["~orpc"];
+
+            return `${route.method} ${route.path}`;
+        }),
+    ).toEqual(["POST /notes", "POST /notes/import"]);
+});
+
+test("create once per request id", async () => {
+    // run in a world of its own
+    const simulation = testSimulation();
+
+    const { store, database, execute, events, observed } = await serveTasks(simulation);
+
+    // route each served object, the store procedures served over connections alone
+    expect(Object.keys(store.router())).toEqual([
+        "task",
+        "comment",
+        "taskVersion",
+        "folder",
+        "invitation",
+    ]);
+
+    // create once per request identifier, replaying the original result
+    const creation = { requestId: RequestId.create(store.environment), title: "Write the plan" };
+    const created = await execute("create", creation);
+    expect(observed().watermarks.at(-1)).toEqual(await store.watermark(spaceId));
+    expect(await execute("create", creation)).toEqual(created);
+
+    // take a chosen identifier and refuse a taken one
+    const chosen = Identifier.create("task", store.environment);
+    const drafted = { requestId: RequestId.create(store.environment), id: chosen, title: "Draft" };
+    expect((await execute("create", drafted)).id).toBe(chosen);
+    expect(
+        await refusal(
+            execute("create", {
+                requestId: RequestId.create(store.environment),
+                id: chosen,
+                title: "Again",
+            }),
+        ),
+    ).toEqual(["CONFLICT", "ID_EXISTS", "'task' identifier already exists"]);
+    const ahead = Identifier.create(
+        "task",
+        testSimulation(simulation.clock.now() + 3_600_000).environment("ahead"),
+    );
+    const later = { requestId: RequestId.create(store.environment), id: ahead, title: "Later" };
+    expect((await execute("create", later)).id).toBe(ahead);
+    await database.transaction(
+        async (transaction) =>
+            await transaction.delete(task.table).where(eq(task.table.id, chosen)),
+    );
+    await database.transaction(
+        async (transaction) => await transaction.delete(task.table).where(eq(task.table.id, ahead)),
+    );
+    expect((await execute("list", {})).items.map((item) => item.title)).toEqual(["Write the plan"]);
+
+    // audit each creation once
+    expect(await events()).toEqual([
+        "task.create",
+        "task.create",
+        "task.create CONFLICT",
+        "task.create",
+    ]);
+});
+
+test("hide and update objects", async () => {
+    // run in a world of its own
+    const simulation = testSimulation();
+
+    const { database, execute, events, act, environment } = await serveTasks(simulation);
+    const created = await execute("create", {
+        requestId: RequestId.create(environment),
+        title: "Write the plan",
+    });
+
+    // hide the task from another user, and refuse them changes without revealing it
+    act(users.grace);
+    expect((await execute("list", {})).items).toEqual([]);
+    expect(await refusal(execute("get", { id: created.id }))).toEqual([
+        "NOT_FOUND",
+        "NOT_FOUND",
+        `task '${created.id}' not found`,
+    ]);
+    expect(
+        await refusal(
+            execute("update", {
+                id: created.id,
+                requestId: RequestId.create(environment),
+                revision: created.revision,
+                title: "Taken",
+            }),
+        ),
+    ).toEqual(["NOT_FOUND", "NOT_FOUND", `task '${created.id}' not found`]);
+    act(users.frank);
+
+    // update at the observed revision and reject a stale one
+    const updated = await execute("update", {
+        id: created.id,
+        requestId: RequestId.create(environment),
+        revision: created.revision,
+        title: "Ship the plan",
+        estimate: 3,
+    });
+    expect(updated.estimate).toBe(3);
+    expect([updated.title, updated.revision]).toEqual(["Ship the plan", 2]);
+    expect(
+        await refusal(
+            execute("update", {
+                id: created.id,
+                requestId: RequestId.create(environment),
+                revision: created.revision,
+                title: "Stale",
+            }),
+        ),
+    ).toEqual(["CONFLICT", "REVISION_CONFLICT", "cannot update task: its revision changed"]);
+
+    // store a sensitive field in the database, out of every row a caller reads and its schema
+    await database.transaction(
+        async (transaction) =>
+            await transaction
+                .update(task.table)
+                .set({ token: "secret" })
+                .where(eq(task.table.id, created.id)),
+    );
+    const read = await execute("get", { id: created.id });
+    expect(["token" in read, Object.hasOwn(task.schema.row.shape, "token")]).toEqual([
+        false,
+        false,
+    ]);
+
+    // audit each change once
+    expect(await events()).toEqual(["task.create", "task.update", "task.update CONFLICT"]);
+});
+
+test("share and narrow agents", async () => {
+    // run in a world of its own
+    const simulation = testSimulation();
+
+    const { clock, execute, invite, events, act, delegate, environment } =
+        await serveTasks(simulation);
+    const created = await execute("create", {
+        requestId: RequestId.create(environment),
+        title: "Ship the plan",
+    });
+    const object = task.reference(spaceId, created.id);
+
+    // share the task with another user as a viewer, list it, and revoke it again
+    const viewer = principal.user.reference("universe", users.grace);
+    const shared = await execute("grant", {
+        id: created.id,
+        requestId: RequestId.create(environment),
+        relation: "viewer",
+        subject: viewer,
+    });
+    expect(await execute("relationships", { id: created.id })).toEqual({
+        items: [
+            {
+                id: shared.id,
+                object: {
+                    packageId: task.policy.definition.packageId,
+                    type: "task",
+                    scope: spaceId,
+                    id: created.id,
+                },
+                relation: "viewer",
+                subject: viewer,
+                createdAt: clock.now(),
+                expiresAt: null,
+            },
+        ],
+        cursor: null,
+    });
+    act(users.grace);
+    expect((await execute("get", { id: created.id })).title).toBe("Ship the plan");
+    expect(
+        await refusal(
+            execute("grant", {
+                id: created.id,
+                requestId: RequestId.create(environment),
+                relation: "viewer",
+                subject: { ...viewer, id: users.ivan },
+            }),
+        ),
+    ).toEqual([
+        "FORBIDDEN",
+        "PERMISSION_DENIED",
+        `permission 'task.write' is forbidden: user 'universe/${users.grace}' cannot write task '${spaceId}/${created.id}'`,
+    ]);
+    act(users.frank);
+    await execute("revoke", {
+        id: created.id,
+        requestId: RequestId.create(environment),
+        relationshipId: shared.id,
+    });
+    act(users.grace);
+    expect(await refusal(execute("get", { id: created.id }))).toEqual([
+        "NOT_FOUND",
+        "NOT_FOUND",
+        `task '${created.id}' not found`,
+    ]);
+    act(users.frank);
+
+    // let a user without access ask for it, and apply it once the owner accepts
+    act(users.heidi);
+    const asked = await invite("create", {
+        requestId: RequestId.create(environment),
+        object,
+        relationship: { relation: "viewer", subject: { ...viewer, id: users.heidi } },
+        purpose: "follow the plan",
+    });
+    expect(await refusal(execute("get", { id: created.id }))).toEqual([
+        "NOT_FOUND",
+        "NOT_FOUND",
+        `task '${created.id}' not found`,
+    ]);
+    expect(
+        await refusal(invite("accept", { id: asked.id, requestId: RequestId.create(environment) })),
+    ).toEqual([
+        "FORBIDDEN",
+        "PERMISSION_DENIED",
+        `permission 'task.write' is forbidden: user 'universe/${users.heidi}' cannot write task '${spaceId}/${created.id}'`,
+    ]);
+    act(users.frank);
+    expect(await invite("list", { where: { object: { id: created.id } } })).toEqual({
+        items: [
+            Invitation.encode({
+                id: asked.id,
+                title: "Ship the plan",
+                relationship: {
+                    object: task.reference(spaceId, created.id),
+                    relation: "viewer",
+                    expiresAt: null,
+                    subject: { ...viewer, id: users.heidi },
+                },
+                inviter: { ...viewer, id: users.heidi },
+                purpose: "follow the plan",
+                status: "pending",
+                createdAt: clock.now(),
+                expiresAt: clock.now() + INVITATION_LIFETIME_MILLISECONDS,
+            }),
+        ],
+        cursor: null,
+    });
+    await invite("accept", { id: asked.id, requestId: RequestId.create(environment) });
+    act(users.heidi);
+    expect((await execute("get", { id: created.id })).title).toBe("Ship the plan");
+    act(users.frank);
+
+    // challenge an agent whose grant gives too little, and allow what it gives
+    const agent = principal.installation.reference(spaceId, "assistant");
+    await delegate(agent, [{ ...task.permission("write"), scope: spaceId }]);
+    await expect(execute("get", { id: created.id })).rejects.toMatchObject({
+        code: "FORBIDDEN",
+        message: `'read' on task '${created.id}' is forbidden: grant '${grantId}' does not give it`,
+        data: { grant: grantId, object: task.reference(spaceId, created.id) },
+    });
+    await delegate(agent, [{ ...task.permission("read"), scope: spaceId }]);
+    expect((await execute("get", { id: created.id })).title).toBe("Ship the plan");
+    const planned = Identifier.create("task", environment);
+    expect(
+        await refusal(
+            execute("create", {
+                requestId: RequestId.create(environment),
+                id: planned,
+                title: "Planned",
+            }),
+        ),
+    ).toEqual([
+        "FORBIDDEN",
+        "GRANT_DENIED",
+        `'write' on task '${planned}' is forbidden: grant '${grantId}' does not give it`,
+    ]);
+    expect(
+        await refusal(
+            execute("update", {
+                id: created.id,
+                requestId: RequestId.create(environment),
+                revision: 1,
+                title: "Taken",
+            }),
+        ),
+    ).toEqual([
+        "FORBIDDEN",
+        "GRANT_DENIED",
+        `'write' on task '${created.id}' is forbidden: grant '${grantId}' does not give it`,
+    ]);
+    await delegate(undefined, []);
+
+    // audit each change once
+    expect(await events()).toEqual([
+        "task.create",
+        "task.grant",
+        "task.revoke",
+        "invitation.create",
+        "invitation.accept",
+    ]);
+});
+
+test("guard fields and run transitions once", async () => {
+    // run in a world of its own
+    const simulation = testSimulation();
+
+    const { execute, events, act, environment } = await serveTasks(simulation);
+    const created = await execute("create", {
+        requestId: RequestId.create(environment),
+        title: "Write the plan",
+    });
+    await execute("update", {
+        id: created.id,
+        requestId: RequestId.create(environment),
+        revision: created.revision,
+        title: "Ship the plan",
+        estimate: 3,
+    });
+    const viewer = principal.user.reference("universe", users.heidi);
+    await execute("grant", {
+        id: created.id,
+        requestId: RequestId.create(environment),
+        relation: "viewer",
+        subject: viewer,
+    });
+
+    // hide the guarded estimate and refuse setting it
+    act(users.heidi);
+    const viewed = await execute("get", { id: created.id });
+    expect([viewed.title, "estimate" in viewed]).toEqual(["Ship the plan", false]);
+    expect((await execute("list", {})).items.map((item) => "estimate" in item)).toEqual([false]);
+    act(users.frank);
+    await execute("grant", {
+        id: created.id,
+        requestId: RequestId.create(environment),
+        relation: "editor",
+        subject: { ...viewer, id: users.judy },
+    });
+    act(users.judy);
+    const edited = await execute("update", {
+        id: created.id,
+        requestId: RequestId.create(environment),
+        revision: 2,
+        title: "Ship the plan",
+    });
+    expect([edited.revision, "estimate" in edited]).toEqual([3, false]);
+    expect(
+        await refusal(
+            execute("update", {
+                id: created.id,
+                requestId: RequestId.create(environment),
+                revision: 3,
+                title: "Ship the plan",
+                estimate: 8,
+            }),
+        ),
+    ).toEqual(["FORBIDDEN", "FIELD_DENIED", "field 'estimate' is forbidden: it is not writable"]);
+    act(users.frank);
+
+    // complete the task once and refuse a second and a guarded completion
+    const completed = await execute("complete", {
+        id: created.id,
+        requestId: RequestId.create(environment),
+    });
+    expect(completed.status).toBe("done");
+    expect(
+        await refusal(
+            execute("complete", { id: created.id, requestId: RequestId.create(environment) }),
+        ),
+    ).toEqual([
+        "PRECONDITION_FAILED",
+        "TRANSITION_BLOCKED",
+        "cannot 'complete' task: 'status' is 'done'",
+    ]);
+    await execute("reopen", { id: created.id, requestId: RequestId.create(environment) });
+
+    // audit each change once
+    expect(await events()).toEqual([
+        "task.create",
+        "task.update",
+        "task.grant",
+        "task.grant",
+        "task.update",
+        "task.complete",
+        "task.complete PRECONDITION_FAILED",
+        "task.reopen",
+    ]);
+});
+
+test("update managed fields", async () => {
+    // create a task, then manage it as a stack's declaration would
+    const simulation = testSimulation();
+    const { store, database, execute } = await serveTasks(simulation);
+    const created = await execute("create", {
+        requestId: RequestId.create(store.environment),
+        title: "Ship the plan",
+    });
+    await database.transaction(
+        async (transaction) =>
+            await transaction
+                .update(task.table)
+                .set({
+                    managerInstallationId: schema
+                        .identifier("installation")
+                        .parse("installation-01996ab0-0000-7000-8000-000000000002"),
+                    managerPackageId: schema
+                        .identifier("package")
+                        .parse("package-01996ab0-0000-7000-8000-000000000003"),
+                    managerName: "plan",
+                })
+                .where(eq(task.table.id, created.id)),
+    );
+
+    // estimate it, which no declaration sets, then refuse renaming it
+    const estimated = await execute("update", {
+        id: created.id,
+        requestId: RequestId.create(store.environment),
+        revision: created.revision,
+        estimate: 8,
+    });
+    const renamed = await refusal(
+        execute("update", {
+            id: created.id,
+            requestId: RequestId.create(store.environment),
+            revision: estimated.revision,
+            title: "Ship it",
+        }),
+    );
+    expect({ estimate: estimated.estimate, title: estimated.title, renamed }).toEqual({
+        estimate: 8,
+        title: "Ship the plan",
+        renamed: [
+            "PRECONDITION_FAILED",
+            "DECLARATION_BLOCKED",
+            "cannot change 'task': it is managed by its declaration, so detach it first",
+        ],
+    });
+});
+
+test("protect managed objects", async () => {
+    // run in a world of its own
+    const simulation = testSimulation();
+
+    const { store, database, execute, events, purges } = await serveTasks(simulation);
+    const created = await execute("create", {
+        requestId: RequestId.create(store.environment),
+        title: "Ship the plan",
+    });
+
+    // refuse standard changes to a managed task
+    const archived = await execute("archive", {
+        id: created.id,
+        requestId: RequestId.create(store.environment),
+    });
+    expect(archived.archived).toBe(true);
+    await database.transaction(
+        async (transaction) =>
+            await transaction
+                .update(task.table)
+                .set({
+                    managerInstallationId: schema
+                        .identifier("installation")
+                        .parse("installation-01996ab0-0000-7000-8000-000000000002"),
+                    managerPackageId: schema
+                        .identifier("package")
+                        .parse("package-01996ab0-0000-7000-8000-000000000003"),
+                    managerName: "plan",
+                })
+                .where(eq(task.table.id, created.id)),
+    );
+    expect(
+        await refusal(
+            execute("delete", {
+                id: created.id,
+                requestId: RequestId.create(store.environment),
+                revision: archived.revision,
+            }),
+        ),
+    ).toEqual([
+        "PRECONDITION_FAILED",
+        "DECLARATION_BLOCKED",
+        "cannot change 'task': it is managed by its declaration, so detach it first",
+    ]);
+
+    // delete once detached: hidden from lists, listed in the trash, restorable and purged at last
+    await database.transaction(
+        async (transaction) =>
+            await transaction
+                .update(task.table)
+                .set({ detachedAt: simulation.clock.now() })
+                .where(eq(task.table.id, created.id)),
+    );
+    await execute("delete", {
+        id: created.id,
+        requestId: RequestId.create(store.environment),
+        revision: archived.revision,
+    });
+    const titles = async (deleted: "exclude" | "only") =>
+        (await execute("list", { deleted })).items.map((item) => item.title);
+    expect([await titles("exclude"), await titles("only")]).toEqual([[], ["Ship the plan"]]);
+    await execute("restore", { id: created.id, requestId: RequestId.create(store.environment) });
+    expect(await titles("exclude")).toEqual(["Ship the plan"]);
+    const restored = await execute("get", {
+        id: created.id,
+    });
+    await execute("delete", {
+        id: created.id,
+        requestId: RequestId.create(store.environment),
+        revision: restored.revision,
+    });
+    await execute("purge", { id: created.id, requestId: RequestId.create(store.environment) });
+    expect(await refusal(execute("get", { id: created.id }))).toEqual([
+        "NOT_FOUND",
+        "NOT_FOUND",
+        `task '${created.id}' not found`,
+    ]);
+
+    // purge the trash once the recovery window passes
+    const stale = await execute("create", {
+        requestId: RequestId.create(store.environment),
+        title: "Old",
+    });
+    await execute("delete", {
+        id: stale.id,
+        requestId: RequestId.create(store.environment),
+        revision: stale.revision,
+    });
+    await simulation.jump(simulation.clock.now() + 60_000);
+    await settleControl(store);
+    expect(await purges()).toEqual(["task.purge"]);
+
+    // purge more trash than one batch takes, across several transactions
+    const trashed = Array.from({ length: 100 }, () => ({
+        ...stale,
+        id: Identifier.create("task", store.environment),
+        deletedAt: simulation.clock.now(),
+    }));
+    await database.transaction(
+        async (transaction) =>
+            await transaction
+                .insert(task.table)
+                .values(
+                    trashed.map((each) =>
+                        Table.completeRow(task.table, Table.values(task.table, each)),
+                    ),
+                ),
+    );
+    await simulation.jump(simulation.clock.now() + 60_000);
+    await settleControl(store);
+
+    // audit each purge as the system's, and each caller's change once
+    expect(await purges()).toEqual(Array.from({ length: 101 }, () => "task.purge"));
+    expect(await events()).toEqual([
+        "task.create",
+        "task.archive",
+        "task.delete PRECONDITION_FAILED",
+        "task.delete",
+        "task.restore",
+        "task.delete",
+        "task.purge",
+        "task.create",
+        "task.delete",
+    ]);
+});
+
+test("page invitations", async () => {
+    // run in a world of its own
+    const simulation = testSimulation();
+
+    // create 101 pending invitations to view a task, in creation order
+    const { database, execute, invite, environment } = await serveTasks(simulation);
+    const created = await execute("create", {
+        requestId: RequestId.create(environment),
+        title: "Ship the plan",
+    });
+    const object = task.reference(spaceId, created.id);
+    const invited = Array.from({ length: 101 }, (_, index) => `user-${100 + index}`);
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(accessInvitation).values(
+                invited
+                    .map((id) =>
+                        Invitation.encode({
+                            id: Identifier.create("invitation", environment),
+                            title: "Ship the plan",
+                            relationship: {
+                                object,
+                                relation: "viewer",
+                                subject: principal.user.reference("universe", id),
+                                expiresAt: null,
+                            },
+                            inviter: principal.user.reference("universe", users.frank),
+                            status: "pending",
+                            createdAt: 1,
+                            expiresAt: simulation.clock.now() + 60_000,
+                        }),
+                    )
+                    .map((each) =>
+                        Table.completeRow(accessInvitation, Table.values(accessInvitation, each)),
+                    ),
+            ),
+    );
+
+    // read a page of 100 with a cursor, then the last one
+    const Listed = schema.object({
+        items: schema.array(
+            schema.looseObject({ subject: schema.looseObject({ id: schema.string() }) }),
+        ),
+        cursor: schema.string().nullable(),
+    });
+    const where = { object: { id: created.id } };
+    const first = Listed.parse(await invite("list", { where, limit: 100 }));
+    const last = Listed.parse(
+        await invite("list", {
+            where,
+            limit: 100,
+            cursor: present(first.cursor, "the next page's cursor"),
+        }),
+    );
+
+    expect({
+        first: first.items.map((item) => item.subject.id),
+        last: last.items.map((item) => item.subject.id),
+        cursor: last.cursor,
+    }).toEqual({
+        first: invited.slice(0, 100),
+        last: invited.slice(100),
+        cursor: null,
+    });
+});
+
+test("refuse trashed invitations", async () => {
+    // invite a user to a task, then move the task to the trash
+    const simulation = testSimulation();
+    const { database, execute, invite, environment } = await serveTasks(simulation);
+    const created = await execute("create", {
+        requestId: RequestId.create(environment),
+        title: "Ship the plan",
+    });
+    const object = task.reference(spaceId, created.id);
+    const relationship = {
+        relation: "viewer",
+        subject: principal.user.reference("universe", users.heidi),
+    };
+    const asked = await invite("create", {
+        requestId: RequestId.create(environment),
+        object,
+        relationship,
+    });
+    await database.transaction(
+        async (transaction) =>
+            await transaction
+                .update(task.table)
+                .set({ deletedAt: simulation.clock.now() })
+                .where(eq(task.table.id, created.id)),
+    );
+
+    // refuse a new invitation and the pending one's acceptance, and withdraw the pending one
+    const trashed = [
+        "PRECONDITION_FAILED",
+        "OBJECT_BLOCKED",
+        "cannot change task: it is in the trash",
+    ];
+    expect({
+        invited: await refusal(
+            invite("create", { requestId: RequestId.create(environment), object, relationship }),
+        ),
+        accepted: await refusal(
+            invite("accept", { id: asked.id, requestId: RequestId.create(environment) }),
+        ),
+        withdrawn: (
+            await invite("delete", { id: asked.id, requestId: RequestId.create(environment) })
+        ).status,
+    }).toEqual({ invited: trashed, accepted: trashed, withdrawn: "revoked" });
+});
+
+test("prepare and settle external work", async () => {
+    // run in a world of its own
+    const simulation = testSimulation();
+    const { clock } = simulation;
+    const world = simulation.environment("test");
+
+    const storage = await TestDatabase.create(objectDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+
+    // archive through an external system by exporting
+    const external: string[] = [];
+    let isFailing = false;
+    const handled = task.implement({
+        methods: {
+            export: {
+                prepare: async (context) => {
+                    if (context.target.title === "Broken") {
+                        throw new Error("reservation failed");
+                    }
+                    external.push(`reserve ${context.target.title}`);
+
+                    return `reservation-${context.target.id}`;
+                },
+                handle: async (context) => {
+                    if (isFailing) {
+                        throw new Error("archive failed");
+                    }
+
+                    return context.update({
+                        archived: true,
+                        title: `${context.target.title} (${context.prepared})`,
+                    });
+                },
+                confirm: async (_call, prepared) => {
+                    external.push(`confirm ${prepared}`);
+                },
+                cancel: async (_call, prepared) => {
+                    external.push(`release ${String(prepared)}`);
+                },
+            },
+        },
+    });
+    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([handled, comment, taskVersion, folder]),
+        database: storage.database,
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: {
+            package: task.package,
+        },
+    });
+    let context = userContext(users.frank, spaceId, { environment: world });
+    const execute = <Name extends CallableName<typeof handled>>(
+        name: Name,
+        input: NoInfer<RequestInput<typeof handled, Name>>,
+    ) => request(store, handled, name, spaceId, input, context);
+    const created = await execute("create", {
+        requestId: RequestId.create(world),
+        title: "Plan",
+    });
+    const reservation = `reservation-${created.id}`;
+
+    // refuse a caller without the permission before any external work
+    context = userContext(users.grace, spaceId, { environment: world });
+    expect(
+        await refusal(execute("export", { requestId: RequestId.create(world), id: created.id })),
+    ).toEqual(["NOT_FOUND", "NOT_FOUND", `task '${created.id}' not found`]);
+    expect(external).toEqual([]);
+
+    // release the prepared work and leave the task unchanged when the transaction fails
+    context = userContext(users.frank, spaceId, { environment: world });
+    isFailing = true;
+    await expect(
+        execute("export", { requestId: RequestId.create(world), id: created.id }),
+    ).rejects.toThrow(new Error("archive failed"));
+    expect(external).toEqual(["reserve Plan", `release ${reservation}`]);
+
+    // confirm after commit and replay without repeating the work
+    isFailing = false;
+    external.length = 0;
+    const exported = { requestId: RequestId.create(world), id: created.id };
+    const archived = await execute("export", exported);
+    const author = principal.user.reference("universe", users.frank);
+    expect(archived).toEqual({
+        id: created.id,
+        createdAt: clock.now(),
+        createdBy: Subject.object(author),
+        updatedAt: clock.now(),
+        updatedBy: Subject.object(author),
+        deletedBy: null,
+        revision: 2,
+        labels: {},
+        scope: spaceId,
+        deletedAt: null,
+        managerInstallationId: null,
+        managerPackageId: null,
+        managerName: null,
+        detachedAt: null,
+        detachedFields: [],
+        owner: principal.user.reference(Scope.universe.id, users.frank),
+        title: `Plan (${reservation})`,
+        archived: true,
+        estimate: null,
+        origin: null,
+        current: null,
+        status: "open",
+    });
+    expect(await execute("export", exported)).toEqual(archived);
+    expect(external).toEqual(["reserve Plan", `confirm ${reservation}`]);
+
+    // release the earlier calls' prepared work and the failed preparation's work once one fails
+    const other = await execute("create", {
+        requestId: RequestId.create(world),
+        title: "Other",
+    });
+    const broken = await execute("create", {
+        requestId: RequestId.create(world),
+        title: "Broken",
+    });
+    external.length = 0;
+    await expect(
+        store.mutate(context.access(), {
+            id: RequestId.create(world),
+            calls: [
+                handled.call("export", { spaceId, id: other.id }),
+                handled.call("export", { spaceId, id: broken.id }),
+            ],
+        }),
+    ).rejects.toThrow(new Error("reservation failed"));
+    expect(external).toEqual([
+        "reserve Other",
+        `release reservation-${other.id}`,
+        "release undefined",
+    ]);
+
+    // refuse a mutation acting in two scopes
+    external.length = 0;
+    const elsewhere = schema.identifier("space").parse(`space-${Uuid.v7(world)}`);
+    expect(
+        await refusal(
+            store.mutate(userContext(users.frank, undefined, { environment: world }).access(), {
+                id: RequestId.create(world),
+                calls: [
+                    handled.call("export", { spaceId, id: other.id }),
+                    handled.call("export", { spaceId: elsewhere, id: other.id }),
+                ],
+            }),
+        ),
+    ).toEqual([
+        "BAD_REQUEST",
+        "SCOPES_INVALID",
+        "mutation is invalid: its calls must act in one scope",
+    ]);
+    expect(external).toEqual([]);
+});
+
+test("run prepare and cancel apart", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    const storage = await TestDatabase.create(objectDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+
+    // rename a log task as the store while preparing and cancelling an export, then fail the export
+    const log: { id?: string } = {};
+    const seen: string[] = [];
+    const rename = (title: string) =>
+        task.call("update", { spaceId, id: present(log.id, "the log task"), title });
+    const handled = task.implement({
+        methods: {
+            export: {
+                prepare: async (context) => {
+                    await context.mutate(context.self, [rename("prepared")]);
+
+                    return "reserved";
+                },
+                handle: async (context) => {
+                    const id = task.identifier(present(log.id, "the log task"));
+                    const read = await context.read(task).findFirst({ where: { id } });
+                    seen.push(present(read, "the log task").title);
+                    throw new Error("export failed");
+                },
+                cancel: async (context) => {
+                    await context.mutate(context.self, [rename("cancelled")]);
+                },
+            },
+        },
+    });
+    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([handled, comment, taskVersion, folder]),
+        database: storage.database,
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: { package: task.package },
+    });
+    const context = userContext(users.frank, spaceId, { environment: world });
+    const execute = <Name extends CallableName<typeof handled>>(
+        name: Name,
+        input: NoInfer<RequestInput<typeof handled, Name>>,
+    ) => request(store, handled, name, spaceId, input, context);
+    const plan = await execute("create", {
+        requestId: RequestId.create(world),
+        title: "Plan",
+    });
+    const created = await execute("create", {
+        requestId: RequestId.create(world),
+        title: "Log",
+    });
+    log.id = created.id;
+
+    // see the prepared rename inside the failing mutation, and the cancelled one after it
+    await expect(
+        execute("export", { requestId: RequestId.create(world), id: plan.id }),
+    ).rejects.toThrow("export failed");
+    const after = await execute("get", { id: created.id });
+
+    expect({ seen, title: after.title }).toEqual({ seen: ["prepared"], title: "cancelled" });
+});
+
+test("settle after failed confirmation", async () => {
+    // run in a world of its own
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+
+    const storage = await TestDatabase.create(objectDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+
+    // record each version's external copy, failing the first confirmation after commit
+    const external: string[] = [];
+    let isSettling = false;
+    const copies = taskCopy.implement({
+        methods: {
+            create: {
+                prepare: async (context) => {
+                    external.push(`copy ${context.input["title"]}`);
+
+                    return `copy-${present(context.id, "the version's identifier")}`;
+                },
+                confirm: async (_call, prepared) => {
+                    // fail the first confirmation, then confirm
+                    if (!isSettling) {
+                        isSettling = true;
+                        throw new Error("confirmation failed");
+                    }
+                    external.push(`confirm ${prepared}`);
+                },
+                cancel: async (_call, prepared) => {
+                    external.push(`release ${String(prepared)}`);
+                },
+            },
+        },
+    });
+    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([task, comment, taskVersion, copies, folder]),
+        database: storage.database,
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: {
+            package: task.package,
+        },
+    });
+    let context = userContext(users.frank, spaceId, { environment: world });
+    const created = await store
+        .mutate(context.access(), {
+            id: RequestId.create(world),
+            calls: [task.call("create", { spaceId, title: "Plan" })],
+        })
+        .then(([written]) => written);
+
+    // refuse a caller who may not write the task before any external work
+    context = userContext(users.grace, spaceId, { environment: world });
+    const version = { spaceId, parent: { id: created.id }, title: "Draft" };
+    expect(
+        await refusal(
+            store
+                .mutate(context.access(), {
+                    id: RequestId.create(world),
+                    calls: [copies.call("create", { ...version })],
+                })
+                .then(([written]) => written),
+        ),
+    ).toEqual(["NOT_FOUND", "NOT_FOUND", `task '${created.id}' not found`]);
+    expect(external).toEqual([]);
+
+    // commit and retain the settlement despite a failed confirmation
+    context = userContext(users.frank, spaceId, { environment: world });
+    const drafted = await store
+        .mutate(context.access(), {
+            id: RequestId.create(world),
+            calls: [copies.call("create", { ...version })],
+        })
+        .then(([written]) => written);
+    const settled = await storage.database.select().from(settlement);
+    expect([
+        external,
+        settled.map((row) => [row.method, row.target]),
+        worldTelemetry(world).take(),
+    ]).toEqual([
+        ["copy Draft"],
+        [["create", drafted.id]],
+        [{ scope: "@destack/object", name: "Error", message: "confirmation failed" }],
+    ]);
+
+    // confirm it through the controller once its claim's grace passes
+    await simulation.jump(world.clock.now() + 60_000);
+    await settleControl(store);
+    expect([external, await storage.database.select().from(settlement)]).toEqual([
+        ["copy Draft", `confirm copy-${drafted.id}`],
+        [],
+    ]);
+});
+
+test("key prepared system work", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    const storage = await TestDatabase.create(objectDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+
+    // key the external copy by the identifier the system creation takes
+    const external: string[] = [];
+    const copies = taskCopy.implement({
+        methods: {
+            create: {
+                prepare: async (context) => {
+                    const copy = `copy-${present(context.id, "the version's identifier")}`;
+                    external.push(copy);
+
+                    return copy;
+                },
+            },
+        },
+    });
+    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([task, comment, taskVersion, copies, folder]),
+        database: storage.database,
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: { package: task.package },
+    });
+    const created = await store
+        .mutate(userContext(users.frank, spaceId, { environment: world }).access(), {
+            id: RequestId.create(world),
+            calls: [task.call("create", { spaceId, title: "Plan" })],
+        })
+        .then(([written]) => written);
+    const [drafted] = await store.mutate(
+        AccessContext.of(Caller.of(spacePrincipal(spaceId)), world.clock.now()),
+        {
+            id: RequestId.create(world),
+            calls: [
+                copies.call("create", {
+                    ...copies.in(spaceId),
+                    parent: { id: created.id },
+                    title: "Draft",
+                }),
+            ],
+        },
+    );
+
+    expect(external).toEqual([`copy-${present(drafted, "the copy").id}`]);
+});
+
+test("cancel overdue calls", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    const storage = await TestDatabase.create(objectDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+
+    // store external copies by call key, pausing mid-copy
+    const external: string[] = [];
+    let during: () => Promise<void> = idle;
+    const copies = taskCopy.implement({
+        methods: {
+            create: {
+                prepare: async (context) => {
+                    external.push(
+                        `copy ${context.idempotencyKey === undefined ? "unkeyed" : "keyed"}`,
+                    );
+                    await during();
+
+                    return present(context.idempotencyKey, "the copy's key");
+                },
+                confirm: async () => {
+                    external.push("confirm prepared");
+                },
+                cancel: async (_call, prepared) => {
+                    external.push(`cancel ${prepared === undefined ? "by key" : "prepared"}`);
+                },
+            },
+        },
+    });
+    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([task, comment, taskVersion, copies, folder]),
+        database: storage.database,
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: {
+            package: task.package,
+        },
+    });
+    const context = userContext(users.frank, spaceId, { environment: world });
+    const created = await store
+        .mutate(context.access(), {
+            id: RequestId.create(world),
+            calls: [task.call("create", { spaceId, title: "Plan" })],
+        })
+        .then(([written]) => written);
+
+    // cancel the reserved settlement mid-copy
+    during = async () => {
+        const reserved = await storage.database.select().from(settlement);
+        await Settlement.recover(store, reserved);
+    };
+    const version = {
+        spaceId,
+        parent: { id: created.id },
+        title: "Draft",
+    };
+    expect(
+        await refusal(
+            store
+                .mutate(context.access(), {
+                    id: RequestId.create(world),
+                    calls: [copies.call("create", version)],
+                })
+                .then(([written]) => written),
+        ),
+    ).toEqual([
+        "SERVICE_UNAVAILABLE",
+        "SETTLEMENT_UNAVAILABLE",
+        "settlement of 'task-copy.create' is unavailable: it exceeded its settlement grace period",
+    ]);
+
+    // cancel it once by key
+    expect([
+        external,
+        await storage.database.select().from(settlement),
+        await storage.database.select().from(taskCopy.table),
+    ]).toEqual([["copy keyed", "cancel by key"], [], []]);
+});
+
+test("run scoped mutations", async () => {
+    // run in a world of its own
+    const simulation = testSimulation();
+
+    // create two tasks as their owner and archive one
+    const { store, execute } = await serveTasks(simulation);
+    const first = await execute("create", {
+        requestId: RequestId.create(store.environment),
+        title: "First",
+    });
+    await execute("create", { requestId: RequestId.create(store.environment), title: "Second" });
+    await execute("archive", { requestId: RequestId.create(store.environment), id: first.id });
+
+    // refuse the owner of the tasks, who is no owner of the space, on the space's tasks
+    const refused = await refusal(
+        execute("archiveAll", {
+            requestId: RequestId.create(store.environment),
+        }),
+    );
+
+    // archive the rest as the space, the owner of it
+    const [archived] = await store.mutate(
+        AccessContext.of(Caller.of(spacePrincipal(spaceId)), simulation.clock.now()),
+        {
+            id: RequestId.create(store.environment),
+            calls: [task.call("archiveAll", task.in(spaceId))],
+        },
+    );
+    const left = await execute("list", { where: { archived: false } });
+    expect([refused, archived, left.items]).toEqual([
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            `permission 'task.tidy' is forbidden: user 'universe/${users.frank}' cannot tidy tasks in '${spaceId}'`,
+        ],
+        { archived: 1 },
+        [],
+    ]);
+});
+
+test("draw deterministic identifiers", async () => {
+    // run in a world of its own
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+
+    // create two tasks under one request and draw under another, on each of two servers
+    const [creation, drawing] = [RequestId.create(world), RequestId.create(world)];
+    const run = async () => {
+        const { store } = await serveTasks(simulation);
+        const caller = AccessContext.of(
+            Caller.of(principal.user.reference("universe", users.frank)),
+            world.clock.now(),
+        );
+        const created = await store.mutate(caller, {
+            id: creation,
+            calls: [
+                task.call("create", { ...task.in(spaceId), title: "First" }),
+                task.call("create", { ...task.in(spaceId), title: "Second" }),
+            ],
+        });
+        const [drawn] = await store.mutate(
+            AccessContext.of(Caller.of(spacePrincipal(spaceId)), world.clock.now()),
+            {
+                id: drawing,
+                calls: [folder.call("draw", folder.in(spaceId))],
+            },
+        );
+
+        return [
+            ...created.map((row) => schema.looseObject({ id: schema.string() }).parse(row).id),
+            drawn,
+        ];
+    };
+    const first = await run();
+    const second = await run();
+
+    // repeat every identifier and draw, each apart from the others
+    const [one, two, drawn] = first;
+    const { id, draws } = schema
+        .object({ id: schema.string(), draws: schema.array(schema.number()) })
+        .parse(drawn);
+    expect({
+        isRepeated: JSON.stringify(first) === JSON.stringify(second),
+        distinct: new Set([one, two, id]).size + new Set(draws).size,
+        isUnit: draws.every((draw) => draw >= 0 && draw < 1),
+    }).toEqual({ isRepeated: true, distinct: 5, isUnit: true });
+});
+
+test("share procedures with declarations", () => {
+    // implement the task type twice and change it once
+    const implemented = [task.implement({}), task.implement({})];
+    const changed = task.with({ methods: { ...task.methods } });
+
+    // reuse the declared procedure in each implementation, and build the changed type's anew
+    const declared = task.procedure("get");
+    expect([
+        ...implemented.map((type) => type.procedure("get") === declared),
+        changed.procedure("get") === declared,
+    ]).toEqual([true, true, false]);
+});
+
+test("predict custom methods carefully", () => {
+    // predict only methods with a handler on the client
+    const unhandled = method.mutation({ title: t`Unhandled`, permission: "archive" });
+    const handled = unhandled.handle(async (context) => context.target);
+    expect([
+        unhandled.isPredicted,
+        handled.isPredicted,
+        Suspendable.method("suspend", "update").isPredicted,
+        Suspendable.method("resume", "update").isPredicted,
+    ]).toEqual([false, true, false, false]);
+});
+
+test("suspend and resume scopes", () => {
+    // derive suspend and resume on a suspendable scope type
+    const room = defineObject({
+        name: "room",
+        plural: "rooms",
+        title: t`${plural(argument("count"), { one: "Room", other: "Rooms" })}`,
+        scope: "universe",
+        fields: {},
+        container: "scope",
+        access: {
+            permissions: ["read", "update"],
+        },
+        traits: [suspendable({ by: "update" })],
+    });
+    expect(Object.keys(room.methods).toSorted()).toEqual(["get", "list", "resume", "suspend"]);
+});
+
+/** Serve tasks, comments, versions and folders in a space to a scenario's caller. */
+async function serveTasks(simulation: Simulation) {
+    // run in the test's world
+    const { clock } = simulation;
+    const world = simulation.environment("test");
+
+    // store the space's objects in a migrated database
+    const database = await openTaskDatabase(world);
+
+    // handle archiving
+    const handled = handleArchive();
+
+    // decide as the current user, through the current delegate
+    let current = users.frank;
+    let agent: Subject | undefined;
+    let granted: GrantClaim | undefined;
+    const sign = () =>
+        userContext(current, spaceId, {
+            environment: world,
+            assurance: { level: 1, authenticatedAt: world.clock.now() },
+            ...(agent === undefined || granted === undefined
+                ? {}
+                : {
+                      actors: [agent],
+                      grants: [granted],
+                  }),
+        });
+    let context = sign();
+
+    // serve the objects at a fixed time, recording each audited change in the outbox
+    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([handled, comment, taskVersion, handleDraw(), invitation]),
+        database,
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: {
+            package: task.package,
+        },
+    });
+
+    return {
+        store,
+        database,
+        clock,
+        environment: world,
+        /** Read the callers' audited actions. */
+        events: () => auditedActions(database, "caller"),
+        /** Read the system's audited actions. */
+        purges: () => auditedActions(database, "component"),
+        /** Read the watermarks the current caller's requests arrived at. */
+        observed: () => context.observed,
+        /** Execute a task method as the current caller. */
+        execute: <Name extends CallableName<typeof handled>>(
+            name: Name,
+            input: NoInfer<RequestInput<typeof handled, Name>>,
+        ) => request(store, handled, name, spaceId, input, context),
+        /** Execute an invitation method as the current caller. */
+        invite: <Name extends CallableName<typeof invitation>>(
+            name: Name,
+            input: NoInfer<RequestInput<typeof invitation, Name>>,
+        ) => request(store, invitation, name, spaceId, input, context),
+        /** Act as a user. */
+        act: (user: Identifier<"user">) => {
+            current = user;
+            context = sign();
+        },
+        /** Act through a delegate under a stored grant of some permissions, or directly. */
+        delegate: async (delegate: Subject | undefined, permissions: GrantPermission[]) => {
+            // store the current user's grant to the delegate
+            agent = delegate;
+            if (delegate !== undefined) {
+                const delegator = principal.user.reference("universe", current);
+                granted = await new TestAccess(database, world).replicateGrant(
+                    delegator,
+                    delegate,
+                    permissions,
+                    world.clock.now(),
+                    grantId,
+                );
+            }
+            context = sign();
+        },
+    };
+}
+
+test("key the call's place", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    const storage = await TestDatabase.create(objectDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+
+    // copy each version under its call's key, failing the first attempt after the copy
+    const keys: string[] = [];
+    let isFailing = true;
+    const copies = taskCopy.implement({
+        methods: {
+            create: {
+                prepare: async (context) => {
+                    const key = present(context.idempotencyKey, "the call's key");
+                    keys.push(key);
+                    if (isFailing) {
+                        isFailing = false;
+                        throw CallError.http("SERVICE_UNAVAILABLE", { message: "copy failed" });
+                    }
+
+                    return key;
+                },
+                confirm: async () => {},
+            },
+        },
+    });
+    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([task, comment, taskVersion, copies, folder]),
+        database: storage.database,
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: {
+            package: task.package,
+        },
+    });
+    const context = userContext(users.frank, spaceId, { environment: world });
+    const created = await store
+        .mutate(context.access(), {
+            id: RequestId.create(world),
+            calls: [task.call("create", { spaceId, title: "Plan" })],
+        })
+        .then(([written]) => written);
+
+    // retry the failed creation under the same request with the same key both times
+    const version = {
+        spaceId,
+        parent: { id: created.id },
+        title: "Draft",
+    };
+    const requestId = RequestId.create(world);
+    expect(
+        await refusal(
+            store
+                .mutate(context.access(), {
+                    id: requestId,
+                    calls: [copies.call("create", version)],
+                })
+                .then(([written]) => written),
+        ),
+    ).toEqual(["SERVICE_UNAVAILABLE", "SERVICE_UNAVAILABLE", "copy failed"]);
+    await store
+        .mutate(context.access(), {
+            id: requestId,
+            calls: [copies.call("create", version)],
+        })
+        .then(([written]) => written);
+    expect(keys).toEqual([`${requestId}/0`, `${requestId}/0`]);
+});
+
+test("settle work once per call", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    const storage = await TestDatabase.create(objectDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+
+    // copy under each call's key, confirming each copy
+    const confirmed: unknown[] = [];
+    const copies = taskCopy.implement({
+        methods: {
+            create: {
+                prepare: async (context) => present(context.idempotencyKey, "the call's key"),
+                confirm: async (_call, prepared) => {
+                    confirmed.push(prepared);
+                },
+            },
+        },
+    });
+    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([task, comment, taskVersion, copies, folder]),
+        database: storage.database,
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: {
+            package: task.package,
+        },
+    });
+    const context = userContext(users.frank, spaceId, { environment: world });
+    const created = await store
+        .mutate(context.access(), {
+            id: RequestId.create(world),
+            calls: [task.call("create", { spaceId, title: "Plan" })],
+        })
+        .then(([written]) => written);
+
+    // create two copies of one title in one mutation, each confirmed under a new key, no settlement
+    const copy = { spaceId, parent: { id: created.id }, title: "Draft" };
+    const requestId = RequestId.create(world);
+    await store.mutate(context.access(), {
+        id: requestId,
+        calls: [copies.call("create", copy), copies.call("create", copy)],
+    });
+    expect([confirmed, await storage.database.select().from(settlement)]).toEqual([
+        [`${requestId}/0`, `${requestId}/1`],
+        [],
+    ]);
+});
+
+/** Wait for nothing, until a test pauses a call in its place. */
+async function idle(): Promise<void> {}
+
+/** Open a migrated database with the scenario's space until the test finishes. */
+async function openTaskDatabase(world: Environment) {
+    const storage = await TestDatabase.create(objectDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+
+    return storage.database;
+}
+
+/** Handle the task's archive method by marking its row archived. */
+/** Handle drawing an identifier and two numbers from a call's request. */
+function handleDraw() {
+    return folder.implement({
+        methods: {
+            draw: async (call) => ({
+                id: await call.generateId(task),
+                draws: [await call.random(), await call.random()],
+            }),
+        },
+    });
+}
+
+/** Implement the task's archive method by setting its archived field. */
+function handleArchive() {
+    return task.implement({
+        methods: {
+            archive: (call) => call.update({ archived: true }),
+            archiveAll: async (call) => {
+                // archive every open task of the scope in the call's transaction
+                const scope = schema.identifier("space").parse(call.scope);
+                const open = await call.read(task).findMany({ where: { scope, archived: false } });
+                await call.mutate(
+                    call.caller,
+                    open.map((row) => task.call("archive", task.target(row))),
+                );
+
+                return { archived: open.length };
+            },
+        },
+    });
+}
+
+test("refuse unknown phases", () => {
+    // pass phases the compiler cannot see, as an untyped caller would
+    const phases = { expand: async () => [], handler: async () => ({}) };
+
+    expect(() => {
+        // pass the misspelled phase through a variable, as excess keys reach it from code
+        const methods = { archive: phases };
+        task.implement({ methods }).requireValid();
+    }).toThrow(new TypeError("a method's handler has no phase 'handler'"));
+});

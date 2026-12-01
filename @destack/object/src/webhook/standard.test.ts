@@ -28,7 +28,7 @@ function post(headers: Headers, body: string): Request {
     return new Request("https://hooks.test/webhooks", { method: "POST", headers, body });
 }
 
-test("sign the Standard Webhooks reference example exactly", async () => {
+test("sign the reference example", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -40,7 +40,7 @@ test("sign the Standard Webhooks reference example exactly", async () => {
     ]);
 });
 
-test("verify a signed message within the tolerance, among other signatures", async () => {
+test("verify within tolerance", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -60,7 +60,7 @@ test("verify a signed message within the tolerance, among other signatures", asy
     ]);
 });
 
-test("refuse changed bodies, times outside the tolerance or not in seconds, missing headers, unknown versions and other secrets", async () => {
+test("refuse invalid messages", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -114,7 +114,7 @@ test("refuse changed bodies, times outside the tolerance or not in seconds, miss
     ]);
 });
 
-test("sign with every secret of a rotation, and verify a message any of them signed", async () => {
+test("sign and verify rotations", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -140,7 +140,7 @@ test("sign with every secret of a rotation, and verify a message any of them sig
     });
 });
 
-test("verify the body's exact bytes, a byte order mark and invalid UTF-8 included", async () => {
+test("verify exact bytes", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -171,7 +171,7 @@ test("verify the body's exact bytes, a byte order mark and invalid UTF-8 include
     });
 });
 
-test("refuse a secret without the whsec_ prefix or with malformed base64", async () => {
+test("refuse invalid secrets", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 

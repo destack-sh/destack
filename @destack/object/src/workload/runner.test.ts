@@ -2,7 +2,6 @@ import { LineExporter } from "@destack/environment/line";
 import { Simulation } from "@destack/environment/simulation";
 import { PackageVersion, type PackageId } from "@destack/package";
 import { MemoryBuild } from "@destack/package/test";
-import type {} from "@destack/sync";
 import { afterAll, expect, onTestFinished, test } from "@destack/test";
 import { Caller, principal } from "@destack/access";
 import { schema } from "@destack/schema";
@@ -146,7 +145,7 @@ afterAll(async () => {
 /** Leave a workload's local lines unprinted, as the tests read its records from its export. */
 function unprinted(): void {}
 
-test("start the workload with its installation's settings, serve a forwarded caller below the mount of each package the workload serves, and export its start's traces and logs with only its release to the host with the runner's secret once it starts", async () => {
+test("start and export telemetry", async () => {
     const node = world.environment("test");
     // capture the telemetry the runner exports to its host
     const exported: {
@@ -337,7 +336,7 @@ test("start the workload with its installation's settings, serve a forwarded cal
     });
 });
 
-test("accept a hibernated socket, hand its messages and close to the workload, and send its answers in order through the host", async () => {
+test("relay hibernated sockets", async () => {
     const node = world.environment("test");
     // start a workload echoing each message and recording each close, its host in memory
     const sent: (readonly [string, string, string])[] = [];

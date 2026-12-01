@@ -1,11 +1,22 @@
-import { expect, expectTypeOf, test } from "@destack/test";
+import { expect, expectTypeOf, test, onTestFinished, refusal } from "@destack/test";
 import { principal, relation } from "@destack/access";
 import { defineObject } from "../object/object.ts";
 import { ListPage, type MethodInput, scopeRoute } from "./procedure.ts";
 import { field } from "../field/index.ts";
 import { argument, plural, t } from "@destack/locale";
+import { testSimulation, testEvents, serversOf, TestObjectStore } from "../test/index.ts";
+import { defineDatabase, Expression } from "@destack/db";
+import { TestDatabase } from "@destack/db/test";
+import { schema } from "@destack/schema";
+import { RequestId, Scope } from "@destack/sync";
+import { tablesOf } from "../index.ts";
+import { openSpace, space, spacePrincipal } from "../test/space.ts";
+import { spaceId } from "../../tests/fixture/device.ts";
+import { testCallKey } from "@destack/object/test";
+import { userContext, users } from "../../tests/fixture/user.ts";
+import objectPackage from "../package.ts";
 
-test("read every row of a list across its pages, passing each page's cursor once", async () => {
+test("read every page", async () => {
     // answer three pages of a list, recording the cursors asked
     const pages: Readonly<Record<string, ListPage<number>>> = {
         first: { items: [1, 2], cursor: "second" },
@@ -28,7 +39,7 @@ test("read every row of a list across its pages, passing each page's cursor once
     });
 });
 
-test("route a type's scope by its scope type or a listed policy, refusing one unlisted policy", () => {
+test("route by scope type", () => {
     // scope a type by account's space type through its policy, listed and alone
     const listed = defineObject({
         name: "listed",
@@ -61,7 +72,7 @@ function refusalOf(work: () => unknown): string {
     }
 }
 
-test("type a list's condition by its type's records, a reference as one field", () => {
+test("type list conditions", () => {
     // list cards by their owner
     const card = defineObject(
         {
@@ -79,4 +90,109 @@ test("type a list's condition by its type's records, a reference as one field", 
     type Where = NonNullable<MethodInput<typeof card, "list">["where"]>;
     expectTypeOf<Where>().toHaveProperty("owner");
     expectTypeOf<Where>().not.toHaveProperty("ownerId");
+});
+
+/** Cards whose `title` became `name`. */
+const card = defineObject(
+    {
+        name: "card",
+        plural: "cards",
+        title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+        scope: space,
+        convert: { 2: { name: Expression.column("title") } },
+        fields: {
+            owner: field.reference(principal.user).caller(),
+            name: field.string(schema.string().min(1)),
+        },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+        },
+    },
+    (method) => ({
+        create: method.create("write"),
+        update: method.update("write"),
+    }),
+);
+
+test("convert earlier edition calls", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { card }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const store = await TestObjectStore.receive(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([card]),
+        database: storage.database,
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: {
+            package: card.package,
+        },
+    });
+    const context = userContext(users.alice, spaceId, { environment: world });
+
+    // create and rename a card through calls of the edition before the rename
+    const [result] = await store.mutate(context.access(), {
+        id: RequestId.create(world),
+        calls: [
+            {
+                type: card.typeReference,
+                method: "create",
+                release: "2026.8.0",
+                edition: 1,
+                input: { spaceId, title: "Plan" },
+            },
+        ],
+    });
+    const created = schema.looseObject({ id: schema.string() }).parse(result);
+    await store.mutate(context.access(), {
+        id: RequestId.create(world),
+        calls: [
+            {
+                type: card.typeReference,
+                method: "update",
+                release: "2026.8.0",
+                edition: 1,
+                input: { spaceId, id: created.id, title: "Roadmap" },
+            },
+        ],
+    });
+
+    // refuse a call made against an edition the server does not serve yet
+    const later = store.mutate(context.access(), {
+        id: RequestId.create(world),
+        calls: [
+            {
+                type: card.typeReference,
+                method: "update",
+                release: objectPackage.version,
+                edition: 3,
+                input: { spaceId, id: created.id, name: "Next" },
+            },
+        ],
+    });
+    expect(await refusal(later)).toEqual([
+        "BAD_REQUEST",
+        "RELEASE_INVALID",
+        "edition '3' is invalid: 'card.update' targets it, but 'card' is at edition '2'",
+    ]);
+    const stored = await store.query(
+        context.access(),
+        card.call("get", { spaceId, id: created.id }),
+    );
+    expect(stored.name).toBe("Roadmap");
 });

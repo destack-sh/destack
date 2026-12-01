@@ -3,9 +3,7 @@ import { testSimulation } from "../test/index.ts";
 import { ObjectError } from "./error.ts";
 import { refusal } from "./report.ts";
 
-import type {} from "@destack/package/import-meta";
-
-test("set a refusal's Retry-After to its wait in whole seconds, and none for a refusal without one", () => {
+test("set Retry-After", () => {
     const { telemetry } = testSimulation().environment("test");
     const limited = refusal(
         ObjectError.of("RATE_EXHAUSTED", "call rate exceeds its limit", {

@@ -66,7 +66,7 @@ async function* chunk(text: string): AsyncIterable<Uint8Array> {
     yield new TextEncoder().encode(text);
 }
 
-test("make a file of a part a caller sent, and read it whole and by range", async () => {
+test("assemble and read files", async () => {
     const { environment, files, key, send } = await openFiles();
     const part = await send("user-a", "hello file");
     const file = await files.complete("user-a", {
@@ -101,7 +101,7 @@ test("make a file of a part a caller sent, and read it whole and by range", asyn
     });
 });
 
-test("refuse other bytes, another caller's part, a short part, and a part past its day", async () => {
+test("refuse invalid parts", async () => {
     const { simulation, files, send } = await openFiles();
     const part = await send("user-a", "mine");
     const input = { parts: [part], name: "a.txt", type: "text/plain" };
@@ -130,7 +130,7 @@ test("refuse other bytes, another caller's part, a short part, and a part past i
     });
 });
 
-test("keep a file's parts while a row has it, and forget parts no file came of", async () => {
+test("collect orphan parts", async () => {
     const { simulation, files, blobs, database, send } = await openFiles();
     const kept = await send("user-a", "kept");
     const left = await send("user-a", "left");
@@ -152,7 +152,7 @@ test("keep a file's parts while a row has it, and forget parts no file came of",
     expect([...(await blobs.missing([kept.digest, left.digest]))]).toEqual([left.digest]);
 });
 
-test("refuse parts past a caller's rate, saying when the next is due", async () => {
+test("rate-limit parts", async () => {
     const { send } = await openFiles({ count: 2, every: { minutes: 1 } });
     await send("user-a", "one");
     await send("user-a", "two");

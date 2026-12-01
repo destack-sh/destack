@@ -3,7 +3,7 @@ import { testSimulation } from "../test/index.ts";
 import { expect, test } from "@destack/test";
 import { InstallationRoot } from "./root.ts";
 
-test("derive each installation's keys from its space's identity, alike wherever the space is served", async () => {
+test("derive installation keys", async () => {
     // derive two installations' roots from one space identity, the first twice as two hosts do
     const world = testSimulation().environment("test");
     const space = Derivation.of(

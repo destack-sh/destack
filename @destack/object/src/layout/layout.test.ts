@@ -42,7 +42,7 @@ const task = defineObject({
     },
 });
 
-test("offer a table, a list, a tree from the nesting, a board, a calendar per time and the declared timeline", () => {
+test("offer layouts", () => {
     expect(task.layouts).toEqual([
         { kind: "table" },
         { kind: "list" },
@@ -54,7 +54,7 @@ test("offer a table, a list, a tree from the nesting, a board, a calendar per ti
     ]);
 });
 
-test("read a view's groups from its enum in declared order, and refuse a field grouping nothing", () => {
+test("read view groups", () => {
     expect(task.groupValues(grouped("state"))).toEqual(["todo", "started", "done"]);
     expect(() => task.groupValues(grouped("title"))).toThrow(
         ObjectError.of(
@@ -64,7 +64,7 @@ test("read a view's groups from its enum in declared order, and refuse a field g
     );
 });
 
-test("extend a list query with a view's group order and top objects, a calendar's window and a timeline's", () => {
+test("extend list queries", () => {
     const query = { where: { title: { contains: "ship" } } };
     const window = { start: 100, end: 200 };
     const board = {
@@ -105,7 +105,7 @@ test("extend a list query with a view's group order and top objects, a calendar'
     });
 });
 
-test("nest rows depth first under their parents, and read a timeline's periods in milliseconds", () => {
+test("nest rows and read periods", () => {
     // nest a child under its root, an orphan as a second root
     const rows = [
         { id: "b", parent: "a" },
@@ -144,7 +144,7 @@ test("nest rows depth first under their parents, and read a timeline's periods i
     });
 });
 
-test("group a board by its columns, place a calendar's objects on days, and lay a timeline's objects on one axis", () => {
+test("lay out boards calendars timelines", () => {
     // group tasks by state, an unknown state under no value
     const tasks = [
         { title: "a", state: "done", dueAt: 0 },
@@ -205,7 +205,7 @@ test("group a board by its columns, place a calendar's objects on days, and lay 
     });
 });
 
-test("mark a timeline's failed objects, and its critical path through the children that set each end", () => {
+test("mark failures and critical path", () => {
     // a request whose read runs first and whose write, then its commit, sets the end
     const timeline = {
         kind: "timeline",

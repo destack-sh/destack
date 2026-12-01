@@ -143,7 +143,7 @@ const task = defineObject(
     }),
 );
 
-test("describe actions by their keys, icons, inputs and template, and read them back from their descriptions", () => {
+test("roundtrip action descriptions", () => {
     // declare an action marking open notes done, one creating notes by a title and one a view handles
     const owner = { package: notes };
     const done = defineAction(
@@ -254,7 +254,7 @@ test("describe actions by their keys, icons, inputs and template, and read them 
     });
 });
 
-test("type an action's calls by the methods and inputs they take, its summary by its inputs and its keys by their syntax", () => {
+test("type action calls", () => {
     // expect a variable only where the method's input takes its value
     type Title = VariableInput<CallInput<typeof note, "create">>["title"];
     expectTypeOf<Variable<string>>().toExtend<Title>();
@@ -279,7 +279,7 @@ function read(object: ObjectType, method: string) {
     return [call.target, call.inputs.map(({ name }) => name), call.isDestructive];
 }
 
-test("read the inputs a method's own action asks for, and whether it removes its target", () => {
+test("read a method's action inputs", () => {
     // expect each on the selected objects but the create, the deletes without a trash for good
     expect([
         read(note, "mark"),
@@ -296,7 +296,7 @@ test("read the inputs a method's own action asks for, and whether it removes its
     ]);
 });
 
-test("query the targets an action's call applies to and call it on one", async () => {
+test("query and call targets", async () => {
     // store a device's tasks locally, one open and one done
     const environment = testSimulation().environment("device");
     const database = await connectBunSqlite(":memory:", [], { environment });
@@ -350,7 +350,7 @@ test("query the targets an action's call applies to and call it on one", async (
     });
 });
 
-test("refuse a call reading what is no input, and a key combination editors do not write", async () => {
+test("refuse invalid calls and keys", async () => {
     // declare a call reading another action's input, and read back an action on keys the compiler cannot check
     const owner = { package: notes };
     const open = defineAction(
@@ -397,7 +397,7 @@ test("refuse a call reading what is no input, and a key combination editors do n
     ]);
 });
 
-test("list a package's actions, on another package's objects too, and refuse a name of another type or method", async () => {
+test("list a package's actions", async () => {
     // declare actions on tasks, on notes and one named as the tasks' mark method
     const owner = { package: task.package };
     const markDone = defineAction(
@@ -468,7 +468,7 @@ test("list a package's actions, on another package's objects too, and refuse a n
     });
 });
 
-test("offer the declared actions meeting their condition, then each titled method and valid transition", () => {
+test("offer available actions", () => {
     // define tickets moving from todo through started to done, with an edit, a delete and a ping
     const ticket = defineObject(
         {
@@ -603,7 +603,7 @@ const ISSUES = [
     "issue-019f7480-0000-7000-8000-000000000004",
 ] as const;
 
-test("read the person, the time and a field of an input's object where the action runs", async () => {
+test("read context values", async () => {
     // take an issue oneself due in a day, and add one under another in its project
     const owner = { package: notes };
     const take = defineAction(
@@ -675,7 +675,7 @@ const review = defineObject(
     (method) => ({ edit: method.update("update", { fields: ["reviewer"] }) }),
 );
 
-test("give the person as a reference, refusing to while nobody is signed in", async () => {
+test("give the person", async () => {
     // take a review oneself
     const taken = defineAction(
         {
@@ -696,7 +696,7 @@ test("give the person as a reference, refusing to while nobody is signed in", as
     );
 });
 
-test("read what is selected, and what is created, at some places", () => {
+test("read selection and creation", () => {
     // select issues and projects in a list, inside a page of one issue
     const [one, two] = ["issue-1", "issue-2"].map((id) => issue.reference("device-1", id));
     const atlas = project.reference("device-1", "project-1");
@@ -730,7 +730,7 @@ function filled(action: Action, places: readonly Place[], given: JsonObject = {}
     return { values, initial, asked: asked.map((each) => [each.name, each.value.kind]) };
 }
 
-test("fill an action from its places, the nearest first, and ask for the rest", () => {
+test("fill from places", () => {
     // a project's page with a board column, two selected issues and one alone
     const scope = "device-1";
     const atlas = project.policy.reference(scope, "project-1");
@@ -843,7 +843,7 @@ test("fill an action from its places, the nearest first, and ask for the rest", 
     });
 });
 
-test("label the inputs of a method's own action by the fields they write, with what each takes", () => {
+test("label method inputs", () => {
     expect(
         ActionCall.of(issue, "edit").inputs.map((each) => [each.name, each.label, each.value.kind]),
     ).toEqual([
@@ -873,7 +873,7 @@ const team = defineObject(
     (method) => ({ create: method.create("create"), edit: method.update("update") }),
 );
 
-test("offer setting each field an update writes, by its label, on the selected objects", () => {
+test("offer field setters", () => {
     // read the action setting a team's status
     const action = present(
         team
@@ -897,7 +897,7 @@ test("offer setting each field an update writes, by its label, on the selected o
     });
 });
 
-test("offer a setter per input people set, a subject's columns as one, refusing another", () => {
+test("offer input setters", () => {
     // read the setters an issue offers, then each one by the input its update takes
     const offered = issue
         .actions([{ id: "issue-1" }], [], PERSON.moment)
@@ -918,7 +918,7 @@ test("offer a setter per input people set, a subject's columns as one, refusing 
     expect(() => draft.setter("title")).toThrow("object 'draft' has no setter for 'title'");
 });
 
-test("read a field named as a variable's own name, and start a creation as its place does", async () => {
+test("read variables by name", async () => {
     // add a team named after the current one
     const copy = defineAction(
         {
@@ -950,7 +950,7 @@ test("read a field named as a variable's own name, and start a creation as its p
     });
 });
 
-test("describe whether an action removes and what it asks for, and read both back", () => {
+test("roundtrip removal and asks", () => {
     // describe an action a view handles as JSON stores it
     const clear = defineAction(
         {
@@ -967,7 +967,7 @@ test("describe whether an action removes and what it asks for, and read both bac
     expect([declared.isDestructive, declared.inputs]).toEqual([true, clear.inputs]);
 });
 
-test("keep the nulls of a list a call prepares", () => {
+test("keep prepared nulls", () => {
     const template = Template.of({ order: ["a", null, new Variable("last")] });
 
     expect(template.bind({ values: { last: "z" }, rows: new Map(), context: PERSON })).toEqual({
@@ -975,7 +975,7 @@ test("keep the nulls of a list a call prepares", () => {
     });
 });
 
-test("offer only what runs on an object as it is: in use, archived, in the trash, or declared", () => {
+test("offer by object state", () => {
     // list the methods of pages that archive and recover
     const page = defineObject(
         {
@@ -1010,7 +1010,7 @@ test("offer only what runs on an object as it is: in use, archived, in the trash
     });
 });
 
-test("offer a method's own action beside one that presets some of it", () => {
+test("offer preset actions", () => {
     // close teams by a preset, and rename them by one of the fields an edit takes
     const owner = { package: notes };
     const close = defineAction(
@@ -1041,7 +1041,7 @@ test("offer a method's own action beside one that presets some of it", () => {
     ]);
 });
 
-test("refuse a reserved input name and several objects for one value, and an input's object its condition leaves out", async () => {
+test("refuse invalid inputs", async () => {
     const owner = { package: notes };
     const refused = [
         await refusal(() =>
@@ -1100,7 +1100,7 @@ test("refuse a reserved input name and several objects for one value, and an inp
     ]);
 });
 
-test("read what a schema takes, its choices, and whether it must be given", () => {
+test("read schema choices", () => {
     // a page's own action over each kind of schema
     const group = defineAction(
         {
@@ -1137,7 +1137,7 @@ test("read what a schema takes, its choices, and whether it must be given", () =
     ]);
 });
 
-test("read a declared variable the nearest place gives, the space, and refuse one nobody gives", async () => {
+test("read declared variables", async () => {
     // plan the week a calendar shows, named by its space
     const owner = { package: notes };
     const visibleWeek = defineVariable(

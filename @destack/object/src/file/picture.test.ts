@@ -13,7 +13,7 @@ function exif(orientation: string): string {
     return `ffe1 0022 457869660000 4d4d002a00000008 ${directory}`;
 }
 
-test("read the size of pictures from their first bytes, upright, and of nothing else", () => {
+test("read picture sizes", () => {
     const frame = "ffc0 0011 08 0190 0258 03 012200 021101 031101";
 
     expect({

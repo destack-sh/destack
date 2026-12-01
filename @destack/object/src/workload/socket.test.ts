@@ -16,7 +16,7 @@ async function hibernated(host: HibernationHost): Promise<unknown[]> {
     return schema.array(schema.unknown()).parse(await listed.json());
 }
 
-test("state a refused upgrade on its socket: the refusal's body as one frame, then a policy close", async () => {
+test("send a refused upgrade", async () => {
     // refuse every upgrade with a declared failure, as a gateway answers
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -56,7 +56,7 @@ test("state a refused upgrade on its socket: the refusal's body as one frame, th
     });
 });
 
-test("report a socket close its instance refuses, delivering the close once", async () => {
+test("report refused closes", async () => {
     // refuse every close, as an instance whose replicas are stale answers 503
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -104,7 +104,7 @@ test("report a socket close its instance refuses, delivering the close once", as
     ]);
 });
 
-test("drop an instance's send, store and close to a socket once its client closed it, as a WebSocket discards them", async () => {
+test("drop sends after close", async () => {
     // hibernate a socket the instance accepts, then close it from the client
     await using simulation = new Simulation({
         world: testWorldOptions(),

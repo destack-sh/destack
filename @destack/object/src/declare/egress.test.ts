@@ -2,7 +2,7 @@ import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { Egress } from "./egress.ts";
 
-test("read back the installation an address writes, and no installation from other addresses", () => {
+test("read installation addresses", () => {
     // write an installation's address by its name and read the name and space back
     const name = "notes";
     const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000e2");
@@ -23,7 +23,7 @@ test("read back the installation an address writes, and no installation from oth
     ]).toEqual([{ name, spaceId }, [undefined, undefined, undefined, undefined, undefined]]);
 });
 
-test("split a request to the egress into its address and the request below it", () => {
+test("split egress requests", () => {
     // split a package's address and a binding's name, and nothing outside the egress
     const scoped = Egress.of(
         new Request("http://127.0.0.1/.destack/egress/@destack/vault/calls?x=1"),

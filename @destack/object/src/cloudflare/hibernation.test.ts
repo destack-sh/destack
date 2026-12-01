@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { DurableObjectHibernation, type HibernatingSocket } from "./hibernation.ts";
 
-test("answer a hibernated socket's close with its code after handing it to the host, a lost connection as going away", () => {
+test("answer hibernated closes", () => {
     // keep one hibernated socket under a tag, as a Durable Object woken by its close
     const events: unknown[] = [];
     const socket: HibernatingSocket = {

@@ -2,7 +2,7 @@ import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { StackTarget } from "./reference.ts";
 
-test("read a stack target tagged on a field, before or after it is made optional", () => {
+test("read a tagged stack target", () => {
     const text = schema.string();
 
     expect([

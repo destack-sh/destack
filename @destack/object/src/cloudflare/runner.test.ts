@@ -3,9 +3,8 @@ import { expect, test } from "@destack/test";
 import { DurableObjectRunner } from "./runner.ts";
 import { Failure } from "@destack/error";
 import { defineWorkload } from "../workload/workload.ts";
-import type {} from "@destack/package/import-meta";
 
-test("forget a stored start that fails to resume, and still answer the object's events", async () => {
+test("forget failed starts", async () => {
     // keep a start in the object's storage that no longer parses, as one a host replaced does not run
     const simulation = testSimulation();
     const deleted: string[] = [];
