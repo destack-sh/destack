@@ -27,7 +27,9 @@ const Published = schema.looseObject({
 });
 
 /** A printed installation revision's build. */
-const Revised = schema.looseObject({ buildId: schema.identifier("build") });
+const Revised = schema.looseObject({
+    build: schema.looseObject({ id: schema.identifier("build") }),
+});
 
 /** A printed build's source, image and state. */
 const Built = schema.looseObject({
@@ -60,7 +62,7 @@ async function build(terminal: TerminalFixture, target: Installation) {
     // read the revision, then its build
     const revisionId = present(target.targetRevision, `the revision of ${target.name}`).id;
     const revision = Revised.parse(await json(terminal, ["installation-revision", revisionId]));
-    const built = Built.parse(await json(terminal, ["stack:build", revision.buildId]));
+    const built = Built.parse(await json(terminal, ["stack:build", revision.build.id]));
 
     return { source: built.source, image: built.image, state: built.state };
 }
