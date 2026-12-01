@@ -287,8 +287,8 @@ test("retain a version's first release", async () => {
     ]).toEqual([[[id, UNRELEASED_VERSION, first]], first]);
 });
 
-test("publish in dependency order", async () => {
-    // image greeting with the answer build it requires in one store
+test("publish an image with its requirement", async () => {
+    // image greeting with the answer build it requires in one store, answer's package file asking public access
     const forge = await TestForge.open();
     const owner = forge.client(forge.owner);
     const answer = (await fixtureBuild("answer")).reader;
@@ -303,85 +303,47 @@ test("publish in dependency order", async () => {
         ),
     );
 
-    // publish greeting twice, with answer
+    // publish both twice, asking no visibility
     await forge.publishImage(store, image, { commit: TEST_COMMIT });
     await forge.publishImage(store, image, { commit: TEST_COMMIT });
 
-    // record answer's release before greeting's, once each
+    // read the releases, the packages and the latest of each
     const answerId = BuildManifest.package(answer.manifest).id;
-    const listed = await owner.release.list({ spaceId: forge.space });
-    expect(
-        listed.items.map((entry) => [
-            entry.parent.id === answerId ? "answer" : "greeting",
-            entry.version,
-        ]),
-    ).toEqual([
-        ["answer", "2026.9.0"],
-        ["greeting", "2026.9.0"],
-    ]);
-});
-
-test("publish at its access", async () => {
-    // image greeting, without an access, with answer, whose package file asks public access
-    const forge = await TestForge.open();
-    const owner = forge.client(forge.owner);
-    const answer = (await fixtureBuild("answer")).reader;
-    const greeting = (await fixtureBuild("greeting")).reader;
-    await using store = await TestBuildStore.create(forge.environment);
-    const root = await store.putIndexed(greeting);
-    const image = await store.putImage(
-        await BuildImage.hoisted(
-            root,
-            { "@example/answer": await store.putIndexed(answer) },
-            (digest) => store.get(digest),
-        ),
-    );
-
-    // publish both, asking no visibility
-    await forge.publishImage(store, image, { commit: TEST_COMMIT });
-
-    // list answer as its package file asks, and greeting unlisted, the default
-    const listed = await owner.package.list({ spaceId: forge.space, orderBy: { name: "asc" } });
-    expect(listed.items.map((entry) => [entry.name, entry.visibility])).toEqual([
-        ["answer", "public"],
-        ["greeting", "unlisted"],
-    ]);
-});
-
-test("advance latest", async () => {
-    // image greeting with answer
-    const forge = await TestForge.open();
-    const owner = forge.client(forge.owner);
-    const answer = (await fixtureBuild("answer")).reader;
-    const greeting = (await fixtureBuild("greeting")).reader;
-    await using store = await TestBuildStore.create(forge.environment);
-    const root = await store.putIndexed(greeting);
-    const image = await store.putImage(
-        await BuildImage.hoisted(
-            root,
-            { "@example/answer": await store.putIndexed(answer) },
-            (digest) => store.get(digest),
-        ),
-    );
-
-    // publish both twice
-    await forge.publishImage(store, image, { commit: TEST_COMMIT });
-    await forge.publishImage(store, image, { commit: TEST_COMMIT });
-
-    // resolve the latest of each to its released version
+    const releases = await owner.release.list({ spaceId: forge.space });
+    const packages = await owner.package.list({ spaceId: forge.space, orderBy: { name: "asc" } });
     const latest = await Promise.all(
         [answer, greeting].map(async (reader) => {
-            const { id, version } = BuildManifest.package(reader.manifest);
+            const { id } = BuildManifest.package(reader.manifest);
             const resolved = await owner.release.resolve({
                 spaceId: forge.space,
                 parentId: id,
                 release: LATEST_TAG,
             });
 
-            return { version, latest: resolved.version };
+            return resolved.version;
         }),
     );
-    expect(latest).toEqual(latest.map(({ version }) => ({ version, latest: version })));
+
+    expect({
+        releases: releases.items.map((entry) => [
+            entry.parent.id === answerId ? "answer" : "greeting",
+            entry.version,
+        ]),
+        packages: packages.items.map((entry) => [entry.name, entry.visibility]),
+        latest,
+    }).toEqual({
+        // record answer's release before greeting's, once each
+        releases: [
+            ["answer", "2026.9.0"],
+            ["greeting", "2026.9.0"],
+        ],
+        // list answer as its package file asks, and greeting unlisted, the default
+        packages: [
+            ["answer", "public"],
+            ["greeting", "unlisted"],
+        ],
+        latest: ["2026.9.0", "2026.9.0"],
+    });
 });
 
 test("release requirements first", async () => {
