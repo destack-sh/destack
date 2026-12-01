@@ -97,7 +97,7 @@ test("refuse invalid frames", async () => {
         [
             "BAD_REQUEST",
             "PROTOCOL_VIOLATION_INVALID",
-            "websocket frame is invalid: the stream ended inside it",
+            "websocket frame is invalid: stream ended mid-frame",
         ],
     ]);
 });

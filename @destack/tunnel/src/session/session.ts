@@ -73,7 +73,7 @@ export class Session {
     open(head: RequestHead): Stream {
         // refuse streams on an ended session
         if (this.#isClosed) {
-            throw TunnelError.of("SESSION_UNAVAILABLE", "session is unavailable: it is closed");
+            throw TunnelError.of("SESSION_UNAVAILABLE", "session is unavailable: closed");
         }
 
         // announce the stream with the request's head
@@ -113,7 +113,7 @@ export class Session {
         // refuse pings on an ended session
         if (this.#isClosed) {
             return Promise.reject(
-                TunnelError.of("SESSION_UNAVAILABLE", "session is unavailable: it is closed"),
+                TunnelError.of("SESSION_UNAVAILABLE", "session is unavailable: closed"),
             );
         }
 
@@ -166,7 +166,7 @@ export class Session {
     async credited(): Promise<void> {
         // fail at once on an ended session
         if (this.#isClosed) {
-            throw TunnelError.of("SESSION_UNAVAILABLE", "session is unavailable: it is closed");
+            throw TunnelError.of("SESSION_UNAVAILABLE", "session is unavailable: closed");
         }
 
         // wait for the peer's next credit
@@ -185,7 +185,7 @@ export class Session {
         if (bytes > this.#receiveWindow) {
             throw TunnelError.of(
                 "PROTOCOL_VIOLATION_INVALID",
-                "session is invalid: it received data beyond its window",
+                "session is invalid: received data beyond its window",
             );
         }
         this.#receiveWindow -= bytes;
@@ -213,21 +213,15 @@ export class Session {
         // refuse further frames, fail unanswered pings, and end every stream
         this.#isClosed = true;
         for (const answer of this.#pings.values()) {
-            answer.reject(
-                TunnelError.of("SESSION_UNAVAILABLE", "session is unavailable: it is closed"),
-            );
+            answer.reject(TunnelError.of("SESSION_UNAVAILABLE", "session is unavailable: closed"));
         }
         this.#pings.clear();
         for (const waiting of this.#waiting) {
-            waiting.reject(
-                TunnelError.of("SESSION_UNAVAILABLE", "session is unavailable: it is closed"),
-            );
+            waiting.reject(TunnelError.of("SESSION_UNAVAILABLE", "session is unavailable: closed"));
         }
         this.#waiting.clear();
         for (const stream of this.#streams.values()) {
-            stream.destroy(
-                TunnelError.of("SESSION_UNAVAILABLE", "session is unavailable: it is closed"),
-            );
+            stream.destroy(TunnelError.of("SESSION_UNAVAILABLE", "session is unavailable: closed"));
         }
         this.#streams.clear();
     }
@@ -275,7 +269,7 @@ export class Session {
         if (frame.stream === 0 || isOwn || this.#streams.has(frame.stream)) {
             throw TunnelError.of(
                 "PROTOCOL_VIOLATION_INVALID",
-                `peer stream '${frame.stream}' is invalid: the peer may not open it`,
+                `peer stream '${frame.stream}' is invalid: opened by the wrong side`,
             );
         }
         // reset a stream beyond the open streams a session allows
@@ -290,7 +284,7 @@ export class Session {
         if (head === undefined) {
             throw TunnelError.of(
                 "PROTOCOL_VIOLATION_INVALID",
-                `peer stream '${frame.stream}' is invalid: it opened without a request head`,
+                `peer stream '${frame.stream}' is invalid: opened without a request head`,
             );
         }
         const stream = new Stream(this, frame.stream, head);

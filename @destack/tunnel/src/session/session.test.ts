@@ -283,12 +283,8 @@ test("refuse invalid frames", async () => {
     const typed = await refusal(async () => Frame.decode(unknown));
 
     expect([closed, cut, typed]).toEqual([
-        ["SERVICE_UNAVAILABLE", "SESSION_UNAVAILABLE", "session is unavailable: it is closed"],
-        [
-            "BAD_REQUEST",
-            "PROTOCOL_VIOLATION_INVALID",
-            "frame is invalid: it is shorter than its header",
-        ],
-        ["BAD_REQUEST", "PROTOCOL_VIOLATION_INVALID", "frame type 255 is invalid: it is unknown"],
+        ["SERVICE_UNAVAILABLE", "SESSION_UNAVAILABLE", "session is unavailable: closed"],
+        ["BAD_REQUEST", "PROTOCOL_VIOLATION_INVALID", "frame is invalid: shorter than its header"],
+        ["BAD_REQUEST", "PROTOCOL_VIOLATION_INVALID", "frame type 255 is invalid: unknown"],
     ]);
 });

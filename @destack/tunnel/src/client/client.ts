@@ -125,7 +125,7 @@ export class TunnelClient {
             return Promise.resolve();
         } else if (this.#stopping.signal.aborted) {
             return Promise.reject(
-                TunnelError.of("CLIENT_UNAVAILABLE", "tunnel client is unavailable: it is closed"),
+                TunnelError.of("CLIENT_UNAVAILABLE", "tunnel client is unavailable: closed"),
             );
         }
 
@@ -140,7 +140,7 @@ export class TunnelClient {
         // stop dialing, and refuse the callers still waiting
         this.#stopping.abort();
         this.#waiting?.reject(
-            TunnelError.of("CLIENT_UNAVAILABLE", "tunnel client is unavailable: it is closed"),
+            TunnelError.of("CLIENT_UNAVAILABLE", "tunnel client is unavailable: closed"),
         );
         this.#waiting = undefined;
 

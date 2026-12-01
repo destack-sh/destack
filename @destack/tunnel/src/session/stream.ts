@@ -127,7 +127,7 @@ export class Stream {
             if (frame.payload.length > this.#receiveWindow) {
                 throw TunnelError.of(
                     "PROTOCOL_VIOLATION_INVALID",
-                    `stream '${this.id}' is invalid: it received data beyond its window`,
+                    `stream '${this.id}' is invalid: received data beyond its window`,
                 );
             }
             this.#session.take(frame.payload.length);

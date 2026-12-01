@@ -79,12 +79,12 @@ export class Frame {
         if (message.length < HEADER_BYTES) {
             throw TunnelError.of(
                 "PROTOCOL_VIOLATION_INVALID",
-                "frame is invalid: it is shorter than its header",
+                "frame is invalid: shorter than its header",
             );
         } else if (message.length > MAX_FRAME_BYTES) {
             throw TunnelError.of(
                 "PROTOCOL_VIOLATION_INVALID",
-                `frame is invalid: it is longer than ${MAX_FRAME_BYTES} bytes`,
+                `frame is invalid: longer than ${MAX_FRAME_BYTES} bytes`,
             );
         }
         const view = new DataView(message.buffer, message.byteOffset, message.byteLength);
@@ -92,7 +92,7 @@ export class Frame {
         if (!isFrameType(type)) {
             throw TunnelError.of(
                 "PROTOCOL_VIOLATION_INVALID",
-                `frame type ${type} is invalid: it is unknown`,
+                `frame type ${type} is invalid: unknown`,
             );
         }
 

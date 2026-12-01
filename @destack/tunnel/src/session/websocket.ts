@@ -110,7 +110,7 @@ export class WebSocketFrame {
         if (buffered.length > 0) {
             throw TunnelError.of(
                 "PROTOCOL_VIOLATION_INVALID",
-                "websocket frame is invalid: the stream ended inside it",
+                "websocket frame is invalid: stream ended mid-frame",
             );
         }
     }
@@ -194,7 +194,7 @@ export class WebSocketFrame {
         } else if (length > MAX_MESSAGE_BYTES) {
             throw TunnelError.of(
                 "PROTOCOL_VIOLATION_INVALID",
-                `websocket frame is invalid: it is longer than ${MAX_MESSAGE_BYTES} bytes`,
+                `websocket frame is invalid: longer than ${MAX_MESSAGE_BYTES} bytes`,
             );
         }
 

@@ -153,8 +153,8 @@ test("refuse waiters after close", async () => {
     // refuse the caller waiting before the close, and one asking after it, never telling it open
     await client.close();
     expect([await waiting, await refusal(client.opened()), statuses]).toEqual([
-        ["SERVICE_UNAVAILABLE", "CLIENT_UNAVAILABLE", "tunnel client is unavailable: it is closed"],
-        ["SERVICE_UNAVAILABLE", "CLIENT_UNAVAILABLE", "tunnel client is unavailable: it is closed"],
+        ["SERVICE_UNAVAILABLE", "CLIENT_UNAVAILABLE", "tunnel client is unavailable: closed"],
+        ["SERVICE_UNAVAILABLE", "CLIENT_UNAVAILABLE", "tunnel client is unavailable: closed"],
         [],
     ]);
 });
