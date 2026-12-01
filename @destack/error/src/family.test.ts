@@ -20,7 +20,7 @@ const PageError = defineErrorFamily(
     { package: { name: "@destack/page" } },
 );
 
-test("declare a package's reasons, convert their failures to call errors, tell its failures apart and describe them for the manifest", () => {
+test("declare a package's reasons", () => {
     // fail with a reason without data and one with data
     const missing = NoteError.of("NOTE_NOT_FOUND", "note note-1 not found");
     const locked = NoteError.of("NOTE_BLOCKED", "cannot edit note 'note-1': it is locked", {
@@ -76,7 +76,7 @@ test("declare a package's reasons, convert their failures to call errors, tell i
     });
 });
 
-test("refuse data that breaks a reason's schema", () => {
+test("refuse invalid data", () => {
     // fail with a holder shorter than the schema allows
     let issues: unknown;
     try {
@@ -100,7 +100,7 @@ test("refuse data that breaks a reason's schema", () => {
     ]);
 });
 
-test("declare a family for callers by default, or for the host alone, carried by each failure", () => {
+test("declare family audiences", () => {
     // declare one family of each audience and fail with each
     const HostError = defineErrorFamily(
         { reasons: { DISK_BROKEN: {} }, audience: "host" },

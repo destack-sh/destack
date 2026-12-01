@@ -19,7 +19,7 @@ class NoteError extends Error implements DomainError {
     }
 }
 
-test("describe a domain error as its call error, a call error by its code and reason, a refused connection as unavailable, a status by its code, and anything else as internal", () => {
+test("describe failures", () => {
     const coded = Object.assign(new Error("moved"), { code: "MISDIRECTED_REQUEST", data: [1] });
     const reasoned = Object.assign(new Error("taken"), {
         code: "CONFLICT",
@@ -73,7 +73,7 @@ test("describe a domain error as its call error, a call error by its code and re
     ]);
 });
 
-test("roundtrip a failure through the error it raises, with its cause", () => {
+test("roundtrip failures", () => {
     const failure: Failure = {
         code: "CONFLICT",
         reason: "NAME_EXISTS",
@@ -91,7 +91,7 @@ test("roundtrip a failure through the error it raises, with its cause", () => {
     ]);
 });
 
-test("read a response's failure from its body, one without a reason as HTTP's, else from its status with its text", async () => {
+test("read response failures", async () => {
     const reasoned = Response.json(
         { code: "GONE", reason: "NOTE_MOVED", domain: "@destack/note", message: "moved away" },
         { status: 410 },
@@ -113,7 +113,7 @@ test("read a response's failure from its body, one without a reason as HTTP's, e
     ]);
 });
 
-test("read a suppressed failure as the original, naming the later one, and list its causes", () => {
+test("read suppressed failures", () => {
     // suppress a declared and an undeclared failure with a failed disposal
     const closing = new Error("sandbox gone");
     const later = new Error("compilers did not close", { cause: closing });
@@ -135,7 +135,7 @@ test("read a suppressed failure as the original, naming the later one, and list 
     ]);
 });
 
-test("list an aggregate's errors as its causes, each with its own", () => {
+test("list aggregate causes", () => {
     // gather two failures, one with a cause of its own
     const cause = new Error("disk full");
     const first = new Error("first close failed", { cause });
@@ -146,7 +146,7 @@ test("list an aggregate's errors as its causes, each with its own", () => {
     expect(Failure.causes(gathered)).toEqual([gathered, first, cause, second]);
 });
 
-test("read each status's HTTP reason code, else its class's", () => {
+test("read HTTP reason codes", () => {
     expect([401, 402, 403, 409, 410, 507].map((status) => CallErrorCode.of(status))).toEqual([
         "UNAUTHORIZED",
         "PAYMENT_REQUIRED",
@@ -157,7 +157,7 @@ test("read each status's HTTP reason code, else its class's", () => {
     ]);
 });
 
-test("read a refused connection as the peer unavailable, and that as transient", () => {
+test("read refused connections", () => {
     const refused = Failure.of(
         Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }),
     );
@@ -173,7 +173,7 @@ test("read a refused connection as the peer unavailable, and that as transient",
     ]);
 });
 
-test("declare domain, call, connection and status errors, and leave programming and internal errors undeclared", () => {
+test("declare error kinds", () => {
     const closed = Object.assign(new TypeError("the socket closed"), { code: "ConnectionClosed" });
     const reset = Object.assign(new Error("reset"), { code: "ECONNRESET" });
     const status = Object.assign(new Error("teapot"), { status: 418 });
@@ -196,7 +196,7 @@ test("declare domain, call, connection and status errors, and leave programming 
     ).toEqual([true, true, true, true, true, false, false, false, false]);
 });
 
-test("refuse for good with a declared failure no retry fixes, and leave lost, transient and undeclared failures to a retry", () => {
+test("refuse permanent failures", () => {
     const forbidden = Object.assign(new Error("no"), { status: 403 });
     const unavailable = Object.assign(new Error("starting"), { status: 503 });
     const reset = Object.assign(new Error("reset"), { code: "ECONNRESET" });
@@ -209,7 +209,7 @@ test("refuse for good with a declared failure no retry fixes, and leave lost, tr
     ).toEqual([true, true, false, false, false, false]);
 });
 
-test("describe a failure without a package's reason as HTTP's, its code its reason", () => {
+test("describe reasonless failures", () => {
     expect(Failure.http("NOT_FOUND", "no note")).toEqual({
         code: "NOT_FOUND",
         reason: "NOT_FOUND",
@@ -218,7 +218,7 @@ test("describe a failure without a package's reason as HTTP's, its code its reas
     });
 });
 
-test("accept reasons of constant-case words of at most 63 characters only", () => {
+test("validate reason names", () => {
     const reasons = ["NAME_EXISTS", "A", "name_taken", "NAME_", "N".repeat(63), "N".repeat(64)];
 
     expect(reasons.map((reason) => FailureReason.safeParse(reason).success)).toEqual([
@@ -231,7 +231,7 @@ test("accept reasons of constant-case words of at most 63 characters only", () =
     ]);
 });
 
-test("retry a lost race, a move, an outage and a limit that says when, and nothing else", () => {
+test("retry recoverable failures", () => {
     const reasons = [
         "REVISION_CONFLICT",
         "SCOPE_MOVED",
