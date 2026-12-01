@@ -270,7 +270,7 @@ function ActionChoices(properties: {
         value.kind !== "object"
             ? []
             : (value.types === "any"
-                  ? actions.clients().flatMap((node) => node.objects)
+                  ? actions.clients().flatMap((node) => node.$objects)
                   : value.types
               ).filter((type) => type.search !== undefined);
     const isSearched = searched.length > 0;
