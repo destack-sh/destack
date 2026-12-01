@@ -83,7 +83,7 @@ const COLLECTED_FILE = "collected";
 /** How often an idle open collects the store: daily, as Cargo's gc.auto.frequency defaults to. */
 const COLLECT_MILLISECONDS = 24 * 60 * 60_000;
 
-/** The most bytes a local store's blobs take: 10 GiB, three times a platform's 3 GB of builds. */
+/** The most bytes a local store takes with its trees: 10 GiB, about three platforms of builds. */
 const MAX_BYTES = 10 * 1024 ** 3;
 
 /** The directory of Destack's caches below the person's cache directory. */
@@ -818,9 +818,62 @@ export class LocalBuildStore
         // drop the unused cache entries and fit the size, then delete what nothing retains
         await this.cache.expire();
         await this.cache.evict(MAX_BYTES);
-        await this.blobs.collect(0);
+        await this.prune();
+
+        // delete the layers linking a build the store no longer has
+        const layers = join(this.directory, LAYERS_DIRECTORY);
+        for (const entry of await LocalBuildStore.#entries(layers, files)) {
+            const text = await files
+                .readTextFile(join(layers, entry, LAYER_INDEX))
+                .catch(FileSystemError.absent);
+            const written =
+                text === undefined ? undefined : JsonValue.object(JsonValue.parse(text));
+            const index =
+                written?.["formatVersion"] === LAYER_FORMAT
+                    ? BuildLayerIndex.parse(written)
+                    : undefined;
+            const builds = Object.keys(index?.builds ?? {}).map((each) => Digest.parse(each));
+            const isComplete =
+                index !== undefined && (await this.has(builds)).every((isStored) => isStored);
+            if (!isComplete) {
+                await files.remove(join(layers, entry), { recursive: true, force: true });
+            }
+        }
+    }
+
+    /** Count the bytes the store takes: its blobs, and the builds its trees and pool copy. */
+    override async size(): Promise<number> {
+        // read the builds the trees and the pool lay out, which the store still has
+        const { files } = this.environment;
+        const trees = await LocalBuildStore.#entries(this.trees, files);
+        const pooled = await LocalBuildStore.#entries(this.#pool, files);
+        const laid = [
+            ...trees.map((name) => BuildTree.manifestOf(name)),
+            ...pooled.map((name) => Digest.safeParse(name).data),
+        ];
+        const kept = await this.#stored(laid);
+
+        // add each laid-out copy's files to the blobs, once per build
+        const bytes = new Map<Digest, number>();
+        let total = await this.blobs.size();
+        for (const digest of laid) {
+            if (digest !== undefined && kept.has(digest)) {
+                const counted = bytes.get(digest) ?? (await this.#bytes(digest));
+                bytes.set(digest, counted);
+                total += counted;
+            }
+        }
+
+        return total;
+    }
+
+    /** Delete what nothing retains, with the trees and pooled copies of dropped builds. */
+    override async prune(): Promise<void> {
+        // delete the blobs nothing retains
+        await super.prune();
 
         // delete the trees of the builds whose manifests the store no longer has, whole or in part
+        const { files } = this.environment;
         const entries = await files.readDirectory(this.trees);
         const trees = entries
             .filter((entry) => entry.kind === "directory")
@@ -868,26 +921,14 @@ export class LocalBuildStore
                 await files.remove(join(this.#pool, entry.name), { recursive: true, force: true });
             }
         }
+    }
 
-        // delete the layers linking a build the store no longer has
-        const layers = join(this.directory, LAYERS_DIRECTORY);
-        for (const entry of await LocalBuildStore.#entries(layers, files)) {
-            const text = await files
-                .readTextFile(join(layers, entry, LAYER_INDEX))
-                .catch(FileSystemError.absent);
-            const written =
-                text === undefined ? undefined : JsonValue.object(JsonValue.parse(text));
-            const index =
-                written?.["formatVersion"] === LAYER_FORMAT
-                    ? BuildLayerIndex.parse(written)
-                    : undefined;
-            const builds = Object.keys(index?.builds ?? {}).map((each) => Digest.parse(each));
-            const isComplete =
-                index !== undefined && (await this.has(builds)).every((isStored) => isStored);
-            if (!isComplete) {
-                await files.remove(join(layers, entry), { recursive: true, force: true });
-            }
-        }
+    /** Count the bytes of a stored build's files, which a tree or the pool copies. */
+    async #bytes(digest: Digest): Promise<number> {
+        const reader = await super.contents(digest);
+        const references = await reader.references();
+
+        return references.reduce((total, file) => total + file.size, 0);
     }
 
     /** List a directory's entries by name, none for a directory that does not exist. */

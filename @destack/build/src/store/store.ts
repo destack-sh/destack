@@ -1268,6 +1268,16 @@ export class BuildStore<
         return reading;
     }
 
+    /** Count the bytes the store takes: its blobs. */
+    async size(): Promise<number> {
+        return await this.blobs.size();
+    }
+
+    /** Delete what nothing retains. */
+    async prune(): Promise<void> {
+        await this.blobs.collect(0);
+    }
+
     /** Read a build's manifest, verified and parsed once. */
     async get(digest: Digest): Promise<BuildManifest> {
         return (await this.contents(digest)).manifest;

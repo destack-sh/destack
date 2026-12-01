@@ -129,6 +129,36 @@ test("reopen one store", async () => {
     });
 });
 
+test("evict laid-out trees with their builds", async () => {
+    // store two builds a minute apart, and lay out the older one's tree
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const directory = await environment.files.makeTemporaryDirectory("test-stores-");
+    await using store = await LocalBuildStore.open(directory, environment);
+    const older = await store.put(await written("export const answer = 1;", environment.crypto));
+    await simulation.jump(simulation.clock.now() + 60_000);
+    const newer = await store.put(await written("export const answer = 2;", environment.crypto));
+    const tree = join(store.trees, older);
+    await environment.files.mkdir(tree, { recursive: true });
+
+    // count the tree as its build's files beside the blobs
+    const files = await (await store.contents(older)).references();
+    const blobs = await store.blobs.size();
+    const counted = await store.size();
+
+    // evict to the blobs alone, which drops the older build and prunes its tree
+    await store.cache.evict(blobs);
+    expect({
+        tree: counted - blobs,
+        stored: [await store.contains(older), await store.contains(newer)],
+        isTreeKept: await environment.files.exists(tree),
+    }).toEqual({
+        tree: files.reduce((total, file) => total + file.size, 0),
+        stored: [false, true],
+        isTreeKept: false,
+    });
+});
+
 test("place stored and layered files", async () => {
     // store a blob, and layer a build another store wrote to a distribution over the same store
     await using simulation = testSimulation();

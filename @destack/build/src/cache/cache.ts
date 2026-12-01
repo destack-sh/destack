@@ -161,17 +161,17 @@ export class BuildCache implements TransformCache {
         };
     }
 
-    /** Evict the least recently used entries and leases until the blobs fit a size, while alone. */
+    /** Evict the least recently used entries and leases until the store fits, while alone. */
     evict(maxBytes: number): Promise<void> {
         return this.#store.scope.span("destack.build.evict", {}, () => this.#evict(maxBytes));
     }
 
-    /** Drop the oldest share of entries the excess makes up, and collect, until the blobs fit. */
+    /** Drop the oldest share of entries the excess makes up, and prune, until the store fits. */
     async #evict(maxBytes: number): Promise<void> {
         for (
-            let size = await this.#store.blobs.size();
+            let size = await this.#store.size();
             size > maxBytes;
-            size = await this.#store.blobs.size()
+            size = await this.#store.size()
         ) {
             // take the excess share of least recently used entries, else the longest leased blobs
             const counted = await this.#store.database.select({ count: count() }).from(buildCache);
@@ -206,7 +206,7 @@ export class BuildCache implements TransformCache {
             }
 
             // delete what nothing retains at once, as no other process reads the store
-            await this.#store.blobs.collect(0);
+            await this.#store.prune();
         }
     }
 }
