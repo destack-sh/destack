@@ -123,7 +123,7 @@ export const DistributionManifest = Object.assign(manifest, {
             else if (conflict !== undefined) {
                 throw PackageError.of(
                     "DISTRIBUTION_INVALID",
-                    `distribution is invalid: it has two '${conflict}' images of '${shown}'`,
+                    `distribution is invalid: has two '${conflict}' images of '${shown}'`,
                 );
             }
 

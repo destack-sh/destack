@@ -57,7 +57,7 @@ test("encode a module's declarations", async () => {
         refused: [
             "BAD_REQUEST",
             "INSPECTION_INVALID",
-            `'src/a.ts' is invalid: it declares '${ELSEWHERE}:object:a', which belongs to another module`,
+            `'src/a.ts' is invalid: declares '${ELSEWHERE}:object:a', which belongs to another module`,
         ],
     });
 });

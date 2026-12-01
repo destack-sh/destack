@@ -302,7 +302,7 @@ export function defineScenario<Step, Observation, Globals, Instance>(
     if (REPETITION in parameters) {
         throw PackageError.of(
             "DEFINITION_INVALID",
-            `scenario '${name}' is invalid: it declares a parameter '${REPETITION}', the repetition each step takes`,
+            `scenario '${name}' is invalid: declares a parameter '${REPETITION}', the repetition each step takes`,
         );
     }
     const unknown = Reference.names([definition.when, definition.then]).find(
@@ -311,7 +311,7 @@ export function defineScenario<Step, Observation, Globals, Instance>(
     if (unknown !== undefined) {
         throw PackageError.of(
             "DEFINITION_INVALID",
-            `scenario '${name}' is invalid: it refers to '${unknown}', which is none of its parameters`,
+            `scenario '${name}' is invalid: unknown parameter '${unknown}'`,
         );
     }
     const when = definition.when.map((step) => Reference.resolve(step, parameters));
@@ -345,10 +345,7 @@ export function defineScenario<Step, Observation, Globals, Instance>(
 function requireSteps(name: string, when: readonly unknown[], interaction: Interaction): void {
     // require a step
     if (when.length === 0) {
-        throw PackageError.of(
-            "DEFINITION_INVALID",
-            `scenario '${name}' is invalid: it has no steps`,
-        );
+        throw PackageError.of("DEFINITION_INVALID", `scenario '${name}' is invalid: missing steps`);
     }
 
     // parse each step as the shared set step, one of the interaction's, or an operation of one
@@ -373,7 +370,7 @@ function requireSteps(name: string, when: readonly unknown[], interaction: Inter
         if (entry.operation !== undefined && !OperationName.safeParse(entry.operation).success) {
             throw PackageError.of(
                 "DEFINITION_INVALID",
-                `scenario '${name}' is invalid: '${label}' names no object and verb`,
+                `scenario '${name}' is invalid: missing object and verb`,
             );
         } else if (
             entry.times !== undefined &&
@@ -381,7 +378,7 @@ function requireSteps(name: string, when: readonly unknown[], interaction: Inter
         ) {
             throw PackageError.of(
                 "DEFINITION_INVALID",
-                `scenario '${name}' is invalid: it repeats '${label}' no times`,
+                `scenario '${name}' is invalid: '${label}' repeats zero times`,
             );
         } else if (
             entry.warmup !== undefined &&
@@ -389,7 +386,7 @@ function requireSteps(name: string, when: readonly unknown[], interaction: Inter
         ) {
             throw PackageError.of(
                 "DEFINITION_INVALID",
-                `scenario '${name}' is invalid: it warms '${label}' up a negative or partial number of times`,
+                `scenario '${name}' is invalid: warms '${label}' up a negative or partial number of times`,
             );
         }
     }
@@ -400,7 +397,7 @@ function requireSteps(name: string, when: readonly unknown[], interaction: Inter
     if (repeated !== undefined) {
         throw PackageError.of(
             "DEFINITION_INVALID",
-            `scenario '${name}' is invalid: it names '${repeated}' twice`,
+            `scenario '${name}' is invalid: names '${repeated}' twice`,
         );
     }
 }
@@ -435,7 +432,7 @@ function requireExamples(name: string, when: readonly unknown[], given: Given): 
     if (unnamed !== undefined) {
         throw PackageError.of(
             "DEFINITION_INVALID",
-            `scenario '${name}' is invalid: it sets properties but does not pick one given example`,
+            `scenario '${name}' is invalid: sets properties but does not pick one given example`,
         );
     }
 }

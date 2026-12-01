@@ -87,7 +87,7 @@ export function defineExample<Of, Instance = never>(
     if (!isProperties<Of>(properties)) {
         throw PackageError.of(
             "DEFINITION_INVALID",
-            `example '${name}' is invalid: it sets properties that are not JSON`,
+            `example '${name}' is invalid: sets properties that are not JSON`,
         );
     }
 
@@ -125,7 +125,7 @@ export function requireDescription(kind: string, name: string, description: Mess
     if (description.source.trim() === "") {
         throw PackageError.of(
             "DEFINITION_INVALID",
-            `${kind} '${name}' is invalid: it needs a description`,
+            `${kind} '${name}' is invalid: needs a description`,
         );
     }
 }

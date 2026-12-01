@@ -35,7 +35,7 @@ test("read source's version", async () => {
         [
             "BAD_REQUEST",
             "VERSION_REQUIRED",
-            `source version of '${untagged}' is required: no release tag is reachable, so fetch the tags or set DESTACK_VERSION`,
+            `source version of '${untagged}' is required: missing release tag, so fetch the tags or set DESTACK_VERSION`,
         ],
     ]);
 });

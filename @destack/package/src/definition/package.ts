@@ -53,7 +53,7 @@ export const DeclarationName = Object.assign(declarationName, {
         // require a camelCase member
         if (!MEMBER_PATTERN.test(member)) {
             throw new TypeError(
-                `'${member}' is invalid: it must be camelCase, such as historyUnavailable`,
+                `'${member}' is invalid: must be camelCase, such as historyUnavailable`,
             );
         }
 
@@ -64,7 +64,7 @@ export const DeclarationName = Object.assign(declarationName, {
         const qualified = `${owner}.${member}`;
         if (!declarationName.safeParse(qualified).success) {
             throw new TypeError(
-                `'${qualified}' is invalid: it shows '${shown}', whose name is no declaration name`,
+                `'${qualified}' is invalid: shows '${shown}', whose name is no declaration name`,
             );
         }
 

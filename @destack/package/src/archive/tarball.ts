@@ -98,7 +98,7 @@ export const Tarball = {
     async *read(stream: ReadableStream<Uint8Array>): AsyncIterable<TarballEntry> {
         // read the archive's bytes through a cursor over its chunks
         await using reader = new ChunkReader(stream, () =>
-            PackageError.of("FILE_INVALID", "tarball is invalid: it ends before its last entry"),
+            PackageError.of("FILE_INVALID", "tarball is invalid: ends before its last entry"),
         );
 
         let path: string | undefined;
@@ -223,7 +223,7 @@ async function* blocks(entry: TarballEntry): AsyncGenerator<Uint8Array<ArrayBuff
     if (written !== entry.size) {
         throw PackageError.of(
             "FILE_INVALID",
-            `tarball entry is invalid: it has ${written} of ${entry.size} bytes`,
+            `tarball entry is invalid: has ${written} of ${entry.size} bytes`,
         );
     }
 

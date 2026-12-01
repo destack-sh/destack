@@ -50,7 +50,7 @@ export class HostModuleResolver {
         if (resolution === "unavailable") {
             throw PackageError.of(
                 "HOST_MODULE_INVALID",
-                `host module '${specifier}' is invalid: it is unavailable on '${this.runtime}', imported by '${importer ?? "the entry"}'`,
+                `host module '${specifier}' is invalid: unavailable on '${this.runtime}', imported by '${importer ?? "the entry"}'`,
             );
         }
 

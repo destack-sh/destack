@@ -127,7 +127,7 @@ test("refuse mismatched manifests", () => {
     ).toThrow(
         PackageError.of(
             "DISTRIBUTION_INVALID",
-            "distribution is invalid: it has two 'darwin-arm64' images of 'start@2.0.0 (app)'",
+            "distribution is invalid: has two 'darwin-arm64' images of 'start@2.0.0 (app)'",
         ),
     );
 });

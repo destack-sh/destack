@@ -42,7 +42,7 @@ export const SourceVersion = {
         if (tag === undefined) {
             throw PackageError.of(
                 "VERSION_REQUIRED",
-                `source version of '${directory}' is required: no release tag is reachable, so fetch the tags or set DESTACK_VERSION`,
+                `source version of '${directory}' is required: missing release tag, so fetch the tags or set DESTACK_VERSION`,
             );
         }
 

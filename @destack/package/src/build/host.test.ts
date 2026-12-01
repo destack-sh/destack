@@ -36,7 +36,7 @@ test("refuse missing kept modules", async () => {
     expect(await refusal(hosts.resolve("node:path", "/app/index.js"))).toEqual([
         "BAD_REQUEST",
         "HOST_MODULE_INVALID",
-        "host module 'node:path' is invalid: it is unavailable on 'browser', imported by '/app/index.js'",
+        "host module 'node:path' is invalid: unavailable on 'browser', imported by '/app/index.js'",
     ]);
 });
 

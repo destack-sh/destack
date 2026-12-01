@@ -145,7 +145,7 @@ export const PackageDefinition = Object.assign(definition, {
         if (kit !== undefined) {
             throw PackageError.of(
                 "DEFINITION_INVALID",
-                `export '${kit}' is invalid: a test kit compiles for no runtime`,
+                `export '${kit}' is invalid: test kit without a runtime`,
             );
         }
 
@@ -163,14 +163,14 @@ export const PackageDefinition = Object.assign(definition, {
         if (value.role === "app" && !isPackaged) {
             throw PackageError.of(
                 "EXPORT_INVALID",
-                `app '${name}' is invalid: it exports no ./package`,
+                `app '${name}' is invalid: missing ./package export`,
             );
         }
         // refuse a library's package
         else if (value.role === "library" && isPackaged) {
             throw PackageError.of(
                 "EXPORT_INVALID",
-                `library '${name}' is invalid: it exports ./package`,
+                `library '${name}' is invalid: exports ./package`,
             );
         }
 
@@ -183,7 +183,7 @@ export const PackageDefinition = Object.assign(definition, {
         if (value.role === "app" && free !== undefined) {
             throw PackageError.of(
                 "EXPORT_INVALID",
-                `app '${name}' is invalid: it exports '${free}', outside the standard subpaths`,
+                `app '${name}' is invalid: exports '${free}', outside the standard subpaths`,
             );
         }
 
@@ -240,21 +240,21 @@ export const PackageDefinition = Object.assign(definition, {
         if (imported.role === "app" && isPrivate) {
             throw PackageError.of(
                 "DEPENDENCY_INVALID",
-                `'${importer.name}' is invalid: it imports '${specifier}', private to its app`,
+                `'${importer.name}' is invalid: imports '${specifier}', private to its app`,
             );
         }
         // refuse a test kit outside tests
         else if (isTestKit) {
             throw PackageError.of(
                 "DEPENDENCY_INVALID",
-                `'${importer.name}' is invalid: it imports '${specifier}' outside its tests`,
+                `'${importer.name}' is invalid: imports '${specifier}' outside its tests`,
             );
         }
         // refuse any app in a builtin, as the runtime never loads userland
         else if (importer.role === "builtin" && imported.role === "app") {
             throw PackageError.of(
                 "DEPENDENCY_INVALID",
-                `builtin '${importer.name}' is invalid: it imports app '${specifier}'`,
+                `builtin '${importer.name}' is invalid: imports app '${specifier}'`,
             );
         }
     },
@@ -270,7 +270,7 @@ export const PackageDefinition = Object.assign(definition, {
         if (runtimes === undefined) {
             throw PackageError.of(
                 "DEFINITION_INVALID",
-                `export '${name}' is invalid: it declares no runtimes`,
+                `export '${name}' is invalid: missing runtimes`,
             );
         }
 
@@ -324,7 +324,7 @@ function requireRuntimes(value: PackageDefinition): PackageDefinition {
     if (value.sandbox?.process !== undefined && !runtimes.includes("bun")) {
         throw PackageError.of(
             "DEFINITION_INVALID",
-            "process ability is invalid: it requires the bun runtime",
+            "process ability is invalid: requires the bun runtime",
         );
     }
 

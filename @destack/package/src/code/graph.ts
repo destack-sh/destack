@@ -27,7 +27,7 @@ export class ModuleGraph {
         if (!symbol) {
             throw PackageError.of(
                 "INSPECTION_INVALID",
-                `symbol '${reference.module}#${reference.name}' is invalid: it does not resolve`,
+                `symbol '${reference.module}#${reference.name}' is invalid: does not resolve`,
             );
         }
 
@@ -40,7 +40,7 @@ export class ModuleGraph {
         if (!exported) {
             throw PackageError.of(
                 "INSPECTION_INVALID",
-                `export '${module}#${name}' is invalid: it is unknown`,
+                `export '${module}#${name}' is invalid: unknown`,
             );
         }
 

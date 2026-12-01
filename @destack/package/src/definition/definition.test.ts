@@ -56,7 +56,7 @@ test("refuse invalid JSON", () => {
         }
     })();
 
-    expect(refused).toEqual(`definition '${PATH}' is invalid: it is no JSON`);
+    expect(refused).toEqual(`definition '${PATH}' is invalid: not a JSON`);
 });
 
 /** Write a destack.json listing extensions. */
@@ -118,17 +118,17 @@ test("refuse misplaced app parts", () => {
     // allow the importing package and tests everything, and an app only interfaces and libraries
     expect(outcomes).toEqual({
         builtin: [
-            "builtin '@destack/machine' is invalid: it imports app '@example/notes/client'",
-            "'@destack/machine' is invalid: it imports '@example/notes/server', private to its app",
-            "'@destack/machine' is invalid: it imports '@example/notes/provider/stripe', private to its app",
-            "'@destack/machine' is invalid: it imports '@example/kit/test' outside its tests",
+            "builtin '@destack/machine' is invalid: imports app '@example/notes/client'",
+            "'@destack/machine' is invalid: imports '@example/notes/server', private to its app",
+            "'@destack/machine' is invalid: imports '@example/notes/provider/stripe', private to its app",
+            "'@destack/machine' is invalid: imports '@example/kit/test' outside its tests",
             "allowed",
         ],
         app: [
             "allowed",
-            "'@example/board' is invalid: it imports '@example/notes/server', private to its app",
-            "'@example/board' is invalid: it imports '@example/notes/provider/stripe', private to its app",
-            "'@example/board' is invalid: it imports '@example/kit/test' outside its tests",
+            "'@example/board' is invalid: imports '@example/notes/server', private to its app",
+            "'@example/board' is invalid: imports '@example/notes/provider/stripe', private to its app",
+            "'@example/board' is invalid: imports '@example/kit/test' outside its tests",
             "allowed",
         ],
         test: ["allowed", "allowed", "allowed", "allowed", "allowed"],
@@ -136,7 +136,7 @@ test("refuse misplaced app parts", () => {
             "allowed",
             "allowed",
             "allowed",
-            "'@example/notes' is invalid: it imports '@example/kit/test' outside its tests",
+            "'@example/notes' is invalid: imports '@example/kit/test' outside its tests",
             "allowed",
         ],
     });
@@ -176,10 +176,10 @@ test("refuse invalid app subpaths", () => {
         builtin: outcome("builtin", [".", "./package", "./cloudflare"]),
     }).toEqual({
         app: "allowed",
-        unpackaged: "app '@example/notes' is invalid: it exports no ./package",
-        root: "app '@example/notes' is invalid: it exports '.', outside the standard subpaths",
-        free: "app '@example/notes' is invalid: it exports './oauth', outside the standard subpaths",
-        library: "library '@example/notes' is invalid: it exports ./package",
+        unpackaged: "app '@example/notes' is invalid: missing ./package export",
+        root: "app '@example/notes' is invalid: exports '.', outside the standard subpaths",
+        free: "app '@example/notes' is invalid: exports './oauth', outside the standard subpaths",
+        library: "library '@example/notes' is invalid: exports ./package",
         builtin: "allowed",
     });
 });

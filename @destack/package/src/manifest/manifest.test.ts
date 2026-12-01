@@ -73,7 +73,7 @@ test("read Destack package builds", async () => {
         [
             "BAD_REQUEST",
             "BUILD_INVALID",
-            "'zod@4.6.5' is invalid: it is an npm package build, not a Destack package build",
+            "'zod@4.6.5' is invalid: an npm package build, not a Destack package build",
         ],
     ]);
 });

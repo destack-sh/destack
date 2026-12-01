@@ -74,7 +74,7 @@ function merge(
         if (request !== undefined && limit !== undefined && request > limit) {
             throw PackageError.of(
                 "DEFINITION_INVALID",
-                `'${resource}' request is invalid: it exceeds its limit`,
+                `'${resource}' request is invalid: exceeds its limit`,
             );
         }
     }

@@ -50,11 +50,7 @@ test("refuse mismatched files", async () => {
             "file 'src/notes.js' is invalid: its digest does not match",
         ],
         ["BAD_REQUEST", "FILE_INVALID", "file 'src/notes.js' is invalid: its size does not match"],
-        [
-            "BAD_REQUEST",
-            "FILE_INVALID",
-            "package file 'src/missing.js' is invalid: it is not listed",
-        ],
+        ["BAD_REQUEST", "FILE_INVALID", "package file 'src/missing.js' is invalid: not listed"],
     ]);
 });
 
@@ -127,7 +123,7 @@ test("open remote builds safely", async () => {
     ).toEqual([
         "BAD_REQUEST",
         "FILE_INVALID",
-        "package URL is invalid: it must be HTTP without credentials, query or fragment",
+        "package URL is invalid: must be HTTP without credentials, query or fragment",
     ]);
     expect(
         await refusal(

@@ -124,10 +124,7 @@ export class BuildWriter {
     file(path: string): PackageFile {
         const file = this.#files.get(path);
         if (file === undefined) {
-            throw PackageError.of(
-                "FILE_INVALID",
-                `build file '${path}' is invalid: it is unwritten`,
-            );
+            throw PackageError.of("FILE_INVALID", `build file '${path}' is invalid: unwritten`);
         }
 
         return file;
@@ -216,7 +213,7 @@ export class BuildWriter {
         if (previous !== undefined && previous.digest !== file.digest) {
             throw PackageError.of(
                 "FILE_INVALID",
-                `build file '${file.path}' is invalid: it conflicts with another file at its path`,
+                `build file '${file.path}' is invalid: conflicts with another file at its path`,
             );
         }
 

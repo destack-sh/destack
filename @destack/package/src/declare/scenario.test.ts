@@ -90,9 +90,9 @@ test("refuse invalid operations", () => {
             ]),
         ),
     ]).toEqual([
-        "scenario 'createCounter.count' is invalid: 'count' names no object and verb",
-        "scenario 'createCounter.count' is invalid: it repeats 'counter.count' no times",
-        "scenario 'createCounter.count' is invalid: it names 'counter.count' twice",
+        "scenario 'createCounter.count' is invalid: missing object and verb",
+        "scenario 'createCounter.count' is invalid: 'counter.count' repeats zero times",
+        "scenario 'createCounter.count' is invalid: names 'counter.count' twice",
     ]);
 });
 
@@ -144,9 +144,9 @@ test("refuse unknown parameters", () => {
             ),
         ),
     ]).toEqual([
-        "scenario 'createCounter.count' is invalid: it refers to 'writes', which is none of its parameters",
-        "scenario 'createCounter.count' is invalid: it declares a parameter 'n', the repetition each step takes",
-        "scenario 'createCounter.count' is invalid: it refers to 'n', which is none of its parameters",
+        "scenario 'createCounter.count' is invalid: unknown parameter 'writes'",
+        "scenario 'createCounter.count' is invalid: declares a parameter 'n', the repetition each step takes",
+        "scenario 'createCounter.count' is invalid: unknown parameter 'n'",
     ]);
 });
 

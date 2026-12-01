@@ -253,10 +253,7 @@ export class BuildReader {
         );
         const file = listed.get(path);
         if (file === undefined) {
-            throw PackageError.of(
-                "FILE_INVALID",
-                `package file '${path}' is invalid: it is not listed`,
-            );
+            throw PackageError.of("FILE_INVALID", `package file '${path}' is invalid: not listed`);
         }
 
         return file;
@@ -362,7 +359,7 @@ export class BuildReader {
             if (!parsed.success) {
                 throw PackageError.of(
                     "FILE_INVALID",
-                    `list '${list.path}' is invalid: it does not have its format`,
+                    `list '${list.path}' is invalid: does not have its format`,
                 );
             }
         }
@@ -481,7 +478,7 @@ export class BuildReader {
         ) {
             throw PackageError.of(
                 "FILE_INVALID",
-                "package URL is invalid: it must be HTTP without credentials, query or fragment",
+                "package URL is invalid: must be HTTP without credentials, query or fragment",
             );
         }
         if (!base.pathname.endsWith("/")) {
