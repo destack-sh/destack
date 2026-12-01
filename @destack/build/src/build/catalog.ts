@@ -20,7 +20,7 @@ export async function compileCatalogs(
         if (!Catalog.isPath(path)) {
             throw BuildError.of(
                 "CATALOG_INVALID",
-                `catalog path '${path}' is invalid: it is not a catalog`,
+                `catalog path '${path}' is invalid: not a catalog`,
             );
         }
         // compile a source catalog, keeping one a build compiled already
@@ -33,11 +33,9 @@ export async function compileCatalogs(
                 ? Catalog.of(path, compiled.data, owner)
                 : Catalog.of(path, CatalogSource.compile(CatalogSource.parse(parsed)), owner);
         } catch (cause) {
-            throw BuildError.of(
-                "CATALOG_INVALID",
-                `catalog '${path}' is invalid: it does not parse`,
-                { cause },
-            );
+            throw BuildError.of("CATALOG_INVALID", `catalog '${path}' is invalid: does not parse`, {
+                cause,
+            });
         }
         catalogs.set(path, new TextEncoder().encode(JSON.stringify(catalog)));
     }

@@ -90,7 +90,7 @@ export class ConstructorCatalog {
         if (!("id" in owner)) {
             throw BuildError.of(
                 "INSPECTION_INVALID",
-                `package '${location.name}' is invalid: it has Destack declarations but no destack.json`,
+                `package '${location.name}' is invalid: missing destack.json`,
             );
         }
 
@@ -211,7 +211,7 @@ export class ConstructorCatalog {
         if (directory === undefined || entry === undefined) {
             throw BuildError.of(
                 "INSPECTION_INVALID",
-                `kind ${kind} is invalid: '${location.name}' describes it, but '${name}' does not declare it`,
+                `kind ${kind} is invalid: undeclared by '${name}'`,
             );
         }
         // refuse a stored package's kind outside the stored roots, as a stored root links what it requires
@@ -233,7 +233,7 @@ export class ConstructorCatalog {
         if (separator === -1) {
             throw BuildError.of(
                 "INSPECTION_INVALID",
-                `function reference '${reference}' is invalid: it is not an export`,
+                `function reference '${reference}' is invalid: not an export`,
             );
         }
         const subpath = reference.slice(0, separator);

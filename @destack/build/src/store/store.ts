@@ -210,7 +210,7 @@ export const BuildObject = {
         if (!isKind || !digest.success) {
             throw BuildError.of(
                 "OBJECT_INVALID",
-                `object '${path}' is invalid: it must be a kind and a digest`,
+                `object '${path}' is invalid: must be a kind and a digest`,
             );
         }
 
@@ -716,7 +716,7 @@ export class BuildStore<
                 if (!recorded.has(subject)) {
                     throw BuildError.of(
                         "OBJECT_INVALID",
-                        `attachment '${file.path}' of build '${subject}' is invalid: it must arrive with its build`,
+                        `attachment '${file.path}' of build '${subject}' is invalid: must arrive with its build`,
                     );
                 }
                 attached.set(subject, [...(attached.get(subject) ?? []), file]);
@@ -786,7 +786,7 @@ export class BuildStore<
             else if (entry.size > MAX_WRITE_BYTES) {
                 throw BuildError.of(
                     "OBJECT_INVALID",
-                    `object '${object.digest}' is invalid: it exceeds ${MAX_WRITE_BYTES} bytes`,
+                    `object '${object.digest}' is invalid: exceeds ${MAX_WRITE_BYTES} bytes`,
                 );
             }
             // read it into the pack
@@ -1694,7 +1694,7 @@ export class BuildStore<
             if ((await Digest.of(bytes, this.environment.crypto)) !== digest) {
                 throw BuildError.of(
                     "DIGEST_INVALID",
-                    `object is invalid: it does not match its digest '${digest}'`,
+                    `object is invalid: does not match its digest '${digest}'`,
                 );
             }
         }
@@ -1740,7 +1740,7 @@ export class BuildStore<
         if (unlisted !== undefined) {
             throw BuildError.of(
                 "MANIFEST_BLOB_INVALID",
-                `build '${unlisted.digest}' is invalid: it lists '${unlisted.file.path}', which was not uploaded`,
+                `build '${unlisted.digest}' is invalid: lists '${unlisted.file.path}', which was not uploaded`,
             );
         }
 
@@ -1958,7 +1958,7 @@ export class BuildStore<
         if (absent !== undefined) {
             throw BuildError.of(
                 "MANIFEST_BLOB_INVALID",
-                `build '${digest}' is invalid: it lists '${absent.path}', which was not uploaded`,
+                `build '${digest}' is invalid: lists '${absent.path}', which was not uploaded`,
             );
         }
     }
@@ -2069,13 +2069,13 @@ function requireDistinctPaths(list: readonly PackageFile[]): void {
         if (file.path === MANIFEST_PATH || file.path.startsWith(`${MANIFEST_PATH}/`)) {
             throw BuildError.of(
                 "MANIFEST_INVALID",
-                `build path '${file.path}' is invalid: it is reserved`,
+                `build path '${file.path}' is invalid: reserved`,
             );
         }
         if (paths.has(file.path)) {
             throw BuildError.of(
                 "MANIFEST_INVALID",
-                `package file '${file.path}' is invalid: it is a duplicate`,
+                `package file '${file.path}' is invalid: a duplicate`,
             );
         }
         paths.add(file.path);

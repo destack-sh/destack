@@ -99,14 +99,14 @@ test.concurrent("ship a package's catalogs", async () => {
     expect(await refusal(misnamed)).toEqual([
         "BAD_REQUEST",
         "CATALOG_INVALID",
-        "catalog 'locale/de.json' is invalid: it does not parse",
+        "catalog 'locale/de.json' is invalid: does not parse",
     ]);
     await write("de.json", { ...german, package: "package-01996ab0-0000-7000-8000-0000000000aa" });
     const foreign = input.build(library.request);
     expect(await refusal(foreign)).toEqual([
         "BAD_REQUEST",
         "CATALOG_INVALID",
-        "catalog 'locale/de.json' is invalid: it does not parse",
+        "catalog 'locale/de.json' is invalid: does not parse",
     ]);
     expect(shipped).toEqual([{ package: owner, locale: "de", messages: { a1: "Notiz" } }]);
 });
@@ -372,7 +372,7 @@ test("refuse stale caches", async () => {
         refused: [
             "CONFLICT",
             "SOURCE_CONFLICT",
-            `cannot build '${LIBRARY}': it changed while it built`,
+            `cannot build '${LIBRARY}': changed while it built`,
         ],
         source: edited,
     });
@@ -431,7 +431,7 @@ test("build against outside releases", async () => {
         refused: [
             "BAD_REQUEST",
             "DEPENDENCY_INVALID",
-            `workspace is invalid: it requires Destack packages '${LIBRARY}' outside it and has no release resolver for them`,
+            `workspace is invalid: missing release resolver for Destack packages '${LIBRARY}'`,
         ],
         asked: [LIBRARY],
         requires: { [LIBRARY]: "workspace:*" },

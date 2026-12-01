@@ -356,7 +356,7 @@ test("load listed extensions", async () => {
     expect(await refusal(extensions())).toEqual([
         "BAD_REQUEST",
         "EXTENSION_INVALID",
-        "extension '@fixture/other' listed by '@fixture/site' is invalid: it declares no build extension",
+        "extension '@fixture/other' listed by '@fixture/site' is invalid: missing build extension",
     ]);
 
     // refuse a lockfile member whose directory is missing
@@ -377,7 +377,7 @@ test("load listed extensions", async () => {
     expect(await refusal(members())).toEqual([
         "BAD_REQUEST",
         "DEPENDENCY_INVALID",
-        "dependency '@fixture/absent' of '@fixture/site' is invalid: it is missing",
+        "dependency '@fixture/absent' of '@fixture/site' is invalid: missing",
     ]);
 
     // load the tool's extension, not the leaf's it requires, and build the tool's closure first
@@ -431,7 +431,7 @@ test("refuse undeclared generated imports", async () => {
     expect(await refusal(compiler.build(request))).toEqual([
         "BAD_REQUEST",
         "DEPENDENCY_INVALID",
-        "runtime dependency '@fixture/leaf' of '\0virtual:@fixture/leaf/barrel' is invalid: it is undeclared",
+        "runtime dependency '@fixture/leaf' of '\0virtual:@fixture/leaf/barrel' is invalid: undeclared",
     ]);
 
     // build the application on the leaf's build once it declares the leaf at runtime

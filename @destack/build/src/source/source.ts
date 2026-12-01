@@ -208,10 +208,7 @@ async function readPackageSource(
 
     // require at least one runtime or type export
     if (!Object.keys(exports).length && !Object.keys(types).length) {
-        throw PackageError.of(
-            "TARGET_INVALID",
-            `runtime '${runtime}' is invalid: it has no exports`,
-        );
+        throw PackageError.of("TARGET_INVALID", `runtime '${runtime}' is invalid: missing exports`);
     }
 
     // compile the commands the package installs into its whole Bun output
@@ -245,7 +242,7 @@ function isCompiled(
     if (!isSelected && name !== "." && !name.startsWith("./")) {
         throw PackageError.of(
             "DEFINITION_INVALID",
-            `export '${name}' is invalid: it must be a valid export name`,
+            `export '${name}' is invalid: must be a valid export name`,
         );
     }
 
@@ -277,7 +274,7 @@ function selectType(entry: PackageExport, conditions: ReadonlySet<string>): stri
     if (!type.startsWith("./")) {
         throw PackageError.of(
             "DEFINITION_INVALID",
-            `type export path ${type} is invalid: it must be a relative path`,
+            `type export path ${type} is invalid: must be a relative path`,
         );
     }
 
@@ -294,7 +291,7 @@ function selectModule(entry: PackageExport, conditions: ReadonlySet<string>): st
     if (!path.startsWith("./") || isAbsolute(path)) {
         throw PackageError.of(
             "DEFINITION_INVALID",
-            `export path '${path}' is invalid: it must be a relative path`,
+            `export path '${path}' is invalid: must be a relative path`,
         );
     }
 
@@ -363,7 +360,7 @@ export async function readPackageJson(
         if (!Object.hasOwn(packageJson.peerDependencies, name)) {
             throw PackageError.of(
                 "DEPENDENCY_INVALID",
-                `peer dependency '${name}' is invalid: it is undeclared`,
+                `peer dependency '${name}' is invalid: undeclared`,
             );
         }
     }
@@ -392,7 +389,7 @@ async function expandPatterns(
         else if (typeof entry !== "string" || !entry.includes("*")) {
             throw PackageError.of(
                 "DEFINITION_INVALID",
-                `pattern export '${name}' is invalid: it must map to one pattern target`,
+                `pattern export '${name}' is invalid: must map to one pattern target`,
             );
         }
         // key each file the target matches by the text its wildcard stands for
@@ -433,7 +430,7 @@ export function mapExports(packageJson: PackageJson): Readonly<Record<string, Pa
     if (authored === undefined) {
         throw PackageError.of(
             "DEFINITION_INVALID",
-            "package build is invalid: it requires package.json exports",
+            "package build is invalid: requires package.json exports",
         );
     }
 
@@ -463,7 +460,7 @@ export function selectExport(
     else if (value === undefined) {
         throw PackageError.of(
             "DEFINITION_INVALID",
-            "package export definition is invalid: it must match its schema",
+            "package export definition is invalid: must match its schema",
         );
     }
 

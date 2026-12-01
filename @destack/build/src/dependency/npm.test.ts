@@ -414,11 +414,11 @@ test("build native addons for Bun", async () => {
     expect(await refusal(build("missing"))).toEqual([
         "BAD_REQUEST",
         "DEPENDENCY_INVALID",
-        "dependency 'absent' of 'missing@1.0.0' is invalid: it is missing",
+        "dependency 'absent' of 'missing@1.0.0' is invalid: missing",
     ]);
     expect(await refusal(build("first"))).toEqual([
         "BAD_REQUEST",
         "DEPENDENCY_INVALID",
-        `npm dependency '${copy(root, "first")}' is invalid: it is part of a dependency cycle`,
+        `npm dependency '${copy(root, "first")}' is invalid: part of a dependency cycle`,
     ]);
 });

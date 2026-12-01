@@ -113,7 +113,7 @@ test("place npm packages with peers", async () => {
         lacking: [
             "BAD_REQUEST",
             "DEPENDENCY_INVALID",
-            "peer 'core' of 'renderer' is invalid: its dependent does not provide it",
+            "peer 'core' of 'renderer' is invalid: missing in its dependent",
         ],
     });
 });
@@ -218,7 +218,7 @@ test("guard internal exports", async () => {
         outside: [
             "BAD_REQUEST",
             "DEPENDENCY_INVALID",
-            "dependency '@example/store/server' is invalid: it is internal to the platform",
+            "dependency '@example/store/server' is invalid: internal to the platform",
         ],
         within: "done",
     });

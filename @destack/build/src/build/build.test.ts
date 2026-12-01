@@ -74,8 +74,8 @@ test("read one module per runtime", async () => {
                 workerd: { kind: "module", runtime: "workerd" },
             },
             { browser: { kind: "module", runtime: "browser" } },
-            "export './test' is invalid: a test kit compiles for no runtime",
-            "export '.' is invalid: it declares no runtimes",
+            "export './test' is invalid: test kit without a runtime",
+            "export '.' is invalid: missing runtimes",
         ]);
     } finally {
         await files.remove(directory, { recursive: true });

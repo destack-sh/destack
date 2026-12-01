@@ -63,7 +63,7 @@ test("replace a definition's title", () => {
 
     // expect the title replaced in place, and each module without one literal title refused
     const message =
-        "template source 'src/package.ts' is invalid: it must define its package with one literal title";
+        "template source 'src/package.ts' is invalid: must define its package with one literal title";
     expect([
         replaceTitle("src/package.ts", defined, "Notes `beta`"),
         refused("export default definePackage({ title: t`A ${name}` });\n"),

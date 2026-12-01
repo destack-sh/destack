@@ -166,7 +166,7 @@ export async function readDirectory(
             } else {
                 throw BuildError.of(
                     "ASSET_INVALID",
-                    `directory entry '${name}' in '${directory}' is invalid: it is not supported`,
+                    `directory entry '${name}' in '${directory}' is invalid: not supported`,
                 );
             }
         }

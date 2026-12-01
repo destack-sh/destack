@@ -374,7 +374,7 @@ export class BuildTree {
                 if (!declared.isOptional && visit.links[peer] === undefined) {
                     throw BuildError.of(
                         "DEPENDENCY_INVALID",
-                        `peer '${peer}' of '${name}' is invalid: its dependent does not provide it`,
+                        `peer '${peer}' of '${name}' is invalid: missing in its dependent`,
                     );
                 }
             }
@@ -756,7 +756,7 @@ export class BuildTree {
         if (!this.#members.has(name) && this.#internal.get(name)?.has(subpath) === true) {
             throw BuildError.of(
                 "DEPENDENCY_INVALID",
-                `dependency '${specifier}' is invalid: it is internal to the platform`,
+                `dependency '${specifier}' is invalid: internal to the platform`,
             );
         }
     }
@@ -776,7 +776,7 @@ export class BuildTree {
         if (conditions === undefined) {
             throw BuildError.of(
                 "DEPENDENCY_INVALID",
-                `subpath '${subpath}' is invalid: '${name}' does not export it`,
+                `subpath '${subpath}' is invalid: missing export in '${name}'`,
             );
         }
 
@@ -874,12 +874,12 @@ export class BuildTree {
         } else if (only === undefined) {
             throw BuildError.of(
                 "DEPENDENCY_INVALID",
-                `npm package '${name}@${version}' is invalid: it is not installed`,
+                `npm package '${name}@${version}' is invalid: not installed`,
             );
         } else if (others.length > 0) {
             throw BuildError.of(
                 "DEPENDENCY_INVALID",
-                `npm package is invalid: it is installed with several peer sets '${entries.join(", ")}'`,
+                `npm package is invalid: installed with several peer sets '${entries.join(", ")}'`,
             );
         }
 

@@ -107,7 +107,7 @@ export function collectDefinitions(
             if (!exported.has(id.name)) {
                 throw BuildError.of(
                     "DECLARATION_INVALID",
-                    `declared '${id.name}' is invalid: '${file}' does not export it`,
+                    `declared '${id.name}' is invalid: missing export in '${file}'`,
                 );
             }
 
@@ -130,7 +130,7 @@ export function collectDefinitions(
         if (kind !== undefined) {
             throw BuildError.of(
                 "INSPECTION_INVALID",
-                `definition ${kind} at '${file}:${String(node.start)}' is invalid: it must initialize a module-level constant`,
+                `definition ${kind} at '${file}:${String(node.start)}' is invalid: must initialize a module-level constant`,
             );
         }
         pending.push(...children(node));
@@ -381,7 +381,7 @@ export class DefinitionFields {
     #error(requirement: string): FamilyError<BuildReason> {
         return BuildError.of(
             "INSPECTION_INVALID",
-            `definition ${this.#kind} '${this.location}' is invalid: it requires '${requirement}'`,
+            `definition ${this.#kind} '${this.location}' is invalid: requires '${requirement}'`,
         );
     }
 }

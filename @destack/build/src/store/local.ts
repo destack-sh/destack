@@ -717,7 +717,7 @@ export class LocalBuildStore
             if (stored === undefined) {
                 throw BuildError.of(
                     "DEPENDENCY_INVALID",
-                    `build '${needed}' of image root '${image.root}' is invalid: it is missing from the store`,
+                    `build '${needed}' of image root '${image.root}' is invalid: missing from the store`,
                 );
             }
 
@@ -971,7 +971,7 @@ export class LocalBuildStore
         if (named === "") {
             throw BuildError.of(
                 "CACHE_DIRECTORY_INVALID",
-                "DESTACK_CACHE_DIRECTORY is invalid: it is empty",
+                "DESTACK_CACHE_DIRECTORY is invalid: empty",
             );
         }
         const cache = named ?? join(await environment.files.cacheDirectory(), CACHE_DIRECTORY);

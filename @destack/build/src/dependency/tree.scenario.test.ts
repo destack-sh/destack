@@ -121,9 +121,9 @@ test("refuse invalid dependencies", async () => {
             ),
         );
         expect(refusals).toEqual([
-            "runtime dependency '@fixture/undeclared' is invalid: it is undeclared",
-            "dependency resolution of '@fixture/pinned' is invalid: it differs from the installation",
-            "dependency '@fixture/server' is invalid: it is not supported on 'browser'",
+            "runtime dependency '@fixture/undeclared' is invalid: undeclared",
+            "dependency resolution of '@fixture/pinned' is invalid: differs from the installation",
+            "dependency '@fixture/server' is invalid: not supported on 'browser'",
         ]);
     } finally {
         await server.close();
@@ -180,7 +180,7 @@ test("refuse unsupported dependencies", async () => {
     ).toEqual([
         "BAD_REQUEST",
         "RUNTIME_MODULE_INVALID",
-        `dependency '@fixture/server' of '${join(await files.realPath(directory), "src", "server.ts")}' is invalid: it has no 'browser' module`,
+        `dependency '@fixture/server' of '${join(await files.realPath(directory), "src", "server.ts")}' is invalid: missing 'browser' module`,
     ]);
 });
 
@@ -304,6 +304,6 @@ test("refuse star export cycles", async () => {
     ).toEqual([
         "BAD_REQUEST",
         "INSPECTION_INVALID",
-        "export * chain 'src/left.ts -> src/right.ts -> src/left.ts' is invalid: it is a cycle",
+        "export * chain 'src/left.ts -> src/right.ts -> src/left.ts' is invalid: a cycle",
     ]);
 });

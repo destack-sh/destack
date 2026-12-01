@@ -235,7 +235,7 @@ export class Workspace {
             if (Object.keys(authored.dependencies ?? {}).length > 0) {
                 throw BuildError.of(
                     "DEPENDENCY_INVALID",
-                    `dependencies of '${authored.name}' are invalid: it has no lockfile, so run bun install and commit bun.lock`,
+                    `dependencies of '${authored.name}' are invalid: missing lockfile, so run bun install and commit bun.lock`,
                 );
             }
 
@@ -392,7 +392,7 @@ export class Workspace {
         if (unlocked.length > 0) {
             throw BuildError.of(
                 "DEPENDENCY_INVALID",
-                `dependencies '${unlocked.join("', '")}' are invalid: bun.lock has no entry for them, so run bun install and commit bun.lock`,
+                `dependencies '${unlocked.join("', '")}' are invalid: missing from bun.lock, so run bun install and commit bun.lock`,
             );
         }
     }
@@ -624,7 +624,7 @@ export class Workspace {
         if (walk.visiting.has(from)) {
             throw BuildError.of(
                 "DEPENDENCY_INVALID",
-                `workspace dependency '${from}' is invalid: it is part of a dependency cycle`,
+                `workspace dependency '${from}' is invalid: part of a dependency cycle`,
             );
         }
         walk.visiting.add(from);
@@ -657,7 +657,7 @@ export class Workspace {
             if (resolved === undefined && !isOptional) {
                 throw BuildError.of(
                     "DEPENDENCY_INVALID",
-                    `dependency '${dependency}' of '${name}' is invalid: it is missing`,
+                    `dependency '${dependency}' of '${name}' is invalid: missing`,
                 );
             }
             // take a Destack member, compiled from its source
@@ -790,7 +790,7 @@ export class WorkspacePackage {
                 if (version !== undefined && !Version.meets(version, range)) {
                     throw BuildError.of(
                         "DEPENDENCY_INVALID",
-                        `dependency '${release.name}' of '${member.name}' is invalid: it requires '${range}' and the host provides '${version}'`,
+                        `dependency '${release.name}' of '${member.name}' is invalid: requires '${range}' and the host provides '${version}'`,
                     );
                 }
             }
@@ -808,7 +808,7 @@ export class WorkspacePackage {
             const names = [...required.keys()].toSorted().join(", ");
             throw BuildError.of(
                 "DEPENDENCY_INVALID",
-                `workspace is invalid: it requires Destack packages '${names}' outside it and has no release resolver for them`,
+                `workspace is invalid: missing release resolver for Destack packages '${names}'`,
             );
         }
 
@@ -1398,7 +1398,7 @@ export class WorkspacePackage {
         if ((await listed.identify(member.directory, UNREAD_FILES)) !== sources) {
             throw BuildError.of(
                 "SOURCE_CONFLICT",
-                `cannot build '${member.name}': it changed while it built`,
+                `cannot build '${member.name}': changed while it built`,
             );
         }
     }

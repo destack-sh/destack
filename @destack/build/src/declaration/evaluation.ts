@@ -245,7 +245,7 @@ export const Evaluation = {
             if (!exported.has(site)) {
                 throw BuildError.of(
                     "DECLARATION_INVALID",
-                    `declared '${name}' is invalid: '${owner.name}' does not export it`,
+                    `declared '${name}' is invalid: missing export in '${owner.name}'`,
                 );
             }
         }
@@ -512,7 +512,7 @@ function locateFunction(
     if (typeof path !== "string") {
         throw BuildError.of(
             "INSPECTION_INVALID",
-            `package '${inspector.directory}' is invalid: it exports no '${HOST_RUNTIME}' module at '${inspector.subpath}'`,
+            `package '${inspector.directory}' is invalid: missing '${HOST_RUNTIME}' module at '${inspector.subpath}'`,
         );
     }
 
@@ -538,7 +538,7 @@ async function evaluateEntry(
         const reason = reasonsOf(cause, project.directory).join("; ");
         throw BuildError.of(
             "INSPECTION_INVALID",
-            `declaration evaluation of '${project.packageJson.package.name}' is invalid: it failed with '${reason}'`,
+            `declaration evaluation of '${project.packageJson.package.name}' is invalid: failed with '${reason}'`,
             {
                 cause,
             },
@@ -568,7 +568,7 @@ async function bundleAndEvaluate(
     if (chunks.length !== 1 || chunk === undefined) {
         throw BuildError.of(
             "INSPECTION_INVALID",
-            "declaration evaluation is invalid: it requires one JavaScript module",
+            "declaration evaluation is invalid: requires one JavaScript module",
         );
     }
 
@@ -732,7 +732,7 @@ async function describeDeclaration(
         if (typeof functions.describe !== "function") {
             throw BuildError.of(
                 "INSPECTION_INVALID",
-                `kind ${kind.kind} is invalid: it has no describe function`,
+                `kind ${kind.kind} is invalid: missing describe function`,
             );
         }
         described = await Reflect.apply(functions.describe, undefined, [value]);
@@ -797,7 +797,7 @@ function requireDeclaringPackage(value: unknown, owner: PackageVersion, name: st
     if (stamped === undefined) {
         throw BuildError.of(
             "INSPECTION_INVALID",
-            `declaration '${name}' is invalid: it has no package`,
+            `declaration '${name}' is invalid: missing package`,
         );
     }
     // refuse a declaration of another package
@@ -839,7 +839,7 @@ function treePlugin(project: Project, program: Program): Plugin {
             } else if (modules !== undefined) {
                 throw BuildError.of(
                     "INSPECTION_INVALID",
-                    `specifier '${specifier}' is invalid: it has no '${[...new Set([HOST_RUNTIME, runtime])].join(" or ")}' module`,
+                    `specifier '${specifier}' is invalid: missing '${[...new Set([HOST_RUNTIME, runtime])].join(" or ")}' module`,
                 );
             }
 

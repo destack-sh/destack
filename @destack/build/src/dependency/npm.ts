@@ -89,7 +89,7 @@ export class NpmInstallation {
         if (visiting.has(directory)) {
             throw BuildError.of(
                 "DEPENDENCY_INVALID",
-                `npm dependency '${directory}' is invalid: it is part of a dependency cycle`,
+                `npm dependency '${directory}' is invalid: part of a dependency cycle`,
             );
         }
 
@@ -100,7 +100,7 @@ export class NpmInstallation {
         const key = `${manifest.name}@${manifest.version}`;
         const release = this.locked[key];
         if (release === undefined) {
-            throw BuildError.of("LOCKFILE_INVALID", `lockfile is invalid: it has no '${key}'`);
+            throw BuildError.of("LOCKFILE_INVALID", `lockfile is invalid: missing '${key}'`);
         }
 
         // open each installed package it requires
@@ -124,7 +124,7 @@ export class NpmInstallation {
             else if (installed === undefined) {
                 throw BuildError.of(
                     "DEPENDENCY_INVALID",
-                    `dependency '${name}' of '${key}' is invalid: it is missing`,
+                    `dependency '${name}' of '${key}' is invalid: missing`,
                 );
             }
             // open the installed one

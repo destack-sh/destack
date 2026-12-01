@@ -72,7 +72,7 @@ export async function loadExtensions(
             const named = dependent.package.name;
             throw BuildError.of(
                 "DEPENDENCY_INVALID",
-                `dependency '${name}' of '${named}' is invalid: it is missing`,
+                `dependency '${name}' of '${named}' is invalid: missing`,
             );
         }
         // take a Destack package's definition, walking a required one's runtime dependencies
@@ -97,7 +97,7 @@ export async function loadExtensions(
     if (unbuilt !== undefined) {
         throw BuildError.of(
             "EXTENSION_INVALID",
-            `extension '${unbuilt}' listed by '${root}' is invalid: it declares no build extension`,
+            `extension '${unbuilt}' listed by '${root}' is invalid: missing build extension`,
         );
     }
 
@@ -170,7 +170,7 @@ async function importExtension(
     if (separator === -1) {
         throw BuildError.of(
             "EXTENSION_INVALID",
-            `build '${build}' of '${name}' is invalid: '${name}' declares it but has no such export`,
+            `build '${build}' of '${name}' is invalid: missing export in '${name}'`,
         );
     }
     const subpath = build.slice(0, separator);
@@ -182,7 +182,7 @@ async function importExtension(
     if (typeof file !== "string") {
         throw BuildError.of(
             "EXTENSION_INVALID",
-            `package '${name}' is invalid: it exports no build module at '${subpath}'`,
+            `package '${name}' is invalid: missing build module at '${subpath}'`,
         );
     }
 
@@ -192,7 +192,7 @@ async function importExtension(
     if (typeof extension !== "object" || extension === null) {
         throw BuildError.of(
             "EXTENSION_INVALID",
-            `build extension '${exportName}' is invalid: '${name}' does not export it`,
+            `build extension '${exportName}' is invalid: missing export in '${name}'`,
         );
     }
 

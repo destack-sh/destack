@@ -69,7 +69,7 @@ export function moduleScriptPlugin(): Plugin {
                 if (referenced !== undefined) {
                     throw BuildError.of(
                         "ASSET_INVALID",
-                        `asset '${referenced}' in '${id}' is invalid: it is a module, so start it as new Worker(new URL(...)) or import it`,
+                        `asset '${referenced}' in '${id}' is invalid: a module, so start it as new Worker(new URL(...)) or import it`,
                     );
                 }
             },
@@ -122,7 +122,7 @@ export function directoryPlugin(
                     const entries = await listing.catch((cause: unknown) => {
                         throw BuildError.of(
                             "ASSET_INVALID",
-                            `directory referenced by '${id}' is invalid: it is unreadable`,
+                            `directory referenced by '${id}' is invalid: unreadable`,
                             { cause },
                         );
                     });
@@ -269,7 +269,7 @@ async function resolveDirectory(
     if (local === ".." || local.startsWith("../") || isAbsolute(local)) {
         throw BuildError.of(
             "ASSET_INVALID",
-            `directory import '${path}' is invalid: it is outside its package`,
+            `directory import '${path}' is invalid: outside its package`,
         );
     }
 
@@ -302,7 +302,7 @@ async function emitDirectory(
         anchor ??= { asset, parent: "../".repeat(name.split("/").length - 1) || "./" };
     }
     if (anchor === undefined) {
-        throw BuildError.of("ASSET_INVALID", `directory import '${path}' is invalid: it is empty`);
+        throw BuildError.of("ASSET_INVALID", `directory import '${path}' is invalid: empty`);
     }
 
     return `new URL(${JSON.stringify(anchor.parent)}, import.meta.ROLLUP_FILE_URL_${anchor.asset})`;

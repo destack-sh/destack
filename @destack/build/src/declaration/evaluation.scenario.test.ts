@@ -186,7 +186,7 @@ test("refuse unexported kinds", async () => {
     expect(await refusal(workspacePackage.build({ outputs: OUTPUTS }))).toEqual([
         "BAD_REQUEST",
         "INSPECTION_INVALID",
-        "declaration evaluation of '@example/owner' is invalid: it failed with '@example/owner/inspect#missing is not an exported function'",
+        "declaration evaluation of '@example/owner' is invalid: failed with '@example/owner/inspect#missing is not an exported function'",
     ]);
 });
 
@@ -207,7 +207,7 @@ test("report syntax errors", async () => {
     expect(await refusal(workspacePackage.build({ outputs: OUTPUTS }))).toEqual([
         "BAD_REQUEST",
         "INSPECTION_INVALID",
-        "declaration evaluation of '@example/app' is invalid: it failed with 'src/app.ts:3:14: Unexpected token'",
+        "declaration evaluation of '@example/app' is invalid: failed with 'src/app.ts:3:14: Unexpected token'",
     ]);
 });
 
@@ -365,6 +365,6 @@ void hidden;
     expect(await refusal(workspacePackage.build({ outputs: OUTPUTS }))).toEqual([
         "BAD_REQUEST",
         "DECLARATION_INVALID",
-        "declared 'hidden' is invalid: '@example/app' does not export it",
+        "declared 'hidden' is invalid: missing export in '@example/app'",
     ]);
 });

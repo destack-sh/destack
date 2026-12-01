@@ -49,7 +49,7 @@ export class Template {
             if ((await files.lstat(join(root, name))).kind !== "file") {
                 throw PackageError.of(
                     "FILE_INVALID",
-                    `template manifest '${name}' is invalid: it is not a regular file`,
+                    `template manifest '${name}' is invalid: not a regular file`,
                 );
             }
             contents.set(name, await files.readFile(join(root, name)));
@@ -59,10 +59,7 @@ export class Template {
             join(root, "destack.json"),
         );
         if (!definition.template) {
-            throw PackageError.of(
-                "DEFINITION_INVALID",
-                "template declaration is invalid: the package has none",
-            );
+            throw PackageError.of("DEFINITION_INVALID", "template declaration is invalid: missing");
         }
 
         // traverse declared paths while checking every parent for symbolic links
@@ -94,10 +91,7 @@ export class Template {
         const { manifest, definition } = this.#readDeclarations();
         const template = definition.template;
         if (!template) {
-            throw PackageError.of(
-                "DEFINITION_INVALID",
-                "template declaration is invalid: the package has none",
-            );
+            throw PackageError.of("DEFINITION_INVALID", "template declaration is invalid: missing");
         }
         parameters = TemplateInput.parse(parameters);
 
@@ -105,7 +99,7 @@ export class Template {
         if (parameters.id === definition.id) {
             throw PackageError.of(
                 "DEFINITION_INVALID",
-                "template instance is invalid: it requires a new package ID",
+                "template instance is invalid: requires a new package ID",
             );
         }
 
@@ -186,7 +180,7 @@ export class Template {
         if (!isTemplateManifest(manifest)) {
             throw PackageError.of(
                 "DEFINITION_INVALID",
-                "template package.json is invalid: it does not match its schema",
+                "template package.json is invalid: does not match its schema",
             );
         }
 
@@ -253,7 +247,7 @@ async function readDeclared(
             if (parent.kind !== "directory") {
                 throw PackageError.of(
                     "FILE_INVALID",
-                    `template parent of '${path}' is invalid: it is not a directory`,
+                    `template parent of '${path}' is invalid: not a directory`,
                 );
             }
         }
@@ -270,7 +264,7 @@ async function readDeclared(
         } else {
             throw PackageError.of(
                 "FILE_INVALID",
-                `template file '${path}' is invalid: it is not supported`,
+                `template file '${path}' is invalid: not supported`,
             );
         }
     }
@@ -290,7 +284,7 @@ function replaceDependencies(
     if (JSON.stringify(expected) !== JSON.stringify(selected)) {
         throw PackageError.of(
             "DEPENDENCY_INVALID",
-            "template dependency set is invalid: it does not match the declared selections",
+            "template dependency set is invalid: does not match the declared selections",
         );
     }
 
@@ -300,7 +294,7 @@ function replaceDependencies(
         if (typeof dependencies[original] !== "string") {
             throw PackageError.of(
                 "DEPENDENCY_INVALID",
-                `template dependency '${original}' is invalid: it is missing`,
+                `template dependency '${original}' is invalid: missing`,
             );
         }
         delete dependencies[original];
@@ -315,7 +309,7 @@ function replaceDependencies(
         ) {
             throw PackageError.of(
                 "DEPENDENCY_INVALID",
-                `template dependency '${replacement.name}' is invalid: it conflicts`,
+                `template dependency '${replacement.name}' is invalid: conflicts`,
             );
         }
         dependencies[replacement.name] = replacement.version;
@@ -348,10 +342,7 @@ function copyFiles(
     // require every declared path and both manifests
     for (const entry of declared) {
         if (![...files.keys()].some((path) => isWithin(path, entry))) {
-            throw PackageError.of(
-                "FILE_INVALID",
-                `template source '${entry}' is invalid: it is missing`,
-            );
+            throw PackageError.of("FILE_INVALID", `template source '${entry}' is invalid: missing`);
         }
     }
     requiredFile(files, "package.json");
@@ -383,7 +374,7 @@ function isWithin(path: string, entry: string): boolean {
 function requiredFile(files: ReadonlyMap<string, Uint8Array>, path: string): Uint8Array {
     const bytes = files.get(path);
     if (!bytes) {
-        throw PackageError.of("FILE_INVALID", `template file '${path}' is invalid: it is missing`);
+        throw PackageError.of("FILE_INVALID", `template file '${path}' is invalid: missing`);
     }
 
     return bytes;
@@ -395,7 +386,7 @@ function packageModule(manifest: TemplateManifest): string {
     if (typeof exported !== "string") {
         throw PackageError.of(
             "DEFINITION_INVALID",
-            `template '${manifest.name}' is invalid: it exports no ${PACKAGE_EXPORT} module`,
+            `template '${manifest.name}' is invalid: missing ${PACKAGE_EXPORT} module`,
         );
     }
 
@@ -445,7 +436,7 @@ export function replaceTitle(path: string, source: string, title: string): strin
     if (parsed.errors.length > 0 || titles.length !== 1 || element === undefined) {
         throw PackageError.of(
             "FILE_INVALID",
-            `template source '${path}' is invalid: it must define its package with one literal title`,
+            `template source '${path}' is invalid: must define its package with one literal title`,
         );
     }
 
@@ -466,7 +457,7 @@ export function replaceImports(
     if (parsed.errors.length) {
         throw PackageError.of(
             "FILE_INVALID",
-            `template source '${path}' is invalid: it does not parse`,
+            `template source '${path}' is invalid: does not parse`,
         );
     }
     const references: ESTree.StringLiteral[] = [];

@@ -115,7 +115,7 @@ void made;
         [
             "BAD_REQUEST",
             "DECLARATION_INVALID",
-            "declared 'hidden' is invalid: '@example/app' does not export it",
+            "declared 'hidden' is invalid: missing export in '@example/app'",
         ],
         ["greeting"],
     ]);

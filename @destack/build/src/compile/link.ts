@@ -558,7 +558,7 @@ export class BuildLink {
                 if (resolved === undefined && !isProvided) {
                     throw BuildError.of(
                         "DEPENDENCY_INVALID",
-                        `import '${specifier}' of '${importer}' is invalid: the image has no module for it`,
+                        `import '${specifier}' of '${importer}' is invalid: missing from the image`,
                     );
                 }
 

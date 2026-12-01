@@ -842,6 +842,6 @@ test("refuse empty cache directories", async () => {
     expect(await refusal(LocalBuildStore.user("test", environment))).toEqual([
         "BAD_REQUEST",
         "CACHE_DIRECTORY_INVALID",
-        "DESTACK_CACHE_DIRECTORY is invalid: it is empty",
+        "DESTACK_CACHE_DIRECTORY is invalid: empty",
     ]);
 });

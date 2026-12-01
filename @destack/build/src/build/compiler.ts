@@ -707,7 +707,7 @@ export class Compiler implements AsyncDisposable {
         ) {
             throw BuildError.of(
                 "TIMEOUT_INVALID",
-                "compiler timeout is invalid: it must be a positive 32-bit integer of milliseconds",
+                "compiler timeout is invalid: must be a positive 32-bit integer of milliseconds",
             );
         }
         if (signal?.aborted === true) {

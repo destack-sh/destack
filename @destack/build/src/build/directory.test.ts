@@ -37,7 +37,7 @@ test("write each path once", async () => {
         different: [
             "BAD_REQUEST",
             "FILE_INVALID",
-            "build file 'src/stack/stack.css' is invalid: it conflicts with another file at its path",
+            "build file 'src/stack/stack.css' is invalid: conflicts with another file at its path",
         ],
     });
 });

@@ -31,7 +31,7 @@ test("refuse frozen installs without locks", async () => {
         locked: [
             "BAD_REQUEST",
             "DEPENDENCY_INVALID",
-            "dependencies of '@ada/notes' are invalid: it has no lockfile, so run bun install and commit bun.lock",
+            "dependencies of '@ada/notes' are invalid: missing lockfile, so run bun install and commit bun.lock",
         ],
         bare: undefined,
     });
@@ -256,6 +256,6 @@ test("resolve Destack scopes in the universe", async () => {
     ).toEqual([
         "BAD_REQUEST",
         "DEPENDENCY_INVALID",
-        "dependencies 'unlocked' are invalid: bun.lock has no entry for them, so run bun install and commit bun.lock",
+        "dependencies 'unlocked' are invalid: missing from bun.lock, so run bun install and commit bun.lock",
     ]);
 });

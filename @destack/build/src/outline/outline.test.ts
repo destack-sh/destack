@@ -177,7 +177,7 @@ test("resolve re-exports", async () => {
         broken: [
             "BAD_REQUEST",
             "INSPECTION_INVALID",
-            "export 'missing' of 'src/broken.ts' is invalid: it reaches no declaration",
+            "export 'missing' of 'src/broken.ts' is invalid: missing declaration",
         ],
     });
 });
@@ -217,6 +217,6 @@ test("refuse misplaced examples", async () => {
     expect(await refusal(outliner.outline(join(directory, "src/stray.ts")))).toEqual([
         "BAD_REQUEST",
         "INSPECTION_INVALID",
-        `definition example at 'src/stray.ts:${String(offset)}' is invalid: it must initialize a module-level constant`,
+        `definition example at 'src/stray.ts:${String(offset)}' is invalid: must initialize a module-level constant`,
     ]);
 });

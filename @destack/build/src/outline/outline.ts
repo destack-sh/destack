@@ -494,7 +494,7 @@ export class Outliner {
             if (symbol === undefined) {
                 throw BuildError.of(
                     "INSPECTION_INVALID",
-                    `export '${name}' of '${path}' is invalid: it reaches no declaration`,
+                    `export '${name}' of '${path}' is invalid: missing declaration`,
                 );
             }
             exports.set(name, symbol);
@@ -589,7 +589,7 @@ export class Outliner {
                 );
                 throw BuildError.of(
                     "INSPECTION_INVALID",
-                    `export * chain '${cycleOf(cycle)}' is invalid: it is a cycle`,
+                    `export * chain '${cycleOf(cycle)}' is invalid: a cycle`,
                 );
             } else if (target.packageId === packageId) {
                 await this.#requireAcyclic(each.file, [...chain, each.file], packageId);
@@ -738,7 +738,7 @@ export class Outliner {
             if (parent === directory) {
                 throw BuildError.of(
                     "INSPECTION_INVALID",
-                    `module in '${directory}' is invalid: it has no package`,
+                    `module in '${directory}' is invalid: missing package`,
                 );
             }
 

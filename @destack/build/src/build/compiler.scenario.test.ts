@@ -440,7 +440,7 @@ test("recover from invalid outputs", async () => {
     ).toEqual([
         "BAD_REQUEST",
         "OUTPUT_INVALID",
-        "output name 'Library' is invalid: it must be a valid name",
+        "output name 'Library' is invalid: must be a valid name",
     ]);
 
     // build the same package again with the same compiler after rejected requests

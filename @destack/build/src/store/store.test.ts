@@ -381,7 +381,7 @@ test("attach and collect files", async () => {
     // refuse a file the store lacks, and read each attached index back
     const missing = { ...live.file, digest: Digest.parse("c".repeat(64)) };
     await expect(store.attach(live.manifest, [missing])).rejects.toThrow(
-        `build '${live.manifest}' is invalid: it lists 'code.json', which was not uploaded`,
+        `build '${live.manifest}' is invalid: lists 'code.json', which was not uploaded`,
     );
     expect([
         await store.attachment(live.manifest, "code.json"),
@@ -1022,7 +1022,7 @@ test("refuse invalid pushes", async () => {
                 defined: false,
                 code: "BAD_REQUEST",
                 status: 400,
-                message: `build '${digest}' is invalid: it lists 'manifest/files.json', which was not uploaded`,
+                message: `build '${digest}' is invalid: lists 'manifest/files.json', which was not uploaded`,
                 reason: "MANIFEST_BLOB_INVALID",
                 domain: "@destack/build",
             },
@@ -1033,7 +1033,7 @@ test("refuse invalid pushes", async () => {
                 defined: false,
                 code: "BAD_REQUEST",
                 status: 400,
-                message: `object is invalid: it does not match its digest '${digest}'`,
+                message: `object is invalid: does not match its digest '${digest}'`,
                 reason: "DIGEST_INVALID",
                 domain: "@destack/build",
             },
@@ -1066,7 +1066,7 @@ test("refuse invalid pushes", async () => {
                 defined: false,
                 code: "BAD_REQUEST",
                 status: 400,
-                message: `object '${digest}' is invalid: it exceeds ${64 * chunk.byteLength} bytes`,
+                message: `object '${digest}' is invalid: exceeds ${64 * chunk.byteLength} bytes`,
                 reason: "OBJECT_INVALID",
                 domain: "@destack/build",
             },

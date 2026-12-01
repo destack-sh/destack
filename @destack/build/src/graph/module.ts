@@ -66,7 +66,7 @@ export function describeGraph(
     if (stray !== undefined) {
         throw BuildError.of(
             "DECLARATION_INVALID",
-            `declared '${stray.moniker}' is invalid: its module is no package module`,
+            `declared '${stray.moniker}' is invalid: not in a package module`,
         );
     }
 

@@ -21,7 +21,7 @@ export function stringifyDescription(value: unknown, indent = 0): string {
         return JSON.stringify(value, replacer, indent);
     } catch (error) {
         if (error instanceof TypeError) {
-            throw BuildError.of("INSPECTION_INVALID", "inspection value is invalid: it is cyclic", {
+            throw BuildError.of("INSPECTION_INVALID", "inspection value is invalid: cyclic", {
                 cause: error,
             });
         }
@@ -44,7 +44,7 @@ function checkValue(holder: object, key: string, raw: unknown, path: string): vo
     else if (typeof raw !== "object") {
         throw BuildError.of(
             "INSPECTION_INVALID",
-            `inspection value at '${path}' is invalid: it is not JSON`,
+            `inspection value at '${path}' is invalid: not JSON`,
         );
     }
 
@@ -54,12 +54,12 @@ function checkValue(holder: object, key: string, raw: unknown, path: string): vo
     if ((prototype !== plain && prototype !== null) || Object.hasOwn(raw, "toJSON")) {
         throw BuildError.of(
             "INSPECTION_INVALID",
-            `inspection object at '${path}' is invalid: it is not JSON`,
+            `inspection object at '${path}' is invalid: not JSON`,
         );
     } else if (Object.getOwnPropertySymbols(raw).length > 0) {
         throw BuildError.of(
             "INSPECTION_INVALID",
-            `inspection property at '${path}' is invalid: it is not JSON`,
+            `inspection property at '${path}' is invalid: not JSON`,
         );
     }
 }

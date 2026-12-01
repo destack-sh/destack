@@ -623,7 +623,7 @@ export class NpmConversion {
         if (match === null && isCommonJS) {
             throw BuildError.of(
                 "BUNDLE_INVALID",
-                `CommonJS export of '${id}' is invalid: it is unrecognized`,
+                `CommonJS export of '${id}' is invalid: unrecognized`,
             );
         }
         // leave an ES module

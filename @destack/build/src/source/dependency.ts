@@ -71,7 +71,7 @@ export async function modulePackage(
 
     throw BuildError.of(
         "DEPENDENCY_INVALID",
-        `module '${directory}' is invalid: it has no package declaration`,
+        `module '${directory}' is invalid: missing package declaration`,
     );
 }
 
@@ -128,7 +128,7 @@ export function readLockedReleases(lockfile: BunLockfile): Record<string, NpmRel
         if (existing && JSON.stringify(existing) !== JSON.stringify(release)) {
             throw BuildError.of(
                 "LOCKFILE_INVALID",
-                `locked dependency '${key}' is invalid: it conflicts with another lock`,
+                `locked dependency '${key}' is invalid: conflicts with another lock`,
             );
         }
         releases[key] = release;
@@ -150,7 +150,7 @@ function readLockedRelease(id: string, entry: LockedPackage): NpmRelease | undef
     if (separator < 1 || integrity === undefined || integrity === "") {
         throw BuildError.of(
             "LOCKFILE_INVALID",
-            `locked dependency '${id}' is invalid: it is not supported`,
+            `locked dependency '${id}' is invalid: not supported`,
         );
     }
 
@@ -162,7 +162,7 @@ function readLockedRelease(id: string, entry: LockedPackage): NpmRelease | undef
         if (position < 0) {
             throw BuildError.of(
                 "LOCKFILE_INVALID",
-                `registry location '${location}' is invalid: it is not supported`,
+                `registry location '${location}' is invalid: not supported`,
             );
         }
         registry = location.slice(0, position + 1);
@@ -211,10 +211,7 @@ export function isAuthored(root: string, file: string): boolean {
 export async function readLockfile(directory: string, files: FileSystem): Promise<BunLockfile> {
     const lockfile = await readLockfileMaybe(directory, files);
     if (lockfile === undefined) {
-        throw BuildError.of(
-            "LOCKFILE_INVALID",
-            "lockfile is invalid: the package has no Bun lockfile",
-        );
+        throw BuildError.of("LOCKFILE_INVALID", "lockfile is invalid: missing Bun lockfile");
     }
 
     return lockfile;
@@ -235,7 +232,7 @@ function requireLockfileVersion(lockfile: BunLockfile): BunLockfile {
     if (lockfile.version !== LOCKFILE_VERSION) {
         throw BuildError.of(
             "LOCKFILE_INVALID",
-            `lockfile version '${lockfile.version}' of Bun is invalid: it is not supported`,
+            `lockfile version '${lockfile.version}' of Bun is invalid: not supported`,
         );
     }
 

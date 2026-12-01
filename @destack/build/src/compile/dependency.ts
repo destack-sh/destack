@@ -283,10 +283,7 @@ class DependencyRecorder {
         }
         const absolute = resolve(root, original);
         if (!(await isFile(absolute, this.resolver.files))) {
-            throw BuildError.of(
-                "ASSET_INVALID",
-                `asset file '${original}' is invalid: it is missing`,
-            );
+            throw BuildError.of("ASSET_INVALID", `asset file '${original}' is invalid: missing`);
         }
 
         // attribute assets read by CSS plugins without creating JavaScript modules
@@ -408,7 +405,7 @@ class DependencyRecorder {
         if (snapshot.kind !== "source") {
             throw BuildError.of(
                 "DEPENDENCY_INVALID",
-                `dependency resolution of '${key}' is invalid: it conflicts`,
+                `dependency resolution of '${key}' is invalid: conflicts`,
             );
         }
 
@@ -451,7 +448,7 @@ class DependencyRecorder {
         ) {
             throw BuildError.of(
                 "DEPENDENCY_INVALID",
-                `${kind} dependency '${key}' is invalid: it must resolve to its installed release`,
+                `${kind} dependency '${key}' is invalid: must resolve to its installed release`,
             );
         }
 
@@ -466,7 +463,7 @@ function addFile(snapshot: SourceSnapshot, file: PackageFile): void {
     if (previous !== undefined && previous.digest !== file.digest) {
         throw BuildError.of(
             "SOURCE_CONFLICT",
-            `cannot build with dependency file '${file.path}': it changed during the build`,
+            `cannot build with dependency file '${file.path}': changed during the build`,
         );
     }
     if (previous !== undefined) {
@@ -665,7 +662,7 @@ function requireRuntime(
     if (selected && required && !required.includes(selected)) {
         throw BuildError.of(
             "RUNTIME_MODULE_INVALID",
-            `dependency '${specifier}' is invalid: it is not supported on '${selected}'`,
+            `dependency '${specifier}' is invalid: not supported on '${selected}'`,
         );
     }
 }
@@ -688,7 +685,7 @@ function requireDeclared(source: Project, importer: string, name: string, isShar
     if (!PackageJson.runtimeDependencies(packageJson).includes(name)) {
         throw BuildError.of(
             "DEPENDENCY_INVALID",
-            `runtime dependency '${name}' is invalid: it is undeclared`,
+            `runtime dependency '${name}' is invalid: undeclared`,
         );
     }
     // refuse a module the compiler shares outside the peers, unless the package shares it itself
@@ -724,7 +721,7 @@ function requireSelected(
         if (selected.package.name !== owner.name || selected.package.version !== owner.version) {
             throw BuildError.of(
                 "DEPENDENCY_INVALID",
-                `dependency resolution of '${owner.name}' is invalid: it differs from the installation`,
+                `dependency resolution of '${owner.name}' is invalid: differs from the installation`,
             );
         }
     }
@@ -732,7 +729,7 @@ function requireSelected(
     else if (isDestack && path.split(sep).includes("node_modules")) {
         throw BuildError.of(
             "DEPENDENCY_INVALID",
-            `installed dependency '${key}' is invalid: it is unresolved`,
+            `installed dependency '${key}' is invalid: unresolved`,
         );
     }
 }

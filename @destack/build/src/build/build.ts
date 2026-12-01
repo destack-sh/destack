@@ -111,10 +111,7 @@ export class BuildCopy implements AsyncDisposable {
         }
         for (const path of references) {
             if (!paths.has(path)) {
-                throw PackageError.of(
-                    "FILE_INVALID",
-                    `build file '${path}' is invalid: it is missing`,
-                );
+                throw PackageError.of("FILE_INVALID", `build file '${path}' is invalid: missing`);
             }
         }
 
@@ -139,16 +136,10 @@ function requireDistinctPaths(list: readonly PackageFile[]): Set<string> {
     const paths = new Set<string>();
     for (const file of list) {
         if (file.path === MANIFEST_PATH || file.path.startsWith(`${MANIFEST_PATH}/`)) {
-            throw PackageError.of(
-                "FILE_INVALID",
-                `build path '${file.path}' is invalid: it is reserved`,
-            );
+            throw PackageError.of("FILE_INVALID", `build path '${file.path}' is invalid: reserved`);
         }
         if (paths.has(file.path)) {
-            throw PackageError.of(
-                "FILE_INVALID",
-                `file '${file.path}' is invalid: it is a duplicate`,
-            );
+            throw PackageError.of("FILE_INVALID", `file '${file.path}' is invalid: a duplicate`);
         }
         paths.add(file.path);
     }
@@ -159,7 +150,7 @@ function requireDistinctPaths(list: readonly PackageFile[]): Set<string> {
             if (paths.has(parent)) {
                 throw PackageError.of(
                     "FILE_INVALID",
-                    `file '${parent}' is invalid: it is also a directory`,
+                    `file '${parent}' is invalid: also a directory`,
                 );
             }
         }
@@ -176,7 +167,7 @@ function requireSeparateOutputs(manifest: BuildManifest, paths: ReadonlySet<stri
         if (directories.has(output.directory)) {
             throw PackageError.of(
                 "FILE_INVALID",
-                `output directory '${output.directory}' is invalid: it is a duplicate`,
+                `output directory '${output.directory}' is invalid: a duplicate`,
             );
         }
         directories.add(output.directory);
@@ -188,13 +179,13 @@ function requireSeparateOutputs(manifest: BuildManifest, paths: ReadonlySet<stri
             if (paths.has(path)) {
                 throw PackageError.of(
                     "FILE_INVALID",
-                    `output directory '${path}' is invalid: it is a file`,
+                    `output directory '${path}' is invalid: a file`,
                 );
             }
             if (path !== directory && directories.has(path)) {
                 throw PackageError.of(
                     "FILE_INVALID",
-                    `output directory '${path}' is invalid: it overlaps '${directory}'`,
+                    `output directory '${path}' is invalid: overlaps '${directory}'`,
                 );
             }
         }
@@ -212,7 +203,7 @@ function exportedPaths(
         if (!path.startsWith(`${output.directory}/`)) {
             throw PackageError.of(
                 "FILE_INVALID",
-                `export '${path}' is invalid: it is outside its output`,
+                `export '${path}' is invalid: outside its output`,
             );
         }
     }
@@ -297,7 +288,7 @@ export function outputsOf(
     if (unknown.length > 0) {
         throw BuildError.of(
             "OUTPUT_INVALID",
-            `output '${unknown.join(", ")}' is invalid: the package has no such output`,
+            `output '${unknown.join(", ")}' is invalid: unknown to the package`,
         );
     }
 

@@ -247,7 +247,7 @@ export class ModuleOutput implements Compilation {
         if (exported === undefined) {
             throw BuildError.of(
                 "DECLARATION_INVALID",
-                `declaration ${declaration.kind} '${declaration.name}' is invalid: it has no export`,
+                `declaration ${declaration.kind} '${declaration.name}' is invalid: missing export`,
             );
         }
 
@@ -265,7 +265,7 @@ export class ModuleOutput implements Compilation {
         if (this.#entries.has(entrypoint) || Object.hasOwn(this.project.exports, entrypoint)) {
             throw BuildError.of(
                 "ENTRY_INVALID",
-                `entrypoint '${entrypoint}' is invalid: it is a duplicate`,
+                `entrypoint '${entrypoint}' is invalid: a duplicate`,
             );
         }
         this.#entries.set(entrypoint, module);
@@ -1034,7 +1034,7 @@ export class ModuleOutput implements Compilation {
         if (!PackageJson.runtimeDependencies(packageJson).includes(dependency)) {
             throw BuildError.of(
                 "DEPENDENCY_INVALID",
-                `runtime dependency '${dependency}' of '${by}' is invalid: it is undeclared`,
+                `runtime dependency '${dependency}' of '${by}' is invalid: undeclared`,
             );
         }
 
@@ -1050,7 +1050,7 @@ export class ModuleOutput implements Compilation {
             if (modules !== undefined && modules[this.runtime] === undefined) {
                 throw BuildError.of(
                     "RUNTIME_MODULE_INVALID",
-                    `dependency '${specifier}' of '${by}' is invalid: it has no '${this.runtime}' module`,
+                    `dependency '${specifier}' of '${by}' is invalid: missing '${this.runtime}' module`,
                 );
             }
             compiled.destack.add(dependency);
@@ -1063,7 +1063,7 @@ export class ModuleOutput implements Compilation {
         else {
             throw BuildError.of(
                 "DEPENDENCY_INVALID",
-                `runtime dependency '${dependency}' is invalid: it is an npm package, which the dependency tree links`,
+                `runtime dependency '${dependency}' is invalid: an npm package, which the dependency tree links`,
             );
         }
 
@@ -1171,7 +1171,7 @@ export class ModuleOutput implements Compilation {
                 } else if (!isRuntimeModule(imported.path, this.runtime)) {
                     throw BuildError.of(
                         "RUNTIME_MODULE_INVALID",
-                        `external import '${imported.path}' of '${entrypoint}' is invalid: it is not supported on '${this.runtime}'`,
+                        `external import '${imported.path}' of '${entrypoint}' is invalid: not supported on '${this.runtime}'`,
                     );
                 }
             }
@@ -1404,7 +1404,7 @@ function merge(output: PackageOutput, described: OutputDescription): void {
 
     // add the example page, refusing a second
     if (described.example !== undefined && output.example !== undefined) {
-        throw BuildError.of("ENTRY_INVALID", "'example' entry is invalid: it is a duplicate");
+        throw BuildError.of("ENTRY_INVALID", "'example' entry is invalid: a duplicate");
     } else if (described.example !== undefined) {
         output.example = described.example;
     }
@@ -1420,7 +1420,7 @@ function mergeSection<Entry>(
         if (Object.hasOwn(target, name)) {
             throw BuildError.of(
                 "ENTRY_INVALID",
-                `'${section}' entry '${name}' is invalid: it is a duplicate`,
+                `'${section}' entry '${name}' is invalid: a duplicate`,
             );
         }
         target[name] = description;

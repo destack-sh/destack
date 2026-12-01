@@ -238,7 +238,7 @@ function describeCall(
     if (scopes.some((scope) => CONDITIONAL_KINDS.has(scope.type))) {
         throw BuildError.of(
             "INSPECTION_INVALID",
-            `test declaration at '${location}' is invalid: it requires module or suite scope`,
+            `test declaration at '${location}' is invalid: requires module or suite scope`,
         );
     }
 
@@ -248,7 +248,7 @@ function describeCall(
     if (name === undefined) {
         throw BuildError.of(
             "INSPECTION_INVALID",
-            `test declaration at '${location}' is invalid: it requires a literal title`,
+            `test declaration at '${location}' is invalid: requires a literal title`,
         );
     }
     const titles =
@@ -262,7 +262,7 @@ function describeCall(
         if (callback === undefined || !isInline) {
             throw BuildError.of(
                 "INSPECTION_INVALID",
-                `suite declaration at '${location}' is invalid: it requires an inline callback`,
+                `suite declaration at '${location}' is invalid: requires an inline callback`,
             );
         }
         suites.set(callback, [...titles, name]);

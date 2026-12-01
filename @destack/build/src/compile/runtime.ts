@@ -14,7 +14,7 @@ export function checkInputs(build: BuildDescription, runtime: Runtime): void {
         else if (input.runtimes && !input.runtimes.includes(runtime)) {
             throw BuildError.of(
                 "RUNTIME_MODULE_INVALID",
-                `module '${input.package ?? "source"}/${input.path}' is invalid: it is not supported on '${runtime}'`,
+                `module '${input.package ?? "source"}/${input.path}' is invalid: not supported on '${runtime}'`,
             );
         }
         // refuse computed imports on a runtime loading only the modules its deployment lists
@@ -25,7 +25,7 @@ export function checkInputs(build: BuildDescription, runtime: Runtime): void {
         ) {
             throw BuildError.of(
                 "DEPENDENCY_INVALID",
-                `runtime import set of '${input.path}' is invalid: it is unresolved`,
+                `runtime import set of '${input.path}' is invalid: unresolved`,
             );
         }
     }

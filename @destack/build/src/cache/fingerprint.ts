@@ -248,7 +248,7 @@ export class CompilerFingerprint {
         }
         throw BuildError.of(
             "DEPENDENCY_INVALID",
-            `module '${file}' is invalid: no package declares it`,
+            `module '${file}' is invalid: undeclared by any package`,
         );
     }
 }

@@ -554,7 +554,7 @@ export class CompilerWorker {
         if (entry === undefined) {
             throw BuildError.of(
                 "EXTENSION_INVALID",
-                `build '${build}' is invalid: no ${HOST_RUNTIME} output exports '${subpath}'`,
+                `build '${build}' is invalid: missing ${HOST_RUNTIME} output for '${subpath}'`,
             );
         }
 
@@ -962,7 +962,7 @@ export class CompilerWorker {
             if (installed === undefined) {
                 throw BuildError.of(
                     "DEPENDENCY_INVALID",
-                    `npm package '${name}' is invalid: it renders the pages but is not installed beside the package`,
+                    `npm package '${name}' is invalid: renders the pages but is not installed beside the package`,
                 );
             }
             await system.mkdir(dirname(join(modules, name)), { recursive: true });
@@ -1111,7 +1111,7 @@ function plan(
         if (!/^[a-z][a-z0-9-]*$/u.test(name)) {
             throw BuildError.of(
                 "OUTPUT_INVALID",
-                `output name '${name}' is invalid: it must be a valid name`,
+                `output name '${name}' is invalid: must be a valid name`,
             );
         }
     }
@@ -1121,7 +1121,7 @@ function plan(
     if (planned.has(PRERENDER_OUTPUT)) {
         throw BuildError.of(
             "OUTPUT_INVALID",
-            `output '${PRERENDER_OUTPUT}' is invalid: it is the build's prerender output`,
+            `output '${PRERENDER_OUTPUT}' is invalid: the build's prerender output`,
         );
     }
     if (prerendering !== undefined) {
