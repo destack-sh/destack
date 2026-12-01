@@ -266,7 +266,7 @@ export async function resolveHostname(hostname: string): Promise<readonly string
         (error: unknown) => {
             throw NetworkError.of(
                 "RESOLVE_UNAVAILABLE",
-                `host name '${hostname}' is unavailable: it did not resolve`,
+                `host name '${hostname}' is unavailable: did not resolve`,
                 {
                     cause: error,
                 },

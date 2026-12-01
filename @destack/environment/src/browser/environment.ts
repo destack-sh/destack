@@ -58,6 +58,6 @@ export const BrowserEnvironment = {
 function refuse(capability: BrowserCapability): never {
     throw BrowserError.of(
         "CAPABILITY_BLOCKED",
-        `cannot use browser '${capability}': a server render has no browser`,
+        `cannot use browser '${capability}': server render`,
     );
 }

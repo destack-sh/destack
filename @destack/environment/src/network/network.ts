@@ -165,7 +165,7 @@ export const Network: {
         if (first === undefined || internal !== undefined) {
             throw NetworkError.of(
                 "ADDRESS_PRIVATE_DENIED",
-                `host '${hostname}' is forbidden: it resolves to '${internal ?? "no address"}', outside the public network`,
+                `host '${hostname}' is forbidden: resolves to '${internal ?? "no address"}', outside the public network`,
             );
         }
 
@@ -282,7 +282,7 @@ function refuseUnsendable(request: Request, options: FetchOptions | undefined): 
     if (options?.isPublicOnly === true && !HostAddress.isPublic(hostname)) {
         throw NetworkError.of(
             "ADDRESS_PRIVATE_DENIED",
-            `host '${hostname}' is forbidden: it is outside the public network`,
+            `host '${hostname}' is forbidden: outside the public network`,
         );
     }
 }

@@ -348,7 +348,7 @@ export class SimulatedNetwork {
                 if (options?.isPublicOnly === true && isPrivate) {
                     throw NetworkError.of(
                         "ADDRESS_PRIVATE_DENIED",
-                        `host '${address.hostname}' is forbidden: it is outside the public network`,
+                        `host '${address.hostname}' is forbidden: outside the public network`,
                     );
                 }
 

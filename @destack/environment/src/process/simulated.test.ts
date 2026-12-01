@@ -27,7 +27,7 @@ test("report terminal size and raw mode", async () => {
     // switch the terminal to raw mode, and refuse it on the pipe
     terminal.stdin.setRawMode(true);
     expect(() => piped.stdin.setRawMode(true)).toThrow(
-        new TypeError("standard input is invalid: it is no terminal"),
+        new TypeError("standard input is invalid: not a terminal"),
     );
     expect({
         terminal: [terminal.stdout.columns, terminal.stdout.rows],

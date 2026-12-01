@@ -58,7 +58,7 @@ export class BunProcess implements Process {
             setRawMode: (isRaw) => {
                 // switch a terminal's mode, refusing a pipe, which has none
                 if (!process.stdin.isTTY) {
-                    throw new TypeError("standard input is invalid: it is no terminal");
+                    throw new TypeError("standard input is invalid: not a terminal");
                 }
                 process.stdin.setRawMode(isRaw);
             },

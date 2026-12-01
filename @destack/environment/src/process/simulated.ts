@@ -127,7 +127,7 @@ export class SimulatedProcess implements Process {
             setRawMode: () => {
                 // refuse a pipe, as a real process does
                 if (!isTerminal) {
-                    throw new TypeError("standard input is invalid: it is no terminal");
+                    throw new TypeError("standard input is invalid: not a terminal");
                 }
             },
         };

@@ -148,7 +148,7 @@ export const Navigation = {
         const refuse = (): never => {
             throw BrowserError.of(
                 "CAPABILITY_BLOCKED",
-                `cannot navigate from '${url}': a server render has no history`,
+                `cannot navigate from '${url}': server render`,
             );
         };
 
