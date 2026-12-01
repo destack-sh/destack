@@ -17,9 +17,9 @@ const ReceivedFailure = schema.looseObject({
 export type Refusal = "done" | readonly [code: string, reason: string, message: string];
 
 /** Answer a pending call's or a function's refusal as its code, reason and message, or "done". */
-export function refusal(pending: Promise<unknown> | (() => unknown)): Promise<Refusal> {
+export function refusal(pending: PromiseLike<unknown> | (() => unknown)): Promise<Refusal> {
     // run a function, refusing its throw like a rejection
-    const settled = typeof pending === "function" ? Promise.try(pending) : pending;
+    const settled = typeof pending === "function" ? Promise.try(pending) : Promise.resolve(pending);
 
     return settled.then(
         () => "done" as const,
