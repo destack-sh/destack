@@ -30,6 +30,7 @@ import {
 } from "../src/test/index.ts";
 import { CHECK_INTERVAL_MILLISECONDS } from "../src/installation/installation.ts";
 import { listing } from "@destack/account/object";
+import { UniverseOrigin } from "@destack/account/address";
 import { BuildStore } from "@destack/build/store";
 import stackPackage, { STACK_INSTALLATION } from "@destack/stack/package";
 import { t } from "@destack/locale";
@@ -731,6 +732,47 @@ test("list a public package on every machine, run its latest from the listing, a
         run: "2027.1.0",
         withdrawn: undefined,
     });
+});
+
+test("search the packages the universe lists by handle and role, as npm's registry answers any page", async () => {
+    // publish a release, then make the package public
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    await fixture.publish(
+        await fixtureBuild(ids.package, "2027.1.0", fixture.environment.crypto, "@example/notes"),
+    );
+    await fixture.visibility(ids.package, "public");
+    await fixture.simulation.idle();
+
+    // search the universe's registry by its handle, another handle, and its role
+    const { origin } = await fixture.machine.universe();
+    const registry = UniverseOrigin.npm(origin, await fixture.machine.universeId());
+    const handle = present(await fixture.machine.directory.handle(ids.account), "the handle");
+    const search = async (text: string) => {
+        const query = new URLSearchParams({ text });
+        const response = present(
+            await fixture.machine.serveUniverse(
+                new Request(`${registry}/-/v1/search?${query.toString()}`),
+            ),
+            "the search's answer",
+        );
+        const { objects } = schema
+            .looseObject({ objects: schema.array(schema.jsonObject()) })
+            .parse(await response.json());
+
+        return [response.headers.get("access-control-allow-origin"), objects];
+    };
+
+    // find it by its handle and as an app, readable from any page, and nothing for another handle
+    const notes = {
+        package: { name: `@${handle}/notes`, version: "2027.1.0" },
+        destack: { id: ids.package },
+    };
+    expect({
+        byHandle: await search(`scope:${handle}`),
+        asApp: await search(`scope:${handle} is:app`),
+        elsewhere: await search("scope:nobody"),
+    }).toEqual({ byHandle: ["*", [notes]], asApp: ["*", [notes]], elsewhere: ["*", []] });
 });
 
 test("open the build each package's installation in a space version, and none for a package the space does not install", async () => {

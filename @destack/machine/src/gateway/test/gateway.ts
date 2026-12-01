@@ -117,6 +117,7 @@ export function openGateway(
                 authorize: (audience, binding) => space.machine.authorize(audience, binding),
                 traffic: options.traffic ?? new Traffic(),
                 id: space.machine.id,
+                universeId: () => space.machine.universeId(),
                 clock: space.machine.clock,
                 domain: "localhost",
                 origin: space.machine.origin,

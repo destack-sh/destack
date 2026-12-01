@@ -122,6 +122,23 @@ const MACHINE_CALL_MILLISECONDS = 60_000;
 /** The latest release a public package's listing carries, null before its first. */
 const LISTED_LATEST = schema.looseObject({ latest: schema.string().nullable() });
 
+/** The npm search path below a universe's npm address, as npm's registry answers it. */
+const SEARCH_PATH = /^\/\.npm\/(universe-[^/]+)\/-\/v1\/search$/u;
+
+/** The most packages one search answers, as npm's registry caps its size parameter. */
+const SEARCH_SIZE = 250;
+
+/** The packages one search answers when it asks no size, as npm's registry defaults it. */
+const SEARCH_DEFAULT_SIZE = 20;
+
+/** The package fields a listing carries that a search reads. */
+const LISTED_PACKAGE = schema.looseObject({
+    name: schema.string(),
+    latest: schema.string().nullable(),
+    role: schema.string().exactOptional(),
+    description: schema.looseObject({ source: schema.string() }).nullable().exactOptional(),
+});
+
 /** The prefix of the root retaining a space's builds in its machine's builds. */
 const SPACE_ROOT_PREFIX = "space:";
 
@@ -1310,6 +1327,7 @@ export class Machine {
         const url = new URL(request.url);
         const [, id, path, handle] = NPM_PATH.exec(url.pathname) ?? [];
         const [, mirrorId, mirrorPath] = MIRROR_PATH.exec(url.pathname) ?? [];
+        const [, searchId] = SEARCH_PATH.exec(url.pathname) ?? [];
         const isUniverse = url.origin === (await this.universe()).origin;
         if (!isUniverse) {
             return undefined;
@@ -1321,6 +1339,10 @@ export class Machine {
         // answer a public package from the npm mirror
         else if (mirrorId !== undefined && mirrorPath !== undefined) {
             return await this.#serveMirror(request, mirrorId, mirrorPath);
+        }
+        // answer a search of the packages the universe lists, which any page may read
+        else if (searchId !== undefined) {
+            return await this.#search(url, searchId);
         }
         // leave every other path but npm's
         else if (path === undefined || handle === undefined) {
@@ -1367,6 +1389,75 @@ export class Machine {
                 this.environment.telemetry,
             );
         });
+    }
+
+    /** Answer npm's search over the public packages the directory lists. */
+    async #search(url: URL, id: string): Promise<Response> {
+        // answer 404 for another universe's npm address
+        if (id !== (await this.universeId())) {
+            return new Response(null, { status: 404 });
+        }
+
+        // read the query: a handle, a role, and the words the name or description has
+        const words = (url.searchParams.get("text") ?? "")
+            .toLowerCase()
+            .split(/\s+/u)
+            .filter(Boolean);
+        const scope = words.find((word) => word.startsWith("scope:"))?.slice("scope:".length);
+        const role = words.find((word) => word.startsWith("is:"))?.slice("is:".length);
+        const terms = words.filter((word) => !word.startsWith("scope:") && !word.startsWith("is:"));
+        const asked = url.searchParams.get("size");
+        const size = asked === null ? SEARCH_DEFAULT_SIZE : Number(asked);
+        if (!Number.isInteger(size) || size < 1) {
+            return new Response(null, { status: 400 });
+        }
+
+        // find the listed packages of the handle and role that hold every word
+        const listings = await this.directory.snapshot.read(accountObject.listing.table).findMany({
+            where: { objectType: ObjectTypeReference.key(packageObject.typeReference) },
+        });
+        const found = await Promise.all(
+            listings.map(async (listing) => {
+                // read the listed package under its owner's handle, matching it against the query
+                const fields = LISTED_PACKAGE.parse(listing.fields);
+                const handle = await this.directory.handle(listing.account.id);
+                const name = `@${handle}/${fields.name}`;
+                const description = fields.description?.source;
+                const text = `${name} ${description ?? ""}`.toLowerCase();
+                const isMatch =
+                    handle !== undefined &&
+                    fields.latest !== null &&
+                    (scope === undefined || handle === scope) &&
+                    (role === undefined || fields.role === role) &&
+                    terms.every((term) => text.includes(term));
+
+                return isMatch
+                    ? [
+                          {
+                              package: {
+                                  name,
+                                  version: fields.latest,
+                                  ...(description === undefined ? {} : { description }),
+                              },
+                              destack: { id: listing.objectId },
+                          },
+                      ]
+                    : [];
+            }),
+        );
+        const objects = found
+            .flat()
+            .toSorted((left, right) => left.package.name.localeCompare(right.package.name));
+
+        // answer as npm's registry does, readable from any page as public data
+        return Response.json(
+            {
+                objects: objects.slice(0, Math.min(size, SEARCH_SIZE)),
+                total: objects.length,
+                time: new Date(this.clock.now()).toUTCString(),
+            },
+            { headers: { "access-control-allow-origin": "*" } },
+        );
     }
 
     /** Answer a public package's listing or tarball from the npm mirror. */
