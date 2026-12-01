@@ -249,3 +249,21 @@ test("take a written value without a part a call completes, and still require th
         completed.input.safeParse({ scope: "space-1" }).success,
     ]).toEqual([true, false]);
 });
+
+test("refuse a written row storing a value's key without a part every value has", () => {
+    // store a whole target, and one without its scope
+    const whole = {
+        targetPackageId: "package-2",
+        targetType: "task",
+        targetScope: "space-1",
+        targetId: "task-1",
+    };
+    const missing = { ...whole, targetScope: null };
+
+    // take a whole value and no value, and refuse the one without its scope
+    links.requireStored(whole);
+    links.requireStored({ targetId: null });
+    expect(() => links.requireStored(missing)).toThrow(
+        new TypeError("value of 'target' is invalid: its column 'targetScope' is missing"),
+    );
+});

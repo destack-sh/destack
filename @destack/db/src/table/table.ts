@@ -788,6 +788,13 @@ export class TableDefinition<
         return { ...row, ...Object.fromEntries(filled) };
     }
 
+    /** Refuse a written row that stores a composite's key without a part every value has. */
+    requireStored(row: Readonly<Record<string, unknown>>): void {
+        for (const [name, composite] of Object.entries(this.composites)) {
+            composite.requireStored(name, row);
+        }
+    }
+
     /** Read a row as a record: each composite's columns as its one value. */
     record<Value extends JsonValue | ColumnValue | undefined>(
         row: Readonly<Record<string, Value>>,

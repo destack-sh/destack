@@ -132,7 +132,11 @@ export class MutationQuery<
         this: MutationQuery<Definition, Result, "insert">,
         values: InsertValue<Definition> | readonly InsertValue<Definition>[],
     ): MutationQuery<Definition, Result, "insert"> {
+        // refuse a record storing part of a composite value
         const records: readonly WriteRecord[] = Array.isArray(values) ? values : [values];
+        for (const record of records) {
+            this.state.table[TABLE].requireStored(record);
+        }
 
         return new MutationQuery({ ...this.state, records });
     }
