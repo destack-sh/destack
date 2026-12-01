@@ -347,10 +347,10 @@ export type PermissionReference = schema.Infer<typeof permissionReference>;
 
 /** A permission of an object type, and its key. */
 export const PermissionReference = Object.assign(permissionReference, {
-    /** Write the refusal of a caller without a permission on an object. */
+    /** Write the refusal of a caller without a permission on an object, or on a new one. */
     forbidden(
         permission: Pick<PermissionReference, "type" | "name">,
-        object: Pick<ObjectReference, "type" | "scope" | "id">,
+        object: Pick<ObjectReference, "type" | "scope"> & { readonly id: string | null },
         caller: Pick<Subject, "type" | "scope" | "id"> | undefined,
     ): string {
         // name the permission, the caller and the object, quoting each value
@@ -359,7 +359,10 @@ export const PermissionReference = Object.assign(permissionReference, {
             caller === undefined
                 ? "an anonymous caller"
                 : `${caller.type} '${caller.scope}/${caller.id}'`;
-        const on = `${object.type} '${object.scope}/${object.id}'`;
+        const on =
+            object.id === null
+                ? `a new ${object.type} in '${object.scope}'`
+                : `${object.type} '${object.scope}/${object.id}'`;
 
         return `permission '${denied}' is forbidden: ${who} cannot ${permission.name} ${on}`;
     },
@@ -367,12 +370,15 @@ export const PermissionReference = Object.assign(permissionReference, {
     /** Describe a refusal for its data: the permission, the object and the caller refused. */
     denial(
         permission: Pick<PermissionReference, "type" | "name">,
-        object: Pick<ObjectReference, "type" | "scope" | "id">,
+        object: Pick<ObjectReference, "type" | "scope"> & { readonly id: string | null },
         caller: Pick<Subject, "type" | "scope" | "id"> | undefined,
     ): Denial {
         return {
             permission: `${permission.type}.${permission.name}`,
-            object: `${object.type} ${object.scope}/${object.id}`,
+            object:
+                object.id === null
+                    ? `${object.type} ${object.scope}`
+                    : `${object.type} ${object.scope}/${object.id}`,
             caller:
                 caller === undefined ? "anonymous" : `${caller.type} ${caller.scope}/${caller.id}`,
         };

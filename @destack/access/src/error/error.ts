@@ -7,7 +7,7 @@ import type {} from "@destack/package/import-meta";
 export const Denial = schema.object({
     /** The refused permission, as `type.name`. */
     permission: schema.string(),
-    /** The object it was refused on, as `type scope/id`. */
+    /** The object it was refused on, as `type scope/id`, or `type scope` for a new one. */
     object: schema.string(),
     /** The caller refused, as `type scope/id`, or anonymous. */
     caller: schema.string(),
