@@ -57,6 +57,9 @@ const TRANSIENT_REPORT_ATTEMPTS = 4;
 /** How long a stopping loop waits for its passes: controller-runtime's 30 s shutdown default. */
 const STOP_MILLISECONDS = 30_000;
 
+/** The passes a key may run at one instant before its loop fails: a key converging takes a few. */
+const LIVELOCK_PASSES = 100;
+
 /** How long a reconciliation runs before it is logged as slow: 10 s, far past a pass's budget. */
 const SLOW_PASS_MILLISECONDS = 10_000;
 
@@ -356,6 +359,10 @@ export class ControlLoop {
     readonly #running = new Map<Job, Map<string, AbortController>>();
     /** Whether the loop is stopping. */
     #isStopping = false;
+    /** The instant the pass counts are for. */
+    #instant = -Infinity;
+    /** The passes each key ran at that instant, by controller and key. */
+    readonly #passes = new Map<string, number>();
     /** Each controller's latest listing, which the next one waits for. */
     readonly #listing = new Map<Job, Promise<void>>();
     /** The running reconciliations and follows. */
@@ -1912,6 +1919,28 @@ export class ControlLoop {
 
     /** Start a reconciliation or follow of a key. */
     #start(work: Pass): void {
+        // count the key's passes at this instant, starting over once the clock moves
+        const at = this.#clock.now();
+        if (at !== this.#instant) {
+            this.#instant = at;
+            this.#passes.clear();
+        }
+        const name = `${work.controller.name} ${work.key}`;
+        const passes = (this.#passes.get(name) ?? 0) + 1;
+        this.#passes.set(name, passes);
+
+        // fail a key that keeps passing without the clock moving, which no convergence needs
+        if (passes > LIVELOCK_PASSES) {
+            this.#failing.abort(
+                DatabaseError.of(
+                    "CONTROL_BROKEN",
+                    `control loop of '${this.database.state.name}' is broken: '${name}' passed ${LIVELOCK_PASSES} times without the clock moving`,
+                ),
+            );
+
+            return;
+        }
+
         // mark the key running with the controller aborting it
         const running = found(this.#running, work.controller);
         const stop = new AbortController();
