@@ -1,6 +1,6 @@
 import { through } from "@destack/access";
 import { space } from "@destack/account/object";
-import { defineObject, defineShape, field } from "@destack/object";
+import { defineObject, field } from "@destack/object";
 import { Commit, schema } from "@destack/schema";
 import { GitReference } from "@destack/git";
 import { repository } from "./repository.ts";
@@ -77,14 +77,3 @@ export const reference = defineObject(
         }),
     }),
 );
-
-/** The shape replicating one reference of a repository, stored in its forge's home. */
-export const referenceShape = defineShape({
-    name: "reference",
-    parameters: schema.object({
-        /** The followed reference. */
-        id: schema.identifier("reference"),
-    }),
-    objects: [repository, reference],
-    queries: ({ id }) => [reference.query({ where: { id }, with: { parent: true } })],
-});
