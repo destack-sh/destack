@@ -4,7 +4,7 @@ import { SigningKey } from "./key.ts";
 import { TrustedRoot } from "./root.ts";
 import { Metadata, MetadataKind } from "@tufjs/models";
 
-test("require independent RSA root signatures and both quorums during rotation", async () => {
+test("require root quorums", async () => {
     // run in a world paused at the system's time, near the wall clock TUF checks expiry on
     const world = TestUpdate.world().environment("test");
 

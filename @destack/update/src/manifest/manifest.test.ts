@@ -48,7 +48,7 @@ test.each([
     expect(await parsed).toEqual(["INTERNAL_SERVER_ERROR", "MANIFEST_BROKEN", message]);
 });
 
-test("encode a manifest one way whatever order its entries come in", () => {
+test("encode manifests canonically", () => {
     // build one manifest from entries in two orders
     const links = [{ path: "bin/destack", target: "../Destack/destack" }];
     const forward = new Manifest([file("a"), file("b/c")], links);

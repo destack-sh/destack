@@ -1,13 +1,15 @@
 import { Digest } from "@destack/schema";
-import { Profile } from "../release/index.ts";
+import { Profile, Release } from "../release/index.ts";
 import { testHost } from "@destack/test/host";
 import { join } from "node:path";
-import { afterAll, beforeAll, expect, test } from "@destack/test";
-import { Release } from "../release/index.ts";
+import { afterAll, beforeAll, expect, test, onTestFinished, refusal } from "@destack/test";
 import { createRootKey, TestUpdate } from "../test/index.ts";
 import { SignedRepository, type SigningKey } from "../publish/index.ts";
 import { Manifest } from "../manifest/manifest.ts";
-import { Distribution } from "./distribution.ts";
+import { Distribution, type DistributionEnvironment } from "./distribution.ts";
+import { Simulation } from "@destack/environment/simulation";
+import { testSimulation } from "@destack/object/test";
+import { testWorldOptions } from "@destack/test/world";
 
 /** Offline signers shared as immutable key material. */
 let rootKeys: SigningKey[];
@@ -23,7 +25,7 @@ afterAll(async () => {
     await testHost().files.remove(fixture, { recursive: true });
 });
 
-test("stage a newer release once, keeping it staged while none newer is published", async () => {
+test("stage a newer release once", async () => {
     // run 2026.9.0 of a distribution following the fixture's repository
     await using repository = await TestUpdate.open(
         fixture,
@@ -66,7 +68,7 @@ test("stage a newer release once, keeping it staged while none newer is publishe
     }
 });
 
-test("check a toolchain out once, from earlier toolchains before the feed, keeping it and the one before", async () => {
+test("check a toolchain out once", async () => {
     // run a distribution following the fixture's repository, its executable's resources beside it
     await using repository = await TestUpdate.open(
         fixture,
@@ -154,3 +156,173 @@ test("check a toolchain out once, from earlier toolchains before the feed, keepi
         await files.remove(home, { recursive: true });
     }
 });
+
+test("link desktop entries", async () => {
+    // give a Linux person a home with an activated archive release
+    const { files } = testSimulation().environment("setup");
+    const directory = await files.makeTemporaryDirectory("destack-menu-");
+    onTestFinished(() => files.remove(directory, { recursive: true, force: true }));
+    const data = join(directory, "share");
+    await using simulation = new Simulation({
+        world: testWorldOptions(),
+        seed: 1,
+        start: 0,
+        host: {
+            os: "linux",
+            architecture: "x64",
+            version: "6.8",
+            hostname: "linux",
+            home: directory,
+        },
+        process: {
+            arguments: [],
+            variables: { XDG_DATA_HOME: data, SHELL: "/bin/bash" },
+            workingDirectory: directory,
+            id: 1,
+            userId: 1000,
+            executable: join(directory, "destack"),
+            script: join(directory, "destack.js"),
+            runtime: { revision: "0".repeat(40), isStandalone: false },
+        },
+    });
+    const environment = simulation.environment("linux");
+    const release = join(directory, "release");
+    await files.mkdir(join(release, "Destack"), { recursive: true });
+    await files.mkdir(join(release, "bin"), { recursive: true });
+    await files.mkdir(join(release, "Destack", "helpers"));
+    await files.writeTextFile(join(release, "Destack", "helpers", "destack"), "launcher");
+    await files.symlink("../Destack/helpers/destack", join(release, "bin", "destack"));
+    await files.writeTextFile(
+        join(release, "Destack", "icon.svg"),
+        '<svg xmlns="http://www.w3.org/2000/svg"/>',
+    );
+
+    // link the release and local profiles, the release twice, then unlink the release twice
+    const record = { method: "archive" as const, application: join(release, "Destack") };
+    const published = distributionAt(join(directory, ".destack"), "release", environment);
+    const local = distributionAt(join(directory, ".destack-local"), "local", environment);
+    const machine = await published.link(record, { isShell: true });
+    await local.link(record, { isShell: true });
+    await published.link(record, { isShell: true });
+    const entry = await files.readTextFile(join(data, "applications/app.destack.desktop.desktop"));
+    const command = join(directory, ".destack", "bin", "destack");
+    const linked = {
+        target: await files.readLink(command),
+        launcher: await files.readTextFile(command),
+    };
+    await published.unlink({ isShell: true });
+    await published.unlink({ isShell: true });
+
+    // keep local's entry and icon, answer the archive's machine, and reach the launcher through the command
+    const names = async (path: string) =>
+        (await files.readDirectory(join(data, path))).map((found) => found.name);
+    expect({
+        machine,
+        linked,
+        entry,
+        applications: await names("applications"),
+        icons: await names("icons/hicolor/scalable/apps"),
+    }).toEqual({
+        machine: join(release, "bin", "destack"),
+        linked: { target: join(release, "bin", "destack"), launcher: "launcher" },
+        entry: `[Desktop Entry]\nType=Application\nName=Destack\nExec="${directory}/.destack/bin/destack" desktop %u\nIcon=app.destack.desktop\nTerminal=false\nCategories=Utility;Development;\nMimeType=x-scheme-handler/destack;\n`,
+        applications: ["app.destack.desktop.local.desktop"],
+        icons: ["app.destack.desktop.local.svg"],
+    });
+});
+
+/** Describe a profile's Linux distribution in a home. */
+function distributionAt(
+    home: string,
+    profile: "release" | "local",
+    environment: DistributionEnvironment,
+): Distribution {
+    return new Distribution({
+        home,
+        repository: new URL("https://download.destack.test/"),
+        root: Distribution.root(),
+        running: new Release("2026.9.0", "x86_64-unknown-linux-gnu"),
+        executable: join(home, "bin", "destack"),
+        applications: join(home, "Applications"),
+        profile: new Profile(profile),
+        environment,
+    });
+}
+
+test("keep the distribution record", async () => {
+    // keep the record apart from the executable distribution, in a home of its own
+    const environment = testSimulation().environment("test");
+    const directory = await environment.files.makeTemporaryDirectory("destack-registration-");
+    try {
+        const distribution = stableDistribution(directory, environment);
+        expect(await distribution.record()).toBeUndefined();
+        const original = {
+            method: "application" as const,
+            application: join(directory, "Destack.app"),
+        };
+        await distribution.register(original);
+        expect(await stableDistribution(directory, environment).record()).toEqual(original);
+
+        // keep the same installer when the person moves the application
+        const moved = { ...original, application: join(directory, "Applications/Destack.app") };
+        await distribution.register(moved);
+        await distribution.register(moved);
+        expect(await stableDistribution(directory, environment).record()).toEqual(moved);
+
+        // refuse another installer in the same home, keeping the record
+        expect(await refusal(distribution.register({ ...moved, method: "nsis" }))).toEqual([
+            "PRECONDITION_FAILED",
+            "INSTALLATION_METHOD_BLOCKED",
+            "cannot change the installation method: uninstall the existing installation first",
+        ]);
+        expect(await distribution.record()).toEqual(moved);
+    } finally {
+        await environment.files.remove(directory, { recursive: true });
+    }
+});
+
+test("install a Mac application", async () => {
+    // run the command inside a downloaded application, as the install script does
+    const environment = testSimulation().environment("test");
+    const directory = await environment.files.makeTemporaryDirectory("destack-application-");
+    try {
+        const download = join(directory, "download/Destack.app");
+        const distribution = new Distribution({
+            home: directory,
+            repository: new URL("https://download.destack.test/stable/"),
+            root: Distribution.root(),
+            running: new Release("2026.9.0", "aarch64-apple-darwin"),
+            executable: join(download, "Contents/Helpers/destack"),
+            applications: join(directory, "Applications"),
+            profile: new Profile("release"),
+            environment,
+        });
+        const unregistered = await distribution.application();
+
+        // follow the application to where the person moved it once registered
+        const moved = join(directory, "Moved/Destack.app");
+        await distribution.register({ method: "application", application: moved });
+
+        // expect the Applications folder before registration, never the downloaded bundle
+        expect({ unregistered, registered: await distribution.application() }).toEqual({
+            unregistered: join(directory, "Applications/Destack.app"),
+            registered: moved,
+        });
+    } finally {
+        await environment.files.remove(directory, { recursive: true });
+    }
+});
+
+/** Describe the stable distribution in a home, as a person's device keeps it. */
+function stableDistribution(home: string, environment: DistributionEnvironment): Distribution {
+    return new Distribution({
+        home,
+        repository: new URL("https://download.destack.test/stable/"),
+        root: Distribution.root(),
+        running: new Release("2026.9.0", "aarch64-apple-darwin"),
+        executable: join(home, "bin", "destack"),
+        applications: join(home, "Applications"),
+        profile: new Profile("release"),
+        environment,
+    });
+}

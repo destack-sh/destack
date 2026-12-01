@@ -3,7 +3,7 @@ import { expect, refusal, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { readPublicKey } from "./key.ts";
 
-test("refuse an RSA signing key shorter than 2048 bits", async () => {
+test("refuse short RSA keys", async () => {
     // generate a 1024-bit RSA-PSS key and read its public PEM
     const { crypto } = testHost();
     const algorithm = {

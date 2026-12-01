@@ -8,7 +8,7 @@ import type { Download } from "../repository/repository.ts";
 import { Release } from "../release/release.ts";
 import { Digest } from "@destack/schema";
 
-test("recover interrupted activation and retain both distributions", async () => {
+test("recover interrupted activation", async () => {
     const world = testSimulation().environment("test");
     const directory = await world.files.makeTemporaryDirectory("destack-activation-");
     try {
@@ -77,7 +77,7 @@ test("recover interrupted activation and retain both distributions", async () =>
     }
 });
 
-test("refuse a Mac activation without its application's absolute destination and identifier", async () => {
+test("refuse invalid Mac activations", async () => {
     // stage a Mac release in a world on a Mac
     const world = testSimulation().environment("test");
     const directory = await world.files.makeTemporaryDirectory("destack-mac-activation-");

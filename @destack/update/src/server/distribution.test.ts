@@ -29,7 +29,7 @@ afterAll(async () => {
     await testHost().files.remove(fixture, { recursive: true });
 });
 
-test("record a device's distribution once, stage the published release and offer restarting into it as the device, refusing another device", async () => {
+test("stage and offer a release", async () => {
     // run 2026.9.0 of a distribution following the fixture's repository
     await using repository = await TestUpdate.open(
         fixture,

@@ -6,7 +6,7 @@ import { expect, onTestFinished, test } from "@destack/test";
 import { ShellPath } from "./path.ts";
 import { testWorldOptions } from "@destack/test/world";
 
-test("register the terminal command once in the user's shell file, keeping their configuration, and remove exactly it", async () => {
+test("register the terminal command", async () => {
     // give a zsh user on macOS a home with a shell file of their own
     const { files } = testSimulation().environment("setup");
     const home = await files.makeTemporaryDirectory("destack-shell-");

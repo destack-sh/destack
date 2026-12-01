@@ -9,7 +9,7 @@ import { type Distribution, SignedRepository } from "./repository.ts";
 import { Manifest } from "../manifest/manifest.ts";
 import { COMMIT } from "../test/index.ts";
 
-test("renew freshness while preserving exact targets authorization", async () => {
+test("renew freshness", async () => {
     // run in a world paused at the system's time, near the wall clock TUF checks expiry on
     const world = TestUpdate.world().environment("test");
 
@@ -116,7 +116,7 @@ test("renew freshness while preserving exact targets authorization", async () =>
     }
 });
 
-test("publish a toolchain's files as blobs and no target, refusing files its manifest lacks", async () => {
+test("publish toolchain blobs", async () => {
     // sign a root over disposable ed25519 keys in a world paused near the wall clock
     const world = TestUpdate.world().environment("test");
     const roots = await Promise.all(

@@ -62,7 +62,7 @@ async function readStaged(updater: Updater): Promise<StagedRelease> {
     return staged;
 }
 
-test("retain staging across sessions and reject concurrent or stale activation", async () => {
+test("retain staging safely", async () => {
     // open an independent signed repository and installation
     await using repository = await TestUpdate.open(
         fixture,
@@ -130,7 +130,7 @@ test("retain staging across sessions and reject concurrent or stale activation",
         expect(await updater.check()).toBeUndefined();
     }
 });
-test("retry cancelled downloads, refuse a tampered blob, and fetch a tampered download's file again before staging", async () => {
+test("retry and verify downloads", async () => {
     // open an independent signed repository and installation
     await using repository = await TestUpdate.open(
         fixture,
@@ -205,7 +205,7 @@ test("retry cancelled downloads, refuse a tampered blob, and fetch a tampered do
     });
 });
 
-test("retain rotated trust across sessions and reject expired or rolled-back metadata", async () => {
+test("retain rotated trust", async () => {
     // retain the original timestamp before the repository rotates
     await using repository = await TestUpdate.open(
         fixture,
@@ -309,7 +309,7 @@ test("retain rotated trust across sessions and reject expired or rolled-back met
     }
 });
 
-test("preserve the installed release when signed replacements contradict its identity", async () => {
+test("preserve the installed release", async () => {
     // open an independent signed repository and installation
     await using repository = await TestUpdate.open(
         fixture,
