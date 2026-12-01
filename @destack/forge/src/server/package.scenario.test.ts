@@ -76,6 +76,7 @@ test("serve packages to npm", async () => {
         200,
         [
             "package/destack.json",
+            "package/destack.package.js",
             "package/package.json",
             "package/src/answer.ts",
             "package/src/index.ts",
