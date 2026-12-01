@@ -69,7 +69,7 @@ test("stage and offer a release", async () => {
             const call = present(action.call, "the action's call");
             const { items } = await served
                 .as(device)
-                .client(updatePackage)
+                .procedures(updatePackage)
                 .distribution.list({ deviceId, ...call.query() });
 
             return items.length === 1 ? [action.name] : [];
@@ -81,7 +81,7 @@ test("stage and offer a release", async () => {
     );
     const rows = await served.store.database.select().from(distribution.table);
     const refused = await refusal(
-        served.as(other).client(updatePackage).distribution.list({ deviceId }),
+        served.as(other).client(updatePackage).distribution.findMany({ scope: deviceId }),
     );
     expect({
         rows: rows.map((row) => [row.scope, row.installed, row.staged, row.status]),
