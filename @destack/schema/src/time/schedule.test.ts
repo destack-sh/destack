@@ -28,7 +28,7 @@ function daysOf(tasks: readonly ScheduleTask[]): [string, number, number][] {
     return tasks.map((task) => [task.key, task.start / DAY, task.end / DAY]);
 }
 
-test("find the critical path and each task's slack before the schedule's end", () => {
+test("find the critical path", () => {
     // every linked task drives the launch, and the review may slip until the launch
     const schedule = new Schedule(PLAN, LINKS);
 
@@ -43,7 +43,7 @@ test("find the critical path and each task's slack before the schedule's end", (
     });
 });
 
-test("push the tasks that wait on a moved task by their links' types and lags, leaving the rest", () => {
+test("push dependent tasks", () => {
     // design two days later pushes the build, the copy five days into it, and the launch after both
     const moved = new Schedule(PLAN, LINKS).move([{ key: "design", start: 2 * DAY, end: 5 * DAY }]);
 
@@ -55,14 +55,14 @@ test("push the tasks that wait on a moved task by their links' types and lags, l
     ]);
 });
 
-test("leave the tasks that wait on a task moved earlier where they are", () => {
+test("leave earlier-moved dependents", () => {
     // design a day earlier frees the build, which stays at its own dates
     const moved = new Schedule(PLAN, LINKS).move([{ key: "design", start: -DAY, end: 2 * DAY }]);
 
     expect(daysOf(moved)).toEqual([["design", -1, 2]]);
 });
 
-test("end a task with another's finish or start by finish-to-finish and start-to-finish links", () => {
+test("end by finish links", () => {
     // a two-day check ending with a five-day write, and a day of notes ending as the write starts
     const tasks: readonly ScheduleTask[] = [
         { key: "write", start: 0, end: 5 * DAY },
@@ -100,7 +100,7 @@ function repeatedOf(): Schedule<ScheduleTask> {
     return new Schedule([...PLAN, { key: "design", start: 0, end: DAY }], LINKS);
 }
 
-test("allow one link per pair of tasks the schedule has, closing no cycle", () => {
+test("allow acyclic links", () => {
     // a review before the launch, a loop back, a self link, a missing task, and a second design link
     const schedule = new Schedule(PLAN, LINKS);
     const links: readonly ScheduleLink[] = [
@@ -126,7 +126,7 @@ test("allow one link per pair of tasks the schedule has, closing no cycle", () =
     expect([schedule.has("review"), schedule.has("ship")]).toEqual([true, false]);
 });
 
-test("refuse links that form a cycle or join a task the schedule lacks, and repeated tasks", () => {
+test("refuse cycles and unknown tasks", () => {
     // the launch leading back to the design, a link to a missing ship task, and a second design
     expect(cycleOf).toThrow(
         new RangeError("schedule links form a cycle through 'design', 'build', 'copy', 'launch'"),
@@ -152,7 +152,7 @@ function when(instant: number): string {
     return `${String(date.getUTCDate())} ${String(date.getUTCHours())}h`;
 }
 
-test("start a task waiting on one that ends on Friday on Monday, and end it at a working day's end", () => {
+test("skip weekends between tasks", () => {
     // a design ending with Friday pushes a one-day build to Monday, and a three-day test to Thursday's end
     const tasks: readonly ScheduleTask[] = [
         { key: "design", start: at(2), end: at(5) },
@@ -175,7 +175,7 @@ test("start a task waiting on one that ends on Friday on Monday, and end it at a
     ]);
 });
 
-test("push a task in working time over the weekend, keeping its working length", () => {
+test("keep working length over weekends", () => {
     // a design from Monday to Thursday pushes a three-day build that waits on it by a day
     const tasks: readonly ScheduleTask[] = [
         { key: "design", start: at(2), end: at(5) },
@@ -195,7 +195,7 @@ test("push a task in working time over the weekend, keeping its working length",
     ]);
 });
 
-test("bound tasks by their constraints, a broken upper bound leaving negative slack", () => {
+test("bound by constraints", () => {
     // a build that may not start before the 6th, and a launch due by the 8th
     const tasks: readonly ScheduleTask[] = [
         { key: "design", start: 0, end: 3 * DAY },
@@ -232,7 +232,7 @@ test("bound tasks by their constraints, a broken upper bound leaving negative sl
     });
 });
 
-test("pull linked tasks earlier too in the auto mode, leaving unlinked tasks where they are", () => {
+test("pull linked tasks earlier", () => {
     // design moved two days earlier pulls the build and the launch along, the review stays
     const moved = new Schedule(PLAN, LINKS).move([{ key: "design", start: -2 * DAY, end: DAY }], {
         mode: "auto",
@@ -246,7 +246,7 @@ test("pull linked tasks earlier too in the auto mode, leaving unlinked tasks whe
     ]);
 });
 
-test("read a task's free slack before the tasks waiting on it, its total slack before the end", () => {
+test("read free and total slack", () => {
     // the copy may slip until the launch, the review until the plan's end
     const schedule = new Schedule(PLAN, LINKS);
 
@@ -259,7 +259,7 @@ test("read a task's free slack before the tasks waiting on it, its total slack b
     ]);
 });
 
-test("start a milestone after a task ending on Friday on Monday, its end on its start", () => {
+test("place a milestone after Friday", () => {
     // a design ending with Friday and a review milestone waiting on it
     const tasks: readonly ScheduleTask[] = [
         { key: "design", start: at(2), end: at(5) },

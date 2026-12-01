@@ -23,7 +23,7 @@ function createAt(now: number) {
     return Uuid.v7({ clock: { now: () => now }, random: zeros() });
 }
 
-test("lay out a UUIDv7 as the millisecond big-endian, then the version, counter, variant and random bits", () => {
+test("lay out UUIDv7 bits", () => {
     expect([
         Uuid.v7({ clock: { now: () => TEST_START }, random: ones() }),
         Uuid.v7({ clock: { now: () => TEST_START + 1 }, random: zeros() }),
@@ -35,7 +35,7 @@ test("lay out a UUIDv7 as the millisecond big-endian, then the version, counter,
     ]);
 });
 
-test("roundtrip a UUIDv7's millisecond through its timestamp, at the start, later and at the limit", () => {
+test("roundtrip UUIDv7 timestamps", () => {
     const times = [TEST_START, TEST_START + 1, 2 ** 48 - 1];
     const read = times.map((now) =>
         Uuid.time(Uuid.v7({ clock: { now: () => now }, random: zeros() })),
@@ -44,7 +44,7 @@ test("roundtrip a UUIDv7's millisecond through its timestamp, at the start, late
     expect(read).toEqual(times);
 });
 
-test("order UUIDv7s within a millisecond, after a clock moving back, and past a full counter", () => {
+test("order UUIDv7s monotonically", () => {
     // draw twice in a millisecond, once after the clock moved back, then at a later one
     const random = ones();
     let now = TEST_START;
@@ -68,7 +68,7 @@ test("order UUIDv7s within a millisecond, after a clock moving back, and past a 
     ]);
 });
 
-test("lay out a UUIDv4 as random bits under the version and variant, leaving the drawn bytes alone", () => {
+test("lay out UUIDv4 bits", () => {
     const drawn = new Uint8Array(16).fill(0xff);
 
     expect([
@@ -82,7 +82,7 @@ test("lay out a UUIDv4 as random bits under the version and variant, leaving the
     ]);
 });
 
-test("refuse a time outside the 48-bit timestamp, and a draw of the wrong length", () => {
+test("refuse invalid times and draws", () => {
     // create at a time, or from a short draw, reading the range error
     const short = {
         bytes: (length: number) => new Uint8Array(length - 1),
@@ -109,7 +109,7 @@ test("refuse a time outside the 48-bit timestamp, and a draw of the wrong length
     ]);
 });
 
-test("hash www.example.com in the DNS namespace into RFC 9562's UUIDv8, and another name differently", async () => {
+test("hash the RFC 9562 example", async () => {
     // hash the namespace's bytes and the name with SHA-256 (RFC 9562 B.2)
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("schema");
@@ -121,7 +121,7 @@ test("hash www.example.com in the DNS namespace into RFC 9562's UUIDv8, and anot
     ]).toEqual(["5c146b14-3c52-8afd-938a-375d0df1fbf6", "d44a3010-8e6d-8bfb-ae29-59e0267f6516"]);
 });
 
-test("refuse a namespace that is not a lowercase hyphenated UUID", async () => {
+test("refuse invalid namespaces", async () => {
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("schema");
 

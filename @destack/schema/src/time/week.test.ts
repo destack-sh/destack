@@ -11,7 +11,7 @@ const GERMANY: Week = { firstDay: 1, weekend: [6, 7], minimalDays: 4 };
 /** The week of Saudi Arabia: Sunday first, with Friday and Saturday as its weekend. */
 const SAUDI_ARABIA: Week = { firstDay: 7, weekend: [5, 6], minimalDays: 1 };
 
-test("number weeks by the locale: ISO 8601 in Germany, the week of January first in the US", () => {
+test("number weeks by locale", () => {
     // read the weeks around the turn of 2026 to 2027 in both locales
     const dates = ["2026-01-01", "2026-12-31", "2027-01-01", "2027-01-04"];
     const germany = GERMANY;

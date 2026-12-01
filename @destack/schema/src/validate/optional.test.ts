@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import * as schema from "./index.ts";
 
-test("decide which keys an object may leave out: exact optional and defaulted ones", () => {
+test("decide optional keys", () => {
     expect(
         [
             schema.string(),
@@ -12,7 +12,7 @@ test("decide which keys an object may leave out: exact optional and defaulted on
     ).toEqual([false, true, true, false]);
 });
 
-test("unwrap optional, nullable and defaulted schemas to the schema they wrap", () => {
+test("unwrap wrappers", () => {
     const text = schema.string();
 
     expect(

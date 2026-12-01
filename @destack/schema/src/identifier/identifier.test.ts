@@ -25,7 +25,7 @@ async function createNotes(seed: number): Promise<string[]> {
     return [...created, Identifier.create("note", environment)];
 }
 
-test("accept prefixed UUIDv7 identifiers of their own prefix only, and read their UUID", () => {
+test("accept own-prefix identifiers", () => {
     // accept the prefix's identifiers and refuse others
     const space = identifier("space");
     expect(space.safeParse(`space-${UUID}`).success).toBe(true);
@@ -43,7 +43,7 @@ test("accept prefixed UUIDv7 identifiers of their own prefix only, and read thei
     );
 });
 
-test("filter the identifiers of one prefix from mixed values in their order", () => {
+test("filter identifiers by prefix", () => {
     const space = `space-${UUID}`;
     const account = `account-${UUID}`;
     expect(Identifier.filter("space", [account, space, "space", undefined, space])).toEqual([
@@ -52,7 +52,7 @@ test("filter the identifiers of one prefix from mixed values in their order", ()
     ]);
 });
 
-test("refuse prefixes that would make identifiers ambiguous", () => {
+test("refuse ambiguous prefixes", () => {
     for (const prefix of ["Space", "space-", "1space", "space--key", "space\n"]) {
         expect(() => identifier(prefix)).toThrow(
             new TypeError(`invalid identifier prefix: '${prefix}'`),
@@ -60,7 +60,7 @@ test("refuse prefixes that would make identifiers ambiguous", () => {
     }
 });
 
-test("derive the same UUIDv7 identifier for every repeat of a created or derived request", () => {
+test("derive identifiers per request", () => {
     // take the time and bits of each request, marking them version 7
     const created = "01996ab0-0000-7000-8000-000000000001";
     const derived = "01996ab0-0000-8abc-9000-000000000002";
@@ -78,7 +78,7 @@ test("derive the same UUIDv7 identifier for every repeat of a created or derived
     expect(() => Identifier.derive("message", "request-1")).toThrow(schema.Error);
 });
 
-test("derive a request's objects in order of their positions, between requests whose bits differ before the position", () => {
+test("order derived identifiers by position", () => {
     // write each position over bytes 11 to 13 of a request's bits
     const earlier = "01996ab0-0000-7000-8000-00ffffffffff";
     const request = "01996ab0-0000-7000-8000-01abcdefabcd";
@@ -105,7 +105,7 @@ test("derive a request's objects in order of their positions, between requests w
     );
 });
 
-test("create the same identifiers in two worlds of one seed, ordered within each millisecond", async () => {
+test("create identical identifiers per seed", async () => {
     // create two identifiers per millisecond in a world of a seed
     const [first, again, other] = [
         await createNotes(7),
@@ -130,7 +130,7 @@ test("create the same identifiers in two worlds of one seed, ordered within each
     });
 });
 
-test("hash a name in a namespace into the same UUIDv8 identifier everywhere, accepted as its prefix's", async () => {
+test("hash names into UUIDv8", async () => {
     // hash an installation's name twice, and another name once
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("schema");

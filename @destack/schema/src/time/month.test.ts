@@ -14,7 +14,7 @@ function daysOf(grid: MonthGrid): number[][] {
     return grid.weeks.map((week) => week.map((date) => PlainDate.day(date)));
 }
 
-test("lay November 2026 out from Sunday in the US and from Monday in Germany, fit or six weeks", () => {
+test("lay out a month by locale", () => {
     // read both locales' weeks and lay the month out
     const month = "2026-11-21";
     const us = US;

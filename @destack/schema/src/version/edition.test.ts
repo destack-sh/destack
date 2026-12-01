@@ -12,13 +12,13 @@ function refusal(keyed: Record<string, string>): string {
     return "accepted";
 }
 
-test("read the edition conversions lead to, the first without any", () => {
+test("read the target edition", () => {
     expect([Edition.of(), Edition.of({}), Edition.of({ 2: "a" }, { 4: "b", 3: "c" })]).toEqual([
         1, 1, 4,
     ]);
 });
 
-test("list the editions whose conversions a later declaration changes or drops", () => {
+test("list changed conversions", () => {
     const earlier = { 3: { to: "c" }, 2: "b" };
     expect([
         Edition.changed(earlier, { 2: "b", 3: { to: "c" }, 4: "d" }),
@@ -28,7 +28,7 @@ test("list the editions whose conversions a later declaration changes or drops",
     ]).toEqual([[], [2], [2, 3], []]);
 });
 
-test("list the conversions after one edition and up to another in order", () => {
+test("list conversions in order", () => {
     const keyed = { 4: "d", 2: "b", 3: "c" };
     expect([
         Edition.between(keyed, 1, 4),
@@ -47,7 +47,7 @@ test("list the conversions after one edition and up to another in order", () => 
     ]);
 });
 
-test("refuse conversion keys that are no edition after the first", () => {
+test("refuse invalid conversion keys", () => {
     // accept editions from the second on
     Edition.require({ 2: "b", 7: "g" }, "user");
 

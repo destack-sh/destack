@@ -2,7 +2,7 @@ import { testSimulation } from "@destack/test/world";
 import { expect, test } from "@destack/test";
 import { Digest } from "./digest.ts";
 
-test("hash text, bytes and JSON values, whatever their key order", async () => {
+test("hash values in any key order", async () => {
     // hash text and its UTF-8 bytes alike
     await using simulation = testSimulation();
     const crypto = simulation.environment("schema").crypto;

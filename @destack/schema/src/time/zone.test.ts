@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { TimeZone } from "./zone.ts";
 
-test("accept known time zones and their aliases, and refuse unknown ones", () => {
+test("accept known time zones", () => {
     // accept canonical names and aliases
     const known = ["Europe/Vienna", "UTC", "US/Eastern"];
     for (const zone of known) {
@@ -21,7 +21,7 @@ test("accept known time zones and their aliases, and refuse unknown ones", () =>
     ]);
 });
 
-test("place times of day in a time zone across the end and start of summer time", () => {
+test("place times across DST", () => {
     // place 08:00 on Sunday in winter time, an hour later in UTC than on Saturday 24 October 2026
     const saturday = Date.UTC(2026, 9, 24, 12, 0);
     const sunday = TimeZone.next("Europe/Vienna", ["08:00"], saturday);
@@ -40,7 +40,7 @@ test("place times of day in a time zone across the end and start of summer time"
     expect(TimeZone.instant("UTC", "0050-03-01", "08:00")).toBe(-60_584_169_600_000);
 });
 
-test("read the date and time of day an instant falls on in a time zone, on either side of midnight", () => {
+test("read local date and time", () => {
     // read 23:30 UTC on 24 October 2026 in UTC, and as 01:30 the next day in summer-time Vienna
     const at = Date.UTC(2026, 9, 24, 23, 30);
     expect([
@@ -52,7 +52,7 @@ test("read the date and time of day an instant falls on in a time zone, on eithe
     ]);
 });
 
-test("read wall times before 1970 at their exact instant, the minute floored toward the past", () => {
+test("read pre-1970 wall times", () => {
     // the Moon landing in UTC and in New York, both before the epoch
     const date = "1969-07-20";
 
@@ -62,7 +62,7 @@ test("read wall times before 1970 at their exact instant, the minute floored tow
     ]).toEqual(["1969-07-20T20:17:00.000Z", "1969-07-20T20:17:00.000Z"]);
 });
 
-test("read each quarter hour of the days summer time starts and ends at its wall time, minute by minute", () => {
+test("read quarter hours across DST", () => {
     // every quarter hour around Berlin's two changes of 2026, written out and read back
     const walls = ["2026-03-29", "2026-10-25"].flatMap((date) => {
         const midnight = TimeZone.instant("Europe/Berlin", date, "00:00");

@@ -19,7 +19,7 @@ function local(timeZone: string, at: number): string {
     return `${date.slice(5)} ${TimeZone.time(timeZone, at)}`;
 }
 
-test("place times along the axis, zoom around a place keeping its time, and pan by a share", () => {
+test("place zoom and pan times", () => {
     // a ten-second window
     const scale = { start: 0, end: 10_000 };
     const zoomed = TimeScale.zoom(scale, 2, 0.25);
@@ -39,7 +39,7 @@ test("place times along the axis, zoom around a place keeping its time, and pan 
     });
 });
 
-test("mark a trace in milliseconds, a day on local hours, weeks across a DST change and years", () => {
+test("mark traces days and years", () => {
     // a 1.2 second trace, a day in India's half-hour zone, autumn in Vienna, and a decade
     const trace = TimeScale.ticks({ start: 1000, end: 2200 }, 6, "UTC", US);
     const india = TimeScale.ticks(
@@ -95,7 +95,7 @@ test("mark a trace in milliseconds, a day on local hours, weeks across a DST cha
     });
 });
 
-test("snap an instant to the nearest mark at the window's step: a millisecond, a local midnight", () => {
+test("snap to the window's step", () => {
     // a 100 ms trace at 10 marks, and a fortnight in Vienna at 14 marks
     const trace = { start: 0, end: 100 };
     const fortnight = {
@@ -118,7 +118,7 @@ test("snap an instant to the nearest mark at the window's step: a millisecond, a
     }).toEqual({ trace: 20, fortnight: "11-13 00:00" });
 });
 
-test("snap instants before 1970 to whole hours, the time zone's offset read at minute precision", () => {
+test("snap pre-1970 instants", () => {
     // a day of 1969 in UTC at hourly marks
     const scale = {
         start: Date.parse("1969-07-20T00:00:00Z"),
@@ -137,7 +137,7 @@ function isoOf(period: TimeScale): string[] {
     return [new Date(period.start).toISOString(), new Date(period.end).toISOString()];
 }
 
-test("list the months and hours that cover a window, cutting the first and last to it, none past its end", () => {
+test("list covering months and hours", () => {
     // a window from 20 October to 10 December, and one from 9:30 to 11:15, in UTC
     const months = TimeScale.periods(
         { start: Date.UTC(2026, 9, 20), end: Date.UTC(2026, 11, 10) },
@@ -178,7 +178,7 @@ test("list the months and hours that cover a window, cutting the first and last 
     });
 });
 
-test("step from an instant to the axis's next and previous marks, on the axis's own step", () => {
+test("step between marks", () => {
     // a ten-day axis over 10 marks steps by days, and a day's axis over 8 marks by 3 hours
     const days = { start: Date.UTC(2026, 10, 1), end: Date.UTC(2026, 10, 11) };
     const hours = { start: Date.UTC(2026, 10, 1), end: Date.UTC(2026, 10, 2) };
@@ -199,7 +199,7 @@ test("step from an instant to the axis's next and previous marks, on the axis's 
     ]);
 });
 
-test("round an instant to a unit's nearest boundary in a zone, and step to the next or last one", () => {
+test("round to a unit boundary", () => {
     // at 15:40 on Thursday 19 November 2026 in Vienna, an hour ahead of UTC
     const zone = "Europe/Vienna";
     const at = TimeZone.instant(zone, "2026-11-19", "15:40");
@@ -219,7 +219,7 @@ test("round an instant to a unit's nearest boundary in a zone, and step to the n
     });
 });
 
-test("round an instant midway between two boundaries to the later one", () => {
+test("round midpoints up", () => {
     // noon in UTC lies midway between two midnights
     const noon = Date.UTC(2026, 10, 19, 12);
 

@@ -2,7 +2,7 @@ import * as z from "zod";
 import { expect, test } from "@destack/test";
 import { requireDeclarable } from "./declarable.ts";
 
-test("accept schemas of JSON values with exportable rules", () => {
+test("accept declarable schemas", () => {
     const declared = z.strictObject({
         name: z
             .string()
@@ -18,7 +18,7 @@ test("accept schemas of JSON values with exportable rules", () => {
     expect(() => requireDeclarable(declared)).not.toThrow();
 });
 
-test("refuse schemas that coerce, run code, allow unknown properties, or miss or default values outside objects", () => {
+test("refuse undeclarable schemas", () => {
     // count the calls of a computed default
     let counted = 0;
 

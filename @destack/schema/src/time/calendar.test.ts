@@ -37,7 +37,7 @@ function when(instant: number): string {
     return `${String(date.getUTCDate())} ${String(date.getUTCHours())}h`;
 }
 
-test("count working time over a weekend, forward and back, as a calendar's lags and lengths do", () => {
+test("count working time over weekends", () => {
     // a day of work from Friday noon runs to Monday noon, and back again
     const calendar = new WorkCalendar("UTC", WorkWeek.of(WEEKEND));
 
@@ -58,7 +58,7 @@ test("count working time over a weekend, forward and back, as a calendar's lags 
     });
 });
 
-test("align edges off the weekend and count working time across many weeks", () => {
+test("align edges off weekends", () => {
     // a start on Saturday moves to Monday, an end on Saturday or Monday's midnight back to Friday's end
     const calendar = new WorkCalendar("UTC", WorkWeek.of(WEEKEND));
 
@@ -90,7 +90,7 @@ test("align edges off the weekend and count working time across many weeks", () 
     });
 });
 
-test("keep a duration across many calendars: add and between undo each other", () => {
+test("keep durations across calendars", () => {
     // walk a fixed sequence of instants and durations through weekends of different shapes and zones
     const calendars = [
         new WorkCalendar("UTC", WorkWeek.of(WEEKEND)),
@@ -133,7 +133,7 @@ test("keep a duration across many calendars: add and between undo each other", (
     });
 });
 
-test("align a weekend across a block's edge, and count a day short of daylight saving", () => {
+test("align weekends across blocks", () => {
     // a Thursday and Friday weekend in Kabul across the edge of a four-week block from the epoch
     const block = 28 * DAY;
     const edge = Math.floor(Date.UTC(2026, 10, 1) / block) * block;
@@ -155,7 +155,7 @@ test("align a weekend across a block's edge, and count a day short of daylight s
     });
 });
 
-test("count fifty years of working days, past the blocks a calendar keeps listed", () => {
+test("count fifty years of workdays", () => {
     // count the weekdays of each day from 2000 to 2050 one by one
     const calendar = new WorkCalendar("UTC", WorkWeek.of(WEEKEND));
     const start = Date.UTC(2000, 0, 1);
@@ -173,7 +173,7 @@ test("count fifty years of working days, past the blocks a calendar keeps listed
     expect({ first, again }).toEqual({ first: weekdays, again: weekdays });
 });
 
-test("count working hours of a week, a working day's evenings and weekends left out", () => {
+test("count working hours", () => {
     // nine to five from Monday to Friday, with an hour off at noon on Fridays
     const days = { start: "09:00", end: "17:00" } as const;
     const calendar = new WorkCalendar("Europe/Berlin", {
@@ -223,7 +223,7 @@ function spring(time: string): number {
     return TimeZone.instant("Europe/Berlin", "2026-03-29", time);
 }
 
-test("start working hours that fall in the spring gap the gap's hour later, and refuse a week of weekend", () => {
+test("shift times in the spring gap", () => {
     // half past two to five on the Sunday Berlin skips from two to three
     const sunday = { start: "02:30", end: "05:00" } as const;
     const calendar = new WorkCalendar("Europe/Berlin", { 7: [sunday] });

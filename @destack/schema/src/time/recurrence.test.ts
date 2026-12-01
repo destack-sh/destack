@@ -17,7 +17,7 @@ function datesOf(rule: RecurrenceRule, first: string, to = "2100-12-31"): string
     return Recurrence.dates([rule], first, first, to, ISO);
 }
 
-test("repeat by RFC 5545's examples: weekly weekdays, the nth weekday of a month and of a year, and months of a year", () => {
+test("repeat by RFC 5545 examples", () => {
     expect({
         tuesdaysAndThursdays: datesOf(
             { frequency: "weekly", count: 10, byDay: [{ day: 2 }, { day: 4 }] },
@@ -62,7 +62,7 @@ test("repeat by RFC 5545's examples: weekly weekdays, the nth weekday of a month
     });
 });
 
-test("repeat on month ends, skip months that lack a day, and stop at the until date", () => {
+test("repeat on month ends", () => {
     expect({
         lastDays: datesOf({ frequency: "monthly", count: 4, byMonthDay: [-1] }, "2026-01-31"),
         thirtyFirsts: datesOf({ frequency: "monthly", count: 4 }, "2026-01-31"),
@@ -82,7 +82,7 @@ test("repeat on month ends, skip months that lack a day, and stop at the until d
     });
 });
 
-test("list only a range's dates, counting a counted rule from its first date and jumping an endless one there", () => {
+test("list a range's dates", () => {
     // a weekly standup since 2020, and ten fortnightly reviews from the same day
     const range = ["2026-11-16", "2026-11-29"] as const;
     const standup = Recurrence.dates([{ frequency: "weekly" }], "2020-01-06", ...range, ISO);
@@ -99,14 +99,14 @@ test("list only a range's dates, counting a counted rule from its first date and
     });
 });
 
-test("count the first date as the first repeat even when the rule's weekdays leave it out", () => {
+test("count the first date", () => {
     // a Wednesday start of a rule on Mondays and Fridays, twice
     expect(
         datesOf({ frequency: "weekly", count: 3, byDay: [{ day: 1 }, { day: 5 }] }, "2026-11-18"),
     ).toEqual(["2026-11-18", "2026-11-20", "2026-11-23"]);
 });
 
-test("split rules at a date: ending each the day before, and going on from it with its count's repeats left", () => {
+test("split rules at a date", () => {
     // ten daily repeats from 1 November, and an endless weekly one, split on 5 November
     const { before, after } = Recurrence.split(
         [{ frequency: "daily", count: 10 }, { frequency: "weekly" }],
@@ -124,7 +124,7 @@ test("split rules at a date: ending each the day before, and going on from it wi
     });
 });
 
-test("move rules with a date: its weekday, month day and month become the new date's, the others stay", () => {
+test("move rules with a date", () => {
     // a Monday and Wednesday meeting, the 15th of each month, and the last day of March each year
     const rules: RecurrenceRule[] = [
         { frequency: "weekly", byDay: [{ day: 1 }, { day: 3 }] },
@@ -146,7 +146,7 @@ test("move rules with a date: its weekday, month day and month become the new da
     ]);
 });
 
-test("move numbered weekdays with a date to its place in the new month, counted from the same end", () => {
+test("move numbered weekdays", () => {
     // the second Tuesday a week later, the last Friday a day earlier, and Tuesday the 14th a day on
     const second: RecurrenceRule[] = [
         { frequency: "monthly", byDay: [{ day: 2, nthOfPeriod: 2 }] },
@@ -165,7 +165,7 @@ test("move numbered weekdays with a date to its place in the new month, counted 
     ]);
 });
 
-test("describe a rule as JSON Schema by its name, read back refusing the zeroth weekday as before", () => {
+test("roundtrip rules as JSON Schema", () => {
     // describe the rule, read it back, and check an nth weekday of 0, -1 and 54
     const described = toJsonSchema(RecurrenceRule);
     const back = fromJsonSchema(described);

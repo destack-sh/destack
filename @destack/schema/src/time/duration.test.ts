@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { Duration } from "./duration.ts";
 
-test("measure durations in milliseconds and seconds and refuse empty, negative and calendar ones", () => {
+test("measure plain durations", () => {
     // add up every unit of fixed length, a week seven days
     expect(
         Duration.milliseconds({ days: 1, hours: 2, minutes: 3, seconds: 4, milliseconds: 5 }),
@@ -27,7 +27,7 @@ test("measure durations in milliseconds and seconds and refuse empty, negative a
     }
 });
 
-test("write and read a duration in ISO 8601 as Temporal does, its sign shared by every unit", () => {
+test("roundtrip ISO 8601 durations", () => {
     const durations = [
         {
             years: 1,
@@ -74,7 +74,7 @@ test("write and read a duration in ISO 8601 as Temporal does, its sign shared by
     });
 });
 
-test("write an amount of a unit as whole units, carrying each fraction down", () => {
+test("carry unit fractions down", () => {
     expect({
         whole: [
             Duration.of(1.5, "hours"),

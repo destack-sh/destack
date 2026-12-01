@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { PlainDate } from "./plain.ts";
 
-test("order dates by year, then month, then day", () => {
+test("order dates", () => {
     const dates: PlainDate[] = ["2026-10-04", "2025-12-31", "2026-02-28", "2026-10-01"];
     expect(dates.toSorted((left, right) => PlainDate.compare(left, right))).toEqual([
         "2025-12-31",
@@ -11,7 +11,7 @@ test("order dates by year, then month, then day", () => {
     ]);
 });
 
-test("equal the same day, and nothing that is absent", () => {
+test("compare equal days", () => {
     const day = "2026-10-04";
     expect([
         PlainDate.equals(day, "2026-10-04"),
@@ -21,7 +21,7 @@ test("equal the same day, and nothing that is absent", () => {
     ]).toEqual([true, false, false, false]);
 });
 
-test("take dates written as ISO 8601, read their fields, and refuse days and months that do not exist", () => {
+test("parse ISO dates", () => {
     // read a leap day and a year below 100, build a date from its fields, then refuse impossible ones
     const accepted = [
         "2028-02-29",
@@ -55,7 +55,7 @@ test("take dates written as ISO 8601, read their fields, and refuse days and mon
     });
 });
 
-test("move dates by months first, keeping the day within shorter months, then by weeks and days", () => {
+test("move dates by units", () => {
     const moved = [
         PlainDate.add("2026-01-31", { months: 1 }),
         PlainDate.add("2028-01-31", { months: 1 }),
@@ -75,7 +75,7 @@ test("move dates by months first, keeping the day within shorter months, then by
     ]);
 });
 
-test("count days between dates, read weekdays, month lengths and ISO weeks across year ends", () => {
+test("count days and weeks", () => {
     // the first and last weeks of a year can belong to the neighbouring year
     expect({
         until: [
@@ -104,7 +104,7 @@ test("count days between dates, read weekdays, month lengths and ISO weeks acros
     });
 });
 
-test("count every day of a 400-year era as UTC dates do, and back", () => {
+test("count a 400-year era", () => {
     // walk one whole era, after which the Gregorian calendar repeats, against the runtime's UTC dates
     const first = PlainDate.epochDay("1600-01-01");
     const mismatched: string[] = [];

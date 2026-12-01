@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import * as schema from "./index.ts";
 
-test("leave out sensitive values through objects, arrays and wrappers, handing each to the finder", () => {
+test("drop sensitive values", () => {
     // mark a password and a list of tokens sensitive
     const login = schema.object({
         name: schema.string(),
@@ -21,7 +21,7 @@ test("leave out sensitive values through objects, arrays and wrappers, handing e
     expect(found).toEqual(["secret", "a", "b"]);
 });
 
-test("map personal values apart from secrets, through the same walk that leaves secrets out", () => {
+test("map personal values apart", () => {
     // mark an address personal and a token secret
     const call = schema.object({
         address: schema.sensitive(schema.string(), "personal"),
@@ -48,7 +48,7 @@ test("map personal values apart from secrets, through the same walk that leaves 
     ]);
 });
 
-test("mark a copy of a shared schema, leaving the original and its other uses plain", () => {
+test("mark a schema copy", () => {
     // mark a shared schema personal
     const attributes = schema.record(schema.string(), schema.string());
     const personal = schema.sensitive(attributes, "personal");
@@ -72,7 +72,7 @@ test("mark a copy of a shared schema, leaving the original and its other uses pl
     ]).toEqual([value, undefined]);
 });
 
-test("mask the personal values a schema marks at any depth, leaving the shape, secrets and other values", () => {
+test("mask personal values", () => {
     // mark an address, a list of names and a record of attributes personal, and a token secret
     const call = schema.object({
         method: schema.string(),
@@ -112,7 +112,7 @@ test("mask the personal values a schema marks at any depth, leaving the shape, s
     ]);
 });
 
-test("leave out secrets and mask personal values inside records, tuples, unions and intersections", () => {
+test("mask inside compound types", () => {
     // declare secrets and personal values nested in each composite schema
     const settings = schema.object({
         keys: schema.record(schema.string(), schema.sensitive(schema.string())),
@@ -155,7 +155,7 @@ test("leave out secrets and mask personal values inside records, tuples, unions 
     ]);
 });
 
-test("mask by every union option a value matches, and refuse a value matching none", () => {
+test("mask by matching union options", () => {
     // let a plain option parse the email value too, dropping the field it does not know
     const contact = schema.union([
         schema.object({ kind: schema.string() }),
@@ -178,7 +178,7 @@ test("mask by every union option a value matches, and refuse a value matching no
     ]).toEqual([{ kind: "email", email: "****" }, "a value matches no option of its union"]);
 });
 
-test("leave out secrets at every depth of recursive schemas, through lazy schemas and getters", () => {
+test("drop secrets in recursive schemas", () => {
     // declare a tree through a lazy schema and a thread through a getter, each with a secret per node
     const tree: schema.Schema<{ token: string; children: unknown[] }> = schema.object({
         token: schema.sensitive(schema.string()),

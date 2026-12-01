@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import * as z from "zod";
 import { describeIssues } from "./standard.ts";
 
-test("describe issues as their paths and lowercase messages, a root issue without a path", () => {
+test("describe issues by path", () => {
     // validate a missing nested field and a wrong root
     const nested = z
         .object({ queries: z.object({ notes: z.string() }) })

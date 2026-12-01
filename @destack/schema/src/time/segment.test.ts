@@ -10,7 +10,7 @@ function at(time: string): number {
     return Date.parse(`2026-11-19T${time}:00Z`);
 }
 
-test("stack a week's events in levels, longer first, cut at the week's ends, and count the hidden ones", () => {
+test("stack a week's events", () => {
     // a conference over the week's end, a launch, two one-day events and a trip from the week before
     const spans = [
         { key: "launch", start: "2026-11-19", end: "2026-11-19" },
@@ -50,7 +50,7 @@ test("stack a week's events in levels, longer first, cut at the week's ends, and
     });
 });
 
-test("set overlapping events of a day side by side, and keep events that only touch in one column", () => {
+test("lay out overlapping events", () => {
     // a standup, two meetings overlapping it in a chain, a lunch after, and a flight from the night before
     const spans = [
         { key: "standup", start: at("09:00"), end: at("09:30") },
@@ -79,7 +79,7 @@ test("set overlapping events of a day side by side, and keep events that only to
     ]);
 });
 
-test("place a segment in its row's columns, refusing one that ends outside the row", () => {
+test("place segments in columns", () => {
     // a Tuesday-to-Thursday segment in a week from Monday, and one past the week
     const days = ["2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06"] as const;
     const segment = {

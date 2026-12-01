@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { Version } from "./version.ts";
 
-test("order releases by year, month and release, source just before the release it becomes", () => {
+test("order releases", () => {
     const versions = ["2026.10.0", "2026.9.1-dev", "2026.9.1", "2027.1.0", "2026.9.0"];
 
     expect(versions.toSorted((left, right) => Version.compare(left, right))).toEqual([
@@ -13,7 +13,7 @@ test("order releases by year, month and release, source just before the release 
     ]);
 });
 
-test("accept calendar releases and source on its way to one", () => {
+test("accept calendar releases", () => {
     const candidates = [
         "2026.9.0",
         "2026.12.3-dev",
@@ -41,14 +41,14 @@ test("accept calendar releases and source on its way to one", () => {
     ]);
 });
 
-test("read the release a version is or is on its way to", () => {
+test("read the target release", () => {
     expect([Version.release("2026.9.1"), Version.release("2026.9.2-dev")]).toEqual([
         "2026.9.1",
         "2026.9.2",
     ]);
 });
 
-test("write the first release of a time's UTC month", () => {
+test("write a month's first release", () => {
     expect([
         Version.first(Date.UTC(2026, 10, 17, 3)),
         Version.first(Date.UTC(2026, 11, 31, 23, 59)),
@@ -56,7 +56,7 @@ test("write the first release of a time's UTC month", () => {
     ]).toEqual(["2026.11.0", "2026.12.0", "2027.1.0"]);
 });
 
-test("name the next release after a release, and refuse source", () => {
+test("name the next release", () => {
     expect([
         ["2026.9.0", "2026.12.4"].map((version) => Version.next(version)),
         [Version.isRelease("2026.9.0"), Version.isRelease("2026.9.1-dev")],
@@ -69,14 +69,14 @@ test("name the next release after a release, and refuse source", () => {
     );
 });
 
-test("write source's version after its last release", () => {
+test("write source's version", () => {
     expect([Version.source("2026.11.16"), Version.source("2026.12.0")]).toEqual([
         "2026.11.17-dev",
         "2026.12.1-dev",
     ]);
 });
 
-test("meet a range from its minimum on, source by its release, and any tag", () => {
+test("meet a range", () => {
     const cases = [
         ["2026.11.0", ">=2026.11.0"],
         ["2026.12.3", ">=2026.11.0"],

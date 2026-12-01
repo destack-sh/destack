@@ -6,7 +6,7 @@ function refused(value: unknown): string[] {
     return Money.safeParse(value).error?.issues.map((issue) => issue.message) ?? [];
 }
 
-test("take whole minor units in a currency's code, refusing a fraction of a cent and a name", () => {
+test("take whole minor units", () => {
     expect([
         refused({ amount: 1250, currency: "EUR" }),
         refused({ amount: 1200, currency: "x-credits" }),
@@ -21,7 +21,7 @@ test("take whole minor units in a currency's code, refusing a fraction of a cent
     ]);
 });
 
-test("read the digits a currency writes past its major unit, none for a custom one", () => {
+test("read currency digits", () => {
     expect(
         ["EUR", "JPY", "BHD", "x-credits"].map((code) => ({
             code,

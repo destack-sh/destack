@@ -175,7 +175,7 @@ const VALUES: readonly unknown[] = [
     { name: "1", children: [{ name: "2" }] },
 ];
 
-test("classify schema changes by the values each side accepts", () => {
+test("classify schema changes", () => {
     const changes = CHANGES.map(([name, before, after]) => [
         name,
         compareJsonSchemas(toJsonSchema(before), toJsonSchema(after)),
@@ -184,7 +184,7 @@ test("classify schema changes by the values each side accepts", () => {
     expect(changes).toEqual(CHANGES.map(([name, , , change]) => [name, change]));
 });
 
-test("claim an inclusion only when every sample value the included schema accepts stays accepted", () => {
+test("claim inclusion by samples", () => {
     // gather every schema of the table
     const schemas = CHANGES.flatMap(([, before, after]) => [before, after]);
 

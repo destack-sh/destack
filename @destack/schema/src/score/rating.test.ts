@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { Rating } from "./rating.ts";
 
-test("take a whole rating from zero, up to the most it is narrowed to", () => {
+test("take bounded whole ratings", () => {
     const outOfFive = Rating.max(5);
     const taken = [-1, 0, 5, 6, 2.5].map((value) => [
         Rating.safeParse(value).success,

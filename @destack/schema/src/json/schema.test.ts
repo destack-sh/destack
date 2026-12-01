@@ -86,7 +86,7 @@ function declared() {
     });
 }
 
-test("describe a schema built from its own description alike, for every declarable builder", () => {
+test("roundtrip every builder", () => {
     // build the schema from its description, and from the canonical form a store keeps, and describe it again
     const described = toJsonSchema(declared());
     const stored = JsonValue.object(JSON.parse(canonicalize(described)));
@@ -96,7 +96,7 @@ test("describe a schema built from its own description alike, for every declarab
     );
 });
 
-test("describe random compositions of declarable builders alike once built from their descriptions", () => {
+test("roundtrip random compositions", () => {
     // generate schemas from a fixed seed, so a failure repeats
     const random = seeded(GENERATOR_SEED);
     const mismatched = Array.from({ length: GENERATED_SCHEMAS }, () => generate(random, 0))
@@ -110,7 +110,7 @@ test("describe random compositions of declarable builders alike once built from 
     expect(mismatched).toEqual([]);
 });
 
-test("describe an object's required properties as a set, alike in declared and canonical key order", () => {
+test("describe required as a set", () => {
     // declare one object in its authored order, and in the key order canonical JSON stores it in
     const authored = schema.object({ introduced: schema.string(), digest: schema.string() });
     const canonical = schema.object({ digest: schema.string(), introduced: schema.string() });
@@ -122,7 +122,7 @@ test("describe an object's required properties as a set, alike in declared and c
     ]);
 });
 
-test("validate as the declared schema does: formats, bounds, recursion and unions", () => {
+test("validate like the declaration", () => {
     // parse values the declared schema accepts and refuses with the built schema
     const declaredSchema = schema.object({
         key: schema.uuidv7(),
@@ -154,7 +154,7 @@ test("validate as the declared schema does: formats, bounds, recursion and union
     );
 });
 
-test("fill a declared default once built from its description, and keep a given value", () => {
+test("fill declared defaults", () => {
     // build a body whose mentions default to none
     const body = schema.object({
         text: schema.string(),
@@ -183,7 +183,7 @@ test("fill a declared default once built from its description, and keep a given 
     });
 });
 
-test("fill each absent property with its own copy of an imported default", () => {
+test("copy imported defaults", () => {
     // build a body whose tags default to one tag
     const built = fromJsonSchema({
         type: "object",
@@ -198,7 +198,7 @@ test("fill each absent property with its own copy of an imported default", () =>
     expect([first, built.parse({})]).toEqual([{ tags: ["new", "changed"] }, { tags: ["new"] }]);
 });
 
-test("refuse an imported default its own schema refuses", () => {
+test("refuse invalid imported defaults", () => {
     expect(() =>
         fromJsonSchema({
             type: "object",
@@ -208,7 +208,7 @@ test("refuse an imported default its own schema refuses", () => {
     ).toThrow(new TypeError("json schema default 0 does not match its schema"));
 });
 
-test("read the name a description gives itself, none for an unnamed one", () => {
+test("read the description's name", () => {
     const named = schema.array(schema.string()).meta({ id: "tags" });
 
     expect(
@@ -218,7 +218,7 @@ test("read the name a description gives itself, none for an unnamed one", () => 
     ).toEqual(["tags", "tags", null]);
 });
 
-test("validate a named schema its user narrows by both, as its description applies them", () => {
+test("validate narrowed named schemas", () => {
     // a named list, narrowed to two to three items beside its name
     const named = schema.array(schema.string()).meta({ id: "tags" });
     const narrowed = fromJsonSchema(toJsonSchema(named.min(2).max(3)));
@@ -230,13 +230,13 @@ test("validate a named schema its user narrows by both, as its description appli
     ).toEqual([false, true, false, false]);
 });
 
-test("refuse a reference that does not resolve, naming its pointer", () => {
+test("refuse unresolved references", () => {
     expect(() => fromJsonSchema({ $ref: "#/$defs/missing" })).toThrow(
         new TypeError("schema reference '#/$defs/missing' does not resolve"),
     );
 });
 
-test("refuse keywords and shapes outside the declarable subset, naming them", () => {
+test("refuse undeclarable keywords", () => {
     expect(() => fromJsonSchema({ type: "string", not: { type: "number" } })).toThrow(
         new TypeError("json schema not of a schema other than any value is not declarable"),
     );
@@ -261,7 +261,7 @@ test("refuse keywords and shapes outside the declarable subset, naming them", ()
     );
 });
 
-test("match patterns from descriptions in linear time, refusing lookarounds", () => {
+test("refuse lookaround patterns", () => {
     // match a pattern that backtracks exponentially in JavaScript's own engine, which would hang here
     const built = fromJsonSchema({ type: "string", pattern: "^(a+)+$" });
     expect([
@@ -345,7 +345,7 @@ function generate(random: () => number, depth: number): schema.Schema {
     return composite();
 }
 
-test("describe a schema once, answering every caller the same frozen description", () => {
+test("describe once frozen", () => {
     // describe one schema twice
     const note = schema.object({ title: schema.string().min(1) });
     const first = toJsonSchema(note);

@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { DateRange } from "./range.ts";
 
-test("make a range of two dates in either order, the earlier first", () => {
+test("order a range's dates", () => {
     expect([
         DateRange.of("2026-12-24", "2026-12-01"),
         DateRange.of("2026-12-01", "2026-12-24"),

@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import * as linear from "./linear.ts";
 import * as native from "./native.ts";
 
-test("match declared patterns alike, the linear one refusing backreferences RE2 lacks", () => {
+test("match patterns in linear time", () => {
     // match a plain pattern with both, then compile a backreference with each
     const linearPattern = new linear.Pattern("^[a-z]+-[0-9]+$");
     const nativePattern = new native.Pattern("^[a-z]+-[0-9]+$");
