@@ -1,7 +1,7 @@
 import { installation } from "@destack/stack/object";
 import { eq, asc, Table } from "@destack/db";
 import { announcement } from "@destack/notification/object";
-import { present } from "@destack/schema";
+import { Identifier, present } from "@destack/schema";
 import stackPackage from "@destack/stack/package";
 import { ids } from "@destack/machine/test";
 import { RequestId } from "@destack/sync";
@@ -199,10 +199,13 @@ test("refuse a rule calling an installation's method from an editor who does not
     await fixture.allow([alertRule.permission("read"), alertRule.permission("write")]);
 
     // refuse the member's rule deploying the installation an error count names
-    const calling = rule(
-        fixture,
-        "Redeploy",
-        {
+    const { member } = fixture;
+    const id = Identifier.create("alert-rule", fixture.environment);
+    const calling = member.client(observabilityPackage).alertRule.create({
+        ...alertRule.in(ids.space),
+        id,
+        title: "Redeploy",
+        condition: {
             kind: "events",
             event: log.typeReference,
             fold: "count",
@@ -211,12 +214,13 @@ test("refuse a rule calling an installation's method from an editor who does not
             comparison: "above",
             threshold: 1,
         },
-        [{ kind: "call", method: "reconcile" }],
-    );
+        actions: [{ kind: "call", method: "reconcile" }],
+        requestId: RequestId.create(fixture.environment),
+    });
     expect(await refusal(calling)).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'manage' is forbidden: it is not granted",
+        `permission 'alert-rule.manage' is forbidden: user '${member.subject.scope}/${member.subject.id}' cannot manage alert-rule '${ids.space}/${id}'`,
     ]);
 });
 
