@@ -20,6 +20,14 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
     readonly #constants: () => Readonly<Record<string, string>>;
     /** The part whose absence is the value's absence. */
     readonly key: string;
+    /** The parts in the schema's order, the order a parse gives a value's keys. */
+    readonly #order: readonly string[];
+    /** The parts a call completes from the referred object when a value leaves them out. */
+    readonly completed: readonly string[];
+    /** The schema each whole value meets, as declared, read lazily for its parts. */
+    readonly #shape: schema.Object<Record<string, schema.Schema<JsonValue>>>;
+    /** The columns of the stored parts every value has, read once on the first write. */
+    #required: readonly Columns[] | undefined;
 
     /** Store a value's parts in columns, some shared with the row, its constants in none. */
     constructor(definition: {
@@ -28,6 +36,7 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
         readonly parts: { readonly [Part in keyof Value & string]?: Columns };
         readonly shared?: { readonly [Part in keyof Value & string]?: string };
         readonly constants?: () => Readonly<Record<string, string>>;
+        readonly completed?: readonly (keyof Value & string)[];
         readonly key: keyof Value & string;
     }) {
         // keep the parts stored in a column, and the constants every row shares
@@ -44,10 +53,17 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
         );
         this.#constants = definition.constants ?? (() => ({}));
         this.key = definition.key;
+        this.#order = Object.keys(definition.schema.shape);
+        this.completed = definition.completed ?? [];
+        this.#shape = definition.schema;
 
-        // make each shared part and constant optional, once the type resolves its constants
+        // make each shared, constant and completed part optional, once the type resolves its constants
         this.input = schema.lazy(() => {
-            const omitted = [...Object.keys(this.shared), ...Object.keys(this.constants)];
+            const omitted = [
+                ...Object.keys(this.shared),
+                ...Object.keys(this.constants),
+                ...this.completed,
+            ];
             const optional = Object.fromEntries(
                 omitted.map((part) => [
                     part,
@@ -82,16 +98,50 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
             return null;
         }
 
-        // gather the stored and shared parts with the constant ones, leaving out an absent optional part
-        const columns = { ...this.shared, ...this.parts };
-        const stored = Object.entries(columns).flatMap(([part, column]) => {
-            const value = row[column];
+        // gather the parts in the schema's order, leaving out an absent optional one
+        const columns: Readonly<Record<string, string>> = { ...this.shared, ...this.parts };
+        const { constants } = this;
+        const parts = this.#order.flatMap((part) => {
+            const column = columns[part];
+            const value = constants[part] ?? (column === undefined ? undefined : row[column]);
 
             return value === null || value === undefined ? [] : [[part, value]];
         });
 
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- stored parts met the schema when written
-        return { ...this.constants, ...Object.fromEntries(stored) } as Value;
+        return Object.fromEntries(parts) as Value;
+    }
+
+    /** Refuse a written row that stores the value's key without a part every value has. */
+    requireStored(name: string, row: Readonly<Record<string, unknown>>): void {
+        // check a row that writes the key alone, as no key is no value
+        const key = row[this.keyColumn];
+        if (key === null || key === undefined) {
+            return;
+        }
+
+        // read the parts every value has once, as a reference's schema reads its target lazily
+        this.#required ??= Object.entries(this.parts).flatMap(([part, column]) => {
+            // leave out a part its schema lets a value omit or hold null
+            const shape = this.#shape.shape[part];
+            const alone = shape === undefined ? undefined : schema.object({ value: shape });
+            const isEmptiable =
+                alone === undefined ||
+                alone.safeParse({}).success ||
+                alone.safeParse({ value: null }).success;
+
+            return isEmptiable ? [] : [column];
+        });
+
+        // refuse each required column the row leaves empty
+        const missing = this.#required.find(
+            (column) => row[column] === null || row[column] === undefined,
+        );
+        if (missing !== undefined) {
+            throw new TypeError(
+                `value of '${name}' is invalid: its column '${missing}' is missing`,
+            );
+        }
     }
 
     /** Write a value into its columns, refusing a changed constant or shared part. */

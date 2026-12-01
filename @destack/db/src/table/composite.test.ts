@@ -12,14 +12,14 @@ const reference = schema.object({
     id: schema.string().min(1),
 });
 
-/** A reference to an object of any type, over its four columns. */
+/** A reference to an object of any type, its four columns in another order than its schema. */
 const target = new Composite({
     schema: reference,
     parts: {
         packageId: "targetPackageId",
         type: "targetType",
-        scope: "targetScope",
         id: "targetId",
+        scope: "targetScope",
     },
     key: "id",
 });
@@ -62,6 +62,9 @@ test("read a row's composite columns as one value each, none where its key is ab
     };
 
     expect(links.record(row)).toEqual({ id: "link-1", target: task, list: null });
+
+    // read each value in its schema's order, as a parse orders it, whatever order it is stored in
+    expect(Object.keys(target.read(row) ?? {})).toEqual(Object.keys(reference.shape));
 });
 
 test("write a record's composite values into their columns, none as nulls", () => {
@@ -229,3 +232,38 @@ function refused(act: () => unknown): string {
         return String(error);
     }
 }
+
+test("take a written value without a part a call completes, and still require the others", () => {
+    // complete a target's scope from the object it refers to
+    const completed = new Composite({
+        schema: reference,
+        parts: { scope: "placeScope", id: "placeId" },
+        constants: () => ({ packageId: "package-1", type: "place" }),
+        completed: ["scope"],
+        key: "id",
+    });
+
+    // take a value by its identifier alone, and refuse one without it
+    expect([
+        completed.input.safeParse({ id: "place-1" }).success,
+        completed.input.safeParse({ scope: "space-1" }).success,
+    ]).toEqual([true, false]);
+});
+
+test("refuse a written row storing a value's key without a part every value has", () => {
+    // store a whole target, and one without its scope
+    const whole = {
+        targetPackageId: "package-2",
+        targetType: "task",
+        targetScope: "space-1",
+        targetId: "task-1",
+    };
+    const missing = { ...whole, targetScope: null };
+
+    // take a whole value and no value, and refuse the one without its scope
+    links.requireStored(whole);
+    links.requireStored({ targetId: null });
+    expect(() => links.requireStored(missing)).toThrow(
+        new TypeError("value of 'target' is invalid: its column 'targetScope' is missing"),
+    );
+});
