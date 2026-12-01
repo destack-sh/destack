@@ -70,14 +70,14 @@ export const Assertion = {
         if (algorithm === undefined) {
             throw ConnectionError.of(
                 "SIGNING_KEY_INVALID",
-                `'${jwk.kty}' signing key is invalid: it has no signature algorithm`,
+                `'${jwk.kty}' signing key is invalid: missing signature algorithm`,
             );
         }
         const key = await Jws.importJwk(jwk, algorithm, crypto);
         if (key.type !== "private") {
             throw ConnectionError.of(
                 "SIGNING_KEY_INVALID",
-                "signing key is invalid: it is not a private key",
+                "signing key is invalid: not a private key",
             );
         }
 
@@ -90,7 +90,7 @@ export const Assertion = {
         if (algorithm === undefined) {
             throw ConnectionError.of(
                 "SIGNING_KEY_INVALID",
-                `signing algorithm '${name}' is invalid: it is not supported`,
+                `signing algorithm '${name}' is invalid: not supported`,
             );
         }
 

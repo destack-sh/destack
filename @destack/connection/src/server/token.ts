@@ -206,7 +206,7 @@ export class ConnectionCredential {
         if (expiresAt !== undefined && expiresAt <= now) {
             throw ConnectionError.of(
                 "TOKEN_UNAVAILABLE",
-                `connection '${row.id}' token is unavailable: it expired, and its controller will refresh it`,
+                `connection '${row.id}' token is unavailable: expired, and its controller will refresh it`,
             );
         }
 
@@ -252,7 +252,7 @@ export class ConnectionCredential {
         if (issued.kind !== "installation") {
             throw ConnectionError.of(
                 "ISSUER_BLOCKED",
-                `cannot get a token from integration '${row.clientId}': it gets its tokens from '${issued.url}', not an installation`,
+                `cannot get a token from integration '${row.clientId}': gets its tokens from '${issued.url}', not an installation`,
             );
         }
 
@@ -298,10 +298,7 @@ export class ConnectionCredential {
     ): Promise<Integration> {
         // require the integration
         if (reference === null) {
-            throw ConnectionError.of(
-                "INTEGRATION_REQUIRED",
-                "integration is required: the connection has none",
-            );
+            throw ConnectionError.of("INTEGRATION_REQUIRED", "connection integration is required");
         }
         const row = await runner.read(integration.table).findFirst({
             where: {
@@ -556,7 +553,7 @@ export class ConnectionCredential {
         if (material?.kind !== "jwt") {
             throw ConnectionError.of(
                 "CREDENTIAL_BLOCKED",
-                "cannot sign an assertion for the connection: it has no signing key",
+                "cannot sign an assertion for the connection: missing signing key",
             );
         }
         const assertion = await Assertion.sign(
@@ -589,7 +586,7 @@ export class ConnectionCredential {
         if (token === undefined) {
             throw ConnectionError.of(
                 "CREDENTIAL_BLOCKED",
-                `cannot use connection '${reference.id}': it has no access token`,
+                `cannot use connection '${reference.id}': missing access token`,
             );
         }
 
@@ -608,7 +605,7 @@ function refreshGrant(
     if (refreshToken === undefined) {
         throw ConnectionError.of(
             "REFRESH_TOKEN_BLOCKED",
-            "cannot refresh the connection: it has no refresh token, so authorize again",
+            "cannot refresh the connection: missing refresh token, so authorize again",
         );
     }
 
@@ -629,7 +626,7 @@ function requireSubject(row: Connection): string {
     if (row.subject === null) {
         throw ConnectionError.of(
             "CONNECTION_BLOCKED",
-            `cannot use connection '${row.id}': it is not installed yet`,
+            `cannot use connection '${row.id}': not installed yet`,
         );
     }
 

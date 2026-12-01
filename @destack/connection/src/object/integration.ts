@@ -67,7 +67,7 @@ export const IntegrationIssuer = Object.assign(
             if (issuer.kind !== "server") {
                 throw ConnectionError.of(
                     "ISSUER_BLOCKED",
-                    `cannot use the integration's server tokens: they come from installation '${issuer.name}'`,
+                    `cannot use the integration's server tokens: come from installation '${issuer.name}'`,
                 );
             }
 

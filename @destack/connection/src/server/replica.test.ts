@@ -320,7 +320,7 @@ test("lease through the primary", async () => {
         installed: [
             "FORBIDDEN",
             "PRIMARY_DENIED",
-            "installation connection is forbidden: it belongs to its integration's primary",
+            "installation connection is forbidden: belongs to its integration's primary",
         ],
     });
 });

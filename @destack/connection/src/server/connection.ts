@@ -139,7 +139,7 @@ async function lease(
     if (row.conditions["Authorized"]?.status !== "true") {
         throw ConnectionError.of(
             "CONNECTION_BLOCKED",
-            `cannot use connection '${row.id}': it is not authorized`,
+            `cannot use connection '${row.id}': not authorized`,
         );
     }
     const credential = await tokens.current(runner, row, runner.now);
@@ -432,7 +432,7 @@ function requireInstallable(
     if (kind === "installation" && !tokens.isPrimary(chain)) {
         throw ConnectionError.of(
             "PRIMARY_DENIED",
-            "installation connection is forbidden: it belongs to its integration's primary",
+            "installation connection is forbidden: belongs to its integration's primary",
         );
     }
 }
@@ -457,7 +457,7 @@ function requireOpen(target: Connection): void {
     if (Connection.authorized(target) === "Disconnected") {
         throw ConnectionError.of(
             "CONNECTION_BLOCKED",
-            `cannot use connection '${target.id}': it is disconnected`,
+            `cannot use connection '${target.id}': disconnected`,
         );
     }
 }

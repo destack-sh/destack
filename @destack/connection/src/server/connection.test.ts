@@ -177,11 +177,7 @@ test("authorize with code and PKCE", async () => {
     }).toEqual({
         page: ["https://auth.test/authorize", "S256", "items:read"],
         refusals: [
-            [
-                "FORBIDDEN",
-                "SESSION_DENIED",
-                "authorization is forbidden: only the session that started it can complete it",
-            ],
+            ["FORBIDDEN", "SESSION_DENIED", "authorization is forbidden: starting session only"],
             [
                 "BAD_REQUEST",
                 "AUTHORIZATION_INVALID",
@@ -190,7 +186,7 @@ test("authorize with code and PKCE", async () => {
             [
                 "BAD_REQUEST",
                 "AUTHORIZATION_INVALID",
-                "authorization response is invalid: it has no code",
+                "authorization response is invalid: missing code",
             ],
             [
                 "NOT_FOUND",
@@ -252,7 +248,7 @@ test("lease client credentials", async () => {
         lapsed: [
             "SERVICE_UNAVAILABLE",
             "TOKEN_UNAVAILABLE",
-            `connection '${reference.id}' token is unavailable: it expired, and its controller will refresh it`,
+            `connection '${reference.id}' token is unavailable: expired, and its controller will refresh it`,
         ],
         tokenRequests: ["client_credentials", "client_credentials"],
     });
@@ -545,7 +541,7 @@ test("revoke and destroy credentials", async () => {
         leased: [
             "PRECONDITION_FAILED",
             "CONNECTION_BLOCKED",
-            `cannot use connection '${reference.id}': it is not authorized`,
+            `cannot use connection '${reference.id}': not authorized`,
         ],
     });
 });
@@ -667,7 +663,7 @@ test("install through issuing apps", async () => {
         keyed: [
             "BAD_REQUEST",
             "SECRET_INVALID",
-            "client secret is invalid: an installed app's integration takes none",
+            "client secret is invalid: unsupported for installed apps' integrations",
         ],
         page: "https://github.test/apps/destack-test/installations/new",
         subject: "4242",
@@ -844,7 +840,7 @@ test("exchange managed tokens", async () => {
         [
             "FORBIDDEN",
             "EXCHANGE_SOURCE_DENIED",
-            `token exchange source is forbidden: it must be a connection of '${fixture.scope.id}'`,
+            `token exchange source is forbidden: must be a connection of '${fixture.scope.id}'`,
         ],
         [
             "FORBIDDEN",

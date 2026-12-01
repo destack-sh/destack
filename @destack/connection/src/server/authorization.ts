@@ -51,7 +51,7 @@ export class ConnectionAuthorization {
         if (!PERSON_KINDS.has(kind)) {
             throw ConnectionError.of(
                 "AUTHORIZATION_INVALID",
-                `connection kind ${kind} is invalid: it authorizes without a person`,
+                `connection kind ${kind} is invalid: authorizes without a person`,
             );
         }
 
@@ -106,7 +106,7 @@ export class ConnectionAuthorization {
         if (request.user.id !== caller.userId || request.session !== caller.session) {
             throw ConnectionError.of(
                 "SESSION_DENIED",
-                "authorization is forbidden: only the session that started it can complete it",
+                "authorization is forbidden: starting session only",
             );
         }
 
@@ -127,7 +127,7 @@ export class ConnectionAuthorization {
         if (code === undefined) {
             throw ConnectionError.of(
                 "AUTHORIZATION_INVALID",
-                "authorization response is invalid: it has no code",
+                "authorization response is invalid: missing code",
             );
         }
 
@@ -446,7 +446,7 @@ function requireRedirect(registered: Integration, redirectUri: string): void {
     if (!registered.redirectUris.includes(redirectUri)) {
         throw ConnectionError.of(
             "REDIRECT_URI_INVALID",
-            `redirect URI '${redirectUri}' is invalid: integration '${registered.clientId}' has not registered it`,
+            `redirect URI '${redirectUri}' is invalid: not registered for integration '${registered.clientId}'`,
         );
     }
 }

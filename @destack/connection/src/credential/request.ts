@@ -62,7 +62,7 @@ export const ConnectionRequest = {
             if (token === undefined) {
                 throw ConnectionError.of(
                     "CREDENTIAL_BLOCKED",
-                    "cannot authorize the request: the connection has no access token",
+                    "cannot authorize the request: missing access token",
                 );
             }
 
@@ -104,7 +104,7 @@ function material<const Kind extends Material["kind"]>(
     if (held === undefined || !isKind(held, kind)) {
         throw ConnectionError.of(
             "CREDENTIAL_BLOCKED",
-            `cannot authorize the request: the connection has no ${kind} material`,
+            `cannot authorize the request: missing ${kind} material`,
         );
     }
 

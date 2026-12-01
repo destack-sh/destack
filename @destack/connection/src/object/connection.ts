@@ -346,7 +346,7 @@ export const Connection = {
         if (!connection.is(source) || source.scope !== context.scope) {
             throw ConnectionError.of(
                 "EXCHANGE_SOURCE_DENIED",
-                `token exchange source is forbidden: it must be a connection of '${context.scope}'`,
+                `token exchange source is forbidden: must be a connection of '${context.scope}'`,
             );
         }
         await context.require(connection.permission("manage"), source);

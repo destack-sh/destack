@@ -106,7 +106,7 @@ function requireSecret(context: MethodContextOf<typeof integration, "create", un
     if (issuer.kind === "installation" && secret !== undefined) {
         throw ConnectionError.of(
             "SECRET_INVALID",
-            "client secret is invalid: an installed app's integration takes none",
+            "client secret is invalid: unsupported for installed apps' integrations",
         );
     }
     // require a secret exactly when the client authenticates with one
