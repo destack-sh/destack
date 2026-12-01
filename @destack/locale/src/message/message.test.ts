@@ -75,12 +75,12 @@ test("require the module", async () => {
     expect(await refusal(() => t(strings))).toEqual([
         "BAD_REQUEST",
         "DEFINITION_INVALID",
-        "call 't' is invalid: the Destack module transform passed it no module",
+        "call 't' is invalid: missing module from the Destack module transform",
     ]);
     expect(await refusal(() => t.context("action", undefined, undefined))).toEqual([
         "BAD_REQUEST",
         "DEFINITION_INVALID",
-        "call 't.context' is invalid: the Destack module transform passed it no module",
+        "call 't.context' is invalid: missing module from the Destack module transform",
     ]);
 });
 
