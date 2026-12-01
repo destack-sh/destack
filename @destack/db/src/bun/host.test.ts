@@ -79,7 +79,7 @@ onSqlite(
         await provider.provision.destroy(provisioned);
         const isGone = !(await HOST.files.exists(fileURLToPath(bound(reference).reference)));
         expect({ early, steps: plan.steps.map((step) => step.action), applied, isGone }).toEqual({
-            early: `cannot open database 'notes': it has not applied '${qualified}'`,
+            early: `cannot open database 'notes': migrations not applied '${qualified}'`,
             steps: ["create"],
             applied: "connected",
             isGone: true,

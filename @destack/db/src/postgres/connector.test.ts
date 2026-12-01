@@ -46,7 +46,7 @@ onPostgresql(
         expect(await refusal(connector.connect(binding, notes, world))).toEqual([
             "PRECONDITION_FAILED",
             "MIGRATION_BLOCKED",
-            "cannot open database 'notes': it has not applied 'destack__db__note'",
+            "cannot open database 'notes': migrations not applied 'destack__db__note'",
         ]);
 
         // migrate the schema and write a note through a sole writer

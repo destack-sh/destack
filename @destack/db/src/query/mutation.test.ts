@@ -169,10 +169,10 @@ test("refuse unknown columns", async () => {
 
     // refuse the stray property in either write, writing nothing
     await expect(database.insert(counter).values(stray)).rejects.toThrow(
-        "column 'count' is invalid: 'mutation_counter' has no such column",
+        "column 'count' is invalid: unknown to 'mutation_counter'",
     );
     await expect(
         database.update(counter).set(changes).where(eq(counter.owner, "ada")),
-    ).rejects.toThrow("column 'count' is invalid: 'mutation_counter' has no such column");
+    ).rejects.toThrow("column 'count' is invalid: unknown to 'mutation_counter'");
     expect(await database.select().from(counter)).toEqual([]);
 });

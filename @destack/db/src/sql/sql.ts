@@ -139,7 +139,7 @@ export class Parameter {
 
         throw DatabaseError.of(
             "QUERY_INVALID",
-            `value of type '${typeof value}' is invalid: it cannot bind without its column, as drivers accept text, numbers, booleans, bytes and null`,
+            `value of type '${typeof value}' is invalid: cannot bind without its column, as drivers accept text, numbers, booleans, bytes and null`,
         );
     }
 }

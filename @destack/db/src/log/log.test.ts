@@ -471,16 +471,8 @@ test("move checkpoints from read positions", async () => {
     );
     expect({ refused, checkpoint: await database.log.checkpoint("rating") }).toEqual({
         refused: [
-            [
-                "CONFLICT",
-                "UPDATE_CONFLICT",
-                "cannot read from checkpoint 'rating': it moved past '0'",
-            ],
-            [
-                "CONFLICT",
-                "UPDATE_CONFLICT",
-                "cannot read from checkpoint 'rating': it moved past '3'",
-            ],
+            ["CONFLICT", "UPDATE_CONFLICT", "cannot read from checkpoint 'rating': moved past '0'"],
+            ["CONFLICT", "UPDATE_CONFLICT", "cannot read from checkpoint 'rating': moved past '3'"],
         ],
         checkpoint: 5,
     });

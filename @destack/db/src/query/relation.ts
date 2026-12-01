@@ -108,7 +108,7 @@ export class Relations<
         if (relation === undefined) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `relation '${name}' is invalid: '${table[TABLE].name}' has no such relation`,
+                `relation '${name}' is invalid: unknown to '${table[TABLE].name}'`,
             );
         }
 
@@ -148,7 +148,7 @@ export class Relations<
                     if (Object.hasOwn(merged, name)) {
                         throw DatabaseError.of(
                             "QUERY_INVALID",
-                            `relation '${name}' is invalid: '${table[TABLE].name}' has two of them`,
+                            `relation '${name}' is invalid: declared twice by '${table[TABLE].name}'`,
                         );
                     }
                     merged[name] = relation;
@@ -220,7 +220,7 @@ class Subquery {
         ) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `lookup '${via}' of '${this.#table[TABLE].name}' is invalid: it must follow a key path onto another table's key`,
+                `lookup '${via}' of '${this.#table[TABLE].name}' is invalid: must follow a key path onto another table's key`,
             );
         }
 
@@ -229,7 +229,7 @@ class Subquery {
         if (read === undefined) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `relation '${via}' is invalid: it looks up unknown column ${column} of '${target.name}'`,
+                `relation '${via}' is invalid: looks up unknown column ${column} of '${target.name}'`,
             );
         }
 
@@ -251,7 +251,7 @@ class Subquery {
         if (relation.table === this.#table) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `rollup '${via}' of '${this.#table[TABLE].name}' is invalid: it must aggregate another table`,
+                `rollup '${via}' of '${this.#table[TABLE].name}' is invalid: must aggregate another table`,
             );
         }
 
@@ -261,7 +261,7 @@ class Subquery {
         if (column !== undefined && read === undefined) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `relation '${via}' is invalid: it aggregates unknown column ${column} of '${target.name}'`,
+                `relation '${via}' is invalid: aggregates unknown column ${column} of '${target.name}'`,
             );
         }
 
@@ -280,7 +280,7 @@ class Subquery {
         if (on.kind !== "key" && on.kind !== "junction") {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `relation '${via}' of '${this.#table[TABLE].name}' is invalid: it must follow a key or junction path`,
+                `relation '${via}' of '${this.#table[TABLE].name}' is invalid: must follow a key or junction path`,
             );
         }
 
@@ -406,7 +406,7 @@ export function defineRelations<
         if (table === undefined) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `relation table '${name}' is invalid: relations have no such table`,
+                `relation table '${name}' is invalid: unknown to relations`,
             );
         }
         if (named !== undefined) {
@@ -471,7 +471,7 @@ function relationTo(table: Table, cardinality: "one" | "many"): RelationTo {
         if (to.table !== table) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `relation to '${table[TABLE].name}' is invalid: it joins a column of another table, '${to.table[TABLE].name}'`,
+                `relation to '${table[TABLE].name}' is invalid: joins a column of another table, '${to.table[TABLE].name}'`,
             );
         }
 
@@ -486,7 +486,7 @@ function pathOf(table: Table, from: RelationColumn, to: RelationColumn): Path {
         if (from.via.table !== to.via.table) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `relation to '${table[TABLE].name}' is invalid: it joins through two tables`,
+                `relation to '${table[TABLE].name}' is invalid: joins through two tables`,
             );
         }
 
@@ -505,7 +505,7 @@ function pathOf(table: Table, from: RelationColumn, to: RelationColumn): Path {
     else {
         throw DatabaseError.of(
             "QUERY_INVALID",
-            `relation to '${table[TABLE].name}' is invalid: it has a join table on one end only`,
+            `relation to '${table[TABLE].name}' is invalid: has a join table on one end only`,
         );
     }
 }

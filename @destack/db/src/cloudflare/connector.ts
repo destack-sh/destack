@@ -17,7 +17,7 @@ export function durableObjectConnector(host: DurableObjectDatabaseHost): Databas
                 await database.close();
                 throw DatabaseError.of(
                     "MIGRATION_BLOCKED",
-                    `cannot open database '${declaration.name}': it has not applied '${unapplied.join(", ")}'`,
+                    `cannot open database '${declaration.name}': migrations not applied '${unapplied.join(", ")}'`,
                 );
             }
 

@@ -69,7 +69,7 @@ export class Search {
         if (length === 0 || length > MAX_WORDS) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `search '${text}' is invalid: it has ${length} words, not 1 to ${MAX_WORDS}`,
+                `search '${text}' is invalid: has ${length} words, not 1 to ${MAX_WORDS}`,
             );
         }
 

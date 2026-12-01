@@ -207,7 +207,7 @@ export class FullTextIndex {
             if (indexed === -1) {
                 throw DatabaseError.of(
                     "QUERY_INVALID",
-                    `relevance is invalid: '${this.table}.${property}' has no full-text index`,
+                    `relevance is invalid: missing full-text index`,
                 );
             }
 

@@ -233,7 +233,7 @@ export class PostgresSession implements Session {
         if (this.#isNesting) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                "nested transaction is invalid: it began while its sibling is open, so run them in turn",
+                "nested transaction is invalid: began while its sibling is open, so run them in turn",
             );
         }
 

@@ -1092,7 +1092,7 @@ export class ConnectionState {
         if (this.#closing) {
             throw DatabaseError.of(
                 "CONNECTION_UNAVAILABLE",
-                "the connection is unavailable: it is closing or closed",
+                "the connection is unavailable: closing or closed",
             );
         }
 

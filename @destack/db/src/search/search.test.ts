@@ -174,11 +174,9 @@ test("suggest the likely word", () => {
 test("refuse empty or long searches", () => {
     const many = Array.from({ length: 33 }, (_each, index) => `w${String(index)}`).join(" ");
 
-    expect(() => Search.parse(" - ")).toThrow(
-        "search ' - ' is invalid: it has 0 words, not 1 to 32",
-    );
+    expect(() => Search.parse(" - ")).toThrow("search ' - ' is invalid: has 0 words, not 1 to 32");
     expect(() => Search.parse(many)).toThrow(
-        `search '${many}' is invalid: it has 33 words, not 1 to 32`,
+        `search '${many}' is invalid: has 33 words, not 1 to 32`,
     );
     expect(Search.of(many).words.length).toBe(32);
     expect(Search.parse("Ada LOV").words).toEqual(["ada", "lov"]);

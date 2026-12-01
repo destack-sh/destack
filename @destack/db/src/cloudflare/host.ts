@@ -274,7 +274,7 @@ export class DurableObjectDatabaseHost implements DatabaseHost {
         ) {
             throw DatabaseError.of(
                 "RECORD_INVALID",
-                `database reference '${reference}' is invalid: there is no Durable Object database of that name`,
+                `database reference '${reference}' is invalid: unknown Durable Object database`,
             );
         }
 

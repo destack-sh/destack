@@ -192,9 +192,8 @@ test("share parts with the row", () => {
         },
         elsewhere:
             "TypeError: value of 'parent' is invalid: its 'scope' must be the row's \"space-2\"",
-        column: "TypeError: 'parentId' is invalid: it is a column of 'parent', use 'parent' instead",
-        condition:
-            "TypeError: 'parentId' is invalid: it is a column of 'parent', use 'parent' instead",
+        column: "TypeError: 'parentId' is invalid: a column of 'parent', use 'parent' instead",
+        condition: "TypeError: 'parentId' is invalid: a column of 'parent', use 'parent' instead",
         scoped: { scope: "space-1", AND: [{ parentId: "task-1" }] },
         compared: [{ parent: { id: "task-1" } }, { scope: "space-1" }],
     });
@@ -217,7 +216,7 @@ test("compare composite parts", () => {
                 { id: { eq: { field: "id" } } },
             ],
         },
-        stored: "TypeError: 'listId' is invalid: it is a column of 'list', use 'list' instead",
+        stored: "TypeError: 'listId' is invalid: a column of 'list', use 'list' instead",
         unknown: "TypeError: field 'list.type' is invalid: 'list' has no part 'type'",
     });
 });

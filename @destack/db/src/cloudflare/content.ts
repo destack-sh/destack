@@ -29,7 +29,7 @@ export class DurableObjectContentStore implements Pick<ContentStore, "read" | "w
         if (response.body === null) {
             throw DatabaseError.of(
                 "CONTENT_UNAVAILABLE",
-                `content '${digest}' is unavailable: it has no body`,
+                `content '${digest}' is unavailable: missing body`,
             );
         }
 

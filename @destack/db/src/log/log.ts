@@ -772,7 +772,7 @@ export class Log {
         if (moved.length === 0) {
             throw DatabaseError.of(
                 "UPDATE_CONFLICT",
-                `cannot read from checkpoint '${cursor.name}': it moved past '${from}'`,
+                `cannot read from checkpoint '${cursor.name}': moved past '${from}'`,
             );
         }
     }
@@ -1229,7 +1229,7 @@ function decodeKey<Definition extends Table>(
             if (value === undefined) {
                 throw DatabaseError.of(
                     "QUERY_INVALID",
-                    `logged key of '${table[TABLE].name}' is invalid: it is missing '${property}'`,
+                    `logged key of '${table[TABLE].name}' is invalid: missing '${property}'`,
                 );
             }
 

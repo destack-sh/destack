@@ -841,7 +841,7 @@ export class Snapshot {
         if (this.position !== undefined && epoch !== this.position.epoch) {
             throw DatabaseError.of(
                 "EPOCH_CONFLICT",
-                `cannot read position of epoch ${this.position.epoch}: it is not in the log's epoch ${epoch}`,
+                `cannot read position of epoch ${this.position.epoch}: not in the log's epoch ${epoch}`,
             );
         }
 

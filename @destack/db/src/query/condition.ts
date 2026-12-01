@@ -316,7 +316,7 @@ function resolve(condition: Condition, fields: ReadonlySet<string>): Predicate {
     if (terms > CONDITION_TERMS) {
         throw DatabaseError.of(
             "QUERY_INVALID",
-            `condition is invalid: it has ${terms} terms, more than ${CONDITION_TERMS}`,
+            `condition is invalid: has ${terms} terms, more than ${CONDITION_TERMS}`,
         );
     }
 
@@ -358,7 +358,7 @@ function resolveEntry(name: string, entry: OpenEntry, fields: ReadonlySet<string
     // search the row's text for every word of a query
     else if (name === "SEARCH") {
         if (typeof entry !== "string") {
-            throw DatabaseError.of("QUERY_INVALID", "search is invalid: it needs text");
+            throw DatabaseError.of("QUERY_INVALID", "search is invalid: needs text");
         }
 
         return { kind: "search", search: Search.parse(entry) };
@@ -397,7 +397,7 @@ function resolveRelation(name: string, entry: OpenEntry): Predicate {
     }
     // refuse a value for a name that is not a field
     else if (typeof entry !== "object" || isList(entry) || entry instanceof Placeholder) {
-        throw DatabaseError.of("QUERY_INVALID", `condition is invalid: it has no field '${name}'`);
+        throw DatabaseError.of("QUERY_INVALID", `condition is invalid: missing field '${name}'`);
     }
     // follow a relation to the related rows meeting a condition
     else {
@@ -516,7 +516,7 @@ function comparisonsOf(name: string, entry: OpenEntry): FieldCondition {
     if (comparisons === undefined) {
         throw DatabaseError.of(
             "QUERY_INVALID",
-            `condition field '${name}' is invalid: it needs a value or comparisons`,
+            `condition field '${name}' is invalid: needs a value or comparisons`,
         );
     }
 
@@ -758,7 +758,7 @@ function conditionOf(name: string, entry: OpenEntry): OpenCondition {
     if (typeof entry !== "object" || isList(entry) || entry instanceof Placeholder) {
         throw DatabaseError.of(
             "QUERY_INVALID",
-            `condition '${name}' is invalid: it needs a condition`,
+            `condition '${name}' is invalid: needs a condition`,
         );
     }
 
@@ -770,7 +770,7 @@ function conditionsOf(name: string, entry: OpenEntry): readonly OpenCondition[] 
     if (typeof entry !== "object" || !isList(entry)) {
         throw DatabaseError.of(
             "QUERY_INVALID",
-            `condition '${name}' is invalid: it needs a list of conditions`,
+            `condition '${name}' is invalid: needs a list of conditions`,
         );
     }
 
@@ -780,7 +780,7 @@ function conditionsOf(name: string, entry: OpenEntry): readonly OpenCondition[] 
         if (typeof element !== "object" || element instanceof Placeholder) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `condition '${name}' is invalid: it lists a value, not a condition`,
+                `condition '${name}' is invalid: lists a value, not a condition`,
             );
         }
         conditions.push(element);

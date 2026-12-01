@@ -1284,7 +1284,7 @@ test("refuse predefined rows", async () => {
         refused: [
             "BAD_REQUEST",
             "RECORD_INVALID",
-            `predefined row '["${unit[TABLE].sqlName}","metre"]' of 'unit' is invalid: it cannot be written`,
+            `predefined row '["${unit[TABLE].sqlName}","metre"]' of 'unit' is invalid: cannot be written`,
         ],
         rows: [
             { id: "foot", name: "Foot" },

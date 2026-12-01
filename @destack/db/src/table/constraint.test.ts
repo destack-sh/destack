@@ -99,5 +99,5 @@ test("refuse failed checks", async () => {
         ),
     );
 
-    expect(refused).toEqual(broken.map(() => "record is invalid: it fails a declared check"));
+    expect(refused).toEqual(broken.map(() => "record is invalid: fails a declared check"));
 });

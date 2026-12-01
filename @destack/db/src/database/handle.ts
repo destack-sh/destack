@@ -86,7 +86,7 @@ export const DatabaseHandle = {
         if ((await Plan.digest(plan, database.state.environment.crypto)) !== digest) {
             throw DatabaseError.of(
                 "PLAN_CONFLICT",
-                `cannot apply the plan of '${id}': it changed since review`,
+                `cannot apply the plan of '${id}': changed since review`,
             );
         }
         await database.apply(plan, id);

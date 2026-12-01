@@ -279,7 +279,7 @@ export function fill(
         if (value === undefined) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `placeholder '${parameter.placeholder}' is invalid: it has no value`,
+                `placeholder '${parameter.placeholder}' is invalid: missing value`,
             );
         }
 
@@ -408,7 +408,7 @@ function bind(chunk: Parameter | Placeholder, target: Target): string {
         if (value instanceof Placeholder) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `placeholder '${value.placeholder}' is invalid: declarations cannot bind it`,
+                `placeholder '${value.placeholder}' is invalid: not bindable in declarations`,
             );
         }
 
@@ -475,7 +475,7 @@ function define(table: CommonTable, target: Target): string {
     if (commons === undefined) {
         throw DatabaseError.of(
             "QUERY_INVALID",
-            `common table '${table.name}' is invalid: declarations cannot read it`,
+            `common table '${table.name}' is invalid: not readable in declarations`,
         );
     }
 

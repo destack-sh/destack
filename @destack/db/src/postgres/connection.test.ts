@@ -36,7 +36,7 @@ onPostgresql("refuse a nested transaction beside an open sibling", async () => {
     expect(siblings).toEqual([
         "BAD_REQUEST",
         "QUERY_INVALID",
-        "nested transaction is invalid: it began while its sibling is open, so run them in turn",
+        "nested transaction is invalid: began while its sibling is open, so run them in turn",
     ]);
 });
 

@@ -257,7 +257,7 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
     #column(part: string): Columns {
         const column = this.parts[part];
         if (column === undefined) {
-            throw new TypeError(`composite part '${part}' is invalid: it is stored in no column`);
+            throw new TypeError(`composite part '${part}' is invalid: stored in no column`);
         }
 
         return column;
@@ -269,7 +269,7 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
         value: JsonValue,
     ): Readonly<Record<string, JsonValue | undefined>> {
         if (typeof value !== "object" || value === null || Array.isArray(value)) {
-            throw new TypeError(`value of '${name}' is invalid: it must be an object`);
+            throw new TypeError(`value of '${name}' is invalid: must be an object`);
         }
 
         return JsonValue.object(value);

@@ -113,7 +113,7 @@ export function classifyError(error: unknown, declared: NameTable): unknown {
     ) {
         return DatabaseError.of(
             "TRANSACTION_CONFLICT",
-            "cannot commit the transaction: a concurrent transaction conflicted with it",
+            "cannot commit the transaction: conflicts with a concurrent transaction",
             {
                 cause: error,
             },
@@ -142,7 +142,7 @@ export function classifyError(error: unknown, declared: NameTable): unknown {
             { cause: error },
         );
     } else if (code === "23514" || error.message.includes("CHECK constraint failed")) {
-        return DatabaseError.of("RECORD_INVALID", "record is invalid: it fails a declared check", {
+        return DatabaseError.of("RECORD_INVALID", "record is invalid: fails a declared check", {
             cause: error,
         });
     }

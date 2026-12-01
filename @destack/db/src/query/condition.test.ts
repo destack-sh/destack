@@ -216,7 +216,7 @@ test("escape pattern wildcards", async () => {
     expect(await refusal(() => namesLike("a\\"))).toEqual([
         "BAD_REQUEST",
         "QUERY_INVALID",
-        "like pattern is invalid: it cannot end with its escape character",
+        "like pattern is invalid: cannot end with its escape character",
     ]);
 });
 
@@ -232,7 +232,7 @@ test("refuse descending ranges", async () => {
     // refuse z-a, and read Z-a as Z and a with a hyphen
     const fields = Namespace.fields(sample);
     expect(await refusal(() => Condition.resolve({ name: { characters: "z-a" } }, fields))).toEqual(
-        ["BAD_REQUEST", "QUERY_INVALID", "character range 'z-a' is invalid: it is descending"],
+        ["BAD_REQUEST", "QUERY_INVALID", "character range 'z-a' is invalid: descending"],
     );
     const set = Predicate.compile(
         Condition.resolve({ name: { characters: "Z-a" } }, fields),
@@ -254,7 +254,7 @@ test("refuse mismatched comparisons", async () => {
     expect(await refusal(() => requireCondition({ count: { gt: { field: "missing" } } }))).toEqual([
         "BAD_REQUEST",
         "QUERY_INVALID",
-        "column 'missing' is invalid: 'condition_sample' has no such column",
+        "column 'missing' is invalid: unknown to 'condition_sample'",
     ]);
 });
 
@@ -306,7 +306,7 @@ test("refuse conditions beyond a thousand terms", () => {
     const fields = Namespace.fields(sample);
     Condition.resolve({ count: { in: values } }, fields);
     expect(() => Condition.resolve({ count: { in: values.slice(1) }, name: "a" }, fields)).toThrow(
-        "condition is invalid: it has 1001 terms, more than 1000",
+        "condition is invalid: has 1001 terms, more than 1000",
     );
 });
 
@@ -358,7 +358,7 @@ test("decide relations once read", () => {
 
     // refuse undeclared relations
     expect(() => Predicate.render(predicate, Predicate.bind(sample))).toThrow(
-        "relation 'marks' is invalid: 'condition_sample' does not declare it",
+        "relation 'marks' is invalid: undeclared by 'condition_sample'",
     );
 });
 
@@ -465,6 +465,6 @@ function invalidField(name: string): readonly string[] {
     return [
         "BAD_REQUEST",
         "QUERY_INVALID",
-        `condition field '${name}' is invalid: it needs a value or comparisons`,
+        `condition field '${name}' is invalid: needs a value or comparisons`,
     ];
 }

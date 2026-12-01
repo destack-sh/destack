@@ -116,7 +116,7 @@ function characters(set: string): string {
     if (!CHARACTER_SET.test(set)) {
         throw DatabaseError.of(
             "QUERY_INVALID",
-            `character set '${set}' is invalid: it accepts only letters, digits, their ranges and ._+/=:@*-`,
+            `character set '${set}' is invalid: accepts only letters, digits, their ranges and ._+/=:@*-`,
         );
     }
 
@@ -128,7 +128,7 @@ function characters(set: string): string {
     if (descending !== undefined) {
         throw DatabaseError.of(
             "QUERY_INVALID",
-            `character range '${descending}' is invalid: it is descending`,
+            `character range '${descending}' is invalid: descending`,
         );
     }
 
@@ -295,7 +295,7 @@ function columnOf(table: Table, name: string): Column {
     if (column === undefined) {
         throw DatabaseError.of(
             "QUERY_INVALID",
-            `column '${name}' is invalid: '${table[TABLE].name}' has no such column`,
+            `column '${name}' is invalid: unknown to '${table[TABLE].name}'`,
         );
     }
 
@@ -308,7 +308,7 @@ function requireText(table: Table, name: string): void {
     if (column !== undefined && column.definition.kind !== "text") {
         throw DatabaseError.of(
             "QUERY_INVALID",
-            `field '${name}' is invalid: it matches patterns, not ${column.definition.kind}`,
+            `field '${name}' is invalid: matches patterns, not ${column.definition.kind}`,
         );
     }
 }
@@ -334,7 +334,7 @@ function bind(
             if (namespace.exists === undefined) {
                 throw DatabaseError.of(
                     "QUERY_INVALID",
-                    `relation '${via}' is invalid: '${table[TABLE].name}' does not declare it`,
+                    `relation '${via}' is invalid: undeclared by '${table[TABLE].name}'`,
                 );
             }
 
@@ -485,7 +485,7 @@ function likeTokens(pattern: string): LikeToken[] {
             if (next === undefined) {
                 throw DatabaseError.of(
                     "QUERY_INVALID",
-                    "like pattern is invalid: it cannot end with its escape character",
+                    "like pattern is invalid: cannot end with its escape character",
                 );
             }
             tokens.push({ literal: next });
@@ -710,7 +710,7 @@ function compileLike(predicate: Extract<Predicate, { readonly kind: "like" }>): 
         } else if (typeof value !== "string") {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `field '${name}' is invalid: it matches patterns, not '${typeof value}'`,
+                `field '${name}' is invalid: matches patterns, not '${typeof value}'`,
             );
         }
 
@@ -754,7 +754,7 @@ function textOf(value: unknown, name: string): string | undefined {
     } else if (typeof value !== "string") {
         throw DatabaseError.of(
             "QUERY_INVALID",
-            `field '${name}' is invalid: it matches text, not '${typeof value}'`,
+            `field '${name}' is invalid: matches text, not '${typeof value}'`,
         );
     }
 
@@ -811,7 +811,7 @@ function compileSearch(predicate: Extract<Predicate, { readonly kind: "search" }
 
 /** Refuse a placeholder no value binds, as rendering refuses it. */
 function unbound(name: string): never {
-    throw DatabaseError.of("QUERY_INVALID", `placeholder '${name}' is invalid: it has no value`);
+    throw DatabaseError.of("QUERY_INVALID", `placeholder '${name}' is invalid: missing value`);
 }
 
 /** Decide a compiled predicate on a row with relations unknown. */

@@ -526,7 +526,7 @@ test("retire released blobs", async () => {
         refused: [
             "BAD_REQUEST",
             "QUERY_INVALID",
-            "'delete' of 'content_document' is invalid: it lets blobs go, so it runs in a transaction",
+            "'delete' of 'content_document' is invalid: lets blobs go, so it runs in a transaction",
         ],
     });
 });

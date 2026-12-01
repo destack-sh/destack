@@ -64,7 +64,7 @@ export const Order = {
         if (order.length > ORDER_KEYS || columns.size < order.length) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `order is invalid: it has more than ${ORDER_KEYS} keys, or one column twice`,
+                `order is invalid: has more than ${ORDER_KEYS} keys, or one column twice`,
             );
         }
 
@@ -82,12 +82,12 @@ export const Order = {
         if (found === undefined) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `column '${name}' is invalid: '${table[TABLE].name}' has no such column`,
+                `column '${name}' is invalid: unknown to '${table[TABLE].name}'`,
             );
         } else if (!ORDERED_KINDS.has(found.definition.kind)) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `'${table[TABLE].name}.${name}' is invalid: it is a ${found.definition.kind} column`,
+                `'${table[TABLE].name}.${name}' is invalid: a ${found.definition.kind} column`,
             );
         }
 

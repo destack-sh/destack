@@ -549,7 +549,7 @@ export class ChangeSet {
         if (position.epoch !== base.epoch) {
             throw DatabaseError.of(
                 "UPDATE_CONFLICT",
-                "cannot commit the transaction: the database log restarted since the transaction read it",
+                "cannot commit the transaction: database log restarted since the read",
             );
         }
 
@@ -559,7 +559,7 @@ export class ChangeSet {
                 if (DatabaseError.is(error, "CHANGES_NOT_FOUND")) {
                     throw DatabaseError.of(
                         "UPDATE_CONFLICT",
-                        "cannot commit the transaction: the log no longer has the changes the transaction read",
+                        "cannot commit the transaction: read changes gone from the log",
                     );
                 }
                 throw error;
@@ -871,7 +871,7 @@ export class Transaction {
             if (image !== null && Key.isPredefined(table, image)) {
                 throw DatabaseError.of(
                     "RECORD_INVALID",
-                    `predefined row '${Key.name(table, image)}' of '${table[TABLE].name}' is invalid: it cannot be written`,
+                    `predefined row '${Key.name(table, image)}' of '${table[TABLE].name}' is invalid: cannot be written`,
                 );
             }
         }

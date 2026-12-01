@@ -106,7 +106,7 @@ export class MultikeyIndex {
         if (array === undefined || arrays.size > 1) {
             throw DatabaseError.of(
                 "MIGRATION_BROKEN",
-                `index '${multikey.name}' is invalid: it keys elements of ${arrays.size} array columns, where one is allowed`,
+                `index '${multikey.name}' is invalid: keys elements of ${arrays.size} array columns, where one is allowed`,
             );
         }
         this.#array = array;
@@ -205,14 +205,14 @@ export class MultikeyIndex {
         else if (key instanceof Column) {
             throw DatabaseError.of(
                 "MIGRATION_BROKEN",
-                `index '${multikey.name}' is invalid: it keys column '${key.property}' of another table`,
+                `index '${multikey.name}' is invalid: keys column '${key.property}' of another table`,
             );
         }
 
         // refuse an expression
         throw DatabaseError.of(
             "MIGRATION_BROKEN",
-            `index '${multikey.name}' is invalid: it keys an expression, where a multikey index takes columns and elements`,
+            `index '${multikey.name}' is invalid: keys an expression, where a multikey index takes columns and elements`,
         );
     }
 

@@ -140,7 +140,7 @@ onPostgresql(
             reference: id,
             again: id,
             isLogUnchanged: true,
-            early: `cannot open database 'notes': it has not applied '${qualified}'`,
+            early: `cannot open database 'notes': migrations not applied '${qualified}'`,
             steps: [
                 {
                     action: "create",
@@ -156,7 +156,7 @@ onPostgresql(
             stale: [
                 "CONFLICT",
                 "PLAN_CONFLICT",
-                `cannot apply the plan of '${id}': it changed since review`,
+                `cannot apply the plan of '${id}': changed since review`,
             ],
             applied: "connected",
             isCounted: true,

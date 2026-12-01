@@ -52,7 +52,7 @@ export const Key = {
         if (first === undefined) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `'${table[TABLE].name}' is invalid: it has no key`,
+                `'${table[TABLE].name}' is invalid: missing key`,
             );
         }
 
@@ -102,7 +102,7 @@ export const Key = {
             ) {
                 throw DatabaseError.of(
                     "QUERY_INVALID",
-                    `'${table[TABLE].name}' row is invalid: it has no key value '${property}'`,
+                    `'${table[TABLE].name}' row is invalid: missing key value '${property}'`,
                 );
             }
             key[property] = value;
@@ -152,7 +152,7 @@ export const Key = {
         if (owner !== table[TABLE].sqlName) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `key name '${name}' is invalid: it does not belong to '${table[TABLE].name}'`,
+                `key name '${name}' is invalid: does not belong to '${table[TABLE].name}'`,
             );
         }
 
@@ -165,7 +165,7 @@ export const Key = {
                 if (value === undefined) {
                     throw DatabaseError.of(
                         "QUERY_INVALID",
-                        `key name '${name}' is invalid: it is missing '${property}'`,
+                        `key name '${name}' is invalid: missing '${property}'`,
                     );
                 }
 
@@ -180,7 +180,7 @@ export const Key = {
         if (value === undefined) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `'${table[TABLE].name}' row is invalid: it has no key value '${property}'`,
+                `'${table[TABLE].name}' row is invalid: missing key value '${property}'`,
             );
         }
 

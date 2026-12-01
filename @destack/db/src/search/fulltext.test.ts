@@ -182,7 +182,7 @@ test("search by word prefixes", async () => {
 
     // refuse a search of no words
     expect(() => Condition.render({ SEARCH: " - " }, note)).toThrow(
-        "search ' - ' is invalid: it has 0 words, not 1 to 32",
+        "search ' - ' is invalid: has 0 words, not 1 to 32",
     );
 });
 

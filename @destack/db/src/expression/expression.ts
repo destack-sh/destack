@@ -474,7 +474,7 @@ export const Expression = {
         if (Expression.terms(expression) > EXPRESSION_TERMS) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `expression is invalid: it has more than ${EXPRESSION_TERMS} terms`,
+                `expression is invalid: has more than ${EXPRESSION_TERMS} terms`,
             );
         }
 
@@ -483,12 +483,12 @@ export const Expression = {
         if (kind === undefined) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                "expression is invalid: it mixes numbers with other values",
+                "expression is invalid: mixes numbers with other values",
             );
         } else if (kind === "json") {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                "expression is invalid: it produces JSON, so read a scalar from it",
+                "expression is invalid: JSON result, so read a scalar from it",
             );
         }
     },
@@ -511,7 +511,7 @@ export const Expression = {
         if (kind === undefined) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                "expression is invalid: it mixes numbers with other values",
+                "expression is invalid: mixes numbers with other values",
             );
         }
 
@@ -657,7 +657,7 @@ function kindOf(
             if (kindOf(expression.of, table, namespace) !== "json") {
                 throw DatabaseError.of(
                     "QUERY_INVALID",
-                    `expression is invalid: it reads a ${expression.kind} of a value that is not JSON`,
+                    `expression is invalid: reads a ${expression.kind} of a value that is not JSON`,
                 );
             }
 
@@ -667,7 +667,7 @@ function kindOf(
             if (kindOf(expression.of, table, namespace) !== "text") {
                 throw DatabaseError.of(
                     "QUERY_INVALID",
-                    "expression is invalid: it reads the text before a separator of a value that is not text",
+                    "expression is invalid: reads the text before a separator of a value that is not text",
                 );
             }
 
@@ -830,7 +830,7 @@ function renderCase(
     if (scalar === "json") {
         throw DatabaseError.of(
             "QUERY_INVALID",
-            "expression is invalid: it compares JSON in a case, so read a scalar from it",
+            "expression is invalid: JSON compared in a case, so read a scalar from it",
         );
     }
 
@@ -918,7 +918,7 @@ function kindOfCase(
     if (compared === "json") {
         throw DatabaseError.of(
             "QUERY_INVALID",
-            "expression is invalid: it compares JSON in a case, so read a scalar from it",
+            "expression is invalid: JSON compared in a case, so read a scalar from it",
         );
     } else if (compared === undefined) {
         return undefined;
@@ -936,7 +936,7 @@ function kindOfColumn(expression: ExpressionOf<"column">, table: Table): Kind | 
     if (column === undefined) {
         throw DatabaseError.of(
             "QUERY_INVALID",
-            `column '${expression.name}' is invalid: '${table[TABLE].name}' has no such column`,
+            `column '${expression.name}' is invalid: unknown to '${table[TABLE].name}'`,
         );
     }
 
@@ -1003,7 +1003,7 @@ function kindOfRollup(
     else if (definition === undefined) {
         throw DatabaseError.of(
             "QUERY_INVALID",
-            `rollup '${expression.function}' of '${expression.via}' is invalid: it needs a column`,
+            `rollup '${expression.function}' of '${expression.via}' is invalid: needs a column`,
         );
     }
     // sum integers only
@@ -1011,7 +1011,7 @@ function kindOfRollup(
         if (definition.kind !== "integer") {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `rollup sum of '${expression.via}' is invalid: it sums ${definition.kind} values, and sums need integers`,
+                `rollup sum of '${expression.via}' is invalid: sums ${definition.kind} values, and sums need integers`,
             );
         }
 
@@ -1092,7 +1092,7 @@ function requireKind<Value>(kind: Value | undefined): Value {
     if (kind === undefined) {
         throw DatabaseError.of(
             "QUERY_INVALID",
-            "expression is invalid: it mixes numbers with other values",
+            "expression is invalid: mixes numbers with other values",
         );
     }
 
@@ -1109,7 +1109,7 @@ function requireRelation<Read>(
     if (read === undefined) {
         throw DatabaseError.of(
             "QUERY_INVALID",
-            `relation '${via}' of expression '${verb}' is invalid: '${table[TABLE].name}' does not declare it`,
+            `relation '${via}' of expression '${verb}' is invalid: undeclared by '${table[TABLE].name}'`,
         );
     }
 

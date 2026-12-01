@@ -274,7 +274,7 @@ export class MutationQuery<
         if (driver.transaction === undefined) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `insert of ${records.length} rows into '${table[TABLE].name}' is invalid: it binds past '${driver.session.limits.variables}' values, so it runs in a transaction`,
+                `insert of ${records.length} rows into '${table[TABLE].name}' is invalid: binds past '${driver.session.limits.variables}' values, so it runs in a transaction`,
             );
         }
         const statements: DriverStatement[] = [];
@@ -444,7 +444,7 @@ export class MutationQuery<
         if (driver.transaction === undefined) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `'${operation}' of '${table[TABLE].name}' is invalid: it lets blobs go, so it runs in a transaction`,
+                `'${operation}' of '${table[TABLE].name}' is invalid: lets blobs go, so it runs in a transaction`,
             );
         }
 
@@ -525,14 +525,14 @@ function insertSQL(table: Table, records: readonly WriteRecord[], driver: Databa
     if (records.length === 0) {
         throw DatabaseError.of(
             "QUERY_INVALID",
-            `insert into '${table[TABLE].name}' is invalid: it has no records`,
+            `insert into '${table[TABLE].name}' is invalid: missing records`,
         );
     }
     for (const property of new Set(records.flatMap((record) => Object.keys(record)))) {
         if (!Object.hasOwn(table[TABLE].columns, property)) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `column '${property}' is invalid: '${table[TABLE].name}' has no such column`,
+                `column '${property}' is invalid: unknown to '${table[TABLE].name}'`,
             );
         }
     }
@@ -630,7 +630,7 @@ function assignments(table: Table, changes: WriteRecord): SQL {
         if (column === undefined) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `column '${property}' is invalid: '${table[TABLE].name}' has no such column`,
+                `column '${property}' is invalid: unknown to '${table[TABLE].name}'`,
             );
         }
 
@@ -641,7 +641,7 @@ function assignments(table: Table, changes: WriteRecord): SQL {
     if (set.length === 0) {
         throw DatabaseError.of(
             "QUERY_INVALID",
-            `update of '${table[TABLE].name}' is invalid: it sets no column`,
+            `update of '${table[TABLE].name}' is invalid: missing columns`,
         );
     }
 

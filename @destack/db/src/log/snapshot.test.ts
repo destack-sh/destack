@@ -235,7 +235,7 @@ test("read history past compaction", async () => {
     expect(await refusal(snapshot.read(revision).findMany({ where: everything }))).toEqual([
         "CONFLICT",
         "EPOCH_CONFLICT",
-        `cannot read position of epoch ${position.epoch}: it is not in the log's epoch ${epoch}`,
+        `cannot read position of epoch ${position.epoch}: not in the log's epoch ${epoch}`,
     ]);
 });
 

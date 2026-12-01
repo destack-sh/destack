@@ -280,7 +280,7 @@ export class Table<
             if (value === null && !table[TABLE].column(property).definition.nullable) {
                 throw DatabaseError.of(
                     "RECORD_INVALID",
-                    `column '${property}' of '${table[TABLE].name}' is invalid: it is not nullable`,
+                    `column '${property}' of '${table[TABLE].name}' is invalid: not nullable`,
                 );
             }
         }
@@ -658,7 +658,7 @@ export class TableDefinition<
         if (this.fullText === undefined) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `'${this.name}' is invalid: it has no text to search`,
+                `'${this.name}' is invalid: missing text to search`,
             );
         }
 
@@ -989,7 +989,7 @@ export class TableDefinition<
         const [owner] = this.#stored(name) ?? [];
         if (owner !== undefined) {
             throw new TypeError(
-                `'${name}' is invalid: it is a column of '${owner}', use '${owner}' instead`,
+                `'${name}' is invalid: a column of '${owner}', use '${owner}' instead`,
             );
         }
     }

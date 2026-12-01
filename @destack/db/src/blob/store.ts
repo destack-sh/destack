@@ -197,7 +197,7 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
             await using reader = new ChunkReader(this.#pack(first.pack, first.offset, length), () =>
                 DatabaseError.of(
                     "CONTENT_UNAVAILABLE",
-                    `pack '${first.pack}' is unavailable: it ends before its blobs`,
+                    `pack '${first.pack}' is unavailable: ends before its blobs`,
                 ),
             );
             for (const { digest, size } of run) {

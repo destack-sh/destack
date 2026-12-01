@@ -343,7 +343,7 @@ function escape(text: string): string {
 function nest(path: readonly string[], entry: Comparable | JsonCondition): JsonCondition {
     const [name, ...rest] = path;
     if (name === undefined) {
-        throw DatabaseError.of("QUERY_INVALID", "filter restriction is invalid: it has no field");
+        throw DatabaseError.of("QUERY_INVALID", "filter restriction is invalid: missing field");
     }
 
     return { [name]: rest.length === 0 ? entry : nest(rest, entry) };
