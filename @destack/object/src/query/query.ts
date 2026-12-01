@@ -49,6 +49,8 @@ export class RelationGraph {
     readonly #near = new Map<string, Set<ObjectType>>();
     /** The relations of each reference to several types, one per type, by table and reference. */
     readonly #variants = new Map<ObjectType["table"], Map<string, readonly string[]>>();
+    /** The inverse references, by target table. */
+    readonly #inverses = new Map<string, Inverse[]>();
 
     /** Derive served types' relations: references, parents, children, attachments, join types. */
     constructor(served: readonly ObjectType[]) {
@@ -76,6 +78,36 @@ export class RelationGraph {
                 if (near !== undefined && near !== "any") {
                     const table = RelationGraph.#table(near);
                     this.#near.set(table, (this.#near.get(table) ?? new Set()).add(type));
+                }
+            }
+        }
+
+        // index inverse references by target table
+        for (const referrer of this.#listed) {
+            for (const [property, field] of Object.entries(referrer.fields)) {
+                // take a reference with an inverse, and its targets
+                const name = field.inverseRelation;
+                if (name === undefined || field.reference === "none") {
+                    continue;
+                }
+                const on = { kind: "key", column: field.key(property), parent: "id" } as const;
+                const isOne = field.reference === "identifier";
+                const targets = isOne
+                    ? [this.#of(field.target?.())]
+                    : field.source.builder === "object"
+                      ? this.#referred(field.source.arguments)
+                      : [];
+
+                // add it under each target table
+                const tables = new Set(
+                    targets.flatMap((target) =>
+                        target === undefined ? [] : [RelationGraph.#table(target)],
+                    ),
+                );
+                for (const table of tables) {
+                    const inverses = this.#inverses.get(table) ?? [];
+                    inverses.push({ name, referrer, on, ...(isOne ? {} : { property }) });
+                    this.#inverses.set(table, inverses);
                 }
             }
         }
@@ -252,13 +284,22 @@ export class RelationGraph {
         }
         this.#variants.set(object.table, variants);
 
+        // read the tables the type takes as attachments, the text chunks with its text
+        const attached = new Set(
+            object.attachments.map((attachment) => RelationGraph.#table(attachment.object)),
+        );
+        if (object.text.length > 0) {
+            attached.add(RelationGraph.#table(textChunk));
+        }
+
         // relate the children nested in, attached to or referencing the type, in listed order
         const near = this.#near.get(RelationGraph.#table(object)) ?? new Set();
         for (const children of this.#listed) {
-            if (!near.has(children) && !object.attaches(children)) {
+            const isTaken = attached.has(RelationGraph.#table(children));
+            if (!near.has(children) && !isTaken) {
                 continue;
             }
-            const isAttached = !children.same(object) && object.attaches(children);
+            const isAttached = !children.same(object) && isTaken;
             const column = QueryDerivation.childColumn(children, object, isAttached);
             const reference = QueryDerivation.referenceTo(children, object);
             if (column !== undefined && reference?.[1].inverseRelation !== undefined) {
@@ -278,52 +319,20 @@ export class RelationGraph {
         }
 
         // relate the referrers whose reference to the type names its inverse, by that name
-        for (const referrer of this.#listed) {
-            for (const [name, relation] of this.#inverses(referrer, object)) {
-                relate(name, relation);
-            }
+        for (const inverse of this.#inverses.get(RelationGraph.#table(object)) ?? []) {
+            const where =
+                inverse.property === undefined
+                    ? undefined
+                    : {
+                          [inverse.property]: {
+                              packageId: object.policy.definition.packageId,
+                              type: object.name,
+                          },
+                      };
+            relate(inverse.name, QueryDerivation.many(inverse.referrer, inverse.on, where));
         }
 
         return named;
-    }
-
-    /** Relate a type to a referrer by each inverse the referrer's references to it name. */
-    #inverses(referrer: ObjectType, object: ObjectType): [string, Relation][] {
-        return Object.entries(referrer.fields).flatMap(
-            ([property, field]): [string, Relation][] => {
-                // take a named inverse of a reference to the type, by the reference's identifier
-                const name = field.inverseRelation;
-                if (name === undefined || field.reference === "none") {
-                    return [];
-                }
-                const on = { kind: "key", column: field.key(property), parent: "id" } as const;
-
-                // relate the one type a reference refers to
-                if (field.reference === "identifier") {
-                    const target = this.#of(field.target?.());
-
-                    return target !== undefined && target.same(object)
-                        ? [[name, QueryDerivation.many(referrer, on, undefined)]]
-                        : [];
-                }
-
-                // relate each type a reference to several types refers to, by its package and type
-                if (field.source.builder !== "object") {
-                    return [];
-                }
-                const referred = this.#referred(field.source.arguments);
-                const where = {
-                    [property]: {
-                        packageId: object.policy.definition.packageId,
-                        type: object.name,
-                    },
-                };
-
-                return referred.some((each) => each.same(object))
-                    ? [[name, QueryDerivation.many(referrer, on, where)]]
-                    : [];
-            },
-        );
     }
 
     /** Replace each included reference to several types with its relation to each type. */
@@ -362,6 +371,18 @@ export class RelationGraph {
     static #table(type: ObjectType): string {
         return type.table[TABLE].sqlName;
     }
+}
+
+/** A reference with an inverse relation. */
+interface Inverse {
+    /** The inverse relation's name. */
+    readonly name: string;
+    /** The type holding the reference. */
+    readonly referrer: ObjectType;
+    /** The join from the referrer's key to the target's identifier. */
+    readonly on: Relation["on"];
+    /** The reference's property, set for a reference to several types. */
+    readonly property?: string;
 }
 
 /** The derivation of object types' queries: defaults, relations, joins, trash and archive. */

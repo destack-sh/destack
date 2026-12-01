@@ -119,8 +119,6 @@ export class Catalog {
     }[];
     /** The types the packages declare, without the text types serving their text. */
     readonly declared: readonly ObjectType[];
-    /** The object types served. */
-    readonly objects: readonly ObjectType[];
     /** The served durable object types. */
     readonly durable: readonly ObjectType[];
     /** The types whose queries run over rows replicated here, never followed nor changed here. */
@@ -172,7 +170,7 @@ export class Catalog {
     private constructor(
         fields: Omit<
             { readonly [Key in keyof Catalog]: Catalog[Key] },
-            "isServing" | "hasMethods" | "relations"
+            "isServing" | "hasMethods" | "objects"
         >,
     ) {
         // keep each compiled field
@@ -180,7 +178,6 @@ export class Catalog {
         this.isolates = fields.isolates;
         this.served = fields.served;
         this.declared = fields.declared;
-        this.objects = fields.objects;
         this.durable = fields.durable;
         this.replicas = fields.replicas;
         this.policies = fields.policies;
@@ -195,7 +192,7 @@ export class Catalog {
         this.decided = fields.decided;
         this.replicated = fields.replicated;
         this.followed = fields.followed;
-        this.relations = new RelationGraph(fields.objects);
+        this.relations = fields.relations;
         this.tables = fields.tables;
         this.provisioned = fields.provisioned;
         this.providers = fields.providers;
@@ -204,6 +201,11 @@ export class Catalog {
         this.branch = fields.branch;
         this.refused = fields.refused;
         this.waiting = fields.waiting;
+    }
+
+    /** The object types served, as its relations hold them. */
+    get objects(): readonly ObjectType[] {
+        return this.relations.objects;
     }
 
     /** Whether the store serves methods its journal records, beside its local objects. */
@@ -411,7 +413,7 @@ export class Catalog {
             isolates,
             served,
             declared,
-            objects,
+            relations,
             durable: objects.filter((object) => object.storage === "durable"),
             replicas,
             policies,
