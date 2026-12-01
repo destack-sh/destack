@@ -237,8 +237,10 @@ export const Runner = {
 
     /** Set the parameters a scenario's operations repeat by to one, keeping their warm-ups. */
     once(scenario: Scenario): Readonly<Record<string, number>> {
-        // find the parameters operations repeat by, less those they warm up by
-        const measured = scenario.when.filter((step) => Operation.is(step));
+        // find the parameters that named operations repeat by, except their warm-ups
+        const measured = scenario.when
+            .filter((step) => Operation.is(step))
+            .filter((step) => step.operation !== undefined);
         const warmed = new Set(measured.flatMap((step) => Reference.names(step.warmup)));
         const repeated = new Set(
             measured
