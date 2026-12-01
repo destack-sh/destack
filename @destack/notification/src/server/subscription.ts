@@ -12,12 +12,7 @@ export function implementSubscription(): typeof subscription {
                 // refuse a principal who cannot read the parent
                 const parent = call.requireParent();
                 const { input } = call;
-                const owner = Subject.parse({
-                    packageId: input["ownerPackageId"],
-                    type: input["ownerType"],
-                    scope: input["ownerScope"],
-                    id: input["ownerId"],
-                });
+                const owner = Subject.parse(input["owner"]);
                 const host = present(
                     call.objects.find((object) => object.policy.is(parent)),
                     `the type of ${parent.type} ${parent.id}`,
