@@ -1,5 +1,6 @@
 import { Failure } from "@destack/error";
 import { schema } from "@destack/schema";
+import { DependencyName } from "../definition/package.ts";
 import { PackageError } from "../error/index.ts";
 import { DevelopmentPath } from "../origin/origin.ts";
 import { dirname, join } from "node:path/posix";
@@ -28,7 +29,7 @@ const START_OFFSET = 2;
 /** An environment's answer to an invocation: its result, or its error. */
 const Result = schema.union([
     schema.object({ result: schema.unknown() }),
-    schema.object({ error: schema.object({ message: schema.string() }) }),
+    schema.object({ error: schema.looseObject({ message: schema.string() }) }),
 ]);
 
 /** A module a development server answers: its transformed code, or an external module to import. */
@@ -156,9 +157,10 @@ export class ModuleRunner {
         importer: string | undefined,
         stack: readonly string[],
     ): Promise<ModuleExports> {
-        // read a bare specifier the server wrote as an id URL as the specifier
+        // strip Vite's id prefix from package imports, as Vite's runner does
         const unwrapped = given.startsWith(ID_PREFIX) ? given.slice(ID_PREFIX.length) : given;
-        const url = ModuleRunner.#isExternal(unwrapped) ? unwrapped : given;
+        const isPackage = DependencyName.safeParse(DependencyName.of(unwrapped)).success;
+        const url = ModuleRunner.#isExternal(unwrapped) || isPackage ? unwrapped : given;
 
         // answer a module module before by its evaluation, unless a circular import asks for it
         const known = this.#ids.get(url);
