@@ -1,6 +1,7 @@
 import { isPrincipal, PermissionReference, type Creation, Manager } from "@destack/access";
 import type { Access, Reader } from "@destack/access/authorizer";
 import {
+    type ColumnValue,
     Condition,
     DatabaseError,
     type JsonCondition,
@@ -9,8 +10,17 @@ import {
     type Select,
     Table,
     TABLE,
+    type TableDefinition,
 } from "@destack/db";
-import { canonicalize, type JsonObject, nth, present, schema, zip } from "@destack/schema";
+import {
+    canonicalize,
+    type JsonObject,
+    type JsonValue,
+    nth,
+    present,
+    schema,
+    zip,
+} from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import { conceal, CallError } from "../error/call.ts";
 import { ObjectError } from "../error/error.ts";
@@ -761,11 +771,7 @@ export const RecordExecution = {
                 : Condition.schema.parse(definition.condition(selected(input)));
         const named =
             selection === undefined
-                ? Object.fromEntries(
-                      Object.entries(definition.row(input)).filter(([column]) =>
-                          Object.hasOwn(definition.columns, column),
-                      ),
-                  )
+                ? RecordExecution.candidate(definition, input)
                 : Object.fromEntries(
                       Condition.conjuncts(selection).flatMap((condition) =>
                           Object.entries(condition).filter(
@@ -786,6 +792,36 @@ export const RecordExecution = {
             row,
             await execution.authorization.reader(context.scope),
             "open",
+        );
+    },
+
+    /** Read the columns of a call candidate from its input. */
+    candidate(
+        definition: TableDefinition,
+        input: JsonObject,
+    ): Readonly<Record<string, ColumnValue>> {
+        // write the record fields through their composites, as a custom input may give columns directly
+        const entries = Object.entries(input);
+        const fields = entries.flatMap(([name, value]): [string, JsonValue][] =>
+            value !== undefined && Object.hasOwn(definition.composites, name)
+                ? [[name, value]]
+                : [],
+        );
+        const written = definition.row(Object.fromEntries(fields));
+
+        // keep the plain columns the input gives, then the written ones
+        const given = entries.flatMap(([name, value]): [string, ColumnValue][] =>
+            value !== undefined &&
+            Object.hasOwn(definition.columns, name) &&
+            !Object.hasOwn(definition.composites, name)
+                ? [[name, value]]
+                : [],
+        );
+
+        return Object.fromEntries(
+            [...given, ...Object.entries(written)].filter(([column]) =>
+                Object.hasOwn(definition.columns, column),
+            ),
         );
     },
 
