@@ -214,10 +214,10 @@ describe("note", () => {
                 name: "note",
             },
             {
-                moniker: "src/note.test.ts:test:note › starts incomplete",
+                moniker: "src/note.test.ts:test:note › start incomplete",
                 symbol: "src/note.test.ts",
                 kind: "test",
-                name: "note › starts incomplete",
+                name: "note › start incomplete",
             },
         ],
         covers: ["src/note.ts#createNote"],
