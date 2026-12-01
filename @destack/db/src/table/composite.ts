@@ -22,6 +22,8 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
     readonly key: string;
     /** The parts in the schema's order, the order a parse gives a value's keys. */
     readonly #order: readonly string[];
+    /** The parts a call completes from the referred object when a value leaves them out. */
+    readonly completed: readonly string[];
 
     /** Store a value's parts in columns, some shared with the row, its constants in none. */
     constructor(definition: {
@@ -30,6 +32,7 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
         readonly parts: { readonly [Part in keyof Value & string]?: Columns };
         readonly shared?: { readonly [Part in keyof Value & string]?: string };
         readonly constants?: () => Readonly<Record<string, string>>;
+        readonly completed?: readonly (keyof Value & string)[];
         readonly key: keyof Value & string;
     }) {
         // keep the parts stored in a column, and the constants every row shares
@@ -47,10 +50,15 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
         this.#constants = definition.constants ?? (() => ({}));
         this.key = definition.key;
         this.#order = Object.keys(definition.schema.shape);
+        this.completed = definition.completed ?? [];
 
-        // make each shared part and constant optional, once the type resolves its constants
+        // make each shared, constant and completed part optional, once the type resolves its constants
         this.input = schema.lazy(() => {
-            const omitted = [...Object.keys(this.shared), ...Object.keys(this.constants)];
+            const omitted = [
+                ...Object.keys(this.shared),
+                ...Object.keys(this.constants),
+                ...this.completed,
+            ];
             const optional = Object.fromEntries(
                 omitted.map((part) => [
                     part,

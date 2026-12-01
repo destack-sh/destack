@@ -232,3 +232,20 @@ function refused(act: () => unknown): string {
         return String(error);
     }
 }
+
+test("take a written value without a part a call completes, and still require the others", () => {
+    // complete a target's scope from the object it refers to
+    const completed = new Composite({
+        schema: reference,
+        parts: { scope: "placeScope", id: "placeId" },
+        constants: () => ({ packageId: "package-1", type: "place" }),
+        completed: ["scope"],
+        key: "id",
+    });
+
+    // take a value by its identifier alone, and refuse one without it
+    expect([
+        completed.input.safeParse({ id: "place-1" }).success,
+        completed.input.safeParse({ scope: "space-1" }).success,
+    ]).toEqual([true, false]);
+});
