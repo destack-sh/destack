@@ -45,7 +45,7 @@ async function readAll(readable: ReadableStream<Uint8Array>): Promise<WebSocketF
     return frames;
 }
 
-test("roundtrip text, binary and close frames of every length form, whole or a byte at a time", async () => {
+test("roundtrip frames", async () => {
     // frame a binary message at each length edge, a text message and a close
     const binaries = LENGTHS.map((length) =>
         WebSocketFrame.message(new Uint8Array(length).map((_, index) => index % 251)),
@@ -69,7 +69,7 @@ test("roundtrip text, binary and close frames of every length form, whole or a b
     });
 });
 
-test("send a close no peer sends as going away", () => {
+test("send going away", () => {
     // frame the abnormal closure a socket reports after a lost connection
     const frame = WebSocketFrame.close(1006, "lost");
 
@@ -79,7 +79,7 @@ test("send a close no peer sends as going away", () => {
     ]);
 });
 
-test("refuse a masked frame and a stream that ends inside a frame", async () => {
+test("refuse invalid frames", async () => {
     // set the mask bit of a text frame, and cut another short
     const masked = WebSocketFrame.message("hi").encode();
     masked[1] = (masked[1] ?? 0) | 0x80;

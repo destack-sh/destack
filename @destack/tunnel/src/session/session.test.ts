@@ -71,7 +71,7 @@ async function drain(readable: ReadableStream<Uint8Array>): Promise<Uint8Array> 
     return joined;
 }
 
-test("forward a request with its head and body, and answer with the response's head and body", async () => {
+test("forward head and body", async () => {
     const { relay, machine, accepted, until } = pair();
 
     // answer each forwarded request with its method, path and body
@@ -108,7 +108,7 @@ test("forward a request with its head and body, and answer with the response's h
     await until(() => relay.size === 0 && machine.size === 0);
 });
 
-test("abort the machine's request once the relay's caller cancels it while the machine streams its answer", async () => {
+test("abort on caller cancel", async () => {
     const { relay, machine, accepted, until } = pair();
 
     // answer with a stream the machine leaves open until its request aborts
@@ -134,7 +134,7 @@ test("abort the machine's request once the relay's caller cancels it while the m
     ]);
 });
 
-test("stop a writer at the window until a slow reader credits it", async () => {
+test("stop at the window", async () => {
     const { relay, accepted, sent, until } = pair();
     const opened = relay.open(head);
     const payload = new Uint8Array(4 * WINDOW_BYTES).fill(7);
@@ -162,7 +162,7 @@ test("stop a writer at the window until a slow reader credits it", async () => {
     expect(read).toBe(payload.length);
 });
 
-test("stop the writers of every stream at the session's window until their readers take bytes", async () => {
+test("stop all streams at the window", async () => {
     // fill a stream window on four streams more than the session's window holds
     const { relay, accepted, sent, until } = pair();
     const count = SESSION_WINDOW_BYTES / WINDOW_BYTES + 4;
@@ -189,7 +189,7 @@ test("stop the writers of every stream at the session's window until their reade
     ]);
 });
 
-test("grow a window the writer outpaces while the reader catches up, up to its limit", async () => {
+test("grow outpaced windows", async () => {
     const { simulation, relay, accepted, until } = pair(5);
     const opened = relay.open(head);
     const payload = new Uint8Array(4 * MAX_WINDOW_BYTES).fill(7);
@@ -202,7 +202,7 @@ test("grow a window the writer outpaces while the reader catches up, up to its l
     expect([received.length, nth(accepted, 0).window]).toEqual([payload.length, MAX_WINDOW_BYTES]);
 });
 
-test("reset a stream cancelled early, and fail the peer's side and its answer", async () => {
+test("reset early cancels", async () => {
     const { relay, accepted, until } = pair();
     const opened = relay.open(head);
     await until(() => accepted.length === 1);
@@ -216,7 +216,7 @@ test("reset a stream cancelled early, and fail the peer's side and its answer", 
     ]);
 });
 
-test("end both sides of a stream whose machine responds without reading the request body", async () => {
+test("end unread streams", async () => {
     const { relay, machine, accepted, until } = pair();
 
     // answer a large request at once and stop its unread body
@@ -236,7 +236,7 @@ test("end both sides of a stream whose machine responds without reading the requ
     await until(() => relay.size === 0 && machine.size === 0);
 });
 
-test("reset the streams a peer opens beyond the open stream limit, leaving the session open", () => {
+test("reset excess streams", () => {
     const sent: Frame[] = [];
     const relay = new Session(
         { send: (message) => sent.push(Frame.decode(message)), close: () => {} },
@@ -256,7 +256,7 @@ test("reset the streams a peer opens beyond the open stream limit, leaving the s
     ]).toEqual([[[FrameType.window, FrameFlag.rst, 2 * MAX_STREAMS + 1]], MAX_STREAMS, false]);
 });
 
-test("drop the connection's own headers and those it lists from a forwarded head", () => {
+test("drop hop-by-hop headers", () => {
     const request = new Request("https://notes--personal--example.destack.space/notes", {
         headers: {
             connection: "keep-alive, x-hop",
@@ -271,7 +271,7 @@ test("drop the connection's own headers and those it lists from a forwarded head
     expect(Head.request(request).headers).toEqual([["accept", "text/html"]]);
 });
 
-test("refuse a request on a closed session, and frames shorter than their header or of an unknown type", async () => {
+test("refuse invalid frames", async () => {
     // close the relay's session, then decode a cut frame and one of an unknown type
     const { relay } = pair();
     relay.close();

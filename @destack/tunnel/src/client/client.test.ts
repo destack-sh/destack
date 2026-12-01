@@ -133,7 +133,7 @@ function refuseUpgrade(): never {
     throw new TypeError("the test forwards no upgrade");
 }
 
-test("refuse callers waiting for a tunnel once the client closes", async () => {
+test("refuse waiters after close", async () => {
     // dial a relay that never answers, as a machine with a token
     await using simulation = testSimulation();
     const statuses: TunnelStatus[] = [];
@@ -159,7 +159,7 @@ test("refuse callers waiting for a tunnel once the client closes", async () => {
     ]);
 });
 
-test("dial again after the issuer grants no token for the relay's resource, warning of each failed dial", async () => {
+test("redial without tokens", async () => {
     // dial with a token the issuer refuses, asked for the resource the relay names
     await using simulation = testSimulation();
     const statuses: TunnelStatus[] = [];
@@ -195,7 +195,7 @@ test("dial again after the issuer grants no token for the relay's resource, warn
     ]);
 });
 
-test("drop a tunnel whose relay stops answering, dialing again and closing without its close answered", async () => {
+test("drop silent relays", async () => {
     // dial a relay that accepts the upgrade and answers nothing after
     await using simulation = testSimulation();
     const statuses: TunnelStatus[] = [];
@@ -239,7 +239,7 @@ test("drop a tunnel whose relay stops answering, dialing again and closing witho
     ]);
 });
 
-test("tell the tunnel open once the relay answers, dialing once it drops, and nothing once the client closes", async () => {
+test("report tunnel state", async () => {
     // dial a relay that answers
     await using simulation = testSimulation();
     const statuses: TunnelStatus[] = [];
@@ -264,7 +264,7 @@ test("tell the tunnel open once the relay answers, dialing once it drops, and no
     expect(statuses).toEqual(["open", "dialing", "open"]);
 });
 
-test("tell no tunnel open whose relay drops it while answering", async () => {
+test("skip dropped tunnels", async () => {
     // dial a relay that drops the first connection as it answers
     await using simulation = testSimulation();
     const statuses: TunnelStatus[] = [];
