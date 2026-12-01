@@ -25,7 +25,7 @@ const fine: Histogram = {
     negative: { offset: 0, counts: [] },
 };
 
-test("merge histograms at the coarser scale and read quantiles from the bucket with each rank", () => {
+test("merge histograms", () => {
     const merged = Histogram.merge(coarse, fine);
 
     // fold bucket 8 at scale 1 into bucket 4 at scale 0, with every count, the sum and the range

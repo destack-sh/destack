@@ -1,11 +1,10 @@
 import { TEST_START } from "@destack/test/world";
 import { TestDatabase } from "@destack/db/test";
-import { Composite, defineTable, Filter, sql, text } from "@destack/db";
-import type { JsonCondition } from "@destack/db";
+import { Composite, defineTable, Filter, sql, text, type JsonCondition } from "@destack/db";
 import { PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
-import { eventSegment, segmentDeletion } from "../src/archive/catalog.ts";
+import { eventSegment, segmentDeletion } from "./catalog.ts";
 import {
     EventKind,
     eventColumns,
@@ -13,9 +12,9 @@ import {
     Histogram,
     OUT_OF_ORDER_MILLISECONDS,
     type Series,
-} from "../src/index.ts";
-import { TestEventStore, testKind } from "../src/test/index.ts";
-import { eventTables } from "../src/stack/db.ts";
+} from "../index.ts";
+import { TestEventStore, testKind } from "../test/index.ts";
+import { eventTables } from "../stack/db.ts";
 
 /** The package declaring the test kinds. */
 const meters = PackageVersion.parse({
@@ -137,7 +136,7 @@ function personalCall(id: string, minute: number, actor: string) {
     };
 }
 
-test("page a scope's events a condition selects in time order", async () => {
+test("page events by condition", async () => {
     const { store } = await open();
 
     // append three readings of the scope and one of another scope
@@ -168,7 +167,7 @@ test("page a scope's events a condition selects in time order", async () => {
     ]).toEqual([[["a", 10]], ["c"], undefined, ["b", "c"]]);
 });
 
-test("store a kind registered after opening like one opened with, once the database's migrations create its tables", async () => {
+test("store late registered kinds", async () => {
     // open readings, then migrate and register log lines as a later installation does
     const fixture = await open();
     const { store } = fixture;
@@ -194,7 +193,7 @@ test("store a kind registered after opening like one opened with, once the datab
     );
 });
 
-test("flush a scope's settled events once its oldest is the flush age old, into segments that queries read like hot ones", async () => {
+test("flush settled events", async () => {
     const fixture = await open();
     const { store, database } = fixture;
 
@@ -240,7 +239,7 @@ test("flush a scope's settled events once its oldest is the flush age old, into 
     ]);
 });
 
-test("store an event once, refusing a changed repeat whether hot or flushed and keeping an equal one once", async () => {
+test("store events once", async () => {
     const fixture = await open();
     const { store, database } = fixture;
 
@@ -291,7 +290,7 @@ test("store an event once, refusing a changed repeat whether hot or flushed and 
     });
 });
 
-test("keep appended events hot until the oldest is the flush age old, then flush every settled one a row cap at a time", async () => {
+test("flush by row cap", async () => {
     const fixture = await open();
     const { store, database } = fixture;
 
@@ -318,7 +317,7 @@ test("keep appended events hot until the oldest is the flush age old, then flush
     ]);
 });
 
-test("read the events of several scopes, hot and flushed, in one time order", async () => {
+test("read several scopes", async () => {
     const fixture = await open();
     const { store } = fixture;
 
@@ -367,7 +366,7 @@ const message = testKind(
     ["text"],
 );
 
-test("search a scope's hot and flushed events by word prefixes, its segments pruned by their grams", async () => {
+test("search hot and flushed events", async () => {
     const fixture = await open([message]);
     const { store } = fixture;
 
@@ -403,7 +402,7 @@ test("search a scope's hot and flushed events by word prefixes, its segments pru
     });
 });
 
-test("delete an upload's file an hour after it started unless catalogued, keeping catalogued and recent ones", async () => {
+test("delete uncatalogued uploads", async () => {
     const fixture = await open();
     const { store, bucket, database } = fixture;
     const directory = `events/${meters.id}/reading/space-1`;
@@ -447,7 +446,7 @@ test("delete an upload's file an hour after it started unless catalogued, keepin
     ]);
 });
 
-test("clear every segment file and pending upload of a store, leaving no file or catalog row", async () => {
+test("clear a store", async () => {
     const fixture = await open();
     const { store, bucket, database } = fixture;
     const directory = `events/${meters.id}/reading/space-1`;
@@ -479,7 +478,7 @@ test("clear every segment file and pending upload of a store, leaving no file or
     }).toEqual({ files: [], segments: [], deletions: [] });
 });
 
-test("fold a measure per step and group across hot events in SQL and flushed ones", async () => {
+test("fold measures", async () => {
     const fixture = await open();
     const { store } = fixture;
 
@@ -619,7 +618,7 @@ test("fold a measure per step and group across hot events in SQL and flushed one
     ]);
 });
 
-test("store a nullable whole-number key as an integer, compared and read back null", async () => {
+test("store nullable integer keys", async () => {
     const { store } = await open([line]);
 
     // append a line of known severity and one of unknown
@@ -643,7 +642,7 @@ test("store a nullable whole-number key as an integer, compared and read back nu
     ]);
 });
 
-test("drop an at-most-once event whose write fails, capturing the failure", async () => {
+test("drop failed at-most-once events", async () => {
     const fixture = await open([line]);
     const { store, database } = fixture;
 
@@ -667,7 +666,7 @@ test("drop an at-most-once event whose write fails, capturing the failure", asyn
     ]);
 });
 
-test("store an exactly-once event only when its transaction commits, and an at-most-once one outside any", async () => {
+test("store exactly-once on commit", async () => {
     const { store, database } = await open([reading, line]);
 
     // append inside a transaction that fails, then inside one that commits
@@ -709,7 +708,7 @@ test("store an exactly-once event only when its transaction commits, and an at-m
     ]);
 });
 
-test("seal a person's personal values at rest, drop secrets, and erase the values in hot and flushed events once the person is forgotten", async () => {
+test("seal and forget personal values", async () => {
     const fixture = await open([call]);
     const { store, database } = fixture;
 
@@ -757,7 +756,7 @@ test("seal a person's personal values at rest, drop secrets, and erase the value
     ]);
 });
 
-test("lock a locked kind's segments until they expire, chained by digest and never compacted", async () => {
+test("lock and chain segments", async () => {
     const fixture = await open([call]);
     const { store, database, bucket } = fixture;
 
@@ -798,7 +797,7 @@ test("lock a locked kind's segments until they expire, chained by digest and nev
     ]);
 });
 
-test("compact an unlocked kind's small segments and expire them past the retention their scope reads", async () => {
+test("compact and expire segments", async () => {
     // retain space-1's readings two days by their setting, every other scope's one
     const scoped = testKind({
         ...READING,
@@ -835,7 +834,7 @@ test("compact an unlocked kind's small segments and expire them past the retenti
     ]).toEqual([[2, 1], ["r1", "r2", "r3"], 0, []]);
 });
 
-test("leave a locked kind's events past their retention unarchived when they settle, dropping them", async () => {
+test("drop expired locked events", async () => {
     // settle a call only once it is past its retention of a year
     const fixture = await open([call]);
     const { store, database, bucket } = fixture;
@@ -859,7 +858,7 @@ test("leave a locked kind's events past their retention unarchived when they set
     ]).toEqual([0, 0, 0, []]);
 });
 
-test("select a kind's events by a reference key as one value, refusing its columns", async () => {
+test("select by reference key", async () => {
     // store visits of meters, each meter one reference over its type and identifier columns
     const visit = new EventKind({
         package: meters,
@@ -911,7 +910,7 @@ test("select a kind's events by a reference key as one value, refusing its colum
     ).rejects.toThrow("'meterId' is invalid: it is a column of 'meter', use 'meter' instead");
 });
 
-test("refuse a condition with a key the kind lacks", async () => {
+test("refuse unknown keys", async () => {
     const { store } = await open();
 
     await expect(
@@ -919,7 +918,7 @@ test("refuse a condition with a key the kind lacks", async () => {
     ).rejects.toThrow("condition is invalid: it has no field 'owner'");
 });
 
-test("read a row of a kind's table as its event with the kind's keys, refusing a key outside them", () => {
+test("read rows as events", () => {
     const event = {
         scope: "space-1",
         id: "reading-1",
@@ -953,7 +952,7 @@ function declareReading(
     });
 }
 
-test("refuse an event kind whose subject is not a text key or whose distribution is outside its data", () => {
+test("refuse invalid kinds", () => {
     expect(() => declareReading({ actor: schema.number() }, { subject: ["actor"] })).toThrow(
         "event kind 'reading' must have text subject keys",
     );
@@ -998,7 +997,7 @@ function oneBucket(index: number, value: number, count = 1): Histogram {
     };
 }
 
-test("fold the distributions of a kind's events into quantiles per group, hot and flushed alike", async () => {
+test("fold distributions", async () => {
     // flush saves of 3, 12 and 12 and a load of 0, and leave a save of 5 and an empty one hot
     const fixture = await open([timing, reading]);
     const { store } = fixture;
@@ -1093,7 +1092,7 @@ function served(id: string, minute: number, route: string, user: string, status 
     };
 }
 
-test("select, group and count the events of a map key's entries newest first, hot and flushed alike", async () => {
+test("group map entries", async () => {
     // flush four requests into segments and leave one hot
     const fixture = await open([request]);
     const { store } = fixture;
