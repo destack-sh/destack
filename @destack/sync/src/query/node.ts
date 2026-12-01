@@ -247,7 +247,7 @@ export class Node {
         if (shadowing !== undefined) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `computed value '${shadowing}' is invalid: it shadows a column of '${definition.name}'`,
+                `computed value '${shadowing}' is invalid: shadows a column of '${definition.name}'`,
             );
         }
     }
@@ -292,12 +292,12 @@ export class Node {
         if (relation.on.kind !== "key" && relation.on.kind !== "junction") {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `relation '${via}' of '${this.name}' is invalid: it must follow a key or junction path`,
+                `relation '${via}' of '${this.name}' is invalid: must follow a key or junction path`,
             );
         } else if (relation.table === this.table && rollups.some((rollup) => rollup.via === via)) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `rollup '${via}' of '${this.name}' is invalid: it must aggregate another table`,
+                `rollup '${via}' of '${this.name}' is invalid: must aggregate another table`,
             );
         }
 
@@ -328,7 +328,7 @@ export class Node {
             if (!isKeyLookup) {
                 throw DatabaseError.of(
                     "QUERY_INVALID",
-                    `lookup '${via}' of '${this.name}' is invalid: it must follow a key path onto another table's key`,
+                    `lookup '${via}' of '${this.name}' is invalid: must follow a key path onto another table's key`,
                 );
             }
         }
@@ -546,7 +546,7 @@ export class Node {
         if (found === undefined) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `relation '${via}' is invalid: '${this.name}' has no such relation`,
+                `relation '${via}' is invalid: unknown to '${this.name}'`,
             );
         }
         const byCondition = this.#found.get(via) ?? new WeakMap<Condition, Node>();
@@ -596,7 +596,7 @@ export class Node {
         if (!Object.hasOwn(this.columns, column)) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `column ${column} of '${this.table[TABLE].name}' is invalid: relation '${this.name}' has no such logged column`,
+                `column ${column} of '${this.table[TABLE].name}' is invalid: unknown logged column of relation '${this.name}'`,
             );
         }
         this.#looks.add(column);
@@ -722,7 +722,7 @@ export class Node {
         if (column === undefined) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `column '${name}' is invalid: '${this.name}' does not read it`,
+                `column '${name}' is invalid: not read by '${this.name}'`,
             );
         }
 
@@ -770,7 +770,7 @@ export class Node {
         if (key === undefined || this.key.length !== 1) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `query '${this.name}' is invalid: it must follow a tree by one key column`,
+                `query '${this.name}' is invalid: must follow a tree by one key column`,
             );
         }
 
@@ -792,7 +792,7 @@ export class Node {
             if (!Object.hasOwn(this.columns, name) && !Object.hasOwn(this.extras, name)) {
                 throw DatabaseError.of(
                     "QUERY_INVALID",
-                    `query column '${this.table[TABLE].name}.${name}' is invalid: it is not logged`,
+                    `query column '${this.table[TABLE].name}.${name}' is invalid: not logged`,
                 );
             }
         }
@@ -812,14 +812,14 @@ export class Node {
             if (describeLog(path.table) === undefined) {
                 throw DatabaseError.of(
                     "QUERY_INVALID",
-                    `join table '${joins.name}' is invalid: it is not logged`,
+                    `join table '${joins.name}' is invalid: not logged`,
                 );
             }
             for (const name of [path.from.column, path.to.column]) {
                 if (!Object.hasOwn(logged, name)) {
                     throw DatabaseError.of(
                         "QUERY_INVALID",
-                        `join column '${joins.name}.${name}' is invalid: it is not logged`,
+                        `join column '${joins.name}.${name}' is invalid: not logged`,
                     );
                 }
             }
@@ -880,7 +880,7 @@ export class Node {
         if (query.with !== undefined || query.orderBy !== undefined || query.limit !== undefined) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `aggregate query '${this.name}' is invalid: it has no rows to order or include`,
+                `aggregate query '${this.name}' is invalid: missing rows to order or include`,
             );
         }
 
@@ -906,7 +906,7 @@ export class Node {
                 ) {
                     throw DatabaseError.of(
                         "QUERY_INVALID",
-                        `measure '${name}' is invalid: it sums a non-numeric column`,
+                        `measure '${name}' is invalid: sums a non-numeric column`,
                     );
                 }
             }

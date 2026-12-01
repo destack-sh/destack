@@ -268,14 +268,14 @@ export class Replica {
         if (this.within.size > 0) {
             throw SyncError.of(
                 "SCOPE_INVALID",
-                `replica '${this.name}' is invalid: it replicates tables across scopes, and no capture can read them`,
+                `replica '${this.name}' is invalid: tables across scopes are not capturable`,
             );
         }
         // refuse tables held through includes
         else if (this.tables.length > this.roots.length) {
             throw SyncError.of(
                 "SCOPE_INVALID",
-                `replica '${this.name}' is invalid: it includes rows of other tables, and no capture can read them`,
+                `replica '${this.name}' is invalid: rows of other tables are not capturable`,
             );
         }
 
@@ -413,7 +413,7 @@ export class Replica {
             const table = found(this.#replicated, cyclic.shared)[TABLE].name;
             throw SyncError.of(
                 "FOLLOW_BLOCKED",
-                `cannot follow replica '${this.name}' of '${this.scope}': it would publish '${table}' back to '${origin}', its source in replica '${cyclic.record.name}' of '${cyclic.record.scope}'`,
+                `cannot follow replica '${this.name}' of '${this.scope}': would publish '${table}' back to '${origin}', its source in replica '${cyclic.record.name}' of '${cyclic.record.scope}'`,
             );
         }
     }
@@ -780,7 +780,7 @@ export class Replica {
         ) {
             throw SyncError.of(
                 "REPLICA_UNAVAILABLE",
-                `replica of '${this.scope}' is unavailable: it has no position yet`,
+                `replica of '${this.scope}' is unavailable: missing position yet`,
             );
         }
 
@@ -1271,7 +1271,7 @@ export class Replica {
                     if (!run.isSnapshot && recorded !== undefined && !isContinued) {
                         throw DatabaseError.of(
                             "EPOCH_CONFLICT",
-                            `cannot apply page of log '${page.position.log}' epoch ${page.position.epoch}: it does not continue the replica of log '${recorded.log}' epoch ${recorded.epoch}`,
+                            `cannot apply page of log '${page.position.log}' epoch ${page.position.epoch}: does not continue the replica of log '${recorded.log}' epoch ${recorded.epoch}`,
                         );
                     }
 
@@ -1633,7 +1633,7 @@ export class Replica {
         if (origin === undefined) {
             throw DatabaseError.of(
                 "EPOCH_CONFLICT",
-                `cannot follow '${this.scope}': the source stopped replicating it`,
+                `cannot follow '${this.scope}': replication stopped`,
             );
         }
 

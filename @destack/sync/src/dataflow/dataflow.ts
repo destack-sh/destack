@@ -171,7 +171,7 @@ export class Dataflow implements Arrangement {
             if (watch.table[TABLE].retention === "none") {
                 throw DatabaseError.of(
                     "QUERY_INVALID",
-                    `watched table '${watch.table[TABLE].name}' is invalid: it is not logged`,
+                    `watched table '${watch.table[TABLE].name}' is invalid: not logged`,
                 );
             }
         }
@@ -185,7 +185,7 @@ export class Dataflow implements Arrangement {
             if (read.length > 0) {
                 throw DatabaseError.of(
                     "QUERY_INVALID",
-                    `query '${node.name}' is invalid: it reads concealable columns '${read.join(", ")}' of '${node.table[TABLE].name}'`,
+                    `query '${node.name}' is invalid: reads concealable columns '${read.join(", ")}' of '${node.table[TABLE].name}'`,
                 );
             }
         }

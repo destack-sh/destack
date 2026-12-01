@@ -109,7 +109,7 @@ export class Evaluation {
             if (!feed.tables.includes(node.table)) {
                 throw DatabaseError.of(
                     "QUERY_INVALID",
-                    `table '${node.table[TABLE].name}' is invalid: the feed does not read it`,
+                    `table '${node.table[TABLE].name}' is invalid: not read by the feed`,
                 );
             }
         }

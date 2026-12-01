@@ -505,7 +505,7 @@ export class ReplicaSet {
         else if (origin.epoch > position.epoch) {
             throw DatabaseError.of(
                 "EPOCH_CONFLICT",
-                `cannot follow '${scope}' from the position: it started a new epoch after it`,
+                `cannot follow '${scope}' from the position: newer epoch`,
             );
         }
         // arrive at the position within its epoch
@@ -607,7 +607,7 @@ export class ReplicaSet {
         if (record !== undefined && ReplicaRecord.origin(record) === undefined) {
             throw SyncError.of(
                 "REPLICA_UNAVAILABLE",
-                `replica of '${scope}' is unavailable: it has no position yet`,
+                `replica of '${scope}' is unavailable: missing position yet`,
             );
         }
     }

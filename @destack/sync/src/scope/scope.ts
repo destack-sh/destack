@@ -121,7 +121,7 @@ export const Scope = {
         ) {
             const id = current.scope;
             if (links.some((link) => link.object.id === id)) {
-                throw SyncError.of("SCOPE_INVALID", `scope '${id}' is invalid: it is cyclic`);
+                throw SyncError.of("SCOPE_INVALID", `scope '${id}' is invalid: cyclic`);
             }
             links.push(Scope.link(current));
             current = current.parent === UNIVERSE_ID ? undefined : rows.get(current.parent);

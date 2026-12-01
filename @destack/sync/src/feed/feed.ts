@@ -263,7 +263,7 @@ export class Feed implements Cache {
         if (this.#subscribers >= this.#limit) {
             throw SyncError.of(
                 "FEED_UNAVAILABLE",
-                `feed is unavailable: it is at its limit of ${this.#limit} subscribers`,
+                `feed is unavailable: at its limit of ${this.#limit} subscribers`,
             );
         }
         options.opened?.(stream);
@@ -560,7 +560,7 @@ export class Feed implements Cache {
         if (this.#subscribers >= this.#limit) {
             throw SyncError.of(
                 "FEED_UNAVAILABLE",
-                `feed is unavailable: it is at its limit of ${this.#limit} subscribers`,
+                `feed is unavailable: at its limit of ${this.#limit} subscribers`,
             );
         }
         this.#join();

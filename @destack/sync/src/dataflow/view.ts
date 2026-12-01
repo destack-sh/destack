@@ -506,7 +506,7 @@ export class View {
             if (matched === undefined) {
                 throw DatabaseError.of(
                     "QUERY_INVALID",
-                    `table '${table[TABLE].name}' is invalid: the audience decided no rows of it for this query's relations`,
+                    `table '${table[TABLE].name}' is invalid: empty audience for this query's relations`,
                 );
             }
 

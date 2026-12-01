@@ -97,9 +97,9 @@ test("refuse hidden reads", async () => {
             ),
         ]),
     ).toEqual([
-        "query 'query' is invalid: it reads concealable columns 'title' of 'task'",
-        "table 'note' is invalid: the feed does not read it",
-        "query 'query' is invalid: it reads concealable columns 'title' of 'task'",
+        "query 'query' is invalid: reads concealable columns 'title' of 'task'",
+        "table 'note' is invalid: not read by the feed",
+        "query 'query' is invalid: reads concealable columns 'title' of 'task'",
     ]);
 });
 
@@ -348,7 +348,7 @@ test("refuse subscribers beyond a feed's limit", async () => {
     expect(refused).toEqual([
         "SERVICE_UNAVAILABLE",
         "FEED_UNAVAILABLE",
-        "feed is unavailable: it is at its limit of 1 subscribers",
+        "feed is unavailable: at its limit of 1 subscribers",
     ]);
 });
 

@@ -287,7 +287,7 @@ test("refuse publishing back", async () => {
     expect(await refusal(archive.requireAcyclic(other, homeOrigin))).toEqual([
         "PRECONDITION_FAILED",
         "FOLLOW_BLOCKED",
-        `cannot follow replica 'archive' of 'archive': it would publish 'note' back to '${homeOrigin}', its source in replica 'inbox' of 'inbox'`,
+        `cannot follow replica 'archive' of 'archive': would publish 'note' back to '${homeOrigin}', its source in replica 'inbox' of 'inbox'`,
     ]);
 
     // refuse publishing the notes back once the replica from their home has none of them
@@ -296,7 +296,7 @@ test("refuse publishing back", async () => {
     expect(await refusal(archive.requireAcyclic(other, homeOrigin))).toEqual([
         "PRECONDITION_FAILED",
         "FOLLOW_BLOCKED",
-        `cannot follow replica 'archive' of 'archive': it would publish 'note' back to '${homeOrigin}', its source in replica 'inbox' of 'inbox'`,
+        `cannot follow replica 'archive' of 'archive': would publish 'note' back to '${homeOrigin}', its source in replica 'inbox' of 'inbox'`,
     ]);
 });
 
@@ -959,7 +959,7 @@ test("arrive through a replica", async () => {
     expect(await refusal(confirm())).toEqual([
         "CONFLICT",
         "EPOCH_CONFLICT",
-        "cannot follow 'inbox' from the position: it started a new epoch after it",
+        "cannot follow 'inbox' from the position: newer epoch",
     ]);
 });
 
@@ -1383,7 +1383,7 @@ test("wait out refused followers", async () => {
             if (requests.length <= 2) {
                 throw SyncError.of(
                     "FOLLOWER_UNAUTHENTICATED",
-                    "authentication required: assertion has no standing key",
+                    "authentication required: missing standing key",
                 );
             }
             yield { reset: true, complete: true, changes: [noteInsert("n1")], position };
@@ -1440,7 +1440,7 @@ test("retry a lost or unavailable source", async () => {
             } else if (requests.length === 2) {
                 throw SyncError.of(
                     "REPLICA_UNAVAILABLE",
-                    "replica 'notes' of 'inbox' is unavailable: it is still syncing",
+                    "replica 'notes' of 'inbox' is unavailable: still syncing",
                 );
             }
             yield { reset: true, complete: true, changes: [noteInsert("n1")], position };
@@ -2703,7 +2703,7 @@ test("hold included comments", async () => {
         captured: [
             "BAD_REQUEST",
             "SCOPE_INVALID",
-            "replica 'commented' is invalid: it includes rows of other tables, and no capture can read them",
+            "replica 'commented' is invalid: rows of other tables are not capturable",
         ],
     });
 });
