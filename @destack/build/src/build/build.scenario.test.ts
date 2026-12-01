@@ -142,7 +142,7 @@ const APPLICATION = "@example/build-member-application";
 
 /** Copy a member fixture's source into a workspace directory. */
 async function copyUnit(name: string, destination: string, files: FileSystem): Promise<void> {
-    const source = fileURLToPath(new URL(`./fixture/${name}/source/`, import.meta.url));
+    const source = fileURLToPath(new URL(`../../tests/fixture/${name}/source/`, import.meta.url));
     await copySource(source, destination, files);
 }
 

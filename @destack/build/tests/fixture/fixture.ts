@@ -222,7 +222,7 @@ export class Fixture implements AsyncDisposable {
     ): Promise<Fixture> {
         // copy each case into a separate editable checkout
         const { files } = environment;
-        const fixture = new URL(`./fixture/${name}/`, import.meta.url);
+        const fixture = new URL(`./${name}/`, import.meta.url);
         const directory = await files.makeTemporaryDirectory("destack-build-fixture-");
         const source = join(directory, "source");
         try {
