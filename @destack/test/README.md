@@ -89,7 +89,6 @@ A `DriverType` has an `interaction`, and `start(given)` starts a driver on a sce
 | `*.server.test.ts(x)`    | `unit`     | a server render                              |
 | `*.hydration.test.tsx`   | `unit`     | a hydration                                  |
 | `*.node.test.ts`         | `unit`     | Node, for tools that refuse Bun              |
-| `*.test-d.ts`            | `unit`     | the type checker                             |
 | `*.browser.scenario.tsx` | `scenario` | Chromium, through `@destack/view/test`       |
 | `*.scenario.test.ts(x)`  | `scenario` | Bun, or a DOM for `.tsx`                     |
 | `*.scenario.ts(x)`       | `scenario` | a scenario module, measured again in `bench` |
@@ -251,7 +250,6 @@ The suffix declares how the test runs:
 | `page.browser.scenario.tsx` | in a browser                             |
 | `page.server.test.tsx`      | against the server render                |
 | `page.hydration.test.tsx`   | against hydration                        |
-| `page.test-d.ts`            | in the type checker                      |
 
 There are no test files named after concepts, such as `contained.test.ts`.
 If a file's tests want concept names, the file wants splitting, and its tests follow.

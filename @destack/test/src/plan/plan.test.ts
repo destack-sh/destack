@@ -11,7 +11,6 @@ test("derive targets per tier", () => {
             "src/note/note.hydration.test.tsx",
             "src/note/note.scenario.ts",
             "tests/sync.scenario.test.ts",
-            "tests/types.test-d.ts",
             "tests/lint.node.test.ts",
             "src/note/note.ts",
         ],
@@ -19,7 +18,7 @@ test("derive targets per tier", () => {
         "src/test/setup.ts",
     );
 
-    // expect each kind in its target per database, the module benched and types without one
+    // expect each kind in its target per database, the module benched
     expect(targets.map((each) => [each.name, each.files])).toEqual([
         ["unit:hydration:sqlite", ["src/note/note.hydration.test.tsx"]],
         ["unit:hydration:postgresql", ["src/note/note.hydration.test.tsx"]],
@@ -35,6 +34,5 @@ test("derive targets per tier", () => {
         ["unit:dom:postgresql", ["src/note/note.test.tsx"]],
         ["unit:node:sqlite", ["tests/lint.node.test.ts"]],
         ["unit:node:postgresql", ["tests/lint.node.test.ts"]],
-        ["unit:typecheck", ["tests/types.test-d.ts"]],
     ]);
 });

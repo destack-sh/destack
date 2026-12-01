@@ -38,7 +38,7 @@ const BuildManifest = schema.looseObject({
 const DEFAULT_DATABASES = ["sqlite"] as const;
 
 /** Where a test runs. */
-export type TestKind = "bun" | "node" | "dom" | "browser" | "server" | "hydration" | "typecheck";
+export type TestKind = "bun" | "node" | "dom" | "browser" | "server" | "hydration";
 
 /** The runtime a test run starts: Node for the Node targets, Bun for every other. */
 export type TestRuntime = "bun" | "node";
@@ -51,8 +51,8 @@ export interface TestTarget {
     readonly tier: TestTier;
     /** Where the tests run. */
     readonly kind: TestKind;
-    /** The database the tests run against, absent for types alone. */
-    readonly database: TestDatabase | undefined;
+    /** The database the tests run against. */
+    readonly database: TestDatabase;
     /** The test files, relative to the package. */
     readonly files: readonly string[];
     /** The global setup, relative to the package, absent for a package without one. */
@@ -73,7 +73,6 @@ interface TestSuffix {
 
 /** The test files' suffixes, most specific first. */
 const SUFFIXES: readonly TestSuffix[] = [
-    { suffix: /\.test-d\.ts$/u, tier: "unit", kind: "typecheck", isBenched: false },
     {
         suffix: /\.scenario\.test\.tsx$/u,
         tier: "scenario",
@@ -164,20 +163,18 @@ export class TestPlan {
         });
         const groups = Map.groupBy(sorted, (each) => `${each.tier}:${each.kind}`);
 
-        // run each group per database, types once without one
+        // run each group per database
         return [...groups.values()].flatMap((group): TestTarget[] => {
             // take the group's tier, kind and files
             const { tier, kind } = present(group[0], "a group's first file");
             const files = group.map((each) => each.file);
             const target = { tier, kind, files, setup };
 
-            return kind === "typecheck"
-                ? [{ ...target, name: `${tier}:${kind}`, database: undefined }]
-                : databases.map((database) => ({
-                      ...target,
-                      name: `${tier}:${kind}:${database}`,
-                      database,
-                  }));
+            return databases.map((database) => ({
+                ...target,
+                name: `${tier}:${kind}:${database}`,
+                database,
+            }));
         });
     }
 
@@ -242,7 +239,7 @@ export class TestPlan {
         const { tier, kind: runs, database, files, setup } = target;
         const base = {
             tier,
-            ...(database === undefined ? {} : { targets: { database: [database] as const } }),
+            targets: { database: [database] as const },
         } as const;
         const test = {
             name: `${tier}:${runs}`,
@@ -252,17 +249,13 @@ export class TestPlan {
         // run outside a DOM unless rendering, so no transform's plugin chooses an environment instead
         const outside = { ...test, environment: "node" };
 
-        // run Bun tests leaving the machine's builds to Bun, Node tests as they are, and types alone
+        // run Bun tests leaving the machine's builds to Bun, and Node tests as they are
         if (runs === "node") {
             return { extends: true, ...base, test: { ...outside, include: [...files] } };
         } else if (runs === "bun") {
             const server = { deps: { external: [MACHINE_FILES] } };
 
             return { extends: true, ...base, test: { ...outside, include: [...files], server } };
-        } else if (runs === "typecheck") {
-            const typecheck = { enabled: true, only: true, include: [...files] };
-
-            return { extends: true, ...base, test: { ...outside, typecheck } };
         }
 
         // render through @destack/view, in its DOM, as a server, or hydrating
