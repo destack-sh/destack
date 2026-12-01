@@ -777,7 +777,8 @@ export class InstallationOriginServer {
         // read the session the space signed for this installation
         const session = await this.#read(PageSession, cookie);
         const isForeign = session === undefined || session.installation !== found.id;
-        const isOutdated = session !== undefined && session.revision !== found.appliedRevision?.id;
+        const revision = found.appliedRevision?.id ?? null;
+        const isOutdated = session !== undefined && session.revision !== revision;
 
         // load a page with an expired or foreign session as a visitor, who signs in again
         if (isForeign && ViewState.isPageLoad(request)) {
