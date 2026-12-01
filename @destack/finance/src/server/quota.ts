@@ -1,6 +1,7 @@
 import { account } from "@destack/account/object";
 import { EventView, type ObjectStore } from "@destack/object/server";
-import { RequestId, Scope } from "@destack/sync";
+import { present } from "@destack/schema";
+import { RequestId } from "@destack/sync";
 import { customer, Customer, type Resolution } from "../object/index.ts";
 import { usage } from "@destack/stack/object";
 import type { Metering } from "./metering.ts";
@@ -45,7 +46,8 @@ export class CustomerQuota {
         const caller = this.#store.as(customer);
         const reader = this.#store.database.snapshot();
         const resolutions = await this.resolve(scope);
-        const container = (await Scope.object(reader, scope)).scope;
+        const row = await reader.read(account.table).findFirst({ where: { id: accountId } });
+        const { scope: container } = present(row, `the replicated account '${accountId}'`);
         const owner = account.reference(container, accountId);
         const { calls, alerts } = await Customer.derive(owner, resolutions, reader, this.#home);
 
