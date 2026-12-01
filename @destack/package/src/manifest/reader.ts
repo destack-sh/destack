@@ -6,6 +6,8 @@ import { Declaration } from "../graph/declaration.ts";
 import { Edge } from "../graph/edge.ts";
 import { PackageError } from "../error/index.ts";
 import { PackageVersion } from "../definition/package.ts";
+import { PackageModule } from "../definition/metadata.ts";
+import { MODULE_TYPE } from "./resolution.ts";
 import { PackageLocation, BuildManifest } from "./manifest.ts";
 import type { Runtime } from "../runtime/runtime.ts";
 import { parseImports } from "./output.ts";
@@ -102,6 +104,10 @@ export class BuildReader {
     readonly #crypto: Crypto;
     /** The parsed lists the reader shares with its owner's other readers. */
     readonly #lists: BuildListCache;
+    /** The release's module of its package with its listing, absent for an npm unit's build. */
+    readonly #packageModule = new Once<
+        { readonly file: PackageFile; readonly bytes: Uint8Array<ArrayBuffer> } | undefined
+    >();
 
     /** Bind a manifest to file access, verifying with the crypto and sharing parsed lists. */
     constructor(
@@ -210,6 +216,12 @@ export class BuildReader {
 
     /** Read one distributed file whole by its relative path and verify its exact bytes. */
     async load(path: string, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
+        // answer the release's module of its package, which the content leaves out
+        const released = path === PackageModule.path ? await this.#released() : undefined;
+        if (released !== undefined) {
+            return released.bytes;
+        }
+
         // read at most the listed size, refusing a longer body before buffering it
         const file = await this.file(path);
         const bytes = new Uint8Array(file.size);
@@ -233,6 +245,11 @@ export class BuildReader {
 
     /** Report whether the build distributes a file at a path. */
     async has(path: string): Promise<boolean> {
+        // have the release's module of its package
+        if (path === PackageModule.path && (await this.#released()) !== undefined) {
+            return true;
+        }
+
         const listed = await this.#listed.get(
             async () => new Map((await this.files()).map((file) => [file.path, file])),
         );
@@ -242,6 +259,12 @@ export class BuildReader {
 
     /** Read a distributed file's listing by its path, refusing an unlisted path. */
     async file(path: string): Promise<PackageFile> {
+        // list the release's module of its package, which the content leaves out
+        const released = path === PackageModule.path ? await this.#released() : undefined;
+        if (released !== undefined) {
+            return released.file;
+        }
+
         // find the manifest's own references first, as the file list is one of them
         const reference = this.lists().find((file) => file.path === path);
         if (reference !== undefined) {
@@ -340,6 +363,31 @@ export class BuildReader {
         return this.#declarations.get(async () =>
             schema.array(Declaration).parse(await this.#stamped(this.manifest.lists.declarations)),
         );
+    }
+
+    /** Write the release's module of its package and its listing, none for an npm unit's build. */
+    #released(): Promise<
+        { readonly file: PackageFile; readonly bytes: Uint8Array<ArrayBuffer> } | undefined
+    > {
+        return this.#packageModule.get(async () => {
+            // leave an npm unit's build without one
+            const { manifest } = this;
+            if (!BuildManifest.isPackage(manifest)) {
+                return undefined;
+            }
+
+            // list the module's bytes as any file is listed
+            const bytes = new TextEncoder().encode(PackageModule.source(manifest.package));
+            const digest = await Digest.of(bytes, this.#crypto);
+            const file = {
+                path: PackageModule.path,
+                digest,
+                size: bytes.byteLength,
+                mediaType: MODULE_TYPE,
+            };
+
+            return { file, bytes };
+        });
     }
 
     /** Read a list of the build's content, its package given the release's version. */
