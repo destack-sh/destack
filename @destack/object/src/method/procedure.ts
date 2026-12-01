@@ -6,6 +6,7 @@ import {
     type SelectRecord,
     TABLE,
     type Table,
+    type TableCondition,
 } from "@destack/db";
 import { ObjectReference, Scope, RequestId } from "@destack/sync";
 import {
@@ -403,12 +404,29 @@ type ProcedureOf<
 export type MethodInput<Object extends ObjectType, Name extends MethodName<Object>> =
     string extends MethodName<Object>
         ? Readonly<Record<string, unknown>>
-        : OmitEach<
-              schema.Input<ProcedureOf<Object, Name>["~orpc"]["inputSchema"]>,
-              | "requestId"
-              | (Object["storage"] extends "ephemeral" ? "writerId" : never)
-              | ScopeField<Object>
+        : Conditioned<
+              Object,
+              Name,
+              OmitEach<
+                  schema.Input<ProcedureOf<Object, Name>["~orpc"]["inputSchema"]>,
+                  | "requestId"
+                  | (Object["storage"] extends "ephemeral" ? "writerId" : never)
+                  | ScopeField<Object>
+              >
           >;
+
+/** A list method's input with its condition over the table's records, other inputs as given. */
+type Conditioned<
+    Object extends ObjectType,
+    Name extends MethodName<Object>,
+    Input,
+> = Object["methods"][Name] extends { readonly kind: "list" }
+    ? {
+          readonly [Key in keyof Input]: Key extends "where"
+              ? TableCondition<Object["table"]>
+              : Input[Key];
+      }
+    : Input;
 
 /** A method's input as its handler reads it, without scope and request identifiers, per variant. */
 export type ParsedInput<Object extends ObjectType, Name extends MethodName<Object>> =

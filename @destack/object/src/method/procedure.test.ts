@@ -1,7 +1,8 @@
-import { expect, test } from "@destack/test";
-import { principal } from "@destack/access";
+import { expect, expectTypeOf, test } from "@destack/test";
+import { principal, relation } from "@destack/access";
 import { defineObject } from "../object/object.ts";
-import { ListPage, scopeRoute } from "./procedure.ts";
+import { ListPage, type MethodInput, scopeRoute } from "./procedure.ts";
+import { field } from "../field/index.ts";
 import { argument, plural, t } from "@destack/locale";
 
 test("read every row of a list across its pages, passing each page's cursor once", async () => {
@@ -59,3 +60,23 @@ function refusalOf(work: () => unknown): string {
         return error instanceof Error ? error.message : String(error);
     }
 }
+
+test("type a list's condition by its type's records, a reference as one field", () => {
+    // list cards by their owner
+    const card = defineObject(
+        {
+            name: "card",
+            plural: "cards",
+            title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+            scope: principal.space,
+            fields: { owner: field.reference(principal.user).optional() },
+            access: { permissions: { read: relation("owner") } },
+        },
+        (method) => ({ list: method.list("read") }),
+    );
+
+    // take the owner as one value, never its columns
+    type Where = NonNullable<MethodInput<typeof card, "list">["where"]>;
+    expectTypeOf<Where>().toHaveProperty("owner");
+    expectTypeOf<Where>().not.toHaveProperty("ownerId");
+});
