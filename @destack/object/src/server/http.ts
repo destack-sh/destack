@@ -702,7 +702,7 @@ export class Server implements AsyncDisposable {
             }
             if (
                 !Object.hasOwn(
-                    access.authorizer.policy(permission).definition.permissions,
+                    access.authorizer.schema.policy(permission).definition.permissions,
                     permission.name,
                 )
             ) {

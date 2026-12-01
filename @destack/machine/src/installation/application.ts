@@ -1574,7 +1574,7 @@ export async function describeUngranted(
     const granted = Installation.permissions(target, description, "space").space ?? [];
     const unknown = granted
         .filter((permission) => permission.packageId !== target.packageId)
-        .filter((permission) => call.authorizer.find(permission) === undefined)
+        .filter((permission) => call.authorizer.schema.find(permission) === undefined)
         .map((permission) => `${permission.packageId}/${permission.type}`);
     const unserved = [...new Set([...waiting, ...unknown])];
 

@@ -205,8 +205,8 @@ export const ObjectPolicy = {
     ) {
         // refuse an object another scope decides, and a permission its type lacks
         const { authorizer } = authorization;
-        const policy = authorizer.policy(object);
-        const scope = authorizer.governingScope(object);
+        const policy = authorizer.schema.policy(object);
+        const scope = authorizer.chain.governingScope(object);
         if (scope !== context.scope) {
             throw ObjectError.of(
                 "SCOPE_INVALID",

@@ -411,7 +411,7 @@ class PartitionVerification {
             snapshot,
             [subject],
             { now: this.now, linkSecrets: [] },
-            authorizer,
+            authorizer.schema,
             chain.map((link) => link.object),
         );
 

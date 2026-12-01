@@ -71,7 +71,7 @@ export const RecordExecution = {
         const { authorization } = execution;
         const authorizer = authorization.authorizer;
         if (declared.object === "any") {
-            const hosts = authorizer.relation(context.object.policy, "parent").subjects;
+            const hosts = authorizer.schema.relation(context.object.policy, "parent").subjects;
             if (
                 !hosts.some(
                     (host) => host.packageId === parent.packageId && host.type === parent.type,
@@ -84,7 +84,7 @@ export const RecordExecution = {
             }
 
             // require the parent to exist
-            const mapping = authorizer.requireMapping(parent);
+            const mapping = authorizer.schema.requireMapping(parent);
             const [found] = await authorization.transaction
                 .view()
                 .read(mapping.table)
@@ -103,7 +103,7 @@ export const RecordExecution = {
 
         // require adding under the parent by the subject's own rights, hiding a parent it cannot read
         const implied = authorization.subject();
-        const add = authorizer.policy(parent).permission(declared.add);
+        const add = authorizer.schema.policy(parent).permission(declared.add);
         if (!(await implied.check(add, parent, reader)).isAllowed) {
             const host =
                 declared.object === "any"

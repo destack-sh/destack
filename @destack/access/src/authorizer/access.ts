@@ -1,3 +1,4 @@
+import type { AccessSchema } from "./schema.ts";
 import { ReplicaSet, type ScopeLink, Scope, ObjectReference, Subject } from "@destack/sync";
 import type { Row, Select, SelectRecord } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
@@ -210,10 +211,10 @@ export class Access {
         // read the subject sets of the caller with their containing scopes, beside the chain's roles
         const [, represented, chained] = await Promise.all([
             snapshot.position === undefined
-                ? Access.requireLive(snapshot.database, chain, authorizer.lag)
+                ? Access.requireLive(snapshot.database, chain, authorizer.schema.lag)
                 : undefined,
             Access.#represented(snapshot, context, scopes, authorizer).then((sets) =>
-                Access.expand(snapshot, sets, context, authorizer, scopes),
+                Access.expand(snapshot, sets, context, authorizer.schema, scopes),
             ),
             Access.#readRoleRows(snapshot, [...new Set([...chain, Scope.universe.id])], "scope"),
         ]);
@@ -240,7 +241,7 @@ export class Access {
         const until = earliest([
             roles.until,
             represented.until,
-            ...[...authorizer.elevated.values()].map((elevation) =>
+            ...[...authorizer.schema.elevated.values()].map((elevation) =>
                 Elevation.until(elevation, context.credential?.assurance, context.now),
             ),
         ]);
@@ -308,7 +309,7 @@ export class Access {
                 ids.map((id) => [id]),
             ),
             snapshot.position === undefined
-                ? Access.requireLive(snapshot.database, ids, this.#authorizer.lag)
+                ? Access.requireLive(snapshot.database, ids, this.#authorizer.schema.lag)
                 : undefined,
         ]);
         const defined = new Set(defining.map((row) => row.scope));
@@ -381,13 +382,13 @@ export class Access {
     ): Promise<Access> {
         // expand the authority again when the chain's scopes take sets from enclosing scopes
         const chain = [...links, ...this.#links];
-        const isEnclosed = links.some((link) => this.#authorizer.isEnclosed(link.object));
+        const isEnclosed = links.some((link) => this.#authorizer.schema.isEnclosed(link.object));
         const expanded = isEnclosed
             ? await Access.expand(
                   snapshot,
                   this.authority.subjects,
                   this.context,
-                  this.#authorizer,
+                  this.#authorizer.schema,
                   chain.map((link) => link.object),
               )
             : undefined;
@@ -439,7 +440,7 @@ export class Access {
         snapshot: Snapshot,
         subjects: readonly Subject[],
         context: ConditionContext,
-        authorizer: Pick<Authorizer, "fields" | "memberships" | "implied" | "enclosed">,
+        authorizer: Pick<AccessSchema, "fields" | "memberships" | "implied" | "enclosed">,
         chain: readonly ObjectReference[],
     ): Promise<{
         readonly subjects: Subject[];
@@ -529,14 +530,14 @@ export class Access {
                       : (await Scope.chain(snapshot, subject.scope)).map((link) => link.object);
 
             // contain a global scope's principal in itself, by its universe reference
-            if (isGlobal && authorizer.find(subject)?.definition.scope === true) {
+            if (isGlobal && authorizer.schema.find(subject)?.definition.scope === true) {
                 sets.push({ ...subject, relation: CONTAINED });
             }
 
             // list each enclosing scope's set, a global principal's also under its universe reference
             for (const scope of enclosing.filter((each) => each.id !== Scope.universe.id)) {
                 sets.push({ ...scope, relation: CONTAINED });
-                if (authorizer.policy(scope).definition.isGlobal === true) {
+                if (authorizer.schema.policy(scope).definition.isGlobal === true) {
                     sets.push({ ...scope, scope: Scope.universe.id, relation: CONTAINED });
                 }
             }
@@ -549,7 +550,7 @@ export class Access {
     static #expand(
         subjects: readonly Subject[],
         expanded: Map<string, Subject>,
-        authorizer: Pick<Authorizer, "enclosed">,
+        authorizer: Pick<AccessSchema, "enclosed">,
         chain: readonly ObjectReference[],
     ): Subject[] {
         // walk the subjects and their sets in order
@@ -588,7 +589,7 @@ export class Access {
 
     /** Report whether a permission is reserved, so owner roles leave it out. */
     isReserved(permission: PermissionReference): boolean {
-        return this.#authorizer.reserved.has(PermissionReference.key(permission));
+        return this.#authorizer.schema.reserved.has(PermissionReference.key(permission));
     }
 
     /** Decide whether a role binding grants its permission. */
@@ -639,7 +640,7 @@ export class Access {
         }
 
         // allow a derived permission when a source is allowed, on the same object or the related one in its scope
-        return this.#authorizer.sources(permission).some((source) => {
+        return this.#authorizer.schema.sources(permission).some((source) => {
             const target =
                 source.relation === undefined
                     ? undefined
@@ -687,7 +688,7 @@ export class Access {
         return (this.permissions ?? []).some(
             (entry) =>
                 entry.scope === undefined ||
-                this.#authorizer
+                this.#authorizer.schema
                     .path(entry)
                     .some((_, depth) => this.scopes[depth]?.id === entry.scope),
         );
@@ -701,7 +702,7 @@ export class Access {
     ): boolean {
         // take the scopes the type reads through under a grant, else the object's own
         const isWalked = this.permissions !== undefined && this.scopes[0]?.id === object.scope;
-        const path = isWalked ? this.#authorizer.path(permission) : [[]];
+        const path = isWalked ? this.#authorizer.schema.path(permission) : [[]];
 
         return path.some((_, depth) => {
             const scope = depth === 0 ? object.scope : this.scopes[depth]?.id;
@@ -741,7 +742,7 @@ export class Access {
             return "elevation";
         }
         // require an active scope for all but the permissions kept while suspended
-        else if (this.isSuspended && !this.#authorizer.suspended.has(key)) {
+        else if (this.isSuspended && !this.#authorizer.schema.suspended.has(key)) {
             return "suspended";
         }
 
@@ -768,7 +769,7 @@ export class Access {
 
     /** Report whether the caller meets a permission's elevation. */
     elevates(permission: PermissionReference): boolean {
-        const elevation = this.#authorizer.elevated.get(PermissionReference.key(permission));
+        const elevation = this.#authorizer.schema.elevated.get(PermissionReference.key(permission));
 
         return (
             elevation === undefined ||

@@ -520,7 +520,7 @@ export const Shareable = {
         const { permission: asked, subject } = schema.object(ExplainFields).parse(context.input);
         const object = context.object;
         const target = context.reference();
-        const scope = authorizer.governingScope(target);
+        const scope = authorizer.chain.governingScope(target);
         const access = await authorization.in(scope);
         const explained = () =>
             asked === undefined ? Shareable.requireReading(object) : object.permission(asked);

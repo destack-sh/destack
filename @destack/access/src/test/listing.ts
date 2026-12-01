@@ -16,7 +16,7 @@ export async function listRows(
     table?: Table,
 ): Promise<Row[]> {
     // read the mapped table, or one sharing its rows, through the caller's visibility
-    const mapping = authorizer.requireMapping(permission);
+    const mapping = authorizer.schema.requireMapping(permission);
     const source = table ?? mapping.table;
 
     return snapshot.ordered(source, {
@@ -36,7 +36,7 @@ export async function isListed(
     table: Table,
     id: string,
 ): Promise<boolean> {
-    const mapping = authorizer.requireMapping(permission);
+    const mapping = authorizer.schema.requireMapping(permission);
     const rows = await listRows(authorizer, snapshot, permission, access, table);
 
     return rows.some((row) => row[mapping.id] === id);

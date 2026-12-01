@@ -665,7 +665,7 @@ export class MethodContext<
         const context = AccessContext.of(Caller.of(subject), this.now);
         const access = await authorizer.resolve(
             snapshot,
-            authorizer.governingScope(target),
+            authorizer.chain.governingScope(target),
             context,
         );
 

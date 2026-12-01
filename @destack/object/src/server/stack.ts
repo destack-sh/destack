@@ -632,7 +632,7 @@ export class StackPlan {
         scope: StackScope | undefined,
     ): Promise<ObjectReference> {
         // read the identifier's policy, and the applied type the stack reads its records of
-        const policy = this.stack.authorizer.policyOf(id);
+        const policy = this.stack.authorizer.schema.policyOf(id);
         const isGlobal = policy.definition.isGlobal === true;
         const applied = this.stack.ordered.find((entry) => entry.object.identifies(id))?.object;
         const within = scope === "enclosing" ? await this.enclosing() : this.stack.scope;

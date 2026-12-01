@@ -67,7 +67,12 @@ export const Suspendable = {
                     suspendedAt: kind === "suspend" ? call.now : null,
                 });
                 const reference = call.reference();
-                if (await store.store.authorizer.isHome(store.transaction.view(), reference.id)) {
+                if (
+                    await store.store.authorizer.chain.isHome(
+                        store.transaction.view(),
+                        reference.id,
+                    )
+                ) {
                     await store.authorization[kind](reference);
                 }
 

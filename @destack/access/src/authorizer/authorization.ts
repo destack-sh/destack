@@ -15,7 +15,8 @@ import { Role, type RolePermission } from "../role/role.ts";
 import { accessRole, accessRolePermission } from "../role/table.ts";
 
 import type { Access } from "./access.ts";
-import type { RowAccess, Authorizer } from "./authorizer.ts";
+import type { Authorizer } from "./authorizer.ts";
+import type { RowAccess } from "./schema.ts";
 import type { Decision } from "./decision.ts";
 import type { Reader } from "./tuple.ts";
 
@@ -108,7 +109,7 @@ export class Authorization {
         this.#below = new Map<string, Map<string, Access | undefined>>();
         this.manager = manager;
         this.environment = environment;
-        this.#writes = transaction.changes.writes(authorizer.decidingTables);
+        this.#writes = transaction.changes.writes(authorizer.schema.decidingTables);
 
         // take the caller, reusing the access resolved in one scope
         this.authorizer = authorizer;
@@ -179,12 +180,14 @@ export class Authorization {
     renew(): void {
         this.#resolved.clear();
         this.#below.clear();
-        this.#writes = this.transaction.changes.writes(this.authorizer.decidingTables);
+        this.#writes = this.transaction.changes.writes(this.authorizer.schema.decidingTables);
     }
 
     /** Renew the resolved access once the transaction wrote to the tables deciding it. */
     #renewChanged(): void {
-        if (this.transaction.changes.writes(this.authorizer.decidingTables) !== this.#writes) {
+        if (
+            this.transaction.changes.writes(this.authorizer.schema.decidingTables) !== this.#writes
+        ) {
             this.renew();
         }
     }
@@ -195,7 +198,7 @@ export class Authorization {
         target: ObjectReference,
         reader?: Reader,
     ): Promise<Decision> {
-        const access = await this.in(this.authorizer.governingScope(target));
+        const access = await this.in(this.authorizer.chain.governingScope(target));
 
         return this.authorizer.check(this.snapshot, permission, target, access, reader);
     }
@@ -207,7 +210,7 @@ export class Authorization {
 
     /** Require the caller to have a permission on one object. */
     async require(permission: PermissionReference, target: ObjectReference): Promise<void> {
-        const access = await this.in(this.authorizer.governingScope(target));
+        const access = await this.in(this.authorizer.chain.governingScope(target));
         await this.authorizer.require(this.snapshot, [permission], target, access);
     }
 
@@ -253,7 +256,7 @@ export class Authorization {
     /** Record a new object's access beside its row, which has no relationships yet. */
     async create(object: ObjectReference, creation: Creation): Promise<void> {
         // build a new scope's row below the scopes containing it, none below the universe
-        const isScope = this.authorizer.policy(object).definition.scope === true;
+        const isScope = this.authorizer.schema.policy(object).definition.scope === true;
         const parent =
             isScope && object.scope !== Scope.universe.id
                 ? await this.#parent(object.scope)
@@ -274,15 +277,15 @@ export class Authorization {
     /** Forget a removed object's access: its relationships, a scope's row and inside rows. */
     async remove(object: ObjectReference): Promise<void> {
         // require the object's row and access here, in the scope containing it
-        const isScope = this.authorizer.policy(object).definition.scope === true;
+        const isScope = this.authorizer.schema.policy(object).definition.scope === true;
         const view = this.transaction.view();
-        await this.authorizer.requireLocal(this.transaction, object);
+        await this.authorizer.chain.requireLocal(this.transaction, object);
 
         // read the relationships and invitations on the object, and a scope's inside access only at its home
         const on = { object };
         const related = await this.transaction.read(accessRelationship).findMany({ where: on });
         const invited = await this.transaction.read(accessInvitation).findMany({ where: on });
-        const isHome = isScope && (await this.authorizer.isHome(view, object.id));
+        const isHome = isScope && (await this.authorizer.chain.isHome(view, object.id));
         const inside = isHome
             ? await Promise.all([
                   this.transaction
@@ -339,7 +342,7 @@ export class Authorization {
         scoped: readonly RowImage<typeof Scope.table>[],
     ): Promise<void> {
         // refuse owners of an object that is not a scope
-        const definition = this.authorizer.policy(object).definition;
+        const definition = this.authorizer.schema.policy(object).definition;
         if (definition.scope !== true && creation.owner !== undefined) {
             throw AccessError.of(
                 "SCOPE_REQUIRED",
@@ -350,7 +353,7 @@ export class Authorization {
 
         // require a local object, and place the owner's binding meanwhile
         const [, owning] = await Promise.all([
-            this.authorizer.requireLocal(this.transaction, object),
+            this.authorizer.chain.requireLocal(this.transaction, object),
             creation.owner === undefined
                 ? []
                 : Role.binding(object, Role.OWNER, creation.owner, this).then((row) => [row]),
@@ -393,7 +396,7 @@ export class Authorization {
         parent: RowImage<typeof Scope.table> | undefined,
     ): Promise<RowImage<typeof Scope.table>> {
         // take the scope's partition or its parent's
-        const definition = this.authorizer.policy(object).definition;
+        const definition = this.authorizer.schema.policy(object).definition;
         const partition =
             definition.partition === true
                 ? object.id
@@ -453,7 +456,7 @@ export class Authorization {
         record?: Select<typeof accessRole>,
     ): Promise<void> {
         // write only the roles of a homed scope, and refuse a managed role outside its declaration until detached
-        await this.authorizer.requireHome(this.transaction, scope, scope.id);
+        await this.authorizer.chain.requireHome(this.transaction, scope, scope.id);
         if (record !== undefined) {
             Manager.requireChangeable(record, this.manager, "role");
         }
@@ -493,7 +496,7 @@ export class Authorization {
             subject?.relation !== undefined &&
             subject.scope !== "*" &&
             ![Scope.universe.id, object.scope, ...chain].includes(subject.scope);
-        if (isOutside && !(await this.authorizer.isHome(this.snapshot, subject.scope))) {
+        if (isOutside && !(await this.authorizer.chain.isHome(this.snapshot, subject.scope))) {
             throw AccessError.of(
                 "SUBJECT_OUTSIDE_CHAIN_DENIED",
                 `subject '${subject.type}#${subject.relation}' in '${subject.scope}' is forbidden: it is outside the scope chain of '${object.scope}'`,
@@ -507,7 +510,7 @@ export class Authorization {
         const placed = await this.authorizer.requireRelationship(this.transaction, request);
 
         // require the relation's grant permission to grant it
-        const scope = this.authorizer.governingScope(request.object);
+        const scope = this.authorizer.chain.governingScope(request.object);
         const access = await this.authorizer.resolve(this.snapshot, scope, this.context());
         const role = "role" in request ? request.role : undefined;
 
@@ -555,7 +558,7 @@ export class Authorization {
 
     /** Require the permission granting a relation, or binding roles, on an object. */
     async requireGrant(object: ObjectReference, relation: string | undefined): Promise<void> {
-        const scope = this.authorizer.governingScope(object);
+        const scope = this.authorizer.chain.governingScope(object);
         const access = await this.authorizer.resolve(this.snapshot, scope, this.context());
         await this.authorizer.require(
             this.snapshot,
@@ -568,11 +571,11 @@ export class Authorization {
     /** Resolve the permission granting a relation, or binding roles, on an object. */
     #grantPermission(object: ObjectReference, relation: string | undefined): PermissionReference {
         // read the relation's grant, or the type's for a role binding
-        const policy = this.authorizer.policy(object);
+        const policy = this.authorizer.schema.policy(object);
         const grant =
             relation === undefined
                 ? policy.definition.grantedBy
-                : this.authorizer.relation(policy, relation).grantedBy;
+                : this.authorizer.schema.relation(policy, relation).grantedBy;
         if (grant === undefined) {
             throw AccessError.of(
                 "UNGRANTABLE_DENIED",
@@ -589,13 +592,13 @@ export class Authorization {
         changes: Partial<SelectRecord<typeof Scope.table>>,
     ): Promise<void> {
         // require a scope homed here
-        if (this.authorizer.policy(object).definition.scope !== true) {
+        if (this.authorizer.schema.policy(object).definition.scope !== true) {
             throw AccessError.of(
                 "SCOPE_REQUIRED",
                 `scope is required: ${object.type} is not a scope`,
             );
         }
-        await this.authorizer.requireHome(this.transaction, object, object.id);
+        await this.authorizer.chain.requireHome(this.transaction, object, object.id);
 
         // mark the scope's record
         const row = await this.transaction

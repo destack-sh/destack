@@ -613,7 +613,7 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
         // record a replicated scope in its own partition or its parent's, as its policy declares, and bind its owners
         const fixture = new TestAccess(store.database, store.environment);
         if (origin === "replicated") {
-            await fixture.replicateScope(object, store.authorizer.policy(object));
+            await fixture.replicateScope(object, store.authorizer.schema.policy(object));
         }
         for (const owner of [Subject.parse(object), ...owners]) {
             await fixture.replicateOwner(object, owner, 0);

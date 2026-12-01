@@ -205,7 +205,7 @@ export class AccessAudience implements Audience {
             }
 
             // watch the scope's row where this database maps its type, and the access rows of its chain
-            const mapping = store.authorizer.mapping(scope);
+            const mapping = store.authorizer.schema.mapping(scope);
             const local: Watch[] =
                 mapping === undefined
                     ? []
@@ -214,7 +214,7 @@ export class AccessAudience implements Audience {
 
             return {
                 scope: id,
-                watches: [...local, ...store.authorizer.watch(chain)],
+                watches: [...local, ...store.authorizer.chain.watch(chain)],
                 require: () => store.source.requireReplicateVia(id, reader),
             };
         });
@@ -458,7 +458,7 @@ export class AccessAudience implements Audience {
                 continue;
             }
             const type = { packageId: row["objectPackageId"], type: row["objectType"] };
-            const mapping = this.#store.authorizer.mapping(ObjectTypeReference.parse(type));
+            const mapping = this.#store.authorizer.schema.mapping(ObjectTypeReference.parse(type));
             if (
                 row["subjectRelation"] !== null ||
                 mapping === undefined ||
@@ -482,7 +482,7 @@ export class AccessAudience implements Audience {
     ): Promise<Map<Table, Condition>> {
         // list the durable tables' identifier columns a permission reads through
         const durable = new Set(this.#store.durable.map((object) => object.table));
-        const followed = this.#store.authorizer
+        const followed = this.#store.authorizer.schema
             .mappings()
             .filter((mapping) => durable.has(mapping.table))
             .flatMap((mapping) => {
@@ -569,7 +569,10 @@ export class AccessAudience implements Audience {
                 subject.relation !== undefined ||
                 this.#authorization.access.authority.isMember(subject) ||
                 (typeof via === "string" &&
-                    this.#authorization.authorizer.isArrow(ObjectTypeReference.parse(type), via))
+                    this.#authorization.authorizer.schema.isArrow(
+                        ObjectTypeReference.parse(type),
+                        via,
+                    ))
             );
         });
     }
@@ -600,11 +603,14 @@ export class AccessAudience implements Audience {
 
         // watch the chain's access rows, and the rows of every mapped type anywhere, which policies read
         const { authorizer } = this.#store;
-        const access = authorizer.watch(
+        const access = authorizer.chain.watch(
             [...this.chain, ...this.#below],
             this.#authorization.access.authority.subjects,
         );
-        const mapped = authorizer.mappedTables.map((table): Watch => ({ table, scopes: "every" }));
+        const mapped = authorizer.schema.mappedTables.map((table): Watch => ({
+            table,
+            scopes: "every",
+        }));
 
         return [...access, ...mapped];
     }

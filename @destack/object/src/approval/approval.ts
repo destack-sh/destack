@@ -97,7 +97,7 @@ export const approval = defineObject(
             // refuse asking a subject the approver relation does not accept, contributed sets among them
             const asked = context.input.approver;
             const { authorizer } = context;
-            if (!accepts(authorizer.relation(context.object.policy, "approver"), asked)) {
+            if (!accepts(authorizer.schema.relation(context.object.policy, "approver"), asked)) {
                 const subject =
                     asked.relation === undefined ? asked.type : `${asked.type}#${asked.relation}`;
                 throw AccessError.of(

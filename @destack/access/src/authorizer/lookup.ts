@@ -69,7 +69,7 @@ export class Lookup {
     /** Match a table's rows the caller may hold a permission on, the mapped table by default. */
     async where(permission: PermissionReference, source?: Table): Promise<SQL> {
         // match every row of a past or layered snapshot, whose hops the live database does not have
-        const mapping = this.#authorizer.requireMapping(permission);
+        const mapping = this.#authorizer.schema.requireMapping(permission);
         const table = source ?? mapping.table;
         if (!this.#snapshot.isCurrent) {
             return sql`true`;
@@ -105,7 +105,7 @@ export class Lookup {
         const within = new Set([...seen, key]);
 
         // reach the expression's rows and the rows a role binding covers
-        const expression = this.#authorizer.expression(permission);
+        const expression = this.#authorizer.schema.expression(permission);
         const reached = await this.#expression(expression, mapping, row, within);
         const covered = await this.#covered(permission, mapping, row, within);
 
@@ -263,7 +263,7 @@ export class Lookup {
         }
 
         // match the one subject type of a field
-        const type = this.#authorizer.onlySubject(mapping.policy, name);
+        const type = this.#authorizer.schema.onlySubject(mapping.policy, name);
         const subject = {
             packageId: sql`${type.packageId}`,
             type: sql`${type.type}`,
@@ -292,12 +292,12 @@ export class Lookup {
         }
 
         // reach through each related type this database stores, by the identifiers its hop reached
-        const subjects = this.#authorizer.relation(mapping.policy, relation).subjects;
+        const subjects = this.#authorizer.schema.relation(mapping.policy, relation).subjects;
         const field = mapping.relations[relation];
         const arrows = await Promise.all(
             subjects.map(async (subject): Promise<Reach> => {
                 // reach nothing through a type this database stores none of
-                const target = this.#authorizer.mapping(subject);
+                const target = this.#authorizer.schema.mapping(subject);
                 if (target === undefined) {
                     return sql`false`;
                 }
@@ -344,11 +344,15 @@ export class Lookup {
         // reach every row where the scope's object is of no type the relation names or this database stores
         const access = this.#access;
         const [object] = access.scopes;
-        const subjects = this.#authorizer.relation(mapping.policy, relation).subjects;
+        const subjects = this.#authorizer.schema.relation(mapping.policy, relation).subjects;
         const isNamed = subjects.some(
             (subject) => subject.packageId === object?.packageId && subject.type === object.type,
         );
-        if (object === undefined || !isNamed || this.#authorizer.mapping(object) === undefined) {
+        if (
+            object === undefined ||
+            !isNamed ||
+            this.#authorizer.schema.mapping(object) === undefined
+        ) {
             return "all";
         }
 
@@ -441,7 +445,7 @@ export class Lookup {
         const scopes = bindings
             .filter(
                 (object) =>
-                    this.#authorizer.find({ packageId: object.packageId, type: object.type })
+                    this.#authorizer.schema.find({ packageId: object.packageId, type: object.type })
                         ?.definition.scope === true,
             )
             .map((object) => object.id);
@@ -471,15 +475,15 @@ export class Lookup {
         seen: ReadonlySet<string>,
     ): Promise<Reach> {
         // reach an owner scope by the bindings on it or the scopes enclosing it, stored here or not
-        const subject = this.#authorizer.onlySubject(mapping.policy, relation);
+        const subject = this.#authorizer.schema.onlySubject(mapping.policy, relation);
         const field = TableMapping.field(mapping, relation);
         const owner = TableMapping.column(row, field.column);
-        if (this.#authorizer.policy(subject).definition.scope === true) {
+        if (this.#authorizer.schema.policy(subject).definition.scope === true) {
             return scopes.length === 0 ? sql`false` : this.#within(owner, scopes);
         }
 
         // reach another owner through its hop, nothing through a type this database stores none of
-        const target = this.#authorizer.mapping(subject);
+        const target = this.#authorizer.schema.mapping(subject);
         if (target === undefined) {
             return sql`false`;
         }

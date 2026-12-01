@@ -143,7 +143,10 @@ export const TrackedHistory = {
             }
             // refuse a related type whose record decides the permission without history, then follow it
             else if (term.kind === "through") {
-                const subjects = served.authorizer.relation(object.policy, term.relation).subjects;
+                const subjects = served.authorizer.schema.relation(
+                    object.policy,
+                    term.relation,
+                ).subjects;
                 const related = types.filter((candidate) =>
                     subjects.some(
                         (subject) =>

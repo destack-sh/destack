@@ -695,7 +695,7 @@ export class ObjectStore {
         // leave the policies the catalog decides already
         const { authorizer } = this.#catalog;
         const added = policies.filter(
-            (policy) => authorizer.find(policy.typeReference) === undefined,
+            (policy) => authorizer.schema.find(policy.typeReference) === undefined,
         );
         if (added.length === 0) {
             return;
@@ -720,7 +720,7 @@ export class ObjectStore {
         const options = { ...this.#compiling, servers, isolates };
         const served = Catalog.compile(options, this.#catalog);
         const left = established.filter(
-            (policy) => served.authorizer.find(policy.typeReference) === undefined,
+            (policy) => served.authorizer.schema.find(policy.typeReference) === undefined,
         );
         const policies = [...(options.policies ?? []), ...left];
 
@@ -1651,7 +1651,7 @@ export class ObjectStore {
             const chain = (await Scope.chain(this.database.snapshot(), this.scope)).map(
                 (link) => link.object.id,
             );
-            const stale = await Access.stale(this.database, chain, this.authorizer.lag);
+            const stale = await Access.stale(this.database, chain, this.authorizer.schema.lag);
 
             return stale === undefined ? undefined : `the access replica of ${stale} is not live`;
         }, signal);
@@ -1670,7 +1670,9 @@ export class ObjectStore {
             // require each gating replica live and current, naming the first that is not
             for (const subscription of await this.sink.gates()) {
                 const { name, scope } = subscription;
-                if (!new sync.ReplicaSet(database).isLive(name, scope, this.authorizer.lag)) {
+                if (
+                    !new sync.ReplicaSet(database).isLive(name, scope, this.authorizer.schema.lag)
+                ) {
                     return `the replica ${name} of ${scope} is not live`;
                 } else if (!(await new sync.ReplicaSet(database).isCurrent(subscription))) {
                     return `the replica ${name} of ${scope} is not current`;
@@ -3391,7 +3393,7 @@ export class ObjectStore {
         // take the local log's current epoch for a scope the store serves, refusing an earlier one
         const { database } = this;
         const head = await database.log.position();
-        const isHome = await this.authorizer.isHome(database.snapshot(), watermark.scope);
+        const isHome = await this.authorizer.chain.isHome(database.snapshot(), watermark.scope);
         const isServed = isHome || watermark.scope === this.scope;
         if (isServed && watermark.log === head.log) {
             return { kind: watermark.epoch === head.epoch ? "local" : "stale" };

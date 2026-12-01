@@ -49,7 +49,7 @@ export class Authorization extends access.Authorization {
     ) {
         super(authorizer, transaction, context, environment, options);
         this.access = options.resolved;
-        this.#writes = transaction.changes.writes(authorizer.decidingTables);
+        this.#writes = transaction.changes.writes(authorizer.schema.decidingTables);
     }
 
     /** Authorize the caller to apply a declaration that manages its rows, keeping its access. */
@@ -78,7 +78,9 @@ export class Authorization extends access.Authorization {
 
     /** Report whether the transaction wrote nothing the access was resolved from since. */
     get isCurrent(): boolean {
-        return this.transaction.changes.writes(this.authorizer.decidingTables) === this.#writes;
+        return (
+            this.transaction.changes.writes(this.authorizer.schema.decidingTables) === this.#writes
+        );
     }
 
     /** Match a superset of the rows the caller may have a permission on, which `filter` decides. */
@@ -141,7 +143,8 @@ export class Authorization extends access.Authorization {
     async #candidates(object: ObjectType, permission: Permission): Promise<SQL> {
         // match every row of storage outside the database, and every row once the transaction wrote what decides access
         const table = object.table;
-        const isDeciding = this.transaction.changes.writes(this.authorizer.decidingTables) > 0;
+        const isDeciding =
+            this.transaction.changes.writes(this.authorizer.schema.decidingTables) > 0;
         if (object.storage !== "durable" || isDeciding) {
             return sql`true`;
         }
@@ -317,7 +320,7 @@ export class Authorization extends access.Authorization {
 
         // decide the permission as of a position too
         const reference = object.reference(scope, id);
-        const governing = this.authorizer.governingScope(reference);
+        const governing = this.authorizer.chain.governingScope(reference);
         const isAllowed =
             isVisible &&
             (snapshot.position === undefined ||
@@ -348,7 +351,7 @@ export class Authorization extends access.Authorization {
         const target = object.reference(scope, id);
         const select = (evaluated: Access) =>
             this.#selectPermitted(context, id, permission, evaluated, execution);
-        const governing = await this.in(this.authorizer.governingScope(target));
+        const governing = await this.in(this.authorizer.chain.governingScope(target));
         const [row] = await select(governing);
         if (row) {
             return row;
@@ -460,7 +463,7 @@ export class Authorization extends access.Authorization {
         const subject = { ...governing.context, actors: [], grants: [] };
 
         // refuse a grant giving less than its subject has, unless it gives the permission once approved
-        const governingScope = this.authorizer.governingScope(object.reference(scope, id));
+        const governingScope = this.authorizer.chain.governingScope(object.reference(scope, id));
         const alone = await this.authorizer.resolve(this.snapshot, governingScope, subject);
         const isSubjects = (await select(alone)).length > 0;
         const isOnApproval = governing.isGrantedOnApproval(permission, { scope, id });
@@ -525,8 +528,8 @@ export class Authorization extends access.Authorization {
         resolve: (scope: string) => Promise<Access>,
     ): Promise<boolean> {
         // see a scope the access reads or lists, by the permissions its type declares
-        const container = await resolve(this.authorizer.governingScope(reference));
-        const declared = this.authorizer.policy(reference).definition.permissions;
+        const container = await resolve(this.authorizer.chain.governingScope(reference));
+        const declared = this.authorizer.schema.policy(reference).definition.permissions;
         const names = [SCOPE_READ, SCOPE_LIST].filter((name) => Object.hasOwn(declared, name));
         for (const name of names) {
             const permission = { packageId: reference.packageId, type: reference.type, name };
@@ -591,7 +594,7 @@ export class Authorization extends access.Authorization {
         const isMoving =
             permissions.length > 0 &&
             permissions.every((permission) =>
-                this.authorizer.moving.has(access.PermissionReference.key(permission)),
+                this.authorizer.schema.moving.has(access.PermissionReference.key(permission)),
             );
         if (moved !== undefined && !isMoving) {
             throw ObjectError.of(
@@ -739,7 +742,7 @@ export class Authorization extends access.Authorization {
         const { object, scope } = context;
         if (object.storage !== "durable") {
             const granted = await this.in(
-                this.authorizer.governingScope(object.reference(scope, id)),
+                this.authorizer.chain.governingScope(object.reference(scope, id)),
             );
 
             return (await this.#decide(context, id, permission, granted, execution)).length > 0;

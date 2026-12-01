@@ -170,7 +170,11 @@ export const Grant = {
     ): Promise<Grant> {
         return authorization.trace("grant.create", async () => {
             // write only the grants of a homed scope
-            await authorization.authorizer.requireHome(authorization.transaction, scope, scope.id);
+            await authorization.authorizer.chain.requireHome(
+                authorization.transaction,
+                scope,
+                scope.id,
+            );
 
             // grant only a principal's authority, in its scope
             const context = authorization.context();
@@ -259,7 +263,11 @@ export const Grant = {
     ): Promise<Grant> {
         return authorization.trace("grant.revoke", async () => {
             // write only the grants of a homed scope
-            await authorization.authorizer.requireHome(authorization.transaction, scope, scope.id);
+            await authorization.authorizer.chain.requireHome(
+                authorization.transaction,
+                scope,
+                scope.id,
+            );
 
             // require the grant in the scope and its delegator acting as itself
             const context = authorization.context();

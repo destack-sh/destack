@@ -1,3 +1,4 @@
+import type { AccessSchema } from "./schema.ts";
 import {
     Condition,
     Namespace,
@@ -17,7 +18,6 @@ import { AccessError } from "../error/index.ts";
 import type { Policy } from "../declare/policy.ts";
 import { principal } from "../declare/principal.ts";
 import type { SubjectType } from "../declare/subject.ts";
-import type { Authorizer } from "./authorizer.ts";
 
 /** The scope of a field relation with identifiers across scopes, followed only by `through`. */
 export const ANY_SCOPE = "*";
@@ -113,7 +113,7 @@ export const TableMapping = {
     },
 
     /** Check mapped columns against their declared attribute and relation types. */
-    validate(authorizer: Authorizer, mapping: TableMapping): void {
+    validate(authorizer: AccessSchema, mapping: TableMapping): void {
         // check the columns and the relations and parent against the policy
         TableMapping.validateKeys(mapping);
         TableMapping.validateAttributes(mapping);
@@ -197,7 +197,7 @@ export const TableMapping = {
     },
 
     /** Require a field relation to accept one type in a text column, unless typed columns exist. */
-    validateRelations(authorizer: Authorizer, mapping: TableMapping): void {
+    validateRelations(authorizer: AccessSchema, mapping: TableMapping): void {
         for (const [name, field] of Object.entries(mapping.relations)) {
             const relation = authorizer.relation(mapping.policy, name);
             if (
@@ -229,7 +229,7 @@ export const TableMapping = {
     },
 
     /** Require the owner parent to be a field relation of one subject type. */
-    validateParent(authorizer: Authorizer, mapping: TableMapping): void {
+    validateParent(authorizer: AccessSchema, mapping: TableMapping): void {
         // refuse a parent stored as relationships
         if (mapping.parent !== undefined && !mapping.relations[mapping.parent]) {
             throw AccessError.of(

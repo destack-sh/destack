@@ -686,7 +686,7 @@ async function requested(
         const isRead = entries.some((entry) => {
             const kind = kinds.get(present(entry.scope, "a placed permission's scope"));
 
-            return kind !== undefined && context.authorizer.readsIn(entry, kind);
+            return kind !== undefined && context.authorizer.schema.readsIn(entry, kind);
         });
         if (!isRead) {
             throw StackError.of(

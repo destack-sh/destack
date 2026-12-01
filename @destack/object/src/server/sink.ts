@@ -609,7 +609,7 @@ export class ObjectSink {
                     },
                     audience,
                     synced,
-                    lag: this.store.authorizer.lag,
+                    lag: this.store.authorizer.schema.lag,
                     received: (page) => this.store.receive(page),
                     ...(prediction === undefined ? {} : { prediction }),
                 },
@@ -780,7 +780,7 @@ export class ObjectSink {
                 target,
                 parameters: {
                     scopes: chain,
-                    local: [...this.store.authorizer.local],
+                    local: [...this.store.authorizer.schema.local],
                     replicated: replicated.map((scope) => ({
                         scope,
                         types: isScoped ? this.#propagatedTypes(scope) : [],
@@ -854,8 +854,8 @@ export class ObjectSink {
     #propagatedTypes(scope: string): ObjectTypeReference[] {
         const { authorizer } = this.store;
 
-        return authorizer.replicated.filter(
-            (type) => authorizer.propagates(type, scope) && !this.store.writes(type, scope),
+        return authorizer.schema.replicated.filter(
+            (type) => authorizer.chain.propagates(type, scope) && !this.store.writes(type, scope),
         );
     }
 
@@ -864,10 +864,10 @@ export class ObjectSink {
         const { authorizer } = this.store;
 
         return [
-            ...authorizer.replicated.filter(
-                (type) => authorizer.requireMapping(type).propagated !== undefined,
+            ...authorizer.schema.replicated.filter(
+                (type) => authorizer.schema.requireMapping(type).propagated !== undefined,
             ),
-            ...authorizer.scoped,
+            ...authorizer.schema.scoped,
         ];
     }
 

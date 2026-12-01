@@ -177,7 +177,7 @@ export class ObjectSource {
         parameters: ChainParameters,
         audience: "contained",
         replica: ({ name, scope, target, parameters }) =>
-            this.store.authorizer.replicateChain({ name, scope, target }, parameters),
+            this.store.authorizer.chain.replicateChain({ name, scope, target }, parameters),
     });
 
     /** The publication of the access rows of the caller's checks in a scope's chain. */
@@ -419,7 +419,7 @@ export class ObjectSource {
     /** Require the caller to have `follow` on a principal's object. */
     async #requireFollow(subject: Subject, context: RequestContext): Promise<void> {
         // require a principal type its followers declare
-        const policy = this.store.authorizer.policy(subject);
+        const policy = this.store.authorizer.schema.policy(subject);
         if (!Object.hasOwn(policy.definition.permissions, FOLLOW)) {
             throw ObjectError.of(
                 "FOLLOWERS_DENIED",
@@ -446,7 +446,7 @@ export class ObjectSource {
     async #mayReplicate(target: string, context: RequestContext): Promise<boolean> {
         // decide the scope's permission, none for a scope type without replicas of its chain
         const scope = await Scope.object(this.store.database.snapshot(), target);
-        const policy = this.store.authorizer.policy(scope);
+        const policy = this.store.authorizer.schema.policy(scope);
         if (!Object.hasOwn(policy.definition.permissions, REPLICATE)) {
             return false;
         }
@@ -486,7 +486,7 @@ export class ObjectSource {
 
         // add the scope's permission, and require the first one
         const scope = await Scope.object(this.store.database.snapshot(), target);
-        const policy = this.store.authorizer.policy(scope);
+        const policy = this.store.authorizer.schema.policy(scope);
         const granting = [...personal];
         if (Object.hasOwn(policy.definition.permissions, REPLICATE)) {
             granting.push({ permission: policy.permission(REPLICATE), target: scope });
@@ -666,7 +666,10 @@ export class ObjectSource {
         const reader = this.#reader(follower, scope);
         const { generation } = this.store.database.state.commits;
         const audience = await AccessAudience.of(this.store, scope, reader);
-        const isHome = await this.store.authorizer.isHome(this.store.database.snapshot(), scope);
+        const isHome = await this.store.authorizer.chain.isHome(
+            this.store.database.snapshot(),
+            scope,
+        );
 
         // resume only under the access that decided the replica's rows, else start over
         const access = await audience.digest(this.store.environment.crypto);
@@ -1150,7 +1153,7 @@ export class ObjectSource {
         signal: AbortSignal,
     ): Promise<void> {
         const { chain } = audience;
-        const tables = this.store.authorizer.watch(chain).map((watch) => watch.table);
+        const tables = this.store.authorizer.chain.watch(chain).map((watch) => watch.table);
         try {
             // abort the stream on the first page with a change the audience decides by
             const pages = this.store.database.log.follow(
@@ -1539,7 +1542,7 @@ export class ObjectSource {
     ): AsyncGenerator<sync.Page> {
         // read the pages one at a time, closing them once the follower stops
         const { database } = this.store;
-        const { lag } = this.store.authorizer;
+        const { lag } = this.store.authorizer.schema;
         const iterator = pages[Symbol.asyncIterator]();
         let next: Promise<IteratorResult<sync.Page>> | undefined;
         let caught: sync.Page | undefined;
@@ -1741,7 +1744,7 @@ export class ObjectSource {
         // require a scope type with replicas of its chain
         const { database } = this.store;
         const scope = await Scope.object(database.snapshot(), via);
-        const policy = this.store.authorizer.policy(scope);
+        const policy = this.store.authorizer.schema.policy(scope);
         if (!Object.hasOwn(policy.definition.permissions, REPLICATE)) {
             throw ObjectError.of(
                 "CHAIN_REPLICAS_DENIED",

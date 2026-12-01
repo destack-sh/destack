@@ -271,7 +271,7 @@ export const Role = {
         // place the binding, refusing a scope another database homes
         const { transaction, snapshot } = authorization;
         const placed = await Relationship.scope(snapshot, { object: scope, role });
-        await authorization.authorizer.requireHome(transaction, scope, placed);
+        await authorization.authorizer.chain.requireHome(transaction, scope, placed);
 
         // encode the binding in its scope
         const relationship = Relationship.encode(

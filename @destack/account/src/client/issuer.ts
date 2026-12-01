@@ -57,7 +57,7 @@ const DeviceResponse = schema.looseObject({
 });
 
 /** The claims of an ID token the native device reads: the signed-in person (OIDC Core 2). */
-const IdClaims = schema.looseObject({
+const IdToken = schema.looseObject({
     /** The person's user. */
     sub: schema.identifier("user"),
 });
@@ -557,7 +557,7 @@ export class Issuer {
         const claims = new TextDecoder().decode(
             Uint8Array.fromBase64(payload, { alphabet: "base64url" }),
         );
-        const { sub } = IdClaims.parse(JSON.parse(claims));
+        const { sub } = IdToken.parse(JSON.parse(claims));
 
         return sub;
     }

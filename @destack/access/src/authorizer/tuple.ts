@@ -135,7 +135,7 @@ export class Reader {
         relationships: readonly SelectRecord<typeof accessRelationship>[],
     ): void {
         // know the new row and its first relationships, reading neither
-        const mapping = this.#authorizer.requireMapping(object);
+        const mapping = this.#authorizer.schema.requireMapping(object);
         this.#loaded.set(
             Reader.#rowKey(mapping, object.scope, mapping.id, object.id),
             Promise.resolve(row),
@@ -161,7 +161,7 @@ export class Reader {
     async tree(
         permission: PermissionReference,
         row: Row,
-        mapping = this.#authorizer.requireMapping(permission),
+        mapping = this.#authorizer.schema.requireMapping(permission),
     ): Promise<Tree> {
         const [tree] = await this.trees(permission, [row], mapping);
         if (tree === undefined) {
@@ -175,13 +175,13 @@ export class Reader {
     async trees(
         permission: PermissionReference,
         rows: readonly Row[],
-        mapping = this.#authorizer.requireMapping(permission),
+        mapping = this.#authorizer.schema.requireMapping(permission),
     ): Promise<Tree[]> {
         // read the rows' relationships and ancestry in bulk
         await this.#prefetch(mapping, rows);
 
         // collect each row's tree, through the permission's expression on rows of the row's type
-        const isSameType = mapping.policy === this.#authorizer.policy(permission);
+        const isSameType = mapping.policy === this.#authorizer.schema.policy(permission);
         const trail = { arrows: [], path: [] };
 
         return Promise.all(
@@ -235,7 +235,7 @@ export class Reader {
     ): Promise<Tree> {
         const bound = Tree.any(await this.#bound(permission, mapping, row, trail));
         const sets = await Promise.all(
-            this.#authorizer
+            this.#authorizer.schema
                 .chainSets(permission)
                 .map((set) => this.#subjectSet(set, mapping, row, trail)),
         );
@@ -304,7 +304,7 @@ export class Reader {
         row: Row,
         trail: Trail,
     ): Promise<Tree> {
-        const expression = this.#authorizer.expression(permission);
+        const expression = this.#authorizer.schema.expression(permission);
         const step = {
             ...trail,
             path: [...trail.path, `${permission.type} ${permission.name}`],
@@ -526,7 +526,7 @@ export class Reader {
             packageId: TableMapping.packageId(row, columns.packageId),
             type: TableMapping.text(row, columns.type),
         };
-        const target = this.#authorizer.mapping(referenced);
+        const target = this.#authorizer.schema.mapping(referenced);
         const grantedBy = target?.policy.definition.grantedBy;
         if (target === undefined || grantedBy === undefined) {
             return Tree.some([]);
@@ -559,7 +559,7 @@ export class Reader {
             packageId: TableMapping.packageId(row, columns.packageId),
             type: TableMapping.text(row, columns.type),
         };
-        const mapped = this.#authorizer.mapping(referenced);
+        const mapped = this.#authorizer.schema.mapping(referenced);
         const target = mapped?.policy === mapping.policy ? undefined : mapped;
         const [related] =
             target === undefined
@@ -605,7 +605,7 @@ export class Reader {
     /** Collect the subject in a field, or the subjects of the relation's relationships. */
     async #relation(name: string, mapping: TableMapping, row: Row, trail: Trail): Promise<Tuple[]> {
         // grant to the subject in a field
-        const relation = this.#authorizer.relation(mapping.policy, name);
+        const relation = this.#authorizer.schema.relation(mapping.policy, name);
         const field = mapping.relations[name];
         if (field) {
             const value = row[field.column];
@@ -659,7 +659,7 @@ export class Reader {
 
         // type the identifier by the one type the relation accepts
         if (columns === undefined) {
-            const type = this.#authorizer.onlySubject(mapping.policy, name);
+            const type = this.#authorizer.schema.onlySubject(mapping.policy, name);
 
             return {
                 packageId: type.packageId,
@@ -717,7 +717,7 @@ export class Reader {
         trail: Trail,
     ): Promise<Tree> {
         // select the relationships to plain objects
-        const relation = this.#authorizer.relation(mapping.policy, expression.relation);
+        const relation = this.#authorizer.schema.relation(mapping.policy, expression.relation);
         const relationships = (await this.#rowRelationships(mapping, row)).filter(
             (entry) =>
                 entry.relation === expression.relation && entry.subject.relation === undefined,
@@ -752,7 +752,7 @@ export class Reader {
         }
 
         // decide the permission on the related object under the arrow's conditions
-        const target = this.#authorizer.mapping(subject);
+        const target = this.#authorizer.schema.mapping(subject);
         if (target === undefined) {
             return [];
         }
@@ -790,7 +790,7 @@ export class Reader {
         trail: Trail,
     ): Promise<Tree> {
         // find the related type: the relation's one type, or the type in the row's columns
-        const relation = this.#authorizer.relation(mapping.policy, expression.relation);
+        const relation = this.#authorizer.schema.relation(mapping.policy, expression.relation);
         const typed = field.subject;
         const subject =
             typed === undefined
@@ -804,7 +804,7 @@ export class Reader {
         }
 
         // read the parent or the ancestors the field refers to, none unless stored here
-        const target = this.#authorizer.mapping(subject);
+        const target = this.#authorizer.schema.mapping(subject);
         if (target === undefined) {
             return Tree.some([]);
         }
@@ -848,7 +848,7 @@ export class Reader {
     ): Promise<Tree> {
         // find the objects of the chain deciding the enclosing scope's permission
         const chain = await this.#chain(scope);
-        const steps = this.#authorizer.chainSteps(mapping.policy, expression, chain);
+        const steps = this.#authorizer.schema.chainSteps(mapping.policy, expression, chain);
 
         // grant to the containment sets of the chain scopes allowing their principals
         const contained = steps.flatMap(({ object, contained: allowed }) =>
@@ -936,7 +936,7 @@ export class Reader {
         row: Row,
     ): Promise<RoleBinding[]> {
         // find the owner the relation's field refers to, none for an unset field
-        const subject = this.#authorizer.onlySubject(mapping.policy, relation);
+        const subject = this.#authorizer.schema.onlySubject(mapping.policy, relation);
         const field = TableMapping.field(mapping, relation);
         const value = row[field.column];
         if (value === null || value === undefined) {
@@ -945,12 +945,12 @@ export class Reader {
         const referred = schema.string().parse(value);
 
         // read the bindings of a scope owner and its enclosing scopes by its chain only
-        if (this.#authorizer.policy(subject).definition.scope === true) {
+        if (this.#authorizer.schema.policy(subject).definition.scope === true) {
             return await this.#scopeBindings(referred);
         }
 
         // read any other owner's coverage, none unless stored here, and the bindings of its scope's chain
-        const target = this.#authorizer.mapping(subject);
+        const target = this.#authorizer.schema.mapping(subject);
         if (target === undefined) {
             return [];
         }
@@ -1001,8 +1001,8 @@ export class Reader {
         }
         // read the bindings covering the owner parent, none unless stored here
         else if (parent !== undefined) {
-            const subject = this.#authorizer.onlySubject(mapping.policy, parent);
-            const target = this.#authorizer.mapping(subject);
+            const subject = this.#authorizer.schema.onlySubject(mapping.policy, parent);
+            const target = this.#authorizer.schema.mapping(subject);
             const parentId = row[TableMapping.field(mapping, parent).column];
             if (target === undefined || parentId === null || parentId === undefined) {
                 return direct;
