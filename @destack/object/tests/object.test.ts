@@ -5,7 +5,7 @@ import { TestDatabase } from "@destack/db/test";
 import { defineDatabase, eq } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { testCallKey } from "@destack/object/test";
-import { present, schema, type JsonObject } from "@destack/schema";
+import { Identifier, present, schema, type JsonObject } from "@destack/schema";
 import {
     defineObject,
     field,
@@ -409,6 +409,46 @@ test("refuse aggregates that measure rows some readers of their holder may not l
             "aggregate 'bookCount' of 'book' counts rows that readers of 'shelf' may not list: list them through parent 'read'",
         ),
     );
+});
+
+test("resolve a reference field's key, and leave a method's own input of the same name as given", async () => {
+    // keep a ticket's label, relabelled by a method taking a label's text under the same name
+    const ticket = defineObject(
+        {
+            name: "ticket",
+            plural: "tickets",
+            title: t`${plural(argument("count"), { one: "Ticket", other: "Tickets" })}`,
+            scope: space,
+            fields: { label: field.reference(label).optional() },
+            access: {
+                relations: { owner: { subjects: [principal.user] } },
+                permissions: { read: relation("owner"), write: relation("owner") },
+            },
+        },
+        (method) => ({
+            create: method.create("write", { fields: ["label"] }),
+            relabel: method.mutation({
+                title: t`Relabel`,
+                permission: "write",
+                input: schema.object({
+                    /** The label's new text. */
+                    label: schema.object({ text: schema.string() }),
+                }),
+            }),
+        }),
+    );
+
+    // resolve each input without reading, as an identifier needs no lookup
+    const view = {
+        read: () => {
+            throw new Error("the view is never read");
+        },
+    };
+    const id = Identifier.create("label", testSimulation().environment("test"));
+    expect([
+        await ticket.resolve("create", { label: { id } }, "space-1", view),
+        await ticket.resolve("relabel", { label: { text: "urgent" } }, "space-1", view),
+    ]).toEqual([{ label: { id } }, { label: { text: "urgent" } }]);
 });
 
 test("refuse a containment grant on a type living in the universe alone, and allow it on a scope type there", () => {

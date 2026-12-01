@@ -2538,21 +2538,24 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.cache.related;
     }
 
-    /** Replace the keys an input's references give with their targets' identifiers. */
+    /** Replace the keys a method's input references give with their targets' identifiers. */
     async resolve(
+        method: string,
         input: JsonObject,
         scope: string,
         view: Pick<Snapshot, "read">,
     ): Promise<JsonObject> {
-        // list the references an input may give by key: reference fields, the parent, and declared inputs
+        // list the references an input gives by key: reference fields outside the method's own input, the parent, and declared inputs
+        const own = this.method(method).input;
+        const declared = own instanceof schema.Object ? own.shape : {};
         const parent = this.parent?.object;
         const references: [string, ObjectType | undefined][] = [
-            ...Object.entries(this.fields).map(
-                ([name, field]): [string, ObjectType | undefined] => [
-                    name,
-                    field.type === "reference" ? field.target?.() : undefined,
-                ],
-            ),
+            ...Object.entries(this.fields)
+                .filter(([field]) => !Object.hasOwn(declared, field))
+                .map(([field, declaration]): [string, ObjectType | undefined] => [
+                    field,
+                    declaration.type === "reference" ? declaration.target?.() : undefined,
+                ]),
             ["parent", parent === "any" ? undefined : parent],
         ];
         const targets = Object.entries(this.inputTargets).flatMap(
