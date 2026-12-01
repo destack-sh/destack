@@ -132,7 +132,7 @@ export const packageObject = defineObject(
             // present it by its last release's title, description, icon and color
             presentable({ title: "title", subtitle: "description", icon: true }),
             // list its name, latest release and face in the universe's directory while public
-            listed({ fields: ["name", "latest", "title", "description", "icon", "color"] }),
+            listed({ fields: ["name", "latest", "role", "title", "description", "icon", "color"] }),
         ],
     },
     (method) => ({
