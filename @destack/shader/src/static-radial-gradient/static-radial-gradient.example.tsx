@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 
 import { StaticRadialGradient } from "./static-radial-gradient.tsx";
@@ -10,7 +10,7 @@ const styles = style.create({
 });
 
 /** The static radial gradient in the default look. */
-export const staticRadialGradientDefault = defineExample({
+export const staticRadialGradientDefault = defineScenario({
     of: StaticRadialGradient,
     name: "default",
     description: t`Static radial gradient in the default look.`,
@@ -18,11 +18,12 @@ export const staticRadialGradientDefault = defineExample({
 });
 
 /** The static radial gradient in the cross section look. */
-export const staticRadialGradientCrossSection = defineExample({
+export const staticRadialGradientCrossSection = defineScenario({
     of: StaticRadialGradient,
     name: "crossSection",
     description: t`Static radial gradient in the cross section look.`,
-    properties: {
+    render: (properties) => <StaticRadialGradient {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         scale: 1,
         speed: 0,
         frame: 0,
@@ -38,16 +39,16 @@ export const staticRadialGradientCrossSection = defineExample({
         distortionFreq: 12,
         grainMixer: 0,
         grainOverlay: 0,
-    },
-    render: (properties) => <StaticRadialGradient {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The static radial gradient in the radial look. */
-export const staticRadialGradientRadial = defineExample({
+export const staticRadialGradientRadial = defineScenario({
     of: StaticRadialGradient,
     name: "radial",
     description: t`Static radial gradient in the radial look.`,
-    properties: {
+    render: (properties) => <StaticRadialGradient {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         scale: 1,
         speed: 0,
         frame: 0,
@@ -63,16 +64,16 @@ export const staticRadialGradientRadial = defineExample({
         distortionFreq: 12,
         grainMixer: 0,
         grainOverlay: 0,
-    },
-    render: (properties) => <StaticRadialGradient {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The static radial gradient in the lo fi look. */
-export const staticRadialGradientLoFi = defineExample({
+export const staticRadialGradientLoFi = defineScenario({
     of: StaticRadialGradient,
     name: "loFi",
     description: t`Static radial gradient in the lo fi look.`,
-    properties: {
+    render: (properties) => <StaticRadialGradient {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         speed: 0,
         frame: 0,
         colorBack: "#2e1f27",
@@ -87,6 +88,5 @@ export const staticRadialGradientLoFi = defineExample({
         distortionFreq: 12,
         grainMixer: 1,
         grainOverlay: 0.5,
-    },
-    render: (properties) => <StaticRadialGradient {...properties} xstyle={styles.canvas} />,
+    } }],
 });

@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { swatch } from "@destack/theme/tokens.stylex";
 import { Shader } from "./shader.tsx";
@@ -22,11 +22,10 @@ const styles = style.create({
 });
 
 /** A custom fragment shader drawing a glow in the theme's accent color. */
-export const shaderGlow = defineExample({
+export const shaderGlow = defineScenario({
     of: Shader,
     name: "glow",
     description: t`A custom fragment shader drawing a glow in the theme's accent color.`,
-    properties: { speed: 1 },
     render: (properties) => (
         <Shader
             fragmentShader={GLOW}
@@ -35,4 +34,5 @@ export const shaderGlow = defineExample({
             xstyle={styles.canvas}
         />
     ),
+    when: [{ set: { speed: 1 } }],
 });

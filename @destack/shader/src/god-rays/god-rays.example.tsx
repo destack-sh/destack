@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 
 import { GodRays } from "./god-rays.tsx";
@@ -10,7 +10,7 @@ const styles = style.create({
 });
 
 /** The god rays in the default look. */
-export const godRaysDefault = defineExample({
+export const godRaysDefault = defineScenario({
     of: GodRays,
     name: "default",
     description: t`God rays in the default look.`,
@@ -18,11 +18,12 @@ export const godRaysDefault = defineExample({
 });
 
 /** The god rays in the warp look. */
-export const godRaysWarp = defineExample({
+export const godRaysWarp = defineScenario({
     of: GodRays,
     name: "warp",
     description: t`God rays in the warp look.`,
-    properties: {
+    render: (properties) => <GodRays {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         colorBack: "#000000",
         colorBloom: "#222288",
         colors: ["#ff47d4", "#ff8c00", "#ffffff"],
@@ -34,16 +35,16 @@ export const godRaysWarp = defineExample({
         bloom: 0.4,
         speed: 2,
         frame: 0,
-    },
-    render: (properties) => <GodRays {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The god rays in the linear look. */
-export const godRaysLinear = defineExample({
+export const godRaysLinear = defineScenario({
     of: GodRays,
     name: "linear",
     description: t`God rays in the linear look.`,
-    properties: {
+    render: (properties) => <GodRays {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         offsetX: 0.2,
         offsetY: -0.8,
         colorBack: "#000000",
@@ -57,16 +58,16 @@ export const godRaysLinear = defineExample({
         bloom: 1,
         speed: 0.5,
         frame: 0,
-    },
-    render: (properties) => <GodRays {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The god rays in the ether look. */
-export const godRaysEther = defineExample({
+export const godRaysEther = defineScenario({
     of: GodRays,
     name: "ether",
     description: t`God rays in the ether look.`,
-    properties: {
+    render: (properties) => <GodRays {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         offsetX: -0.6,
         colorBack: "#090f1d",
         colorBloom: "#ffffff",
@@ -79,6 +80,5 @@ export const godRaysEther = defineExample({
         bloom: 0.6,
         speed: 1,
         frame: 0,
-    },
-    render: (properties) => <GodRays {...properties} xstyle={styles.canvas} />,
+    } }],
 });

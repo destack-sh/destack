@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 
 import { Metaballs } from "./metaballs.tsx";
@@ -10,7 +10,7 @@ const styles = style.create({
 });
 
 /** The metaballs in the default look. */
-export const metaballsDefault = defineExample({
+export const metaballsDefault = defineScenario({
     of: Metaballs,
     name: "default",
     description: t`Metaballs in the default look.`,
@@ -18,11 +18,12 @@ export const metaballsDefault = defineExample({
 });
 
 /** The metaballs in the ink drops look. */
-export const metaballsInkDrops = defineExample({
+export const metaballsInkDrops = defineScenario({
     of: Metaballs,
     name: "inkDrops",
     description: t`Metaballs in the ink drops look.`,
-    properties: {
+    render: (properties) => <Metaballs {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         scale: 1,
         speed: 2,
         frame: 0,
@@ -30,16 +31,16 @@ export const metaballsInkDrops = defineExample({
         colors: ["#000000"],
         count: 18,
         size: 0.1,
-    },
-    render: (properties) => <Metaballs {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The metaballs in the background look. */
-export const metaballsBackground = defineExample({
+export const metaballsBackground = defineScenario({
     of: Metaballs,
     name: "background",
     description: t`Metaballs in the background look.`,
-    properties: {
+    render: (properties) => <Metaballs {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         speed: 0.5,
         frame: 0,
         colors: ["#ae00ff", "#00ff95", "#ffc105"],
@@ -49,16 +50,16 @@ export const metaballsBackground = defineExample({
         scale: 4.0,
         rotation: 0,
         offsetX: -0.3,
-    },
-    render: (properties) => <Metaballs {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The metaballs in the solar look. */
-export const metaballsSolar = defineExample({
+export const metaballsSolar = defineScenario({
     of: Metaballs,
     name: "solar",
     description: t`Metaballs in the solar look.`,
-    properties: {
+    render: (properties) => <Metaballs {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         speed: 1,
         frame: 0,
         colors: ["#ffc800", "#ff5500", "#ffc105"],
@@ -66,6 +67,5 @@ export const metaballsSolar = defineExample({
         count: 7,
         size: 0.75,
         scale: 1,
-    },
-    render: (properties) => <Metaballs {...properties} xstyle={styles.canvas} />,
+    } }],
 });

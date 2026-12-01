@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 
 import { Warp } from "./warp.tsx";
@@ -10,7 +10,7 @@ const styles = style.create({
 });
 
 /** The warp in the default look. */
-export const warpDefault = defineExample({
+export const warpDefault = defineScenario({
     of: Warp,
     name: "default",
     description: t`Warp in the default look.`,
@@ -18,11 +18,12 @@ export const warpDefault = defineExample({
 });
 
 /** The warp in the cauldron pot look. */
-export const warpCauldronPot = defineExample({
+export const warpCauldronPot = defineScenario({
     of: Warp,
     name: "cauldronPot",
     description: t`Warp in the cauldron pot look.`,
-    properties: {
+    render: (properties) => <Warp {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         scale: 0.9,
         rotation: 160,
         speed: 10,
@@ -35,16 +36,16 @@ export const warpCauldronPot = defineExample({
         swirlIterations: 7,
         shapeScale: 0.6,
         shape: "edge",
-    },
-    render: (properties) => <Warp {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The warp in the live ink look. */
-export const warpLiveInk = defineExample({
+export const warpLiveInk = defineScenario({
     of: Warp,
     name: "liveInk",
     description: t`Warp in the live ink look.`,
-    properties: {
+    render: (properties) => <Warp {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         scale: 1.2,
         rotation: 44,
         offsetY: -0.3,
@@ -58,16 +59,16 @@ export const warpLiveInk = defineExample({
         swirlIterations: 10,
         shapeScale: 0.28,
         shape: "checks",
-    },
-    render: (properties) => <Warp {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The warp in the kelp look. */
-export const warpKelp = defineExample({
+export const warpKelp = defineScenario({
     of: Warp,
     name: "kelp",
     description: t`Warp in the kelp look.`,
-    properties: {
+    render: (properties) => <Warp {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         scale: 0.8,
         rotation: 50,
         speed: 20,
@@ -80,16 +81,16 @@ export const warpKelp = defineExample({
         swirlIterations: 3,
         shapeScale: 1,
         shape: "stripes",
-    },
-    render: (properties) => <Warp {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The warp in the nectar look. */
-export const warpNectar = defineExample({
+export const warpNectar = defineScenario({
     of: Warp,
     name: "nectar",
     description: t`Warp in the nectar look.`,
-    properties: {
+    render: (properties) => <Warp {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         scale: 2,
         offsetY: 0.6,
         rotation: 0,
@@ -103,16 +104,16 @@ export const warpNectar = defineExample({
         swirlIterations: 10,
         shapeScale: 0.75,
         shape: "edge",
-    },
-    render: (properties) => <Warp {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The warp in the passion look. */
-export const warpPassion = defineExample({
+export const warpPassion = defineScenario({
     of: Warp,
     name: "passion",
     description: t`Warp in the passion look.`,
-    properties: {
+    render: (properties) => <Warp {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         scale: 2.5,
         rotation: 1.35,
         speed: 3,
@@ -125,6 +126,5 @@ export const warpPassion = defineExample({
         swirlIterations: 6,
         shapeScale: 0.25,
         shape: "checks",
-    },
-    render: (properties) => <Warp {...properties} xstyle={styles.canvas} />,
+    } }],
 });

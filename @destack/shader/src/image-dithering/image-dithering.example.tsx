@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { SAMPLE_IMAGE } from "../shader/sample.ts";
 import { ImageDithering } from "./image-dithering.tsx";
@@ -10,7 +10,7 @@ const styles = style.create({
 });
 
 /** The image dithering in the default look. */
-export const imageDitheringDefault = defineExample({
+export const imageDitheringDefault = defineScenario({
     of: ImageDithering,
     name: "default",
     description: t`Image dithering in the default look.`,
@@ -20,11 +20,14 @@ export const imageDitheringDefault = defineExample({
 });
 
 /** The image dithering in the retro look. */
-export const imageDitheringRetro = defineExample({
+export const imageDitheringRetro = defineScenario({
     of: ImageDithering,
     name: "retro",
     description: t`Image dithering in the retro look.`,
-    properties: {
+    render: (properties) => (
+        <ImageDithering {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
+    ),
+    when: [{ set: {
         fit: "cover",
         speed: 0,
         frame: 0,
@@ -36,18 +39,18 @@ export const imageDitheringRetro = defineExample({
         colorSteps: 1,
         originalColors: true,
         inverted: false,
-    },
-    render: (properties) => (
-        <ImageDithering {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
-    ),
+    } }],
 });
 
 /** The image dithering in the noise look. */
-export const imageDitheringNoise = defineExample({
+export const imageDitheringNoise = defineScenario({
     of: ImageDithering,
     name: "noise",
     description: t`Image dithering in the noise look.`,
-    properties: {
+    render: (properties) => (
+        <ImageDithering {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
+    ),
+    when: [{ set: {
         fit: "cover",
         speed: 0,
         frame: 0,
@@ -59,18 +62,18 @@ export const imageDitheringNoise = defineExample({
         colorSteps: 1,
         originalColors: false,
         inverted: false,
-    },
-    render: (properties) => (
-        <ImageDithering {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
-    ),
+    } }],
 });
 
 /** The image dithering in the natural look. */
-export const imageDitheringNatural = defineExample({
+export const imageDitheringNatural = defineScenario({
     of: ImageDithering,
     name: "natural",
     description: t`Image dithering in the natural look.`,
-    properties: {
+    render: (properties) => (
+        <ImageDithering {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
+    ),
+    when: [{ set: {
         fit: "cover",
         speed: 0,
         frame: 0,
@@ -82,8 +85,5 @@ export const imageDitheringNatural = defineExample({
         colorSteps: 5,
         originalColors: true,
         inverted: false,
-    },
-    render: (properties) => (
-        <ImageDithering {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
-    ),
+    } }],
 });

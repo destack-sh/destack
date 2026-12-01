@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 
 import { Waves } from "./waves.tsx";
@@ -10,7 +10,7 @@ const styles = style.create({
 });
 
 /** The waves in the default look. */
-export const wavesDefault = defineExample({
+export const wavesDefault = defineScenario({
     of: Waves,
     name: "default",
     description: t`Waves in the default look.`,
@@ -18,11 +18,12 @@ export const wavesDefault = defineExample({
 });
 
 /** The waves in the groovy look. */
-export const wavesGroovy = defineExample({
+export const wavesGroovy = defineScenario({
     of: Waves,
     name: "groovy",
     description: t`Waves in the groovy look.`,
-    properties: {
+    render: (properties) => <Waves {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         scale: 5,
         rotation: 90,
         colorFront: "#fcfcee",
@@ -33,16 +34,16 @@ export const wavesGroovy = defineExample({
         spacing: 1.17,
         proportion: 0.57,
         softness: 0,
-    },
-    render: (properties) => <Waves {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The waves in the tangled up look. */
-export const wavesTangledUp = defineExample({
+export const wavesTangledUp = defineScenario({
     of: Waves,
     name: "tangledUp",
     description: t`Waves in the tangled up look.`,
-    properties: {
+    render: (properties) => <Waves {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         scale: 0.5,
         rotation: 0,
         colorFront: "#133a41",
@@ -53,16 +54,16 @@ export const wavesTangledUp = defineExample({
         spacing: 1.05,
         proportion: 0.75,
         softness: 0,
-    },
-    render: (properties) => <Waves {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The waves in the ride the wave look. */
-export const wavesRideTheWave = defineExample({
+export const wavesRideTheWave = defineScenario({
     of: Waves,
     name: "rideTheWave",
     description: t`Waves in the ride the wave look.`,
-    properties: {
+    render: (properties) => <Waves {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         scale: 1.7,
         rotation: 0,
         colorFront: "#fdffe6",
@@ -73,6 +74,5 @@ export const wavesRideTheWave = defineExample({
         spacing: 1.25,
         proportion: 1,
         softness: 0,
-    },
-    render: (properties) => <Waves {...properties} xstyle={styles.canvas} />,
+    } }],
 });

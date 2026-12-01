@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { SAMPLE_IMAGE } from "../shader/sample.ts";
 import { PaperTexture } from "./paper-texture.tsx";
@@ -10,7 +10,7 @@ const styles = style.create({
 });
 
 /** The paper texture in the default look. */
-export const paperTextureDefault = defineExample({
+export const paperTextureDefault = defineScenario({
     of: PaperTexture,
     name: "default",
     description: t`Paper texture in the default look.`,
@@ -20,11 +20,14 @@ export const paperTextureDefault = defineExample({
 });
 
 /** The paper texture in the creased look. */
-export const paperTextureCreased = defineExample({
+export const paperTextureCreased = defineScenario({
     of: PaperTexture,
     name: "creased",
     description: t`Paper texture in the creased look.`,
-    properties: {
+    render: (properties) => (
+        <PaperTexture {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
+    ),
+    when: [{ set: {
         fit: "contain",
         scale: 0.9,
         speed: 0,
@@ -52,18 +55,18 @@ export const paperTextureCreased = defineExample({
         crumples: 1,
         crumpleCount: 4,
         drops: 0,
-    },
-    render: (properties) => (
-        <PaperTexture {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
-    ),
+    } }],
 });
 
 /** The paper texture in the spread look. */
-export const paperTextureSpread = defineExample({
+export const paperTextureSpread = defineScenario({
     of: PaperTexture,
     name: "spread",
     description: t`Paper texture in the spread look.`,
-    properties: {
+    render: (properties) => (
+        <PaperTexture {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
+    ),
+    when: [{ set: {
         fit: "contain",
         scale: 0.9,
         speed: 0,
@@ -91,18 +94,18 @@ export const paperTextureSpread = defineExample({
         crumples: 0,
         crumpleCount: 9,
         drops: 0,
-    },
-    render: (properties) => (
-        <PaperTexture {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
-    ),
+    } }],
 });
 
 /** The paper texture in the flat look. */
-export const paperTextureFlat = defineExample({
+export const paperTextureFlat = defineScenario({
     of: PaperTexture,
     name: "flat",
     description: t`Paper texture in the flat look.`,
-    properties: {
+    render: (properties) => (
+        <PaperTexture {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
+    ),
+    when: [{ set: {
         fit: "contain",
         scale: 0.9,
         speed: 0,
@@ -130,8 +133,5 @@ export const paperTextureFlat = defineExample({
         crumples: 0,
         crumpleCount: 6,
         drops: 0.2,
-    },
-    render: (properties) => (
-        <PaperTexture {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
-    ),
+    } }],
 });

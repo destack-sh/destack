@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { SAMPLE_IMAGE } from "../shader/sample.ts";
 import { HalftoneDots } from "./halftone-dots.tsx";
@@ -10,7 +10,7 @@ const styles = style.create({
 });
 
 /** The halftone dots in the default look. */
-export const halftoneDotsDefault = defineExample({
+export const halftoneDotsDefault = defineScenario({
     of: HalftoneDots,
     name: "default",
     description: t`Halftone dots in the default look.`,
@@ -20,11 +20,14 @@ export const halftoneDotsDefault = defineExample({
 });
 
 /** The halftone dots in the led screen look. */
-export const halftoneDotsLedScreen = defineExample({
+export const halftoneDotsLedScreen = defineScenario({
     of: HalftoneDots,
     name: "ledScreen",
     description: t`Halftone dots in the led screen look.`,
-    properties: {
+    render: (properties) => (
+        <HalftoneDots {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
+    ),
+    when: [{ set: {
         fit: "cover",
         speed: 0,
         frame: 0,
@@ -40,18 +43,18 @@ export const halftoneDotsLedScreen = defineExample({
         grainSize: 0.5,
         grid: "square",
         type: "soft",
-    },
-    render: (properties) => (
-        <HalftoneDots {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
-    ),
+    } }],
 });
 
 /** The halftone dots in the mosaic look. */
-export const halftoneDotsMosaic = defineExample({
+export const halftoneDotsMosaic = defineScenario({
     of: HalftoneDots,
     name: "mosaic",
     description: t`Halftone dots in the mosaic look.`,
-    properties: {
+    render: (properties) => (
+        <HalftoneDots {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
+    ),
+    when: [{ set: {
         fit: "cover",
         speed: 0,
         frame: 0,
@@ -67,18 +70,18 @@ export const halftoneDotsMosaic = defineExample({
         grainSize: 0.5,
         grid: "hex",
         type: "classic",
-    },
-    render: (properties) => (
-        <HalftoneDots {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
-    ),
+    } }],
 });
 
 /** The halftone dots in the round and square look. */
-export const halftoneDotsRoundAndSquare = defineExample({
+export const halftoneDotsRoundAndSquare = defineScenario({
     of: HalftoneDots,
     name: "roundAndSquare",
     description: t`Halftone dots in the round and square look.`,
-    properties: {
+    render: (properties) => (
+        <HalftoneDots {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
+    ),
+    when: [{ set: {
         fit: "cover",
         speed: 0,
         frame: 0,
@@ -94,8 +97,5 @@ export const halftoneDotsRoundAndSquare = defineExample({
         grainSize: 0.5,
         grid: "square",
         type: "holes",
-    },
-    render: (properties) => (
-        <HalftoneDots {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
-    ),
+    } }],
 });

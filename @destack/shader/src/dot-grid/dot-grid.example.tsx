@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 
 import { DotGrid } from "./dot-grid.tsx";
@@ -10,7 +10,7 @@ const styles = style.create({
 });
 
 /** The dot grid in the default look. */
-export const dotGridDefault = defineExample({
+export const dotGridDefault = defineScenario({
     of: DotGrid,
     name: "default",
     description: t`Dot grid in the default look.`,
@@ -18,11 +18,12 @@ export const dotGridDefault = defineExample({
 });
 
 /** The dot grid in the triangles look. */
-export const dotGridTriangles = defineExample({
+export const dotGridTriangles = defineScenario({
     of: DotGrid,
     name: "triangles",
     description: t`Dot grid in the triangles look.`,
-    properties: {
+    render: (properties) => <DotGrid {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         colorBack: "#ffffff",
         colorFill: "#ffffff",
         colorStroke: "#808080",
@@ -33,16 +34,16 @@ export const dotGridTriangles = defineExample({
         sizeRange: 0,
         opacityRange: 0,
         shape: "triangle",
-    },
-    render: (properties) => <DotGrid {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The dot grid in the tree line look. */
-export const dotGridTreeLine = defineExample({
+export const dotGridTreeLine = defineScenario({
     of: DotGrid,
     name: "treeLine",
     description: t`Dot grid in the tree line look.`,
-    properties: {
+    render: (properties) => <DotGrid {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         colorBack: "#f4fce7",
         colorFill: "#052e19",
         colorStroke: "#000000",
@@ -53,16 +54,16 @@ export const dotGridTreeLine = defineExample({
         sizeRange: 1,
         opacityRange: 0.6,
         shape: "circle",
-    },
-    render: (properties) => <DotGrid {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The dot grid in the wallpaper look. */
-export const dotGridWallpaper = defineExample({
+export const dotGridWallpaper = defineScenario({
     of: DotGrid,
     name: "wallpaper",
     description: t`Dot grid in the wallpaper look.`,
-    properties: {
+    render: (properties) => <DotGrid {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         colorBack: "#204030",
         colorFill: "#000000",
         colorStroke: "#bd955b",
@@ -73,6 +74,5 @@ export const dotGridWallpaper = defineExample({
         sizeRange: 0,
         opacityRange: 0,
         shape: "diamond",
-    },
-    render: (properties) => <DotGrid {...properties} xstyle={styles.canvas} />,
+    } }],
 });

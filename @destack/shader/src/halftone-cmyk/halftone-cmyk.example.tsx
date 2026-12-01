@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { SAMPLE_IMAGE } from "../shader/sample.ts";
 import { HalftoneCmyk } from "./halftone-cmyk.tsx";
@@ -10,7 +10,7 @@ const styles = style.create({
 });
 
 /** The CMYK halftone in the default look. */
-export const halftoneCmykDefault = defineExample({
+export const halftoneCmykDefault = defineScenario({
     of: HalftoneCmyk,
     name: "default",
     description: t`CMYK halftone in the default look.`,
@@ -20,11 +20,14 @@ export const halftoneCmykDefault = defineExample({
 });
 
 /** The CMYK halftone in the drops look. */
-export const halftoneCmykDrops = defineExample({
+export const halftoneCmykDrops = defineScenario({
     of: HalftoneCmyk,
     name: "drops",
     description: t`CMYK halftone in the drops look.`,
-    properties: {
+    render: (properties) => (
+        <HalftoneCmyk {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
+    ),
+    when: [{ set: {
         scale: 1,
         fit: "cover",
         speed: 0,
@@ -50,18 +53,18 @@ export const halftoneCmykDrops = defineExample({
         gainY: -1.0,
         gainK: 0,
         type: "ink",
-    },
-    render: (properties) => (
-        <HalftoneCmyk {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
-    ),
+    } }],
 });
 
 /** The CMYK halftone in the newspaper look. */
-export const halftoneCmykNewspaper = defineExample({
+export const halftoneCmykNewspaper = defineScenario({
     of: HalftoneCmyk,
     name: "newspaper",
     description: t`CMYK halftone in the newspaper look.`,
-    properties: {
+    render: (properties) => (
+        <HalftoneCmyk {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
+    ),
+    when: [{ set: {
         scale: 1,
         fit: "cover",
         speed: 0,
@@ -87,18 +90,18 @@ export const halftoneCmykNewspaper = defineExample({
         gainY: -0.45,
         gainK: 0,
         type: "dots",
-    },
-    render: (properties) => (
-        <HalftoneCmyk {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
-    ),
+    } }],
 });
 
 /** The CMYK halftone in the vintage look. */
-export const halftoneCmykVintage = defineExample({
+export const halftoneCmykVintage = defineScenario({
     of: HalftoneCmyk,
     name: "vintage",
     description: t`CMYK halftone in the vintage look.`,
-    properties: {
+    render: (properties) => (
+        <HalftoneCmyk {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
+    ),
+    when: [{ set: {
         scale: 1,
         fit: "cover",
         speed: 0,
@@ -124,8 +127,5 @@ export const halftoneCmykVintage = defineExample({
         gainY: 0.2,
         gainK: 0,
         type: "sharp",
-    },
-    render: (properties) => (
-        <HalftoneCmyk {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
-    ),
+    } }],
 });

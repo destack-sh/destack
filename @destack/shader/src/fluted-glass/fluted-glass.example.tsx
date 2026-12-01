@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { SAMPLE_IMAGE } from "../shader/sample.ts";
 import { FlutedGlass } from "./fluted-glass.tsx";
@@ -10,7 +10,7 @@ const styles = style.create({
 });
 
 /** The fluted glass in the default look. */
-export const flutedGlassDefault = defineExample({
+export const flutedGlassDefault = defineScenario({
     of: FlutedGlass,
     name: "default",
     description: t`Fluted glass in the default look.`,
@@ -20,11 +20,14 @@ export const flutedGlassDefault = defineExample({
 });
 
 /** The fluted glass in the waves look. */
-export const flutedGlassWaves = defineExample({
+export const flutedGlassWaves = defineScenario({
     of: FlutedGlass,
     name: "waves",
     description: t`Fluted glass in the waves look.`,
-    properties: {
+    render: (properties) => (
+        <FlutedGlass {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
+    ),
+    when: [{ set: {
         fit: "cover",
         scale: 1.2,
         speed: 0,
@@ -49,18 +52,18 @@ export const flutedGlassWaves = defineExample({
         marginBottom: 0,
         grainMixer: 0,
         grainOverlay: 0.05,
-    },
-    render: (properties) => (
-        <FlutedGlass {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
-    ),
+    } }],
 });
 
 /** The fluted glass in the abstract look. */
-export const flutedGlassAbstract = defineExample({
+export const flutedGlassAbstract = defineScenario({
     of: FlutedGlass,
     name: "abstract",
     description: t`Fluted glass in the abstract look.`,
-    properties: {
+    render: (properties) => (
+        <FlutedGlass {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
+    ),
+    when: [{ set: {
         fit: "cover",
         scale: 4,
         speed: 0,
@@ -85,18 +88,18 @@ export const flutedGlassAbstract = defineExample({
         marginBottom: 0,
         grainMixer: 0.1,
         grainOverlay: 0.1,
-    },
-    render: (properties) => (
-        <FlutedGlass {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
-    ),
+    } }],
 });
 
 /** The fluted glass in the folds look. */
-export const flutedGlassFolds = defineExample({
+export const flutedGlassFolds = defineScenario({
     of: FlutedGlass,
     name: "folds",
     description: t`Fluted glass in the folds look.`,
-    properties: {
+    render: (properties) => (
+        <FlutedGlass {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
+    ),
+    when: [{ set: {
         fit: "cover",
         speed: 0,
         frame: 0,
@@ -120,8 +123,5 @@ export const flutedGlassFolds = defineExample({
         marginBottom: 0.1,
         grainMixer: 0,
         grainOverlay: 0,
-    },
-    render: (properties) => (
-        <FlutedGlass {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
-    ),
+    } }],
 });

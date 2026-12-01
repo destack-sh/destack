@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 
 import { GrainGradient } from "./grain-gradient.tsx";
@@ -10,7 +10,7 @@ const styles = style.create({
 });
 
 /** The grain gradient in the default look. */
-export const grainGradientDefault = defineExample({
+export const grainGradientDefault = defineScenario({
     of: GrainGradient,
     name: "default",
     description: t`Grain gradient in the default look.`,
@@ -18,11 +18,12 @@ export const grainGradientDefault = defineExample({
 });
 
 /** The grain gradient in the wave look. */
-export const grainGradientWave = defineExample({
+export const grainGradientWave = defineScenario({
     of: GrainGradient,
     name: "wave",
     description: t`Grain gradient in the wave look.`,
-    properties: {
+    render: (properties) => <GrainGradient {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         fit: "none",
         speed: 1,
         frame: 0,
@@ -32,16 +33,16 @@ export const grainGradientWave = defineExample({
         intensity: 0.15,
         noise: 0.5,
         shape: "wave",
-    },
-    render: (properties) => <GrainGradient {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The grain gradient in the dots look. */
-export const grainGradientDots = defineExample({
+export const grainGradientDots = defineScenario({
     of: GrainGradient,
     name: "dots",
     description: t`Grain gradient in the dots look.`,
-    properties: {
+    render: (properties) => <GrainGradient {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         fit: "none",
         scale: 0.6,
         speed: 1,
@@ -52,16 +53,16 @@ export const grainGradientDots = defineExample({
         intensity: 1,
         noise: 0.7,
         shape: "dots",
-    },
-    render: (properties) => <GrainGradient {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The grain gradient in the truchet look. */
-export const grainGradientTruchet = defineExample({
+export const grainGradientTruchet = defineScenario({
     of: GrainGradient,
     name: "truchet",
     description: t`Grain gradient in the truchet look.`,
-    properties: {
+    render: (properties) => <GrainGradient {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         fit: "none",
         speed: 1,
         frame: 0,
@@ -71,16 +72,16 @@ export const grainGradientTruchet = defineExample({
         intensity: 0.2,
         noise: 1,
         shape: "truchet",
-    },
-    render: (properties) => <GrainGradient {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The grain gradient in the ripple look. */
-export const grainGradientRipple = defineExample({
+export const grainGradientRipple = defineScenario({
     of: GrainGradient,
     name: "ripple",
     description: t`Grain gradient in the ripple look.`,
-    properties: {
+    render: (properties) => <GrainGradient {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         scale: 0.5,
         speed: 1,
         frame: 0,
@@ -90,16 +91,16 @@ export const grainGradientRipple = defineExample({
         intensity: 0.5,
         noise: 0.5,
         shape: "ripple",
-    },
-    render: (properties) => <GrainGradient {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The grain gradient in the blob look. */
-export const grainGradientBlob = defineExample({
+export const grainGradientBlob = defineScenario({
     of: GrainGradient,
     name: "blob",
     description: t`Grain gradient in the blob look.`,
-    properties: {
+    render: (properties) => <GrainGradient {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         scale: 1.3,
         speed: 1,
         frame: 0,
@@ -109,6 +110,5 @@ export const grainGradientBlob = defineExample({
         intensity: 0.15,
         noise: 0.5,
         shape: "blob",
-    },
-    render: (properties) => <GrainGradient {...properties} xstyle={styles.canvas} />,
+    } }],
 });

@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { SAMPLE_IMAGE } from "../shader/sample.ts";
 import { Water } from "./water.tsx";
@@ -10,7 +10,7 @@ const styles = style.create({
 });
 
 /** The water in the default look. */
-export const waterDefault = defineExample({
+export const waterDefault = defineScenario({
     of: Water,
     name: "default",
     description: t`Water in the default look.`,
@@ -18,11 +18,12 @@ export const waterDefault = defineExample({
 });
 
 /** The water in the abstract look. */
-export const waterAbstract = defineExample({
+export const waterAbstract = defineScenario({
     of: Water,
     name: "abstract",
     description: t`Water in the abstract look.`,
-    properties: {
+    render: (properties) => <Water {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />,
+    when: [{ set: {
         fit: "cover",
         scale: 3,
         speed: 1,
@@ -35,16 +36,16 @@ export const waterAbstract = defineExample({
         waves: 1,
         caustic: 0.4,
         size: 0.15,
-    },
-    render: (properties) => <Water {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The water in the streaming look. */
-export const waterStreaming = defineExample({
+export const waterStreaming = defineScenario({
     of: Water,
     name: "streaming",
     description: t`Water in the streaming look.`,
-    properties: {
+    render: (properties) => <Water {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />,
+    when: [{ set: {
         fit: "contain",
         scale: 0.4,
         speed: 2,
@@ -57,16 +58,16 @@ export const waterStreaming = defineExample({
         waves: 0.5,
         caustic: 0,
         size: 0.5,
-    },
-    render: (properties) => <Water {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The water in the slow mo look. */
-export const waterSlowMo = defineExample({
+export const waterSlowMo = defineScenario({
     of: Water,
     name: "slowMo",
     description: t`Water in the slow mo look.`,
-    properties: {
+    render: (properties) => <Water {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />,
+    when: [{ set: {
         fit: "cover",
         scale: 1,
         speed: 0.1,
@@ -79,6 +80,5 @@ export const waterSlowMo = defineExample({
         waves: 0,
         caustic: 0.2,
         size: 0.7,
-    },
-    render: (properties) => <Water {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />,
+    } }],
 });

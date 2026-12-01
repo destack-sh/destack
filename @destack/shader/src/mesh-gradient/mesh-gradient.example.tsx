@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 
 import { MeshGradient } from "./mesh-gradient.tsx";
@@ -10,7 +10,7 @@ const styles = style.create({
 });
 
 /** The mesh gradient in the default look. */
-export const meshGradientDefault = defineExample({
+export const meshGradientDefault = defineScenario({
     of: MeshGradient,
     name: "default",
     description: t`Mesh gradient in the default look.`,
@@ -18,11 +18,12 @@ export const meshGradientDefault = defineExample({
 });
 
 /** The mesh gradient in the purple look. */
-export const meshGradientPurple = defineExample({
+export const meshGradientPurple = defineScenario({
     of: MeshGradient,
     name: "purple",
     description: t`Mesh gradient in the purple look.`,
-    properties: {
+    render: (properties) => <MeshGradient {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         speed: 0.6,
         frame: 0,
         colors: ["#aaa7d7", "#3c2b8e"],
@@ -30,16 +31,16 @@ export const meshGradientPurple = defineExample({
         swirl: 1,
         grainMixer: 0,
         grainOverlay: 0,
-    },
-    render: (properties) => <MeshGradient {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The mesh gradient in the beach look. */
-export const meshGradientBeach = defineExample({
+export const meshGradientBeach = defineScenario({
     of: MeshGradient,
     name: "beach",
     description: t`Mesh gradient in the beach look.`,
-    properties: {
+    render: (properties) => <MeshGradient {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         speed: 0.1,
         frame: 0,
         colors: ["#bcecf6", "#00aaff", "#00f7ff", "#ffd447"],
@@ -47,16 +48,16 @@ export const meshGradientBeach = defineExample({
         swirl: 0.35,
         grainMixer: 0,
         grainOverlay: 0,
-    },
-    render: (properties) => <MeshGradient {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The mesh gradient in the ink look. */
-export const meshGradientInk = defineExample({
+export const meshGradientInk = defineScenario({
     of: MeshGradient,
     name: "ink",
     description: t`Mesh gradient in the ink look.`,
-    properties: {
+    render: (properties) => <MeshGradient {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         speed: 1,
         frame: 0,
         colors: ["#ffffff", "#000000"],
@@ -65,6 +66,5 @@ export const meshGradientInk = defineExample({
         rotation: 90,
         grainMixer: 0,
         grainOverlay: 0,
-    },
-    render: (properties) => <MeshGradient {...properties} xstyle={styles.canvas} />,
+    } }],
 });

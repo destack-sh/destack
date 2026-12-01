@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 
 import { Dithering } from "./dithering.tsx";
@@ -10,7 +10,7 @@ const styles = style.create({
 });
 
 /** The dithering in the default look. */
-export const ditheringDefault = defineExample({
+export const ditheringDefault = defineScenario({
     of: Dithering,
     name: "default",
     description: t`Dithering in the default look.`,
@@ -18,11 +18,12 @@ export const ditheringDefault = defineExample({
 });
 
 /** The dithering in the sine wave look. */
-export const ditheringSineWave = defineExample({
+export const ditheringSineWave = defineScenario({
     of: Dithering,
     name: "sineWave",
     description: t`Dithering in the sine wave look.`,
-    properties: {
+    render: (properties) => <Dithering {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         speed: 1,
         frame: 0,
         colorBack: "#730d54",
@@ -31,16 +32,16 @@ export const ditheringSineWave = defineExample({
         type: "4x4",
         size: 11,
         scale: 1.2,
-    },
-    render: (properties) => <Dithering {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The dithering in the bugs look. */
-export const ditheringBugs = defineExample({
+export const ditheringBugs = defineScenario({
     of: Dithering,
     name: "bugs",
     description: t`Dithering in the bugs look.`,
-    properties: {
+    render: (properties) => <Dithering {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         speed: 1,
         frame: 0,
         colorBack: "#000000",
@@ -48,16 +49,16 @@ export const ditheringBugs = defineExample({
         shape: "dots",
         type: "random",
         size: 9,
-    },
-    render: (properties) => <Dithering {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The dithering in the ripple look. */
-export const ditheringRipple = defineExample({
+export const ditheringRipple = defineScenario({
     of: Dithering,
     name: "ripple",
     description: t`Dithering in the ripple look.`,
-    properties: {
+    render: (properties) => <Dithering {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         fit: "contain",
         speed: 1,
         frame: 0,
@@ -66,16 +67,16 @@ export const ditheringRipple = defineExample({
         shape: "ripple",
         type: "2x2",
         size: 3,
-    },
-    render: (properties) => <Dithering {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The dithering in the swirl look. */
-export const ditheringSwirl = defineExample({
+export const ditheringSwirl = defineScenario({
     of: Dithering,
     name: "swirl",
     description: t`Dithering in the swirl look.`,
-    properties: {
+    render: (properties) => <Dithering {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         fit: "contain",
         speed: 1,
         frame: 0,
@@ -84,16 +85,16 @@ export const ditheringSwirl = defineExample({
         shape: "swirl",
         type: "8x8",
         size: 2,
-    },
-    render: (properties) => <Dithering {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The dithering in the warp look. */
-export const ditheringWarp = defineExample({
+export const ditheringWarp = defineScenario({
     of: Dithering,
     name: "warp",
     description: t`Dithering in the warp look.`,
-    properties: {
+    render: (properties) => <Dithering {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         fit: "contain",
         speed: 1,
         frame: 0,
@@ -102,6 +103,5 @@ export const ditheringWarp = defineExample({
         shape: "warp",
         type: "4x4",
         size: 2.5,
-    },
-    render: (properties) => <Dithering {...properties} xstyle={styles.canvas} />,
+    } }],
 });

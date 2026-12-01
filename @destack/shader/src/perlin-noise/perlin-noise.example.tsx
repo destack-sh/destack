@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 
 import { PerlinNoise } from "./perlin-noise.tsx";
@@ -10,7 +10,7 @@ const styles = style.create({
 });
 
 /** The perlin noise in the default look. */
-export const perlinNoiseDefault = defineExample({
+export const perlinNoiseDefault = defineScenario({
     of: PerlinNoise,
     name: "default",
     description: t`Perlin noise in the default look.`,
@@ -18,11 +18,12 @@ export const perlinNoiseDefault = defineExample({
 });
 
 /** The perlin noise in the pixel water look. */
-export const perlinNoisePixelWater = defineExample({
+export const perlinNoisePixelWater = defineScenario({
     of: PerlinNoise,
     name: "pixelWater",
     description: t`Perlin noise in the pixel water look.`,
-    properties: {
+    render: (properties) => <PerlinNoise {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         scale: 1 / 0.2,
         speed: 0.4,
         frame: 0,
@@ -33,16 +34,16 @@ export const perlinNoisePixelWater = defineExample({
         octaveCount: 2,
         persistence: 0.55,
         lacunarity: 1.8,
-    },
-    render: (properties) => <PerlinNoise {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The perlin noise in the moss look. */
-export const perlinNoiseMoss = defineExample({
+export const perlinNoiseMoss = defineScenario({
     of: PerlinNoise,
     name: "moss",
     description: t`Perlin noise in the moss look.`,
-    properties: {
+    render: (properties) => <PerlinNoise {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         scale: 1 / 0.15,
         speed: 0.02,
         frame: 0,
@@ -53,16 +54,16 @@ export const perlinNoiseMoss = defineExample({
         octaveCount: 6,
         persistence: 1,
         lacunarity: 2.55,
-    },
-    render: (properties) => <PerlinNoise {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The perlin noise in the worms look. */
-export const perlinNoiseWorms = defineExample({
+export const perlinNoiseWorms = defineScenario({
     of: PerlinNoise,
     name: "worms",
     description: t`Perlin noise in the worms look.`,
-    properties: {
+    render: (properties) => <PerlinNoise {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         scale: 0.9,
         speed: 0,
         frame: 0,
@@ -73,6 +74,5 @@ export const perlinNoiseWorms = defineExample({
         octaveCount: 1,
         persistence: 1,
         lacunarity: 1.5,
-    },
-    render: (properties) => <PerlinNoise {...properties} xstyle={styles.canvas} />,
+    } }],
 });

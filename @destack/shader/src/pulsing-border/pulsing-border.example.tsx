@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 
 import { PulsingBorder } from "./pulsing-border.tsx";
@@ -10,7 +10,7 @@ const styles = style.create({
 });
 
 /** The pulsing border in the default look. */
-export const pulsingBorderDefault = defineExample({
+export const pulsingBorderDefault = defineScenario({
     of: PulsingBorder,
     name: "default",
     description: t`Pulsing border in the default look.`,
@@ -18,11 +18,12 @@ export const pulsingBorderDefault = defineExample({
 });
 
 /** The pulsing border in the circle look. */
-export const pulsingBorderCircle = defineExample({
+export const pulsingBorderCircle = defineScenario({
     of: PulsingBorder,
     name: "circle",
     description: t`Pulsing border in the circle look.`,
-    properties: {
+    render: (properties) => <PulsingBorder {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         aspectRatio: "square",
         scale: 0.6,
         speed: 1,
@@ -43,16 +44,16 @@ export const pulsingBorderCircle = defineExample({
         pulse: 0.5,
         smoke: 1,
         smokeSize: 0,
-    },
-    render: (properties) => <PulsingBorder {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The pulsing border in the northern lights look. */
-export const pulsingBorderNorthernLights = defineExample({
+export const pulsingBorderNorthernLights = defineScenario({
     of: PulsingBorder,
     name: "northernLights",
     description: t`Pulsing border in the northern lights look.`,
-    properties: {
+    render: (properties) => <PulsingBorder {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         speed: 0.18,
         scale: 1.1,
         frame: 0,
@@ -73,16 +74,16 @@ export const pulsingBorderNorthernLights = defineExample({
         pulse: 0,
         smoke: 0.32,
         smokeSize: 0.5,
-    },
-    render: (properties) => <PulsingBorder {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The pulsing border in the solid line look. */
-export const pulsingBorderSolidLine = defineExample({
+export const pulsingBorderSolidLine = defineScenario({
     of: PulsingBorder,
     name: "solidLine",
     description: t`Pulsing border in the solid line look.`,
-    properties: {
+    render: (properties) => <PulsingBorder {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         speed: 1,
         frame: 0,
         colors: ["#81ADEC"],
@@ -102,6 +103,5 @@ export const pulsingBorderSolidLine = defineExample({
         pulse: 0,
         smoke: 0,
         smokeSize: 0,
-    },
-    render: (properties) => <PulsingBorder {...properties} xstyle={styles.canvas} />,
+    } }],
 });

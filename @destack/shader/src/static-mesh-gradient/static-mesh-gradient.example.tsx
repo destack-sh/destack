@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 
 import { StaticMeshGradient } from "./static-mesh-gradient.tsx";
@@ -10,7 +10,7 @@ const styles = style.create({
 });
 
 /** The static mesh gradient in the default look. */
-export const staticMeshGradientDefault = defineExample({
+export const staticMeshGradientDefault = defineScenario({
     of: StaticMeshGradient,
     name: "default",
     description: t`Static mesh gradient in the default look.`,
@@ -18,11 +18,12 @@ export const staticMeshGradientDefault = defineExample({
 });
 
 /** The static mesh gradient in the sea look. */
-export const staticMeshGradientSea = defineExample({
+export const staticMeshGradientSea = defineScenario({
     of: StaticMeshGradient,
     name: "sea",
     description: t`Static mesh gradient in the sea look.`,
-    properties: {
+    render: (properties) => <StaticMeshGradient {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         speed: 0,
         frame: 0,
         colors: ["#013b65", "#03738c", "#a3d3ff", "#f2faef"],
@@ -34,16 +35,16 @@ export const staticMeshGradientSea = defineExample({
         mixing: 0.5,
         grainMixer: 0.0,
         grainOverlay: 0.0,
-    },
-    render: (properties) => <StaticMeshGradient {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The static mesh gradient in the sixties look. */
-export const staticMeshGradientSixties = defineExample({
+export const staticMeshGradientSixties = defineScenario({
     of: StaticMeshGradient,
     name: "sixties",
     description: t`Static mesh gradient in the sixties look.`,
-    properties: {
+    render: (properties) => <StaticMeshGradient {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         speed: 0,
         frame: 0,
         colors: ["#000000", "#082400", "#b1aa91", "#8e8c15"],
@@ -55,16 +56,16 @@ export const staticMeshGradientSixties = defineExample({
         mixing: 0.0,
         grainMixer: 0.37,
         grainOverlay: 0.78,
-    },
-    render: (properties) => <StaticMeshGradient {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The static mesh gradient in the sunset look. */
-export const staticMeshGradientSunset = defineExample({
+export const staticMeshGradientSunset = defineScenario({
     of: StaticMeshGradient,
     name: "sunset",
     description: t`Static mesh gradient in the sunset look.`,
-    properties: {
+    render: (properties) => <StaticMeshGradient {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         speed: 0,
         frame: 0,
         colors: ["#264653", "#9c2b2b", "#f4a261", "#ffffff"],
@@ -76,6 +77,5 @@ export const staticMeshGradientSunset = defineExample({
         mixing: 0.5,
         grainMixer: 0,
         grainOverlay: 0,
-    },
-    render: (properties) => <StaticMeshGradient {...properties} xstyle={styles.canvas} />,
+    } }],
 });

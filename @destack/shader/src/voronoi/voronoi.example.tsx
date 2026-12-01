@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { defineExample } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import * as style from "@destack/style";
 
 import { Voronoi } from "./voronoi.tsx";
@@ -10,7 +10,7 @@ const styles = style.create({
 });
 
 /** The voronoi in the default look. */
-export const voronoiDefault = defineExample({
+export const voronoiDefault = defineScenario({
     of: Voronoi,
     name: "default",
     description: t`Voronoi in the default look.`,
@@ -18,11 +18,12 @@ export const voronoiDefault = defineExample({
 });
 
 /** The voronoi in the cells look. */
-export const voronoiCells = defineExample({
+export const voronoiCells = defineScenario({
     of: Voronoi,
     name: "cells",
     description: t`Voronoi in the cells look.`,
-    properties: {
+    render: (properties) => <Voronoi {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         scale: 0.5,
         speed: 0.5,
         frame: 0,
@@ -33,16 +34,16 @@ export const voronoiCells = defineExample({
         distortion: 0.5,
         gap: 0.03,
         glow: 0.8,
-    },
-    render: (properties) => <Voronoi {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The voronoi in the bubbles look. */
-export const voronoiBubbles = defineExample({
+export const voronoiBubbles = defineScenario({
     of: Voronoi,
     name: "bubbles",
     description: t`Voronoi in the bubbles look.`,
-    properties: {
+    render: (properties) => <Voronoi {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         scale: 0.75,
         speed: 0.5,
         frame: 0,
@@ -53,16 +54,16 @@ export const voronoiBubbles = defineExample({
         distortion: 0.4,
         gap: 0,
         glow: 1,
-    },
-    render: (properties) => <Voronoi {...properties} xstyle={styles.canvas} />,
+    } }],
 });
 
 /** The voronoi in the lights look. */
-export const voronoiLights = defineExample({
+export const voronoiLights = defineScenario({
     of: Voronoi,
     name: "lights",
     description: t`Voronoi in the lights look.`,
-    properties: {
+    render: (properties) => <Voronoi {...properties} xstyle={styles.canvas} />,
+    when: [{ set: {
         scale: 3.3,
         speed: 0.5,
         frame: 0,
@@ -73,6 +74,5 @@ export const voronoiLights = defineExample({
         distortion: 0.38,
         gap: 0.0,
         glow: 1.0,
-    },
-    render: (properties) => <Voronoi {...properties} xstyle={styles.canvas} />,
+    } }],
 });
