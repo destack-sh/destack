@@ -101,6 +101,6 @@ test("place segments in columns", () => {
 
     expect([Segment.columns(segment, days), refusal]).toEqual([
         { start: 1, span: 3 },
-        new RangeError("segment 'trip' is invalid: it ends outside its row"),
+        new RangeError("segment 'trip' is invalid: ends outside its row"),
     ]);
 });

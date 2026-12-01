@@ -10,7 +10,7 @@ const YEAR_DIGITS = 4;
 /** The schema of a package version, which the version's verbs write through. */
 const versionSchema = z.string().regex(VERSION, {
     error: (issue) =>
-        `version '${String(issue.input)}' is invalid: it must be a release such as 2026.9.0 or source such as 2026.9.1-dev`,
+        `version '${String(issue.input)}' is invalid: must be a release such as 2026.9.0 or source such as 2026.9.1-dev`,
 });
 
 /** A package version: a release such as 2026.9.0, or source on its way to one. */
@@ -96,9 +96,7 @@ function components(version: string) {
     // read the calendar numbers and the source mark
     const [, year, month, release, source] = VERSION.exec(version) ?? [];
     if (year === undefined) {
-        throw new TypeError(
-            `version '${version}' is invalid: it must be a release or source of one`,
-        );
+        throw new TypeError(`version '${version}' is invalid: must be a release or source of one`);
     }
 
     return {

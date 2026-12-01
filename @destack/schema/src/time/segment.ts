@@ -138,7 +138,7 @@ export const Segment = {
         const start = days.indexOf(segment.start);
         const end = days.indexOf(segment.end);
         if (start === -1 || end === -1) {
-            throw new RangeError(`segment '${segment.key}' is invalid: it ends outside its row`);
+            throw new RangeError(`segment '${segment.key}' is invalid: ends outside its row`);
         }
 
         return { start, span: end - start + 1 };
