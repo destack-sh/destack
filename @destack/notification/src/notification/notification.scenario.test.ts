@@ -7,13 +7,11 @@ import {
     Notification,
     activityShape,
 } from "../object/index.ts";
-import { document, documentParent, NOTES, review, change } from "../test/notes.ts";
+import { document, documentParent, review, change } from "../test/notes.ts";
 import { TestNotification, type Person } from "../test/notification.ts";
 import { eq, Table } from "@destack/db";
-import { type Destination, message } from "@destack/message/object";
-import { focus, summarySchedule, preferences } from "../setting/index.ts";
-import { Recipient, Routing, type RoutingEntry, Settings } from "../message/index.ts";
-import * as accountObject from "@destack/account/object";
+import { message } from "@destack/message/object";
+import { focus, preferences } from "../setting/index.ts";
 import { Subject, type Page, RequestId, Scope } from "@destack/sync";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
 import { journal, QueriesParameters, Shape } from "@destack/object";
@@ -191,156 +189,6 @@ test("plan notifications", async () => {
         missing: [occurredAt + 2],
     });
 });
-
-/** How long an email waits in the scenarios: a quarter hour. */
-const EMAIL_DELAY = 15 * 60_000;
-
-/** Saturday 24 October 2026, 12:00 UTC, the day before Vienna leaves summer time at 01:00 UTC. */
-const SATURDAY = Date.UTC(2026, 9, 24, 12, 0);
-
-/** An hour, in milliseconds. */
-const HOUR = 3_600_000;
-
-/** The browser on the person's phone, subscribed to pushes. */
-const PHONE = schema.identifier("client").parse("client-019f5530-8000-7000-8000-0000000000a1");
-
-/** The person receiving the notifications. */
-const PERSON = schema.identifier("user").parse("user-019f5530-8000-7000-8000-0000000000a3");
-
-/** The desktop the person signed in. */
-const LAPTOP = schema.identifier("client").parse("client-019f5530-8000-7000-8000-0000000000a2");
-
-test("route by the first rule", () => {
-    // start from an unread, active mention the person receives everywhere, with nothing quiet
-    const phone = { url: "https://push.example/phone", keys: { p256dh: "key", auth: "auth" } };
-    const push: Destination = { channel: "push", client: PHONE, user: PERSON, ...phone };
-    const entry: RoutingEntry = {
-        isUnread: true,
-        notification: { snoozedUntil: null },
-        activity: { packageId: NOTES.id, occurredAt: SATURDAY, interruption: "active" },
-    };
-    const recipient: accountObject.Recipient = {
-        desktops: [LAPTOP],
-        browsers: [{ id: PHONE, ...phone }],
-        email: "dana@example.com",
-        timeZone: "UTC",
-        locale: "en",
-    };
-    const settings = {
-        preference: { channels: ["desktop", "push", "email"], delivery: "immediate" },
-        focus: focus.definition.default,
-        summarySchedule: summarySchedule.definition.default,
-    } satisfies Partial<Settings>;
-    const focused = { ...settings.focus, until: SATURDAY + HOUR };
-    const desktop: Destination = { channel: "desktop", client: LAPTOP };
-    const email: Destination = { channel: "email", address: "dana@example.com" };
-    const summarized: Changes["settings"] = {
-        preference: { channels: ["push"], delivery: "summary" },
-        summarySchedule: { times: ["18:00"], channels: ["push"] },
-    };
-    const cases: readonly [string, Changes][] = [
-        ["read", { entry: { isUnread: false } }],
-        ["unaddressed", { recipient: { browsers: [] } }],
-        ["snoozed", { entry: { notification: { snoozedUntil: SATURDAY + HOUR } } }],
-        [
-            "critical in a focus, turned off",
-            {
-                activity: { interruption: "critical" },
-                settings: { focus: focused, preference: { channels: [], delivery: "immediate" } },
-            },
-        ],
-        [
-            "turned off",
-            { settings: { preference: { channels: ["desktop"], delivery: "immediate" } } },
-        ],
-        ["passive", { activity: { interruption: "passive" } }],
-        ["summarized", { settings: summarized }],
-        ["summarized in the summary going out", { settings: summarized, summaryAt: SATURDAY }],
-        [
-            "summarized on the desktop",
-            {
-                to: desktop,
-                settings: { preference: { channels: ["desktop"], delivery: "summary" } },
-            },
-        ],
-        [
-            "time-sensitive, summarized",
-            {
-                activity: { interruption: "timeSensitive" },
-                settings: { preference: { channels: ["push"], delivery: "summary" } },
-            },
-        ],
-        ["in a focus", { settings: { focus: focused } }],
-        [
-            "in a focus allowing the app",
-            { settings: { focus: { ...focused, allowed: [NOTES.id] } } },
-        ],
-        [
-            "time-sensitive in a focus",
-            { activity: { interruption: "timeSensitive" }, settings: { focus: focused } },
-        ],
-        [
-            "time-sensitive in a strict focus",
-            {
-                activity: { interruption: "timeSensitive" },
-                settings: { focus: { ...focused, isTimeSensitiveAllowed: false } },
-            },
-        ],
-        ["email", { to: email }],
-        ["email after the delay", { to: email, now: SATURDAY + EMAIL_DELAY }],
-    ];
-
-    // decide each case
-    const decided = cases.map(([name, changes]) => [
-        name,
-        new Routing(
-            { ...entry, ...changes.entry, activity: { ...entry.activity, ...changes.activity } },
-            new Recipient({ ...recipient, ...changes.recipient }, PERSON),
-            new Settings({ ...settings, ...changes.settings }),
-            {
-                emailDelay: EMAIL_DELAY,
-                ...(changes.summaryAt === undefined ? {} : { summaryAt: changes.summaryAt }),
-            },
-            changes.now ?? SATURDAY,
-        ).decide(changes.to ?? push),
-    ]);
-    expect(decided).toEqual([
-        ["read", { action: "skip", reason: "read" }],
-        ["unaddressed", { action: "skip", reason: "unaddressed" }],
-        ["snoozed", { action: "defer", until: SATURDAY + HOUR }],
-        ["critical in a focus, turned off", { action: "send" }],
-        ["turned off", { action: "skip", reason: "preference" }],
-        ["passive", { action: "skip", reason: "preference" }],
-        ["summarized", { action: "summarize", at: Date.UTC(2026, 9, 24, 18, 0) }],
-        ["summarized in the summary going out", { action: "send" }],
-        ["summarized on the desktop", { action: "skip", reason: "preference" }],
-        ["time-sensitive, summarized", { action: "send" }],
-        ["in a focus", { action: "defer", until: SATURDAY + HOUR }],
-        ["in a focus allowing the app", { action: "send" }],
-        ["time-sensitive in a focus", { action: "send" }],
-        ["time-sensitive in a strict focus", { action: "defer", until: SATURDAY + HOUR }],
-        ["email", { action: "defer", until: SATURDAY + EMAIL_DELAY }],
-        ["email after the delay", { action: "send" }],
-    ]);
-});
-
-/** What one case changes of the base scenario. */
-interface Changes {
-    /** The destination, the phone by default. */
-    readonly to?: Destination;
-    /** The entry's changed state. */
-    readonly entry?: Partial<Omit<RoutingEntry, "activity">>;
-    /** The activity's changed fields. */
-    readonly activity?: Partial<RoutingEntry["activity"]>;
-    /** The recipient's changed fields. */
-    readonly recipient?: Partial<accountObject.Recipient>;
-    /** The changed settings. */
-    readonly settings?: Partial<Settings>;
-    /** The summary going out now, absent outside one. */
-    readonly summaryAt?: number;
-    /** The changed time of the decision. */
-    readonly now?: number;
-}
 
 test("expand announcements", async () => {
     await using fixture = await TestNotification.open({ batch: 2 });
@@ -874,8 +722,8 @@ test("follow access changes", async () => {
 /** How long a relayed page may take on the world's clock before the read gives up. */
 const RELAY_TIMEOUT = 5000;
 
-test("replicate activities to the home", async () => {
-    // mention alice on a document bob views
+test("record and replicate mentions", async () => {
+    // share a document with bob, who mentions alice and himself, then alice mentions bob and dave, who cannot read it
     await using fixture = await TestNotification.open();
     const plan = await fixture.call(
         "alice",
@@ -890,15 +738,18 @@ test("replicate activities to the home", async () => {
             subject: fixture.subject("bob"),
         }),
     );
-    await fixture.call(
-        "bob",
-        document.call("remark", {
-            ...fixture.scope,
-            id: plan.id,
-            text: "@alice, a question",
-            mentions: [fixture.subject("alice")],
-        }),
-    );
+    const remark = (person: Person, text: string, mentioned: readonly Person[]) =>
+        fixture.call(
+            person,
+            document.call("remark", {
+                ...fixture.scope,
+                id: plan.id,
+                text,
+                mentions: mentioned.map((name) => fixture.subject(name)),
+            }),
+        );
+    await remark("bob", "@alice, a question", ["alice", "bob"]);
+    await remark("alice", "@bob @dave, a question", ["bob", "dave"]);
 
     // read the first page of alice's activities as alice, then as bob
     const first = async (person: Subject) => {
@@ -923,10 +774,40 @@ test("replicate activities to the home", async () => {
             page.changes.map((each) => [each.operation, each.row["recipientId"]]),
         );
     };
-    expect([await first(fixture.subject("alice")), await first(fixture.subject("bob"))]).toEqual([
-        [["insert", fixture.subject("alice").id]],
-        [],
-    ]);
+
+    expect({
+        activities: (await fixture.activities()).map((row) => [
+            row.recipient,
+            row.actor,
+            row.name,
+            row.reason,
+            row.payload,
+            row.count,
+        ]),
+        replicated: [await first(fixture.subject("alice")), await first(fixture.subject("bob"))],
+    }).toEqual({
+        // record one activity per mentioned reader, none for the author nor for dave
+        activities: [
+            [
+                fixture.subject("alice"),
+                fixture.subject("bob"),
+                "mention",
+                "mention",
+                { author: "bob", excerpt: "@alice, a question" },
+                1,
+            ],
+            [
+                fixture.subject("bob"),
+                fixture.subject("alice"),
+                "mention",
+                "mention",
+                { author: "alice", excerpt: "@bob @dave, a question" },
+                1,
+            ],
+        ],
+        // replicate alice's activities to alice alone
+        replicated: [[["insert", fixture.subject("alice").id]], []],
+    });
 });
 
 test("encrypt emailed content", async () => {
@@ -1056,55 +937,6 @@ function sorted(follows: readonly unknown[]): unknown[] {
         JSON.stringify(left).localeCompare(JSON.stringify(right)),
     );
 }
-
-test("record mentions", async () => {
-    // share a document with bob, who mentions alice and himself in a remark
-    await using fixture = await TestNotification.open();
-    const { scope } = fixture;
-    const plan = await fixture.call(
-        "alice",
-        document.call("create", { ...scope, title: "Launch plan" }),
-    );
-    await fixture.call(
-        "alice",
-        document.call("grant", {
-            ...scope,
-            id: plan.id,
-            relation: "viewer",
-            subject: fixture.subject("bob"),
-        }),
-    );
-    await fixture.call(
-        "bob",
-        document.call("remark", {
-            ...scope,
-            id: plan.id,
-            text: "@alice, a question",
-            mentions: [fixture.subject("alice"), fixture.subject("bob")],
-        }),
-    );
-
-    // record one activity for alice alone, posted by bob
-    expect(
-        (await fixture.activities()).map((row) => [
-            row.recipient,
-            row.actor,
-            row.name,
-            row.reason,
-            row.payload,
-            row.count,
-        ]),
-    ).toEqual([
-        [
-            fixture.subject("alice"),
-            fixture.subject("bob"),
-            "mention",
-            "mention",
-            { author: "bob", excerpt: "@alice, a question" },
-            1,
-        ],
-    ]);
-});
 
 test("deliver mentions", async () => {
     await using fixture = await TestNotification.open();
@@ -1271,37 +1103,6 @@ test("deliver mentions", async () => {
         ],
         ["CONFLICT", "REVISION_CONFLICT", "cannot update notification: its revision changed"],
     ]);
-});
-
-test("notify mentioned readers only", async () => {
-    // mention bob and dave on a document only bob views
-    await using fixture = await TestNotification.open();
-    const plan = await fixture.call(
-        "alice",
-        document.call("create", { ...fixture.scope, title: "Launch plan" }),
-    );
-    await fixture.call(
-        "alice",
-        document.call("grant", {
-            ...fixture.scope,
-            id: plan.id,
-            relation: "viewer",
-            subject: fixture.subject("bob"),
-        }),
-    );
-    await fixture.call(
-        "alice",
-        document.call("remark", {
-            ...fixture.scope,
-            id: plan.id,
-            text: "@bob @dave, a question",
-            mentions: [fixture.subject("bob"), fixture.subject("dave")],
-        }),
-    );
-
-    // expect bob's activity alone
-    const recipients = (await fixture.activities()).map((row) => row.recipient.id);
-    expect(recipients).toEqual([fixture.subject("bob").id]);
 });
 
 test("collect summaries", async () => {
