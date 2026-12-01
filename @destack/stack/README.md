@@ -81,19 +81,18 @@ destack apply ./stack --export personal
 `deploy` targets a build of the space, or the build of what the installation follows, and applies what its plan allows.
 
 ```ts
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { Identifier } from "@destack/schema";
 import type stackPackage from "@destack/stack/package";
 
 /** Deploy an installation at a build of its space. */
 export async function deployBuild(
-    client: ClientOf<typeof stackPackage>,
+    client: ObjectClient<ObjectsOf<typeof stackPackage>>,
     spaceId: Identifier<"space">,
     id: Identifier<"installation">,
     build: Identifier<"build">,
-    requestId: string,
 ): Promise<void> {
-    await client.installation.reconcile({ scope: spaceId, id, requestId, build });
+    await client.installation.reconcile({ scope: spaceId, id, build });
 }
 ```
 
@@ -102,19 +101,18 @@ export async function deployBuild(
 An approval names the plan's digest, and deploys the plan it accepts.
 
 ```ts
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { Digest, Identifier } from "@destack/schema";
 import type stackPackage from "@destack/stack/package";
 
 /** Approve an installation's waiting plan. */
 export async function approvePlan(
-    client: ClientOf<typeof stackPackage>,
+    client: ObjectClient<ObjectsOf<typeof stackPackage>>,
     spaceId: Identifier<"space">,
     id: Identifier<"installation">,
     plan: Digest,
-    requestId: string,
 ): Promise<void> {
-    await client.installation.approve({ scope: spaceId, id, requestId, plan });
+    await client.installation.approve({ scope: spaceId, id, plan });
 }
 ```
 
@@ -123,30 +121,28 @@ export async function approvePlan(
 The space's runner compiles the package at the commit, and `push` sends its image to its account's forge.
 
 ```ts
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { AccountReference } from "@destack/account/object";
 import type { Commit, Identifier } from "@destack/schema";
 import type stackPackage from "@destack/stack/package";
 
 /** Build a commit's package for Bun, and push its image to its account's forge. */
 export async function buildCommit(
-    client: ClientOf<typeof stackPackage>,
+    client: ObjectClient<ObjectsOf<typeof stackPackage>>,
     spaceId: Identifier<"space">,
     repository: Identifier<"repository">,
     commit: Commit,
     account: AccountReference,
-    requestId: string,
 ): Promise<void> {
     // compile on the space's runner, or answer the live build of the same commit
     const build = await client.build.create({
         spaceId,
-        requestId,
         source: { kind: "commit", repository, commit, directory: "." },
         outputs: ["bun"],
     });
 
     // push the build's image
-    await client.build.push({ spaceId, id: build.id, account, requestId });
+    await client.build.push({ spaceId, id: build.id, account });
 }
 ```
 

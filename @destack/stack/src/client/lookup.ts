@@ -9,7 +9,7 @@ import { RequestedPermission } from "@destack/account/authentication";
 import type { Session, UserIdentity } from "@destack/account/client";
 import { Account, account, type PlacementEndpoint, space, user } from "@destack/account/object";
 import { Address, CallError, Claim, type Location } from "@destack/object";
-import { createClient, ObjectStoreDescription } from "@destack/object/client";
+import { ObjectStoreDescription, ObjectCollection } from "@destack/object/client";
 import { PackageId } from "@destack/package";
 import { type ViewCategory, ViewPresentationPriority } from "@destack/package/manifest";
 import { type Identifier, present, schema, Text } from "@destack/schema";
@@ -72,10 +72,9 @@ export class Lookup {
             // read a name as the account's space, else its package, and anything else as its home's
             const home = Account.home(accountId);
             const isName = SpaceName.safeParse(first).success;
-            const { items } = isName
-                ? await accounts.space.list({ accountId, where: { name: first } })
-                : { items: [] };
-            const [found] = items;
+            const [found] = isName
+                ? await accounts.space.findMany({ scope: accountId, where: { name: first } })
+                : [];
             if (found !== undefined) {
                 spaceId = space.identifier(found.id);
                 below = rest;
@@ -99,7 +98,7 @@ export class Lookup {
 
         // locate an installation of the space by its name, which only an address naming the space reaches
         const place = await this.#locate(spaceId);
-        const stack = createClient(
+        const stack = ObjectCollection.http(
             stackPackage,
             {
                 url: UNRESOLVED_ORIGIN,
@@ -107,10 +106,9 @@ export class Lookup {
             },
             this.session.environment,
         );
-        const { items } = SpaceName.safeParse(segment).success
-            ? await stack.installation.list({ scope: spaceId, where: { name: segment } })
-            : { items: [] };
-        const [installed] = items;
+        const [installed] = SpaceName.safeParse(segment).success
+            ? await stack.installation.findMany({ scope: spaceId, where: { name: segment } })
+            : [];
 
         // take the installation, else the space's one object the segment identifies or keys
         if (deeper.length > 0) {
@@ -133,7 +131,7 @@ export class Lookup {
     ): Promise<ObjectReference> {
         // ask the home's registry, refusing a name it lacks
         const place = await this.#locate(home);
-        const registry = createClient(
+        const registry = ObjectCollection.http(
             registryPackage,
             this.session.endpoint(registryPackage.id, place),
             this.session.environment,
@@ -244,9 +242,9 @@ export class Lookup {
             object.packageId === account.typeReference.packageId &&
             object.type === account.name
         ) {
-            const { items } = await this.session.accounts().account.list({
+            const items = await this.session.accounts().account.findMany({
                 scope: object.scope,
-                where: { id: object.id },
+                where: { id: account.identifier(object.id) },
             });
             const handle = present(items[0], `the account '${object.id}'`).handle;
 
@@ -279,7 +277,7 @@ export class Lookup {
 
     /** Read the name of an installation of a placed space. */
     async #installationName(place: PlacementEndpoint, id: string): Promise<string> {
-        const stack = createClient(
+        const stack = ObjectCollection.http(
             stackPackage,
             {
                 url: UNRESOLVED_ORIGIN,
@@ -287,9 +285,9 @@ export class Lookup {
             },
             this.session.environment,
         );
-        const { items } = await stack.installation.list({
+        const items = await stack.installation.findMany({
             scope: place.placement.space,
-            where: { id },
+            where: { id: installation.identifier(id) },
         });
 
         return present(
@@ -414,7 +412,7 @@ export class Lookup {
         // find the view the address opens, then the installation by its name
         const spaceId = place.placement.space;
         const view = await this.#view(address, place);
-        const stack = createClient(
+        const stack = ObjectCollection.http(
             stackPackage,
             {
                 url: UNRESOLVED_ORIGIN,
@@ -422,7 +420,7 @@ export class Lookup {
             },
             this.session.environment,
         );
-        const { items } = await stack.installation.list({
+        const items = await stack.installation.findMany({
             scope: spaceId,
             where: { name: view.installation },
         });
