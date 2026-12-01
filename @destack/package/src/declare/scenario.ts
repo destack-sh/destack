@@ -284,6 +284,7 @@ export const VERBS: ReadonlySet<string> = new Set([
     "join",
     "connect",
     "launch",
+    "quit",
     "move",
     "restart",
     "invite",
