@@ -72,5 +72,5 @@ export function planOf(
     database: DatabaseConnection,
     accountId: Identifier<"account">,
 ): Entitlement {
-    return new Entitlement(database, accountId, Scope.universe.id);
+    return Entitlement.of(database, accountId, Scope.universe.id);
 }
