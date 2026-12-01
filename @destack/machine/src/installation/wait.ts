@@ -25,7 +25,7 @@ export function planWait(
     if (!waitedTypes(options).some((object) => object.same(wait.object))) {
         throw StackError.of(
             "DEPENDENCY_BLOCKED",
-            `cannot apply the stack: it waits for a ${wait.object.name}, which this machine does not watch`,
+            `cannot apply the stack: waits for a ${wait.object.name}, which this machine does not watch`,
         );
     }
 

@@ -36,10 +36,7 @@ export function implementCompile(space: Space) {
                             present(row.runner, `the runner of build '${row.id}'`).id,
                         );
                     } else {
-                        throw StackError.of(
-                            "RELEASE_BLOCKED",
-                            "cannot compile a release: it is built",
-                        );
+                        throw StackError.of("RELEASE_BLOCKED", "cannot compile a release: built");
                     }
                 });
                 const compiled = await step.place(

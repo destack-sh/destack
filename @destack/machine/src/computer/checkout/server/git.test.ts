@@ -33,7 +33,7 @@ function locate(directory: string): unknown {
 test("normalize package directories", () => {
     const outside = MachineError.of(
         "OUTSIDE_CHECKOUT_INVALID",
-        "package directory is invalid: it is outside the checkout",
+        "package directory is invalid: outside the checkout",
     );
 
     // record the path below the root with forward slashes and refuse escapes
@@ -126,7 +126,7 @@ test("snapshot a working tree", async () => {
         { directory: repository, root: repository, remote: null },
         MachineError.of(
             "RELATIVE_DIRECTORY_INVALID",
-            "checkout directory is invalid: it must be absolute",
+            "checkout directory is invalid: must be absolute",
         ),
     ]);
 });

@@ -163,7 +163,7 @@ export function implementTransfer(options: TransferOptions) {
                     if (record.completedAt !== null) {
                         throw StackError.of(
                             "TRANSFER_BLOCKED",
-                            `cannot cancel transfer '${record.id}': it has ended`,
+                            `cannot cancel transfer '${record.id}': has ended`,
                         );
                     }
 
@@ -238,7 +238,7 @@ async function mark(
     if (located === undefined || located.machine !== options.machine) {
         throw StackError.of(
             "SERVING_BLOCKED",
-            `cannot transfer '${scope}': another machine serves it`,
+            `cannot transfer '${scope}': served by another machine`,
         );
     }
 
@@ -427,7 +427,7 @@ export class SpaceTransfer {
             if (located === undefined || located.machine !== record.source.id) {
                 throw StackError.of(
                     "PLACEMENT_CONFLICT",
-                    `cannot transfer '${record.scope}': it is no longer placed on '${record.source.id}'`,
+                    `cannot transfer '${record.scope}': not placed on '${record.source.id}'`,
                 );
             }
 
@@ -485,7 +485,7 @@ export class SpaceTransfer {
         if (options.target === options.placement.machine) {
             throw StackError.of(
                 "SERVING_BLOCKED",
-                `cannot transfer '${options.placement.space}': it is already placed on '${options.target}'`,
+                `cannot transfer '${options.placement.space}': already placed on '${options.target}'`,
             );
         }
 
@@ -783,7 +783,7 @@ export class SpaceTransfer {
             if (provider === undefined) {
                 throw StackError.of(
                     "RESOURCE_PROVIDER_BLOCKED",
-                    `cannot transfer resource '${row.id}': no provider of ${object.name} here can receive it`,
+                    `cannot transfer resource '${row.id}': missing receiving provider of ${object.name}`,
                 );
             }
             // restore a resource its provider snapshots

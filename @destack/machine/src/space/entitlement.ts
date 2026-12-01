@@ -56,7 +56,7 @@ export function capRetention(
         if (allowed.status === "unknown") {
             throw MachineError.of(
                 "ENTITLEMENTS_UNAVAILABLE",
-                `the plan of account '${id}' is unavailable: it has not replicated yet`,
+                `the plan of account '${id}' is unavailable: has not replicated yet`,
             );
         }
 

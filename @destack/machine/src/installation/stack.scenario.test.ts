@@ -669,7 +669,7 @@ test("hold an unprovided host installation", async () => {
         [
             "PRECONDITION_FAILED",
             "TARGET_BLOCKED",
-            `cannot follow the distribution's release of '${ids.package}': this machine provides none`,
+            `cannot follow the distribution's release of '${ids.package}': not provided by this machine`,
         ],
     ]);
     const [installed] = await database
@@ -689,7 +689,7 @@ test("hold an unprovided host installation", async () => {
     }).toEqual({
         pinned: ["a host installation runs the distribution's release"],
         sandboxed: true,
-        synced: `@destack/stack TARGET_BLOCKED: cannot follow the distribution's release of '${ids.package}': this machine provides none`,
+        synced: `@destack/stack TARGET_BLOCKED: cannot follow the distribution's release of '${ids.package}': not provided by this machine`,
         deployments: [],
     });
 });
@@ -834,7 +834,7 @@ test("bind across spaces by name", async () => {
             [
                 "BAD_REQUEST",
                 "DEFINITION_INVALID",
-                `binding of '${board}' is invalid: it must select an installation of another space by name, without a version`,
+                `binding of '${board}' is invalid: must select an installation of another space by name, without a version`,
             ],
         ],
         database: [["unrecognized_keys", 'Unrecognized key: "spaceId"']],
@@ -896,12 +896,12 @@ test("block cross-space identifiers", async () => {
         await blocked({ subject: { id: user }, role: { id: foreign } }),
         await blocked({ subject: { id: installationId }, role: "reader" }),
     ]).toEqual([
-        [["BAD_REQUEST", "DECLARATION_INVALID", `role '${foreign}' is invalid: it is unknown`]],
+        [["BAD_REQUEST", "DECLARATION_INVALID", `role '${foreign}' is invalid: unknown`]],
         [
             [
                 "BAD_REQUEST",
                 "DECLARATION_INVALID",
-                `installation '${installationId}' is invalid: it is unknown`,
+                `installation '${installationId}' is invalid: unknown`,
             ],
         ],
     ]);
@@ -1070,7 +1070,7 @@ test("declare installations from the document", async () => {
         [
             "BAD_REQUEST",
             "DEFINITION_INVALID",
-            "installation 'pages' of 'space' is invalid: it pins no version and the stack's image has no build of it, so add the package to the stack's dependencies or pin a version",
+            "installation 'pages' of 'space' is invalid: missing version pin and image build, so add the package to the stack's dependencies or pin a version",
         ],
     ]);
 });
@@ -1234,7 +1234,7 @@ test("refuse account declarations outside home", async () => {
     expect(submitted).toEqual([
         "BAD_REQUEST",
         "DECLARATION_INVALID",
-        "role 'reviewer' is invalid: it is declared in the enclosing scope, which only its home's stack declares into",
+        "role 'reviewer' is invalid: declared in the enclosing scope, which only its home's stack declares into",
     ]);
 });
 
@@ -1616,7 +1616,7 @@ test("refuse unfinished builds", async () => {
             reason: "BUILD_UNAVAILABLE",
             domain: "@destack/stack",
             defined: true,
-            message: `build '${running}' is unavailable: it is 'running'`,
+            message: `build '${running}' is unavailable: 'running'`,
         }),
         new CallError("NOT_FOUND", {
             reason: "BUILD_NOT_FOUND",
@@ -1759,7 +1759,7 @@ test("refuse another package's build", async () => {
         [
             "BAD_REQUEST",
             "PACKAGE_INVALID",
-            "build is invalid: it is of '@example/notes', which 'notes' does not install",
+            "build is invalid: of '@example/notes', which 'notes' does not install",
         ],
         ["Deployed", null],
         ["Deployed", null],
@@ -2076,7 +2076,7 @@ test("find a served installation", async () => {
     expect(await served(ids.space, "notes")).toEqual([
         "PRECONDITION_FAILED",
         "INSTALLATION_BLOCKED",
-        "cannot reach installation 'notes': it is suspended",
+        "cannot reach installation 'notes': suspended",
     ]);
 
     // reset the space's stack to before its first pass, and answer a name it may still create to wait until it applies
@@ -2219,7 +2219,7 @@ test("find a package's installation", async () => {
         [
             "CONFLICT",
             "INSTALLATION_CONFLICT",
-            `cannot route package '${ids.package}': installations 'notes', 'other' each serve it`,
+            `cannot route package '${ids.package}': served by installations 'notes', 'other'`,
         ],
     ]);
 });
@@ -2274,7 +2274,7 @@ test("refuse unset settings", async () => {
         [
             "PRECONDITION_FAILED",
             "SETTING_BLOCKED",
-            `cannot read setting '${ids.package}/region': it has no default and is not set`,
+            `cannot read setting '${ids.package}/region': missing default and value`,
         ],
         null,
     ]);

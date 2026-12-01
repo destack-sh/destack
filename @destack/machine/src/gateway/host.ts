@@ -39,7 +39,7 @@ class PathPattern {
         if (!text.startsWith("/") || text.split("*").length > 2) {
             throw MachineError.of(
                 "SITE_RULE_INVALID",
-                `'${file}' path '${text}' is invalid: it must be absolute with at most one splat`,
+                `'${file}' path '${text}' is invalid: must be absolute with at most one splat`,
             );
         }
 
@@ -60,7 +60,7 @@ class PathPattern {
         } catch (error) {
             throw MachineError.of(
                 "SITE_RULE_INVALID",
-                `'${file}' path '${text}' is invalid: it must be absolute with at most one splat`,
+                `'${file}' path '${text}' is invalid: must be absolute with at most one splat`,
                 {
                     cause: error,
                 },
@@ -397,7 +397,7 @@ export class StaticHost {
             if (destination === "" || rest.length > 0 || !REDIRECT_STATUSES.has(code)) {
                 throw MachineError.of(
                     "SITE_RULE_INVALID",
-                    `'${REDIRECTS_FILE}' line '${line}' is invalid: it must be a source, a destination and a redirect status`,
+                    `'${REDIRECTS_FILE}' line '${line}' is invalid: must be a source, a destination and a redirect status`,
                 );
             }
 
@@ -439,7 +439,7 @@ export class StaticHost {
             else {
                 throw MachineError.of(
                     "SITE_RULE_INVALID",
-                    `'${HEADERS_FILE}' line '${line}' is invalid: it must sit under a rule and have a name`,
+                    `'${HEADERS_FILE}' line '${line}' is invalid: must sit under a rule and have a name`,
                 );
             }
         }

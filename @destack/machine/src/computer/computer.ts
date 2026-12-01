@@ -277,7 +277,7 @@ export class Computer implements AsyncDisposable {
                     started.reject(
                         MachineError.of(
                             "MACHINE_UNAVAILABLE",
-                            "the machine is unavailable: it stopped while starting",
+                            "the machine is unavailable: stopped while starting",
                         ),
                     ),
                 );
@@ -574,7 +574,7 @@ export class Computer implements AsyncDisposable {
                     if (lock === undefined) {
                         throw MachineError.of(
                             "MACHINE_BLOCKED",
-                            "cannot erase the Destack machine: it is running, so stop it first",
+                            "cannot erase the Destack machine: running, so stop it first",
                         );
                     }
                     await Device.forget(
@@ -1118,7 +1118,7 @@ export class Computer implements AsyncDisposable {
         if (!lock) {
             throw MachineError.of(
                 "MACHINE_BLOCKED",
-                "cannot start the Destack machine: it is already running",
+                "cannot start the Destack machine: already running",
             );
         }
         cleanup.defer(() => lock.close());

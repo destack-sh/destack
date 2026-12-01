@@ -281,7 +281,7 @@ test("start spaces while serving", async () => {
         [
             "SERVICE_UNAVAILABLE",
             "SERVER_UNAVAILABLE",
-            `server '${home.machine.id}' is unavailable: it is stopped: it stopped serving`,
+            `server '${home.machine.id}' is unavailable: stopped: it stopped serving`,
         ],
     ]);
 });

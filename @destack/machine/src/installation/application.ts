@@ -358,7 +358,7 @@ export class ApplicationInstallation {
         if (built.id !== target.packageId) {
             throw StackError.of(
                 "PACKAGE_INVALID",
-                `build is invalid: it is of '${built.name}', which '${target.name}' does not install`,
+                `build is invalid: of '${built.name}', which '${target.name}' does not install`,
             );
         }
 
@@ -860,7 +860,7 @@ export class ApplicationInstallation {
                 const isVersion = Version.safeParse(required).success;
                 if (running !== undefined && isVersion && Version.compare(running, required) < 0) {
                     const { name: owner, version } = requiring;
-                    const message = `cannot deploy '${owner}@${version}': it needs ${name} ${required} or newer, and this machine runs ${running}`;
+                    const message = `cannot deploy '${owner}@${version}': needs ${name} ${required} or newer, and this machine runs ${running}`;
 
                     return StackError.of("RELEASE_BLOCKED", message);
                 }
@@ -978,7 +978,7 @@ export class ApplicationInstallation {
             if (condition.status !== "true") {
                 return StackError.of(
                     "CAPABILITY_BLOCKED",
-                    `cannot use capability '${name}': it needs '${feature.name}': ${condition.message}`,
+                    `cannot use capability '${name}': needs '${feature.name}': ${condition.message}`,
                 );
             }
         }
@@ -1012,7 +1012,7 @@ export class ApplicationInstallation {
             if (release !== undefined && range !== undefined && !Version.meets(release, range)) {
                 return StackError.of(
                     "DEPENDENCY_BLOCKED",
-                    `cannot deploy installation '${target.name}': it needs '${entry.package.name}' at '${range}', but the space runs '${release}'`,
+                    `cannot deploy installation '${target.name}': needs '${entry.package.name}' at '${range}', but the space runs '${release}'`,
                 );
             }
         }
@@ -1533,7 +1533,7 @@ export class ApplicationInstallation {
         if (missing.length > 0) {
             throw StackError.of(
                 "DEFINITION_INVALID",
-                `build of '${build.manifest.package.name}' is invalid: it is missing declarations '${missing.join(", ")}' that its machine binds`,
+                `build of '${build.manifest.package.name}' is invalid: missing declarations '${missing.join(", ")}' that its machine binds`,
             );
         }
 

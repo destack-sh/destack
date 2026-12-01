@@ -595,7 +595,7 @@ class Reconcile {
         if (current.description.sandbox.files !== undefined && !granted.hasFilesystem) {
             throw PackageError.of(
                 "ABILITY_INVALID",
-                `filesystem ability is invalid: the '${current.runtime}' runtime has no filesystem to grant`,
+                `filesystem ability is invalid: missing filesystem in the '${current.runtime}' runtime`,
                 { data: { ability: "files" } },
             );
         }
@@ -623,7 +623,7 @@ class Reconcile {
         if (running === undefined) {
             throw StackError.of(
                 "INSTALLATION_BLOCKED",
-                `cannot start the installation: this machine has no '${this.#current.runtime}' runtime`,
+                `cannot start the installation: missing '${this.#current.runtime}' runtime`,
             );
         }
 
@@ -762,7 +762,7 @@ class Reconcile {
         if (entry.provider === null || entry.reference === null) {
             throw StackError.of(
                 "RESOURCE_UNAVAILABLE",
-                `resource '${entry.id}' is unavailable: it is not provisioned`,
+                `resource '${entry.id}' is unavailable: not provisioned`,
             );
         }
 

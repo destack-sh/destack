@@ -78,7 +78,7 @@ test("refuse an unenrolled machine's account", async () => {
     expect(await refusal(device.account())).toEqual([
         "PRECONDITION_FAILED",
         "ENROLLMENT_BLOCKED",
-        "cannot use this machine: it is not enrolled as a self-hosted machine, so sign in to enroll it",
+        "cannot use this machine: not enrolled as a self-hosted machine, so sign in to enroll it",
     ]);
 });
 

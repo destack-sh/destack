@@ -187,7 +187,7 @@ export class Builder {
             if (local === undefined && !this.#machine.isRunner) {
                 throw MachineError.of(
                     "BUILD_BLOCKED",
-                    `cannot build commit '${source.commit}': no checkout of this machine has it, and it runs no space's work`,
+                    `cannot build commit '${source.commit}': missing checkout and space work`,
                 );
             }
 
@@ -197,7 +197,7 @@ export class Builder {
         else {
             throw MachineError.of(
                 "RELEASE_INVALID",
-                `build '${input.id}' is invalid: it is a release and compiles nothing`,
+                `build '${input.id}' is invalid: already a release`,
             );
         }
     }

@@ -247,7 +247,7 @@ export function implementBuild(options: BuildOptions) {
                     if (source.kind !== "commit") {
                         throw StackError.of(
                             "RELEASE_BLOCKED",
-                            `cannot publish build '${context.target.id}': it is a release`,
+                            `cannot publish build '${context.target.id}': a release`,
                         );
                     }
 
@@ -291,7 +291,7 @@ async function cancel(
     if (Build.isFinished(target)) {
         throw StackError.of(
             "BUILD_BLOCKED",
-            `cannot cancel build '${target.id}': it is '${target.state}'`,
+            `cannot cancel build '${target.id}': '${target.state}'`,
         );
     }
 

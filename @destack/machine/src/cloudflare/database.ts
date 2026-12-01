@@ -130,7 +130,7 @@ export class DurableObjectSpaceDatabaseHost implements DatabaseHost {
         if ((await this.#object(record)) !== undefined) {
             throw StackError.of(
                 "DATABASE_DENIED",
-                `database '${record.id}' is forbidden: only the workload of its installation's facet can open it`,
+                `database '${record.id}' is forbidden: facet workload only`,
             );
         }
 
@@ -179,7 +179,7 @@ export class DurableObjectSpaceDatabaseHost implements DatabaseHost {
         if (store === undefined) {
             throw MachineError.of(
                 "COPY_CREDENTIAL_UNAUTHENTICATED",
-                "authentication required: no copy in progress has this credential",
+                "authentication required: unknown copy credential",
             );
         }
 

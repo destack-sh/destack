@@ -258,7 +258,7 @@ export class InstallationOriginServer {
         if (request === undefined) {
             throw MachineError.of(
                 "REQUEST_INVALID",
-                "request is invalid: it must name a space, or an installation's view in a space",
+                "request is invalid: must name a space, or an installation's view in a space",
             );
         }
 
@@ -341,7 +341,7 @@ export class InstallationOriginServer {
         if (posted === null) {
             throw MachineError.of(
                 "LAUNCH_TOKEN_REQUIRED",
-                `'${TOKEN_PARAMETER}' is required: the launch request is missing it`,
+                `launch request '${TOKEN_PARAMETER}' is required`,
             );
         }
 
@@ -355,7 +355,7 @@ export class InstallationOriginServer {
         if (!back.success) {
             throw MachineError.of(
                 "REQUEST_INVALID",
-                "request is invalid: it must return to a path of its own origin",
+                "request is invalid: must return to a path of its own origin",
             );
         }
 
@@ -380,7 +380,7 @@ export class InstallationOriginServer {
         } else {
             throw MachineError.of(
                 "REQUEST_INVALID",
-                "request is invalid: it must ask for a permission or an assurance",
+                "request is invalid: must ask for a permission or an assurance",
             );
         }
     }
@@ -669,7 +669,7 @@ export class InstallationOriginServer {
         if (following === null) {
             throw MachineError.of(
                 "REVISION_UNAVAILABLE",
-                `'${found.name}' is unavailable: it has no revision to serve yet`,
+                `'${found.name}' is unavailable: missing revision to serve yet`,
             );
         }
 
@@ -1291,7 +1291,7 @@ export class InstallationOriginServer {
             if (page.visitor.kind !== "person") {
                 throw MachineError.of(
                     "INSTALLATION_DENIED",
-                    `development of '${found.name}' is forbidden: only a signed-in person can read it`,
+                    `development of '${found.name}' is forbidden: signed-in people only`,
                 );
             }
 
@@ -1814,7 +1814,7 @@ export class InstallationOriginServer {
         } catch (error) {
             throw MachineError.of(
                 "PATH_INVALID",
-                `path '${url.pathname}' is invalid: it does not decode`,
+                `path '${url.pathname}' is invalid: does not decode`,
                 {
                     cause: error,
                 },
@@ -1900,7 +1900,7 @@ export class InstallationOriginServer {
         if (!parsed.success) {
             throw MachineError.of(
                 "REGISTRATION_INVALID",
-                "registration is invalid: it does not match its schema",
+                "registration is invalid: does not match its schema",
                 {
                     cause: parsed.error,
                 },
@@ -1920,7 +1920,7 @@ export class InstallationOriginServer {
         if (!isSame) {
             throw MachineError.of(
                 "ORIGIN_DENIED",
-                "page origin is forbidden: it can only be called from the page itself",
+                "page origin is forbidden: can only be called from the page itself",
             );
         }
     }
@@ -1940,7 +1940,7 @@ export class InstallationOriginServer {
         } catch (error) {
             throw MachineError.of(
                 "TARGET_INVALID",
-                `the '${TARGET_PARAMETER}' parameter is invalid: it is not JSON`,
+                `the '${TARGET_PARAMETER}' parameter is invalid: not JSON`,
                 {
                     cause: error,
                 },
@@ -1950,7 +1950,7 @@ export class InstallationOriginServer {
         if (!parsed.success) {
             throw MachineError.of(
                 "TARGET_INVALID",
-                `the '${TARGET_PARAMETER}' parameter is invalid: it is not an object`,
+                `the '${TARGET_PARAMETER}' parameter is invalid: not an object`,
             );
         }
 

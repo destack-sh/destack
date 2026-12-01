@@ -1172,7 +1172,7 @@ test("serve link-shared objects", async () => {
             "FORBIDDEN",
             "LINK_SECRET_DENIED",
             403,
-            "link secret is forbidden: it does not match",
+            "link secret is forbidden: does not match",
             "@destack/access",
         ),
         withLink: "Roadmap",
@@ -1315,7 +1315,7 @@ test("scope a page's calls", async () => {
                 status: 403,
                 reason: "GRANT_DENIED",
                 domain: "@destack/object",
-                message: `'read' on installation '${installation.id}' is forbidden: grant '${page.grant.id}' does not give it`,
+                message: `'read' on installation '${installation.id}' is forbidden: outside grant '${page.grant.id}'`,
                 data: {
                     permission: stackObject.installation.permission("read"),
                     object: stackObject.installation.reference(home.spaceId, installation.id),
@@ -1327,7 +1327,7 @@ test("scope a page's calls", async () => {
             "FORBIDDEN",
             "ORIGIN_DENIED",
             403,
-            "page origin is forbidden: it can only be called from the page itself",
+            "page origin is forbidden: can only be called from the page itself",
         ),
         unshared: [],
     });
@@ -1387,7 +1387,7 @@ test("upload a file from a page", async () => {
             "FORBIDDEN",
             "ORIGIN_DENIED",
             403,
-            "page origin is forbidden: it can only be called from the page itself",
+            "page origin is forbidden: can only be called from the page itself",
         ),
     });
 });
@@ -1442,7 +1442,7 @@ test("end calls on revocation", async () => {
         signedOut: [
             "BAD_REQUEST",
             "GRANT_INVALID",
-            "the token endpoint refused the request: invalid_grant: cannot use client: it is revoked",
+            "the token endpoint refused the request: invalid_grant: cannot use client: revoked",
         ],
     });
 });
@@ -1598,7 +1598,7 @@ test("scope the start page's calls", async () => {
             status: 403,
             reason: "GRANT_DENIED",
             domain: "@destack/object",
-            message: `'revoke' on client '${client}' is forbidden: grant '${page.grant.id}' does not give it`,
+            message: `'revoke' on client '${client}' is forbidden: outside grant '${page.grant.id}'`,
             data: {
                 permission: accountObject.client.permission("revoke"),
                 object: accountObject.client.reference(owner.id, client),

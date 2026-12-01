@@ -134,7 +134,7 @@ export const MachineError = Object.assign(machineError, {
     unenrolled(action: string) {
         return machineError.of(
             "ENROLLMENT_BLOCKED",
-            `cannot run '${action}': it needs an enrolled machine, so sign in on this machine first`,
+            `cannot run '${action}': needs an enrolled machine, so sign in on this machine first`,
         );
     },
 });

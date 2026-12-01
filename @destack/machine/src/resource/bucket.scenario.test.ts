@@ -164,6 +164,6 @@ test("connect a workload to its bucket", async () => {
         code: "FORBIDDEN",
         reason: "BUCKET_DENIED",
         domain: "@destack/machine",
-        message: `bucket '${UNBOUND_ID}' is forbidden: this installation does not bind it`,
+        message: `bucket '${UNBOUND_ID}' is forbidden: unbound`,
     });
 });

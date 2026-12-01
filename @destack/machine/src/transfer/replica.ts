@@ -135,7 +135,7 @@ export class SpaceReplica {
         if (!isComplete) {
             throw StackError.of(
                 "CAPTURE_UNAVAILABLE",
-                "space capture is unavailable: it stopped before its end",
+                "space capture is unavailable: stopped before its end",
             );
         }
 

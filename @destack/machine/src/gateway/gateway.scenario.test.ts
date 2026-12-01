@@ -599,7 +599,7 @@ test("wait for a deploying installation", async () => {
         ],
         [
             "1",
-            `SERVICE_UNAVAILABLE: DEPLOYMENT_UNAVAILABLE: deployment of installation '${ids.notes}' is unavailable: it is starting`,
+            `SERVICE_UNAVAILABLE: DEPLOYMENT_UNAVAILABLE: deployment of installation '${ids.notes}' is unavailable: starting`,
         ],
     ]);
 });
@@ -648,7 +648,7 @@ test("relay an instance's OTLP export", async () => {
         {},
         "UNAUTHORIZED: INSTANCE_SECRET_UNAUTHENTICATED: authentication required: the instance secret is invalid",
         "NOT_FOUND: SIGNAL_NOT_FOUND: OTLP signal at this path not found",
-        "BAD_REQUEST: BODY_INVALID: 'an OTLP/JSON logs export' is invalid: it is not JSON",
+        "BAD_REQUEST: BODY_INVALID: 'an OTLP/JSON logs export' is invalid: not JSON",
         [["traces", { resourceSpans: [] }]],
     ]);
 });
@@ -1371,7 +1371,7 @@ test("resolve workload addresses", async () => {
             audience: stackPackage.id,
         },
         `NOT_FOUND: PACKAGE_MOUNT_NOT_FOUND: package mount '/notes/list' of installation '${peer}' not found`,
-        `FORBIDDEN: INSTALLATION_DENIED: installation '${unbound}' is forbidden: this installation does not bind it`,
+        `FORBIDDEN: INSTALLATION_DENIED: installation '${unbound}' is forbidden: unbound`,
         {
             kind: "remote",
             scope: example,
@@ -1404,7 +1404,7 @@ test("resolve workload addresses", async () => {
             url: `https://destack.cloud/${ACCOUNT_PACKAGE}`,
             audience: ACCOUNT_PACKAGE,
         },
-        "FORBIDDEN: ADDRESS_DENIED: 'tasks' is forbidden: this installation does not bind it",
+        "FORBIDDEN: ADDRESS_DENIED: 'tasks' is forbidden: unbound",
         `NOT_FOUND: INSTALLATION_NOT_FOUND: installation 'notes' of '${OTHER_PACKAGE}' in '${ids.space}' not found`,
     ]);
 });
@@ -1532,11 +1532,7 @@ test("resolve bound connections", async () => {
         lent,
     }).toEqual({
         resolved: ["https://api.example.com/v1/items", "https://api.other.com/items"],
-        unbound: [
-            "FORBIDDEN",
-            "ADDRESS_DENIED",
-            `'${unbound}' is forbidden: this installation does not bind it`,
-        ],
+        unbound: ["FORBIDDEN", "ADDRESS_DENIED", `'${unbound}' is forbidden: unbound`],
         lent: [
             [first.id, run.installationId],
             [second.id, run.installationId],

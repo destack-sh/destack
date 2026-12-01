@@ -75,7 +75,7 @@ export const WorkingTree = Object.assign(shape, {
         if (below === undefined) {
             throw MachineError.of(
                 "OUTSIDE_CHECKOUT_INVALID",
-                "package directory is invalid: it is outside the checkout",
+                "package directory is invalid: outside the checkout",
             );
         }
 

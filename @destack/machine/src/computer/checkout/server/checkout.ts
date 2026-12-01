@@ -176,7 +176,7 @@ export class CheckoutServer {
                         if (context.input.of === "head" && commit !== head) {
                             throw MachineError.of(
                                 "CHANGES_BLOCKED",
-                                `cannot push the HEAD of '${root}': it has uncommitted changes, so commit them first`,
+                                `cannot push the HEAD of '${root}': has uncommitted changes, so commit them first`,
                             );
                         }
                         const reference = GitReference.checkout(this.machine.id, id);
@@ -519,7 +519,7 @@ export class CheckoutServer {
         if (!id.success) {
             throw MachineError.of(
                 "TARGET_INVALID",
-                `'${url.pathname}' is invalid: it names no installation`,
+                `'${url.pathname}' is invalid: missing installation`,
             );
         }
 

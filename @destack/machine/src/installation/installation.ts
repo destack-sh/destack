@@ -461,7 +461,7 @@ async function refuseDependents(
     if (dependent !== undefined) {
         throw StackError.of(
             "DEPENDENT_BLOCKED",
-            `cannot uninstall '${target.name}': '${dependent.name}' needs it`,
+            `cannot uninstall '${target.name}': needed by '${dependent.name}'`,
         );
     }
 }
@@ -616,7 +616,7 @@ async function request(
     if (revision === undefined) {
         throw StackError.of(
             "PERMISSION_DENIED",
-            `permission '${key}' is forbidden: '${target.name}' applies no revision declaring it`,
+            `permission '${key}' is forbidden: undeclared by '${target.name}'`,
         );
     }
     const built = await Build.require(context, Installation.space(target), revision.build.id);
@@ -639,7 +639,7 @@ async function request(
     if (Object.keys(asked).length === 0) {
         throw StackError.of(
             "PERMISSION_DENIED",
-            `permission '${key}' is forbidden: '${target.name}' never asks a person for it`,
+            `permission '${key}' is forbidden: never asked by '${target.name}'`,
         );
     }
 

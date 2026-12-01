@@ -116,14 +116,14 @@ test("reconcile routes on hostnames", async () => {
             installation: [
                 "BAD_REQUEST",
                 "DECLARATION_INVALID",
-                `installation '${fixture.installations.get(second)}' is invalid: it is unknown`,
+                `installation '${fixture.installations.get(second)}' is invalid: unknown`,
             ],
             // declare the same path in another space, whose route waits for the name
             path: undefined,
             both: [
                 "BAD_REQUEST",
                 "ROUTE_INVALID",
-                "route rule is invalid: it must either redirect or have an entry",
+                "route rule is invalid: must either redirect or have an entry",
             ],
             uninstalled: [
                 "BAD_REQUEST",
@@ -133,7 +133,7 @@ test("reconcile routes on hostnames", async () => {
             pattern: [
                 "BAD_REQUEST",
                 "ROUTE_INVALID",
-                "pattern '(' for 'v' is invalid: it must be a URL pattern",
+                "pattern '(' for 'v' is invalid: must be a URL pattern",
             ],
         },
         foreign: {

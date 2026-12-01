@@ -546,7 +546,7 @@ async function selectBuild(
             const { message } = present(selected.failure, `the failure of build '${selected.id}'`);
             throw StackError.of(
                 "BUILD_BLOCKED",
-                `cannot deploy build '${selected.id}' of '${installed.name}': it failed: ${message}`,
+                `cannot deploy build '${selected.id}' of '${installed.name}': failed: ${message}`,
             );
         }
 
@@ -634,7 +634,7 @@ async function mainState(
         if (type === undefined) {
             throw StackError.of(
                 "PACKAGE_INVALID",
-                `package '${released.name}' is invalid: it follows ${followedType.type} objects of '${followedType.packageId}', which this machine does not know`,
+                `package '${released.name}' is invalid: follows ${followedType.type} objects of '${followedType.packageId}', which this machine does not know`,
             );
         }
 

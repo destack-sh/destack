@@ -481,11 +481,9 @@ export class PartitionObject {
         const serving = (): Space => {
             // refuse a space still starting, asking the caller to retry
             if (served === undefined) {
-                throw MachineError.of(
-                    "SPACE_UNAVAILABLE",
-                    `'${space}' is unavailable: it is starting`,
-                    { data: { retryAfter: SPACE_RETRY_MILLISECONDS } },
-                );
+                throw MachineError.of("SPACE_UNAVAILABLE", `'${space}' is unavailable: starting`, {
+                    data: { retryAfter: SPACE_RETRY_MILLISECONDS },
+                });
             }
 
             return served;
@@ -579,7 +577,7 @@ export class PartitionObject {
                 else if (partition !== undefined) {
                     throw MachineError.of(
                         "PARTITION_TOKEN_DENIED",
-                        "universe token is forbidden: it is bound to another partition",
+                        "universe token is forbidden: bound to another partition",
                     );
                 }
 
@@ -590,7 +588,7 @@ export class PartitionObject {
                 if (access.authentication === "machine") {
                     throw MachineError.of(
                         "OWNER_DENIED",
-                        "machine procedure is forbidden: no owner can call a cloud machine's machine procedures",
+                        "machine procedure is forbidden: owner calls unsupported on cloud machines",
                     );
                 }
             },

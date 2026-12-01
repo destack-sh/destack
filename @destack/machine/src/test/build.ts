@@ -225,7 +225,7 @@ export function evaluateStack(
     if (exported === undefined) {
         throw StackError.of(
             "DEFINITION_INVALID",
-            `stack '${name}' is invalid: the stack package does not export it`,
+            `stack '${name}' is invalid: missing export in the stack package`,
         );
     }
 

@@ -342,7 +342,7 @@ test("push a build to the registry", async () => {
         unfinished: [
             "SERVICE_UNAVAILABLE",
             "BUILD_UNAVAILABLE",
-            `build '${created.id}' is unavailable: it is 'running'`,
+            `build '${created.id}' is unavailable: 'running'`,
         ],
         asRunner: [
             "FORBIDDEN",
@@ -405,11 +405,7 @@ test("fail a build", async () => {
         ),
     ]).toEqual([
         ["failed", failure],
-        [
-            "PRECONDITION_FAILED",
-            "BUILD_BLOCKED",
-            `cannot cancel build '${created.id}': it is 'failed'`,
-        ],
+        ["PRECONDITION_FAILED", "BUILD_BLOCKED", `cannot cancel build '${created.id}': 'failed'`],
     ]);
 });
 
@@ -439,6 +435,6 @@ test("refuse a space without a runner", async () => {
     const unplaced = await refusal(create(false, Commit.parse("d".repeat(40))));
     expect([placed.runner, unplaced]).toEqual([
         principal.machine.reference(Scope.universe.id, fixture.machine.id),
-        ["PRECONDITION_FAILED", "RUNNER_BLOCKED", "cannot run the work: this space has no runner"],
+        ["PRECONDITION_FAILED", "RUNNER_BLOCKED", "cannot run the work: missing runner"],
     ]);
 });

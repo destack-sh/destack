@@ -254,7 +254,7 @@ function requireWriter(context: BucketContext): void {
     if (BucketSpec.parse(target.spec).write === "package" && !isItself) {
         throw StackError.of(
             "SPACE_ONLY_DENIED",
-            `bucket '${target.id}' is forbidden: only the space can write it`,
+            `bucket '${target.id}' is forbidden: space writes only`,
         );
     }
 }
@@ -303,7 +303,7 @@ function requireMetadata(metadata: Readonly<Record<string, string>>): void {
     if (BucketCustomMetadata.bytes(metadata) > MAX_CUSTOM_METADATA_BYTES) {
         throw StackError.of(
             "METADATA_INVALID",
-            `custom metadata is invalid: it must take at most ${MAX_CUSTOM_METADATA_BYTES} bytes`,
+            `custom metadata is invalid: must take at most ${MAX_CUSTOM_METADATA_BYTES} bytes`,
         );
     }
 }

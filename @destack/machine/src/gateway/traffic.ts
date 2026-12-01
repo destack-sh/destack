@@ -138,7 +138,7 @@ export class Traffic {
             if (sum?.aggregationTemporality !== DELTA) {
                 throw MachineError.of(
                     "METRIC_INVALID",
-                    `'${PROCESS_CPU_TIME}' is invalid: it must be a delta sum`,
+                    `'${PROCESS_CPU_TIME}' is invalid: must be a delta sum`,
                 );
             }
 
@@ -149,7 +149,7 @@ export class Traffic {
                 if (seconds === undefined) {
                     throw MachineError.of(
                         "POINT_WITHOUT_VALUE_INVALID",
-                        `a point of '${PROCESS_CPU_TIME}' is invalid: it has no value`,
+                        `a point of '${PROCESS_CPU_TIME}' is invalid: missing value`,
                     );
                 }
 

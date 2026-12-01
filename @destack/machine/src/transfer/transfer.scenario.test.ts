@@ -498,7 +498,7 @@ test("move a space between computers", async () => {
                 defined: true,
                 code: "SERVICE_UNAVAILABLE",
                 status: 503,
-                message: "the machine is unavailable: it is disconnected",
+                message: "the machine is unavailable: disconnected",
                 reason: "MACHINE_UNAVAILABLE",
                 domain: "@destack/relay",
             },
@@ -627,7 +627,7 @@ test("authorize a move by step-up", async () => {
         revoked: [
             "UNAUTHORIZED",
             "KEY_UNAUTHENTICATED",
-            "authentication required: the machine token's key is no longer valid",
+            "authentication required: machine token key revoked",
         ],
     });
 });
@@ -938,12 +938,12 @@ test("refuse unauthorized transfers", async () => {
         [
             "BAD_REQUEST",
             "MACHINE_INVALID",
-            `machine '${UNKNOWN_MACHINE}' is invalid: it is not a standing machine of the space's account or one hosting it`,
+            `machine '${UNKNOWN_MACHINE}' is invalid: not a standing machine of the space's account or one hosting it`,
         ],
         [
             "BAD_REQUEST",
             "MACHINE_INVALID",
-            `machine '${foreign}' is invalid: it is not a standing machine of the space's account or one hosting it`,
+            `machine '${foreign}' is invalid: not a standing machine of the space's account or one hosting it`,
         ],
     ]);
 });
@@ -1156,7 +1156,7 @@ test("cancel a fenced transfer", async () => {
         again: [
             "PRECONDITION_FAILED",
             "TRANSFER_BLOCKED",
-            `cannot cancel transfer '${created.id}': it has ended`,
+            `cannot cancel transfer '${created.id}': has ended`,
         ],
     });
 });

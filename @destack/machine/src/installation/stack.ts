@@ -265,7 +265,7 @@ export class StackInstallation {
         if (revision.installation.id !== stack.id || !definition) {
             throw StackError.of(
                 "DEFINITION_INVALID",
-                "revision is invalid: it is not an evaluated revision of this stack",
+                "revision is invalid: not an evaluated revision of this stack",
             );
         }
 
@@ -398,7 +398,7 @@ async function appliedDefinition(
     if (definition === undefined || definition === null) {
         throw StackError.of(
             "DEFINITION_INVALID",
-            "stack is invalid: it has no applied evaluated revision",
+            "stack is invalid: missing applied evaluated revision",
         );
     }
 

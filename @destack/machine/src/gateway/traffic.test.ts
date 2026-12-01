@@ -50,11 +50,11 @@ test("count export CPU time", async () => {
     const count = (exported: typeof bare) =>
         refusal(Promise.resolve().then(() => traffic.countMetrics(SPACE, INSTALLATION, exported)));
     expect([await count(cumulative), await count(bare)]).toEqual([
-        ["BAD_REQUEST", "METRIC_INVALID", "'process.cpu.time' is invalid: it must be a delta sum"],
+        ["BAD_REQUEST", "METRIC_INVALID", "'process.cpu.time' is invalid: must be a delta sum"],
         [
             "BAD_REQUEST",
             "POINT_WITHOUT_VALUE_INVALID",
-            "a point of 'process.cpu.time' is invalid: it has no value",
+            "a point of 'process.cpu.time' is invalid: missing value",
         ],
     ]);
     expect(Traffic.readings(traffic.take())).toEqual([

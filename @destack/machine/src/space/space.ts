@@ -2182,7 +2182,7 @@ export class Space {
                     "unix" in address ? address.unix : `${address.hostname}:${address.port}`;
                 throw StackError.of(
                     "NETWORK_DENIED",
-                    `network access to '${target}' is forbidden: installation '${name}' declares no access to it`,
+                    `network access to '${target}' is forbidden: undeclared by installation '${name}'`,
                 );
             }
 
@@ -2235,7 +2235,7 @@ export class Space {
                 if (allow(address)) {
                     throw StackError.of(
                         "NETWORK_DENIED",
-                        `WebSocket to '${address.hostname}' is forbidden: installation '${name}' lists no such name`,
+                        `WebSocket to '${address.hostname}' is forbidden: not listed by installation '${name}'`,
                     );
                 }
 
@@ -2244,7 +2244,7 @@ export class Space {
             resolve: async (hostname) => {
                 throw StackError.of(
                     "NETWORK_DENIED",
-                    `name resolution of '${hostname}' is forbidden: installation '${name}' resolves no names, only its fetches and connections do`,
+                    `name resolution of '${hostname}' is forbidden: fetches and connections only for installation '${name}'`,
                 );
             },
         };
@@ -2828,7 +2828,7 @@ export class Space {
         if (!(await isInstantiated())) {
             throw MachineError.of(
                 "SPACE_UNAVAILABLE",
-                `space '${this.id}' is unavailable: it is starting`,
+                `space '${this.id}' is unavailable: starting`,
                 {
                     data: { retryAfter: SPACE_RETRY_MILLISECONDS },
                 },
@@ -3113,7 +3113,7 @@ export class Space {
             const { status, reason } = this.health;
             throw MachineError.of(
                 "INSTALLATION_UNAVAILABLE",
-                `installation '${name}' of space '${this.id}' is unavailable: it serves nothing yet, as the space is ${status} ('${reason}')`,
+                `installation '${name}' of space '${this.id}' is unavailable: serves nothing yet, as the space is ${status} ('${reason}')`,
             );
         }
     }
@@ -3280,7 +3280,7 @@ export class Space {
     runner(): Identifier<"machine"> {
         // refuse work no machine of the space runs
         if (!this.machine.isRunner) {
-            throw StackError.of("RUNNER_BLOCKED", "cannot run the work: this space has no runner");
+            throw StackError.of("RUNNER_BLOCKED", "cannot run the work: missing runner");
         }
 
         return this.machine.id;
@@ -3324,7 +3324,7 @@ export class Space {
             if (!response.ok) {
                 throw MachineError.of(
                     "TELEMETRY_UNAVAILABLE",
-                    `the telemetry receiver is unavailable: it refused a '${signal}' export with ${response.status} '${answer}'`,
+                    `the telemetry receiver is unavailable: refused a '${signal}' export with ${response.status} '${answer}'`,
                 );
             }
         }

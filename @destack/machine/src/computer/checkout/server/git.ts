@@ -312,7 +312,7 @@ export class Git {
         if (!isAbsolute(directory)) {
             throw MachineError.of(
                 "RELATIVE_DIRECTORY_INVALID",
-                "checkout directory is invalid: it must be absolute",
+                "checkout directory is invalid: must be absolute",
             );
         }
     }

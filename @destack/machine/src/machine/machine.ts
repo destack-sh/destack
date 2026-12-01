@@ -1114,7 +1114,7 @@ export class Machine {
         if (!principal.machine.is(subject)) {
             throw MachineError.of(
                 "TOKEN_WITHOUT_MACHINE_UNAUTHENTICATED",
-                "authentication required: a machine key's token has no machine",
+                "authentication required: missing machine",
             );
         }
 
@@ -1153,7 +1153,7 @@ export class Machine {
             }
             throw ObjectError.of(
                 "SERVER_UNAVAILABLE",
-                `space '${space}' is unavailable: it cannot start: ${Failure.of(error).message}`,
+                `space '${space}' is unavailable: cannot start: ${Failure.of(error).message}`,
                 { data: {}, cause: error },
             );
         });

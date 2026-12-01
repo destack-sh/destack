@@ -38,7 +38,7 @@ export class MachineTail {
         if (!response.ok) {
             throw MachineError.of(
                 "TRACE_UNAVAILABLE",
-                `space '${scope}' is unavailable: it rejected traced work with ${response.status} '${answer}'`,
+                `space '${scope}' is unavailable: rejected traced work with ${response.status} '${answer}'`,
             );
         }
     }

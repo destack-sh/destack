@@ -734,7 +734,7 @@ export class BunRuntime implements Runtime {
         if (!isRunning) {
             throw MachineError.of(
                 "RELEASE_INVALID",
-                `release '${name}@${version}' is invalid: it has no ${BUN_RUNTIME} output`,
+                `release '${name}@${version}' is invalid: missing ${BUN_RUNTIME} output`,
             );
         }
 
@@ -758,7 +758,7 @@ export class BunRuntime implements Runtime {
                 const { name, version } = reader.manifest.package;
                 throw MachineError.of(
                     "RELEASE_INVALID",
-                    `release '${name}@${version}' is invalid: it runs the native addon '${addon.path}', which only host packages may`,
+                    `release '${name}@${version}' is invalid: runs the native addon '${addon.path}', which only host packages may`,
                 );
             }
         }
@@ -844,7 +844,7 @@ export class BunRuntime implements Runtime {
             if (first === undefined) {
                 throw MachineError.of(
                     "RUNNER_UNAVAILABLE",
-                    "the workload runner is unavailable: it did not start serving",
+                    "the workload runner is unavailable: did not start serving",
                 );
             }
 

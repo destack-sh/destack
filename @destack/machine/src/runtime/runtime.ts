@@ -265,7 +265,7 @@ export const InstanceSpec = {
         if (output === undefined || entrypoint === undefined || path === undefined) {
             throw StackError.of(
                 "OUTPUT_ENTRY_BLOCKED",
-                `cannot start workload '${spec.workload}': output '${spec.output}' has no entry for it`,
+                `cannot start workload '${spec.workload}': missing entry in output '${spec.output}'`,
             );
         }
 
@@ -431,7 +431,7 @@ export class InstanceRegistry<
         if (running === undefined) {
             throw StackError.of(
                 "INSTANCE_UNAVAILABLE",
-                `instance '${instanceId}' is unavailable: it is not running`,
+                `instance '${instanceId}' is unavailable: not running`,
             );
         }
 
@@ -500,7 +500,7 @@ function bindings(spec: InstanceSpec, egress: string, secret: string): WorkloadS
         if (resource.packageId !== running.id) {
             throw StackError.of(
                 "RESOURCE_BLOCKED",
-                `cannot bind resource '${resource.id}': it does not bind a resource of '${running.name}'`,
+                `cannot bind resource '${resource.id}': does not bind a resource of '${running.name}'`,
             );
         }
 

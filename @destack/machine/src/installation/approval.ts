@@ -173,7 +173,7 @@ export class Approval {
         if (rejected !== undefined) {
             throw StackError.of(
                 "PLAN_BLOCKED",
-                `cannot approve plan '${digest}': it was rejected, so change the installation for another plan`,
+                `cannot approve plan '${digest}': was rejected, so change the installation for another plan`,
             );
         }
     }
@@ -267,10 +267,7 @@ export class Approval {
     ): Promise<string> {
         // refuse approving without a waiting plan
         if (plan === null) {
-            throw StackError.of(
-                "PLAN_BLOCKED",
-                "cannot approve the plan: no plan is waiting for approval",
-            );
+            throw StackError.of("PLAN_BLOCKED", "cannot approve the plan: not awaiting approval");
         }
 
         // refuse a plan other than the reviewed one

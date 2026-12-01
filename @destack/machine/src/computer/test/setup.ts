@@ -150,7 +150,7 @@ async function setup(
                             const recorded = built[member];
                             if (recorded !== undefined && recorded !== memberImage) {
                                 throw new TypeError(
-                                    `member '${member}' is invalid: it has images '${recorded}' and '${memberImage}'`,
+                                    `member '${member}' is invalid: has images '${recorded}' and '${memberImage}'`,
                                 );
                             }
                             built[member] = memberImage;

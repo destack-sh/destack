@@ -70,17 +70,17 @@ test("refuse invalid redirects", async () => {
         [
             "BAD_REQUEST",
             "SITE_RULE_INVALID",
-            "'_redirects' line '/a /b 200' is invalid: it must be a source, a destination and a redirect status",
+            "'_redirects' line '/a /b 200' is invalid: must be a source, a destination and a redirect status",
         ],
         [
             "BAD_REQUEST",
             "SITE_RULE_INVALID",
-            "'_redirects' path '/a/*/b/*' is invalid: it must be absolute with at most one splat",
+            "'_redirects' path '/a/*/b/*' is invalid: must be absolute with at most one splat",
         ],
         [
             "BAD_REQUEST",
             "SITE_RULE_INVALID",
-            "'_headers' line '  Cache-Control: no-store' is invalid: it must sit under a rule and have a name",
+            "'_headers' line '  Cache-Control: no-store' is invalid: must sit under a rule and have a name",
         ],
     ]);
 });

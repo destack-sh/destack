@@ -260,7 +260,7 @@ test("refuse invalid keys", async () => {
     expect(await refusal(client.files({ ...bucket, cursor: "unissued", limit: 10 }))).toEqual([
         "BAD_REQUEST",
         "ARGUMENT_INVALID",
-        "file listing cursor is invalid: it does not come from this listing",
+        "file listing cursor is invalid: does not come from this listing",
     ]);
 
     // refuse a lease on a key of 600 characters in 1200 UTF-8 bytes
@@ -361,7 +361,7 @@ test("refuse oversized requests", async () => {
     ).toEqual([
         "BAD_REQUEST",
         "METADATA_INVALID",
-        "custom metadata is invalid: it must take at most 2048 bytes",
+        "custom metadata is invalid: must take at most 2048 bytes",
     ]);
     expect(
         await refusal(
@@ -629,7 +629,7 @@ test("refuse non-space writes", async () => {
     const refused = [
         "FORBIDDEN",
         "SPACE_ONLY_DENIED",
-        `bucket '${fixture.bucketId}' is forbidden: only the space can write it`,
+        `bucket '${fixture.bucketId}' is forbidden: space writes only`,
     ];
     expect({ refusals, leased, read: [read.status, await read.text()] }).toEqual({
         refusals: Array.from({ length: 6 }, () => refused),
@@ -667,7 +667,7 @@ test("refuse fenced writes", async () => {
     // transfer the lease once the fence lifts
     await fixture.files.lift();
     const lifted = await fixture.transfer(lease, "first");
-    const fencedMessage = "bucket is unavailable: it is fenced while a transfer copies it";
+    const fencedMessage = "bucket is unavailable: fenced for a transfer";
     const fenced = ["SERVICE_UNAVAILABLE", "BUCKET_UNAVAILABLE", fencedMessage];
     expect({
         leased,

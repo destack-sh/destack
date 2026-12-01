@@ -142,7 +142,7 @@ export class Binder {
                     if (isDeclared) {
                         throw StackError.of(
                             "DATABASE_BLOCKED",
-                            `cannot delete the data of package '${packageId}': an installation declares it`,
+                            `cannot delete the data of package '${packageId}': declared by an installation`,
                         );
                     }
 
@@ -205,7 +205,7 @@ export class Binder {
             if (target.spaceId === plan.stack.scope || declared.version !== undefined) {
                 throw StackError.of(
                     "DEFINITION_INVALID",
-                    `binding of '${target.name}' is invalid: it must select an installation of another space by name, without a version`,
+                    `binding of '${target.name}' is invalid: must select an installation of another space by name, without a version`,
                 );
             }
 
@@ -229,7 +229,7 @@ export class Binder {
             }
             throw StackError.of(
                 "DEFINITION_INVALID",
-                `${target.type} '${target.id}' is invalid: the destination space has no such object`,
+                `${target.type} '${target.id}' is invalid: unknown to the destination space`,
             );
         }
     }
@@ -284,7 +284,7 @@ export class Binder {
         if (unbound !== undefined) {
             throw StackError.of(
                 "RESOURCE_BLOCKED",
-                `cannot install '${unbound.package.name}': it needs ${unbound.kind} '${unbound.name}', so bind one at install`,
+                `cannot install '${unbound.package.name}': needs ${unbound.kind} '${unbound.name}', so bind one at install`,
             );
         }
 
@@ -327,7 +327,7 @@ export class Binder {
             if (row === undefined) {
                 throw StackError.of(
                     "DEFINITION_INVALID",
-                    `binding '${requirement.name}' of '${target.name}' is invalid: it targets unknown ${kind.object.name} '${selected.id}'`,
+                    `binding '${requirement.name}' of '${target.name}' is invalid: targets unknown ${kind.object.name} '${selected.id}'`,
                 );
             }
             const version = kind.version(row, declared.version ?? null);
@@ -336,7 +336,7 @@ export class Binder {
         }
         throw StackError.of(
             "DEFINITION_INVALID",
-            `binding '${requirement.name}' of '${target.name}' is invalid: it selects an unresolved target`,
+            `binding '${requirement.name}' of '${target.name}' is invalid: selects an unresolved target`,
         );
     }
 
@@ -920,7 +920,7 @@ export class Binder {
         if (kind === undefined) {
             throw StackError.of(
                 "DEFINITION_INVALID",
-                `target '${target}' is invalid: it is not an identifier of any bindable kind`,
+                `target '${target}' is invalid: not an identifier of any bindable kind`,
             );
         }
 

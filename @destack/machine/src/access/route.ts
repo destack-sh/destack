@@ -48,7 +48,7 @@ function requireRules(hasInstallation: boolean, rules: readonly RouteRule[]): vo
         if (isRedirect === (rule.entry !== undefined)) {
             throw StackError.of(
                 "ROUTE_INVALID",
-                "route rule is invalid: it must either redirect or have an entry",
+                "route rule is invalid: must either redirect or have an entry",
             );
         }
 
@@ -60,7 +60,7 @@ function requireRules(hasInstallation: boolean, rules: readonly RouteRule[]): vo
         if (invalid !== undefined) {
             throw StackError.of(
                 "ROUTE_INVALID",
-                `pattern '${invalid.value}' for '${invalid.name}' is invalid: it must be a URL pattern`,
+                `pattern '${invalid.value}' for '${invalid.name}' is invalid: must be a URL pattern`,
             );
         }
 

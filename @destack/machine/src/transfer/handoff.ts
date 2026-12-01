@@ -501,7 +501,7 @@ export const SourceHandoff = {
     async requireFenced(database: DatabaseConnection, spaceId: Identifier<"space">): Promise<void> {
         const chain = await Scope.chain(database.snapshot(), spaceId);
         if (Scope.fenced(chain) === undefined) {
-            throw StackError.of("FENCE_BLOCKED", "cannot transfer the space: it is not fenced yet");
+            throw StackError.of("FENCE_BLOCKED", "cannot transfer the space: not fenced yet");
         }
     },
 };

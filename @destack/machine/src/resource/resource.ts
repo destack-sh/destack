@@ -31,7 +31,7 @@ export const installationProvider = {
             if (address === undefined) {
                 throw StackError.of(
                     "DEFINITION_INVALID",
-                    `dependency '${resource.id}' is invalid: it has no address, so bind it in the stack`,
+                    `dependency '${resource.id}' is invalid: missing address, so bind it in the stack`,
                 );
             }
 
@@ -252,7 +252,7 @@ export function appliedDigests(row: Resource): Digest[] {
     if (!isApplied || row.plan !== null) {
         throw StackError.of(
             "PLAN_BLOCKED",
-            `cannot transfer resource '${row.id}': it has not applied its desired states, so approve or reject its plan first`,
+            `cannot transfer resource '${row.id}': desired states not applied, so approve or reject its plan first`,
         );
     }
 

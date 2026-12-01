@@ -70,12 +70,12 @@ test("deny undeclared hosts in process", async () => {
         [
             "FORBIDDEN",
             "NETWORK_DENIED",
-            "network access to 'other.example.com:443' is forbidden: installation 'caller' declares no access to it",
+            "network access to 'other.example.com:443' is forbidden: undeclared by installation 'caller'",
         ],
         [
             "FORBIDDEN",
             "NETWORK_DENIED",
-            "network access to 'smtp.example.com:25' is forbidden: installation 'caller' declares no access to it",
+            "network access to 'smtp.example.com:25' is forbidden: undeclared by installation 'caller'",
         ],
     ]);
 });
@@ -138,7 +138,7 @@ test("follow redirects safely", async () => {
         [
             "FORBIDDEN",
             "ADDRESS_PRIVATE_DENIED",
-            "host 'localhost' is forbidden: it resolves to 'localhost', outside the public network",
+            "host 'localhost' is forbidden: resolves to 'localhost', outside the public network",
         ],
     ]);
 });

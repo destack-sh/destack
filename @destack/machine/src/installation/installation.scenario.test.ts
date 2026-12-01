@@ -663,7 +663,7 @@ test("serve around failing installations", async () => {
         // capture the failed start at the machine, then the reconcile the removed setting refuses
         captured: [
             "installation 'regional' serves nothing: its server did not start",
-            `cannot read setting '${released.id}/region': it has no default and is not set`,
+            `cannot read setting '${released.id}/region': missing default and value`,
         ],
     });
 });

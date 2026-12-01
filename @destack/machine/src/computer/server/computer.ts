@@ -270,7 +270,7 @@ export class ComputerServer {
 
         // forward as that person, refusing a path without a login
         if (!loginId.success) {
-            throw MachineError.of("TARGET_INVALID", `'${pathname}' is invalid: it has no login`);
+            throw MachineError.of("TARGET_INVALID", `'${pathname}' is invalid: missing login`);
         }
         const login = await this.device.signedIn(loginId.data);
         const [kind] = target;
@@ -370,7 +370,7 @@ export class ComputerServer {
                     if (!(await machine.synced(timeout))) {
                         throw ObjectError.of(
                             "REPLICA_UNAVAILABLE",
-                            "the machine's directory is unavailable: it has no complete snapshot yet",
+                            "the machine's directory is unavailable: missing complete snapshot yet",
                             { data: { retryAfter: DIRECTORY_RETRY_MILLISECONDS } },
                         );
                     }
@@ -429,14 +429,14 @@ export class ComputerServer {
         if (target.enrollment?.status === "enrolled") {
             throw MachineError.of(
                 "ENROLLMENT_BLOCKED",
-                "cannot enroll the machine: it is already enrolled",
+                "cannot enroll the machine: already enrolled",
             );
         }
         // refuse a revoked identity
         else if (target.enrollment?.status === "revoked") {
             throw MachineError.of(
                 "MACHINE_BLOCKED",
-                "cannot enroll this machine: it was revoked, and a revoked machine can only enroll as a new machine",
+                "cannot enroll this machine: was revoked, and a revoked machine can only enroll as a new machine",
             );
         }
 

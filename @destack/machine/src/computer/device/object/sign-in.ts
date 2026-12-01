@@ -105,7 +105,7 @@ export const signIn = defineObject(
             if (state.kind !== "waiting") {
                 throw MachineError.of(
                     "SIGN_IN_BLOCKED",
-                    `cannot take a code for sign-in '${call.target.id}': it waits for no code`,
+                    `cannot take a code for sign-in '${call.target.id}': not waiting for a code`,
                 );
             }
 

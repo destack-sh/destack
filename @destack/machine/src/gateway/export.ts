@@ -108,7 +108,7 @@ export class StaticExport {
             if (!this.#paths.has(reference)) {
                 throw MachineError.of(
                     "SITE_INVALID",
-                    `static file '${path}' is invalid: it refers to '${reference}', which the site does not serve`,
+                    `static file '${path}' is invalid: refers to '${reference}', which the site does not serve`,
                 );
             }
         }

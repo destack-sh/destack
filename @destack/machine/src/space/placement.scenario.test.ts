@@ -204,7 +204,7 @@ test("place spaces from their rows", async () => {
             [
                 "BAD_REQUEST",
                 "DEFINITION_INVALID",
-                "stack 'placed' is invalid: it declares 'main', but every space already has it",
+                "stack 'placed' is invalid: 'main' exists in every space",
             ],
         ],
     });

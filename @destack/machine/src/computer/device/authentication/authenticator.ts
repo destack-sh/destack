@@ -172,10 +172,7 @@ export class Authenticator {
                 ),
             );
         if (signedIn === undefined) {
-            throw MachineError.of(
-                "SIGN_IN_UNAUTHENTICATED",
-                "authentication required: no person signed in through the client",
-            );
+            throw MachineError.of("SIGN_IN_UNAUTHENTICATED", "authentication required: signed out");
         }
 
         return principal.user.reference(Scope.universe.id, signedIn.subject);
@@ -213,7 +210,7 @@ export class Authenticator {
         ) {
             throw MachineError.of(
                 "PARTITION_TOKEN_DENIED",
-                "universe token is forbidden: it is bound to another partition",
+                "universe token is forbidden: bound to another partition",
             );
         }
 

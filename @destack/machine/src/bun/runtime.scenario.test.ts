@@ -717,7 +717,7 @@ test("load native addons on hosts only", async () => {
         [
             "BAD_REQUEST",
             "RELEASE_INVALID",
-            "release '@example/native@2026.9.0' is invalid: it runs the native addon 'bun/addon.node', which only host packages may",
+            "release '@example/native@2026.9.0' is invalid: runs the native addon 'bun/addon.node', which only host packages may",
         ],
         "native",
     ]);

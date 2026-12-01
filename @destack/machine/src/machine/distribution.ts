@@ -47,7 +47,7 @@ export class Distribution {
         if (release === undefined) {
             throw StackError.of(
                 "TARGET_BLOCKED",
-                `cannot follow the distribution's release of '${packageId}': this machine provides none`,
+                `cannot follow the distribution's release of '${packageId}': not provided by this machine`,
             );
         }
 

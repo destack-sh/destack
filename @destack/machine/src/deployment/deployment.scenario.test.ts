@@ -659,7 +659,7 @@ test("retain an uninstalled app's tables", async () => {
     expect(await refusal(purge(applied))).toEqual([
         "PRECONDITION_FAILED",
         "DATABASE_BLOCKED",
-        `cannot delete the data of package '${ids.package}': an installation declares it`,
+        `cannot delete the data of package '${ids.package}': declared by an installation`,
     ]);
 
     // uninstall notes: drain its deployment and remove it, keeping its tables as an uninstall keeps data
@@ -1088,7 +1088,7 @@ test("refuse a newer builtin", async () => {
 
     // refuse deploying it
     const message =
-        "cannot deploy '@example/notes@2026.9.0': it needs @example/boxes 2026.10.0 or newer, and this machine runs 2026.9.0";
+        "cannot deploy '@example/notes@2026.9.0': needs @example/boxes 2026.10.0 or newer, and this machine runs 2026.9.0";
     await fixture.simulation.idle();
     const refused = single(fixture.takeRefusals());
     const installed = await readInstalled(database, notes.id);
@@ -1393,7 +1393,7 @@ test("fail files on workerd", async () => {
     ]).toEqual([
         "failed",
         "StartFailed",
-        "filesystem ability is invalid: the 'workerd' runtime has no filesystem to grant",
+        "filesystem ability is invalid: missing filesystem in the 'workerd' runtime",
     ]);
 });
 
@@ -1857,11 +1857,11 @@ test("fail a rejected plan", async () => {
         refused: [
             "PRECONDITION_FAILED",
             "PLAN_BLOCKED",
-            `cannot approve plan '${digest}': it was rejected, so change the installation for another plan`,
+            `cannot approve plan '${digest}': was rejected, so change the installation for another plan`,
         ],
         progress: [
             "failed",
-            `@destack/stack PLAN_BLOCKED: cannot approve plan '${digest}': it was rejected, so change the installation for another plan`,
+            `@destack/stack PLAN_BLOCKED: cannot approve plan '${digest}': was rejected, so change the installation for another plan`,
         ],
         upgraded: false,
     });
@@ -1986,7 +1986,7 @@ test("deploy an entitled capability", async () => {
         [
             "PRECONDITION_FAILED",
             "CAPABILITY_BLOCKED",
-            "cannot use capability 'sync': it needs 'sync': no plan of the account grants feature sync",
+            "cannot use capability 'sync': needs 'sync': no plan of the account grants feature sync",
         ],
     ]);
     const refused = {
@@ -2079,7 +2079,7 @@ test("refuse an excluded range", async () => {
         [
             "PRECONDITION_FAILED",
             "DEPENDENCY_BLOCKED",
-            "cannot deploy installation 'notes': it needs '@example/vault' at '>=2026.10.0', but the space runs '2026.9.0'",
+            "cannot deploy installation 'notes': needs '@example/vault' at '>=2026.10.0', but the space runs '2026.9.0'",
         ],
     ]);
 
@@ -2090,7 +2090,7 @@ test("refuse an excluded range", async () => {
     }).toEqual({
         ready: [
             "failed",
-            "@destack/stack DEPENDENCY_BLOCKED: cannot deploy installation 'notes': it needs '@example/vault' at '>=2026.10.0', but the space runs '2026.9.0'",
+            "@destack/stack DEPENDENCY_BLOCKED: cannot deploy installation 'notes': needs '@example/vault' at '>=2026.10.0', but the space runs '2026.9.0'",
         ],
         installed: [
             ["notes", "requested"],
@@ -2122,7 +2122,7 @@ test("refuse uninstalling a required package", async () => {
         refused: [
             "PRECONDITION_FAILED",
             "DEPENDENT_BLOCKED",
-            "cannot uninstall 'vault': 'notes' needs it",
+            "cannot uninstall 'vault': needed by 'notes'",
         ],
         left: [],
     });

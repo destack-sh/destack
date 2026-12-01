@@ -310,7 +310,7 @@ export class Device<
                 }
                 throw MachineError.of(
                     "MACHINE_UNAVAILABLE",
-                    "the Destack machine is unavailable: it has not started on this computer",
+                    "the Destack machine is unavailable: has not started on this computer",
                     { cause: error },
                 );
             });
@@ -502,7 +502,7 @@ export class Device<
         // refuse a sign-in removed or stopped before it ended
         throw MachineError.of(
             "SIGN_IN_DENIED",
-            `sign-in '${id}' is forbidden: it ended before it signed anyone in`,
+            `sign-in '${id}' is forbidden: ended before it signed anyone in`,
         );
     }
 
@@ -594,7 +594,7 @@ export class Device<
             if (signedIn === undefined) {
                 throw MachineError.of(
                     "SIGN_IN_UNAUTHENTICATED",
-                    "authentication required: nobody is signed in",
+                    "authentication required: signed out",
                 );
             }
 
@@ -623,7 +623,7 @@ export class Device<
 
         throw MachineError.of(
             "SETTING_SCOPE_INVALID",
-            `setting '${declared.name}' is invalid: it is a '${scope}' setting, and a device can only resolve device and person settings`,
+            `setting '${declared.name}' is invalid: a '${scope}' setting, and a device can only resolve device and person settings`,
         );
     }
 
@@ -643,17 +643,14 @@ export class Device<
         else if (scope !== "user") {
             throw MachineError.of(
                 "SETTING_SCOPE_INVALID",
-                `setting '${declared.name}' is invalid: it is a '${scope}' setting, and a device can only set device and person settings`,
+                `setting '${declared.name}' is invalid: a '${scope}' setting, and a device can only set device and person settings`,
             );
         }
 
         // set the person's value in their scope at their account, over the one there
         const signedIn = await this.login();
         if (signedIn === undefined) {
-            throw MachineError.of(
-                "SIGN_IN_UNAUTHENTICATED",
-                "authentication required: nobody is signed in",
-            );
+            throw MachineError.of("SIGN_IN_UNAUTHENTICATED", "authentication required: signed out");
         }
         const session = await this.session(signedIn.id);
         const values = createClient(
@@ -677,10 +674,7 @@ export class Device<
         const machineId = (await this.loopback.computer()).machine.id;
         const [first] = Object.values(objects);
         if (first === undefined) {
-            throw MachineError.of(
-                "OBJECTS_REQUIRED",
-                "object is required: there are no objects to follow",
-            );
+            throw MachineError.of("OBJECTS_REQUIRED", "object to follow is required");
         }
         const isLocal = first.scopes.some((type) => type.name === device.name);
 
@@ -752,10 +746,7 @@ export class Device<
         // connect to the package serving the objects, a whole space's at its stack
         const [first] = Object.values(objects);
         if (first === undefined) {
-            throw MachineError.of(
-                "OBJECTS_REQUIRED",
-                "object is required: there are no objects to open",
-            );
+            throw MachineError.of("OBJECTS_REQUIRED", "object to open is required");
         }
         const isSpace = "space" in location && location.installation === undefined;
         const serving = isSpace ? stackPackage : first.package;
@@ -891,7 +882,7 @@ export class Device<
         } else {
             throw MachineError.of(
                 "SPACE_INVALID",
-                `space '${name}' is invalid: it matches several of your spaces, so use one of '${matching.join(", ")}'`,
+                `space '${name}' is invalid: matches several of your spaces, so use one of '${matching.join(", ")}'`,
             );
         }
     }
@@ -940,7 +931,7 @@ export class Device<
         if (enrollment?.status !== "enrolled" || enrollment.kind !== "self") {
             throw MachineError.of(
                 "ENROLLMENT_BLOCKED",
-                "cannot use this machine: it is not enrolled as a self-hosted machine, so sign in to enroll it",
+                "cannot use this machine: not enrolled as a self-hosted machine, so sign in to enroll it",
             );
         }
 

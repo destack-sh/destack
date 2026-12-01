@@ -67,7 +67,7 @@ export class Loopback {
             if (FileSystemError.is(cause, "FILE_NOT_FOUND")) {
                 throw MachineError.of(
                     "MACHINE_UNAVAILABLE",
-                    "the Destack machine is unavailable: it is not running",
+                    "the Destack machine is unavailable: not running",
                     {
                         cause,
                     },
@@ -82,7 +82,7 @@ export class Loopback {
         } catch (cause) {
             throw MachineError.of(
                 "ENDPOINT_INVALID",
-                "the local machine endpoint is invalid: it is not a loopback endpoint",
+                "the local machine endpoint is invalid: not a loopback endpoint",
                 {
                     cause,
                 },
@@ -184,7 +184,7 @@ export class Loopback {
             if (Failure.isUnavailable(error)) {
                 throw MachineError.of(
                     "MACHINE_UNAVAILABLE",
-                    "the local machine is unavailable: it cannot be reached",
+                    "the local machine is unavailable: cannot be reached",
                     {
                         cause: error,
                     },

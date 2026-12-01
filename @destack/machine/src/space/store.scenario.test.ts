@@ -227,7 +227,7 @@ test("write account memos at home", async () => {
         refused: [
             "PRECONDITION_FAILED",
             "REPLICA_BLOCKED",
-            `cannot change memo rows of '${ids.account}': they are replicas here, so send changes to their home`,
+            `cannot change memo rows of '${ids.account}': replicas here, so send changes to their home`,
         ],
     });
 });

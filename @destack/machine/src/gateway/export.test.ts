@@ -221,11 +221,11 @@ test("refuse unexportable pages", async () => {
         written: "exported",
         disk: [
             "SITE_INVALID",
-            "static file '/browser/view/site/index.html' is invalid: it refers to 'file:///home/build/tree/asset/type.woff2', which the site does not serve",
+            "static file '/browser/view/site/index.html' is invalid: refers to 'file:///home/build/tree/asset/type.woff2', which the site does not serve",
         ],
         missing: [
             "SITE_INVALID",
-            "static file '/browser/view/site/index.html' is invalid: it refers to '/.destack/asset/type.woff2', which the site does not serve",
+            "static file '/browser/view/site/index.html' is invalid: refers to '/.destack/asset/type.woff2', which the site does not serve",
         ],
     });
 });

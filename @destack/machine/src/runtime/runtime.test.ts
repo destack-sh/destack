@@ -197,7 +197,7 @@ test("bind own resources by name", async () => {
         [
             "PRECONDITION_FAILED",
             "RESOURCE_BLOCKED",
-            `cannot bind resource '${database.id}': it does not bind a resource of '${notes.name}'`,
+            `cannot bind resource '${database.id}': does not bind a resource of '${notes.name}'`,
         ],
     ]);
 });

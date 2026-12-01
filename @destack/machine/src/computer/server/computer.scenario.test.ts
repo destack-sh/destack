@@ -401,7 +401,7 @@ test("serve only while enrolled", async () => {
         again: [
             "PRECONDITION_FAILED",
             "MACHINE_BLOCKED",
-            "cannot enroll this machine: it was revoked, and a revoked machine can only enroll as a new machine",
+            "cannot enroll this machine: was revoked, and a revoked machine can only enroll as a new machine",
         ],
         registered: [{ name: "workstation", isDeleted: true }],
     });
@@ -428,7 +428,7 @@ test("pause while draining", async () => {
     const paused = [
         "SERVICE_UNAVAILABLE",
         "SERVER_UNAVAILABLE",
-        `server '${machine.id}' is unavailable: it is down: its account set its status to draining`,
+        `server '${machine.id}' is unavailable: down: its account set its status to draining`,
     ];
 
     // drain the machine until it refuses the space's calls, and its starts once the space closed
