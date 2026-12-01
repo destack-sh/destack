@@ -77,6 +77,6 @@ test("refuse invalid feeds", async () => {
         ),
     ]).toEqual([
         ["BAD_REQUEST", "FEED_REQUIRED", "article of feed '/blog/feed.xml' is required"],
-        ["BAD_REQUEST", "DATE_INVALID", "feed date 'someday' is invalid: it must be a date"],
+        ["BAD_REQUEST", "DATE_INVALID", "feed date 'someday' is invalid: must be a date"],
     ]);
 });

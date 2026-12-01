@@ -58,7 +58,7 @@ export function writeFeed(origin: string, options: FeedOptions): string {
 function instant(date: string): string {
     const parsed = new Date(date);
     if (Number.isNaN(parsed.getTime())) {
-        throw ViewError.of("DATE_INVALID", `feed date '${date}' is invalid: it must be a date`);
+        throw ViewError.of("DATE_INVALID", `feed date '${date}' is invalid: must be a date`);
     }
 
     return parsed.toISOString();

@@ -32,7 +32,7 @@ test("refuse unsupported shares", async () => {
     const files = await refusal(share({ files: [new File(["x"], "x.txt")] }));
 
     expect([without, files]).toEqual([
-        ["NOT_IMPLEMENTED", "SHARE_UNSUPPORTED", "sharing is not supported: the browser lacks it"],
+        ["NOT_IMPLEMENTED", "SHARE_UNSUPPORTED", "sharing is not supported"],
         [
             "NOT_IMPLEMENTED",
             "SHARE_UNSUPPORTED",

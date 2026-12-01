@@ -40,10 +40,7 @@ export function wrapIsland(
     // find the default export
     const parsed = parseSync(path, code);
     if (parsed.errors.length) {
-        throw ViewError.of(
-            "SOURCE_INVALID",
-            `island source '${path}' is invalid: it does not parse`,
-        );
+        throw ViewError.of("SOURCE_INVALID", `island source '${path}' is invalid: does not parse`);
     }
     const exported = parsed.program.body.find(
         (statement) => statement.type === "ExportDefaultDeclaration",
@@ -51,7 +48,7 @@ export function wrapIsland(
     if (exported === undefined) {
         throw ViewError.of(
             "ISLAND_INVALID",
-            `island '${module}' is invalid: it exports no default component`,
+            `island '${module}' is invalid: missing default component export`,
         );
     }
 

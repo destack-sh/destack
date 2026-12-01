@@ -69,7 +69,7 @@ function frameworkPlugin(): Plugin {
                 if (parsed.errors.length) {
                     throw ViewError.of(
                         "SOURCE_INVALID",
-                        `framework source '${id}' is invalid: it does not parse`,
+                        `framework source '${id}' is invalid: does not parse`,
                     );
                 }
                 new Visitor({

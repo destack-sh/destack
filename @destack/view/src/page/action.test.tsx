@@ -446,7 +446,7 @@ test("report failed actions", async () => {
     onTestFinished(() => report.mockRestore());
     const actions = new ActionRegistry();
     const broken = new TypeError("broken");
-    const refused = ObjectError.of("CALL_BLOCKED", "cannot bold: it is locked");
+    const refused = ObjectError.of("CALL_BLOCKED", "cannot bold: locked");
     const failures: Error[] = [refused, broken];
     actions.handle(bold, {
         run: () => {
@@ -466,7 +466,7 @@ test("report failed actions", async () => {
 
     expect({ told, reported }).toEqual({
         told: [
-            ["bold", "cannot bold: it is locked"],
+            ["bold", "cannot bold: locked"],
             ["bold", undefined],
         ],
         reported: [broken, refused],
@@ -658,7 +658,7 @@ test("call across spaces", async () => {
             "card.setTitle",
             "card.setStatus",
         ],
-        again: `FamilyError: cannot call 'card.update': it does not apply to card '${apples?.id}'`,
+        again: `FamilyError: cannot call 'card.update': does not apply to card '${apples?.id}'`,
         nowhere: ["card.add"],
         bread: BOARDS[0],
     });

@@ -574,7 +574,7 @@ async function show(
     const entry = present(library[name], `the example or scenario '${name}' of the page`);
     const value = await entry.load();
     if (!isShowable(value)) {
-        throw new TypeError(`'${name}' is invalid: it is no example or scenario`);
+        throw new TypeError(`'${name}' is invalid: not a example or scenario`);
     }
 
     // show it in its own element, removed with it

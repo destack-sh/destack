@@ -242,10 +242,7 @@ export function createWithinRadius(
 async function currentPosition(options?: PositionOptions): Promise<GeolocationCoordinates> {
     // refuse where the device cannot locate
     if (!("geolocation" in navigator)) {
-        throw ViewError.of(
-            "GEOLOCATION_UNSUPPORTED",
-            "geolocation is not supported: the browser lacks it",
-        );
+        throw ViewError.of("GEOLOCATION_UNSUPPORTED", "geolocation is not supported");
     }
 
     return new Promise((resolve, reject) => {

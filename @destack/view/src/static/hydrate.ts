@@ -89,7 +89,7 @@ async function loadIsland(
     if (module === undefined || load === undefined) {
         throw ViewError.of(
             "ISLAND_INVALID",
-            `island '${module ?? "without a module"}' is invalid: the page loads no such island`,
+            `island '${module ?? "without a module"}' is invalid: unknown to the page`,
         );
     }
     const Island = await load();
@@ -135,7 +135,7 @@ export function hydrateIsland<Properties extends IslandProperties<Properties>>(
 function islandId(root: HTMLElement): string {
     const { islandId: id } = root.dataset;
     if (id === undefined) {
-        throw ViewError.of("ISLAND_INVALID", "island root is invalid: it has no hydration id");
+        throw ViewError.of("ISLAND_INVALID", "island root is invalid: missing hydration id");
     }
 
     return id;

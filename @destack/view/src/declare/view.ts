@@ -259,7 +259,7 @@ export function defineView(definition: ViewDefinition, module?: ModuleMetadata):
     if (unpresentable !== undefined) {
         throw ViewError.of(
             "TYPE_INVALID",
-            `view '${definition.name}' is invalid: it presents ${unpresentable.object.name} but does not open ${unpresentable.object.name} objects`,
+            `view '${definition.name}' is invalid: presents ${unpresentable.object.name} but does not open ${unpresentable.object.name} objects`,
         );
     }
 

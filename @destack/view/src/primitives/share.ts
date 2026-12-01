@@ -19,10 +19,7 @@ export function makeWebShare(): (data: ShareData) => Promise<void> {
     return async (data) => {
         // refuse where the browser has no share sheet, or cannot share these files
         if (!("share" in navigator)) {
-            throw ViewError.of(
-                "SHARE_UNSUPPORTED",
-                "sharing is not supported: the browser lacks it",
-            );
+            throw ViewError.of("SHARE_UNSUPPORTED", "sharing is not supported");
         }
         if (data.files !== undefined && !navigator.canShare(data)) {
             throw ViewError.of(

@@ -101,7 +101,7 @@ export function planRequests(origin: string, routes: RouteTable): RenderRequest[
         if (url.origin !== site.origin || url.pathname !== path || url.search || url.hash) {
             throw ViewError.of(
                 "ROUTE_INVALID",
-                `path '${path}' is invalid: it must be a canonical URL path`,
+                `path '${path}' is invalid: must be a canonical URL path`,
             );
         }
 
@@ -154,7 +154,7 @@ async function readAnswer(
     if (response.status !== status || (request.kind !== "endpoint" && !isHtml)) {
         throw ViewError.of(
             "RESPONSE_INVALID",
-            `response for '${request.url}' is invalid: it must be '${request.kind === "endpoint" ? "a file" : "an HTML page"}', got status ${response.status}`,
+            `response for '${request.url}' is invalid: must be '${request.kind === "endpoint" ? "a file" : "an HTML page"}', got status ${response.status}`,
         );
     }
 
@@ -192,7 +192,7 @@ async function readRendered(
     } catch (cause) {
         throw ViewError.of(
             "PRERENDER_INVALID",
-            `prerendered '${request.url}' is invalid: it is unreadable`,
+            `prerendered '${request.url}' is invalid: unreadable`,
             {
                 cause,
             },
@@ -279,7 +279,7 @@ async function supervise(
         stop(
             ViewError.of(
                 "DIAGNOSTICS_INVALID",
-                "prerender diagnostic output is invalid: it exceeded 1 MiB",
+                "prerender diagnostic output is invalid: exceeded 1 MiB",
             ),
         ),
     );
@@ -349,7 +349,7 @@ function exitFailure(
     return code !== 0 || completed !== count
         ? ViewError.of(
               "PRERENDER_INVALID",
-              `prerender is invalid: it finished ${completed}/${count ?? "?"} with diagnostics:\n${diagnostics.trim()}`,
+              `prerender is invalid: finished ${completed}/${count ?? "?"} with diagnostics:\n${diagnostics.trim()}`,
           )
         : undefined;
 }

@@ -79,7 +79,7 @@ export async function transformImage(
     if (metadata.width === undefined || metadata.height === undefined || !format.success) {
         throw ViewError.of(
             "IMAGE_INVALID",
-            `image of format '${metadata.format}' is invalid: it has no raster size`,
+            `image of format '${metadata.format}' is invalid: missing raster size`,
         );
     }
 

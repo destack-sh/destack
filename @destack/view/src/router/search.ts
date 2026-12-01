@@ -190,7 +190,7 @@ export const parseAsInteger: ParserBuilder<number> = createParser({
         if (!Number.isInteger(value)) {
             throw ViewError.of(
                 "QUERY_VALUE_INVALID",
-                `query value '${value}' is invalid: it must be a whole number`,
+                `query value '${value}' is invalid: must be a whole number`,
             );
         }
 
@@ -215,7 +215,7 @@ export const parseAsHex: ParserBuilder<number> = createParser({
         if (!Number.isInteger(value)) {
             throw ViewError.of(
                 "QUERY_VALUE_INVALID",
-                `query value '${value}' is invalid: it must be a whole number`,
+                `query value '${value}' is invalid: must be a whole number`,
             );
         }
         const hex = value.toString(16);

@@ -39,7 +39,7 @@ export function usePackage<Definition extends ProcedureRouter>(
     if (options === undefined) {
         throw ViewError.of(
             "PACKAGE_BLOCKED",
-            `cannot use package '${handle.name}': the view does not declare it`,
+            `cannot use package '${handle.name}': undeclared by the view`,
         );
     }
 

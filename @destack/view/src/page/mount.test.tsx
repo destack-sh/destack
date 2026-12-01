@@ -230,7 +230,7 @@ test("call declared packages only", async () => {
         },
     );
     expect(refused.textContent).toBe(
-        "FamilyError: cannot use package '@example/counter': the view does not declare it",
+        "FamilyError: cannot use package '@example/counter': undeclared by the view",
     );
     disposeRefused();
 });

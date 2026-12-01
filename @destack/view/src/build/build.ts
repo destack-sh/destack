@@ -265,7 +265,7 @@ function publish(
     bytes: Uint8Array<ArrayBuffer>,
 ): void {
     if (files.has(path)) {
-        throw ViewError.of("PAGE_INVALID", `path '${path}' is invalid: two files publish at it`);
+        throw ViewError.of("PAGE_INVALID", `path '${path}' is invalid: published by two files`);
     }
     files.set(path, bytes);
 }
@@ -354,7 +354,7 @@ export function locate(compilation: ViewPackage): LocatedView[] {
         if (views.some((view) => view.name === declaration.name)) {
             throw ViewError.of(
                 "VIEW_INVALID",
-                `view '${declaration.name}' is invalid: it is declared twice`,
+                `view '${declaration.name}' is invalid: declared twice`,
             );
         }
 
@@ -365,7 +365,7 @@ export function locate(compilation: ViewPackage): LocatedView[] {
         if (render.mode === "server") {
             throw ViewError.of(
                 "RENDER_INVALID",
-                `view '${declaration.name}' is invalid: it renders on the server, which builds do not compile yet`,
+                `view '${declaration.name}' is invalid: renders on the server, which builds do not compile yet`,
             );
         }
 

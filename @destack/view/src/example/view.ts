@@ -109,7 +109,7 @@ async function openSample(
                 if (object === undefined) {
                     throw ViewError.of(
                         "OBJECT_INVALID",
-                        `view '${view.name}' is invalid: it does not open ${call.object.name} in its '${name}'`,
+                        `view '${view.name}' is invalid: does not open ${call.object.name} in its '${name}'`,
                     );
                 }
                 await client.call(object, call.method, call.input).predicted;

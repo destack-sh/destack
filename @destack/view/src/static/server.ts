@@ -143,7 +143,7 @@ export class ViewServer {
                 onHead: () => {
                     throw ViewError.of(
                         "PAGE_HEAD_REQUIRED",
-                        `head of view '${view.name}' is required: its document renders none`,
+                        `head of view '${view.name}' is required`,
                     );
                 },
             }),
@@ -279,7 +279,7 @@ export class ViewServer {
         const refuse = (what: string) => () => {
             throw ViewError.of(
                 "RENDER_INVALID",
-                `view '${view.name}' is invalid: it calls its mount's '${what}' while it renders`,
+                `view '${view.name}' is invalid: calls its mount's '${what}' while it renders`,
             );
         };
 
@@ -322,7 +322,7 @@ export class ViewServer {
             controller.abort(
                 ViewError.of(
                     "RENDER_UNAVAILABLE",
-                    `render of view '${name}' is unavailable: it has not ended within ${RENDER_DEADLINE} ms`,
+                    `render of view '${name}' is unavailable: has not ended within ${RENDER_DEADLINE} ms`,
                 ),
             );
         }, RENDER_DEADLINE);
@@ -344,7 +344,7 @@ export class ViewServer {
         if (opened.length === 0) {
             throw ViewError.of(
                 "OBJECT_INVALID",
-                `view '${view.name}' is invalid: it opens no objects in scope '${scope}'`,
+                `view '${view.name}' is invalid: missing objects in scope '${scope}'`,
             );
         }
         const named = ObjectType.keyed(opened);
@@ -381,7 +381,7 @@ export class ViewServer {
         if (stack.disposed) {
             throw ViewError.of(
                 "RENDER_UNAVAILABLE",
-                `render of view '${view.name}' is unavailable: it ended before scope '${scope}' opened`,
+                `render of view '${view.name}' is unavailable: ended before scope '${scope}' opened`,
             );
         }
         stack.use(replica.move());
@@ -448,7 +448,7 @@ function loadPages(view: View): Promise<StaticSite> {
     if (render.mode !== "static") {
         throw ViewError.of(
             "VIEW_INVALID",
-            `view '${view.name}' is invalid: it prerenders no pages`,
+            `view '${view.name}' is invalid: missing pages to prerender`,
         );
     }
 

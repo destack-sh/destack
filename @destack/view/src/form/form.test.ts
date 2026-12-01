@@ -185,7 +185,7 @@ test("report failed submissions", async () => {
     const { form, title, settle } = open();
     title.set("Market");
     form.submit();
-    const refusal = ObjectError.of("INPUT_INVALID", "input 'title' is invalid: it must be free", {
+    const refusal = ObjectError.of("INPUT_INVALID", "input 'title' is invalid: must be free", {
         data: { issues: [{ message: "taken", path: ["title"] }] },
     });
     await settle((answer) => answer.reject(refusal));

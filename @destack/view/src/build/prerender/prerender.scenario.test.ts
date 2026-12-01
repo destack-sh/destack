@@ -33,7 +33,7 @@ test("refuse conflicting routes", async () => {
         [
             "BAD_REQUEST",
             "ROUTE_INVALID",
-            "path '/notes/../about' is invalid: it must be a canonical URL path",
+            "path '/notes/../about' is invalid: must be a canonical URL path",
         ],
         [
             "BAD_REQUEST",

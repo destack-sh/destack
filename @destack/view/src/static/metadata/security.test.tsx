@@ -42,12 +42,12 @@ test("refuse invalid lifetimes", async () => {
         [
             "BAD_REQUEST",
             "SECURITY_LIFETIME_INVALID",
-            `security.txt lifetime {"days":0} is invalid: it must be less than a year`,
+            `security.txt lifetime {"days":0} is invalid: must be less than a year`,
         ],
         [
             "BAD_REQUEST",
             "SECURITY_LIFETIME_INVALID",
-            `security.txt lifetime {"days":365} is invalid: it must be less than a year`,
+            `security.txt lifetime {"days":365} is invalid: must be less than a year`,
         ],
     ]);
 });

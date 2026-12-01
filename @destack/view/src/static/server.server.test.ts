@@ -105,7 +105,7 @@ test("fail at the render deadline", async () => {
     const html = await response.text();
     expect([html.endsWith("</html>"), reported.map(String)]).toEqual([
         true,
-        ["FamilyError: render of view 'tasks' is unavailable: it has not ended within 5000 ms"],
+        ["FamilyError: render of view 'tasks' is unavailable: has not ended within 5000 ms"],
     ]);
 });
 
@@ -134,7 +134,7 @@ test("report waiting queries", async () => {
     clock.advance(5000);
     await response.text();
     expect(reported.map(String)).toEqual([
-        "FamilyError: render of view 'tasks' is unavailable: it has not ended within 5000 ms",
+        "FamilyError: render of view 'tasks' is unavailable: has not ended within 5000 ms",
         "FamilyError: render of view 'tasks' is unavailable: its query of 'card' in scope 'space-home' is still at step 'read access' after 5000 ms",
     ]);
 });

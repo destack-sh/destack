@@ -86,7 +86,7 @@ test("write value links", async () => {
     expect(await refusal(() => serialize({ page: 1.5 }))).toEqual([
         "BAD_REQUEST",
         "QUERY_VALUE_INVALID",
-        "query value '1.5' is invalid: it must be a whole number",
+        "query value '1.5' is invalid: must be a whole number",
     ]);
 });
 

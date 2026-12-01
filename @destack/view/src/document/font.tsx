@@ -208,7 +208,7 @@ function requireFormat(url: string): { readonly format: string; readonly type: s
     if (format === undefined) {
         throw ViewError.of(
             "FONT_FORMAT_INVALID",
-            `font file type '${extension}' is invalid: it must be woff2, woff, ttf or otf`,
+            `font file type '${extension}' is invalid: must be woff2, woff, ttf or otf`,
         );
     }
 
