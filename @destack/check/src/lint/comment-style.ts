@@ -1,10 +1,13 @@
-import type { Rule } from "@oxlint/plugins";
+import type { Comment, Rule } from "@oxlint/plugins";
 
 /** Keywords that mark notes and their required tags. */
 const KEYWORD = /^(?:NOTE|TODO|FUGU)\b/u;
 /** A keyword followed by one of the documented tags. */
 const TAGGED =
     /^(?:NOTE|TODO|FUGU) #(?:Performance|Robustness|Broken|Cleanup|Incomplete|Suspicious|Security|Architecture)\b/u;
+
+/** A line comment that is all equals signs, framing a separator's title. */
+const FRAME = /^\s*=+\s*$/u;
 
 /** Require short lowercase line comments in the Destack style. */
 export const commentStyle: Rule = {
@@ -26,9 +29,16 @@ export const commentStyle: Rule = {
         return {
             Program() {
                 let previousLine = -1;
-                for (const comment of context.sourceCode.getAllComments()) {
-                    // select ordinary line comments
+                const comments = context.sourceCode.getAllComments();
+                for (const [index, comment] of comments.entries()) {
+                    // leave a separator's frame and its framed title, as a separator starts no continuation
                     const value = comment.value;
+                    if (isSeparatorTitle(comments, index)) {
+                        previousLine = -1;
+                        continue;
+                    }
+
+                    // select ordinary line comments
                     const isContinued = comment.loc.start.line === previousLine + 1;
                     previousLine = comment.type === "Line" ? comment.loc.end.line : -1;
                     if (
@@ -96,5 +106,30 @@ export const commentStyle: Rule = {
 function isIdentifier(word: string): boolean {
     return (
         /^[A-Z][a-z0-9]*[A-Z]/u.test(word) || /^[A-Z0-9]{2,}\b/u.test(word) || /[._(`<]/u.test(word)
+    );
+}
+
+/** Report whether a comment is a separator's frame, or the title between two frames. */
+function isSeparatorTitle(comments: readonly Comment[], index: number): boolean {
+    // frame lines themselves
+    const comment = comments[index];
+    if (comment === undefined || comment.type !== "Line") {
+        return false;
+    }
+    if (FRAME.test(comment.value)) {
+        return true;
+    }
+
+    // a title with a frame on the line before and the line after
+    const before = comments[index - 1];
+    const after = comments[index + 1];
+
+    return (
+        before !== undefined &&
+        after !== undefined &&
+        FRAME.test(before.value) &&
+        FRAME.test(after.value) &&
+        before.loc.end.line === comment.loc.start.line - 1 &&
+        after.loc.start.line === comment.loc.end.line + 1
     );
 }

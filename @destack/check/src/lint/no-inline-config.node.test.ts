@@ -1,7 +1,7 @@
 import { describe, expect, it, test } from "vitest";
 import { RuleTester } from "oxlint/plugins-dev";
-import { rules } from "../src/lint/plugin.ts";
-import { directiveLine } from "../src/lint/no-inline-config.ts";
+import { rules } from "./plugin.ts";
+import { directiveLine } from "./no-inline-config.ts";
 
 RuleTester.describe = describe;
 RuleTester.it = it;
@@ -23,7 +23,7 @@ const SETTINGS = {
 };
 
 /** The module this package's bin runs. */
-const ENTRYPOINT = new URL("../src/main.ts", import.meta.url).pathname;
+const ENTRYPOINT = new URL("../../src/main.ts", import.meta.url).pathname;
 
 /** The settings of a package whose package.json describes it as checking packages. */
 const DESCRIBED = {
@@ -36,23 +36,23 @@ const DESCRIBED = {
 };
 
 /** The handle module path of a Destack package. */
-const PACKAGE_HANDLE = new URL("../src/package.ts", import.meta.url).pathname;
+const PACKAGE_HANDLE = new URL("../../src/package.ts", import.meta.url).pathname;
 /** The index module path of a Destack package. */
-const PACKAGE_INDEX = new URL("../src/index.ts", import.meta.url).pathname;
+const PACKAGE_INDEX = new URL("../../src/index.ts", import.meta.url).pathname;
 /** A package source path for rules that depend on the module location. */
-const SOURCE = new URL("../src/note/note.ts", import.meta.url).pathname;
+const SOURCE = new URL("../../src/note/note.ts", import.meta.url).pathname;
 
 /** A host module path of the environment package, which alone reaches the host's effects. */
 const ENVIRONMENT_HOST = "/workspace/@destack/environment/src/file/bun.ts";
 
 /** A test kit module path of a Destack package, which only its tests import. */
-const TEST_KIT = new URL("../src/test/notes.ts", import.meta.url).pathname;
+const TEST_KIT = new URL("../../src/test/notes.ts", import.meta.url).pathname;
 
 /** A test module path of a Destack package. */
-const TEST = new URL("../src/note/note.test.ts", import.meta.url).pathname;
+const TEST = new URL("../../src/note/note.test.ts", import.meta.url).pathname;
 
 /** The test runner's configuration at a package's root. */
-const TEST_CONFIGURATION = new URL("../vitest.config.ts", import.meta.url).pathname;
+const TEST_CONFIGURATION = new URL("../../vitest.config.ts", import.meta.url).pathname;
 
 tester.run("require-jsdoc", rules["require-jsdoc"], {
     valid: [
@@ -69,7 +69,7 @@ tester.run("require-jsdoc", rules["require-jsdoc"], {
         },
         {
             code: "export default defineConfiguration({ test: {} });",
-            filename: new URL("../vitest.config.ts", import.meta.url).pathname,
+            filename: new URL("../../vitest.config.ts", import.meta.url).pathname,
         },
     ],
     invalid: [
@@ -124,6 +124,7 @@ tester.run("comment-style", rules["comment-style"], {
         "// NOTE #Performance: scans every note",
         "// read each note\n//  and its revisions",
         "// read each note\n// TODO #Cleanup: batch the reads",
+        "// ================================================================================\n// Binary operator precedence\n// ================================================================================\n// read each operator",
         '/// <reference types="bun" />',
     ],
     invalid: [
@@ -1087,7 +1088,7 @@ tester.run("no-manifest-import", rules["no-manifest-import"], {
     valid: [
         { code: 'import note from "./note.ts";', filename: SOURCE, settings: SETTINGS },
         {
-            code: 'import manifest from "../package.json" with { type: "json" };',
+            code: 'import manifest from "../../package.json" with { type: "json" };',
             filename: "/tmp/site/src/main.ts",
             settings: SETTINGS,
         },
@@ -1181,7 +1182,7 @@ function at(line: number, value: string) {
     return { value, loc: { start: { line } } };
 }
 
-test("find the first comment that configures rules, ignoring ordinary comments and reasoned next-line suppressions", () => {
+test("find rule-configuring comments", () => {
     // read directives in either tool's form, allowing a named next-line suppression with its reason
     expect([
         directiveLine([at(1, " a note about eslint"), at(2, " eslint-disable-next-line")]),
@@ -1195,7 +1196,7 @@ test("find the first comment that configures rules, ignoring ordinary comments a
 });
 
 /** A component source path, which parses JSX. */
-const COMPONENT = new URL("../src/note/note.tsx", import.meta.url).pathname;
+const COMPONENT = new URL("../../src/note/note.tsx", import.meta.url).pathname;
 
 tester.run("style-attribute", rules["style-attribute"], {
     valid: [
