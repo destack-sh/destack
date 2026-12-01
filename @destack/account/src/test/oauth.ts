@@ -1,6 +1,5 @@
 import { PackageId } from "@destack/package";
 import { type JsonValue, present, schema } from "@destack/schema";
-import { RequestId } from "@destack/sync";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import { UniverseOrigin } from "../address/index.ts";
 import accountPackage from "../package.ts";
@@ -121,10 +120,9 @@ export function issued(
 }
 
 /** Register a public client of a person returning to the application's page. */
-export function registerNotes(fixture: TestAccount, person: TestPerson) {
+export function registerNotes(person: TestPerson) {
     return person.client(accountPackage).application.create({
         scope: person.id,
-        requestId: RequestId.create(fixture.environment),
         name: "Notes",
         redirectUris: [REDIRECT],
         tokenEndpointAuthMethod: "none",

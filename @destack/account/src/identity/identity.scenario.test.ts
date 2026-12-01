@@ -1,5 +1,5 @@
 import { TokenResponse } from "../authentication/index.ts";
-import { Scope, RequestId } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import { CONTAINED, principal } from "@destack/access";
 import { eq } from "@destack/db";
 import { PackageId } from "@destack/package";
@@ -99,7 +99,6 @@ async function place(
     await owner.client(accountPackage).space.create({
         accountId: ids.account,
         id,
-        requestId: RequestId.create(accounts.environment),
         name: `space-${id.slice(-12)}`,
         machine: machineId,
     });
@@ -117,7 +116,6 @@ async function enrollCloud(accounts: TestAccount) {
     );
     await identity.enroll(operator.client(accountPackage), {
         accountId: accounts.platform,
-        requestId: RequestId.create(accounts.environment),
         name: "edge",
         kind: "managed",
         region: Region.reference("eu"),
@@ -153,7 +151,7 @@ test("enroll and revoke a machine", async () => {
             accounts
                 .as(identity)
                 .client(accountPackage)
-                .machine.get({ accountId: accountId, id: identity.machineId }),
+                .machine.get({ scope: accountId, id: identity.machineId }),
         );
     expect(await itself()).toBe("done");
 
@@ -165,7 +163,6 @@ test("enroll and revoke a machine", async () => {
     );
     const enrolling = {
         accountId: accountId,
-        requestId: RequestId.create(accounts.environment),
         name: "stray",
         kind: "self" as const,
         platform: "macOS" as const,
@@ -203,25 +200,20 @@ test("enroll and revoke a machine", async () => {
         accounts
             .as(identity)
             .client(accountPackage)
-            .machine.get({ accountId: accountId, id: identity.machineId });
+            .machine.get({ scope: accountId, id: identity.machineId });
     const taken = (await read()).name;
     const rename = (name: string) =>
         refusal(
-            accounts
-                .as(identity)
-                .client(accountPackage)
-                .machine.rename({
-                    accountId: accountId,
-                    id: identity.machineId,
-                    requestId: RequestId.create(accounts.environment),
-                    name,
-                }),
+            accounts.as(identity).client(accountPackage).machine.rename({
+                accountId: accountId,
+                id: identity.machineId,
+                name,
+            }),
         );
     expect([
         await refusal(
             namesake.enroll(owner.client(accountPackage), {
                 ...enrolling,
-                requestId: RequestId.create(accounts.environment),
                 name: taken,
             }),
         ),
@@ -232,7 +224,6 @@ test("enroll and revoke a machine", async () => {
             owner.client(accountPackage).machine.rename({
                 accountId: accountId,
                 id: identity.machineId,
-                requestId: RequestId.create(accounts.environment),
                 name: "atelier",
             }),
         ),
@@ -261,7 +252,6 @@ test("enroll and revoke a machine", async () => {
         await refusal(
             owner.client(accountPackage).key.create({
                 scope: accountId,
-                requestId: RequestId.create(accounts.environment),
                 parent: { ...machine.typeReference, id: identity.machineId },
                 publicKey: foreign,
                 proof,
@@ -270,14 +260,13 @@ test("enroll and revoke a machine", async () => {
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'machine.rotate' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-00000000000a' cannot rotate machine 'account-01996ab0-0000-7000-8000-00000000000a/machine-01a0f4c2-c400-7706-9104-aa3918988efe'",
+        "permission 'machine.rotate' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-00000000000a' cannot rotate machine 'account-01996ab0-0000-7000-8000-00000000000a/machine-01a0f4c2-c400-7707-8abd-cf4649f7135b'",
     ]);
 
     // delete the machine as the owner
     await owner.client(accountPackage).machine.delete({
         accountId: accountId,
         id: identity.machineId,
-        requestId: RequestId.create(accounts.environment),
     });
     expect(await grant(accounts, identity)).toEqual(NO_STANDING_KEY);
 });
@@ -398,14 +387,10 @@ test("refuse rotated keys", async () => {
 
     // refuse revoking the first key again, and its assertions, and grant the new key's
     const revoked = await refusal(
-        accounts
-            .as(identity)
-            .client(accountPackage)
-            .key.revoke({
-                scope: accountId,
-                id: enrolled.id,
-                requestId: RequestId.create(accounts.environment),
-            }),
+        accounts.as(identity).client(accountPackage).key.revoke({
+            scope: accountId,
+            id: enrolled.id,
+        }),
     );
     expect([revoked, await grant(accounts, first), await grant(accounts, identity)]).toEqual([
         ["PRECONDITION_FAILED", "CREDENTIAL_BLOCKED", "cannot use key: revoked"],
@@ -421,7 +406,6 @@ test("refuse a disabled cloud machine", async () => {
     const target = () => ({
         accountId: accounts.platform,
         id: identity.machineId,
-        requestId: RequestId.create(accounts.environment),
     });
     await operator.client(accountPackage).machine.disable(target());
     const disabled = await grant(accounts, identity);
@@ -601,7 +585,6 @@ test("disable and enable a machine", async () => {
             person.client(accountPackage).machine[name]({
                 accountId: ids.account,
                 id: identity.machineId,
-                requestId: RequestId.create(accounts.environment),
             }),
         );
 
@@ -617,7 +600,6 @@ test("disable and enable a machine", async () => {
     await owner.client(accountPackage).machine.delete({
         accountId: ids.account,
         id: identity.machineId,
-        requestId: RequestId.create(accounts.environment),
     });
     expect([refused, await change(owner, "enable")]).toEqual([
         ["NOT_FOUND", "NOT_FOUND", `machine '${identity.machineId}' not found`],
@@ -682,7 +664,6 @@ test("rotate once concurrently", async () => {
     );
     await identity.enroll(owner.client(accountPackage), {
         accountId: accountId,
-        requestId: RequestId.create(accounts.environment),
         name: "racer",
         kind: "self",
         platform: "macOS",
@@ -759,7 +740,6 @@ test("authenticate a machine in its space", async () => {
     await owner.client(accountPackage).machine.delete({
         accountId: ids.account,
         id: identity.machineId,
-        requestId: RequestId.create(accounts.environment),
     });
 
     expect({ standing: standing.caller.subject, revoked: await refusal(authenticate()) }).toEqual({

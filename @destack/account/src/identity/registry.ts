@@ -2,11 +2,9 @@ import { AccessContext, Caller } from "@destack/access";
 import { IdentityOperation } from "@destack/identity";
 import type { ObjectStore } from "@destack/object/server";
 import { RequestId, Scope, type Subject } from "@destack/sync";
-import type { ClientOf } from "@destack/object/client";
-import { CallError } from "@destack/object";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type accountPackage from "../package.ts";
 import { identity, Identity, operation } from "../object/identity.ts";
-import type { Environment } from "@destack/environment";
 
 /** The most operations one read of an identity's log takes: a page, far above a log's length. */
 const LOG_PAGE = 1000;
@@ -65,38 +63,28 @@ export const IdentityRegistry = {
 
     /** Store identities at the universe through a client of the account package. */
     client(
-        accounts: Pick<ClientOf<typeof accountPackage>, "identity" | "operation">,
-        environment: Environment,
+        accounts: Pick<ObjectClient<ObjectsOf<typeof accountPackage>>, "identity" | "operation">,
     ): IdentityRegistry {
         return {
             start: async (signed) => {
                 await accounts.identity.create({
                     subject: IdentityOperation.read(signed).subject,
-                    requestId: RequestId.create(environment),
                     operation: signed,
                 });
             },
             extend: async (signed) => {
                 await accounts.operation.create({
                     parent: { id: IdentityOperation.read(signed).subject },
-                    requestId: RequestId.create(environment),
                     operation: signed,
                 });
             },
             find: async (subject) => {
                 // read the identity's whole log, short after a few rotations
-                const started = await accounts.identity
-                    .get({ id: subject })
-                    .catch((error: unknown) => {
-                        if (CallError.of(error)?.code === "NOT_FOUND") {
-                            return undefined;
-                        }
-                        throw error;
-                    });
+                const started = await accounts.identity.findFirst({ where: { subject } });
                 if (started === undefined) {
                     return Identity.current([]);
                 }
-                const { items } = await accounts.operation.list({
+                const items = await accounts.operation.findMany({
                     where: { parent: { id: started.id } },
                     limit: LOG_PAGE,
                 });

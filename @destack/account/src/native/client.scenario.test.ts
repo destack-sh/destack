@@ -3,9 +3,9 @@ import { and, eq } from "@destack/db";
 import { connectBunSqlite } from "@destack/db/bun";
 import { MemoryKeychain } from "@destack/identity";
 import { Bookmark, ObjectRemote } from "@destack/object/client";
-import { ObjectClient } from "@destack/object/device";
+import { ObjectReplica } from "@destack/object/device";
 import { present, schema } from "@destack/schema";
-import { ObjectReference, RequestId, Scope, Subject } from "@destack/sync";
+import { ObjectReference, Scope, Subject } from "@destack/sync";
 import { expect, onTestFinished, refusal, single, test } from "@destack/test";
 import { account } from "../object/account.ts";
 import { client } from "../object/client.ts";
@@ -77,7 +77,7 @@ async function native(accounts: TestAccount) {
     const database = await connectBunSqlite(":memory:", [], { environment: device });
     onTestFinished(() => database.close());
     const subject = principal.device.reference(Scope.universe.id, DEVICE);
-    const logins = await ObjectClient.open({
+    const logins = await ObjectReplica.open({
         database,
         objects: { login },
         environment: device,
@@ -88,7 +88,7 @@ async function native(accounts: TestAccount) {
             () => new TypeError("calling a server from local objects is not supported"),
         ),
     });
-    onTestFinished(() => logins.close());
+    onTestFinished(() => logins.$close());
 
     // call the laptop's own loopback through its simulated network
     const { network } = laptop;
@@ -164,7 +164,7 @@ test("sign in by browser redirect", async () => {
     expect({
         isStored: (await sessions.load(person)) !== undefined,
         page: [page.status, await page.text()],
-        rows: await logins.query.login.findMany(),
+        rows: await logins.login.findMany(),
         clients: await nativeClients(accounts, owner),
     }).toEqual({
         isStored: true,
@@ -182,7 +182,7 @@ test("sign in by browser redirect", async () => {
     // forget the person here, their refresh token and their login
     await nativeClient.forget(signedIn);
     expect({
-        rows: await logins.query.login.findMany(),
+        rows: await logins.login.findMany(),
         session: await sessions.load(person),
     }).toEqual({ rows: [], session: undefined });
 });
@@ -240,7 +240,6 @@ test("end a revoked client's login", async () => {
     await owner.client(accountPackage).client.revoke({
         scope: owner.id,
         id: client.identifier(row.client.id),
-        requestId: RequestId.create(accounts.store.environment),
     });
 
     // refuse the refresh as signed out, and forget the refresh token
@@ -285,7 +284,7 @@ test("refuse another issuer's redirect", async () => {
     expect({
         page: [page.status, await page.text()],
         failed,
-        rows: await logins.query.login.findMany(),
+        rows: await logins.login.findMany(),
     }).toEqual({
         page: [400, "Sign-in failed. Start it again from Destack."],
         failed: [
@@ -320,7 +319,7 @@ test("sign in by device code", async () => {
     expect({
         page: `${verification.origin}${verification.pathname}`,
         pending,
-        rows: await logins.query.login.findMany(),
+        rows: await logins.login.findMany(),
         clients: await nativeClients(accounts, owner),
     }).toEqual({
         page: `${ORIGIN}/verification`,
@@ -347,7 +346,7 @@ test("sign in by mailed code", async () => {
     const signedIn = await started.verify(otp);
     expect({
         wrong,
-        rows: await logins.query.login.findMany(),
+        rows: await logins.login.findMany(),
         clients: await nativeClients(accounts, owner),
     }).toEqual({
         wrong: [
@@ -384,7 +383,7 @@ test("sign up by mailed code", async () => {
     );
 
     // read the login and the personal account the sign-up created together
-    const signedIn = await logins.query.login.findFirst();
+    const signedIn = await logins.login.findFirst();
     const personal = await accounts.database
         .select({ scope: account.table.scope, kind: account.table.kind })
         .from(account.table)
@@ -419,7 +418,7 @@ test("read the account with refreshed tokens", async () => {
         laptop,
         new Bookmark(),
     );
-    const { items } = await signedInLogin.session.accounts().account.list({
+    const items = await signedInLogin.session.accounts().account.findMany({
         scope: signedInLogin.user.userId,
         where: { kind: "personal" },
     });

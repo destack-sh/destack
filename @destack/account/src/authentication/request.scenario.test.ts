@@ -1,7 +1,7 @@
 import { accessGrant, principal } from "@destack/access";
 import { Identifier, present, schema, type JsonObject, type JsonValue } from "@destack/schema";
 import { PackageId } from "@destack/package";
-import { RequestId, Subject } from "@destack/sync";
+import { Subject } from "@destack/sync";
 import { and, eq, isNull } from "@destack/db";
 import { expect, single, test } from "@destack/test";
 import {
@@ -80,7 +80,6 @@ test("ask for the requested level", async () => {
     const redirect = "https://notes.test/callback";
     const client = await owner.client(accountPackage).application.create({
         scope: owner.id,
-        requestId: RequestId.create(fixture.store.environment),
         name: "Notes",
         redirectUris: [redirect],
         tokenEndpointAuthMethod: "none",
@@ -121,7 +120,6 @@ test("approve a client at the issuer", async () => {
     const redirect = "https://notes.test/callback";
     const client = await owner.client(accountPackage).application.create({
         scope: owner.id,
-        requestId: RequestId.create(fixture.store.environment),
         name: "Notes",
         redirectUris: [redirect],
         tokenEndpointAuthMethod: "none",
@@ -998,7 +996,6 @@ test("sign up and out by code", async () => {
     await commandLine.client(accountPackage).session.revoke({
         userId: commandLine.id,
         id: login.id,
-        requestId: RequestId.create(fixture.environment),
     });
     const revoked = await fixture.fetch(
         new Request(`${ISSUER}/get-session`, { headers: { cookie: cookies } }),
@@ -1415,7 +1412,6 @@ test("refuse a revoked device's refresh", async () => {
     await person.client(accountPackage).client.revoke({
         scope: person.id,
         id: clientId,
-        requestId: RequestId.create(fixture.environment),
     });
     const refreshed = await device.fetch(
         "/oauth2/token",
@@ -1442,13 +1438,13 @@ test("list and revoke sessions", async () => {
     const sessions = owner.client(accountPackage).session;
 
     // list the sessions of both browsers and both clients of the user
-    const listed = await sessions.list({ userId: owner.id });
+    const listed = await sessions.findMany({ scope: owner.id });
     const stored = await fixture.database
         .select({ id: session.table.id })
         .from(session.table)
         .where(eq(session.table.userId, owner.id));
     expect(
-        listed.items
+        listed
             .map(({ id, user: holder, revokedAt }) => ({ id, user: holder.id, revokedAt }))
             .toSorted(byId),
     ).toEqual(stored.map(({ id }) => ({ id, user: owner.id, revokedAt: null })).toSorted(byId));
@@ -1456,13 +1452,12 @@ test("list and revoke sessions", async () => {
     // revoke the other browser's session to sign it out
     const other = (await current(otherBrowser)).session.id;
     const before = present(
-        listed.items.find((item) => item.id === other),
+        listed.find((item) => item.id === other),
         "the other browser's session",
     );
     const revoked = await sessions.revoke({
         userId: owner.id,
         id: other,
-        requestId: RequestId.create(fixture.environment),
     });
     expect([revoked, await answered(await otherBrowser.fetch("/get-session"))]).toEqual([
         {
@@ -1489,7 +1484,6 @@ test("list and revoke sessions", async () => {
     await sessions.revokeOthers({
         userId: owner.id,
         id: calling,
-        requestId: RequestId.create(fixture.environment),
     });
     expect([
         (await current(ownerBrowser)).session.id,

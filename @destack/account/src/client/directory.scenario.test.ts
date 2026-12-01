@@ -1,10 +1,10 @@
 import { testSimulation } from "@destack/object/test";
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import accountPackage from "../package.ts";
 import { defineDatabase } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { Identifier, schema } from "@destack/schema";
-import { RequestId, Scope } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import { expect, onTestFinished, Recording, test, refusal } from "@destack/test";
 import { MachineOrigin } from "../address/index.ts";
 import { Directory } from "./index.ts";
@@ -27,10 +27,10 @@ const NOW = 1_767_225_600_000;
 
 /** List the placements of an account a caller reads, as where each space runs. */
 async function placements(
-    client: ClientOf<typeof accountPackage>,
+    client: ObjectClient<ObjectsOf<typeof accountPackage>>,
     accountId: string,
 ): Promise<unknown[]> {
-    const { items } = await client.placement.list({ accountId });
+    const items = await client.placement.findMany({ scope: accountId });
 
     return items.map(({ space, scope, machine, epoch }) => ({
         space: space.id,
@@ -42,7 +42,7 @@ async function placements(
 
 /** Read a space's address as a caller. */
 async function addressOf(
-    client: ClientOf<typeof accountPackage>,
+    client: ObjectClient<ObjectsOf<typeof accountPackage>>,
     space: { readonly scope: Identifier<"account">; readonly id: Identifier<"space"> },
 ): Promise<string> {
     return (await client.space.address({ accountId: space.scope, id: space.id })).address;
@@ -66,7 +66,6 @@ async function openNotes() {
         id: computer.subject.id,
         url: RELAY_ORIGIN,
         lapsesAt: fixture.clock.now() + TUNNEL_MILLISECONDS,
-        requestId: RequestId.create(fixture.environment),
     });
 
     // address the machine at its origin
@@ -169,7 +168,6 @@ test("hide deleted accounts", async () => {
     await owner.client(accountPackage).account.delete({
         id: accountId,
         scope: owner.id,
-        requestId: RequestId.create(fixture.environment),
     });
 
     // find neither the account nor its place
@@ -187,19 +185,16 @@ test("read a space's address", async () => {
     const personal = await fixture.createAccount(owner);
     const notes = await owner.client(accountPackage).space.create({
         accountId: personal.id,
-        requestId: RequestId.create(fixture.store.environment),
         name: "notes",
     });
     const founder = await fixture.signIn("founder@example.com");
     const organization = await founder.client(accountPackage).organization.create({
-        requestId: RequestId.create(fixture.store.environment),
         name: "Example",
         handle: "initech",
         regionId: "eu",
     });
     const board = await founder.client(accountPackage).space.create({
         accountId: organization.payer,
-        requestId: RequestId.create(fixture.store.environment),
         name: "board",
     });
 

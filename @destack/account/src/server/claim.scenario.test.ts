@@ -1,6 +1,5 @@
 import accountPackage from "../package.ts";
 import { present } from "@destack/schema";
-import { RequestId } from "@destack/sync";
 import { SpaceAddress } from "../address/index.ts";
 import { expect, test } from "@destack/test";
 import { Directory } from "../client/index.ts";
@@ -18,13 +17,11 @@ test("suggest a free handle", async () => {
     await owner.client(accountPackage).account.update({
         scope: owner.id,
         id: owner.account,
-        requestId: RequestId.create(fixture.environment),
         revision: personal.revision,
         handle: "crowded",
     });
     await owner.client(accountPackage).account.create({
         scope: owner.id,
-        requestId: RequestId.create(fixture.environment),
         handle: "crowded-2",
         name: "Crowded",
         kind: "shared",
@@ -51,7 +48,6 @@ test("redirect a renamed handle", async () => {
         await person.client(accountPackage).account.update({
             scope: person.id,
             id,
-            requestId: RequestId.create(fixture.environment),
             revision,
             handle: renamed,
         });

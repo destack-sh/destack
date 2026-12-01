@@ -8,7 +8,7 @@ import { PackageId } from "@destack/package";
 import { Identifier, present, schema } from "@destack/schema";
 import { SPACE_KEY, TokenVerifier } from "@destack/access/token";
 import { principal, universe } from "@destack/access";
-import { Scope, RequestId } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import accountPackage from "../package.ts";
 import { expect, onTestFinished, refusal, single, test } from "@destack/test";
 import { identityKey, IdentityKeystore, IdentityRegistry, KEY_SET_MILLISECONDS } from "./index.ts";
@@ -26,10 +26,10 @@ async function openKeystore() {
     // place a person's space on a machine they enroll, which starts and extends the identities of what it serves
     const accounts = await TestAccount.open();
     onTestFinished(() => accounts[Symbol.asyncDispose]());
-    const { clock, environment } = accounts;
+    const { clock } = accounts;
     const owner = await accounts.signIn(OWNER_EMAIL);
     const { accountId, machine } = await accounts.createSpace(owner);
-    const registry = IdentityRegistry.client(machine.client(accountPackage), accounts.environment);
+    const registry = IdentityRegistry.client(machine.client(accountPackage));
 
     // place each further space on the same machine
     const place = async (): Promise<Identifier<"space">> => {
@@ -37,7 +37,6 @@ async function openKeystore() {
         await owner.client(accountPackage).space.create({
             accountId,
             id: spaceId,
-            requestId: RequestId.create(environment),
             name: `space-${spaceId.slice(-12)}`,
             machine: schema.identifier("machine").parse(machine.subject.id),
         });

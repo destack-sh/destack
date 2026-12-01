@@ -3,7 +3,7 @@ import objectPackage from "@destack/object/package";
 import { AccessContext, Caller } from "@destack/access";
 import { eq } from "@destack/db";
 import { present } from "@destack/schema";
-import { RequestId, Subject } from "@destack/sync";
+import { Subject } from "@destack/sync";
 import { MemoryKeychain } from "@destack/identity";
 import { expect, test, refusal } from "@destack/test";
 import { MachineKey } from "../client/index.ts";
@@ -16,9 +16,7 @@ const PAST_LIFETIME = 366 * 24 * 60 * 60 * 1000;
 /** Read the name an enrolled machine took in its account. */
 async function nameOf(owner: TestPerson, accountId: string, enrolled: MachineKey): Promise<string> {
     return (
-        await owner
-            .client(accountPackage)
-            .machine.get({ accountId: accountId, id: enrolled.machineId })
+        await owner.client(accountPackage).machine.get({ scope: accountId, id: enrolled.machineId })
     ).name;
 }
 
@@ -38,7 +36,6 @@ test("rotate a machine's key", async () => {
         .client(accountPackage)
         .key.create({
             scope: accountId,
-            requestId: RequestId.create(fixture.store.environment),
             parent: { ...machine.typeReference, id: enrolled.machineId },
             ...(await rotated.generate()),
         });
@@ -70,7 +67,6 @@ test("rotate a machine's key", async () => {
     await owner.client(accountPackage).machine.delete({
         accountId: accountId,
         id: enrolled.machineId,
-        requestId: RequestId.create(fixture.store.environment),
     });
     const revocations = Object.fromEntries(keys.map((row) => [row.id, row.revokedAt]));
     expect({ revocations, selected: [...selected, await active(now)] }).toEqual({
@@ -96,12 +92,11 @@ test("number machine names", async () => {
     await owner.client(accountPackage).machine.delete({
         accountId: accountId,
         id: deleted.machineId,
-        requestId: RequestId.create(fixture.store.environment),
     });
     const again = await enroll("desktop");
     const named = await owner
         .client(accountPackage)
-        .machine.get({ accountId: accountId, id: "desktop" });
+        .machine.get({ scope: accountId, id: "desktop" });
 
     // expect the name to address the new machine alone
     expect([...names, await nameOf(owner, accountId, again), named.id]).toEqual([
@@ -126,7 +121,6 @@ test("operate a machine", async () => {
     const operators = { ...account.reference(tenant.id, rival.id), relation: "member" };
     await owner.client(objectPackage).relationship.create({
         scope: accountId,
-        requestId: RequestId.create(fixture.store.environment),
         object: target,
         relation: "operator",
         subject: operators,
@@ -136,27 +130,23 @@ test("operate a machine", async () => {
             person.client(accountPackage).machine[name]({
                 accountId: accountId,
                 id: enrolled.machineId,
-                requestId: RequestId.create(fixture.store.environment),
             }),
         );
 
     // read, drain and enable the machine as the tenant, and refuse renaming it
     const read = await refusal(
-        tenant.client(accountPackage).machine.get({ accountId: accountId, id: enrolled.machineId }),
+        tenant.client(accountPackage).machine.get({ scope: accountId, id: enrolled.machineId }),
     );
-    const keys = await refusal(tenant.client(accountPackage).key.list({ scope: accountId }));
+    const keys = await refusal(tenant.client(accountPackage).key.findMany({ scope: accountId }));
     const drained = await change(tenant, "drain");
     const status = (
-        await owner
-            .client(accountPackage)
-            .machine.get({ accountId: accountId, id: enrolled.machineId })
+        await owner.client(accountPackage).machine.get({ scope: accountId, id: enrolled.machineId })
     ).status;
     const enabled = await change(tenant, "enable");
     const renamed = await refusal(
         tenant.client(accountPackage).machine.rename({
             accountId: accountId,
             id: enrolled.machineId,
-            requestId: RequestId.create(fixture.store.environment),
             name: "taken-over",
         }),
     );
@@ -179,7 +169,7 @@ test("operate a machine", async () => {
         [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'machine.rename' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-000000000011' cannot rename machine 'account-01a0f4c2-c400-771b-a9a4-490000009878/machine-01a0f4c2-c400-7760-aa61-ea51b7834d7c'",
+            "permission 'machine.rename' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-000000000011' cannot rename machine 'account-01a0f4c2-c400-771f-9910-8e000000e7d8/machine-01a0f4c2-c400-7764-b7ac-91d68088c5e1'",
         ],
         ["NOT_FOUND", "NOT_FOUND", `machine '${enrolled.machineId}' not found`],
     ]);
@@ -192,11 +182,10 @@ test("record a machine's contact", async () => {
     const { id: accountId } = await fixture.createAccount(owner);
     const enrolled = await fixture.enroll(accountId, owner);
     const machines = fixture.as(enrolled).client(accountPackage);
-    const before = await machines.machine.get({ accountId: accountId, id: enrolled.machineId });
+    const before = await machines.machine.get({ scope: accountId, id: enrolled.machineId });
     await machines.machine.report({
         accountId: accountId,
         id: enrolled.machineId,
-        requestId: RequestId.create(fixture.store.environment),
         version: "2026.9.1",
         runtimes: ["bun", "workerd"],
         osVersion: "25.1.0",
@@ -204,12 +193,11 @@ test("record a machine's contact", async () => {
         update: { installed: "2026.9.1", staged: "2026.9.2", status: "staged" },
         host: { platform: "Linux", architecture: "x64" },
     });
-    const seen = await machines.machine.get({ accountId: accountId, id: enrolled.machineId });
+    const seen = await machines.machine.get({ scope: accountId, id: enrolled.machineId });
     const hostless = await refusal(
         machines.machine.report({
             accountId: accountId,
             id: enrolled.machineId,
-            requestId: RequestId.create(fixture.store.environment),
             version: "2026.9.1",
             runtimes: [],
             osVersion: null,
@@ -255,7 +243,6 @@ test("refuse machine self-sharing", async () => {
     const shared = await refusal(
         self.client(objectPackage).relationship.create({
             scope: accountId,
-            requestId: RequestId.create(fixture.store.environment),
             object: target,
             relation: "operator",
             subject: { ...account.reference(tenant.id, rival.id), relation: "member" },
@@ -273,7 +260,7 @@ test("refuse machine self-sharing", async () => {
         shared: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'machine.share' is forbidden: machine 'universe/machine-01a0f4c2-c400-774b-8e64-4f32ab16f598' cannot share machine 'account-01a0f4c2-c400-7706-9104-aa0000008efe/machine-01a0f4c2-c400-774b-8e64-4f32ab16f598'",
+            "permission 'machine.share' is forbidden: machine 'universe/machine-01a0f4c2-c400-774e-b076-69e9961c2e05' cannot share machine 'account-01a0f4c2-c400-7709-8051-b2000000423b/machine-01a0f4c2-c400-774e-b076-69e9961c2e05'",
         ],
         unmasked: { isAllowed: false },
     });
@@ -294,7 +281,6 @@ test("refuse a cloud machine's tunnel", async () => {
             .client(accountPackage)
             .machine.report({
                 ...target,
-                requestId: RequestId.create(fixture.store.environment),
                 version: "2026.9.1",
                 runtimes: ["workerd"],
                 osVersion: null,
@@ -311,7 +297,6 @@ test("refuse a cloud machine's tunnel", async () => {
                 ...target,
                 url: "https://eu.relay.test",
                 lapsesAt: fixture.clock.now() + 60_000,
-                requestId: RequestId.create(fixture.store.environment),
             }),
     );
 

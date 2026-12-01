@@ -3,7 +3,6 @@ import type { Crypto } from "@destack/environment";
 import { Jwt } from "@destack/identity";
 import { Relationship } from "@destack/access";
 import { PackageId } from "@destack/package";
-import { RequestId } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { TOKEN_PATH } from "../authentication/path.ts";
 import { account } from "../object/index.ts";
@@ -67,7 +66,6 @@ test("grant a trusted workflow a token", async () => {
     const owned = await fixture.createAccount(owner);
     const trusted = await owner.client(accountPackage).client.trust({
         scope: owned.id,
-        requestId: RequestId.create(fixture.environment),
         name: "Release",
         issuer: WORKFLOW_ISSUER,
         subject: WORKFLOW,
@@ -151,7 +149,6 @@ test("grant a trusted workflow a token", async () => {
     // hide the account's clients from it, as it holds publishing alone
     const another = session.accounts().client.trust({
         scope: owned.id,
-        requestId: RequestId.create(fixture.environment),
         name: "Another",
         issuer: WORKFLOW_ISSUER,
         subject: "repo:example/other:environment:release",
@@ -163,12 +160,10 @@ test("grant a trusted workflow a token", async () => {
     await accounts.client.revoke({
         scope: owned.id,
         id: trusted.id,
-        requestId: RequestId.create(fixture.environment),
     });
     const revoked = await ask(await sign(signing.privateKey, WORKFLOW, ENDPOINT));
     const again = await accounts.client.trust({
         scope: owned.id,
-        requestId: RequestId.create(fixture.environment),
         name: "Release",
         issuer: WORKFLOW_ISSUER,
         subject: WORKFLOW,

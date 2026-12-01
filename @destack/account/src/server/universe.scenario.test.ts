@@ -10,7 +10,7 @@ import {
     Relationship,
 } from "@destack/access";
 import { and, eq, inArray, isNull } from "@destack/db";
-import { RequestId, Scope } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import { expect, test, refusal, type Refusal } from "@destack/test";
 import { MachineKey } from "../client/machine-key.ts";
 import {
@@ -74,7 +74,6 @@ function claim(fixture: TestAccount, person: TestPerson, handle: string): Promis
     return refusal(
         person.client(accountPackage).account.create({
             scope: person.id,
-            requestId: RequestId.create(fixture.environment),
             handle,
             name: handle,
             kind: "shared",
@@ -145,7 +144,6 @@ test("answer reserved handles as taken", async () => {
             person.client(accountPackage).account.update({
                 scope: person.id,
                 id: owned.id,
-                requestId: RequestId.create(fixture.environment),
                 revision: owned.revision,
                 handle: "security",
             }),
@@ -461,13 +459,12 @@ test("invite an operator", async () => {
     const { id } = nth(invited, 0);
     await operator.client(objectPackage).invitation.accept({
         scope: Scope.universe.id,
-        requestId: RequestId.create(fixture.environment),
         id: id,
     });
 
     // add the new operator as an owner once, beside the first
     await new Platform(fixture.store, successor).apply(fixture.store.clock.now());
-    const { items } = await operator.client(objectPackage).relationship.list({
+    const items = await operator.client(objectPackage).relationship.findMany({
         scope: Scope.universe.id,
         where: { object: { id: platformId }, relation: "owner" },
     });

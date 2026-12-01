@@ -1,7 +1,6 @@
 import type { Environment } from "@destack/environment";
 import { testSimulation, type TestCaller } from "@destack/object/test";
 import { IdentityOperation, KeyPair } from "@destack/identity";
-import { RequestId } from "@destack/sync";
 import { type Digest, present } from "@destack/schema";
 import { expect, onTestFinished, test, refusal } from "@destack/test";
 import { Identity } from "../object/index.ts";
@@ -13,7 +12,7 @@ import { TestAccount, OWNER_EMAIL } from "../test/index.ts";
 async function openRegistry(world: Environment) {
     // place a space on a machine a person enrolls, and enroll another machine serving nothing of it
     const accounts = await TestAccount.open();
-    const { clock, environment } = accounts;
+    const { clock } = accounts;
     onTestFinished(() => accounts[Symbol.asyncDispose]());
     const owner = await accounts.signIn(OWNER_EMAIL);
     const { spaceId: space, machine: serving } = await accounts.createSpace(owner);
@@ -29,14 +28,12 @@ async function openRegistry(world: Environment) {
         start: (signed: string, as: TestCaller = serving) =>
             as.client(accountPackage).identity.create({
                 subject: space,
-                requestId: RequestId.create(environment),
                 operation: signed,
             }),
         /** Append an operation to the space's identity as the serving machine. */
         extend: (signed: string) =>
             serving.client(accountPackage).operation.create({
                 parent: { id: space },
-                requestId: RequestId.create(environment),
                 operation: signed,
             }),
         /** Read the space's current identity. */

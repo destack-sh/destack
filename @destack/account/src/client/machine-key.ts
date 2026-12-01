@@ -1,8 +1,8 @@
 import type { Fetch, OmitEach } from "@destack/object";
 import type { Environment } from "@destack/environment";
-import { RequestId, Scope, type Subject, SyncError } from "@destack/sync";
+import { Scope, type Subject, SyncError } from "@destack/sync";
 import { type Identifier, schema } from "@destack/schema";
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import { Machine, machine } from "../object/index.ts";
 import accountPackage from "../package.ts";
 import {
@@ -23,7 +23,7 @@ const MACHINE_KEY_LABEL = { label: "@destack/account/machine-key", context: "" }
 
 /** What a machine enrolls with beside its key: the shared fields and those of its kind. */
 export type Enrollment = OmitEach<
-    Parameters<ClientOf<typeof accountPackage>["machine"]["enroll"]>[0],
+    Parameters<ObjectClient<ObjectsOf<typeof accountPackage>>["machine"]["enroll"]>[0],
     "id" | "publicKey" | "proof"
 >;
 
@@ -120,7 +120,7 @@ export class MachineKey implements Signer {
 
     /** Enroll this machine with a new key through a client the approving user signed in. */
     async enroll(
-        client: ClientOf<typeof accountPackage>,
+        client: ObjectClient<ObjectsOf<typeof accountPackage>>,
         enrollment: Enrollment,
     ): Promise<Machine> {
         // enroll a new pair
@@ -141,7 +141,10 @@ export class MachineKey implements Signer {
     }
 
     /** Register a new key through a client signed with the current key. */
-    async rotate(client: ClientOf<typeof accountPackage>, accountId: string): Promise<void> {
+    async rotate(
+        client: ObjectClient<ObjectsOf<typeof accountPackage>>,
+        accountId: string,
+    ): Promise<void> {
         // rotate under the key's lock while the stored key is still the one seen
         const seen = await this.#keys.load(this.machineId);
         {
@@ -220,7 +223,10 @@ export class MachineKey implements Signer {
     }
 
     /** Register a new key through a client signed with the current one, then store it. */
-    async #rotate(client: ClientOf<typeof accountPackage>, accountId: string): Promise<void> {
+    async #rotate(
+        client: ObjectClient<ObjectsOf<typeof accountPackage>>,
+        accountId: string,
+    ): Promise<void> {
         // generate a new pair beside the stored one
         const stored = await this.#keys.load(this.machineId);
         const generated = await KeyPair.generate(this.#environment.crypto);
@@ -229,7 +235,6 @@ export class MachineKey implements Signer {
         // register the new pair with a proof by its private half
         await client.key.create({
             scope: schema.identifier("account").parse(accountId),
-            requestId: RequestId.create(this.#environment),
             parent: { ...machine.typeReference, id: this.machineId },
             publicKey: pair.publicKey,
             proof: await this.#proof(pair),

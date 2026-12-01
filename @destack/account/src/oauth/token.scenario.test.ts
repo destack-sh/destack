@@ -19,7 +19,7 @@ import { FOLLOWER_REVISION } from "@destack/sync/test";
 import objectPackage from "@destack/object/package";
 import { type GrantPermission, principal } from "@destack/access";
 import { PackageId } from "@destack/package";
-import { Scope, Subject, RequestId } from "@destack/sync";
+import { Scope, Subject } from "@destack/sync";
 import { ObjectSink } from "@destack/object/server";
 import { account } from "../object/account.ts";
 import { Identity } from "../object/identity.ts";
@@ -32,7 +32,7 @@ test("rotate and revoke tokens", async () => {
     // redeem a code of a registered client for its tokens
     await using fixture = await TestAccount.open();
     const { person: owner, browser } = await fixture.signInBrowser("ada@example.com");
-    const registered = await registerNotes(fixture, owner);
+    const registered = await registerNotes(owner);
     const query = new URLSearchParams({
         response_type: "code",
         client_id: registered.clientId,
@@ -215,7 +215,6 @@ test("issue and revoke a token client", async () => {
     const expiresAt = fixture.store.clock.now() + DAY;
     const issuing = {
         scope: owner.id,
-        requestId: RequestId.create(fixture.store.environment),
         name: "agent",
         digest: credential.digest,
         permissions,
@@ -261,7 +260,7 @@ test("issue and revoke a token client", async () => {
     // grant the token the permissions until its expiry, from the owner in their scope
     const token = principal.client.reference(Scope.universe.id, issued.id);
     const grants = async () =>
-        (await owner.client(objectPackage).grant.list({ scope: owner.id })).items;
+        await owner.client(objectPackage).grant.findMany({ scope: owner.id });
     const [grant] = await grants();
     expect(await grants()).toEqual([
         {
@@ -354,7 +353,7 @@ test("issue and revoke a token client", async () => {
     const bearer = fixture.issuer.accounts((await exchange()).accessToken);
 
     // find no owner's scope at all, which the grant leaves out
-    expect(await refusal(bearer.client.list({ scope: owner.id }))).toEqual([
+    expect(await refusal(bearer.client.findMany({ scope: owner.id }))).toEqual([
         "NOT_FOUND",
         "SCOPE_NOT_FOUND",
         `scope '${owner.id}' not found`,
@@ -375,7 +374,6 @@ test("issue and revoke a token client", async () => {
             refusal(
                 owner.client(accountPackage).client.issue({
                     ...issuing,
-                    requestId: RequestId.create(fixture.store.environment),
                     name: "refused",
                     ...change,
                 }),
@@ -403,13 +401,12 @@ test("issue and revoke a token client", async () => {
 
     // hide the token from another user, who finds the owner's public profile alone
     const other = await fixture.signIn(STRANGER_EMAIL);
-    expect((await other.client(accountPackage).client.list({ scope: owner.id })).items).toEqual([]);
+    expect(await other.client(accountPackage).client.findMany({ scope: owner.id })).toEqual([]);
     expect(
         await refusal(
             other.client(accountPackage).client.issue({
                 ...issuing,
                 scope: owner.id,
-                requestId: RequestId.create(fixture.store.environment),
                 name: "stolen",
                 digest: (await Credential.create("personal-access-token", fixture.environment))
                     .digest,
@@ -422,7 +419,6 @@ test("issue and revoke a token client", async () => {
     const revoking = { scope: owner.id, id: issued.id };
     const revoked = await owner.client(accountPackage).client.revoke({
         ...revoking,
-        requestId: RequestId.create(fixture.store.environment),
     });
     expect({
         revoked,
@@ -431,7 +427,6 @@ test("issue and revoke a token client", async () => {
         again: await refusal(
             owner.client(accountPackage).client.revoke({
                 ...revoking,
-                requestId: RequestId.create(fixture.store.environment),
             }),
         ),
     }).toEqual({
@@ -463,7 +458,6 @@ test("lapse personal access tokens", async () => {
     const expiresAt = fixture.store.clock.now() + DAY;
     await owner.client(accountPackage).client.issue({
         scope: owner.id,
-        requestId: RequestId.create(fixture.store.environment),
         name: "agent",
         digest: credential.digest,
         permissions: [{ ...account.permission("read"), scope: accountId }],
@@ -507,7 +501,6 @@ test("exchange installation tokens", async () => {
     await owner.client(accountPackage).space.create({
         accountId,
         id: sibling,
-        requestId: RequestId.create(fixture.store.environment),
         name: `space-${sibling.slice(-12)}`,
         machine: siblingMachine.machineId,
     });
@@ -518,7 +511,6 @@ test("exchange installation tokens", async () => {
     await owner.client(accountPackage).account.grant({
         scope: owner.id,
         id: accountId,
-        requestId: RequestId.create(fixture.store.environment),
         relation: "editor",
         subject: automation,
     });
@@ -679,7 +671,6 @@ test("grant installation tokens", async () => {
     await owner.client(accountPackage).account.grant({
         scope: owner.id,
         id: accountId,
-        requestId: RequestId.create(fixture.store.environment),
         relation: "editor",
         subject: automation,
     });

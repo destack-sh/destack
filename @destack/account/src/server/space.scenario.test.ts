@@ -1,4 +1,4 @@
-import { RequestId, type Subject } from "@destack/sync";
+import { type Subject } from "@destack/sync";
 import { expect, test, refusal } from "@destack/test";
 import objectPackage from "@destack/object/package";
 import accountPackage from "../package.ts";
@@ -22,7 +22,6 @@ test("decide space membership", async () => {
     const grant = (relation: "viewer" | "guest", subject: Subject) =>
         owner.client(objectPackage).relationship.create({
             scope: accountId,
-            requestId: RequestId.create(accounts.store.environment),
             object: space.reference(accountId, spaceId),
             relation,
             subject,
@@ -32,9 +31,9 @@ test("decide space membership", async () => {
 
     // read and list the space as each person
     const reads = (person: TestPerson) =>
-        refusal(person.client(accountPackage).space.get({ accountId, id: spaceId }));
+        refusal(person.client(accountPackage).space.get({ scope: accountId, id: spaceId }));
     const finds = async (person: TestPerson) =>
-        (await person.client(accountPackage).space.list({ accountId })).items
+        (await person.client(accountPackage).space.findMany({ scope: accountId }))
             .map((item) => item.id)
             .toSorted();
     const decided = {
@@ -68,7 +67,6 @@ function create(
 ) {
     return person.client(accountPackage).space.create({
         accountId: person.account,
-        requestId: RequestId.create(fixture.environment),
         name,
         ...(machine === undefined ? {} : { machine }),
     });
@@ -217,7 +215,6 @@ test("rename a space", async () => {
         const renamed = owner.client(accountPackage).space.rename({
             accountId: owner.account,
             id,
-            requestId: RequestId.create(fixture.environment),
             name,
         });
         const settled = await refusal(renamed);

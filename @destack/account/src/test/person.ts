@@ -1,18 +1,17 @@
 import type { Environment } from "@destack/environment";
 import { principal } from "@destack/access";
-import {
-    type Client,
-    type Fetch,
-    PackageMount,
-    type Package,
-    type ProcedureRouter,
-} from "@destack/object";
+import { type Fetch, PackageMount, type Package } from "@destack/object";
 import type { PackageId } from "@destack/package";
-import { type ClientOptions, type ClientTarget, createClient } from "@destack/object/client";
+import {
+    type ObjectClient,
+    type ObjectsOf,
+    type ClientOptions,
+    ObjectCollection,
+} from "@destack/object/client";
 import { Identifier, present, schema, type UuidEnvironment } from "@destack/schema";
-import { RequestId, Scope, type Subject } from "@destack/sync";
+import { Scope, type Subject } from "@destack/sync";
 import { type Issuer, type TokenBinding, TokenSet } from "../client/index.ts";
-import { Account, Region } from "../object/index.ts";
+import { account, Account, Region } from "../object/index.ts";
 import type { RegionCode } from "../object/index.ts";
 import type { TestMail } from "./account.ts";
 import { ACCESS_TOKEN_TYPE, type SubjectToken } from "../oauth/exchange.ts";
@@ -122,7 +121,7 @@ export class TestPerson {
         // read the handle of the person's account, a new one's or an existing one's
         const personal = await signIn.issuer
             .accounts(tokens.accessToken)
-            .account.get({ scope: userId, id: Account.personal(userId) });
+            .account.get(account.reference(userId, Account.personal(userId)));
 
         return new TestPerson(signIn, {
             id: userId,
@@ -134,11 +133,15 @@ export class TestPerson {
     }
 
     /** Reach a package as the person, through its typed client, bound to a space when given. */
-    client<Definition extends ProcedureRouter>(
-        handle: Package & ClientTarget<Definition>,
+    client<Handle extends Package>(
+        handle: Handle,
         bound: TokenBinding = {},
-    ): Client<Definition> {
-        return createClient(handle, this.endpoint(handle, bound), this.#signIn.environment);
+    ): ObjectClient<ObjectsOf<Handle>> {
+        return ObjectCollection.http(
+            handle,
+            this.endpoint(handle, bound),
+            this.#signIn.environment,
+        );
     }
 
     /** Address a package as the person, with a token for it exchanged again once it expires. */
@@ -165,7 +168,6 @@ export class TestPerson {
     async organize(handle: string, name: string): Promise<Identifier<"account">> {
         const created = await this.client(accountPackage).account.create({
             scope: this.id,
-            requestId: RequestId.create(this.#signIn.environment),
             handle,
             name,
             kind: "shared",

@@ -1,7 +1,7 @@
 import { principal, type StepUp } from "@destack/access";
-import type { ObjectClient } from "@destack/object/device";
+import type { ObjectReplica } from "@destack/object/device";
 import { Identifier, schema, Uuid } from "@destack/schema";
-import { RequestId, Scope } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import { untilAborted } from "@destack/environment";
 import { client, type ClientRegistration } from "../object/client.ts";
 import {
@@ -35,7 +35,7 @@ const SLOW_DOWN_MILLISECONDS = 5000;
 const ENDING_REFUSALS = ["GRANT_INVALID", "CLIENT_UNAUTHENTICATED"] as const;
 
 /** The local logins of a native device, which its sign-ins write. */
-export type LoginClient = ObjectClient<{ readonly login: typeof login }>;
+export type LoginClient = ObjectReplica<{ readonly login: typeof login }>;
 
 /** What a native device signs people in with. */
 export interface NativeClientOptions {
@@ -309,7 +309,7 @@ export class NativeClient implements LoginCredential {
         }
 
         // remove the login
-        await logins.mutate(login).delete({ id: current.id }).confirmed;
+        await logins.login.delete({ id: current.id });
     }
 
     /** Poll a device code once, and refuse an expired code. */
@@ -328,7 +328,7 @@ export class NativeClient implements LoginCredential {
         const { issuer, sessions, logins } = this.#options;
         const { tokens, userId: sub } = signedIn;
         const accounts = issuer.accounts(tokens.accessToken);
-        const { name } = await accounts.user.get({ id: sub });
+        const { name } = await accounts.user.get(principal.user.reference(Scope.universe.id, sub));
         const person = {
             issuer: issuer.url,
             subject: principal.user.reference(Scope.universe.id, sub),
@@ -343,7 +343,7 @@ export class NativeClient implements LoginCredential {
 
         // report the client's details, and withdraw the client an earlier sign-in here registered
         await this.#describe(accounts, sub, clientId);
-        const existing = await logins.query.login.findFirst({
+        const existing = await logins.login.findFirst({
             where: { issuer: person.issuer, subject: person.subject },
         });
         if (existing !== undefined && existing.client.id !== clientId) {
@@ -370,11 +370,10 @@ export class NativeClient implements LoginCredential {
         userId: Identifier<"user">,
         clientId: Identifier<"client">,
     ): Promise<void> {
-        const { client: described, environment } = this.#options;
+        const { client: described } = this.#options;
         await accounts.client.update({
             scope: userId,
             id: clientId,
-            requestId: RequestId.create(environment),
             name: described.name,
             ...(described.platform === undefined ? {} : { platform: described.platform }),
             architecture: described.architecture,
@@ -388,12 +387,11 @@ export class NativeClient implements LoginCredential {
         userId: Identifier<"user">,
         clientId: Identifier<"client">,
     ): Promise<void> {
-        const registered = await accounts.client.get({ scope: userId, id: clientId });
+        const registered = await accounts.client.get(client.reference(userId, clientId));
         if (registered.revokedAt === null) {
             await accounts.client.revoke({
                 scope: userId,
                 id: clientId,
-                requestId: RequestId.create(this.#options.environment),
             });
         }
     }
@@ -408,13 +406,13 @@ export class NativeClient implements LoginCredential {
         const { issuer, subject, ...changed } = fields;
         const mutation =
             existing === undefined
-                ? logins.mutate(login).create({ issuer, subject, ...changed })
-                : logins.mutate(login).update({ id: existing.id, ...changed });
-        await mutation.confirmed;
+                ? logins.login.create({ issuer, subject, ...changed })
+                : logins.login.update({ id: existing.id, ...changed });
+        await mutation;
 
         // read the login as clients read it
         const { id } = await mutation.predicted;
-        const row = await logins.query.login.findFirst({ where: { id } });
+        const row = await logins.login.findFirst({ where: { id } });
         if (row === undefined) {
             throw AccountError.of("LOGIN_BROKEN", `the sign-in did not write login '${id}'`);
         }

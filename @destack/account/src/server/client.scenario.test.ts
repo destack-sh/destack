@@ -1,7 +1,7 @@
 import type { Environment } from "@destack/environment";
 import { eq } from "@destack/db";
 import { Identifier } from "@destack/schema";
-import { RequestId, Subject } from "@destack/sync";
+import { Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { session } from "../object/session.ts";
 import { KeyPair, Proof, type ProofRequest, PublicKey } from "@destack/identity";
@@ -45,7 +45,6 @@ test("register and revoke clients", async () => {
     // register a computer, the first session staying on the client it signed in on
     const laptop = await owner.client(accountPackage).client.create({
         scope: owner.id,
-        requestId: RequestId.create(fixture.store.environment),
         name: "laptop",
         kind: "native",
         platform: "macOS",
@@ -91,7 +90,6 @@ test("register and revoke clients", async () => {
     // register a browser profile
     const browser = await owner.client(accountPackage).client.create({
         scope: owner.id,
-        requestId: RequestId.create(fixture.store.environment),
         name: "Firefox",
         kind: "browser",
     });
@@ -103,7 +101,6 @@ test("register and revoke clients", async () => {
     const register = async (publicKey: PublicKey, proof: string) =>
         owner.client(accountPackage).key.create({
             scope: owner.id,
-            requestId: RequestId.create(fixture.store.environment),
             parent,
             publicKey,
             proof,
@@ -162,7 +159,6 @@ test("register and revoke clients", async () => {
         again.client(accountPackage).client.link({
             scope: owner.id,
             id: laptop.id,
-            requestId: RequestId.create(fixture.store.environment),
             proof,
         });
     expect(
@@ -190,7 +186,6 @@ test("register and revoke clients", async () => {
         owner.client(accountPackage).client.prove({
             scope: owner.id,
             id: laptop.id,
-            requestId: RequestId.create(fixture.store.environment),
             proof: signed,
             ...(request === undefined ? {} : { request }),
         });
@@ -246,14 +241,12 @@ test("register and revoke clients", async () => {
     const subscribed = await owner.client(accountPackage).client.subscribe({
         scope: owner.id,
         id: browser.id,
-        requestId: RequestId.create(fixture.store.environment),
         push,
     });
     const refusedPush = await refusal(
         owner.client(accountPackage).client.subscribe({
             scope: owner.id,
             id: laptop.id,
-            requestId: RequestId.create(fixture.store.environment),
             push,
         }),
     );
@@ -261,7 +254,6 @@ test("register and revoke clients", async () => {
     await owner.client(accountPackage).client.unsubscribe({
         scope: owner.id,
         id: browser.id,
-        requestId: RequestId.create(fixture.store.environment),
     });
     expect([subscribed, refusedPush, await stored()]).toEqual([
         { ...browser, revision: browser.revision + 1 },
@@ -281,7 +273,6 @@ test("register and revoke clients", async () => {
     const revoked = await owner.client(accountPackage).client.revoke({
         scope: owner.id,
         id: laptop.id,
-        requestId: RequestId.create(fixture.store.environment),
     });
     const ended = await fixture.storage.database
         .select({ revokedAt: key.table.revokedAt })
@@ -323,7 +314,6 @@ test("register a browser once", async () => {
         owner.client(accountPackage).client.create({
             id,
             scope: owner.id,
-            requestId: RequestId.create(fixture.store.environment),
             name: "Firefox",
             kind: "browser",
         });
@@ -343,7 +333,6 @@ test("refuse a stranger's client id", async () => {
         person.client(accountPackage).client.create({
             id,
             scope: person.id,
-            requestId: RequestId.create(fixture.store.environment),
             name: "Firefox",
             kind: "browser",
         });

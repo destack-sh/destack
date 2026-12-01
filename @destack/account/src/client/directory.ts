@@ -12,7 +12,12 @@ import {
     SpaceMount,
 } from "@destack/object";
 import { nth, present, schema, type Identifier } from "@destack/schema";
-import { type ClientOf, createClient, ObjectConnection } from "@destack/object/client";
+import {
+    type ObjectClient,
+    type ObjectsOf,
+    ObjectConnection,
+    ObjectCollection,
+} from "@destack/object/client";
 import type { ObjectRemote } from "@destack/object";
 import type { PackageId } from "@destack/package";
 import objectPackage from "@destack/object/package";
@@ -183,10 +188,10 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
         spaceId: Identifier<"space">,
         fetch: Fetch,
         environment: Environment,
-    ): ClientOf<Handle> {
+    ): ObjectClient<ObjectsOf<Handle>> {
         const url = () => this.package(spaceId, handle.id, environment.clock.now());
 
-        return createClient<Handle["router"]>(handle, { url, fetch }, environment);
+        return ObjectCollection.http(handle, { url, fetch }, environment);
     }
 
     /** Read a space's placement and its machine's URL now, absent until both are known. */

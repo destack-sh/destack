@@ -71,7 +71,6 @@ async function openPlacement() {
     // create the notes space on the laptop
     const created = await owner.client(accountPackage).space.create({
         accountId,
-        requestId: RequestId.create(fixture.environment),
         name: "notes",
         machine: identity.machineId,
     });
@@ -103,7 +102,6 @@ function serve(
             accountId,
             id,
             epoch,
-            requestId: RequestId.create(fixture.environment),
         }),
     );
 }
@@ -122,7 +120,6 @@ function move(
             epoch,
             target: schema.identifier("machine").parse(to),
             transferId: Identifier.create("transfer", fixture.environment),
-            requestId: RequestId.create(fixture.environment),
         }),
     );
 }
@@ -175,7 +172,6 @@ function relay(
             id: schema.identifier("machine").parse(target.machine),
             url: RELAY_ORIGIN,
             lapsesAt,
-            requestId: RequestId.create(fixture.environment),
         }),
     );
 }
@@ -192,7 +188,7 @@ async function locate(caller: TestCaller, accountId: string, spaceId: string) {
         machine: located,
         epoch,
     } = await caller.client(accountPackage).placement.get({
-        accountId: schema.identifier("account").parse(accountId),
+        scope: schema.identifier("account").parse(accountId),
         id: schema.identifier("space").parse(spaceId),
     });
 
@@ -300,13 +296,13 @@ test("place as the serving machine", async () => {
         [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'placement.place' is forbidden: machine 'universe/machine-01a0f4c2-c400-773f-8013-e748830ef4b5' cannot place placement 'account-01a0f4c2-c400-76f1-af64-340000004b57/placement-01a0f4c2-c400-774f-8e64-4f000001f598'",
+            "permission 'placement.place' is forbidden: machine 'universe/machine-01a0f4c2-c400-7742-9c4b-5bd6f27a4bc2' cannot place placement 'account-01a0f4c2-c400-76f3-a2e8-8f0000000934/placement-01a0f4c2-c400-7755-92e0-7500000171b9'",
         ],
         ["NOT_FOUND", "NOT_FOUND", `placement '${foreign}' not found`],
         [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'placement.place' is forbidden: machine 'universe/machine-01a0f4c2-c400-7747-a61e-49e3152fa552' cannot place placement 'account-01a0f4c2-c400-76f1-af64-340000004b57/placement-01a0f4c2-c400-774f-8e64-4f000001f598'",
+            "permission 'placement.place' is forbidden: machine 'universe/machine-01a0f4c2-c400-774b-8b51-96c9e634da80' cannot place placement 'account-01a0f4c2-c400-76f3-a2e8-8f0000000934/placement-01a0f4c2-c400-7755-92e0-7500000171b9'",
         ],
         placedOn,
     ]);
@@ -333,12 +329,12 @@ test("read a placed space's payer", async () => {
         [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'placement.serve' is forbidden: machine 'universe/machine-01a0f4c2-c400-773f-8013-e748830ef4b5' cannot serve placement 'account-01a0f4c2-c400-76f1-af64-340000004b57/placement-01a0f4c2-c400-774f-8e64-4f000001f598'",
+            "permission 'placement.serve' is forbidden: machine 'universe/machine-01a0f4c2-c400-7742-9c4b-5bd6f27a4bc2' cannot serve placement 'account-01a0f4c2-c400-76f3-a2e8-8f0000000934/placement-01a0f4c2-c400-7755-92e0-7500000171b9'",
         ],
         [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'placement.serve' is forbidden: machine 'universe/machine-01a0f4c2-c400-7747-a61e-49e3152fa552' cannot serve placement 'account-01a0f4c2-c400-76f1-af64-340000004b57/placement-01a0f4c2-c400-774f-8e64-4f000001f598'",
+            "permission 'placement.serve' is forbidden: machine 'universe/machine-01a0f4c2-c400-774b-8b51-96c9e634da80' cannot serve placement 'account-01a0f4c2-c400-76f3-a2e8-8f0000000934/placement-01a0f4c2-c400-7755-92e0-7500000171b9'",
         ],
     ]);
 });
@@ -365,12 +361,12 @@ test("reserve names as the space", async () => {
         [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'claim.claim' is forbidden: machine 'universe/machine-01a0f4c2-c400-773f-8013-e748830ef4b5' cannot claim claims in 'universe'",
+            "permission 'claim.claim' is forbidden: machine 'universe/machine-01a0f4c2-c400-7742-9c4b-5bd6f27a4bc2' cannot claim claims in 'universe'",
         ],
         [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'claim.claim' is forbidden: machine 'universe/machine-01a0f4c2-c400-7734-abf3-3afaa5176dc3' cannot claim claims in 'universe'",
+            "permission 'claim.claim' is forbidden: machine 'universe/machine-01a0f4c2-c400-7736-8491-86564a4831a9' cannot claim claims in 'universe'",
         ],
         "done",
         { scope: accountId, id: laptop, state: "active" },
@@ -432,7 +428,6 @@ test("follow the chain as a space", async () => {
     const { accountId, otherId, owner, identity, outsider, laptop } = opened;
     const rival = await owner.client(accountPackage).space.create({
         accountId: otherId,
-        requestId: RequestId.create(fixture.environment),
         name: "rival",
         machine: outsider.subject.id,
     });
@@ -547,7 +542,7 @@ test("follow the chain as a machine", async () => {
         [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'machine.replicate' is forbidden: machine 'universe/machine-01a0f4c2-c400-7747-a61e-49e3152fa552' cannot replicate machine 'account-01a0f4c2-c400-76f1-af64-340000004b57/machine-01a0f4c2-c400-7734-abf3-3afaa5176dc3'",
+            "permission 'machine.replicate' is forbidden: machine 'universe/machine-01a0f4c2-c400-774b-8b51-96c9e634da80' cannot replicate machine 'account-01a0f4c2-c400-76f3-a2e8-8f0000000934/machine-01a0f4c2-c400-7736-8491-86564a4831a9'",
         ],
     ]);
 });
@@ -591,7 +586,6 @@ test("move to a standing machine", async () => {
     const status = (caller: TestCaller) => ({
         accountId: accountId,
         id: caller.subject.id,
-        requestId: RequestId.create(fixture.environment),
     });
     await owner.client(accountPackage).machine.disable(status(disabled));
     await owner.client(accountPackage).machine.delete(status(deleted));
@@ -623,7 +617,7 @@ test("move to a standing machine", async () => {
         [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'placement.place' is forbidden: machine 'universe/machine-01a0f4c2-c400-7734-abf3-3afaa5176dc3' cannot place placement 'account-01a0f4c2-c400-76f1-af64-340000004b57/placement-01a0f4c2-c400-774f-8e64-4f000001f598'",
+            "permission 'placement.place' is forbidden: machine 'universe/machine-01a0f4c2-c400-7736-8491-86564a4831a9' cannot place placement 'account-01a0f4c2-c400-76f3-a2e8-8f0000000934/placement-01a0f4c2-c400-7755-92e0-7500000171b9'",
         ],
         { space: laptop, scope: accountId, machine: cloud.subject.id, epoch: 2 },
     ]);
@@ -668,7 +662,7 @@ test("publish a tunnel", async () => {
             [
                 "FORBIDDEN",
                 "PERMISSION_DENIED",
-                "permission 'machine.relay' is forbidden: machine 'universe/machine-01996ab0-0000-7000-8000-000000000004' cannot relay machine 'account-01a0f4c2-c400-76f1-af64-340000004b57/machine-01a0f4c2-c400-7734-abf3-3afaa5176dc3'",
+                "permission 'machine.relay' is forbidden: machine 'universe/machine-01996ab0-0000-7000-8000-000000000004' cannot relay machine 'account-01a0f4c2-c400-76f3-a2e8-8f0000000934/machine-01a0f4c2-c400-7736-8491-86564a4831a9'",
             ],
             "done",
         ],
@@ -699,7 +693,6 @@ test("withdraw a deleted tunnel", async () => {
     await owner.client(accountPackage).machine.delete({
         accountId: accountId,
         id: deleted.subject.id,
-        requestId: RequestId.create(fixture.environment),
     });
 
     // find no endpoint of it
@@ -717,7 +710,6 @@ test("move as the serving machine", async () => {
             caller.client(accountPackage).placement.withdraw({
                 ...target,
                 epoch,
-                requestId: RequestId.create(fixture.environment),
             }),
         );
 
@@ -727,7 +719,9 @@ test("move as the serving machine", async () => {
         await move(fixture, local, target, 2, peer.subject.id),
         await move(fixture, local, target, 1, peer.subject.id),
     ];
-    const moving = await peer.client(accountPackage).placement.get(target);
+    const moving = await peer
+        .client(accountPackage)
+        .placement.get({ scope: target.accountId, id: target.id });
     expect([
         moves,
         [moving.machine.id, moving.target?.id],
@@ -739,7 +733,7 @@ test("move as the serving machine", async () => {
             [
                 "FORBIDDEN",
                 "PERMISSION_DENIED",
-                "permission 'placement.move' is forbidden: machine 'universe/machine-01a0f4c2-c400-773f-8013-e748830ef4b5' cannot move placement 'account-01a0f4c2-c400-76f1-af64-340000004b57/placement-01a0f4c2-c400-774f-8e64-4f000001f598'",
+                "permission 'placement.move' is forbidden: machine 'universe/machine-01a0f4c2-c400-7742-9c4b-5bd6f27a4bc2' cannot move placement 'account-01a0f4c2-c400-76f3-a2e8-8f0000000934/placement-01a0f4c2-c400-7755-92e0-7500000171b9'",
             ],
             [
                 "CONFLICT",
@@ -752,7 +746,7 @@ test("move as the serving machine", async () => {
         [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'placement.move' is forbidden: machine 'universe/machine-01a0f4c2-c400-773f-8013-e748830ef4b5' cannot move placement 'account-01a0f4c2-c400-76f1-af64-340000004b57/placement-01a0f4c2-c400-774f-8e64-4f000001f598'",
+            "permission 'placement.move' is forbidden: machine 'universe/machine-01a0f4c2-c400-7742-9c4b-5bd6f27a4bc2' cannot move placement 'account-01a0f4c2-c400-76f3-a2e8-8f0000000934/placement-01a0f4c2-c400-7755-92e0-7500000171b9'",
         ],
         "done",
         ["NOT_FOUND", "NOT_FOUND", `placement '${laptop}' not found`],
@@ -771,7 +765,6 @@ test("replicate work to its machine", async () => {
     ];
     const created = await owner.client(accountPackage).space.create({
         accountId,
-        requestId: RequestId.create(fixture.environment),
         name: "work",
         machine: schema.identifier("machine").parse(serving.subject.id),
     });
@@ -787,24 +780,17 @@ test("replicate work to its machine", async () => {
     // give the runner work in the space, then withdraw it
     const machineId = schema.identifier("machine").parse(runner.subject.id);
     const work = { accountId, id: created.id, epoch: placed.epoch, machine: machineId };
-    await serving
-        .client(accountPackage)
-        .placement.assign({ ...work, requestId: RequestId.create(fixture.environment) });
+    await serving.client(accountPackage).placement.assign({ ...work });
     const assigned = [await assignments(runner), await assignments(other)];
-    await serving
-        .client(accountPackage)
-        .placement.unassign({ ...work, requestId: RequestId.create(fixture.environment) });
+    await serving.client(accountPackage).placement.unassign({ ...work });
     const unassigned = await assignments(runner);
 
     // give the work again, then withdraw the space's placement
-    await serving
-        .client(accountPackage)
-        .placement.assign({ ...work, requestId: RequestId.create(fixture.environment) });
+    await serving.client(accountPackage).placement.assign({ ...work });
     await serving.client(accountPackage).placement.withdraw({
         accountId,
         id: created.id,
         epoch: placed.epoch,
-        requestId: RequestId.create(fixture.environment),
     });
     const remaining = await fixture.database
         .select({ id: assignment.table.id })
@@ -827,7 +813,6 @@ test("remove delegated grants", async () => {
     const { accountId, spaceId } = await fixture.createSpace(owner);
     const created = await owner.client(accountPackage).space.create({
         accountId,
-        requestId: RequestId.create(fixture.environment),
         name: "work",
     });
 
@@ -848,7 +833,6 @@ test("remove delegated grants", async () => {
         await fixture.simulation.jump(fixture.clock.now() + 1);
         await owner.client(objectPackage).grant.create({
             scope: owner.id,
-            requestId: RequestId.create(fixture.environment),
             delegate,
             permissions: [],
         });
@@ -859,7 +843,6 @@ test("remove delegated grants", async () => {
     await elevated.client(accountPackage).space.delete({
         accountId,
         id: created.id,
-        requestId: RequestId.create(fixture.environment),
     });
     const deleting = present(
         await fixture.database
@@ -874,7 +857,7 @@ test("remove delegated grants", async () => {
     });
 
     // leave the grants to the other space's installation and the person
-    const grants = (await owner.client(objectPackage).grant.list({ scope: owner.id })).items;
+    const grants = await owner.client(objectPackage).grant.findMany({ scope: owner.id });
     expect(grants.map((grant) => grant.delegate)).toEqual(delegates.slice(1));
 });
 
@@ -889,7 +872,6 @@ test("replicate drain status", async () => {
     await owner.client(accountPackage).machine.drain({
         accountId: accountId,
         id: drained.subject.id,
-        requestId: RequestId.create(fixture.environment),
     });
 
     // replicate both machines' statuses to each machine
@@ -983,7 +965,6 @@ test("schedule by tenancy", async () => {
         await owner.client(accountPackage).space.update({
             accountId,
             id: laptop,
-            requestId: RequestId.create(fixture.environment),
             revision: present(row, "the laptop's space").revision,
             tenancy,
         });
@@ -1060,7 +1041,6 @@ test("move off a draining machine", async () => {
     await owner.client(accountPackage).machine.drain({
         accountId: accountId,
         id: local.subject.id,
-        requestId: RequestId.create(fixture.environment),
     });
     await fixture.served.simulation.idle();
     const draining = (await read()).schedule;

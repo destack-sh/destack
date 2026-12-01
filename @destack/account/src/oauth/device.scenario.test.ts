@@ -1,7 +1,6 @@
 import { Contact } from "@destack/access";
 import { TokenResponse } from "../authentication/index.ts";
 import { eq } from "@destack/db";
-import { RequestId } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { Credential } from "../credential/credential.ts";
 import { client } from "../object/client.ts";
@@ -42,7 +41,6 @@ test("sign in by device code", async () => {
     const secret = await Credential.create("client-secret", fixture.environment);
     const registered = await owner.client(accountPackage).application.create({
         scope: accountId,
-        requestId: RequestId.create(fixture.environment),
         name: "Television",
         redirectUris: [REDIRECT],
         tokenEndpointAuthMethod: "client_secret_post",
@@ -136,7 +134,6 @@ test("sign in by device code", async () => {
     const operator = await fixture.elevate(await fixture.signIn(OPERATOR_EMAIL));
     await operator.client(accountPackage).user.suspend({
         id: owner.id,
-        requestId: RequestId.create(fixture.environment),
     });
     const suspended = await provider(fixture, "/oauth2/token", {
         ...credentials,

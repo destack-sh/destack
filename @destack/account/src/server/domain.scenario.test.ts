@@ -1,20 +1,17 @@
-import type { ClientOf } from "@destack/object/client";
-import { RequestId, Subject } from "@destack/sync";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
+import { Subject } from "@destack/sync";
 import { expect, test, refusal } from "@destack/test";
 import accountPackage from "../package.ts";
-import type { Environment } from "@destack/environment";
 import { TestDomain } from "../../tests/fixture/domain.ts";
 
 /** Serve a hostname in an account as a client of the account package. */
 function serve(
-    client: ClientOf<typeof accountPackage>,
+    client: ObjectClient<ObjectsOf<typeof accountPackage>>,
     accountId: string,
     name: string,
-    environment: Environment,
 ) {
     return client.hostname.create({
         accountId,
-        requestId: RequestId.create(environment),
         name,
     });
 }
@@ -50,14 +47,12 @@ test("verify a domain by TXT record", async () => {
         owner.domain.verify({
             scope: accountId,
             id,
-            requestId: RequestId.create(fixture.environment),
         });
 
     // claim the domain for the account on a plan with custom domains
     fixture.accounts.entitlement.allow(accountId, { kind: "resource", resource: "domain" });
     const claimed = await owner.domain.create({
         scope: accountId,
-        requestId: RequestId.create(fixture.environment),
         name,
     });
     const record = claimedDomain(fixture, claimed.id);
@@ -93,7 +88,6 @@ test("refuse IP and wildcard domains", async () => {
     const claim = (name: string) =>
         owner.domain.create({
             scope: accountId,
-            requestId: RequestId.create(fixture.environment),
             name,
         });
 
@@ -114,7 +108,7 @@ test("refuse IP and wildcard domains", async () => {
         "INPUT_INVALID",
         "invalid input: name: hostnames are lowercase ASCII labels, punycode for others; name: top-level labels have a letter",
     ]);
-    expect(await owner.domain.list({ scope: accountId })).toEqual({ items: [], cursor: null });
+    expect(await owner.domain.findMany({ scope: accountId })).toEqual([]);
 });
 
 test("refuse a verified domain", async () => {
@@ -128,12 +122,10 @@ test("refuse a verified domain", async () => {
     fixture.accounts.entitlement.allow(otherId, { kind: "resource", resource: "domain" });
     const first = await owner.domain.create({
         scope: accountId,
-        requestId: RequestId.create(fixture.environment),
         name,
     });
     const second = await rival.domain.create({
         scope: otherId,
-        requestId: RequestId.create(fixture.environment),
         name,
     });
 
@@ -143,7 +135,6 @@ test("refuse a verified domain", async () => {
     await owner.domain.verify({
         scope: accountId,
         id: first.id,
-        requestId: RequestId.create(fixture.environment),
     });
 
     // refuse the second although its record exists too
@@ -152,7 +143,6 @@ test("refuse a verified domain", async () => {
             rival.domain.verify({
                 scope: otherId,
                 id: second.id,
-                requestId: RequestId.create(fixture.environment),
             }),
         ),
     ).toEqual([
@@ -174,10 +164,9 @@ test("serve hostnames below a domain", async () => {
     fixture.accounts.entitlement.allow(accountId, { kind: "resource", resource: "domain" });
     const claimed = await owner.domain.create({
         scope: accountId,
-        requestId: RequestId.create(fixture.environment),
         name,
     });
-    expect(await refusal(serve(owner, accountId, notes, fixture.environment))).toEqual([
+    expect(await refusal(serve(owner, accountId, notes))).toEqual([
         "PRECONDITION_FAILED",
         "DOMAIN_BLOCKED",
         `cannot serve hostname '${notes}': verify a domain of it first`,
@@ -186,14 +175,13 @@ test("serve hostnames below a domain", async () => {
     await owner.domain.verify({
         scope: accountId,
         id: claimed.id,
-        requestId: RequestId.create(fixture.environment),
     });
-    await serve(owner, accountId, notes, fixture.environment);
-    await serve(owner, accountId, name, fixture.environment);
-    await serve(owner, accountId, `*.${name}`, fixture.environment);
+    await serve(owner, accountId, notes);
+    await serve(owner, accountId, name);
+    await serve(owner, accountId, `*.${name}`);
 
     // refuse the rival a hostname below the domain
-    expect(await refusal(serve(rival, otherId, `blog.${name}`, fixture.environment))).toEqual([
+    expect(await refusal(serve(rival, otherId, `blog.${name}`))).toEqual([
         "PRECONDITION_FAILED",
         "DOMAIN_BLOCKED",
         `cannot serve hostname 'blog.${name}': verify a domain of it first`,
@@ -202,7 +190,6 @@ test("serve hostnames below a domain", async () => {
         owner.domain.delete({
             scope: accountId,
             id: claimed.id,
-            requestId: RequestId.create(fixture.environment),
         });
     const covered = [name, notes, `*.${name}`].toSorted().join(", ");
     expect(await refusal(remove())).toEqual([
@@ -211,7 +198,7 @@ test("serve hostnames below a domain", async () => {
         `cannot remove domain '${name}': hostnames below it are in use, '${covered}'`,
     ]);
     expect(
-        (await owner.hostname.list({ accountId })).items.map((entry) => entry.name).toSorted(),
+        (await owner.hostname.findMany({ scope: accountId })).map((entry) => entry.name).toSorted(),
     ).toEqual([name, notes, `*.${name}`].toSorted());
 });
 
@@ -223,7 +210,6 @@ test("hide domains from strangers", async () => {
     fixture.accounts.entitlement.allow(accountId, { kind: "resource", resource: "domain" });
     const claimed = await owner.domain.create({
         scope: accountId,
-        requestId: RequestId.create(fixture.environment),
         name,
     });
     fixture.dns.publish(claimed);
@@ -231,13 +217,12 @@ test("hide domains from strangers", async () => {
     // hide the account's domains from a stranger's listing, reads, claims, verifications and deletions
     const id = claimed.id;
     const scope = accountId;
-    const requestId = () => RequestId.create(fixture.environment);
     expect({
-        listed: (await stranger.domain.list({ scope })).items,
-        read: await refusal(stranger.domain.get({ scope, id })),
-        claimed: await refusal(stranger.domain.create({ scope, requestId: requestId(), name })),
-        verified: await refusal(stranger.domain.verify({ scope, id, requestId: requestId() })),
-        deleted: await refusal(stranger.domain.delete({ scope, id, requestId: requestId() })),
+        listed: await stranger.domain.findMany({ scope: scope }),
+        read: await refusal(stranger.domain.get({ scope: scope, id })),
+        claimed: await refusal(stranger.domain.create({ scope, name })),
+        verified: await refusal(stranger.domain.verify({ scope, id })),
+        deleted: await refusal(stranger.domain.delete({ scope, id })),
     }).toEqual({
         listed: [],
         read: ["NOT_FOUND", "NOT_FOUND", `domain '${id}' not found`],
@@ -247,7 +232,7 @@ test("hide domains from strangers", async () => {
     });
 
     // leave the claim unverified and ask the resolver nothing
-    expect(await owner.domain.get({ scope, id })).toEqual(claimed);
+    expect(await owner.domain.get({ scope: scope, id })).toEqual(claimed);
     expect(fixture.dns.lookups).toEqual([]);
 });
 
@@ -258,7 +243,6 @@ test("require a plan for domains", async () => {
     const claim = () =>
         owner.domain.create({
             scope: fixture.accountId,
-            requestId: RequestId.create(fixture.environment),
             name: fixture.name,
         });
 

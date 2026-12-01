@@ -1,6 +1,5 @@
 import { Jwt, KeyPair } from "@destack/identity";
 import { PackageId } from "@destack/package";
-import { RequestId } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import accountPackage from "../package.ts";
 import { OWNER_EMAIL, TestAccount } from "../test/index.ts";
@@ -19,7 +18,6 @@ test("refuse plain HTTP issuers", async () => {
     const owned = await fixture.createAccount(owner);
     await owner.client(accountPackage).client.trust({
         scope: owned.id,
-        requestId: RequestId.create(fixture.environment),
         name: "Release",
         issuer: PLAIN_ISSUER,
         subject: WORKFLOW,

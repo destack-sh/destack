@@ -1,12 +1,11 @@
 import { type Environment, Once } from "@destack/environment";
 import { GRANT_DETAIL, type GrantRequest } from "../authentication/request.ts";
 import { type Fetch, PackageMount } from "@destack/object";
-import { ListPage } from "@destack/object";
 import type { StepUp } from "@destack/access";
 import { PackageId } from "@destack/package";
 import { type Identifier, schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
-import { Bookmark, BOOKMARK_HEADER, createClient } from "@destack/object/client";
+import { Bookmark, BOOKMARK_HEADER, ObjectCollection } from "@destack/object/client";
 import { type PartitionId, Pkce } from "@destack/access/token";
 import {
     AUTHORIZATION_PATH,
@@ -492,14 +491,14 @@ export class Issuer {
 
     /** List the regions a new person's account may store data in. */
     async regions(): Promise<Pick<Region, "code" | "name">[]> {
-        const items = await Array.fromAsync(ListPage.all(this.accounts().region.list, {}));
+        const items = await this.accounts().region.findMany();
 
         return items.map(({ code, name }) => ({ code, name }));
     }
 
     /** Connect to the account package at the issuer, with an access token when given. */
     accounts(accessToken?: string) {
-        return createClient(
+        return ObjectCollection.http(
             accountPackage,
             {
                 url: PackageMount.url(new URL(this.url).origin, accountPackage.id),

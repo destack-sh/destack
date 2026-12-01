@@ -29,29 +29,27 @@ Create a shared account and a space in it:
 ```ts
 import { Region } from "@destack/account/object";
 import type accountPackage from "@destack/account/package";
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { Identifier } from "@destack/schema";
 
 /** Create a shared account with a space, and list its spaces. */
 export async function createWorkspace(
-    client: ClientOf<typeof accountPackage>,
+    client: ObjectClient<ObjectsOf<typeof accountPackage>>,
     user: Identifier<"user">,
-    requestId: string,
 ) {
     // create the account in the EU region
     const account = await client.account.create({
         scope: user,
-        requestId,
         handle: "example",
         name: "Example",
         kind: "shared",
         region: Region.reference("eu"),
     });
 
-    // create a space in it, and list the account's spaces
-    await client.space.create({ accountId: account.id, requestId, name: "work" });
+    // create a space in it, and find the account's spaces
+    await client.space.create({ accountId: account.id, name: "work" });
 
-    return await client.space.list({ accountId: account.id });
+    return await client.space.findMany({ scope: account.id });
 }
 ```
 
@@ -150,23 +148,21 @@ import { MachineKey } from "@destack/account/client";
 import type accountPackage from "@destack/account/package";
 import type { Environment } from "@destack/environment";
 import type { Keychain } from "@destack/identity";
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { Identifier } from "@destack/schema";
 
 /** Enroll this laptop in an account. */
 export async function enrollLaptop(
-    client: ClientOf<typeof accountPackage>,
+    client: ObjectClient<ObjectsOf<typeof accountPackage>>,
     machineId: Identifier<"machine">,
     keychain: Keychain,
     environment: Environment,
     accountId: Identifier<"account">,
-    requestId: string,
 ) {
     // generate the machine's key, and enroll it
     const key = new MachineKey(machineId, keychain, environment);
     await key.enroll(client, {
         accountId,
-        requestId,
         name: "laptop",
         kind: "self",
         platform: "macOS",

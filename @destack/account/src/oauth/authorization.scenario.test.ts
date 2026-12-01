@@ -1,5 +1,4 @@
 import { TokenResponse } from "../authentication/index.ts";
-import { RequestId } from "@destack/sync";
 import { expect, test, refusal } from "@destack/test";
 import { Identifier, present } from "@destack/schema";
 import {
@@ -39,11 +38,10 @@ test("authorize an application with PKCE", async () => {
     await owner.client(accountPackage).user.update({
         id: owner.id,
         revision: current.revision,
-        requestId: RequestId.create(fixture.environment),
         timeZone: "Europe/London",
         locale: "en-GB",
     });
-    const registered = await registerNotes(fixture, owner);
+    const registered = await registerNotes(owner);
 
     // discover the provider at its issuer, with the endpoints, grants and claims it adds
     const discovered = await provider(fixture, "/.well-known/openid-configuration");
@@ -227,9 +225,7 @@ test("authorize an application with PKCE", async () => {
 
     // list the consents to the application and to the person's own client, and revoke the application's a second later
     await fixture.simulation.jump(fixture.clock.now() + SECOND);
-    const { items: consents } = await owner
-        .client(accountPackage)
-        .oauthConsent.list({ userId: owner.id });
+    const consents = await owner.client(accountPackage).oauthConsent.findMany({ scope: owner.id });
     expect(
         consents
             .map(({ clientId, scopes }) => ({ clientId, scopes }))
@@ -251,7 +247,6 @@ test("authorize an application with PKCE", async () => {
         userId: owner.id,
         id: revoked.id,
         revision: revoked.revision,
-        requestId: RequestId.create(fixture.environment),
     });
     const ended = await refresh(present(renewed.refresh_token, "the renewed refresh token"));
     expect([await answered(ended), (await userinfo(renewed.access_token))[0]]).toEqual([
@@ -307,7 +302,6 @@ test("authorize an application with PKCE", async () => {
     const updated = await owner.client(accountPackage).application.update({
         scope: owner.id,
         id: registered.id,
-        requestId: RequestId.create(fixture.environment),
         revision: application.revision,
         name: "Notebook",
         isDisabled: true,
@@ -341,7 +335,6 @@ test("authorize an application with PKCE", async () => {
     const deleted = await owner.client(accountPackage).application.delete({
         scope: owner.id,
         id: registered.id,
-        requestId: RequestId.create(fixture.environment),
         revision: updated.revision,
     });
     expect(deleted).toEqual({});

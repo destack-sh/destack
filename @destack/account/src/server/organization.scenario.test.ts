@@ -1,10 +1,9 @@
 import accountPackage from "../package.ts";
 import { Contact, accessRelationship } from "@destack/access";
 import { and, eq } from "@destack/db";
-import type { Environment } from "@destack/environment";
 import objectPackage from "@destack/object/package";
 import { present } from "@destack/schema";
-import { RequestId, Scope, Subject } from "@destack/sync";
+import { Scope, Subject } from "@destack/sync";
 import { expect, test, refusal, type Refusal } from "@destack/test";
 import { group } from "../object/group.ts";
 import { MEMBERSHIPS, type Membership, organization } from "../object/organization.ts";
@@ -14,7 +13,6 @@ import { TestAccount, TestDns, type TestPerson, OWNER_EMAIL } from "../test/inde
 async function foundOrganization(fixture: TestAccount, founder: TestPerson) {
     // create the organization with its account
     const created = await founder.client(accountPackage).organization.create({
-        requestId: RequestId.create(fixture.store.environment),
         name: "Example",
         handle: "initech",
         regionId: "eu",
@@ -25,7 +23,7 @@ async function foundOrganization(fixture: TestAccount, founder: TestPerson) {
 
 /** List an organization's relationships through a membership relation, as a person reads them. */
 async function memberships(person: TestPerson, organizationId: string) {
-    const { items } = await person.client(objectPackage).relationship.list({
+    const items = await person.client(objectPackage).relationship.findMany({
         scope: Scope.universe.id,
         where: { object: { id: organizationId }, relation: { in: [...MEMBERSHIPS] } },
     });
@@ -34,11 +32,10 @@ async function memberships(person: TestPerson, organizationId: string) {
 }
 
 /** Revoke a membership of an organization as a person. */
-async function leave(person: TestPerson, id: string, environment: Environment): Promise<void> {
+async function leave(person: TestPerson, id: string): Promise<void> {
     await person.client(objectPackage).relationship.delete({
         scope: Scope.universe.id,
         id,
-        requestId: RequestId.create(environment),
     });
 }
 
@@ -48,12 +45,7 @@ function readOrganization(person: TestPerson, organizationId: string): Promise<R
 }
 
 /** Report whether a person reads an organization, reads its account, and renames its account. */
-async function access(
-    person: TestPerson,
-    organizationId: string,
-    accountId: string,
-    environment: Environment,
-) {
+async function access(person: TestPerson, organizationId: string, accountId: string) {
     const read = () =>
         person.client(accountPackage).account.get({ scope: organizationId, id: accountId });
     const rename = async () => {
@@ -61,7 +53,6 @@ async function access(
         await person.client(accountPackage).account.update({
             scope: organizationId,
             id: accountId,
-            requestId: RequestId.create(environment),
             revision: current.revision,
             name: current.name,
         });
@@ -110,16 +101,12 @@ test("grant member access", async () => {
         people.push(person);
         joined.push((await fixture.join(founder, person, organizationId, relation)).id);
     }
-    await leave(
-        founder,
-        present(joined.at(-1), "the revoked membership"),
-        fixture.store.environment,
-    );
+    await leave(founder, present(joined.at(-1), "the revoked membership"));
 
     // let administrators manage the account and members read it
     const accessed: Refusal[][] = [];
     for (const person of people) {
-        accessed.push(await access(person, organizationId, accountId, fixture.store.environment));
+        accessed.push(await access(person, organizationId, accountId));
     }
 
     // conceal the account from people outside it and from the one who left, and the organization from the latter
@@ -132,7 +119,7 @@ test("grant member access", async () => {
             [
                 "FORBIDDEN",
                 "PERMISSION_DENIED",
-                `permission 'account.update' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-00000000000f' cannot update account 'organization-01a0f4c2-c400-76f1-af64-340000004b57/account-01a0f4c2-c400-76f6-9fe1-72fe7dac742f'`,
+                `permission 'account.update' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-00000000000f' cannot update account 'organization-01a0f4c2-c400-76f2-ba89-5700000012ea/account-01a0f4c2-c400-76f7-9cef-bdf1ac9a9f98'`,
             ],
         ],
         ["done", hidden, hidden],
@@ -161,7 +148,6 @@ test("change owners", async () => {
     const own = (person: TestPerson, subject: Subject) =>
         person.client(objectPackage).relationship.create({
             scope: Scope.universe.id,
-            requestId: RequestId.create(fixture.store.environment),
             object: organization.reference(Scope.universe.id, organizationId),
             relation: "owner",
             subject,
@@ -171,7 +157,6 @@ test("change owners", async () => {
         await refusal(
             administrator.client(objectPackage).invitation.create({
                 scope: Scope.universe.id,
-                requestId: RequestId.create(fixture.store.environment),
                 object: organization.reference(Scope.universe.id, organizationId),
                 relationship: {
                     relation: "owner",
@@ -182,7 +167,6 @@ test("change owners", async () => {
         await refusal(
             administrator.client(accountPackage).organization.delete({
                 id: organizationId,
-                requestId: RequestId.create(fixture.store.environment),
             }),
         ),
     ];
@@ -191,26 +175,26 @@ test("change owners", async () => {
     founder = await fixture.elevate(founder);
     expect([
         refused,
-        await refusal(leave(founder, founding.id, fixture.store.environment)),
+        await refusal(leave(founder, founding.id)),
         await refusal(own(founder, member.subject)),
-        await refusal(leave(founder, founding.id, fixture.store.environment)),
+        await refusal(leave(founder, founding.id)),
         await readOrganization(member, organizationId),
     ]).toEqual([
         [
             [
                 "FORBIDDEN",
                 "PERMISSION_DENIED",
-                "permission 'organization.administer' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-00000000000e' cannot administer organization 'universe/organization-01a0f4c2-c400-76fd-8e38-370000000d35'",
+                "permission 'organization.administer' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-00000000000e' cannot administer organization 'universe/organization-01a0f4c2-c400-76fe-9464-8e000000295a'",
             ],
             [
                 "FORBIDDEN",
                 "PERMISSION_DENIED",
-                "permission 'organization.administer' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-00000000000e' cannot administer organization 'universe/organization-01a0f4c2-c400-76fd-8e38-370000000d35'",
+                "permission 'organization.administer' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-00000000000e' cannot administer organization 'universe/organization-01a0f4c2-c400-76fe-9464-8e000000295a'",
             ],
             [
                 "FORBIDDEN",
                 "PERMISSION_DENIED",
-                "permission 'organization.delete' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-00000000000e' cannot delete organization 'universe/organization-01a0f4c2-c400-76fd-8e38-370000000d35'",
+                "permission 'organization.delete' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-00000000000e' cannot delete organization 'universe/organization-01a0f4c2-c400-76fe-9464-8e000000295a'",
             ],
         ],
         [
@@ -233,7 +217,6 @@ test("accept an invitation", async () => {
     const object = organization.reference(Scope.universe.id, organizationId);
     const invited = await founder.client(objectPackage).invitation.create({
         scope: Scope.universe.id,
-        requestId: RequestId.create(fixture.environment),
         object,
         relationship: {
             relation: "member",
@@ -245,7 +228,6 @@ test("accept an invitation", async () => {
     const listed = await invitee.client(accountPackage).user.invited({ id: invitee.id });
     await invitee.client(objectPackage).invitation.accept({
         scope: Scope.universe.id,
-        requestId: RequestId.create(fixture.environment),
         id: invited.id,
     });
 
@@ -269,7 +251,6 @@ test("serve accounts on verified domains", async () => {
     fixture.entitlement.allow(accountId, { kind: "resource", resource: "domain" });
     const claimed = await founder.client(accountPackage).domain.create({
         scope: organizationId,
-        requestId: RequestId.create(fixture.store.environment),
         name: "example.com",
     });
 
@@ -278,13 +259,11 @@ test("serve accounts on verified domains", async () => {
     await founder.client(accountPackage).domain.verify({
         scope: organizationId,
         id: claimed.id,
-        requestId: RequestId.create(fixture.store.environment),
     });
 
     // serve the organization's account below it
     const served = await founder.client(accountPackage).hostname.create({
         accountId,
-        requestId: RequestId.create(fixture.store.environment),
         name: "notes.example.com",
     });
     expect(served).toEqual({
@@ -313,7 +292,6 @@ test("nest groups", async () => {
     const create = (name: string, parentId?: string) =>
         founder.client(accountPackage).group.create({
             scope: organizationId,
-            requestId: RequestId.create(fixture.store.environment),
             name,
             ...(parentId === undefined ? {} : { parent: { id: parentId } }),
         });
@@ -324,14 +302,12 @@ test("nest groups", async () => {
     await founder.client(accountPackage).group.move({
         scope: organizationId,
         id: team.id,
-        requestId: RequestId.create(fixture.store.environment),
         parent: { id: support.id },
     });
     const moved = [await nesting(fixture, sales.id), await nesting(fixture, support.id)];
     await founder.client(accountPackage).group.delete({
         scope: organizationId,
         id: team.id,
-        requestId: RequestId.create(fixture.store.environment),
     });
     const removed = [await nesting(fixture, sales.id), await nesting(fixture, support.id)];
     expect([nested, moved, removed]).toEqual([

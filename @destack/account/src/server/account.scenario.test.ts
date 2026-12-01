@@ -1,5 +1,5 @@
 import { region, account, group, user } from "../object/index.ts";
-import { RequestId, Scope, Subject, type ObjectReference } from "@destack/sync";
+import { Scope, Subject, type ObjectReference } from "@destack/sync";
 import { Account } from "../object/account.ts";
 import { expect, refusal, test } from "@destack/test";
 import { eq } from "@destack/db";
@@ -33,7 +33,6 @@ test("rename a user", async () => {
     const person = await client.user.get({ id: owner.id });
     const renamed = await client.user.update({
         id: owner.id,
-        requestId: RequestId.create(fixture.environment),
         revision: person.revision,
         name: "Florian",
     });
@@ -59,13 +58,11 @@ test("change a user's time zone", async () => {
     const unknown = await refusal(
         users.update({
             ...change,
-            requestId: RequestId.create(fixture.environment),
             timeZone: "Mars/Olympus",
         }),
     );
     const changed = await users.update({
         ...change,
-        requestId: RequestId.create(fixture.environment),
         timeZone: "Europe/London",
         locale: "en-GB",
     });
@@ -95,7 +92,6 @@ test("create a shared account", async () => {
     const client = owner.client(accountPackage);
     const creation = {
         scope: owner.id,
-        requestId: RequestId.create(fixture.environment),
         handle: "florian",
         name: "Personal",
         region: region.reference(Scope.universe.id, (await fixture.region("eu")).id),
@@ -105,14 +101,13 @@ test("create a shared account", async () => {
     const personal = await refusal(
         client.account.create({
             ...creation,
-            requestId: RequestId.create(fixture.environment),
             handle: "second",
             kind: "personal",
         }),
     );
 
     // list both accounts, and store the shared one as created
-    const { items } = await client.account.list({ scope: owner.id, limit: 10 });
+    const items = await client.account.findMany({ scope: owner.id, limit: 10 });
     expect({
         shared,
         personal,
@@ -162,14 +157,12 @@ test("find accounts by profile", async () => {
             outsiders.account.get({ scope: owner.id, id: shared.id }),
             outsiders.account.update({
                 scope: owner.id,
-                requestId: RequestId.create(fixture.environment),
                 id: shared.id,
                 revision: shared.revision,
                 name: "Home",
             }),
             outsiders.account.create({
                 scope: owner.id,
-                requestId: RequestId.create(fixture.environment),
                 handle: "intruder",
                 name: "Intruder",
                 region: region.reference(Scope.universe.id, (await fixture.region("eu")).id),
@@ -177,7 +170,7 @@ test("find accounts by profile", async () => {
             }),
         ].map((attempt) => refusal(attempt)),
     );
-    const listed = await outsiders.account.list({ scope: owner.id, limit: 10 });
+    const listed = await outsiders.account.findMany({ scope: owner.id, limit: 10 });
     const profile = (id: string, handle: string, name: string, kind: string) => ({
         id,
         scope: owner.id,
@@ -190,7 +183,7 @@ test("find accounts by profile", async () => {
     });
 
     // show the outsider each account's profile, its region, revision and trash state alone
-    expect({ hidden, listed: listed.items }).toEqual({
+    expect({ hidden, listed: listed }).toEqual({
         hidden: [
             "done",
             ["NOT_FOUND", "NOT_FOUND", `account '${shared.id}' not found`],
@@ -212,7 +205,6 @@ test("refuse a revoked client's exchange", async () => {
     await owner.client(accountPackage).client.revoke({
         scope: owner.id,
         id: owner.clientId,
-        requestId: RequestId.create(fixture.environment),
     });
 
     // refuse the next exchange
@@ -236,7 +228,6 @@ test("exchange tokens as a user", async () => {
     await administrator.client(accountPackage).account.grant({
         scope: administrator.id,
         id: accountId,
-        requestId: RequestId.create(fixture.store.environment),
         relation: "editor",
         subject: member.subject,
     });
@@ -271,7 +262,6 @@ test("exchange tokens as a user", async () => {
     expect(await refusal(exchange(assistant))).toEqual(refused);
     const lending = {
         id: member.id,
-        requestId: RequestId.create(fixture.store.environment),
         relation: "delegate",
         subject: assistant.subject,
         expiresAt: fixture.store.clock.now() + 60_000,
@@ -287,7 +277,6 @@ test("exchange tokens as a user", async () => {
     expect(await exchange(assistant)).toEqual(acting(assistant));
     await member.client(accountPackage).user.revoke({
         id: member.id,
-        requestId: RequestId.create(fixture.store.environment),
         relationshipId: schema.identifier("relationship").parse(lent.id),
     });
     expect(await refusal(exchange(assistant))).toEqual(refused);
@@ -303,7 +292,6 @@ test("exchange tokens as a member", async () => {
     await administrator.client(accountPackage).account.grant({
         scope: administrator.id,
         id: accountId,
-        requestId: RequestId.create(fixture.store.environment),
         relation: "editor",
         subject: member.subject,
     });
@@ -355,14 +343,12 @@ test("resolve the paying account", async () => {
 
     // create an organization paying through its account, with a second account in it
     const example = await founder.client(accountPackage).organization.create({
-        requestId: RequestId.create(fixture.store.environment),
         name: "Example",
         handle: "example-pays",
         regionId: "us",
     });
     const second = await founder.client(accountPackage).account.create({
         scope: example.id,
-        requestId: RequestId.create(fixture.store.environment),
         handle: "example-second",
         name: "Example",
         kind: "shared",
@@ -387,14 +373,12 @@ test("create organization accounts", async () => {
 
     // create an organization with its account, and another account in it
     const example = await founder.client(accountPackage).organization.create({
-        requestId: RequestId.create(fixture.store.environment),
         name: "Example",
         handle: "example-inc",
         regionId: "us",
     });
     const created = await founder.client(accountPackage).account.create({
         scope: example.id,
-        requestId: RequestId.create(fixture.store.environment),
         handle: "initech",
         name: "Example",
         kind: "shared",
@@ -427,7 +411,6 @@ test("create organization accounts", async () => {
         person.client(accountPackage).account.update({
             scope: example.id,
             id: created.id,
-            requestId: RequestId.create(fixture.store.environment),
             revision: created.revision,
             name: "Example Inc",
         });
@@ -439,7 +422,6 @@ test("create organization accounts", async () => {
     founder = await fixture.elevate(founder);
     await founder.client(accountPackage).organization.update({
         id: example.id,
-        requestId: RequestId.create(fixture.store.environment),
         payer: created.id,
     });
     await fixture.join(founder, partner, example.id, "owner");
@@ -473,13 +455,14 @@ test("create a home at sign-up", async () => {
 
     // read the home's space as the cloud machine serving it, and as its owner
     const { accountId, spaceId, machine: serving } = await fixture.personalHome(owner);
-    const asMachine = await serving.client(accountPackage).space.get({ accountId, id: spaceId });
-    const asOwner = await owner.client(accountPackage).space.get({ accountId, id: spaceId });
+    const asMachine = await serving
+        .client(accountPackage)
+        .space.get({ scope: accountId, id: spaceId });
+    const asOwner = await owner.client(accountPackage).space.get({ scope: accountId, id: spaceId });
 
     // create a shared account, then read the stack each account's home was created with
     const shared = await owner.client(accountPackage).account.create({
         scope: owner.id,
-        requestId: RequestId.create(fixture.environment),
         handle: "shared-home",
         name: "Shared",
         region: region.reference(Scope.universe.id, (await fixture.region("eu")).id),
@@ -580,7 +563,6 @@ test("decide account access", async () => {
     const onAccount = account.reference(owner.id, accountId);
     await owner.client(objectPackage).relationship.create({
         scope: onAccount.scope,
-        requestId: RequestId.create(accounts.environment),
         object: onAccount,
         relation: "editor",
         subject: member.subject,
@@ -590,7 +572,6 @@ test("decide account access", async () => {
     const createGroup = async (scope: Identifier<"account">, name: string) => {
         const created = await owner.client(accountPackage).group.create({
             scope,
-            requestId: RequestId.create(accounts.environment),
             name,
         });
 
@@ -675,7 +656,6 @@ test("let publishers publish", async () => {
     ] as const) {
         await owner.client(objectPackage).relationship.create({
             scope: onAccount.scope,
-            requestId: RequestId.create(accounts.environment),
             object: onAccount,
             relation,
             subject: person.subject,

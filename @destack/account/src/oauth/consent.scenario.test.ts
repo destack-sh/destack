@@ -2,7 +2,7 @@ import objectPackage from "@destack/object/package";
 import { principal } from "@destack/access";
 import { eq } from "@destack/db";
 import { Identifier, present } from "@destack/schema";
-import { RequestId, Scope } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import { expect, refusal, single, test } from "@destack/test";
 import { client, session } from "../object/index.ts";
 import accountPackage from "../package.ts";
@@ -23,14 +23,12 @@ test("act under a person's grant", async () => {
     await fixture.startIdentity(spaceId, machine);
     const browser = await owner.client(accountPackage).client.create({
         scope: owner.id,
-        requestId: RequestId.create(fixture.store.environment),
         name: "Firefox",
         kind: "browser",
     });
     await owner.client(accountPackage).client.subscribe({
         scope: owner.id,
         id: browser.id,
-        requestId: RequestId.create(fixture.store.environment),
         push: {
             url: "https://push.example.com/1",
             keys: { p256dh: RFC_8291_KEY, auth: RFC_8291_AUTH },
@@ -44,7 +42,6 @@ test("act under a person's grant", async () => {
     // consent as the owner: grant the installation forgetting push subscriptions
     const granted = await owner.client(objectPackage).grant.create({
         scope: owner.id,
-        requestId: RequestId.create(fixture.store.environment),
         delegate: inbox,
         permissions: [{ ...client.permission("unsubscribe"), scope: owner.id }],
     });
@@ -65,7 +62,6 @@ test("act under a person's grant", async () => {
     await acting.client.unsubscribe({
         scope: owner.id,
         id: browser.id,
-        requestId: RequestId.create(fixture.store.environment),
     });
     const forgotten = await fixture.storage.database
         .select({ push: client.table.push })
@@ -73,16 +69,15 @@ test("act under a person's grant", async () => {
         .where(eq(client.table.id, browser.id));
 
     // revoke the grant, refusing any new exchange
-    const listed = await owner.client(objectPackage).grant.list({ scope: owner.id });
-    const grant = present(listed.items[0], "the owner's grant");
+    const listed = await owner.client(objectPackage).grant.findMany({ scope: owner.id });
+    const grant = present(listed[0], "the owner's grant");
     await owner.client(objectPackage).grant.revoke({
         scope: owner.id,
         id: grant.id,
-        requestId: RequestId.create(fixture.store.environment),
         revision: grant.revision,
     });
     expect({
-        listed: listed.items.map((item) => [item.id, item.delegate, item.permissions]),
+        listed: listed.map((item) => [item.id, item.delegate, item.permissions]),
         forgotten,
         unlinked,
         exchanged: await refusal(exchange()),
@@ -114,7 +109,6 @@ test("bind grant tokens to the session", async () => {
     );
     await owner.client(objectPackage).grant.create({
         scope: owner.id,
-        requestId: RequestId.create(fixture.store.environment),
         delegate: inbox,
         permissions: [{ ...client.permission("read"), scope: owner.id }],
     });
@@ -142,7 +136,6 @@ test("bind grant tokens to the session", async () => {
     await owner.client(accountPackage).session.revoke({
         userId: owner.id,
         id: sessionId,
-        requestId: RequestId.create(fixture.store.environment),
     });
 
     // stamp the universe's watermark at the exchange
@@ -171,7 +164,6 @@ async function grantInbox(fixture: TestAccount) {
     );
     await owner.client(objectPackage).grant.create({
         scope: owner.id,
-        requestId: RequestId.create(fixture.store.environment),
         delegate: inbox,
         permissions: [{ ...client.permission("read"), scope: owner.id }],
     });
@@ -208,7 +200,6 @@ test("bind exchanged tokens to the client", async () => {
     // revoke the owner's client, refusing the next exchange within it
     await owner.client(accountPackage).client.revoke({
         ...client.target({ scope: owner.id, id: owned }),
-        requestId: RequestId.create(fixture.store.environment),
     });
     expect({ within, elsewhere, revoked: await refusal(exchange(owned)) }).toEqual({
         within: "exchanged",

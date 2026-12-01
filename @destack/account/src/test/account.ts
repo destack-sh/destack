@@ -633,7 +633,7 @@ export class TestAccount implements AsyncDisposable {
 
     /** Start a space's identity as the machine serving it, its keys in the fixture's keystore. */
     async startIdentity(spaceId: Identifier<"space">, serving: TestCaller): Promise<void> {
-        const registry = IdentityRegistry.client(serving.client(accountPackage), this.environment);
+        const registry = IdentityRegistry.client(serving.client(accountPackage));
         const keystore = new IdentityKeystore(this.keystore.keyring, registry, this.environment);
         await keystore.generate(this.database, spaceId);
     }
@@ -807,14 +807,13 @@ export class TestAccount implements AsyncDisposable {
     }
 
     /** Create a new shared account of a person in a region. */
-    createAccount(
+    async createAccount(
         person: TestPerson,
         regionId: RegionCode = "eu",
     ): Promise<InstanceOf<typeof account>> {
-        return person.client(accountPackage).account.create({
+        return await person.client(accountPackage).account.create({
             kind: "shared",
             scope: person.id,
-            requestId: RequestId.create(this.store.environment),
             handle: freshHandle(this.environment),
             name: "Account",
             region: Region.reference(regionId),
@@ -883,14 +882,12 @@ export class TestAccount implements AsyncDisposable {
         const object = organization.reference(Scope.universe.id, organizationId);
         const invitation = await inviter.client(objectPackage).invitation.create({
             scope: Scope.universe.id,
-            requestId: RequestId.create(this.store.environment),
             object,
             relationship: { relation, subject: person.subject },
         });
 
         return await person.client(objectPackage).invitation.accept({
             scope: Scope.universe.id,
-            requestId: RequestId.create(this.store.environment),
             id: invitation.id,
         });
     }
@@ -909,7 +906,6 @@ export class TestAccount implements AsyncDisposable {
         );
         await identity.enroll(person.client(accountPackage), {
             accountId,
-            requestId: RequestId.create(this.store.environment),
             name: options.name ?? `machine-${identity.machineId.slice(-12)}`,
             ...(options.regionId === undefined
                 ? SELF_MACHINE
@@ -1328,7 +1324,6 @@ export class TestAccount implements AsyncDisposable {
         await person.client(accountPackage).space.create({
             accountId: target.id,
             id: spaceId,
-            requestId: RequestId.create(this.store.environment),
             name: `space-${spaceId.slice(-12)}`,
             machine: enrolled.machineId,
         });
@@ -1348,7 +1343,6 @@ export class TestAccount implements AsyncDisposable {
             await owner.account.create({
                 scope: ids.owner,
                 id: declared.id,
-                requestId: RequestId.create(this.store.environment),
                 handle: declared.handle,
                 name: declared.handle,
                 kind: declared.kind,
@@ -1368,7 +1362,6 @@ export class TestAccount implements AsyncDisposable {
         await operator.client(objectPackage).invitation.accept({
             scope: Scope.universe.id,
             id: present(invited, "the invitation to operate").id,
-            requestId: RequestId.create(this.store.environment),
         });
     }
 
