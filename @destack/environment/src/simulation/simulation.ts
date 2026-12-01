@@ -51,6 +51,10 @@ const HOST: Omit<Host, "home"> = {
     architecture: "x64",
     version: "6.8.0",
     hostname: "simulation",
+    processor: "simulation",
+    processors: 1,
+    memory: 2 ** 30,
+    load: () => [0, 0, 0],
 };
 
 /** The marker a world's root takes in its fingerprint, the same in every play. */
@@ -258,8 +262,8 @@ export class SimulatedNode {
 export interface SimulationOptions {
     /** The process each node runs as, the host's by default. */
     readonly process?: ProcessOptions;
-    /** The machine each node runs on. */
-    readonly host?: Host;
+    /** The machine each node runs on, simulated where left out. */
+    readonly host?: Partial<Host>;
     /** The locale each node formats in. */
     readonly locale?: string;
     /** The time zone each node formats in. */
@@ -413,7 +417,7 @@ export class Simulation {
             ...process,
             variables: { ...process.variables, ...this.#bridge?.variables },
         };
-        this.#host = options.host ?? { ...HOST, home };
+        this.#host = { ...HOST, home, ...options.host };
 
         // run the world
         this.#moving = this.#move();

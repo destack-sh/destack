@@ -16,4 +16,12 @@ export interface Host {
     readonly hostname: string;
     /** The person's home directory. */
     readonly home: string;
+    /** The processor's model name. */
+    readonly processor: string;
+    /** The logical processors. */
+    readonly processors: number;
+    /** The physical memory in bytes. */
+    readonly memory: number;
+    /** Read the load averages over the last 1, 5 and 15 minutes. */
+    readonly load: () => readonly number[];
 }

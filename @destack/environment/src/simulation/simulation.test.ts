@@ -1,13 +1,6 @@
 import { present, schema, Uuid } from "@destack/schema";
 import { expect, test, refusal } from "@destack/test";
-import {
-    LONGEST_DELAY,
-    Random,
-    type ServerSocket,
-    type Socket,
-    Crypto,
-    type Host,
-} from "../index.ts";
+import { LONGEST_DELAY, Random, type ServerSocket, type Socket, Crypto } from "../index.ts";
 import {
     type NodeStart,
     SimulatedClock,
@@ -2149,13 +2142,13 @@ test("accept cross-node requests", async () => {
 
 test("read process and machine", async () => {
     // give a node its process and machine
-    const host: Host = {
+    const host = {
         os: "darwin",
         architecture: "arm64",
         version: "24.1.0",
         hostname: "laptop",
         home: "/Users/ada",
-    };
+    } as const;
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -2175,7 +2168,7 @@ test("read process and machine", async () => {
     const node = simulation.environment("laptop");
 
     expect({
-        host: node.host,
+        host: { ...node.host, load: node.host.load() },
         arguments: node.process.arguments,
         variables: node.process.variables,
         workingDirectory: node.process.workingDirectory,
@@ -2189,7 +2182,8 @@ test("read process and machine", async () => {
         ],
         runtime: node.process.runtime,
     }).toEqual({
-        host,
+        // take the rest from the simulated host
+        host: { ...host, processor: "simulation", processors: 1, memory: 2 ** 30, load: [0, 0, 0] },
         arguments: ["sync", "--watch"],
         variables: { DESTACK_HOME: "/Users/ada/.destack" },
         workingDirectory: "/Users/ada",

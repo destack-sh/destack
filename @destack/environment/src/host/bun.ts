@@ -1,4 +1,4 @@
-import { homedir, hostname, release } from "node:os";
+import { cpus, homedir, hostname, loadavg, release, totalmem } from "node:os";
 import type { Architecture, Host, OperatingSystem } from "./host.ts";
 
 /** The operating systems Bun runs on. */
@@ -18,6 +18,23 @@ export const BunHost = {
             throw new TypeError(`bun does not run on ${process.platform} '${process.arch}'`);
         }
 
-        return { os, architecture, version: release(), hostname: hostname(), home: homedir() };
+        // read the processors and memory
+        const processors = cpus();
+        const processor = processors[0]?.model;
+        if (processor === undefined) {
+            throw new TypeError("bun found no processor");
+        }
+
+        return {
+            os,
+            architecture,
+            version: release(),
+            hostname: hostname(),
+            home: homedir(),
+            processor,
+            processors: processors.length,
+            memory: totalmem(),
+            load: () => loadavg(),
+        };
     },
 };
