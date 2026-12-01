@@ -27,7 +27,7 @@ function installed(name: string, kind: "requested" | "dependency") {
     return { id, name, packageId: version(name).id, kind };
 }
 
-test("keep what roots require transitively, name what is missing, and drop what nothing reaches", () => {
+test("keep required installations", () => {
     // tasks, a root, requires contacts, which requires vault; an old unreached search stays from before
     const tasks = installed("tasks", "requested");
     const contacts = installed("contacts", "dependency");
@@ -55,7 +55,7 @@ test("keep what roots require transitively, name what is missing, and drop what 
     });
 });
 
-test("keep a root nothing requires, and drop non-roots that only require each other", () => {
+test("drop unrooted cycles", () => {
     // a root nobody requires, and two non-roots requiring each other with no root reaching them
     const notes = installed("notes", "requested");
     const left = installed("left", "dependency");
