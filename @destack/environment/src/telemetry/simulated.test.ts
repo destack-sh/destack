@@ -2,6 +2,7 @@ import { ROOT_CONTEXT, trace } from "@opentelemetry/api";
 import { expect, test } from "@destack/test";
 import { SimulatedClock } from "../clock/simulated.ts";
 import { SimulatedRandom } from "../random/simulated.ts";
+import { EXCEPTION_EVENT } from "./exception.ts";
 import { SimulatedTelemetry } from "./simulated.ts";
 
 test("count each histogram's records and seconds, in all and by the namespace, operation, table and method they name", async () => {
@@ -127,3 +128,21 @@ test("name each host on its signals", async () => {
 function hostOf(attributes: Record<string, unknown>): unknown {
     return attributes["host.name"] ?? null;
 }
+
+test("reject a world's failure at its first captured exception, from any host", async () => {
+    // record an ordinary record, then an exception a host captures
+    const telemetry = new SimulatedTelemetry({
+        clock: SimulatedClock.owned(0).clock,
+        random: new SimulatedRandom(1),
+    });
+    const logger = telemetry.host("home").loggers.getLogger("test");
+    logger.emit({ body: "started" });
+    logger.emit({
+        eventName: EXCEPTION_EVENT,
+        attributes: { "exception.type": "TypeError", "exception.message": "it broke" },
+    });
+
+    expect(await telemetry.failed.catch((error: unknown) => error)).toEqual(
+        new Error("the world captured exception 'TypeError': 'it broke'"),
+    );
+});
