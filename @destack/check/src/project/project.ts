@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { Environment } from "@destack/environment";
+import { BunFileSystem } from "@destack/environment/bun";
 import { checkPackage, fixPackage } from "../check/check.ts";
 import { configurePackage } from "../check/configuration.ts";
 import { formatPackage } from "../check/format.ts";
@@ -190,7 +191,9 @@ export class Project {
         }
 
         // run the missing files, then record them once the whole run passed, as unhandled errors belong to no file
-        const directory = await this.environment.files.makeTemporaryDirectory("destack-test-");
+        const directory = await this.environment.files.makeTemporaryDirectory(
+            BunFileSystem.owned("destack-test-"),
+        );
         try {
             const code = await this.#run({ ...options, files: missing }, hasNode, directory);
             if (code === 0) {
