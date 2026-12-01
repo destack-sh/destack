@@ -5,6 +5,7 @@ import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { Connection, integration, authorizationRequest, connection } from "../object/index.ts";
 import { OWNER, TestConnection, RESOURCE, TEST_CONNECTION, testIssuer } from "../test/index.ts";
 import type { Material } from "../credential/credential.ts";
+import { principal } from "@destack/access";
 
 /** The redirect URI the test integration registered. */
 const REDIRECT = "https://app.test/callback";
@@ -132,7 +133,7 @@ function completeAuthorization(
         .then(([written]) => written);
 }
 
-test("authorize a person's account with a code and PKCE in their session, once, checking the issuer, and lease its token", async () => {
+test("authorize with code and PKCE", async () => {
     const fixture = await open();
     const registered = await fixture.staticIntegration();
     const reference = await create(fixture, {
@@ -209,7 +210,7 @@ test("authorize a person's account with a code and PKCE in their session, once, 
     });
 });
 
-test("acquire a client credentials token in the controller, refresh it before expiry there, and lease only current tokens", async () => {
+test("lease client credentials", async () => {
     const fixture = await open();
     const registered = await fixture.staticIntegration();
     const reference = await create(fixture, {
@@ -263,7 +264,7 @@ async function jumpToExpiry(fixture: TestConnection, offset: number): Promise<vo
     await fixture.simulation.jump(present(row.expiresAt, "the token's expiry") + offset);
 }
 
-test("back off a connection's failing refreshes by their count, and reset the count once a refresh succeeds", async () => {
+test("back off failing refreshes", async () => {
     // fail the first two token requests of a client credentials connection
     const fixture = await open();
     const registered = await fixture.staticIntegration();
@@ -290,7 +291,7 @@ test("back off a connection's failing refreshes by their count, and reset the co
     ]);
 });
 
-test("keep a person's token leasable while its refresh fails, and refresh it again on the next pass", async () => {
+test("keep tokens during refresh failures", async () => {
     // authorize a person's connection with a code
     const fixture = await open();
     const registered = await fixture.staticIntegration();
@@ -335,7 +336,7 @@ test("keep a person's token leasable while its refresh fails, and refresh it aga
     ]);
 });
 
-test("register a client dynamically at a protected resource's authorization server and authorize through it", async () => {
+test("register clients dynamically", async () => {
     const fixture = await open();
     const reference = await create(fixture, {
         protocol: { kind: "authorization-code" },
@@ -387,7 +388,7 @@ test("register a client dynamically at a protected resource's authorization serv
     });
 });
 
-test("poll a device authorization in the controller until the person approves it", async () => {
+test("poll device authorization", async () => {
     const fixture = await open();
     const registered = await fixture.staticIntegration();
     const reference = await create(fixture, {
@@ -422,7 +423,7 @@ test("poll a device authorization in the controller until the person approves it
     });
 });
 
-test("poll a slowed device authorization five seconds slower from then on, and record a denial, an expiry and other refusals apart", async () => {
+test("handle slowed device polls", async () => {
     // start two device authorizations
     const fixture = await open();
     const registered = await fixture.staticIntegration();
@@ -491,7 +492,7 @@ test("poll a slowed device authorization five seconds slower from then on, and r
     });
 });
 
-test("revoke a connection's refresh token at its server and destroy its credential", async () => {
+test("revoke and destroy credentials", async () => {
     const fixture = await open();
     const registered = await fixture.staticIntegration();
     const reference = await create(fixture, {
@@ -549,7 +550,7 @@ test("revoke a connection's refresh token at its server and destroy its credenti
     });
 });
 
-test("install an app through the installation issuing its tokens, lease an installation token, and uninstall it on revocation", async () => {
+test("install through issuing apps", async () => {
     // serve an issuer that mints a token of each installation it reads from the setup redirect
     const calls: string[] = [];
     const called = (method: string, installation: string, caller: { subject?: Subject }) =>
@@ -675,7 +676,7 @@ test("install an app through the installation issuing its tokens, lease an insta
     });
 });
 
-test("send a key connection's key in its header, never writing it to the rows or the journal", async () => {
+test("send keys without storing them", async () => {
     const fixture = await open();
     const key = "sk-test-0123456789";
     const reference = await create(fixture, {
@@ -704,7 +705,7 @@ test("send a key connection's key in its header, never writing it to the rows or
     });
 });
 
-test("refresh a person's token with its rotating refresh token, and mark the connection expired once the server refuses the grant", async () => {
+test("rotate refresh tokens", async () => {
     const fixture = await open();
     const registered = await fixture.staticIntegration();
     const reference = await authorizeCode(fixture, registered);
@@ -725,7 +726,7 @@ test("refresh a person's token with its rotating refresh token, and mark the con
     });
 });
 
-test("answer no credential from any procedure: connections, integrations and authorizations read without secrets", async () => {
+test("answer without secrets", async () => {
     const fixture = await open();
     const registered = await fixture.staticIntegration();
     const reference = await authorizeCode(fixture, registered);
@@ -807,7 +808,7 @@ async function authorizeCode(
     return reference;
 }
 
-test("refuse a connection lacking the client its kind authorizes through, registering a code one's at its resource", async () => {
+test("require the kind's client", async () => {
     const fixture = await open();
     const created = (input: Parameters<typeof create>[1]) => refusal(create(fixture, input));
 
@@ -825,7 +826,7 @@ test("refuse a connection lacking the client its kind authorizes through, regist
     ]);
 });
 
-test("exchange the token of a connection its creator manages, refusing another scope's or one it does not manage", async () => {
+test("exchange managed tokens", async () => {
     const fixture = await open();
     const registered = await fixture.staticIntegration();
     const exchange = (source: ObjectReference) =>
@@ -864,5 +865,63 @@ test("exchange the token of a connection its creator manages, refusing another s
     expect((await readConnection(fixture, exchanged)).protocol).toEqual({
         kind: "token-exchange",
         source: own,
+    });
+});
+
+/** Create an authorized key connection as the owner, answering its identifier. */
+async function createKey(fixture: TestConnection) {
+    const created = await fixture.objects
+        .mutate(fixture.context().access(), {
+            id: RequestId.create(fixture.environment),
+            calls: [
+                connection.call("create", {
+                    scope: fixture.scope.id,
+                    ...TEST_CONNECTION.provision(),
+                    name: "key",
+                    protocol: { kind: "key", header: "x-api-key" },
+                }),
+            ],
+        })
+        .then(([written]) => written);
+    await fixture.objects.mutate(fixture.context().access(), {
+        id: RequestId.create(fixture.environment),
+        calls: [
+            connection.call("rotate", {
+                scope: fixture.scope.id,
+                id: created.id,
+                material: { kind: "key", key: "sk-test-0123456789" },
+            }),
+        ],
+    });
+    await fixture.control();
+
+    return created.id;
+}
+
+test("lease to bound installations", async () => {
+    const fixture = await open();
+    const id = await createKey(fixture);
+    const reference = connection.reference(fixture.scope.id, id);
+    const bridge = principal.installation.reference(fixture.scope.id, "installation-bridge");
+    const other = principal.installation.reference(fixture.scope.id, "installation-other");
+    const leaseAs = (installation: typeof bridge) =>
+        refusal(
+            fixture
+                .lease(reference, new Request("https://api.test/items"), installation)
+                .then((leased) => leased.request.headers.get("x-api-key")),
+        );
+    const bind = (ids: readonly string[]) => fixture.bind(fixture.scope.id, bridge, ids);
+
+    // refuse before leasing, lease to the bridge alone, and refuse again once reclaimed, hiding the scope from installations not bound
+    const before = await leaseAs(bridge);
+    await bind([id]);
+    const leased = [await leaseAs(bridge), await leaseAs(other)];
+    await bind([]);
+    const hidden = ["NOT_FOUND", "SCOPE_NOT_FOUND", `scope '${fixture.scope.id}' not found`];
+
+    expect({ before, leased, reclaimed: await leaseAs(bridge) }).toEqual({
+        before: hidden,
+        leased: ["done", hidden],
+        reclaimed: hidden,
     });
 });

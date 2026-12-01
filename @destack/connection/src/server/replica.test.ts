@@ -138,7 +138,7 @@ async function bindAtPrimary(
     return connection.reference(primary.scope.id, created.id);
 }
 
-test("authorize a connection through an integration another space stores, which authenticates the client and stores none of the tokens", async () => {
+test("authorize through a replica", async () => {
     const fixture = await open();
     const { primary, space } = fixture;
     const reference = await connect(fixture, space);
@@ -182,7 +182,7 @@ test("authorize a connection through an integration another space stores, which 
     });
 });
 
-test("refuse client credentials through a replicated integration, and token requests from anyone but a space", async () => {
+test("refuse replicated client credentials", async () => {
     const fixture = await open();
     const { primary, space, registered } = fixture;
     const reference = await connect(fixture, space, { kind: "client-credentials" });
@@ -222,7 +222,7 @@ test("refuse client credentials through a replicated integration, and token requ
     });
 });
 
-test("register the client of a space's connection without an integration at the primary of its account, and authorize through the replica", async () => {
+test("register at the primary", async () => {
     const fixture = await open();
     const { primary, signal } = fixture;
     const space = await follow(primary, Identifier.create("space", primary.environment), signal);
@@ -278,7 +278,7 @@ test("register the client of a space's connection without an integration at the 
     });
 });
 
-test("lease a connection its primary stores to a space's bound installation through the token the primary issues, refusing an unbound one, and create installation connections at the primary", async () => {
+test("lease through the primary", async () => {
     const fixture = await open();
     const { primary, space, registered } = fixture;
 

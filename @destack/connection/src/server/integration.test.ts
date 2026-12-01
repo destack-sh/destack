@@ -34,7 +34,7 @@ async function ask(primary: TestConnection, registered: ObjectReference, space: 
     return { userCode: device.userCode, token: token.accessToken };
 }
 
-test("refuse a space outside a private integration's scope its tokens, device authorizations and revocations, and serve every space a public one's", async () => {
+test("scope private integrations", async () => {
     // store a private and a public integration at their primary
     const primary = await TestConnection.open();
     onTestFinished(() => primary.close());
@@ -73,7 +73,7 @@ test("refuse a space outside a private integration's scope its tokens, device au
     });
 });
 
-test("let the installation issuing an integration's tokens read it, and refuse another installation", async () => {
+test("let the issuer read", async () => {
     // register an integration issued by the serving space's declared issuer installation
     const fixture = await TestConnection.open({ issuer: testIssuer.implement({ methods: {} }) });
     onTestFinished(() => fixture.close());

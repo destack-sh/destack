@@ -9,7 +9,7 @@ const NOW = Date.parse("2026-10-06T12:00:00Z");
 /** The world the requests are signed in. */
 const { crypto, random } = testSimulation().environment("connection");
 
-test("send a key in its header with its scheme, a token as Bearer, and a client certificate beside the request", async () => {
+test("apply keys tokens and certificates", async () => {
     const request = new Request("https://api.test/items");
     const key = await ConnectionRequest.of(
         { kind: "key", header: "authorization", scheme: "Token" },
@@ -48,7 +48,7 @@ test("send a key in its header with its scheme, a token as Bearer, and a client 
     ]).toEqual(["Token k1", "k2", "Bearer t1", [{ certificate: "CERT", privateKey: "KEY" }, null]]);
 });
 
-test("sign a request's method, target URI and content digest with HMAC-SHA256 (RFC 9421, RFC 9530)", async () => {
+test("sign with HMAC", async () => {
     // sign a post with a shared secret
     const secret = random.bytes(32);
     const leased = await ConnectionRequest.of(
@@ -96,7 +96,7 @@ test("sign a request's method, target URI and content digest with HMAC-SHA256 (R
     });
 });
 
-test("sign a request with AWS Signature Version 4 over its body, encoding an S3 path once", async () => {
+test("sign with SigV4", async () => {
     const credentials = { accessKeyId: "AKIDEXAMPLE", secretAccessKey: "secret" };
     const leased = await ConnectionRequest.of(
         { kind: "sigv4", region: "eu-central-1", service: "s3" },
