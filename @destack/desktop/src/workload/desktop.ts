@@ -582,7 +582,7 @@ export class Desktop implements AsyncDisposable {
         if (this.#workbench === undefined) {
             throw DesktopError.of(
                 "SIGN_IN_UNAUTHENTICATED",
-                "authentication required: nobody is signed in on this desktop",
+                "authentication required: signed out on this desktop",
             );
         }
 

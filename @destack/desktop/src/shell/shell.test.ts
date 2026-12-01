@@ -48,11 +48,11 @@ test("refuse invalid lines", async () => {
         await refusal(read(['{"action":"window.flown"}\n'])),
         await refusal(read(['{"action":"window.closed"'])),
     ]).toEqual([
-        ["BAD_REQUEST", "EVENT_INVALID", "shell line 'not json' is invalid: it must be JSON"],
+        ["BAD_REQUEST", "EVENT_INVALID", "shell line 'not json' is invalid: must be JSON"],
         [
             "BAD_REQUEST",
             "EVENT_INVALID",
-            `shell line '{"action":"window.flown"}' is invalid: it must be an event`,
+            `shell line '{"action":"window.flown"}' is invalid: must be an event`,
         ],
         [
             "BAD_REQUEST",

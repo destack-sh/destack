@@ -56,7 +56,7 @@ export class Shell {
         if (!parsed.success) {
             throw DesktopError.of(
                 "EVENT_INVALID",
-                `shell line '${line}' is invalid: it must be an event`,
+                `shell line '${line}' is invalid: must be an event`,
             );
         }
 
@@ -70,7 +70,7 @@ export class Shell {
         } catch (error) {
             throw DesktopError.of(
                 "EVENT_INVALID",
-                `shell line '${line}' is invalid: it must be JSON`,
+                `shell line '${line}' is invalid: must be JSON`,
                 {
                     cause: error,
                 },
