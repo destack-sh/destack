@@ -378,7 +378,7 @@ export class CatalogueBucket implements S3Bucket, AsyncDisposable {
         if (keys.length > MAX_BATCH_FILES) {
             throw BucketError.of(
                 "ARGUMENT_INVALID",
-                "delete is invalid: it accepts at most 1000 file keys",
+                "delete is invalid: accepts at most 1000 file keys",
             );
         }
         for (const each of keys) {
@@ -403,7 +403,7 @@ export class CatalogueBucket implements S3Bucket, AsyncDisposable {
             if (locked.length > 0) {
                 throw BucketError.of(
                     "ACCESS_DENIED",
-                    `file '${locked.map((entry) => entry.key).join(", ")}' is forbidden: it is retained until its lock expires`,
+                    `file '${locked.map((entry) => entry.key).join(", ")}' is forbidden: retained until its lock expires`,
                 );
             }
 

@@ -39,7 +39,7 @@ export class CustomerKey {
         if (bytes === undefined || bytes.byteLength !== KEY_BYTES) {
             throw BucketError.of(
                 "REQUEST_INVALID",
-                "customer key is invalid: it must be 32 bytes or 64 hexadecimal digits",
+                "customer key is invalid: must be 32 bytes or 64 hexadecimal digits",
             );
         }
 

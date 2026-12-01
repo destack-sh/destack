@@ -16,13 +16,9 @@ export function decodeUri(value: string): string {
     try {
         return decodeURIComponent(value);
     } catch (cause) {
-        throw BucketError.of(
-            "URI_INVALID",
-            "request URI is invalid: it is not percent-encoded UTF-8",
-            {
-                cause,
-            },
-        );
+        throw BucketError.of("URI_INVALID", "request URI is invalid: not percent-encoded UTF-8", {
+            cause,
+        });
     }
 }
 

@@ -59,7 +59,7 @@ export class LocalBucket extends CatalogueBucket {
         if (!isAbsolute(directory)) {
             throw BucketError.of(
                 "ARGUMENT_INVALID",
-                `bucket directory '${directory}' is invalid: it is relative`,
+                `bucket directory '${directory}' is invalid: relative`,
             );
         }
         const catalogue = join(directory, "bucket.db");

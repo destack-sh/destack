@@ -246,7 +246,7 @@ export class S3Client implements Bucket {
         if (key.length > MAX_BATCH_FILES) {
             throw BucketError.of(
                 "ARGUMENT_INVALID",
-                "delete is invalid: it accepts at most 1000 files",
+                "delete is invalid: accepts at most 1000 files",
             );
         }
         for (const each of key) {

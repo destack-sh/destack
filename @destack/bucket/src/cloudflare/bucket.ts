@@ -136,7 +136,7 @@ export class R2Bucket implements Bucket {
         if (keys.length > MAX_BATCH_FILES) {
             throw BucketError.of(
                 "ARGUMENT_INVALID",
-                "delete is invalid: it accepts at most 1000 file keys",
+                "delete is invalid: accepts at most 1000 file keys",
             );
         }
         for (const each of keys) {

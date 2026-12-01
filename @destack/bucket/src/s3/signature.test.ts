@@ -39,7 +39,7 @@ test("presign the documented GET example", async () => {
     ).toBe(CREDENTIALS.accessKeyId);
     expect(
         await refusal(SIGNER.authenticate(new Request(url.href), lookup, NOW + 86401 * 1000)),
-    ).toEqual(["FORBIDDEN", "ACCESS_DENIED", "request is forbidden: it has expired"]);
+    ).toEqual(["FORBIDDEN", "ACCESS_DENIED", "request is forbidden: has expired"]);
 });
 
 test("sign the documented ranged GET example", async () => {

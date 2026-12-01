@@ -190,7 +190,7 @@ function httpMetadata(headers: Headers): BucketHttpMetadata {
         if (!Number.isFinite(time)) {
             throw BucketError.of(
                 "ARGUMENT_INVALID",
-                "expires header is invalid: it must be an HTTP date",
+                "expires header is invalid: must be an HTTP date",
             );
         }
         metadata.cacheExpiry = new Date(time);
@@ -213,7 +213,7 @@ function customMetadata(headers: Headers): Record<string, string> {
     if (BucketCustomMetadata.bytes(metadata) > MAX_CUSTOM_METADATA_BYTES) {
         throw BucketError.of(
             "METADATA_INVALID",
-            "user metadata is invalid: it exceeds the 2 KiB limit",
+            "user metadata is invalid: exceeds the 2 KiB limit",
         );
     }
 
@@ -239,7 +239,7 @@ function retainUntil(headers: Headers): Date | undefined {
     if (Number.isNaN(date.getTime())) {
         throw BucketError.of(
             "ARGUMENT_INVALID",
-            `object lock retain-until date '${value}' is invalid: it is not a date`,
+            `object lock retain-until date '${value}' is invalid: not a date`,
         );
     }
 
@@ -259,7 +259,7 @@ function storageClassNamed(name: string): StorageClass {
     if (found === undefined) {
         throw BucketError.of(
             "STORAGE_CLASS_INVALID",
-            `storage class '${name}' is invalid: it is not supported`,
+            `storage class '${name}' is invalid: not supported`,
         );
     }
 
@@ -284,7 +284,7 @@ export function readCustomerKey(value: string): Uint8Array {
     } catch (cause) {
         throw BucketError.of(
             "ARGUMENT_INVALID",
-            "customer key is invalid: it must be 32 bytes of base64",
+            "customer key is invalid: must be 32 bytes of base64",
             {
                 cause,
             },
@@ -293,7 +293,7 @@ export function readCustomerKey(value: string): Uint8Array {
     if (bytes.length !== CUSTOMER_KEY_BYTES) {
         throw BucketError.of(
             "ARGUMENT_INVALID",
-            "customer key is invalid: it must be 32 bytes of base64",
+            "customer key is invalid: must be 32 bytes of base64",
         );
     }
 

@@ -55,9 +55,9 @@ test("behave like a host bucket", async () => {
         lapsed: [
             "BAD_REQUEST",
             "ARGUMENT_INVALID",
-            "retain-until date '2026-10-01T00:00:00.000Z' is invalid: it is not in the future",
+            "retain-until date '2026-10-01T00:00:00.000Z' is invalid: not in the future",
         ],
-        locked: ["FORBIDDEN", "ACCESS_DENIED", "file 'a/2' is forbidden: it is locked"],
+        locked: ["FORBIDDEN", "ACCESS_DENIED", "file 'a/2' is forbidden: locked"],
         deleted: null,
     });
 });
@@ -75,7 +75,7 @@ test("verify supplied checksums", async () => {
         [
             "BAD_REQUEST",
             "CONTENT_INVALID",
-            "object checksum is invalid: it does not match its contents",
+            "object checksum is invalid: does not match its contents",
         ],
     ]);
 });

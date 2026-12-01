@@ -143,7 +143,7 @@ async function* encode(
     if (hashes.expected !== undefined && hashes.actual !== hashes.expected) {
         throw BucketError.of(
             "CONTENT_INVALID",
-            "object checksum is invalid: it does not match its contents",
+            "object checksum is invalid: does not match its contents",
         );
     }
 }

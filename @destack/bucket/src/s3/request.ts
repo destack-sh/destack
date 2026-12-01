@@ -84,7 +84,7 @@ export class S3Request {
         if (!(number >= minimum && number <= maximum)) {
             throw BucketError.of(
                 "ARGUMENT_INVALID",
-                `'${name}' is invalid: it must be an integer from ${minimum} through ${maximum}`,
+                `'${name}' is invalid: must be an integer from ${minimum} through ${maximum}`,
             );
         }
 
@@ -97,7 +97,7 @@ export class S3Request {
         if (uploadId === undefined) {
             throw BucketError.of(
                 "ARGUMENT_INVALID",
-                "upload request is invalid: it requires an uploadId",
+                "upload request is invalid: requires an uploadId",
             );
         }
 
@@ -111,7 +111,7 @@ export class S3Request {
         if (partNumber === undefined) {
             throw BucketError.of(
                 "ARGUMENT_INVALID",
-                "part request is invalid: it requires a partNumber",
+                "part request is invalid: requires a partNumber",
             );
         }
         UploadedPart.checkNumber(partNumber);
@@ -177,7 +177,7 @@ export class S3Request {
         if (first === undefined || last === undefined || Number(last) < Number(first)) {
             throw BucketError.of(
                 "ARGUMENT_INVALID",
-                "x-amz-copy-source-range is invalid: it must have the form bytes=first-last",
+                "x-amz-copy-source-range is invalid: must have the form bytes=first-last",
             );
         }
 
@@ -211,7 +211,7 @@ export class S3Request {
         if (separator <= 0 || separator === source.length - 1) {
             throw BucketError.of(
                 "ARGUMENT_INVALID",
-                "x-amz-copy-source is invalid: it must give a bucket and a key",
+                "x-amz-copy-source is invalid: must give a bucket and a key",
             );
         }
 
@@ -249,7 +249,7 @@ export class S3Request {
         if (digest.digest().toBase64() !== md5) {
             throw BucketError.of(
                 "ARGUMENT_INVALID",
-                "customer key MD5 is invalid: it does not match the key",
+                "customer key MD5 is invalid: does not match the key",
             );
         }
 
@@ -271,7 +271,7 @@ export class S3Request {
             if (size > MAX_DOCUMENT_BYTES) {
                 throw BucketError.of(
                     "MAX_MESSAGE_LENGTH_INVALID",
-                    `request document is invalid: it exceeds ${MAX_DOCUMENT_BYTES} bytes`,
+                    `request document is invalid: exceeds ${MAX_DOCUMENT_BYTES} bytes`,
                 );
             }
             chunks.push(chunk);
@@ -290,7 +290,7 @@ export class S3Request {
             if (BucketError.is(cause)) {
                 throw cause;
             }
-            throw BucketError.of("XML_INVALID", "request document is invalid: it is not UTF-8", {
+            throw BucketError.of("XML_INVALID", "request document is invalid: not UTF-8", {
                 cause,
             });
         }

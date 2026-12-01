@@ -439,7 +439,7 @@ function requireDistinct(selected: readonly UploadedPart[]): void {
     ) {
         throw BucketError.of(
             "PART_INVALID",
-            `completion is invalid: it needs 1–${MAX_PART_NUMBER} distinct parts`,
+            `completion is invalid: needs 1–${MAX_PART_NUMBER} distinct parts`,
         );
     }
 }
@@ -458,7 +458,7 @@ function matchParts(
             if (!entry || entry.etag !== choice.etag) {
                 throw BucketError.of(
                     "PART_INVALID",
-                    "selected part is invalid: it is missing or has changed",
+                    "selected part is invalid: missing or has changed",
                 );
             }
 

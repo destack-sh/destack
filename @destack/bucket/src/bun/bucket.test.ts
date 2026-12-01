@@ -88,7 +88,7 @@ test("retain across reopen", async () => {
         ).toEqual([
             "BAD_REQUEST",
             "CONTENT_INVALID",
-            "object checksum is invalid: it does not match its contents",
+            "object checksum is invalid: does not match its contents",
         ]);
     }
     await using restored = await LocalBucket.open(directory, "space-test", world);
@@ -334,7 +334,7 @@ test("record storage classes", async () => {
     expect(await refusal(Promise.try(() => StorageClass.read("Glacier")))).toEqual([
         "BAD_REQUEST",
         "STORAGE_CLASS_INVALID",
-        "storage class 'Glacier' is invalid: it is unknown",
+        "storage class 'Glacier' is invalid: unknown",
     ]);
 });
 
@@ -397,7 +397,7 @@ test("encrypt under customer keys", async () => {
         [
             "BAD_REQUEST",
             "REQUEST_INVALID",
-            "customer key is invalid: it must be 32 bytes or 64 hexadecimal digits",
+            "customer key is invalid: must be 32 bytes or 64 hexadecimal digits",
         ],
     ]);
 
@@ -469,19 +469,19 @@ test("enforce object locks", async () => {
         [
             "FORBIDDEN",
             "ACCESS_DENIED",
-            "file 'audit/segment' is forbidden: it is retained until its lock expires",
+            "file 'audit/segment' is forbidden: retained until its lock expires",
         ],
         [
             "FORBIDDEN",
             "ACCESS_DENIED",
-            "file 'audit/segment' is forbidden: it is retained until its lock expires",
+            "file 'audit/segment' is forbidden: retained until its lock expires",
         ],
         [retainUntil.getTime(), false],
         null,
         [
             "BAD_REQUEST",
             "ARGUMENT_INVALID",
-            `retain-until date '${lapsing.toISOString()}' is invalid: it is not in the future`,
+            `retain-until date '${lapsing.toISOString()}' is invalid: not in the future`,
         ],
     ]);
 });
@@ -639,7 +639,7 @@ test("resume multipart uploads", async () => {
         expect(await refusal(multipart.complete([{ ...selected, etag: "changed" }]))).toEqual([
             "BAD_REQUEST",
             "PART_INVALID",
-            "selected part is invalid: it is missing or has changed",
+            "selected part is invalid: missing or has changed",
         ]);
         expect(await present(await bucket.get("document"), "document").text()).toBe("original");
         const file = present(await multipart.complete([selected]), "file");

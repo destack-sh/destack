@@ -105,7 +105,7 @@ export class Payload implements Transformer<Uint8Array, Uint8Array> {
         } else if (payloadHash !== UNSIGNED_PAYLOAD) {
             throw BucketError.of(
                 "ARGUMENT_INVALID",
-                "x-amz-content-sha256 is invalid: it must be UNSIGNED-PAYLOAD, a streaming payload or a SHA-256",
+                "x-amz-content-sha256 is invalid: must be UNSIGNED-PAYLOAD, a streaming payload or a SHA-256",
             );
         }
 
@@ -131,7 +131,7 @@ export class Payload implements Transformer<Uint8Array, Uint8Array> {
         if (this.#chunks === "unsigned" && !this.#hasTrailer) {
             throw BucketError.of(
                 "REQUEST_INVALID",
-                `'${UNSIGNED_CHUNKS_WITH_TRAILER}' is invalid: it requires x-amz-trailer`,
+                `'${UNSIGNED_CHUNKS_WITH_TRAILER}' is invalid: requires x-amz-trailer`,
             );
         }
     }
@@ -185,7 +185,7 @@ export class Payload implements Transformer<Uint8Array, Uint8Array> {
                 if (this.#line.length + stop - offset > MAX_LINE_BYTES) {
                     throw BucketError.of(
                         "BODY_INVALID",
-                        `aws-chunked line is invalid: it exceeds ${MAX_LINE_BYTES} bytes`,
+                        `aws-chunked line is invalid: exceeds ${MAX_LINE_BYTES} bytes`,
                     );
                 }
                 this.#line.push(...chunk.subarray(offset, stop));
@@ -203,13 +203,13 @@ export class Payload implements Transformer<Uint8Array, Uint8Array> {
         if (this.#chunks !== undefined && this.#state !== "done") {
             throw BucketError.of(
                 "BODY_INVALID",
-                "aws-chunked body is invalid: it ends before its final chunk",
+                "aws-chunked body is invalid: ends before its final chunk",
             );
         }
         if (this.#length !== undefined && this.#received !== this.#length) {
             throw BucketError.of(
                 "BODY_INVALID",
-                "body length is invalid: it differs from the declared length",
+                "body length is invalid: differs from the declared length",
             );
         }
 
@@ -220,7 +220,7 @@ export class Payload implements Transformer<Uint8Array, Uint8Array> {
         ) {
             throw BucketError.of(
                 "CONTENT_SHA256_INVALID",
-                "x-amz-content-sha256 is invalid: it does not match what was computed",
+                "x-amz-content-sha256 is invalid: does not match what was computed",
             );
         }
 
@@ -230,7 +230,7 @@ export class Payload implements Transformer<Uint8Array, Uint8Array> {
             if (expected === undefined) {
                 throw BucketError.of(
                     "REQUEST_INVALID",
-                    `trailer is invalid: it has no '${check.name}'`,
+                    `trailer is invalid: missing '${check.name}'`,
                 );
             }
             if (check.digest.digest().toBase64() !== expected) {
@@ -257,10 +257,7 @@ export class Payload implements Transformer<Uint8Array, Uint8Array> {
         const bytes = this.#line;
         this.#line = [];
         if (bytes.at(-2) !== 0x0d) {
-            throw BucketError.of(
-                "BODY_INVALID",
-                "aws-chunked line is invalid: it must end with CRLF",
-            );
+            throw BucketError.of("BODY_INVALID", "aws-chunked line is invalid: must end with CRLF");
         }
         const line = new TextDecoder().decode(new Uint8Array(bytes.slice(0, -2)));
 
@@ -273,7 +270,7 @@ export class Payload implements Transformer<Uint8Array, Uint8Array> {
             if (line !== "") {
                 throw BucketError.of(
                     "BODY_INVALID",
-                    "aws-chunked chunk is invalid: it is longer than its size",
+                    "aws-chunked chunk is invalid: longer than its size",
                 );
             }
             await this.#verifyChunk();
@@ -287,7 +284,7 @@ export class Payload implements Transformer<Uint8Array, Uint8Array> {
             } else if (separator === -1) {
                 throw BucketError.of(
                     "BODY_INVALID",
-                    "aws-chunked trailer line is invalid: it has no colon",
+                    "aws-chunked trailer line is invalid: missing colon",
                 );
             } else {
                 this.#trailers.set(
@@ -304,7 +301,7 @@ export class Payload implements Transformer<Uint8Array, Uint8Array> {
         else {
             throw BucketError.of(
                 "BODY_INVALID",
-                "aws-chunked body is invalid: it continues after its final chunk",
+                "aws-chunked body is invalid: continues after its final chunk",
             );
         }
     }
@@ -317,10 +314,7 @@ export class Payload implements Transformer<Uint8Array, Uint8Array> {
                 ? /^([0-9a-fA-F]{1,16});chunk-signature=([0-9a-f]{64})$/u.exec(line)
                 : /^([0-9a-fA-F]{1,16})$/u.exec(line);
         if (match === null) {
-            throw BucketError.of(
-                "BODY_INVALID",
-                "aws-chunked chunk header is invalid: it is malformed",
-            );
+            throw BucketError.of("BODY_INVALID", "aws-chunked chunk header is invalid: malformed");
         }
         this.#remaining = Number.parseInt(nth(match, 1), 16);
         this.#chunkSignature = match[2] ?? "";
@@ -400,7 +394,7 @@ function readChecksum(name: string): Checksum {
     if (!CHECKSUMS.has(name)) {
         throw BucketError.of(
             "REQUEST_INVALID",
-            `checksum '${name}' is invalid: it is not an S3 checksum`,
+            `checksum '${name}' is invalid: not an S3 checksum`,
         );
     } else if (checksum === undefined) {
         throw BucketError.of("OPERATION_UNSUPPORTED", `the checksum '${name}' is not supported`);
@@ -417,13 +411,13 @@ function readBase64(value: string, length: number, name: string): string {
             return bytes.toBase64();
         }
     } catch (cause) {
-        throw BucketError.of("DIGEST_INVALID", `'${name}' header is invalid: it is not base64`, {
+        throw BucketError.of("DIGEST_INVALID", `'${name}' header is invalid: not base64`, {
             cause,
         });
     }
     throw BucketError.of(
         "DIGEST_INVALID",
-        `'${name}' header is invalid: it must encode ${length} bytes`,
+        `'${name}' header is invalid: must encode ${length} bytes`,
     );
 }
 
@@ -432,13 +426,13 @@ function readLength(value: string | null): number {
     if (value === null) {
         throw BucketError.of(
             "CONTENT_LENGTH_REQUIRED",
-            "x-amz-decoded-content-length is required: aws-chunked bodies require it",
+            "x-amz-decoded-content-length is required: aws-chunked body",
         );
     }
     if (!/^\d{1,15}$/u.test(value)) {
         throw BucketError.of(
             "ARGUMENT_INVALID",
-            "declared body length is invalid: it must be a non-negative integer",
+            "declared body length is invalid: must be a non-negative integer",
         );
     }
 

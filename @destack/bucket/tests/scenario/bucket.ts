@@ -302,7 +302,7 @@ export async function exerciseGroups(bucket: Bucket): Promise<void> {
         async () => bucket.list({ prefix: "files/", delimiter: "-", cursor: group.cursor }),
         {
             reason: "ARGUMENT_INVALID",
-            message: "file listing cursor is invalid: it does not come from this listing",
+            message: "file listing cursor is invalid: does not come from this listing",
         },
     );
 }

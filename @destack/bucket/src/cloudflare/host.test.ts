@@ -264,7 +264,7 @@ test("fence cell buckets", async () => {
     const put = await server.fetch(new Request(presigned.url, { method: "PUT", body: "second" }));
     const fenced = BucketError.of(
         "BUCKET_UNAVAILABLE",
-        "bucket is unavailable: it is fenced while a transfer copies it",
+        "bucket is unavailable: fenced for a transfer",
     );
     const leased = await buckets.locate(reference, "write").catch((error: unknown) => error);
     const read = await (await (await buckets.open({ bucketId })).get("notes/a.txt"))?.text();

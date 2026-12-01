@@ -69,7 +69,7 @@ function checkLimit(limit: number): void {
     if (!Number.isInteger(limit) || limit < 1 || limit > MAX_BATCH_FILES) {
         throw BucketError.of(
             "ARGUMENT_INVALID",
-            "file listing limit is invalid: it must be an integer from 1 through 1000",
+            "file listing limit is invalid: must be an integer from 1 through 1000",
         );
     }
 }
@@ -92,7 +92,7 @@ function decodeCursor(value: string, backend: string, selection: string): string
         if (cursor.backend !== backend || cursor.selection !== selection) {
             throw BucketError.of(
                 "ARGUMENT_INVALID",
-                "file listing cursor is invalid: it does not come from this listing",
+                "file listing cursor is invalid: does not come from this listing",
             );
         }
 
@@ -103,7 +103,7 @@ function decodeCursor(value: string, backend: string, selection: string): string
         }
         throw BucketError.of(
             "ARGUMENT_INVALID",
-            "file listing cursor is invalid: it does not come from this listing",
+            "file listing cursor is invalid: does not come from this listing",
             { cause },
         );
     }

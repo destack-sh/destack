@@ -111,7 +111,7 @@ export class BucketFile {
         if (retainUntil !== undefined && retainUntil.getTime() <= now) {
             throw BucketError.of(
                 "ARGUMENT_INVALID",
-                `retain-until date '${retainUntil.toISOString()}' is invalid: it is not in the future`,
+                `retain-until date '${retainUntil.toISOString()}' is invalid: not in the future`,
             );
         }
     }
@@ -205,7 +205,7 @@ function read(value: string): StorageClass {
     if (storageClass === undefined) {
         throw BucketError.of(
             "STORAGE_CLASS_INVALID",
-            `storage class '${value}' is invalid: it is unknown`,
+            `storage class '${value}' is invalid: unknown`,
         );
     }
 

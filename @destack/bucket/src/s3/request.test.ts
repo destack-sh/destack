@@ -34,6 +34,6 @@ test("refuse invalid key lengths", async () => {
     expect(await refusal(() => customerKeyHeaders(new Uint8Array(16).toBase64()))).toEqual([
         "BAD_REQUEST",
         "ARGUMENT_INVALID",
-        "customer key is invalid: it must be 32 bytes of base64",
+        "customer key is invalid: must be 32 bytes of base64",
     ]);
 });

@@ -95,7 +95,7 @@ export class ContentReader {
         if (next.done === true) {
             throw BucketError.of(
                 "BODY_INVALID",
-                "stored file is invalid: it is shorter than its recorded size",
+                "stored file is invalid: shorter than its recorded size",
             );
         }
 

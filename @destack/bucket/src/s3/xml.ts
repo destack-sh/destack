@@ -55,7 +55,7 @@ export class XmlNode {
             if (match === null || match[2] !== undefined) {
                 throw BucketError.of(
                     "XML_INVALID",
-                    "XML document is invalid: it is not well-formed or uses unsupported markup",
+                    "XML document is invalid: not well-formed or uses unsupported markup",
                 );
             }
             // close the current element by its name
@@ -63,7 +63,7 @@ export class XmlNode {
                 if (open.length === 1 || localName(match[3]) !== current.name) {
                     throw BucketError.of(
                         "XML_INVALID",
-                        "XML document is invalid: it closes an element it did not open",
+                        "XML document is invalid: closes an element it did not open",
                     );
                 }
                 open.pop();
@@ -90,7 +90,7 @@ export class XmlNode {
         if (open.length !== 1 || root.children.length !== 1) {
             throw BucketError.of(
                 "XML_INVALID",
-                "XML document is invalid: it must have exactly one root element",
+                "XML document is invalid: must have exactly one root element",
             );
         }
 
@@ -108,7 +108,7 @@ export class XmlNode {
         if (rest.length > 0) {
             throw BucketError.of(
                 "XML_INVALID",
-                `XML element '${this.name}' is invalid: it repeats '${name}'`,
+                `XML element '${this.name}' is invalid: repeats '${name}'`,
             );
         }
 
@@ -166,7 +166,7 @@ function decodeText(text: string): string {
         (reference, name: string | undefined) => {
             // refuse a bare ampersand and unknown entities
             if (name === undefined) {
-                throw BucketError.of("XML_INVALID", "XML text is invalid: it has a bare ampersand");
+                throw BucketError.of("XML_INVALID", "XML text is invalid: has a bare ampersand");
             }
             // decode character references
             else if (name.startsWith("#")) {
@@ -175,7 +175,7 @@ function decodeText(text: string): string {
                 if (codepoint > 0x10ffff) {
                     throw BucketError.of(
                         "XML_INVALID",
-                        `XML character reference '${reference}' is invalid: it is not an XML character`,
+                        `XML character reference '${reference}' is invalid: not an XML character`,
                     );
                 }
 
@@ -187,7 +187,7 @@ function decodeText(text: string): string {
                 if (character === undefined) {
                     throw BucketError.of(
                         "XML_INVALID",
-                        `XML entity '${reference}' is invalid: it is unknown`,
+                        `XML entity '${reference}' is invalid: unknown`,
                     );
                 }
 

@@ -186,7 +186,7 @@ async function copyObject(
     if (directive !== "COPY" && directive !== "REPLACE") {
         throw BucketError.of(
             "ARGUMENT_INVALID",
-            "x-amz-metadata-directive is invalid: it must be COPY or REPLACE",
+            "x-amz-metadata-directive is invalid: must be COPY or REPLACE",
         );
     }
     const storageClass = S3Headers.storageClass(call.headers);
@@ -198,7 +198,7 @@ async function copyObject(
     ) {
         throw BucketError.of(
             "REQUEST_INVALID",
-            "copy request is invalid: it copies an object to itself without changing its metadata or storage class",
+            "copy request is invalid: copies an object to itself without changing its metadata or storage class",
         );
     }
     if (call.ssecKey() !== undefined) {
@@ -288,7 +288,7 @@ async function deleteObjects(call: S3Request, bucket: S3Bucket): Promise<Respons
     if (!hasChecksum) {
         throw BucketError.of(
             "REQUEST_INVALID",
-            "request is invalid: it misses required header content-md5",
+            "request is invalid: misses required header content-md5",
         );
     }
 
@@ -298,7 +298,7 @@ async function deleteObjects(call: S3Request, bucket: S3Bucket): Promise<Respons
     if (document.name !== "Delete" || objects.length === 0 || objects.length > MAX_BATCH_FILES) {
         throw BucketError.of(
             "XML_INVALID",
-            "document is invalid: it must name 1 through 1000 objects to delete",
+            "document is invalid: must name 1 through 1000 objects to delete",
         );
     }
     const isQuiet = document.value("Quiet") === "true";

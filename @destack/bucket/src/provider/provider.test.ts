@@ -108,7 +108,7 @@ test("fence and declare sweeps", async () => {
         refused: [
             "SERVICE_UNAVAILABLE",
             "BUCKET_UNAVAILABLE",
-            "bucket is unavailable: it is fenced while a transfer copies it",
+            "bucket is unavailable: fenced for a transfer",
         ],
         written: "first",
     });

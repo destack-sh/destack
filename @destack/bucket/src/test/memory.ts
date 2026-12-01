@@ -109,7 +109,7 @@ export class MemoryBucket implements Bucket {
                 if (ContentDigest.hex(supplied) !== actual) {
                     throw BucketError.of(
                         "CONTENT_INVALID",
-                        "object checksum is invalid: it does not match its contents",
+                        "object checksum is invalid: does not match its contents",
                     );
                 }
                 digests[algorithm] = actual;
@@ -140,7 +140,7 @@ export class MemoryBucket implements Bucket {
         if (keys.length > MAX_BATCH_FILES) {
             throw BucketError.of(
                 "ARGUMENT_INVALID",
-                "delete is invalid: it accepts at most 1000 files",
+                "delete is invalid: accepts at most 1000 files",
             );
         }
         for (const each of keys) {
@@ -224,7 +224,7 @@ export class MemoryBucket implements Bucket {
     /** Refuse to replace or delete a file its lock keeps. */
     #requireUnlocked(file: BucketFile | null): void {
         if (file?.isLocked(this.#clock.now()) === true) {
-            throw BucketError.of("ACCESS_DENIED", `file '${file.key}' is forbidden: it is locked`);
+            throw BucketError.of("ACCESS_DENIED", `file '${file.key}' is forbidden: locked`);
         }
     }
 }

@@ -301,7 +301,7 @@ export class CatalogueStorage implements AsyncDisposable {
         if (previous?.retainUntil != null && previous.retainUntil > this.environment.clock.now()) {
             throw BucketError.of(
                 "ACCESS_DENIED",
-                `file '${entry.key}' is forbidden: it is retained until its lock expires`,
+                `file '${entry.key}' is forbidden: retained until its lock expires`,
             );
         }
         await transaction.insert(file).values(entry).onConflictDoUpdate({
@@ -393,7 +393,7 @@ export class CatalogueStorage implements AsyncDisposable {
     /** Reject access after disposal. */
     checkOpen(): void {
         if (this.#isClosed) {
-            throw BucketError.of("BUCKET_UNAVAILABLE", "bucket is unavailable: it is closed");
+            throw BucketError.of("BUCKET_UNAVAILABLE", "bucket is unavailable: closed");
         }
     }
 
@@ -402,7 +402,7 @@ export class CatalogueStorage implements AsyncDisposable {
         if (this.#isFenced) {
             throw BucketError.of(
                 "BUCKET_UNAVAILABLE",
-                "bucket is unavailable: it is fenced while a transfer copies it",
+                "bucket is unavailable: fenced for a transfer",
             );
         }
     }

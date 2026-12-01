@@ -60,7 +60,7 @@ function checkNumber(partNumber: number): void {
     if (!Number.isInteger(partNumber) || partNumber < 1 || partNumber > MAX_PART_NUMBER) {
         throw BucketError.of(
             "PART_INVALID",
-            `part number is invalid: it must be an integer from 1 through ${MAX_PART_NUMBER}`,
+            `part number is invalid: must be an integer from 1 through ${MAX_PART_NUMBER}`,
         );
     }
 }

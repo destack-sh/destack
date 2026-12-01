@@ -254,12 +254,12 @@ test.for(CLIENTS)(
                 {
                     code: "ACCESS_DENIED",
                     message:
-                        "file 'documents/locked.txt' is forbidden: it is retained until its lock expires",
+                        "file 'documents/locked.txt' is forbidden: retained until its lock expires",
                 },
                 {
                     code: "ACCESS_DENIED",
                     message:
-                        "file 'documents/locked.txt' is forbidden: it is retained until its lock expires",
+                        "file 'documents/locked.txt' is forbidden: retained until its lock expires",
                 },
                 "done",
                 "done",

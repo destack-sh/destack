@@ -28,7 +28,7 @@ function preflight(rules: CorsRule[], request: Request): Response {
     if (origin === null || method === null) {
         throw BucketError.of(
             "REQUEST_BODY_INVALID",
-            "preflight request is invalid: it requires the origin and access-control-request-method headers",
+            "preflight request is invalid: requires the origin and access-control-request-method headers",
         );
     }
     const requested = (request.headers.get("access-control-request-headers") ?? "")
@@ -48,10 +48,7 @@ function preflight(rules: CorsRule[], request: Request): Response {
             ),
     );
     if (rule === undefined) {
-        throw BucketError.of(
-            "ACCESS_DENIED",
-            "CORS request is forbidden: this CORS request is not allowed",
-        );
+        throw BucketError.of("ACCESS_DENIED", "CORS request is forbidden: not allowed");
     }
 
     // grant the origin, the rule's methods and the requested headers

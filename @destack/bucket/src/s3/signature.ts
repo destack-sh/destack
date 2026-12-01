@@ -159,7 +159,7 @@ export class S3Signature {
         if (!Number.isInteger(expiresIn) || expiresIn < 1 || expiresIn > MAX_EXPIRES) {
             throw BucketError.of(
                 "ARGUMENT_INVALID",
-                "presigned URL is invalid: it must expire within 1 second and 7 days",
+                "presigned URL is invalid: must expire within 1 second and 7 days",
             );
         }
 
@@ -223,7 +223,7 @@ export class S3Signature {
         }
         // refuse anonymous requests
         else {
-            throw BucketError.of("ACCESS_DENIED", "request is forbidden: it has no signature");
+            throw BucketError.of("ACCESS_DENIED", "request is forbidden: missing signature");
         }
     }
 
@@ -271,7 +271,7 @@ export class S3Signature {
         if (payloadHash === null) {
             throw BucketError.of(
                 "REQUEST_INVALID",
-                `request is invalid: it misses required header '${PAYLOAD_HASH_HEADER}'`,
+                `request is invalid: misses required header '${PAYLOAD_HASH_HEADER}'`,
             );
         }
         checkSignedHeaders(request.headers, names);
@@ -307,7 +307,7 @@ export class S3Signature {
         const presigned = readPresigned(query);
         const { date, time, lifetime, names } = presigned;
         if (now > time + lifetime * 1000) {
-            throw BucketError.of("ACCESS_DENIED", "request is forbidden: it has expired");
+            throw BucketError.of("ACCESS_DENIED", "request is forbidden: has expired");
         }
         if (now < time - MAX_CLOCK_SKEW) {
             throw BucketError.of(
@@ -458,7 +458,7 @@ async function requireCredentials(
 ): Promise<S3Credentials> {
     const credentials = await lookup(accessKeyId);
     if (credentials === undefined) {
-        throw BucketError.of("ACCESS_KEY_DENIED", "access key is forbidden: it does not exist");
+        throw BucketError.of("ACCESS_KEY_DENIED", "access key is forbidden: does not exist");
     }
 
     return credentials;
@@ -481,7 +481,7 @@ function readPresigned(query: [string, string][]): Presigned {
     ) {
         throw BucketError.of(
             "AUTHORIZATION_QUERY_INVALID",
-            "query authentication is invalid: it requires the X-Amz-Algorithm, X-Amz-Credential, X-Amz-Signature, X-Amz-Date, X-Amz-SignedHeaders and X-Amz-Expires parameters",
+            "query authentication is invalid: requires the X-Amz-Algorithm, X-Amz-Credential, X-Amz-Signature, X-Amz-Date, X-Amz-SignedHeaders and X-Amz-Expires parameters",
         );
     }
     if (parameters.has("X-Amz-Security-Token")) {
@@ -541,7 +541,7 @@ function checkSignedHeaders(headers: Headers, names: string[]): void {
         if (name.startsWith("x-amz-") && !signed.has(name)) {
             throw BucketError.of(
                 "ACCESS_DENIED",
-                `header '${name}' is forbidden: it is present but not signed`,
+                `header '${name}' is forbidden: present but not signed`,
             );
         }
     }

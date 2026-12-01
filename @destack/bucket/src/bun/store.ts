@@ -65,7 +65,7 @@ export class LocalBlobStorage implements BlobStorage {
         if (!BlobPack.isKey(pack)) {
             throw BucketError.of(
                 "ARGUMENT_INVALID",
-                `pack key '${pack}' is invalid: it is not a pack key`,
+                `pack key '${pack}' is invalid: not a pack key`,
             );
         }
 

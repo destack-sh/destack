@@ -106,10 +106,7 @@ async function completeUpload(call: S3Request, bucket: S3Bucket): Promise<Respon
         etag: (part.value("ETag") ?? "").replace(/^"(.*)"$/u, "$1"),
     }));
     if (document.name !== "CompleteMultipartUpload" || parts.length === 0) {
-        throw BucketError.of(
-            "XML_INVALID",
-            "document is invalid: it must list the parts to complete",
-        );
+        throw BucketError.of("XML_INVALID", "document is invalid: must list the parts to complete");
     }
 
     // require valid part numbers in ascending order
