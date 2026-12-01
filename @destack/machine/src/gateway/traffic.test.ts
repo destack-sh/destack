@@ -11,7 +11,7 @@ const INSTALLATION = schema
     .identifier("installation")
     .parse("installation-01996ab0-0000-7000-8000-0000000000b2");
 
-test("read a take's requests, CPU time and transfer each way on the compute and network meters, leaving out zeros", async () => {
+test("read meters from a take", async () => {
     // serve two requests, one sending five bytes in and one streaming three bytes out, and trace the space's own work
     const traffic = new Traffic();
     traffic.countRequest(SPACE, INSTALLATION);
@@ -31,7 +31,7 @@ test("read a take's requests, CPU time and transfer each way on the compute and 
     ]);
 });
 
-test("count the process CPU time of an instance's delta metrics export on the compute meter", async () => {
+test("count export CPU time", async () => {
     // report user and system seconds beside another sum, then a cumulative sum and a bare point
     const traffic = new Traffic();
     const sessions = { aggregationTemporality: 1, dataPoints: [point("user", { asInt: "2" })] };

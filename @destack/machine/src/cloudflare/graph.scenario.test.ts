@@ -25,7 +25,7 @@ const builds = [
     schema.identifier("build").parse("build-01996ab0-0000-7000-8000-0000000000a2"),
 ] as const;
 
-test("share one graph view per manifest and delete it a lease after its last view", async () => {
+test("share graph views per manifest", async () => {
     // record a release declaring a notification as two builds of the space, in a world of its own
     const simulation = testSimulation();
     const world = simulation.environment("test");

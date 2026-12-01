@@ -9,7 +9,7 @@ import { MachineError } from "../error/index.ts";
 import { StaticExport } from "./export.ts";
 import { TestViewBuild } from "./test/view.ts";
 
-test("export a static view as a static host serves it: pages with module URLs, assets, modules and headers", async () => {
+test("export a static view", async () => {
     // store a site's build with its pages, an asset, a redirect and its own headers
     const host = testHost();
     await using store = await TestBuildStore.create(host);
@@ -162,7 +162,7 @@ test("export a static view as a static host serves it: pages with module URLs, a
     }
 });
 
-test("refuse exporting a page that refers to a disk path or an unpublished asset", async () => {
+test("refuse unexportable pages", async () => {
     // store two sites: one whose page preloads a font on the build's disk, one naming an asset it lacks
     const host = testHost();
     await using store = await TestBuildStore.create(host);

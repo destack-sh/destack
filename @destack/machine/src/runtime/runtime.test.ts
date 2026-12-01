@@ -37,7 +37,7 @@ const spec = {
         .parse("instance-01996ab0-0000-7000-8000-0000000000f2"),
 };
 
-test("start an instance once for concurrent starts, identifying its secret while it starts", async () => {
+test("start an instance once", async () => {
     // launch once for two starts at once, reading the secret before the launch resolves
     const registry = new InstanceRegistry<Running>("test", testSimulation().telemetry);
     const launched: string[] = [];
@@ -64,7 +64,7 @@ test("start an instance once for concurrent starts, identifying its secret while
     ]);
 });
 
-test("drop a failed start's secret, and retain a stopping instance's secret until it drains", async () => {
+test("manage instance secrets", async () => {
     // fail a start after identifying its secret
     const registry = new InstanceRegistry<Running>("test", testSimulation().telemetry);
     const failed = await registry
@@ -97,7 +97,7 @@ test("drop a failed start's secret, and retain a stopping instance's secret unti
     ]);
 });
 
-test("forget only the instance still recorded, leaving one a later start replaced", async () => {
+test("forget the current instance", async () => {
     // start, stop and start again
     const registry = new InstanceRegistry<Running>("test", testSimulation().telemetry);
     const first = { spec, secret: "first" };
@@ -113,7 +113,7 @@ test("forget only the instance still recorded, leaving one a later start replace
     ]);
 });
 
-test("bind a workload's own provisioned resources by name, refusing another package's", async () => {
+test("bind own resources by name", async () => {
     // describe an instance binding a database and an installation its package calls, in a world of its own
     const world = testSimulation().environment("test");
     const build = await MemoryBuild.write(new Map(), { role: "app", package: notes }, world.crypto);

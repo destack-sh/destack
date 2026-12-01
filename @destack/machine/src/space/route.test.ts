@@ -41,7 +41,7 @@ function post(path: string, body: unknown, headers: Record<string, string> = {})
     });
 }
 
-test("route a request to the space its S3 origin, path or body names", async () => {
+test("route by S3 target", async () => {
     // read the space, its header and the path of each request at the space
     const requests = [
         new Request(`https://s3--${SPACE}.destack.space/bucket-1/notes.txt`),
@@ -108,7 +108,7 @@ test("route a request to the space its S3 origin, path or body names", async () 
     ]);
 });
 
-test("route a request to the space of its installation origin, as a relay forwards it or at its own host", async () => {
+test("route by installation origin", async () => {
     // address work--ada's notes through the relay and at their own host
     const requests = [
         new Request("https://eu.destack.cloud/.destack/package/notes", {
@@ -125,7 +125,7 @@ test("route a request to the space of its installation origin, as a relay forwar
     expect(routed).toEqual([SPACE, SPACE, undefined]);
 });
 
-test("route nested routes, streams and installation mounts to their space", async () => {
+test("route nested requests", async () => {
     // address the space in each form a request names it
     const requests = [
         new Request(`${MOUNT}/accounts/${ACCOUNT}/spaces/${SPACE}/relationships`, {
@@ -176,7 +176,7 @@ test("route nested routes, streams and installation mounts to their space", asyn
     ]);
 });
 
-test("route a name to its installation, S3 origin or route, redirecting moved spaces", async () => {
+test("route names", async () => {
     // serve work--ada here, route notes.example.com/blog to a route of another space, placed in us
     const ROUTED = "space-01996ab0-0000-7000-8000-000000000003";
     const ROUTE = "route-01996ab0-0000-7000-8000-000000000004";
@@ -255,7 +255,7 @@ test("route a name to its installation, S3 origin or route, redirecting moved sp
     ]);
 });
 
-test("drop the route and client URL a client sends to the machine's host", async () => {
+test("drop client routing", async () => {
     const found = await SpaceRequest.of(
         new Request(`https://eu.destack.cloud/spaces/${SPACE}/notes`, {
             headers: {
@@ -273,7 +273,7 @@ test("drop the route and client URL a client sends to the machine's host", async
     ]).toEqual([SPACE, null, null]);
 });
 
-test("read a request's partition from its header first, then its scoped path, then its JSON body", async () => {
+test("read the partition", async () => {
     // address the machine by header over a space's scoped path, by path alone, by body alone, and by none
     const notes = `/spaces/${SPACE}/notes`;
     const requests = [

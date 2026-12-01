@@ -13,7 +13,7 @@ import stackPackage from "@destack/stack/package";
 import { TestBuildStore } from "@destack/build/test";
 import { fixtureBuild, ids, TestSpace } from "../test/index.ts";
 
-test("serve a moving space's target only the blobs the space's rows reference and its machine stores", async () => {
+test("serve referenced blobs only", async () => {
     // enroll the target as a machine of the space's account and let the owner move the space there
     const fixture = await TestSpace.open();
     const now = fixture.machine.clock.now();
@@ -100,7 +100,7 @@ test("serve a moving space's target only the blobs the space's rows reference an
     ]);
 });
 
-test("list a moving space's stored blobs to its target, leaving out a bundled release its rows reference", async () => {
+test("list stored blobs", async () => {
     // ship notes' release in the machine's layer
     const host = testHost();
     const directory = await host.files.makeTemporaryDirectory("destack-layer-");

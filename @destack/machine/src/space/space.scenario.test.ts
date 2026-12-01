@@ -55,7 +55,7 @@ async function installCaller(connect: readonly string[]) {
     return { fixture, context: present(contexts.at(-1), "the installation's context") };
 }
 
-test("refuse an in-process installation's calls to hosts its capabilities omit", async () => {
+test("deny undeclared hosts in process", async () => {
     const { context } = await installCaller([DECLARED_HOST]);
 
     // call an undeclared host and open a socket to another
@@ -80,7 +80,7 @@ test("refuse an in-process installation's calls to hosts its capabilities omit",
     ]);
 });
 
-test("follow a wildcard installation's redirects without credentials, refusing replays and private hosts", async () => {
+test("follow redirects safely", async () => {
     // serve a host redirecting to another origin, which records the headers it receives
     const { fixture, context } = await installCaller(["*", DECLARED_HOST]);
     const received: (string | null)[] = [];
@@ -146,7 +146,7 @@ test("follow a wildcard installation's redirects without credentials, refusing r
 /** The tables the notes installation asks main for. */
 const STATE = { tables: { sqlite: [], postgresql: [] } };
 
-test("serve an installation only once it is bound", async () => {
+test("serve once bound", async () => {
     // install notes at a revision declaring a note type, bound to main, on a stopped machine so no job reads beside
     const fixture = await TestSpace.open();
     const { database: connection } = fixture;

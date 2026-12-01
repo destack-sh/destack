@@ -25,7 +25,7 @@ function trace(cpuTime: number, published: readonly unknown[]): Trace {
     };
 }
 
-test("attribute traced CPU time to the space and installation each invocation published, leaving out unattributed traces", () => {
+test("attribute CPU time", () => {
     // capture what invocations publish, as a trace does
     const published: unknown[] = [];
     const listener = (message: unknown) => published.push(message);

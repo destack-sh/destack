@@ -1,32 +1,13 @@
 import { t } from "@destack/locale";
-import { account } from "@destack/account/object";
+import { device } from "@destack/object";
 import { defineScenario } from "@destack/package/declare";
 import { machineInteraction } from "./interaction.ts";
 
-/** Join a member on their first device. */
-export const joinMember = defineScenario({
-    of: account,
-    interaction: machineInteraction,
-    name: "joinMember",
-    description: t`Join a member on their first device.`,
-    given: { examples: [] },
-    parameters: {},
-    when: [
-        { action: "publish", fixture: "apps" },
-        { action: "install", fixture: "apps" },
-        {
-            operation: "person.join",
-            times: 1,
-            step: { action: "join", members: 1, devices: 1 },
-        },
-    ],
-});
-
 /** Sync a team's fifty issues onto a member's new device. */
-export const syncDevice = defineScenario({
-    of: account,
+export const sync = defineScenario({
+    of: device,
     interaction: machineInteraction,
-    name: "syncDevice",
+    name: "sync",
     description: t`Sync a team's fifty issues onto a member's new device.`,
     given: { examples: [] },
     parameters: { members: 3, issues: 50 },

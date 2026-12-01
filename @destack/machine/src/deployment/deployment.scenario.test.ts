@@ -1,4 +1,4 @@
-import { installation } from "@destack/stack/object";
+import { installation, compile } from "@destack/stack/object";
 import {
     SERVER_EXPORT,
     InstallationKind,
@@ -47,7 +47,7 @@ import { MemoryBuild } from "@destack/package/test";
 import { testIdentity, describedTables } from "@destack/object/test";
 import { Plan } from "@destack/resource";
 import { Scope, RequestId } from "@destack/sync";
-import { expect, refusal, single, test } from "@destack/test";
+import { expect, refusal, single, test, onTestFinished } from "@destack/test";
 import type { DatabaseConnection } from "@destack/db/database";
 import { Digest, nth, Identifier, present, schema, type VersionRange } from "@destack/schema";
 import { entitlementShape } from "@destack/finance/object";
@@ -61,13 +61,13 @@ import {
     accessRole,
     accessRolePermission,
 } from "@destack/access";
-import { space } from "@destack/account/object";
+import { space, assignment, placement } from "@destack/account/object";
 import type { ServerRuntime } from "@destack/package/runtime";
 import { BuildReader, BuildListCache, BuildManifest } from "@destack/package/manifest";
 import * as object from "@destack/stack/object";
 import { KNOWN_TYPES } from "@destack/stack/stack";
 import * as accountObject from "@destack/account/object";
-import { Approval } from "../src/index.ts";
+import { Approval } from "../index.ts";
 import {
     readInstalled,
     refusedCondition,
@@ -78,8 +78,10 @@ import {
     TestRuntime,
     TestSpace,
     workload,
-} from "../src/test/index.ts";
+    fixtureSource,
+} from "../test/index.ts";
 import { argument, plural, t } from "@destack/locale";
+import stackPackage from "@destack/stack/package";
 
 /** The notes package the scenarios install. */
 const notesPackage = PackageVersion.parse({
@@ -560,7 +562,7 @@ async function approvePlan(
     return plan;
 }
 
-test("retire a suspended application's deployment and instance", async () => {
+test("retire a suspended deployment", async () => {
     // install notes, whose notes the space's main database stores
     const fixture = await TestSpace.open();
     const { database } = fixture;
@@ -611,7 +613,7 @@ test("retire a suspended application's deployment and instance", async () => {
     ]);
 });
 
-test("keep an uninstalled application's tables, applying main without approval", async () => {
+test("retain an uninstalled app's tables", async () => {
     // install notes without a stack and deploy it
     const fixture = await TestSpace.open();
     const { database } = fixture;
@@ -702,7 +704,7 @@ async function isTable(database: DatabaseConnection, name: string): Promise<bool
         .catch(() => false);
 }
 
-test("restart a failing instance after a doubling backoff", async () => {
+test("restart a failing instance", async () => {
     // deploy notes with an applied database on a simulated machine with a failing runner
     const fixture = await TestSpace.open();
     const { simulation } = fixture;
@@ -758,7 +760,7 @@ test("restart a failing instance after a doubling backoff", async () => {
     });
 });
 
-test("serve an applied application again after its machine restarts", async () => {
+test("serve again after a restart", async () => {
     // run notes with an applied database once its space serves the revision
     const fixture = await TestSpace.open();
     const { database } = fixture;
@@ -798,7 +800,7 @@ test("serve an applied application again after its machine restarts", async () =
     });
 });
 
-test("replace a deployment only once the next revision runs", async () => {
+test("replace a running deployment", async () => {
     // run the first revision of notes with its applied database
     const fixture = await TestSpace.open();
     const { database } = fixture;
@@ -869,7 +871,7 @@ test("replace a deployment only once the next revision runs", async () => {
     });
 });
 
-test("redeploy once the machine's runtimes change", async () => {
+test("redeploy on runtime change", async () => {
     // deploy notes on a machine running workerd
     const fixture = await TestSpace.open();
     const { database } = fixture;
@@ -891,7 +893,7 @@ test("redeploy once the machine's runtimes change", async () => {
     ]);
 });
 
-test("redeploy once a captured binding targets another resource", async () => {
+test("redeploy on binding change", async () => {
     // deploy notes with the bucket it owns for its files
     const fixture = await TestSpace.open();
     const { database } = fixture;
@@ -984,7 +986,7 @@ async function deployBuiltWith(built: string) {
     return [deployed.length, refused, synced?.message];
 }
 
-test("refuse a release built with an older Destack than the machine supports", async () => {
+test("refuse an outdated release", async () => {
     // refuse notes built with an older Destack than this checkout's dev machine supports
     const older = `@example/notes is built with Destack 2026.9.0, older than this machine supports (${import.meta.destack.package.version})`;
     expect(await deployBuiltWith("2026.9.0")).toEqual([
@@ -994,7 +996,7 @@ test("refuse a release built with an older Destack than the machine supports", a
     ]);
 });
 
-test("refuse a build with no output for the machine's runtimes", async () => {
+test("refuse a build without outputs", async () => {
     // install notes with its workload only in a bun output
     const fixture = await TestSpace.open();
     const { database } = fixture;
@@ -1025,7 +1027,7 @@ test("refuse a build with no output for the machine's runtimes", async () => {
     });
 });
 
-test("observe Ready at each generation of an unchanged revision", async () => {
+test("observe Ready per generation", async () => {
     // deploy notes, then bump its generation
     const fixture = await TestSpace.open();
     const { database } = fixture;
@@ -1066,7 +1068,7 @@ test("observe Ready at each generation of an unchanged revision", async () => {
     });
 });
 
-test("refuse a build needing a newer builtin than linked", async () => {
+test("refuse a newer builtin", async () => {
     // link a builtin at 2026.9.0, and install notes requiring its 2026.10.0
     const boxes = PackageVersion.parse({
         id: "package-01996ab0-0000-7000-8000-0000000000e2",
@@ -1101,7 +1103,7 @@ test("refuse a build needing a newer builtin than linked", async () => {
     });
 });
 
-test("refuse a build declaring its own database", async () => {
+test("refuse a declared database", async () => {
     // install notes declaring a database in addition to the space's main database
     const fixture = await TestSpace.open();
     const { database } = fixture;
@@ -1135,7 +1137,7 @@ test("refuse a build declaring its own database", async () => {
     });
 });
 
-test("refuse a build routing hooks nothing serves", async () => {
+test("refuse unserved hooks", async () => {
     // install notes routing hooks on its note type, built without stack's hooks workload
     const fixture = await TestSpace.open();
     const { database } = fixture;
@@ -1181,7 +1183,7 @@ test("refuse a build routing hooks nothing serves", async () => {
     });
 });
 
-test("refuse a build declaring mounts no workload answers", async () => {
+test("refuse unanswered mounts", async () => {
     // install notes declaring a mount, built without any workload
     const fixture = await TestSpace.open();
     const { database } = fixture;
@@ -1222,7 +1224,7 @@ test("refuse a build declaring mounts no workload answers", async () => {
     });
 });
 
-test("run each workload with its allowed capabilities and directories", async () => {
+test("run workloads with their capabilities", async () => {
     // install notes whose workload runs git, and whose optional capabilities call an issue tracker, index chosen directories or scan receipts
     const fixture = await TestSpace.open();
     const { database } = fixture;
@@ -1361,7 +1363,7 @@ test("run each workload with its allowed capabilities and directories", async ()
     });
 });
 
-test("fail an instance granted files on workerd", async () => {
+test("fail files on workerd", async () => {
     // deploy notes requiring files on a machine running workerd only
     const fixture = await TestSpace.open();
     const { database } = fixture;
@@ -1395,7 +1397,7 @@ test("fail an instance granted files on workerd", async () => {
     ]);
 });
 
-test("bind an installation binding once its target has an address", async () => {
+test("bind once addressed", async () => {
     // install notes calling the tasks installation besides its main database bound to a provisioned database
     const fixture = await TestSpace.open();
     const { database } = fixture;
@@ -1521,7 +1523,7 @@ test("bind an installation binding once its target has an address", async () => 
     });
 });
 
-test("drop a draining release's columns once it retires", async () => {
+test("drop a retired release's columns", async () => {
     // run the first revision of notes whose notes have a color
     const fixture = await TestSpace.open();
     const { database } = fixture;
@@ -1561,7 +1563,7 @@ test("drop a draining release's columns once it retires", async () => {
     });
 });
 
-test("convert narrowed values after stopping the draining release", async () => {
+test("convert narrowed values", async () => {
     // run the first revision of notes whose modes include emacs
     const fixture = await TestSpace.open();
     const { database } = fixture;
@@ -1653,7 +1655,7 @@ test("convert narrowed values after stopping the draining release", async () => 
     });
 });
 
-test("grant an application its requested permissions until uninstalled", async () => {
+test("grant requested permissions", async () => {
     // install notes requesting reading the space and reading where people receive notifications
     const fixture = await TestSpace.open();
     const { database } = fixture;
@@ -1777,7 +1779,7 @@ async function holdForAccess() {
     return { fixture, database, notes, opened, asked, decide };
 }
 
-test("grant held access once a manager approves its change request", async () => {
+test("grant held access on approval", async () => {
     // hold a revision asking to read the space, and read the plan it waits on
     const { fixture, database, notes, opened, asked, decide } = await holdForAccess();
     const held = await readInstalled(database, notes.id);
@@ -1837,7 +1839,7 @@ test("grant held access once a manager approves its change request", async () =>
     });
 });
 
-test("fail a held plan once a manager rejects it", async () => {
+test("fail a rejected plan", async () => {
     // hold a revision asking to read the space, then reject its plan as a manager
     const { fixture, database, notes, opened, decide } = await holdForAccess();
     await decide("reject");
@@ -1865,7 +1867,7 @@ test("fail a held plan once a manager rejects it", async () => {
     });
 });
 
-test("lend an optional capability's permissions once allowed", async () => {
+test("lend an allowed capability", async () => {
     // install notes declaring an optional push capability needing to unsubscribe people's browsers
     const fixture = await TestSpace.open();
     const { database } = fixture;
@@ -1927,7 +1929,7 @@ test("lend an optional capability's permissions once allowed", async () => {
     });
 });
 
-test("deploy a capability only once the account is entitled", async () => {
+test("deploy an entitled capability", async () => {
     // install notes requiring a sync capability that needs the plan's sync feature
     const fixture = await TestSpace.open();
     const { database } = fixture;
@@ -2020,7 +2022,7 @@ test("deploy a capability only once the account is entitled", async () => {
     });
 });
 
-test("deploy an application on its space's own package, and install a published package it requires", async () => {
+test("install required packages", async () => {
     // install notes requiring the setting package, one of the space's own packages
     const fixture = await TestSpace.open();
     const { database } = fixture;
@@ -2055,7 +2057,7 @@ test("deploy an application on its space's own package, and install a published 
     });
 });
 
-test("refuse deploying an application whose range excludes the release its space runs", async () => {
+test("refuse an excluded range", async () => {
     // install notes requiring the vault its space lacks, which installs vault 2026.9.0
     const fixture = await TestSpace.open();
     const { database } = fixture;
@@ -2097,7 +2099,7 @@ test("refuse deploying an application whose range excludes the release its space
     });
 });
 
-test("refuse uninstalling a package an application requires, and uninstall it once nothing reaches it", async () => {
+test("refuse uninstalling a required package", async () => {
     // install notes requiring a vault package its space lacks, published at the registry
     const fixture = await TestSpace.open();
     const { database } = fixture;
@@ -2126,7 +2128,7 @@ test("refuse uninstalling a package an application requires, and uninstall it on
     });
 });
 
-test("install the package an allowed capability requires once it is allowed", async () => {
+test("install a capability's package", async () => {
     // install notes with an optional vault sync capability needing a vault package its space lacks
     const fixture = await TestSpace.open();
     const { database } = fixture;
@@ -2175,7 +2177,7 @@ test("install the package an allowed capability requires once it is allowed", as
     });
 });
 
-test("wait for a provider of an unserved resource kind", async () => {
+test("wait for a resource provider", async () => {
     // install notes binding a vault, whose provider no installation here serves yet
     const fixture = await TestSpace.open();
     await serveControllers(fixture);
@@ -2198,7 +2200,7 @@ test("wait for a provider of an unserved resource kind", async () => {
     ]);
 });
 
-test("wait for a provider of a selected object's kind", async () => {
+test("wait for an object kind's provider", async () => {
     // install notes needing a connection, and select an existing one before any server here serves connections
     const fixture = await TestSpace.open();
     const { database } = fixture;
@@ -2235,3 +2237,82 @@ function readyOf(installed: Awaited<ReturnType<typeof readInstalled>>) {
 
     return condition;
 }
+
+/** The origin the owner's laptop answers at. */
+const LAPTOP_ORIGIN = "https://laptop.test";
+
+test("assign a compile's machine", async () => {
+    // place the space on its machine with one compile on the owner's laptop and one on the space's runner
+    const fixture = await TestSpace.open();
+    const { database } = fixture;
+    await fixture.serve();
+    const { id: laptopId } = await fixture.universe.enroll(
+        fixture.owner,
+        ids.account,
+        LAPTOP_ORIGIN,
+    );
+    const owner = fixture.as(fixture.owner.subject).client(stackPackage);
+    const record = async (runner: Identifier<"machine">, directory: string) => {
+        // compile a directory of the fixture's commit, its step placed on the runner
+        const created = await owner.build.create({
+            spaceId: ids.space,
+            requestId: RequestId.create(fixture.machine.environment),
+            source: fixtureSource(directory),
+            outputs: ["bun"],
+        });
+        const placed = await fixture.compileStep(created.id);
+        const subject = principal.machine.reference(Scope.universe.id, runner);
+        await database.transaction(
+            async (transaction) =>
+                await transaction
+                    .update(compile.step.table)
+                    .set(Table.values(compile.step.table, { runner: subject }))
+                    .where(eq(compile.step.table.id, placed.id)),
+        );
+
+        return created.id;
+    };
+    const laptop = await record(laptopId, "laptop");
+    await record(fixture.machine.id, ".");
+
+    // assign only the laptop through the machine's uplink, reading the assignments from the universe's rows
+    const connections = new DisposableStack();
+    onTestFinished(() => connections.dispose());
+    const projection = (await fixture.space).assignment((await fixture.space).remote(connections));
+    const reconciliation = {
+        key: "key",
+        signal: new AbortController().signal,
+        changed: async () => {},
+    };
+    const assignments = async () => {
+        // wait for the space's replica of the universe's assignments, which the fixture follows
+        const rows = await fixture.universe.storage.database.select().from(assignment.table);
+        const wanted = JSON.stringify(rows.map((row) => row.id).toSorted());
+        const isReplicated = async () => {
+            const replicated = await database
+                .select({ id: assignment.table.id })
+                .from(assignment.table);
+
+            return JSON.stringify(replicated.map((row) => row.id).toSorted()) === wanted;
+        };
+        await database.log.waitUntil(isReplicated, new AbortController().signal);
+
+        return rows.map((row) => [row.placementId, row.machineId]);
+    };
+    await projection.project(ids.space, reconciliation);
+    const placed = await database
+        .select({ id: placement.table.id })
+        .from(placement.table)
+        .where(eq(placement.table.spaceId, ids.space));
+    expect(await assignments()).toEqual([[nth(placed, 0).id, laptopId]]);
+
+    // withdraw the laptop once its build is cancelled, which ends its compile
+    await owner.build.cancel({
+        spaceId: ids.space,
+        id: laptop,
+        requestId: RequestId.create(fixture.machine.environment),
+    });
+    await fixture.finished(laptop);
+    await projection.project(ids.space, reconciliation);
+    expect(await assignments()).toEqual([]);
+});

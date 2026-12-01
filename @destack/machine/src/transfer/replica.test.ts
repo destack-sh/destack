@@ -36,7 +36,7 @@ function scopeRow(scope: string, parent: string) {
     };
 }
 
-test("capture a space's subtree rows onto a replica and delete them", async () => {
+test("capture and delete subtree rows", async () => {
     // add a space, a room in it, a desk in the room and a scope outside, with a note in each
     const world = testSimulation().environment("test");
     const tables = [Scope.table, note, ...replicaTables];

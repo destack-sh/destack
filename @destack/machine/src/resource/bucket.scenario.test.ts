@@ -1,5 +1,5 @@
 import { testHost } from "@destack/test/host";
-import { testSimulation } from "@destack/object/test";
+import { testSimulation, testKeys } from "@destack/object/test";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { LocalBucket } from "@destack/bucket/bun";
@@ -8,14 +8,12 @@ import { S3Client, S3Server } from "@destack/bucket/s3";
 import { Digest, present, schema } from "@destack/schema";
 import { Egress, refusal } from "@destack/object";
 import { Failure } from "@destack/error";
-import { testKeys } from "@destack/object/test";
 import { expect, onTestFinished, test } from "@destack/test";
-import type {} from "@destack/package/import-meta";
 import { InstanceSpec, type Runtime, type WorkloadResource } from "../runtime/runtime.ts";
-import { openGateway } from "./test/gateway.ts";
+import { openGateway } from "../gateway/test/gateway.ts";
 import { ids, TestSpace } from "../test/space.ts";
 import { fixtureBuild } from "../test/build.ts";
-import { RecordingTokenExchange } from "./test/exchange.ts";
+import { RecordingTokenExchange } from "../gateway/test/exchange.ts";
 
 /** The bucket the workload declares. */
 const files = defineBucket({ name: "files", spec: {} }, import.meta.destack);
@@ -26,7 +24,7 @@ const BUCKET_ID = schema.identifier("bucket").parse("bucket-01996ab0-0000-7000-8
 /** A bucket of the space the instance binds none of. */
 const UNBOUND_ID = schema.identifier("bucket").parse("bucket-01996ab0-0000-7000-8000-0000000000b2");
 
-test("connect a workload to its bound bucket over S3 at its machine's egress, and refuse a bucket it binds none of", async () => {
+test("connect a workload to its bucket", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 

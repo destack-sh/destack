@@ -2,7 +2,6 @@ import { principal } from "@destack/access";
 import { schema } from "@destack/schema";
 import { Scope, type Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
-
 import { ids, TestSpace } from "../test/index.ts";
 import stackPackage from "@destack/stack/package";
 import { installation, socket } from "@destack/stack/object";
@@ -11,7 +10,7 @@ import { client } from "@destack/account/object";
 /** The browser profile the owner's view runs on. */
 const browser = schema.identifier("client").parse("client-01996ab0-0000-7000-8000-0000000000b1");
 
-test("list a space's live sockets to its members only", async () => {
+test("list live sockets", async () => {
     // serve the owner's space with its sockets in memory
     const fixture = await TestSpace.open({});
     const sockets = await fixture.sockets();
@@ -79,7 +78,7 @@ test("list a space's live sockets to its members only", async () => {
     ]);
 });
 
-test("show a socket's client and session to its principal and the space's managers alone", async () => {
+test("show socket sessions", async () => {
     // serve the owner's space, whose stack lets a viewer read its sockets
     const fixture = await TestSpace.open({});
     const sockets = await fixture.sockets();

@@ -60,7 +60,7 @@ async function installNotes(): ReturnType<typeof openSpaceDatabase> {
     return opened;
 }
 
-test("bind an installation's requests on other packages' types on its consenter's authority, and drop them once it goes", async () => {
+test("bind requests by consent", async () => {
     // install notes in the space as its owner
     const { database, now } = await installNotes();
     const installer = INSTALLER;

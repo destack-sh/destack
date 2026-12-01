@@ -27,7 +27,7 @@ const BUCKETS = [
     schema.identifier("bucket").parse("bucket-01996ab0-0000-7000-8000-00000000000b"),
 ] as const;
 
-test("serve each space's buckets over S3 to its own credentials, concealing them from another space and refusing an unknown key", async () => {
+test("serve buckets by credentials", async () => {
     // add a root secret per space in the test's world, and derive each space's credentials from it
     const world = testSimulation().environment("test");
     const { clock, crypto } = world;

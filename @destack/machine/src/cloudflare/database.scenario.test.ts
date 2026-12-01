@@ -41,7 +41,7 @@ async function start(): Promise<Miniflare> {
     return worker;
 }
 
-test("measure a space's own object as the space's databases and an installation's facet as the installation's", async () => {
+test("measure object and facet databases", async () => {
     const worker = await start();
 
     // address the space's object
@@ -58,7 +58,7 @@ test("measure a space's own object as the space's databases and an installation'
     }).toEqual({ space: own.own, installation: installation.own, isApart: true });
 });
 
-test("copy an installation's facet database into another facet through the space's store", async () => {
+test("copy a facet database", async () => {
     const worker = await start();
 
     // copy the database through the space's object

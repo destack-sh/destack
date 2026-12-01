@@ -96,7 +96,7 @@ const host: BunWorkloadSandboxOptions = {
     which: (command) => (command === "git" ? "/opt/homebrew/bin/git" : undefined),
 };
 
-test("confine a workload without capabilities to its build, resources and egress", () => {
+test("confine a workload", () => {
     const channels = channelFiles("/spaces/space-1/main.db#log", "/run/user/501");
     expect(new BunWorkloadSandbox(host).options(spec)).toEqual({
         executable: "/usr/local/bin/bun",
@@ -125,7 +125,7 @@ test("confine a workload without capabilities to its build, resources and egress
     });
 });
 
-test("open a workload's sandbox to exactly what its capabilities grant, refusing a command the machine lacks", async () => {
+test("open granted capabilities", async () => {
     // grant hosts, directories, variables and a command the machine has
     const sandbox = Sandbox.parse({
         network: { connect: ["api.github.com", "*.githubusercontent.com:443"] },
@@ -207,7 +207,7 @@ test("open a workload's sandbox to exactly what its capabilities grant, refusing
     });
 });
 
-test("refuse a sandbox that connects to any host", async () => {
+test("refuse any-host sandboxes", async () => {
     const sandbox = Sandbox.parse({
         network: { connect: ["*"] },
     });

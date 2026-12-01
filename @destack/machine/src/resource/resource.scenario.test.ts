@@ -5,12 +5,16 @@ import { pathToFileURL } from "node:url";
 import { DatabaseKind, eq, Table } from "@destack/db";
 import { databaseProvider } from "@destack/db/database";
 import * as sqlite from "@destack/db/bun";
-import { nth, schema } from "@destack/schema";
+import { nth, schema, present } from "@destack/schema";
 import { ProviderIndex } from "../index.ts";
 import { testHost } from "@destack/test/host";
-import { ids, TestSpace } from "../test/index.ts";
+import { ids, TestSpace, fixtureBuild, imageOf } from "../test/index.ts";
 import { principal } from "@destack/access";
 import * as object from "@destack/stack/object";
+import { fixtureGraph } from "@destack/build/test";
+import { buildManifest } from "@destack/build/table";
+import { BuildStore } from "@destack/build/store";
+import { build } from "@destack/stack/object";
 
 /** The resources and records of the scenarios, in addition to the fixture's space. */
 const named = {
@@ -30,7 +34,7 @@ function providers(directory: string, environment: Environment<"files" | "server
     ] as const;
 }
 
-test("provision a space's database, and leave it alone while its space is fenced", async () => {
+test("provision a space's database", async () => {
     const fixture = await TestSpace.open();
     const directory = await fixture.environment.files.makeTemporaryDirectory("destack-controller-");
     const { database } = fixture;
@@ -94,7 +98,7 @@ test("provision a space's database, and leave it alone while its space is fenced
     ]).toEqual(["sqlite", 2, "Applied", "Applied"]);
 });
 
-test("provision a resource as soon as its declaration changes", async () => {
+test("provision on declaration change", async () => {
     const fixture = await TestSpace.open();
     const directory = await fixture.environment.files.makeTemporaryDirectory("destack-controller-");
     const { database } = fixture;
@@ -135,7 +139,7 @@ test("provision a resource as soon as its declaration changes", async () => {
     expect(provisioned?.conditions["Ready"]?.reason).toBe("Applied");
 });
 
-test("retry a provisioning its provider failed", async () => {
+test("retry failed provisioning", async () => {
     // fail the database provider's first provisioning
     let isFailing = true;
     const fixture = await TestSpace.open({
@@ -201,7 +205,7 @@ test("retry a provisioning its provider failed", async () => {
     expect(failure).toEqual({});
 });
 
-test("hand a workload a local database at its file below the provider's root, and a remote one's reference as it is", async () => {
+test("hand workloads their databases", async () => {
     // index a local SQLite provider below a root, and a provider whose references are remote addresses
     const root = pathToFileURL("/machine/databases/");
     const local = databaseProvider(
@@ -221,4 +225,87 @@ test("hand a workload a local database at its file below the provider's root, an
         `file:///machine/databases/${ids.space}/database-01996ab0-0000-7000-8000-000000000006.db`,
         "postgres://database.test/notes",
     ]);
+});
+
+/** The builds of a source a space retains by default, the build retention setting's default. */
+const RETAINED = 10;
+
+/** How long a build store leases what it stores for a root to retain: half an hour. */
+const LEASE_MILLISECONDS = 30 * 60_000;
+
+/** How long an unreferenced blob stays before deletion: a blob store's hour of grace. */
+const GRACE_MILLISECONDS = 60 * 60_000;
+
+/** A week, far past every lease, in milliseconds. */
+const WEEK_MILLISECONDS = 7 * 24 * 60 * 60_000;
+
+test("collect expired builds", async () => {
+    // record one build more of the fixture's checkout than the space retains by default, a millisecond apart
+    const fixture = await TestSpace.open();
+    const { simulation } = fixture;
+    const { clock } = simulation;
+    await fixture.serve();
+    const start = clock.now();
+    const recorded = [];
+    for (let minor = 0; minor <= RETAINED; minor += 1) {
+        const built = await fixtureBuild(
+            ids.package,
+            `2026.${minor + 1}.0`,
+            fixture.environment.crypto,
+        );
+        const { build: id } = await fixture.recordBuild(built, await fixtureGraph(built));
+        const manifest = await BuildStore.digest(built.manifest, fixture.environment.crypto);
+        const image = await imageOf(built, fixture.environment.crypto);
+        recorded.push({ id, manifest, image });
+
+        // read the first build's graph while it is live, attaching its index
+        if (minor === 0) {
+            await (await fixture.index()).open(id);
+        }
+        await simulation.run(clock.now() + 1);
+    }
+
+    // read the expiry the last recorded build caused, then wake past the leases and a week on
+    const [oldest, ...newer] = recorded;
+    const dropped = present(oldest, "the oldest build");
+    const [expiry] = await fixture.database
+        .select({ expiredAt: build.table.expiredAt })
+        .from(build.table)
+        .where(eq(build.table.id, dropped.id));
+    const isStoredWithinLease = await (await fixture.builds()).contains(dropped.manifest);
+    const key = await (await fixture.index()).cacheKey(dropped.manifest);
+    const cached = await (await fixture.builds()).cache.get(key);
+    const attached = present(
+        cached?.kind === "file" ? cached.file : undefined,
+        "the dropped build's graph database",
+    );
+    const [isIndexedWithinLease] = await (await fixture.builds()).has([attached.digest]);
+    await fixture.simulation.jump(start + LEASE_MILLISECONDS + RETAINED + 1);
+    await fixture.simulation.jump(start + WEEK_MILLISECONDS);
+    await fixture.simulation.jump(fixture.simulation.clock.now() + GRACE_MILLISECONDS);
+
+    // wait a grace for the builds the dropped image alone kept, as a writer may still refer to them
+    await fixture.simulation.jump(fixture.simulation.clock.now() + GRACE_MILLISECONDS);
+
+    // expire it at once, retain it with its graph through its lease, then collect both
+    const space = await fixture.builds();
+    expect({
+        expiredAt: present(expiry?.expiredAt, "the oldest build's expiry") - start,
+        isStoredWithinLease,
+        isStored: await space.contains(dropped.manifest),
+        isIndexedWithinLease,
+        isIndexed: (await space.has([attached.digest]))[0],
+        retained: (
+            await space.database.select({ digest: buildManifest.digest }).from(buildManifest)
+        )
+            .map((row) => row.digest)
+            .toSorted(),
+    }).toEqual({
+        expiredAt: RETAINED,
+        isStoredWithinLease: true,
+        isStored: false,
+        isIndexedWithinLease: true,
+        isIndexed: false,
+        retained: newer.flatMap((each) => [each.manifest, each.image]).toSorted(),
+    });
 });

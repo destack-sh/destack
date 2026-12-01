@@ -1,11 +1,11 @@
 import { installation } from "@destack/stack/object";
 import { Failure } from "@destack/error";
 import { eq } from "@destack/db";
-import { ConnectionKind } from "@destack/connection/declare";
-import { EGRESS_PROVIDER } from "@destack/resource";
-import { testSimulation } from "@destack/object/test";
+import { ConnectionKind, defineConnection } from "@destack/connection/declare";
+import { EGRESS_PROVIDER, ResourceId } from "@destack/resource";
+import { testSimulation, testKeys } from "@destack/object/test";
 import { MemoryBuild } from "@destack/package/test";
-import { expect, refusal, test } from "@destack/test";
+import { expect, refusal, test, onTestFinished } from "@destack/test";
 import { Authentication, Caller, CALLER_HEADER, principal } from "@destack/access";
 import { PackageId } from "@destack/package";
 import { Digest, Identifier, type JsonValue, nth, present, schema } from "@destack/schema";
@@ -17,16 +17,30 @@ import {
     PackageMount,
     SpaceMount,
     VERSION_HEADER,
+    CONNECTION_PATH,
 } from "@destack/object";
 import { PARTITION_HEADER, ROUTE_HEADER } from "@destack/object/workload";
-import { ResourceId } from "@destack/resource";
-import { Scope } from "@destack/sync";
+import { Scope, ReplicaSet, RequestId } from "@destack/sync";
 import objectPackage from "@destack/object/package";
-import type { InstanceSpec, Runtime, WorkloadResource } from "../runtime/runtime.ts";
+import {
+    InstanceSpec,
+    type Runtime,
+    type WorkloadResource,
+    EgressCaller,
+} from "../runtime/runtime.ts";
 import { ids, TestSpace } from "../test/space.ts";
 import { Traffic } from "./traffic.ts";
 import { RecordingTokenExchange } from "./test/exchange.ts";
 import { deployNotes, openGateway } from "./test/gateway.ts";
+import * as accountObject from "@destack/account/object";
+import type { SpaceResource } from "@destack/account/object";
+import { testHost } from "@destack/test/host";
+import { connection } from "@destack/connection";
+import { TestConnection } from "@destack/connection/test";
+import { fixtureBuild } from "../test/build.ts";
+import type { Crypto } from "@destack/environment";
+import stackPackage from "@destack/stack/package";
+import accountPackage from "@destack/account/package";
 
 /** The image of the instance's build, which the test never reads. */
 const IMAGE = Digest.parse("1".repeat(64));
@@ -206,11 +220,11 @@ async function openNotes(
 ) {
     const space = await TestSpace.open();
     await deployNotes(space, deployments);
-    const runtime = new RecordingRuntime();
+    const recording = new RecordingRuntime();
     const tokens = new RecordingTokenExchange(space.machine.environment);
-    const gateway = openGateway(space, { runtimes: [runtime], tokens, ...options });
+    const gateway = openGateway(space, { runtimes: [recording], tokens, ...options });
 
-    return { space, runtime, tokens, gateway };
+    return { space, runtime: recording, tokens, gateway };
 }
 
 /** A person's verified call toward notes, as a page's origin hands it. */
@@ -287,7 +301,7 @@ function movedAnswer(): Response {
     return Response.json(misdirected.toJSON(), { status: misdirected.status });
 }
 
-test("route each call to the newest deployment serving the caller's release, and refuse other releases", async () => {
+test("route to the caller's release", async () => {
     // call notes as a person speaking each release
     const { gateway, space } = await openNotes();
     const authentication = personAt(space.machine.clock.now());
@@ -329,7 +343,7 @@ test("route each call to the newest deployment serving the caller's release, and
     ]);
 });
 
-test("count each request an installation serves and the bytes its responses stream out, each counted in exactly one take", async () => {
+test("count requests and bytes", async () => {
     // serve two calls through the space's traffic
     const traffic = new Traffic();
     const { gateway, space } = await openNotes([EARLIER, NEWEST], { traffic });
@@ -359,11 +373,15 @@ test("count each request an installation serves and the bytes its responses stre
     });
 });
 
-test("send a workload's calls as its installation, signing only the calls that leave the machine", async () => {
+test("sign calls leaving the machine", async () => {
     // serve the object package in the space and record the calls leaving the machine
     const served: [string, string, string | null, string | null][] = [];
     const sent: [string, string | null, string | null][] = [];
-    const { gateway, runtime, space } = await openNotes([EARLIER, NEWEST], {
+    const {
+        gateway,
+        runtime: recording,
+        space,
+    } = await openNotes([EARLIER, NEWEST], {
         packages: [objectPackage],
         call: async (_packageId, request, vouching) => {
             const authentication = await vouching?.(request);
@@ -404,7 +422,7 @@ test("send a workload's calls as its installation, signing only the calls that l
     ];
     const caller = principal.installation.reference(ids.space, tasks.installationId).id;
     const located = await space.machine.directory.locate(ids.space, space.machine.clock.now());
-    expect({ statuses, forwarded: runtime.forwarded, served, sent }).toEqual({
+    expect({ statuses, forwarded: recording.forwarded, served, sent }).toEqual({
         statuses: [
             200,
             200,
@@ -425,7 +443,7 @@ test("send a workload's calls as its installation, signing only the calls that l
     });
 });
 
-test("send a workload's call once more with its body where the machine it called answers that the space moved", async () => {
+test("resend to a moved space", async () => {
     // answer the first call that the space moved, and the second as served
     const sent: [string, string][] = [];
     const { gateway } = await openNotes([EARLIER, NEWEST], {
@@ -459,7 +477,7 @@ test("send a workload's call once more with its body where the machine it called
     });
 });
 
-test("answer a moved space to a call streaming a body above 1 MiB or of unknown length, sending it once", async () => {
+test("send large bodies once", async () => {
     // answer every call that the space moved
     const sent: [string, number][] = [];
     const { gateway } = await openNotes([EARLIER, NEWEST], {
@@ -500,7 +518,7 @@ test("answer a moved space to a call streaming a body above 1 MiB or of unknown 
     });
 });
 
-test("pass another origin's unreadable 421 to the caller, sending once", async () => {
+test("pass an unreadable 421", async () => {
     // answer a 421 without a call error
     let sent = 0;
     const { gateway } = await openNotes([EARLIER, NEWEST], {
@@ -530,7 +548,7 @@ function notesMounts(installationId: string) {
     return installationId === ids.notes ? [PUSHES] : [];
 }
 
-test("forward a mount's request to its newest deployment, refusing none deployed", async () => {
+test("forward to the newest deployment", async () => {
     // deliver to notes' webhook mount over its two deployments, and over none
     const deployed = await openNotes(undefined, { mounts: notesMounts });
     const accepted = await deployed.gateway.serve(delivery());
@@ -548,7 +566,7 @@ test("forward a mount's request to its newest deployment, refusing none deployed
     });
 });
 
-test("ask a caller to wait for an installation still deploying, and refuse a deployed one without the release", async () => {
+test("wait for a deploying installation", async () => {
     // call notes speaking its release while it has no running deployment, deployed and then still deploying
     const { gateway, space } = await openNotes([]);
     const call = async () => {
@@ -586,9 +604,9 @@ test("ask a caller to wait for an installation still deploying, and refuse a dep
     ]);
 });
 
-test("forward a verified person's call to the installation as that person, exchanging no token", async () => {
+test("forward a verified person's call", async () => {
     // call notes as a verified person
-    const { gateway, runtime, tokens, space } = await openNotes();
+    const { gateway, runtime: recording, tokens, space } = await openNotes();
     const authentication = personAt(space.machine.clock.now());
     await gateway.ingress(
         ids.notes,
@@ -597,10 +615,10 @@ test("forward a verified person's call to the installation as that person, excha
         authentication,
     );
 
-    expect([nth(runtime.authentications, 0), tokens.exchanged]).toEqual([authentication, []]);
+    expect([nth(recording.authentications, 0), tokens.exchanged]).toEqual([authentication, []]);
 });
 
-test("relay an instance's OTLP export for the spec its secret proves", async () => {
+test("relay an instance's OTLP export", async () => {
     // record each export the space observes
     const observed: [string, unknown][] = [];
     const { gateway } = await openNotes([EARLIER, NEWEST], {
@@ -635,7 +653,7 @@ test("relay an instance's OTLP export for the spec its secret proves", async () 
     ]);
 });
 
-test("apply a bound connection's credential to a workload's call to its API without its secret or identity", async () => {
+test("apply a connection's credential", async () => {
     // borrow a header from one connection and a client certificate from the other
     const sent: [
         string,
@@ -695,7 +713,7 @@ test("apply a bound connection's credential to a workload's call to its API with
     });
 });
 
-test("send a person's own tool's call through a connection below its API, borrowed as them, and refuse an anonymous one", async () => {
+test("borrow a connection as a person", async () => {
     // borrow a key lease as whoever calls, and record what leaves the machine
     const borrowed: (string | undefined)[] = [];
     const sent: [string, string | null][] = [];
@@ -732,7 +750,7 @@ test("send a person's own tool's call through a connection below its API, borrow
     });
 });
 
-test("send a subject's call with an exchanged token, and the instance's own signed", async () => {
+test("send exchanged and signed calls", async () => {
     // record each call leaving the machine
     const sent: [string, string | null, string | null][] = [];
     const { gateway, tokens, space } = await openNotes([EARLIER, NEWEST], {
@@ -780,11 +798,11 @@ test("send a subject's call with an exchanged token, and the instance's own sign
     });
 });
 
-test("resend a call at the wrong partition once to the one its store names", async () => {
+test("resend to the right partition", async () => {
     // serve a room's calls only in the room's partition, recording each call's partition and body
     const room = "room-01996ab0-0000-7000-8000-0000000000c1";
     const reached: [string, string][] = [];
-    const runtime: Runtime = {
+    const recording: Runtime = {
         name: "bun",
         start: async () => {},
         stop: async () => {},
@@ -808,7 +826,7 @@ test("resend a call at the wrong partition once to the one its store names", asy
                 : Response.json(misdirected.toJSON(), { status: misdirected.status });
         },
     };
-    const { gateway, space } = await openNotes([NEWEST], { runtimes: [runtime] });
+    const { gateway, space } = await openNotes([NEWEST], { runtimes: [recording] });
     const post = async (body: string, partition?: string) => {
         const headers: Record<string, string> = {
             [VERSION_HEADER]: NEWEST.release,
@@ -839,7 +857,7 @@ test("resend a call at the wrong partition once to the one its store names", asy
     ]);
 });
 
-test("refuse a request to an installation origin the space has no installation of, answering its refusal", async () => {
+test("refuse an unknown installation origin", async () => {
     // ask for an origin whose installation name the space has none of
     const { gateway } = await openNotes();
     const answered = await gateway.serve(new Request("http://nots--space--example.localhost/"));
@@ -850,7 +868,7 @@ test("refuse a request to an installation origin the space has no installation o
     ]);
 });
 
-test("serve S3 at the host its client signed: directly, forwarded to the machine's host, or tunnelled below the space domain", async () => {
+test("serve S3 at the signed host", async () => {
     // record the URL and host each request reaches the space's S3 server at
     const received: (string | null)[][] = [];
     const s3 = {
@@ -884,4 +902,644 @@ test("serve S3 at the host its client signed: directly, forwarded to the machine
             [`https://${host}/bucket-1/notes.txt`, null],
         ],
     ]);
+});
+
+/** Open the fixture's space, its resources' conditions set as a test says. */
+async function open() {
+    const fixture = await TestSpace.open();
+
+    // record each resource's condition on the space's row, as its conditions controller does
+    const conditions = new Map<SpaceResource, "within" | "blocked">();
+    const entitlement = async (target: SpaceResource, state: "within" | "blocked") => {
+        conditions.set(target, state);
+        const now = fixture.machine.clock.now();
+        const recorded = Object.fromEntries(
+            [...conditions].map(([name, value]) => [
+                name,
+                {
+                    status: value === "within" ? ("true" as const) : ("false" as const),
+                    reason: value === "within" ? "Within" : "Blocked",
+                    message: `${name} is ${value}`,
+                    observedGeneration: 1,
+                    lastTransitionAt: now,
+                },
+            ]),
+        );
+        await fixture.database.transaction(
+            async (transaction) =>
+                await transaction
+                    .update(accountObject.space.table)
+                    .set({ conditions: recorded })
+                    .where(eq(accountObject.space.table.id, ids.space)),
+        );
+    };
+
+    return { fixture, entitlement };
+}
+
+/** A runtime answering every call its instances serve. */
+const runtime: Runtime = {
+    name: "bun",
+    start: async () => {},
+    stop: async () => {},
+    isRunning: () => true,
+    identify: () => undefined,
+    fetch: async () => new Response(null, { status: 200 }),
+    deliver: () => Promise.reject(new Error("the fixture delivers nothing")),
+    call: () => Promise.reject(new Error("the fixture calls no export")),
+};
+
+/** Call notes through the fixture space's gateway as a person, as its origin hands calls in. */
+async function route(fixture: TestSpace) {
+    await deployNotes(fixture, [
+        {
+            instanceId: schema
+                .identifier("instance")
+                .parse("instance-01996ab0-0000-7000-8000-0000000000c3"),
+            release: "2026.10.0",
+            status: "active",
+        },
+    ]);
+    const gateway = openGateway(fixture, { runtimes: [runtime] });
+    const now = fixture.machine.clock.now();
+    const person: Authentication = {
+        caller: Caller.of(principal.user.reference(Scope.universe.id, "user-owner")),
+        credential: {
+            kind: "session",
+            id: "fixture",
+            audience: ids.package,
+            verifiedAt: now,
+            expiresAt: now + 60 * 60_000,
+        },
+    };
+
+    return () =>
+        gateway.ingress(
+            ids.notes,
+            "/notes/list",
+            new Request("http://notes.test/", { headers: { [VERSION_HEADER]: "2026.10.0" } }),
+            person,
+        );
+}
+
+/** Pass a burst of 20 requests, then read the refusal of the next. */
+async function exhaust(call: () => Promise<unknown>) {
+    for (let request = 0; request < 20; request++) {
+        await call();
+    }
+
+    return refusal(call());
+}
+
+test("limit requests over compute", async () => {
+    // block compute and pass a burst of 20 requests
+    const { fixture, entitlement } = await open();
+    await entitlement("compute", "blocked");
+    const call = await route(fixture);
+    const refused = await exhaust(call);
+
+    // bring it within the plan and pass more than a burst
+    await entitlement("compute", "within");
+    for (let request = 0; request < 30; request++) {
+        await call();
+    }
+
+    expect(refused).toEqual([
+        "TOO_MANY_REQUESTS",
+        "RATE_EXHAUSTED",
+        `space '${ids.space}' exceeds its 'compute' entitlement and is rate-limited`,
+    ]);
+});
+
+test("limit requests over network", async () => {
+    // block the bucket alone and pass more than a burst
+    const { fixture, entitlement } = await open();
+    await entitlement("bucket", "blocked");
+    const call = await route(fixture);
+    for (let request = 0; request < 30; request++) {
+        await call();
+    }
+
+    // block the network and call a burst
+    await entitlement("bucket", "within");
+    await entitlement("network", "blocked");
+    const refused = await exhaust(call);
+
+    expect(refused).toEqual([
+        "TOO_MANY_REQUESTS",
+        "RATE_EXHAUSTED",
+        `space '${ids.space}' exceeds its 'network' entitlement and is rate-limited`,
+    ]);
+});
+
+/** The external API the workload calls through its connection. */
+const github = defineConnection({
+    name: "github",
+    spec: { resource: "https://api.github.test/v3" },
+});
+
+/** The key the connection has, which only the upstream API sees. */
+const KEY = "ghp_lent0123456789";
+
+test("lend a connection's key", async () => {
+    // create a key connection of a space placed in an account's primary, bound to the notes installation, all in the space's world
+    const space = await TestSpace.open();
+    const world = space.simulation.environment("test");
+    const { environment } = space.machine;
+    const primary = await TestConnection.open({ simulation: space.simulation });
+    onTestFinished(() => primary.close());
+    const spaceId = schema.identifier("space").parse(Identifier.create("space", space.environment));
+    const placed = await primary.place(spaceId);
+    const connections = await TestConnection.open({
+        primary: { ...primary.primary(spaceId), space: spaceId, enclosing: placed },
+        simulation: primary.simulation,
+    });
+    onTestFinished(() => connections.close());
+
+    // follow the primary's replicas up to its head, then create the connection as the owner
+    connections.follow();
+    const following = new AbortController();
+    onTestFinished(() => following.abort());
+    const head = await primary.database.log.position();
+    await new ReplicaSet(connections.database).wait(primary.scope.id, head, following.signal);
+    const created = await connections.objects
+        .mutate(connections.context().access(), {
+            id: RequestId.create(environment),
+            calls: [
+                connection.call("create", {
+                    scope: connections.scope.id,
+                    ...github.provision(),
+                    name: github.name,
+                    protocol: { kind: "key", header: "authorization", scheme: "token" },
+                }),
+            ],
+        })
+        .then(([written]) => written);
+    await connections.objects.mutate(connections.context().access(), {
+        id: RequestId.create(environment),
+        calls: [
+            connection.call("rotate", {
+                scope: connections.scope.id,
+                id: created.id,
+                material: { kind: "key", key: KEY },
+            }),
+        ],
+    });
+    const notes = principal.installation.reference(spaceId, ids.notes);
+    await connections.bind(connections.scope.id, notes, [created.id]);
+    await connections.control();
+
+    // run an instance of the space binding the connection, addressed at its identifier
+    const boundResource: WorkloadResource = {
+        id: ResourceId.parse(created.id),
+        scope: spaceId,
+        kind: ConnectionKind.name,
+        spec: github.spec,
+        reference: created.id,
+        packageId: ids.package,
+        name: github.name,
+        provider: EGRESS_PROVIDER,
+    };
+    // identify the instance by the secret its start mints
+    const secrets: string[] = [];
+    const spec: InstanceSpec = {
+        code: "image",
+        settings: {},
+        instanceId: schema
+            .identifier("instance")
+            .parse("instance-01996ab0-0000-7000-8000-0000000000c2"),
+        installationId: ids.notes,
+        name: "notes",
+        scope: spaceId,
+        deploymentId: schema
+            .identifier("deployment")
+            .parse("deployment-01996ab0-0000-7000-8000-0000000000c3"),
+        build: await fixtureBuild(ids.package, "2026.9.0", world.crypto),
+        image: Digest.parse("d".repeat(64)),
+        output: "bun",
+        workload: "main",
+        kind: "call",
+        enabled: [],
+        sandbox: {},
+        directories: [],
+        served: [],
+        installations: [],
+        resources: [boundResource],
+    };
+
+    // route the egress through the connection's lender to a recording upstream
+    const upstream: [string, string | null, string | null][] = [];
+    const lender: Runtime = {
+        name: "bun",
+        identify: (secret) => (secrets.includes(secret) ? spec : undefined),
+        isRunning: () => true,
+        start: () => Promise.reject(new Error("the fixture starts no instance")),
+        stop: () => Promise.reject(new Error("the fixture stops no instance")),
+        fetch: () => Promise.reject(new Error("the fixture serves no call")),
+        deliver: () => Promise.reject(new Error("the fixture delivers nothing")),
+        call: () => Promise.reject(new Error("the fixture calls no export")),
+    };
+    const gateway = openGateway(space, {
+        runtimes: [lender],
+        tokens: new RecordingTokenExchange(world),
+        borrow: (lent, consumer) =>
+            connections.as(consumer).connection.lease({ scope: lent.scope, id: lent.id }),
+        send: async (request) => {
+            upstream.push([
+                request.url,
+                request.headers.get("authorization"),
+                request.headers.get("x-api-key"),
+            ]);
+
+            return Response.json({ issues: [] });
+        },
+    });
+    const host = testHost().server.http({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: (request) => gateway.egress(request),
+    });
+    onTestFinished(() => host.stop(true));
+
+    // bind the resource at start and call it over loopback as the workload
+    const start = await InstanceSpec.start(spec, {
+        egress: `http://127.0.0.1:${host.url.port}${Egress.path}`,
+        url: `http://127.0.0.1:${host.url.port}/installation`,
+        universe: "https://destack.test",
+        telemetry: { sampling: 1, delay: 5000 },
+        identity: await testKeys(space.machine.environment),
+        random: space.machine.environment.random,
+    });
+    secrets.push(start.secret);
+    const githubBinding = present(start.bindings[github.name], "the resource's binding");
+    const connector = present(github.connectors[EGRESS_PROVIDER], "the connection connector");
+    const client = await connector.connect(githubBinding, github, testHost());
+    const answered = await client.fetch("/repos/example/app/issues?state=open");
+    const seen = JSON.stringify([start, await answered.json(), [...answered.headers]]);
+
+    // call it again as the installation's code in its store, through the same egress
+    const stored = await gateway.send(
+        { ...EgressCaller.of(spec), runs: { kind: "store", deploymentId: spec.deploymentId } },
+        new Request(
+            `http://egress.localhost${Egress.path}/${boundResource.reference}/repos/example/app/issues`,
+        ),
+    );
+
+    expect({
+        upstream,
+        status: [answered.status, stored.status],
+        isKeySeen: seen.includes(KEY),
+    }).toEqual({
+        upstream: [
+            [
+                "https://api.github.test/v3/repos/example/app/issues?state=open",
+                `token ${KEY}`,
+                null,
+            ],
+            ["https://api.github.test/v3/repos/example/app/issues", `token ${KEY}`, null],
+        ],
+        status: [200, 200],
+        isKeySeen: false,
+    });
+});
+
+/** The package of a universe service. */
+const ACCOUNT_PACKAGE = PackageId.parse("package-01996ab0-0000-7000-8000-0000000000f1");
+
+/** A space another machine serves. */
+const example = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000f3");
+
+/** Another package than the notes installation's. */
+const OTHER_PACKAGE = PackageId.parse("package-01996ab0-0000-7000-8000-0000000000f2");
+
+/** An installation binding of the calling workload, with an address. */
+const binding = (name: string, address: string, packageId: PackageId): WorkloadResource => ({
+    id: ResourceId.parse(`installation-01996ab0-0000-7000-8000-0000000000${name}`),
+    scope: ids.space,
+    kind: "installation",
+    spec: { package: packageId },
+    reference: address,
+    packageId: OTHER_PACKAGE,
+    name,
+    provider: "http",
+});
+
+/** An instance of the notes installation running its release's build. */
+async function notesInstance(crypto: Crypto): Promise<InstanceSpec> {
+    return {
+        code: "image",
+        settings: {},
+        instanceId: schema
+            .identifier("instance")
+            .parse("instance-01996ab0-0000-7000-8000-0000000000e1"),
+        installationId: ids.notes,
+        name: "notes",
+        scope: ids.space,
+        deploymentId: schema
+            .identifier("deployment")
+            .parse("deployment-01996ab0-0000-7000-8000-0000000000e3"),
+        build: await fixtureBuild(ids.package, "2026.9.0", crypto),
+        image: Digest.parse("d".repeat(64)),
+        output: "bun",
+        workload: "main",
+        kind: "call",
+        enabled: [],
+        sandbox: {},
+        directories: [],
+        served: [],
+        installations: [],
+        resources: [],
+    };
+}
+
+test("resolve workload addresses", async () => {
+    // install the notes package in the space as its owner
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    const notesBuild = await fixtureBuild(ids.package, "2026.9.0", fixture.environment.crypto);
+    const notes = await fixture.install(notesBuild);
+
+    // create the example space on another machine of the account, which publishes its endpoint
+    const exampleMachine = await fixture.universe.enroll(
+        fixture.owner,
+        ids.account,
+        "https://example.machine.test",
+    );
+    await fixture.owner.client(accountPackage).space.create({
+        accountId: ids.account,
+        id: example,
+        requestId: RequestId.create(fixture.machine.environment),
+        name: "example",
+        machine: exampleMachine.id,
+    });
+    await fixture.universe.simulation.idle();
+    await fixture.simulation.idle();
+
+    // route with a package the space's store serves
+    const gateway = openGateway(fixture, { packages: [objectPackage] });
+    const peer = "board";
+    const unbound = "unbound";
+    const run: InstanceSpec = {
+        code: "image",
+        settings: {},
+        instanceId: schema
+            .identifier("instance")
+            .parse("instance-01996ab0-0000-7000-8000-0000000000e1"),
+        installationId: notes,
+        name: "notes",
+        scope: ids.space,
+        deploymentId: schema
+            .identifier("deployment")
+            .parse("deployment-01996ab0-0000-7000-8000-0000000000e3"),
+        image: IMAGE,
+        build: await fixtureBuild(ids.package, "2026.9.0", fixture.machine.environment.crypto),
+        output: "bun",
+        workload: "main",
+        kind: "call",
+        enabled: [],
+        sandbox: {},
+        directories: [],
+        served: [],
+        installations: [
+            {
+                packageId: OTHER_PACKAGE,
+                name: "board",
+                package: OTHER_PACKAGE,
+                installation: peer,
+                scope: example,
+            },
+        ],
+        resources: [
+            binding("a1", "notes", ids.package),
+            binding("a3", "notes.work.example", ids.package),
+            binding("a4", "@destack/account", ACCOUNT_PACKAGE),
+        ],
+    };
+    const resolve = async (address: string, path = "/notes/list", resources = run.resources) => {
+        const resolved = gateway.resolve({ ...EgressCaller.of(run), resources }, address, path);
+        const refused = await refusal(resolved);
+        if (refused !== "done") {
+            return refused.join(": ");
+        }
+
+        // compare an in-process route by its fetch's kind
+        const local = await resolved;
+
+        return "fetch" in local ? { ...local, fetch: typeof local.fetch } : local;
+    };
+
+    // refuse every address the workload is not bound to, other than its own installation's
+    const now = fixture.machine.clock.now();
+    const exampleAt = new URL((await fixture.machine.directory.locate(example, now)).url).origin;
+    const spaceAt = new URL((await fixture.machine.directory.locate(ids.space, now)).url).origin;
+    const notesMount = PackageMount.path(ids.package);
+    const boardMount = PackageMount.path(OTHER_PACKAGE);
+    expect([
+        await resolve(`notes--${ids.space}`, `${notesMount}${CONNECTION_PATH}`, []),
+        await resolve(`notes--${ids.space}`, `${notesMount}/notes/list`, []),
+        await resolve(`${peer}--${example}`, `${boardMount}/notes/list`),
+        await resolve(`${peer}--${example}`, "/notes/list"),
+        await resolve(`${unbound}--${example}`, `${boardMount}/notes/list`),
+        await resolve(`${unbound}--${example}`, `${boardMount}${CONNECTION_PATH}`),
+        await resolve(`${peer}--${ids.space}`, `${boardMount}${CONNECTION_PATH}`),
+        await resolve("@destack/object"),
+        await resolve(example, `/${ACCOUNT_PACKAGE}/accounts/list`),
+        await resolve("notes"),
+        await resolve("notes.work.example"),
+        await resolve("@destack/account"),
+        await resolve("tasks"),
+        await resolve("notes", "/notes/list", [binding("a5", "notes", OTHER_PACKAGE)]),
+    ]).toEqual([
+        {
+            kind: "installation",
+            scope: ids.space,
+            installationId: notes,
+            audience: ids.package,
+            path: `${notesMount}${CONNECTION_PATH}`,
+        },
+        {
+            kind: "installation",
+            scope: ids.space,
+            installationId: notes,
+            audience: ids.package,
+            path: `${notesMount}/notes/list`,
+        },
+        {
+            kind: "remote",
+            scope: example,
+            url: `${exampleAt}/spaces/${example}/installations/${peer}`,
+            audience: stackPackage.id,
+        },
+        `NOT_FOUND: PACKAGE_MOUNT_NOT_FOUND: package mount '/notes/list' of installation '${peer}' not found`,
+        `FORBIDDEN: INSTALLATION_DENIED: installation '${unbound}' is forbidden: this installation does not bind it`,
+        {
+            kind: "remote",
+            scope: example,
+            url: `${exampleAt}/spaces/${example}/installations/${unbound}`,
+            audience: stackPackage.id,
+        },
+        {
+            kind: "remote",
+            scope: ids.space,
+            url: `${spaceAt}/spaces/${ids.space}/installations/${peer}`,
+            audience: stackPackage.id,
+        },
+        { kind: "package", audience: objectPackage.id, fetch: "function" },
+        {
+            kind: "remote",
+            scope: example,
+            url: `${exampleAt}/spaces/${example}`,
+            audience: ACCOUNT_PACKAGE,
+        },
+        {
+            kind: "installation",
+            scope: ids.space,
+            installationId: notes,
+            audience: ids.package,
+            path: `${notesMount}/notes/list`,
+        },
+        `NOT_FOUND: INSTALLATION_NOT_FOUND: installation 'notes.work.example' of '${ids.package}' in '${ids.space}' not found`,
+        {
+            kind: "universe",
+            url: `https://destack.cloud/${ACCOUNT_PACKAGE}`,
+            audience: ACCOUNT_PACKAGE,
+        },
+        "FORBIDDEN: ADDRESS_DENIED: 'tasks' is forbidden: this installation does not bind it",
+        `NOT_FOUND: INSTALLATION_NOT_FOUND: installation 'notes' of '${OTHER_PACKAGE}' in '${ids.space}' not found`,
+    ]);
+});
+
+test("stamp telemetry by installation", async () => {
+    // route with an observer recording what it receives
+    const fixture = await TestSpace.open();
+    const received: unknown[] = [];
+    const gateway = openGateway(fixture, {
+        observe: async (...exported) => {
+            received.push(exported);
+        },
+    });
+
+    // relay an export of the instance, then one claiming another installation
+    const run = await notesInstance(fixture.machine.environment.crypto);
+    const own = { key: "service.name", value: { stringValue: "notes" } };
+    const forged = {
+        key: "destack.installation.id",
+        value: { stringValue: "installation-forged" },
+    };
+    await gateway.telemetry(run, "logs", {
+        resourceLogs: [{ resource: { attributes: [own] }, scopeLogs: [] }],
+    });
+    const refused = await refusal(
+        gateway.telemetry(run, "logs", {
+            resourceLogs: [{ resource: { attributes: [forged, own] }, scopeLogs: [] }],
+        }),
+    );
+
+    // stamp the instance's installation, instance and build, and refuse the claimed emitter
+    expect({ received, refused }).toEqual({
+        received: [
+            [
+                "logs",
+                {
+                    resourceLogs: [
+                        {
+                            resource: {
+                                attributes: [
+                                    own,
+                                    {
+                                        key: "destack.installation.id",
+                                        value: { stringValue: ids.notes },
+                                    },
+                                    {
+                                        key: "service.instance.id",
+                                        value: { stringValue: run.instanceId },
+                                    },
+                                    {
+                                        key: "destack.build.manifest",
+                                        value: { stringValue: await run.build.digest() },
+                                    },
+                                ],
+                            },
+                            scopeLogs: [],
+                        },
+                    ],
+                },
+            ],
+        ],
+        refused: [
+            "FORBIDDEN",
+            "EMITTER_ATTRIBUTE_DENIED",
+            "export emitter 'destack.installation.id' is forbidden: only the receiver can record an export's emitter",
+        ],
+    });
+});
+
+/** Bind a connection to an API, addressed at its own identifier. */
+function connectionResource(id: string, api: string): WorkloadResource {
+    return {
+        id: ResourceId.parse(id),
+        scope: ids.space,
+        kind: ConnectionKind.name,
+        spec: { resource: api, scopes: [] },
+        reference: id,
+        packageId: ids.package,
+        name: "api",
+        provider: EGRESS_PROVIDER,
+    };
+}
+
+test("resolve bound connections", async () => {
+    // route with a lender recording what it lends
+    const fixture = await TestSpace.open();
+    const lent: [string, string | undefined][] = [];
+    const lending = openGateway(fixture, {
+        borrow: async (reference, consumer) => {
+            lent.push([reference.id, consumer.id]);
+            const material = { kind: "key", key: "key" } as const;
+            const protocol = { kind: "key", header: "x-api-key" } as const;
+
+            return { protocol, credential: { material }, resource: "https://unused.test" };
+        },
+    });
+
+    // bind two connections to two APIs
+    const first = connectionResource(
+        "connection-01996ab0-0000-7000-8000-0000000000c2",
+        "https://api.example.com/v1",
+    );
+    const second = connectionResource(
+        "connection-01996ab0-0000-7000-8000-0000000000c3",
+        "https://api.other.com",
+    );
+    const run = {
+        ...(await notesInstance(fixture.machine.environment.crypto)),
+        resources: [first, second],
+    };
+    const lend = async (address: string) => {
+        const destination = await lending.resolve(EgressCaller.of(run), address, "/items");
+        if (destination.kind !== "external") {
+            throw new TypeError("a bound connection resolves to its external API");
+        }
+        const borrowed = await destination.lend(new Request(`${destination.url}/items`));
+
+        return borrowed.request.url;
+    };
+    const unbound = "connection-01996ab0-0000-7000-8000-0000000000c4";
+
+    expect({
+        resolved: [await lend(first.reference), await lend(second.reference)],
+        unbound: await refusal(lending.resolve(EgressCaller.of(run), unbound, "/items")),
+        lent,
+    }).toEqual({
+        resolved: ["https://api.example.com/v1/items", "https://api.other.com/items"],
+        unbound: [
+            "FORBIDDEN",
+            "ADDRESS_DENIED",
+            `'${unbound}' is forbidden: this installation does not bind it`,
+        ],
+        lent: [
+            [first.id, run.installationId],
+            [second.id, run.installationId],
+        ],
+    });
 });

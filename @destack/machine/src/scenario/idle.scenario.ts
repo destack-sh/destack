@@ -4,10 +4,10 @@ import { Machine } from "../machine/machine.ts";
 import { machineInteraction } from "./interaction.ts";
 
 /** Enroll a computer in the owner's account. */
-export const enrollComputer = defineScenario({
+export const enroll = defineScenario({
     of: Machine,
     interaction: machineInteraction,
-    name: "enrollComputer",
+    name: "enroll",
     description: t`Enroll a computer in the owner's account.`,
     given: { examples: [] },
     parameters: {},
@@ -21,7 +21,7 @@ export const enrollComputer = defineScenario({
 });
 
 /** Idle a settled home followed by three computers. */
-export const idleMachine = defineScenario({
+export const idle = defineScenario({
     of: Machine,
     interaction: machineInteraction,
     name: "idle",
@@ -43,10 +43,10 @@ export const idleMachine = defineScenario({
 });
 
 /** Wake an idle home after half an hour. */
-export const wakeIdleMachine = defineScenario({
+export const wake = defineScenario({
     of: Machine,
     interaction: machineInteraction,
-    name: "wakeIdle",
+    name: "wake",
     description: t`Wake an idle home after half an hour.`,
     given: { examples: [] },
     parameters: { minute: 60_000, halfHour: 1_800_000 },

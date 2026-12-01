@@ -4,10 +4,10 @@ import { defineScenario } from "@destack/package/declare";
 import { machineInteraction } from "./interaction.ts";
 
 /** Publish an app's release. */
-export const publishRelease = defineScenario({
+export const publish = defineScenario({
     of: installation,
     interaction: machineInteraction,
-    name: "publishRelease",
+    name: "publish",
     description: t`Publish an app's release.`,
     given: { examples: [] },
     parameters: {},
@@ -21,10 +21,10 @@ export const publishRelease = defineScenario({
 });
 
 /** Install a published app in the owner's home. */
-export const installApp = defineScenario({
+export const create = defineScenario({
     of: installation,
     interaction: machineInteraction,
-    name: "installApp",
+    name: "create",
     description: t`Install a published app in the owner's home.`,
     given: { examples: [] },
     parameters: {},
@@ -40,10 +40,10 @@ export const installApp = defineScenario({
 });
 
 /** Launch the start page from the browser. */
-export const launchApp = defineScenario({
+export const launch = defineScenario({
     of: installation,
     interaction: machineInteraction,
-    name: "launchApp",
+    name: "launch",
     description: t`Launch the start page from the browser.`,
     given: { examples: [] },
     parameters: { launches: 3 },
@@ -57,10 +57,10 @@ export const launchApp = defineScenario({
 });
 
 /** Update an installed app to its next release. */
-export const updateApp = defineScenario({
+export const update = defineScenario({
     of: installation,
     interaction: machineInteraction,
-    name: "updateApp",
+    name: "update",
     description: t`Update an installed app to its next release.`,
     given: { examples: [] },
     parameters: {},

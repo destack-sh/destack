@@ -19,7 +19,7 @@ function file(path: string): PackageFile {
     return { path, digest: Digest.parse("a".repeat(64)), size: 1, mediaType: "text/html" };
 }
 
-test("redirect exact, placeholder and splat paths, merging the headers of every matching rule", () => {
+test("redirect and merge headers", () => {
     // read the configuration as Cloudflare's files have it, comments and default status included
     const host = StaticHost.parse({
         pages: "site",
@@ -61,7 +61,7 @@ test("redirect exact, placeholder and splat paths, merging the headers of every 
     ]);
 });
 
-test("refuse a redirect of an unknown status or two splats, and a header outside a path", async () => {
+test("refuse invalid redirects", async () => {
     expect([
         await refusal(() => parse("/a /b 200\n", undefined)),
         await refusal(() => parse("/a/*/b/* /c\n", undefined)),
@@ -85,7 +85,7 @@ test("refuse a redirect of an unknown status or two splats, and a header outside
     ]);
 });
 
-test("resolve a site's paths as Cloudflare's auto-trailing-slash, hiding its host configuration", () => {
+test("resolve trailing slashes", () => {
     // build a site of an index, a page, a directory's index, an asset and the configuration files
     const paths = [
         "index.html",

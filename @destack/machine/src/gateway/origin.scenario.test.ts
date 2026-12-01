@@ -613,7 +613,7 @@ function launch(
     return device.lookup(session).open(address, further);
 }
 
-test("stream a page's reload once its installation serves another build", async () => {
+test("reload pages on a new build", async () => {
     // install notes and load its page as a visitor, from the build it serves
     const opened = await openHome();
     const { computer, spaceId } = opened;
@@ -644,7 +644,7 @@ test("stream a page's reload once its installation serves another build", async 
     ]);
 });
 
-test("sign a session launched under an earlier revision in again on a page load", async () => {
+test("sign stale sessions in again", async () => {
     // install notes in the owner's home and launch its view onto a session cookie
     const opened = await openHome();
     const { computer, spaceId } = opened;
@@ -681,7 +681,7 @@ test("sign a session launched under an earlier revision in again on a page load"
     });
 });
 
-test("launch a view onto a session cookie serving its document", async () => {
+test("launch a view", async () => {
     // install notes in the owner's home
     const opened = await openHome();
     const { computer, spaceId } = opened;
@@ -813,7 +813,7 @@ test("launch a view onto a session cookie serving its document", async () => {
     });
 });
 
-test("serve anonymous visitors and refuse forged credentials", async () => {
+test("serve anonymous visitors", async () => {
     // install notes in the owner's home
     const opened = await openHome();
     const { computer, spaceId } = opened;
@@ -873,7 +873,7 @@ test("serve anonymous visitors and refuse forged credentials", async () => {
     });
 });
 
-test("ask a signed-out member at the issuer for consent and permissions", async () => {
+test("ask for consent at the issuer", async () => {
     // install notes in the owner's work space, whose origin the person they shared it with loads signed out
     const opened = await openShared(await openHome());
     const { computer } = opened;
@@ -950,7 +950,7 @@ test("ask a signed-out member at the issuer for consent and permissions", async 
     });
 });
 
-test("sign a signed-out page load in at the issuer", async () => {
+test("sign page loads in", async () => {
     // install notes in the owner's home, and load its origin's root as a browser with no session
     const opened = await openHome();
     const { computer } = opened;
@@ -1005,7 +1005,7 @@ test("sign a signed-out page load in at the issuer", async () => {
     });
 });
 
-test("sign a page load with a foreign session in again, and open a view or a space's front at its own origin", async () => {
+test("sign foreign sessions in again", async () => {
     // install notes in the owner's home
     const opened = await openHome();
     const { computer } = opened;
@@ -1062,7 +1062,7 @@ test("sign a page load with a foreign session in again, and open a view or a spa
     });
 });
 
-test("send a path naming a child to the child's own origin, the parent's views first", async () => {
+test("send child paths to their origin", async () => {
     // install notes, and tasks placed below it as its child
     const opened = await openHome();
     const { computer } = opened;
@@ -1100,7 +1100,7 @@ test("send a path naming a child to the child's own origin, the parent's views f
     ]);
 });
 
-test("serve a link-shared article to holders of its secret", async () => {
+test("serve link-shared objects", async () => {
     // open the articles reader as the owner and create a article
     const home = await openHome();
     const { environment } = home.computer.device;
@@ -1181,7 +1181,7 @@ test("serve a link-shared article to holders of its secret", async () => {
     });
 });
 
-test("rate-limit anonymous writes by the first proxy's address", async () => {
+test("rate-limit anonymous writes", async () => {
     // open the articles reader as the owner, create an article and let anyone edit it
     const home = await openHome();
     await install(home, await articlesBuild(home.computer.environment.crypto), "articles");
@@ -1229,7 +1229,7 @@ test("rate-limit anonymous writes by the first proxy's address", async () => {
     });
 });
 
-test("refuse opening a view whose package asks for a permission where its type is never read", async () => {
+test("refuse unread permissions", async () => {
     // install tasks asking to read tasks in the account
     const home = await openHome();
     const build = await tasksBuild(home.computer.environment.crypto, misplacedTasksPackage);
@@ -1248,7 +1248,7 @@ test("refuse opening a view whose package asks for a permission where its type i
     ]);
 });
 
-test("call a page's package and its space's packages under its grant only", async () => {
+test("scope a page's calls", async () => {
     // open the tasks board in the owner's home
     const home = await openHome();
     const installation = await installTasks(home);
@@ -1333,7 +1333,7 @@ test("call a page's package and its space's packages under its grant only", asyn
     });
 });
 
-test("send a file from a page into its space and show it there, to the page alone", async () => {
+test("upload a file from a page", async () => {
     // open the tasks board in the owner's home
     const home = await openHome();
     const installation = await installTasks(home);
@@ -1392,7 +1392,7 @@ test("send a file from a page into its space and show it there, to the page alon
     });
 });
 
-test("end a page's calls once its grant or client is revoked", async () => {
+test("end calls on revocation", async () => {
     // open the tasks board and list its tasks
     const home = await openHome();
     const { owner } = home.computer.world;
@@ -1447,7 +1447,7 @@ test("end a page's calls once its grant or client is revoked", async () => {
     });
 });
 
-test("keep a page's session cookie across its computer's restart", async () => {
+test("retain sessions across restarts", async () => {
     // open the start page, then restart the computer serving the home
     const home = await openHome();
     const page = await openPage(home, {
@@ -1515,7 +1515,7 @@ test("keep a page's session cookie across its computer's restart", async () => {
     });
 });
 
-test("call a scope's home path within the start page's grant only", async () => {
+test("scope the start page's calls", async () => {
     // open the start page, whose grant lists the space's installations and gives the owner's settings
     const home = await openHome();
     const { owner } = home.computer.world;
@@ -1608,7 +1608,7 @@ test("call a scope's home path within the start page's grant only", async () => 
     });
 });
 
-test("register a browser client and bind pages to it by proof", async () => {
+test("bind pages to a browser client", async () => {
     // open the start page and the tasks board
     const home = await openHome();
     await installTasks(home);
@@ -1722,7 +1722,7 @@ test("register a browser client and bind pages to it by proof", async () => {
     });
 });
 
-test("launch and call a space another machine serves", async () => {
+test("call a space on another machine", async () => {
     // serve the owner's home here and a work space they joined on another machine
     const home = await openHome();
     const work = await openWork(home);
@@ -1776,7 +1776,7 @@ const ServedCatalog = schema.looseObject({
     messages: schema.record(schema.string(), schema.string()),
 });
 
-test("serve a library's catalogs and assets at its dependent's origin, and its hashed chunks for good", async () => {
+test("serve library assets", async () => {
     // publish a widget library with its German catalog and a font
     const { crypto } = testHost();
     const widgets = await TestViewBuild.of(
@@ -1873,7 +1873,7 @@ test("serve a library's catalogs and assets at its dependent's origin, and its h
     });
 });
 
-test("serve a view's modules at URLs of their build and resolution, gzipped where accepted, its document preloading them without an import map", async () => {
+test("serve view modules", async () => {
     // install a greeting importing the widget library
     const { crypto, compression } = testHost();
     const widgets = await TestViewBuild.of(WIDGETS, {}, {}, crypto);
@@ -2003,7 +2003,7 @@ test("serve a view's modules at URLs of their build and resolution, gzipped wher
     });
 });
 
-test("serve a development build's example page, and refuse one of a build without one", async () => {
+test("serve development examples", async () => {
     // install a development build with an example page and a build without one
     const { crypto } = testHost();
     const greeting = await TestViewBuild.of(
@@ -2215,7 +2215,7 @@ async function createRoute(
     await served.computer.world.simulation.idle();
 }
 
-test("serve a site at a verified hostname's route", async () => {
+test("serve a site on a hostname", async () => {
     // serve a space of the owner's account on the region's cloud machine, which its hostnames reach
     const home = await openHome();
     const { computer } = home;

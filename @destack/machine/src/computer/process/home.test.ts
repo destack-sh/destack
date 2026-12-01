@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { Profile } from "@destack/update/release";
 import { UniverseHome } from "./home.ts";
 
-test("place each repository's checkout at its remote's host and path, without its port or .git suffix, a path at the universe", () => {
+test("place checkouts by remote", () => {
     const home = new UniverseHome(
         new Profile("local"),
         "http://destack.localhost:4100",

@@ -73,7 +73,7 @@ function spaceItself() {
     return principal.space.reference(Scope.universe.id, ids.space);
 }
 
-test("keep a space where the universe decides it stays, and move it as the space once the universe decides a move", async () => {
+test("follow the universe's placement", async () => {
     const { fixture, laptop } = await open(["shared", "self"]);
 
     // keep the space on its machine while no tenancy is set
@@ -103,7 +103,7 @@ test("keep a space where the universe decides it stays, and move it as the space
     });
 });
 
-test("cancel a running move once the universe decides the space stays, and keep it on its machine", async () => {
+test("cancel a move the universe reverts", async () => {
     // start moving the space to the laptop, which never takes it over here
     const { fixture, laptop } = await open(["shared", "self"]);
     await choose(fixture, "self");

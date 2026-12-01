@@ -4,7 +4,7 @@ import { defineScenario } from "@destack/package/declare";
 import { machineInteraction } from "./interaction.ts";
 
 /** Create a space until the home computer serves it. */
-export const createSpace = defineScenario({
+export const create = defineScenario({
     of: space,
     interaction: machineInteraction,
     name: "create",
@@ -22,7 +22,7 @@ export const createSpace = defineScenario({
 });
 
 /** Move a space to the owner's laptop until it serves it. */
-export const moveSpace = defineScenario({
+export const move = defineScenario({
     of: space,
     interaction: machineInteraction,
     name: "move",

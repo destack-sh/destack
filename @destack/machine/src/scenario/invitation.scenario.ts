@@ -4,7 +4,7 @@ import { defineScenario } from "@destack/package/declare";
 import { machineInteraction } from "./interaction.ts";
 
 /** Invite a person to own a new space. */
-export const createInvitation = defineScenario({
+export const create = defineScenario({
     of: invitation,
     interaction: machineInteraction,
     name: "create",
@@ -23,7 +23,7 @@ export const createInvitation = defineScenario({
 });
 
 /** Accept an invitation to own a new space. */
-export const acceptInvitation = defineScenario({
+export const accept = defineScenario({
     of: invitation,
     interaction: machineInteraction,
     name: "accept",

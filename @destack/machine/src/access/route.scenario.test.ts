@@ -11,7 +11,7 @@ import { TestRoute } from "../test/index.ts";
 type RouteInput = NonNullable<StackDocument["routes"]>[string];
 
 /** Serve each path of an account's hostnames once across the universe. */
-test("reconcile a space's routes on its account's hostnames, one per hostname path across the universe", async () => {
+test("reconcile routes on hostnames", async () => {
     await using fixture = await TestRoute.open();
     const [first, second, rival] = fixture.spaceIds;
     const hostname = found(fixture.hostnames, fixture.accountId);
@@ -153,7 +153,7 @@ test("reconcile a space's routes on its account's hostnames, one per hostname pa
     });
 });
 
-test("serve a route in the account's home on the account's hostname, which the universe propagates to it", async () => {
+test("serve a route on a hostname", async () => {
     // serve the home's installation on the account's hostname
     await using fixture = await TestRoute.open();
     const { homeId } = fixture;
@@ -181,7 +181,7 @@ test("serve a route in the account's home on the account's hostname, which the u
     expect(routes).toEqual([{ scope: homeId, hostname: hostname.name, installationId }]);
 });
 
-test("refuse a route on a machine the account's hostname requests do not reach", async () => {
+test("refuse an unreachable route", async () => {
     // serve the spaces on a machine the account's hostnames do not reach, as a managed machine before the edge provisions them
     await using fixture = await TestRoute.open({ isServingHostnames: false });
     const [first] = fixture.spaceIds;
@@ -203,7 +203,7 @@ test("refuse a route on a machine the account's hostname requests do not reach",
 });
 
 /** Find a request's route as a front door does. */
-test("locate the route serving a host's path, the most specific first", async () => {
+test("locate the most specific route", async () => {
     await using fixture = await TestRoute.open();
     const [first] = fixture.spaceIds;
     const notes = found(fixture.hostnames, fixture.accountId).name;

@@ -30,7 +30,7 @@ function locate(directory: string): unknown {
     }
 }
 
-test("normalize package directories inside the working tree and refuse those outside it", () => {
+test("normalize package directories", () => {
     const outside = MachineError.of(
         "OUTSIDE_CHECKOUT_INVALID",
         "package directory is invalid: it is outside the checkout",
@@ -79,7 +79,7 @@ async function git(directory: string, ...command: readonly string[]): Promise<st
     return output.trim();
 }
 
-test("snapshot a working tree: HEAD while clean, else a commit on HEAD with changed and untracked files", async () => {
+test("snapshot a working tree", async () => {
     // commit one file into a new working tree
     const repository = await files.realPath(
         await files.makeTemporaryDirectory("destack-checkout-"),
@@ -131,7 +131,7 @@ test("snapshot a working tree: HEAD while clean, else a commit on HEAD with chan
     ]);
 });
 
-test("mirror a working tree's snapshots, keeping its dependencies until a lockfile changes", async () => {
+test("mirror snapshots", async () => {
     // commit a file and a lockfile into a new working tree, and mirror its HEAD
     const repository = await files.realPath(
         await files.makeTemporaryDirectory("destack-checkout-"),
@@ -185,7 +185,7 @@ test("mirror a working tree's snapshots, keeping its dependencies until a lockfi
     ]);
 });
 
-test("initialize a new repository, clone a remote at a tag, and relocate a working tree once it moved, refusing one still in place", async () => {
+test("initialize clone and relocate", async () => {
     // commit one file into a remote and tag it, then commit again
     const scratch = await files.realPath(await files.makeTemporaryDirectory("destack-checkout-"));
     onTestFinished(() => files.remove(scratch, { recursive: true }));
@@ -231,7 +231,7 @@ test("initialize a new repository, clone a remote at a tag, and relocate a worki
     ]);
 });
 
-test("connect a working tree to its universe's remote, adding it, then moving it, leaving origin alone", async () => {
+test("connect the universe remote", async () => {
     // initialize a repository without an origin
     const scratch = await files.realPath(await files.makeTemporaryDirectory("destack-checkout-"));
     onTestFinished(() => files.remove(scratch, { recursive: true }));

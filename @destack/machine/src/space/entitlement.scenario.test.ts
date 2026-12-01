@@ -50,7 +50,7 @@ async function open() {
     return { fixture, entitlement, control };
 }
 
-test("record a space's conditions from its account's entitlements, each exceeded resource blocked until its plan allows it again", async () => {
+test("block exceeded resources", async () => {
     // block the database, then compute too, then bring both within the plan
     const { entitlement, control } = await open();
     await entitlement("database", "blocked");
@@ -70,7 +70,7 @@ test("record a space's conditions from its account's entitlements, each exceeded
     });
 });
 
-test("cap writes within a space while its database entitlement is exceeded, and lift the cap once it is within", async () => {
+test("cap writes over the database limit", async () => {
     // read whether the space's scope row caps its writes after the controller runs
     const { fixture, entitlement, control } = await open();
     const isCapped = async () => {

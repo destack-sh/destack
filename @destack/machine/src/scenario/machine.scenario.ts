@@ -4,10 +4,10 @@ import { Machine } from "../machine/machine.ts";
 import { machineInteraction } from "./interaction.ts";
 
 /** Wake a home holding a team's issues after a night. */
-export const wakeMachineAfterNight = defineScenario({
+export const resume = defineScenario({
     of: Machine,
     interaction: machineInteraction,
-    name: "wakeAfterNight",
+    name: "resume",
     description: t`Wake a home holding a team's issues after a night.`,
     given: { examples: [] },
     parameters: { members: 3, issues: 50, night: 28_800_000 },
@@ -40,7 +40,7 @@ export const wakeMachineAfterNight = defineScenario({
 });
 
 /** Restart a home computer followed by three computers. */
-export const restartMachine = defineScenario({
+export const restart = defineScenario({
     of: Machine,
     interaction: machineInteraction,
     name: "restart",

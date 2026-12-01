@@ -90,7 +90,7 @@ const key = defineObject(
 /** The owner of the moving space. */
 const OWNER = schema.identifier("user").parse("user-01996ab0-0000-7000-8000-000000000006");
 
-test("hand a space's database to another machine and send its clients there", async () => {
+test("hand a database over", async () => {
     // run every party in the test's own world, on its clock
     const simulation = testSimulation();
     const { clock } = simulation;

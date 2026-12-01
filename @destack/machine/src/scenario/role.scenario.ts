@@ -4,7 +4,7 @@ import { defineScenario } from "@destack/package/declare";
 import { machineInteraction } from "./interaction.ts";
 
 /** Create roles in a settled home followed by three computers. */
-export const createRole = defineScenario({
+export const create = defineScenario({
     of: role,
     interaction: machineInteraction,
     name: "create",

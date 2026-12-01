@@ -74,7 +74,7 @@ function authored(
     return ["package.json", new TextEncoder().encode(JSON.stringify(json))];
 }
 
-test("run an instance as a Bun process bound at the egress, serving forwarded callers and refusing forged ones", async () => {
+test("run an instance as a process", async () => {
     // spec instances below a scratch directory, keyed from a world of their own
     const world = testSimulation().environment("runtime");
     const directory = await world.files.makeTemporaryDirectory("destack-runtime-");
@@ -316,7 +316,7 @@ test("run an instance as a Bun process bound at the egress, serving forwarded ca
     });
 });
 
-test("call an app's export in a sandbox, importing a builtin the runtime supplies", async () => {
+test("call an export in a sandbox", async () => {
     // run sandboxed calls beside a store
     const world = testSimulation().environment("runtime");
     const directory = await world.files.makeTemporaryDirectory("destack-runtime-");
@@ -422,7 +422,7 @@ console.log(JSON.stringify({}));
 /** The answer of the fetching runner. */
 const FetchEcho = schema.object({ status: schema.number(), text: schema.string().nullable() });
 
-test("deny a sandboxed workload's calls to hosts its capabilities omit", async () => {
+test("deny undeclared hosts", async () => {
     // serve two loopback hosts, keyed from a world of their own
     const world = testSimulation().environment("runtime");
     const directory = await world.files.makeTemporaryDirectory("destack-runtime-");
@@ -575,7 +575,7 @@ test("deny a sandboxed workload's calls to hosts its capabilities omit", async (
     ]);
 });
 
-test("import and call a shared package's export as the machine's own instance, and import another's from its placed build", async () => {
+test("call a shared package's export", async () => {
     // share one package's server
     const world = testSimulation().environment("runtime");
     const directory = await world.files.makeTemporaryDirectory("destack-runtime-");
@@ -647,7 +647,7 @@ test("import and call a shared package's export as the machine's own instance, a
     ]).toEqual([true, "placed", "own"]);
 });
 
-test("refuse a sandboxed call of a release running a native addon, and load it for a host installation", async () => {
+test("load native addons on hosts only", async () => {
     // store a release whose Bun output carries a native addon
     const world = testSimulation().environment("runtime");
     const directory = await world.files.makeTemporaryDirectory("destack-runtime-");

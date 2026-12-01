@@ -43,7 +43,7 @@ function open(home: ScopePrimary["home"]) {
     return { send, mount };
 }
 
-test("forward a part of a file whole, and refuse a longer one and a call as long", async () => {
+test("forward file parts whole", async () => {
     const { send, mount } = open({ kind: "space", origin: MACHINE });
     const below = PackageMount.path(stackPackage.id);
 
@@ -68,7 +68,7 @@ test("forward a part of a file whole, and refuse a longer one and a call as long
     });
 });
 
-test("forward files of the universe's rows, and refuse anything else of it", async () => {
+test("forward universe files only", async () => {
     const { send, mount } = open({ kind: "universe" });
     const below = PackageMount.path(stackPackage.id);
     const denied = [

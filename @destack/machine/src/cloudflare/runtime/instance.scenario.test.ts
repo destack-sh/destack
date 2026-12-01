@@ -163,7 +163,7 @@ async function converse(
     return { protocol: socket.protocol, answers };
 }
 
-test("leave a partition's WebSocket open in workerd while the host answers pings", async () => {
+test("keep sockets open across pings", async () => {
     // start the echo workload in the installation's partition, and converse on a WebSocket
     const worker = await start();
     const name = PartitionName.of({
@@ -187,7 +187,7 @@ test("leave a partition's WebSocket open in workerd while the host answers pings
     ]);
 });
 
-test("host two installations' workloads in their space's object, each answering and listing its own WebSockets", async () => {
+test("host installations in a space object", async () => {
     // start the echo workload of two installations in the space's object, each with its own secret
     const worker = await start();
     const installations = [INSTALLATION, SECOND_INSTALLATION];
@@ -216,7 +216,7 @@ test("host two installations' workloads in their space's object, each answering 
     ]);
 });
 
-test("move a facet's wake-up for the workload proving its installation's secret, and refuse another installation's", async () => {
+test("move a facet's wake-up", async () => {
     // start the echo workload of two installations in the space's object
     const worker = await start();
     const installations = [INSTALLATION, SECOND_INSTALLATION];
@@ -261,7 +261,7 @@ test("move a facet's wake-up for the workload proving its installation's secret,
     });
 });
 
-test("start an installation's workload again after its space restarted and forgot the secret of its stored start", async () => {
+test("restart workloads with their space", async () => {
     // start the echo workload in a space whose storage a restart keeps, then stop the Worker
     const { files } = testHost();
     const storage = await files.makeTemporaryDirectory("destack-partition-");
@@ -291,7 +291,7 @@ test("start an installation's workload again after its space restarted and forgo
     });
 });
 
-test("end a stored start once its restarted space refuses the start's secret, then answer that none runs", async () => {
+test("end a refused stored start", async () => {
     // start the echo workload in a space whose storage a restart keeps, then stop the Worker
     const { files } = testHost();
     const storage = await files.makeTemporaryDirectory("destack-partition-");
@@ -342,7 +342,7 @@ test("end a stored start once its restarted space refuses the start's secret, th
     });
 });
 
-test("end a stored start whose wake-up rings after its restarted space forgot the start's secret", async () => {
+test("end a stored start on wake-up", async () => {
     // start the echo workload, set its wake-up a second ahead, then stop the Worker
     const { files, clock } = testHost();
     const storage = await files.makeTemporaryDirectory("destack-partition-");

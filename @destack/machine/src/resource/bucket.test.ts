@@ -5,14 +5,24 @@ import { procedureInvoke } from "@destack/object/server";
 import { eq } from "@destack/db";
 import { nth, present, Identifier } from "@destack/schema";
 import { RequestId } from "@destack/sync";
-import { expect, onTestFinished, refusal, test } from "@destack/test";
+import {
+    expect,
+    onTestFinished,
+    refusal,
+    test,
+    afterAll,
+    afterEach,
+    beforeAll,
+    beforeEach,
+    vi,
+} from "@destack/test";
 import stackPackage from "@destack/stack/package";
 import * as bucketObject from "@destack/stack/object";
-
 import { LEASE_LIFETIME_SECONDS } from "@destack/bucket/s3";
 import { TestBucket, NOW, PRESIGNED } from "../test/index.ts";
 import { Simulation } from "@destack/environment/simulation";
 import { testWorldOptions } from "@destack/test/world";
+import { TestDatabase } from "@destack/db/test";
 
 /** The base64 MD5 of the customer key of 32 bytes of 7, as SSE-C sends it. */
 const KEY_MD5 = "y4HAEFCYWuvAXWFTtA1Qpg==";
@@ -31,7 +41,7 @@ async function openBucket(): Promise<TestBucket> {
 }
 
 /** Upload through a presigned transfer, list, head, download ranges and remove files. */
-test("transfer files through presigned URLs and read their metadata", async () => {
+test("transfer by presigned URLs", async () => {
     await using fixture = await openBucket();
     const { client, bucket } = fixture;
 
@@ -183,7 +193,7 @@ test("transfer files through presigned URLs and read their metadata", async () =
 });
 
 /** Upload and read a file encrypted under a customer key, presigning the key's headers. */
-test("transfer a file under a customer key", async () => {
+test("transfer under customer keys", async () => {
     await using fixture = await openBucket();
     const { client, bucket } = fixture;
     const customerKey = new Uint8Array(32).fill(7).toBase64();
@@ -237,7 +247,7 @@ test("transfer a file under a customer key", async () => {
 });
 
 /** Report storage failures and oversized keys as bad requests, with the storage message. */
-test("refuse keys and cursors the bucket refuses, and keys over 1024 UTF-8 bytes, as bad requests", async () => {
+test("refuse invalid keys", async () => {
     await using fixture = await openBucket();
     const { client, bucket } = fixture;
 
@@ -262,7 +272,7 @@ test("refuse keys and cursors the bucket refuses, and keys over 1024 UTF-8 bytes
 });
 
 /** Refuse keys with `.` or `..` segments, which URL paths resolve away, and accept dotted names. */
-test("refuse file keys with dot segments and accept dotted names", async () => {
+test("refuse dot segments", async () => {
     await using fixture = await openBucket();
     const { client, bucket } = fixture;
     const dotted = [
@@ -326,7 +336,7 @@ test("refuse file keys with dot segments and accept dotted names", async () => {
 });
 
 /** Refuse uploads, custom metadata and ranges beyond S3's bounds before presigning. */
-test("refuse uploads, metadata and ranges beyond their bounds", async () => {
+test("refuse oversized requests", async () => {
     await using fixture = await openBucket();
     const { client, bucket } = fixture;
     const file = { ...bucket, key: "large.bin", httpMetadata: {}, customMetadata: {} };
@@ -458,7 +468,7 @@ test("refuse callers without the bucket permission", async () => {
 });
 
 /** Conceal another space's bucket, which the member's role in its own space never grants. */
-test("conceal a bucket of another space selected by its identifier", async () => {
+test("conceal other spaces' buckets", async () => {
     await using fixture = await openBucket();
     const { client } = fixture;
     const neighbour = await fixture.neighbour();
@@ -495,7 +505,7 @@ test("conceal a bucket of another space selected by its identifier", async () =>
 });
 
 /** Let an installation using the bucket open its files, and refuse one that does not. */
-test("open a bucket's files as an installation using it, and refuse another", async () => {
+test("open as the using installation", async () => {
     await using fixture = await openBucket();
     const { client, bucket, spaceId } = fixture;
     const using = principal.installation.reference(spaceId, await fixture.install());
@@ -539,7 +549,7 @@ test("open a bucket's files as an installation using it, and refuse another", as
 });
 
 /** Refuse editors' and consumers' writes to a bucket the space alone writes, and allow reads. */
-test("refuse writes into a bucket only its space writes, allowing reads", async () => {
+test("refuse non-space writes", async () => {
     await using fixture = await openBucket();
     const { client, bucket, spaceId } = fixture;
     await fixture.files.put("builds/manifest.json", "{}");
@@ -629,7 +639,7 @@ test("refuse writes into a bucket only its space writes, allowing reads", async 
 });
 
 /** Refuse writes into a bucket a transfer fenced as retryable until the fence lifts. */
-test("refuse writes into a fenced bucket until its fence lifts, while reads go on", async () => {
+test("refuse fenced writes", async () => {
     await using fixture = await openBucket();
     const { client, bucket } = fixture;
     const file = {
@@ -690,7 +700,7 @@ function errorDocument(
 }
 
 /** Refuse writes once the space's bucket entitlement is exceeded, allowing reads and removals. */
-test("refuse writes into a space whose bucket exceeds its entitlement, allowing reads and removals", async () => {
+test("refuse over-entitlement writes", async () => {
     await using fixture = await openBucket();
     const { client, bucket } = fixture;
 
@@ -743,4 +753,135 @@ test("refuse writes into a space whose bucket exceeds its entitlement, allowing 
         listed: [],
         removed: {},
     });
+});
+
+/** The world the scenarios run in, its clock at the presigning time. */
+const world = new Simulation({ world: testWorldOptions(), seed: 1, start: NOW }).environment(
+    "space",
+);
+
+/** The spaces database for the scenarios' own spaces. */
+let storage: TestDatabase;
+
+beforeAll(async () => {
+    storage = await TestBucket.database(world);
+});
+
+afterAll(async () => {
+    await storage.close();
+});
+
+beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+});
+
+afterEach(() => {
+    vi.useRealTimers();
+});
+
+/** Create and complete a multipart upload through a presigned part transfer. */
+test("complete multipart uploads", async () => {
+    await using fixture = await TestBucket.open(storage.database, world);
+    const { client, bucket } = fixture;
+    const key = "media/video.bin";
+
+    // create the upload with the metadata its file receives
+    const created = await client.createUpload({
+        ...bucket,
+        requestId: RequestId.create(fixture.environment),
+        key,
+        httpMetadata: { contentType: "application/octet-stream" },
+        customMetadata: { source: "fixture" },
+    });
+    expect(created).toEqual({ uploadId: created.uploadId, key });
+
+    // lease the one part, signing its length and selecting it in the query
+    const body = new TextEncoder().encode("tail");
+    const signed = await client.uploadPart({
+        ...bucket,
+        key,
+        uploadId: created.uploadId,
+        partNumber: 1,
+        size: body.byteLength,
+    });
+    const headers = { "content-length": String(body.byteLength) };
+    const part = `partNumber=1&uploadId=${created.uploadId}`;
+    const url = `https://s3.test/files/media/video.bin?${part}`;
+    expect(signed).toEqual({
+        url: `https://s3.test/files/media/video.bin?${PRESIGNED}&X-Amz-SignedHeaders=content-length%3Bhost&${part}&X-Amz-Signature=${await fixture.sign("PUT", url, headers)}`,
+        mode: "write",
+        headers,
+        expiresAt: NOW + LEASE_LIFETIME_SECONDS * 1000,
+    });
+
+    // upload the part, then complete the upload into one file with the upload's metadata
+    const response = await fixture.transfer(signed, body);
+    const etag = present(response.headers.get("etag"), "etag");
+    const completed = await client.completeUpload({
+        ...bucket,
+        requestId: RequestId.create(fixture.environment),
+        key,
+        uploadId: created.uploadId,
+        parts: [{ partNumber: 1, etag }],
+    });
+    expect([response.status, completed, await client.file({ ...bucket, key })]).toEqual([
+        200,
+        {
+            key,
+            version: completed.version,
+            size: body.byteLength,
+            etag: completed.etag,
+            uploaded: NOW,
+            httpMetadata: { contentType: "application/octet-stream" },
+            customMetadata: { source: "fixture" },
+        },
+        completed,
+    ]);
+});
+
+/** Discard an aborted upload and refuse its later parts and completion. */
+test("abort multipart uploads", async () => {
+    await using fixture = await TestBucket.open(storage.database, world);
+    const { client, bucket } = fixture;
+    const key = "draft.bin";
+
+    // abort an upload with one part
+    const { uploadId } = await client.createUpload({
+        ...bucket,
+        requestId: RequestId.create(fixture.environment),
+        key,
+        httpMetadata: {},
+        customMetadata: {},
+    });
+    const part = { ...bucket, key, uploadId, partNumber: 1, size: 5 };
+    const uploaded = await fixture.transfer(await client.uploadPart(part), "draft");
+    const etag = present(uploaded.headers.get("etag"), "etag");
+    expect(
+        await client.abortUpload({
+            ...bucket,
+            requestId: RequestId.create(fixture.environment),
+            key,
+            uploadId,
+        }),
+    ).toEqual({});
+
+    // refuse parts and completion of the aborted upload
+    const late = await fixture.transfer(await client.uploadPart(part), "later");
+    const requestId = late.headers.get("x-amz-request-id");
+    expect({ status: late.status, body: await late.text() }).toEqual({
+        status: 404,
+        body: `<?xml version="1.0" encoding="UTF-8"?><Error><Code>NoSuchUpload</Code><Message>multipart upload not found</Message><Resource>/files/draft.bin</Resource><RequestId>${requestId}</RequestId></Error>`,
+    });
+    expect(
+        await refusal(
+            client.completeUpload({
+                ...bucket,
+                requestId: RequestId.create(fixture.environment),
+                key,
+                uploadId,
+                parts: [{ partNumber: 1, etag }],
+            }),
+        ),
+    ).toEqual(["NOT_FOUND", "UPLOAD_NOT_FOUND", "multipart upload not found"]);
+    expect(await client.file({ ...bucket, key })).toBeNull();
 });

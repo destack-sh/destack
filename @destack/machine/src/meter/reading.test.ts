@@ -42,7 +42,7 @@ const DISK_SKU = "package-019f5530-8000-7000-8000-000000000402/disk";
 /** The SKU rating machine hours, by its declaration key. */
 const UPTIME_SKU = "package-019f5530-8000-7000-8000-000000000402/uptime";
 
-test("fold a page of readings into each account's uses, a counter's amount as read and a level as its share of the month", async () => {
+test("fold readings into uses", async () => {
     // read 100 GB held an hour and 3 machine hours for the buyer, and 2 machine hours for another account
     const { crypto } = testSimulation().environment("machine");
     const level = 100 * GB;

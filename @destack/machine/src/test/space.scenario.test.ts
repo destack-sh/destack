@@ -5,7 +5,7 @@ import { ids, TestSpace } from "./space.ts";
 /** The moment the simulated world starts at, the stack's template's: 2026-10-01T00:00:00Z. */
 const START = Date.UTC(2026, 9, 1);
 
-test("open a space in a simulated world from its template without moving its clock or losing a commit race", async () => {
+test("open a space from its template", async () => {
     // open the fixture's space in a stopped fork of its template's world
     const fixture = await TestSpace.open();
     const { simulation } = fixture;
@@ -18,7 +18,7 @@ test("open a space in a simulated world from its template without moving its clo
     }).toEqual({ now: START, lostRaces: 0 });
 });
 
-test("serve a space and install a build in a simulated world without moving its clock", async () => {
+test("install without moving the clock", async () => {
     // open, serve and install on a stopped fork, settling the work at its start
     const fixture = await TestSpace.open();
     const { simulation } = fixture;

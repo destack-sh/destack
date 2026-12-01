@@ -1,0 +1,64 @@
+import { TEST_UNIVERSE } from "@destack/universe/test";
+import { eq } from "@destack/db";
+import * as accountObject from "@destack/account/object";
+import { PackageMount } from "@destack/object";
+import { MachineOrigin } from "@destack/account/address";
+import accountPackage from "@destack/account/package";
+import { createClient } from "@destack/object/client";
+import { RequestId } from "@destack/sync";
+import { expect, test } from "@destack/test";
+import { TestComputer } from "../computer/test/index.ts";
+
+test("keep the origin on rename", async () => {
+    // serve a computer routing its names through the region's relay
+    const world = await TestComputer.world();
+    const relay = await TestComputer.relay(world);
+    const { computer } = await TestComputer.serve(world, world.owner.account, "work", {
+        relay: relay.url,
+    });
+    const universe = world.universe.storage.database;
+    const published = async () => {
+        const [row] = await universe
+            .select({ url: accountObject.endpoint.table.url })
+            .from(accountObject.endpoint.table)
+            .where(eq(accountObject.endpoint.table.parentId, computer.machine.id));
+
+        return row?.url;
+    };
+    const origin = TEST_UNIVERSE.url(
+        MachineOrigin.format(computer.machine.id, TEST_UNIVERSE.domains.machine),
+    );
+    await computer.waitUntil(universe, async () => (await published()) === origin);
+
+    // rename the machine as itself, and wait until the relay's machine has the name
+    const { machine, device } = computer;
+    const accounts = createClient(
+        accountPackage,
+        {
+            url: PackageMount.url(world.universe.origin, accountPackage.id),
+            fetch: machine.fetch(accountPackage.id),
+        },
+        device.environment,
+    );
+    await accounts.machine.rename({
+        accountId: world.owner.account,
+        id: machine.id,
+        requestId: RequestId.create(computer.environment),
+        name: "renamed",
+    });
+    const { directory } = relay.computer.computer.machine;
+    await computer.waitUntil(universe, async () => {
+        const named = await directory.snapshot
+            .read(accountObject.machine.table)
+            .findFirst({ where: { id: machine.id } });
+
+        return named?.name === "renamed";
+    });
+
+    // keep the origin, with no follower failing
+    expect([await published(), computer.captured(), relay.computer.captured()]).toEqual([
+        origin,
+        [],
+        [],
+    ]);
+});

@@ -10,7 +10,7 @@ const READY = pathToFileURL(join(import.meta.dirname, "test/ready.ts")).href;
 /** A machine entry that exits before it serves. */
 const EXIT = pathToFileURL(join(import.meta.dirname, "test/exit.ts")).href;
 
-test("start a machine once it notifies its ready socket, refusing one that exits first", async () => {
+test("start on the ready socket", async () => {
     // start a machine that publishes its endpoint, and one that exits at once
     const environment = testHost();
     const { files, process } = environment;

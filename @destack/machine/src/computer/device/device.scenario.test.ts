@@ -18,7 +18,7 @@ const SIGN_IN_MILLISECONDS = 60_000;
 /** The email of a second person signed in on the computer. */
 const OTHER_EMAIL = "grace@example.test";
 
-test("store this computer's space and login settings as the device's local values", async () => {
+test("store device settings", async () => {
     // sign the owner in, then read the defaults and set the space twice and the login once
     const computer = await TestComputer.open();
     const { device } = computer;
@@ -46,7 +46,7 @@ test("store this computer's space and login settings as the device's local value
     });
 });
 
-test("act as the person of the login setting while several are signed in", async () => {
+test("act as the chosen login", async () => {
     // sign two people in on this computer
     const computer = await TestComputer.open();
     const { device } = computer;
@@ -71,7 +71,7 @@ test("act as the person of the login setting while several are signed in", async
     });
 });
 
-test("refuse to read the account of a machine nobody enrolled", async () => {
+test("refuse an unenrolled machine's account", async () => {
     const { device } = await TestComputer.open();
 
     // read the account before anyone enrolled the machine
@@ -82,7 +82,7 @@ test("refuse to read the account of a machine nobody enrolled", async () => {
     ]);
 });
 
-test("describe the types a space's store serves over a connection to the stack package of the space", async () => {
+test("describe a space's types", async () => {
     // connect to the stack package of the owner's home at its machine
     const { home, login } = await TestComputer.home();
     const { device, world } = home;
@@ -107,7 +107,7 @@ test("describe the types a space's store serves over a connection to the stack p
     ]);
 });
 
-test("push a person's mutation through a scope the session opens, confirmed once the universe applies it", async () => {
+test("push a mutation through a scope", async () => {
     // sign the owner in and follow their settings
     const computer = await TestComputer.open();
     const { device } = computer;
@@ -130,7 +130,7 @@ test("push a person's mutation through a scope the session opens, confirmed once
     expect(await device.setting(focus)).toEqual(value);
 });
 
-test("forward the owner's calls as a signed-in person to a space's package, refusing an unknown target", async () => {
+test("forward calls to a space", async () => {
     // reach the home's stack package through the machine as the owner's person
     const { home, login } = await TestComputer.home();
     const { device, world } = home;
@@ -161,7 +161,7 @@ test("forward the owner's calls as a signed-in person to a space's package, refu
     });
 });
 
-test("resolve the owner's home by address, identifier and name, refusing an unknown name", async () => {
+test("resolve the home", async () => {
     // resolve the owner's home three ways, and a space they have none of
     const { home, login } = await TestComputer.home();
     const { device, world } = home;
@@ -182,7 +182,7 @@ test("resolve the owner's home by address, identifier and name, refusing an unkn
     });
 });
 
-test("resolve addresses to the account and an installation of its home, and write each back", async () => {
+test("resolve addresses", async () => {
     // resolve the owner's account and the vault installed in their home
     const { home, login } = await TestComputer.home();
     const { device, world } = home;
@@ -211,7 +211,7 @@ test("resolve addresses to the account and an installation of its home, and writ
     });
 });
 
-test("sign a person up through a sign-in the machine carries out, answering the code mailed to them", async () => {
+test("sign up through the machine", async () => {
     // start signing up by mail through the machine, as a program of this computer
     const computer = await TestComputer.open();
     const { device, world } = computer;

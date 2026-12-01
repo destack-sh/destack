@@ -10,11 +10,11 @@ import { MemoryBuild } from "@destack/package/test";
 import { Digest, found, present, schema } from "@destack/schema";
 import { Scope, type Subject } from "@destack/sync";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
-import { BunGraphStorage } from "../src/computer/graph.ts";
+import { BunGraphStorage } from "./graph.ts";
 import { build, declaration, module, symbol } from "@destack/stack/object";
 import stackPackage from "@destack/stack/package";
 import { spaceTables } from "@destack/stack/stack";
-import { TestSpace } from "../src/test/index.ts";
+import { TestSpace } from "../test/index.ts";
 
 /** The notebook's package identifier. */
 const NOTEBOOK_ID = "package-01996ab0-0000-7000-8000-00000000000a";
@@ -41,7 +41,7 @@ function notebookModule(path: string): string {
     return `${NOTEBOOK_ID}/${path}`;
 }
 
-test("serve a build's modules, declarations and symbols to its readers", async () => {
+test("serve a build's graph", async () => {
     // record the notebook's build with its graph twice as the space's builds of one manifest
     const fixture = await TestSpace.open();
     const { simulation } = fixture;
@@ -162,7 +162,7 @@ test("serve a build's modules, declarations and symbols to its readers", async (
     ]);
 });
 
-test("refuse to open the graph of a build the space does not record", async () => {
+test("refuse an unrecorded build's graph", async () => {
     // add an empty space database in the test's world
     const world = testSimulation().environment("test");
     const storage = await TestDatabase.create(spaceTables({}).tables, {

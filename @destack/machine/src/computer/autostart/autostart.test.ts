@@ -36,7 +36,7 @@ async function autostart(os: OperatingSystem) {
     return { autostart: await Autostart.of(DIRECTORY, commands), commands };
 }
 
-test("describe the machine as a launchd agent, a systemd unit and a startup shortcut", async () => {
+test("describe autostart entries", async () => {
     // describe the machine as a launchd agent, a systemd unit and a startup shortcut
     const [mac, gnu, windows] = await Promise.all([
         autostart("darwin"),

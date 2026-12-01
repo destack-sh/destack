@@ -56,7 +56,7 @@ const SKUS = new Map([
     [computeUsage.key({}), MEMORY_SKU],
 ]);
 
-test("read a space's use each round, resuming after a failed round or restart", async () => {
+test("read use each round", async () => {
     // serve a space, in a world the scenario moves
     const fixture = await TestSpace.open(METER_OPTIONS);
     const world = fixture.environment;
@@ -181,7 +181,7 @@ test("read a space's use each round, resuming after a failed round or restart", 
     });
 });
 
-test("read nothing while a space idles, then its use a minute into its next traffic, a level split at the month it crossed", async () => {
+test("read use after idling", async () => {
     // serve a space, read once, then follow its activity
     const fixture = await TestSpace.open(METER_OPTIONS);
     const world = fixture.environment;

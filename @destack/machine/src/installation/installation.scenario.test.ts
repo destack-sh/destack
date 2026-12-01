@@ -10,7 +10,7 @@ import { testBuild, testIdentity } from "@destack/object/test";
 import { expect, refusal, test } from "@destack/test";
 import { eq } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
-import { Identifier, present, Digest, nth, schema } from "@destack/schema";
+import { found, Identifier, present, Digest, nth, schema } from "@destack/schema";
 import { InstallationId, principal, accessRelationship } from "@destack/access";
 import { space } from "@destack/account/object";
 import {
@@ -21,6 +21,8 @@ import {
     PACKAGE_KIND,
     PACKAGE_EXPORT,
     Package,
+    InstallationMount,
+    PackageMount,
 } from "@destack/object";
 import { describePackage } from "@destack/object/inspect";
 import { implementPackage } from "@destack/object/server";
@@ -40,6 +42,10 @@ import {
     TestSpace,
 } from "../test/index.ts";
 import stackPackage from "@destack/stack/package";
+import { createClient } from "@destack/object/client";
+import settingPackage from "@destack/setting/package";
+import * as settingObject from "@destack/setting/object";
+import { PUBLISHER, TestComputer, TestDistribution } from "../computer/test/index.ts";
 
 /** The board package, linked into the machine, whose cards other linked packages refer to. */
 const BOARD = PackageVersion.parse({
@@ -138,7 +144,7 @@ async function readRolled(fixture: TestSpace, id: Identifier<"installation">) {
     };
 }
 
-test("install an application into a space as its owner, and refuse a stranger whether its name is taken or free", async () => {
+test("install as the owner", async () => {
     const fixture = await TestSpace.open();
     await fixture.serve();
     await fixture.releaseRow(ids.package, "2026.9.0");
@@ -181,7 +187,7 @@ test("install an application into a space as its owner, and refuse a stranger wh
     }
 });
 
-test("find and list only the enabled installations not being deleted, as a machine opens their views", async () => {
+test("list enabled installations", async () => {
     // add an enabled, a suspended and a deleting installation that follow a revision each, a moment after the stack
     const fixture = await TestSpace.open();
     const { database } = fixture;
@@ -260,18 +266,18 @@ test("find and list only the enabled installations not being deleted, as a machi
     await keep("board", { deletedAt: now });
 
     // open only the enabled one by its name, and list it with the space's stack
-    const found = async (name: string) =>
+    const launchable = async (name: string) =>
         (await Installation.find(database, ids.space, name, "launchable"))?.name;
     const listed = await Installation.list(database, ids.space, "launchable");
     expect([
-        await found("notes"),
-        await found("tasks"),
-        await found("board"),
+        await launchable("notes"),
+        await launchable("tasks"),
+        await launchable("board"),
         listed.map((entry) => entry.name),
     ]).toEqual(["notes", undefined, undefined, ["stack", "notes"]]);
 });
 
-test("roll an installation back by following an earlier revision's build, each time", async () => {
+test("roll an installation back", async () => {
     // install notes as the owner following each release in turn
     const fixture = await TestSpace.open();
     await fixture.serve();
@@ -381,7 +387,7 @@ test("roll an installation back by following an earlier revision's build, each t
     });
 });
 
-test("name a home's declared installation by its derived identifier", async () => {
+test("identify declared installations", async () => {
     // install notes in the platform's eu home through its stack
     const home = await TestSpace.platform();
     await home.serve();
@@ -399,7 +405,7 @@ test("name a home's declared installation by its derived identifier", async () =
     expect(installed).toEqual(declared);
 });
 
-test("relate an in-process installation to its bound bucket until uninstalled", async () => {
+test("relate an installation to its bucket", async () => {
     // ship a server binding a bucket, and install it in the space
     const released = PackageVersion.parse({
         id: "package-01996ab0-0000-7000-8000-0000000000e1",
@@ -465,7 +471,7 @@ test("relate an in-process installation to its bound bucket until uninstalled", 
     });
 });
 
-test("deploy a linked package referring to an unserved linked package's type", async () => {
+test("deploy across linked packages", async () => {
     // install the pins alone, while the space serves no board
     const { fixture, builds } = await openLinked(pinsPackage);
     const installed = await fixture.install(builds.pins);
@@ -486,7 +492,7 @@ test("deploy a linked package referring to an unserved linked package's type", a
     });
 });
 
-test("deploy an installation waiting for a granted type once the space serves it", async () => {
+test("wait for a granted type", async () => {
     // install the pins granted the board's cards, which waits for a space serving the board
     const { fixture, builds } = await openLinked(grantedPinsPackage);
     const installed = await fixture.install(builds.pins);
@@ -538,5 +544,126 @@ test("deploy an installation waiting for a granted type once the space serves it
             served: target,
             presented: [testIdentity.title, { icon: "cube" }, "blue", null],
         },
+    });
+});
+
+test("serve around failing installations", async () => {
+    // publish the board, which no machine ships, and install it in process on a computer
+    const { home, organizations } = await TestComputer.home({ organizations: [PUBLISHER] });
+    const { world } = home;
+    const served = await TestComputer.serve(world, found(organizations, PUBLISHER.handle), "board");
+    const { computer, login, space: boardSpace } = served;
+    const build = await TestDistribution.fixture("board");
+    await home.publish(TestDistribution.imageOf("board"));
+    const refused = await computer
+        .install(login.id, boardSpace, build, "board", { isolation: "host" })
+        .catch((error: unknown) => (error instanceof Error ? error.message : String(error)));
+    await world.simulation.idle();
+
+    // fail the rollout for good, reporting why once, and serve nothing of the board in the machine's process
+    const message =
+        "@example/board runs on the host, which only releases the machine ships or links may";
+    expect({
+        refused,
+        captured: world.telemetry.take().map((captured) => captured.message),
+    }).toEqual({
+        refused: `'board' did not apply: '@destack/stack PROCESS_ISOLATION_DENIED: ${message}'`,
+        captured: [message],
+    });
+
+    // place the region the regional fixture requires in a space of the owner's, then install the fixture there
+    const regional = await TestComputer.serve(world, world.owner.account, "regional");
+    const { computer: owned, login: ownerLogin, space: regionalSpace } = regional;
+    const regionalBuild = await TestDistribution.fixture("regional");
+    await home.publish(TestDistribution.imageOf("regional"));
+    const released = BuildManifest.package(regionalBuild.manifest);
+    const { device } = owned;
+    const settings = createClient(
+        settingPackage,
+        (await device.session(ownerLogin.id)).endpoint(
+            settingPackage.id,
+            await device.locate(regionalSpace),
+        ),
+        device.environment,
+    );
+    const region = await settings.setting.create({
+        scope: regionalSpace,
+        packageId: released.id,
+        name: "region",
+        mode: "set",
+        value: "eu",
+        release: released.version,
+        edition: 1,
+        requestId: RequestId.create(owned.environment),
+    });
+    await owned.install(ownerLogin.id, regionalSpace, regionalBuild, "regional");
+
+    // remove the region, which the installation's start then cannot read
+    await settings.setting.delete({
+        ...settingObject.setting.target(region),
+        requestId: RequestId.create(owned.environment),
+    });
+
+    // restart the computer, which starts the space, then wait until it serves the rest without the installation
+    const restarted = await owned.restart();
+    await world.simulation.wait(restarted.machine.health.waitUp());
+    const started = await world.simulation.wait(restarted.machine.space(regionalSpace));
+    const settled = await world.simulation.wait(
+        (async () => {
+            for await (const state of started.health.watch()) {
+                if (state.status === "up") {
+                    return state;
+                }
+            }
+
+            throw new Error("the space's health stopped before its reconcile");
+        })(),
+    );
+
+    // wait until the installation reads the failure and its pass ends
+    const read = async () =>
+        present(
+            await started.database
+                .snapshot()
+                .read(installation.table)
+                .findFirst({ where: { scope: regionalSpace, packageId: released.id } }),
+            "the regional installation",
+        );
+    await restarted.waitUntil(
+        started.database,
+        async () => (await read()).conditions["Synced"]?.status === "false",
+    );
+    await world.simulation.idle();
+    const installed = await read();
+    const condition = present(installed.conditions["Serving"], "the installation's Serving");
+
+    // ask the installation, which answers not served yet with when to retry
+    const answered = await world.simulation.wait(
+        restarted.machine.serve(
+            new Request(
+                `${InstallationMount.url("http://127.0.0.1", regionalSpace, "regional")}${PackageMount.path(released.id)}/`,
+            ),
+        ),
+    );
+
+    // serve the rest, naming the installation that fails to start, which refuses calls with a retry
+    expect({
+        status: settled.status,
+        reason: settled.reason,
+        serving: [condition.status, condition.reason],
+        reported: (await restarted.refused()).attributes["exception.message"],
+        answered: [answered.status, answered.headers.get("retry-after")],
+        captured: world.telemetry.take().map((captured) => captured.message),
+    }).toEqual({
+        status: "up",
+        reason: `every installation serves its revision but regional (StartFailed: ${condition.message})`,
+        serving: ["false", "StartFailed"],
+        reported: "installation 'regional' serves nothing: its server did not start",
+        answered: [503, "1"],
+        // capture the failed start at the machine, then the reconcile the removed setting refuses
+        captured: [
+            "installation 'regional' serves nothing: its server did not start",
+            `cannot read setting '${released.id}/region': it has no default and is not set`,
+        ],
     });
 });

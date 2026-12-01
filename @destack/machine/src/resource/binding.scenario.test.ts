@@ -11,7 +11,7 @@ import { eq, Table } from "@destack/db";
 import { Transaction } from "@destack/db/database";
 import { ids, insertInstallation, TestSpace } from "../test/index.ts";
 
-test("capture each binding at its target's generation or pin, and relate its resources", async () => {
+test("capture bindings", async () => {
     // add two provisioned buckets at different generations, bound by one installation with one binding pinned
     const fixture = await TestSpace.open();
     const { database } = fixture;

@@ -1,15 +1,12 @@
-import { UNIVERSE_NODE } from "@destack/universe/test";
-import { RetryPolicy } from "@destack/environment";
-import { MAIN_DATABASE } from "@destack/stack/declare";
-import { JWS_ALGORITHMS, Jwks, Jwt, Recipient } from "@destack/identity";
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
-import { expect, refusal, test } from "@destack/test";
-import { Identity, Placement, placement, machine } from "@destack/account/object";
+import { installation } from "@destack/stack/object";
+import { testIdentity } from "@destack/object/test";
+import { type ResourceDeclaration, ResourceId, ResourceRecord } from "@destack/resource";
+import { BunWorkload } from "@destack/object/bun";
+import { MemoryBuild } from "@destack/package/test";
 import {
+    eq,
     and,
     defineTable,
-    eq,
     integer,
     Table,
     TABLE,
@@ -18,12 +15,46 @@ import {
     defineDatabase,
     DatabaseState,
 } from "@destack/db";
+import * as accountObject from "@destack/account/object";
+import { placement, Identity, Placement, machine } from "@destack/account/object";
+import { type Crypto, type Environment, RetryPolicy } from "@destack/environment";
+import { PackageVersion } from "@destack/package";
+import { type BuildReader, BuildManifest } from "@destack/package/manifest";
+import { fixtureOutputs, workload } from "../test/build.ts";
+import { LocalRuntime } from "../test/local.ts";
+import { found, Identifier, present, nth, Digest, schema } from "@destack/schema";
+import {
+    definePackage,
+    Egress,
+    PackageMount,
+    CallError,
+    defineInstallationBinding,
+} from "@destack/object";
+import { UniverseOrigin } from "@destack/account/address";
+import { createClient } from "@destack/object/client";
+import { RequestId, Scope } from "@destack/sync";
+import { defineWorkload, type WorkloadRunnerOptions } from "@destack/object/workload";
+import { BucketError } from "@destack/bucket";
+import * as stackObject from "@destack/stack/object";
+import stackPackage from "@destack/stack/package";
+import { StepUp, principal } from "@destack/access";
+import { expect, refusal, test } from "@destack/test";
+import machinePackage from "../package.ts";
+import {
+    OWNER_EMAIL,
+    PUBLISHER,
+    TestComputer,
+    type TestRegionRelay,
+    type TestWorld,
+} from "../computer/test/index.ts";
+import { UNIVERSE_NODE } from "@destack/universe/test";
+import { MAIN_DATABASE } from "@destack/stack/declare";
+import { JWS_ALGORITHMS, Jwks, Jwt, Recipient } from "@destack/identity";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { type DatabaseConnection, databaseProvider } from "@destack/db/database";
 import { BunSqliteDatabaseHost } from "@destack/db/bun";
-import { ResourceId, ResourceRecord } from "@destack/resource";
-import { nth, Digest, Identifier, schema, present } from "@destack/schema";
-import { RequestId, Scope } from "@destack/sync";
-import { ProviderIndex, SpaceTransfer } from "../src/index.ts";
+import { ProviderIndex, SpaceTransfer } from "../index.ts";
 import {
     fixtureBuild,
     ids,
@@ -31,13 +62,575 @@ import {
     TestRuntime,
     runNotes,
     TestSpace,
-} from "../src/test/index.ts";
+} from "../test/index.ts";
 import * as object from "@destack/stack/object";
-import * as accountObject from "@destack/account/object";
-import { principal } from "@destack/access";
-import { createClient } from "@destack/object/client";
-import stackPackage from "@destack/stack/package";
 import type { StackClient } from "@destack/stack/client";
+
+/** The step-up a move of a space asks for: a second factor within the last 15 minutes. */
+const MOVE_STEP_UP = StepUp.schema.parse({ assurance: 2, maxAge: 900_000 });
+
+/** The package both spaces install: one workload answering each call with its caller. */
+const echo = PackageVersion.parse({
+    id: "package-01996ab0-0000-7000-8000-0000000000a4",
+    name: "@example/echo",
+    version: "2026.10.0",
+});
+
+/** The echo package's handle. */
+const echoPackage = definePackage(
+    {
+        ...testIdentity,
+    },
+    { package: echo },
+);
+
+/** The echo package's workload, which answers each call with its path and caller. */
+const echoWorkload = defineWorkload(
+    {
+        name: "main",
+        start: (context) => ({
+            packages: [
+                {
+                    package: echoPackage,
+                    router: {},
+                    environment: context.environment,
+                    fetch: async (request, called) =>
+                        Response.json({
+                            path: new URL(request.url).pathname,
+                            caller: called.caller().subject.id,
+                            scope: called.authentication?.credential.scope ?? null,
+                        }),
+                },
+            ],
+        }),
+    },
+    { package: echo },
+);
+
+/** The package that calls an echo installation of another space. */
+const visitor = PackageVersion.parse({
+    id: "package-01996ab0-0000-7000-8000-0000000000a5",
+    name: "@example/visitor",
+    version: "2026.10.0",
+});
+
+/** The visitor's binding of an echo installation, which a space binds across spaces. */
+const peerBinding = defineInstallationBinding("peer", echoPackage, {}, { package: visitor });
+
+/** The visitor's workload, which serves nothing and calls its peer through its machine's egress. */
+const visitorWorkload = defineWorkload(
+    { name: "main", start: () => ({ packages: [] }) },
+    { package: visitor },
+);
+
+/** Write a package's build in memory. */
+async function workloadBuild(
+    built: PackageVersion,
+    resources: readonly ResourceDeclaration<unknown>[],
+    dependencies: readonly BuildReader[],
+    crypto: Crypto,
+): Promise<BuildReader> {
+    return MemoryBuild.of(
+        built,
+        resources.map((resource) => ({
+            ...resource.kind.identity,
+            provisioned: true as const,
+            name: resource.name,
+            description: { ...resource.describe(), ...resource.state() },
+        })),
+        crypto,
+        {
+            requires: Object.fromEntries(
+                dependencies.map((each) => {
+                    const { name, version } = BuildManifest.package(each.manifest);
+
+                    return [name, version];
+                }),
+            ),
+            outputs: fixtureOutputs({
+                server: {
+                    runtime: "bun",
+                    emit: true,
+                    workloads: {
+                        main: {
+                            ...workload,
+                            resources: resources.map((resource) => ({
+                                packageId: built.id,
+                                name: resource.name,
+                            })),
+                        },
+                    },
+                    views: {},
+                },
+            }),
+        },
+    );
+}
+
+/** The echo build, declaring nothing beside its workload. */
+function echoBuild(crypto: Crypto): Promise<BuildReader> {
+    return workloadBuild(echo, [], [], crypto);
+}
+
+/** The visitor build, declaring its peer binding of the echo package at an echo release. */
+function visitorBuild(echoRelease: BuildReader, crypto: Crypto): Promise<BuildReader> {
+    return workloadBuild(visitor, [peerBinding], [echoRelease], crypto);
+}
+
+/** Run the echo scenarios' workloads in the test's own process, on a node's clock and network. */
+function workloads(environment: Environment): ReadonlyMap<string, WorkloadRunnerOptions> {
+    return new Map([
+        [echo.id, new BunWorkload(echoWorkload, {}).runner(environment)],
+        [visitor.id, new BunWorkload(visitorWorkload, { peer: peerBinding }).runner(environment)],
+    ]);
+}
+
+/** A space a computer of the owner's serves with echo running in process. */
+type Echo = Awaited<ReturnType<typeof openEcho>>;
+
+/** Serve a space on a computer of the owner's account through a relay, running echo in process. */
+async function openEcho(world: TestWorld, name: string, relay: TestRegionRelay) {
+    // run instances in the test's process with their packages' workloads, on the computer's node
+    const node = `computer-${name}`;
+    const runners = workloads(world.simulation.environment(node));
+    const runtimes: LocalRuntime[] = [];
+    const failures: unknown[] = [];
+    const served = await TestComputer.serve(world, world.owner.account, name, {
+        node,
+        relay: relay.url,
+        runtime: (egress, identity, packages) => {
+            const runtime = new LocalRuntime({
+                telemetry: world.simulation.telemetry,
+                scheduler: world.simulation.scheduler,
+                egress,
+                identity,
+                universe: async () => "https://destack.test",
+                runner: (spec) => found(runners, BuildManifest.package(spec.build.manifest).id),
+                report: (error) => failures.push(error),
+                root: async (image) => await packages.contents((await packages.image(image)).root),
+            });
+            runtimes.push(runtime);
+
+            return runtime;
+        },
+    });
+
+    return { ...served, runtime: present(runtimes[0], "the computer's runtime"), failures, node };
+}
+
+/** Connect to the object package of a computer's space as the owner signed in on its device. */
+async function objectsOf(served: Echo) {
+    const { device } = served.computer;
+
+    return createClient(
+        stackPackage,
+        (await device.session(served.login.id)).endpoint(
+            stackPackage.id,
+            await device.locate(served.space),
+        ),
+        device.environment,
+    );
+}
+
+/** Install a published echo release in a computer's space, bound to a peer, until it runs. */
+async function install(served: Echo, release: BuildReader, name: string, peer?: Peer) {
+    // install the release as the owner
+    const { computer, space } = served;
+    const released = BuildManifest.package(release.manifest);
+    const service = await objectsOf(served);
+    const created = await service.installation.create({
+        scope: space,
+        requestId: RequestId.create(computer.environment),
+        packageId: released.id,
+        selection: { kind: "release", version: released.version },
+        name,
+    });
+
+    // bind its peer declaration and wait for the instances of its workloads
+    if (peer !== undefined) {
+        await bind(served, created.id, peer);
+    }
+    const workloadNames = Object.keys(release.manifest.outputs["server"]?.workloads ?? {});
+    await serving(served, created.id, workloadNames.length);
+
+    return { id: created.id, name };
+}
+
+/** Wait until a computer runs the instances of an installation's workloads, one by default. */
+async function serving(
+    served: Echo,
+    installationId: Identifier<"installation">,
+    workloadCount = 1,
+    spaceId: Identifier<"space"> = served.space,
+): Promise<void> {
+    const database = (await served.computer.machine.space(spaceId)).database;
+    await served.computer
+        .waitUntil(
+            database,
+            async () =>
+                (await stackObject.Instance.endpoints(database, installationId)).filter(
+                    (endpoint) => served.runtime.isRunning(endpoint.instanceId),
+                ).length === workloadCount,
+        )
+        .catch(async (error: unknown) => {
+            // name the installation's ready condition beside the wait's failure
+            const [row] = await database
+                .select({ conditions: installation.table.conditions })
+                .from(installation.table)
+                .where(eq(installation.table.id, installationId));
+            const ready = row?.conditions["Ready"];
+            throw new Error(
+                `'${installationId}' runs no instance: '${ready?.reason}' ${ready?.message}`,
+                {
+                    cause: error,
+                },
+            );
+        });
+}
+
+/** The installation of another space an echo installation calls as its peer. */
+interface Peer {
+    /** The called installation's name in its space. */
+    readonly target: string;
+    /** The space of the called installation. */
+    readonly targetSpaceId: Identifier<"space">;
+}
+
+/** Bind an installation's peer declaration to an installation of another space, as a stack does. */
+async function bind(
+    served: Echo,
+    installationId: Identifier<"installation">,
+    peer: Peer,
+): Promise<void> {
+    // open the space's database on its computer
+    const { computer, space } = served;
+    const database = (await computer.machine.space(space)).database;
+
+    // select the peer for the visitor's binding, moving the generation as an update does
+    const [row] = await database
+        .select({
+            bindings: installation.table.bindings,
+            generation: installation.table.generation,
+        })
+        .from(installation.table)
+        .where(eq(installation.table.id, installationId));
+    const { bindings, generation } = present(row, `installation ${installationId}`);
+    const target = { type: "installation", name: peer.target, spaceId: peer.targetSpaceId };
+    await database.transaction(
+        async (transaction) =>
+            await transaction
+                .update(installation.table)
+                .set({
+                    bindings: {
+                        ...bindings,
+                        [visitor.id]: { ...bindings[visitor.id], [peerBinding.name]: { target } },
+                    },
+                    generation: generation + 1,
+                })
+                .where(eq(installation.table.id, installationId)),
+    );
+}
+
+/** Connect to the stack package of a computer's space as the owner after a second factor. */
+async function steppedUp(computer: TestComputer, space: Identifier<"space">) {
+    // step the owner up to a second factor on the computer's device
+    const elevated = await computer.elevate(MOVE_STEP_UP);
+
+    return computer.stack(space, await computer.token(elevated.id, space, MOVE_STEP_UP));
+}
+
+/** Serve a source space and a caller space on two of the owner's computers through a relay. */
+async function openComputers() {
+    // serve the owner's home and example organization on the region's cloud computer
+    const { home } = await TestComputer.home({ organizations: [PUBLISHER] });
+    const { world } = home;
+
+    // serve both spaces through the relay the home's managed computer hosts
+    const relay = home.relay();
+    const source = await openEcho(world, "source", relay);
+    const caller = await openEcho(world, "caller", relay);
+
+    // publish the echo package and the visitor as the owner of their example organization
+    const { crypto } = world.simulation.environment("builds");
+    const echoRelease = await echoBuild(crypto);
+    const visitorRelease = await visitorBuild(echoRelease, crypto);
+    const { distribution } = world;
+    await home.publish(await distribution.image(echoRelease), world.owner);
+    await home.publish(await distribution.image(visitorRelease, [echoRelease]), world.owner);
+
+    // run the echo package in the source and the visitor in the caller
+    const called = await install(source, echoRelease, "echo");
+    const calling = await install(caller, visitorRelease, "visitor", {
+        target: called.name,
+        targetSpaceId: source.space,
+    });
+
+    // call the source's echo service from the caller's installation
+    const call = async (path: string) => {
+        const response = await caller.runtime.request(
+            calling.id,
+            Egress.address(called.name, source.space),
+            `${PackageMount.path(echo.id)}${path}`,
+            { method: "POST" },
+        );
+
+        return [response.status, await response.json()];
+    };
+
+    return { world, relay, source, caller, called, calling, call };
+}
+
+test("move a space between computers", async () => {
+    // store a file in another bucket of the source space and answer a first call
+    const { world, relay, source, caller, called, calling, call } = await openComputers();
+    const files = await source.computer.provision(source.space, {
+        name: "files",
+        spec: {},
+        package: echo,
+    });
+    await (
+        await (await source.computer.buckets(source.space)).open({ bucketId: files })
+    ).put("notes/a.txt", "first");
+    const first = await call("/first");
+
+    // cut the source computer off the relay, so its peers neither call nor capture it
+    const { network } = world.simulation;
+    network.partition(source.node, relay.computer.node);
+
+    // move the space as its owner, stepped up to a second factor, which the caller cannot capture
+    const owner = await steppedUp(source.computer, source.space);
+    const target = caller.computer.machine.id;
+    const stuck = await owner.transfer.create({
+        spaceId: source.space,
+        requestId: RequestId.create(world.universe.environment),
+        target: principal.machine.reference(Scope.universe.id, target),
+    });
+    const moving = (await source.computer.machine.space(source.space)).database;
+    const whileCut = await call("/cut");
+
+    // cancel the stuck move as the owner
+    await owner.transfer.cancel({
+        spaceId: source.space,
+        id: stuck.id,
+        requestId: RequestId.create(world.universe.environment),
+    });
+    await serving(source, called.id);
+    const [ended] = await moving
+        .select({ outcome: stackObject.transfer.table.outcome })
+        .from(stackObject.transfer.table)
+        .where(eq(stackObject.transfer.table.id, stuck.id));
+
+    // drop the caller's computer's replica of the cancelled move with the buckets it provisioned
+    const replica = (await caller.computer.machine.space(source.space)).database;
+    await caller.computer.waitUntil(
+        replica,
+        async () =>
+            (
+                await replica
+                    .select({ scope: Scope.table.scope })
+                    .from(Scope.table)
+                    .where(eq(Scope.table.scope, source.space))
+            ).length === 0,
+    );
+
+    // drop the bucket once the cancelled move's restore in flight fails
+    const abandoned = async () =>
+        (await caller.computer.buckets(source.space))
+            .open({ bucketId: files })
+            .then(() => "open")
+            .catch((error: unknown) => (BucketError.is(error) ? error.reason : error));
+    await caller.computer.waitUntil(
+        replica,
+        async () => (await abandoned()) === "BUCKET_NOT_FOUND",
+    );
+
+    // rejoin the source computer to the relay, waiting for its tunnel
+    const universe = world.universe.storage.database;
+    const published = async () => {
+        const [row] = await universe
+            .select({ updatedAt: accountObject.endpoint.table.updatedAt })
+            .from(accountObject.endpoint.table)
+            .where(eq(accountObject.endpoint.table.parentId, source.computer.machine.id));
+
+        return row?.updatedAt;
+    };
+    const before = await published();
+    network.heal(source.node, relay.computer.node);
+    await source.computer.waitUntil(universe, async () => (await published()) !== before);
+    const cancelled = await call("/cancelled");
+
+    // move it again once the caller can capture it
+    await owner.transfer.create({
+        spaceId: source.space,
+        requestId: RequestId.create(world.universe.environment),
+        target: principal.machine.reference(Scope.universe.id, target),
+    });
+    await source.computer.waitUntil(
+        universe,
+        async () =>
+            (
+                await universe
+                    .select({ machine: placement.table.machineId })
+                    .from(placement.table)
+                    .where(eq(placement.table.spaceId, source.space))
+            )[0]?.machine === target,
+    );
+    await serving(caller, called.id, 1, source.space);
+    const moved = await call("/moved");
+
+    // read the moved file on the caller's computer
+    const stored = await (
+        await (await caller.computer.buckets(source.space)).open({ bucketId: files })
+    ).get("notes/a.txt");
+    expect({
+        first,
+        whileCut,
+        ended,
+        cancelled,
+        moved,
+        file: await stored?.text(),
+        reports: [...source.computer.captured(), ...source.failures, ...caller.failures],
+    }).toEqual({
+        first: [200, { path: "/first", caller: calling.id, scope: source.space }],
+        whileCut: [
+            503,
+            {
+                defined: true,
+                code: "SERVICE_UNAVAILABLE",
+                status: 503,
+                message: "the machine is unavailable: it is disconnected",
+                reason: "MACHINE_UNAVAILABLE",
+                domain: "@destack/relay",
+            },
+        ],
+        ended: { outcome: "cancelled" },
+        cancelled: [200, { path: "/cancelled", caller: calling.id, scope: source.space }],
+        moved: [200, { path: "/moved", caller: calling.id, scope: source.space }],
+        file: "first",
+        reports: [],
+    });
+
+    // close the caller's computer with the moved bucket open, without a failure
+    await caller.computer.close();
+    expect(caller.computer.captured()).toEqual([]);
+});
+
+test("authorize a move by step-up", async () => {
+    // serve two spaces and enroll a peer computer through the relay
+    const world = await TestComputer.world();
+    const relay = await TestComputer.relay(world);
+    const served = await TestComputer.serve(world, world.owner.account, "work", {
+        relay: relay.url,
+    });
+    const { computer, space } = served;
+    const other = await computer.space(served.login.id, world.owner.account, "other");
+    const peer = await TestComputer.open({ world, relay: relay.url });
+    await peer.enroll(await peer.signIn(OWNER_EMAIL), world.owner.account);
+
+    // challenge the owner's token without a second factor for a step-up
+    const { credential: user } = await computer.device.session(served.login.id);
+    const challenge = await served.computer
+        .stack(space, await user.token(stackPackage.id, { partition: space }))
+        .transfer.create({
+            spaceId: space,
+            requestId: RequestId.create(computer.environment),
+            target: principal.machine.reference(Scope.universe.id, peer.machine.id),
+        })
+        .then(
+            () => undefined,
+            (error: unknown) => {
+                const known = CallError.of(error);
+
+                return known === undefined ? error : [known.code, known.data];
+            },
+        );
+
+    // move the moving space to the peer as the owner, stepped up to a second factor
+    const moving = await (
+        await steppedUp(computer, space)
+    ).transfer.create({
+        spaceId: space,
+        requestId: RequestId.create(computer.environment),
+        target: principal.machine.reference(Scope.universe.id, peer.machine.id),
+    });
+    expect([
+        (await computer.device.locate(space)).placement.machine,
+        await world.universe.storage.database
+            .select({ target: placement.table.targetId })
+            .from(placement.table)
+            .where(eq(placement.table.spaceId, space)),
+    ]).toEqual([computer.machine.id, [{ target: peer.machine.id }]]);
+
+    // grant the peer tokens in the universe, the moving space and the other space it does not receive
+    const issuer = UniverseOrigin.issuer(world.universe.origin);
+    const grant = (binding: { readonly partition?: Identifier<"space"> }) =>
+        peer.machine.identity
+            .at(issuer, (request) => peer.device.environment.network.fetch(request))
+            .token(stackPackage.id, binding);
+    const unbound = await grant({});
+    const bound = await grant({ partition: space });
+    const elsewhere = await grant({ partition: other });
+
+    // fence the moving space with the bound token alone, and refuse it once the peer's key is revoked
+    const peerKeys = async () =>
+        await computer.machine.database
+            .select({ revokedAt: accountObject.key.table.revokedAt })
+            .from(accountObject.key.table)
+            .where(eq(accountObject.key.table.parentId, peer.machine.id));
+    await computer.waitUntil(computer.machine.database, async () => {
+        const keys = await peerKeys();
+
+        return keys.length === 1 && keys.every((each) => each.revokedAt === null);
+    });
+    const fence = (spaceId: Identifier<"space">, token: string) =>
+        served.computer.stack(spaceId, token).transfer.fence({
+            spaceId,
+            id: moving.id,
+            requestId: RequestId.create(computer.environment),
+        });
+    const outcomes = [
+        await refusal(fence(space, unbound)),
+        await refusal(fence(other, bound)),
+        await refusal(fence(other, elsewhere)),
+        await refusal(fence(space, bound)),
+    ];
+    await peer.connect(machinePackage).computer.revoke({
+        deviceId: peer.device.id,
+        id: peer.machine.id,
+        requestId: RequestId.create(computer.environment),
+    });
+    await computer.waitUntil(computer.machine.database, async () =>
+        (await peerKeys()).every((each) => each.revokedAt !== null),
+    );
+    expect({
+        challenge,
+        moved: [moving.source.id, moving.target.id],
+        outcomes,
+        revoked: await refusal(fence(space, bound)),
+    }).toEqual({
+        challenge: ["UNAUTHORIZED", { assurance: 2, maxAge: 900_000 }],
+        moved: [computer.machine.id, peer.machine.id],
+        outcomes: [
+            [
+                "UNAUTHORIZED",
+                "TOKEN_UNAUTHENTICATED",
+                "universe tokens reach this machine bound to a partition",
+            ],
+            [
+                "FORBIDDEN",
+                "PARTITION_TOKEN_DENIED",
+                "partition is forbidden: the universe token is bound to another partition",
+            ],
+            ["NOT_FOUND", "NOT_FOUND", `transfer '${moving.id}' not found`],
+            "done",
+        ],
+        revoked: [
+            "UNAUTHORIZED",
+            "KEY_UNAUTHENTICATED",
+            "authentication required: the machine token's key is no longer valid",
+        ],
+    });
+});
 
 /** A day, in milliseconds. */
 const DAY_MILLISECONDS = 24 * 60 * 60 * 1000;
@@ -92,7 +685,7 @@ const pin = defineTable(
 /** The database resource that stores the notes. */
 const notes = defineDatabase({ name: "notes", tables: [note] });
 
-test("move a space and back, each source destroying its copy", async () => {
+test("move a space and back", async () => {
     // place the space on the fixture's cloud machine and an empty database on the target host
     const { source: sourceMachine, target, targetId, universe } = await openMove();
     const built = await sourceMachine.recordBuild(
@@ -279,7 +872,7 @@ test("move a space and back, each source destroying its copy", async () => {
     });
 });
 
-test("release a moved space's sockets on its source, so a closing client reaches nothing it left", async () => {
+test("release sockets after a move", async () => {
     // connect the source machine to the space's stack over a socket it accepts
     const { source, target, targetId } = await openMove();
     await source.serve();
@@ -295,7 +888,7 @@ test("release a moved space's sockets on its source, so a closing client reaches
     expect(source.takeRefusals()).toEqual([]);
 });
 
-test("refuse a transfer without step-up or to a foreign machine", async () => {
+test("refuse unauthorized transfers", async () => {
     // replicate one machine of another account next to the fixture's cloud machine
     const fixture = await TestSpace.open();
     const foreign = schema
@@ -355,7 +948,7 @@ test("refuse a transfer without step-up or to a foreign machine", async () => {
     ]);
 });
 
-test("move every table with a space's rows and the tables main applied, leaving the universe's and the machine's", async () => {
+test("move a space's tables", async () => {
     // plan the move from the fixture's store, before main applies any package's tables
     await using fixture = await TestSpace.open();
     const { database } = fixture;
@@ -460,7 +1053,7 @@ test("move every table with a space's rows and the tables main applied, leaving 
     });
 });
 
-test("stop a moving space's instances once its fence starts", async () => {
+test("stop instances at the fence", async () => {
     // run an instance of the notes installation in the space
     await using space = await TestSpace.open();
     const release = await space.release(ids.package, "2026.9.0");
@@ -490,7 +1083,7 @@ test("stop a moving space's instances once its fence starts", async () => {
     expect(runtime.stopped).toEqual([running]);
 });
 
-test("cancel a fenced transfer and serve the space on its source", async () => {
+test("cancel a fenced transfer", async () => {
     // let the space's owner move it to the target, whose machine is stopped so the test acts for it
     const { source: fixture, target, targetId, universe } = await openMove();
     const { database } = fixture;
@@ -568,7 +1161,7 @@ test("cancel a fenced transfer and serve the space on its source", async () => {
     });
 });
 
-test("move a space afresh after a cancelled takeover", async () => {
+test("move again after a cancel", async () => {
     // add an enabled installation on the space's machine and an empty target
     const { source, target, targetId, universe } = await openMove();
     const now = source.machine.clock.now();
@@ -679,7 +1272,7 @@ test("move a space afresh after a cancelled takeover", async () => {
     });
 });
 
-test("collect stray and expired snapshot blobs after a grace", async () => {
+test("collect snapshot blobs", async () => {
     // serve the fixture's space on the machine that stores the snapshots of it
     const fixture = await TestSpace.open({});
     const { database } = fixture;
@@ -816,8 +1409,8 @@ async function runMove(
     const universe = source.universe.storage.database;
     const { simulation } = source;
     const policy = RetryPolicy.of();
-    const serving = (await placementOf(universe))?.machine === target.machine.id ? target : source;
-    let budget = (await serving.store()).authorizer.lag;
+    const placed = (await placementOf(universe))?.machine === target.machine.id ? target : source;
+    let budget = (await placed.store()).authorizer.schema.lag;
     for (let failures = 1; failures <= expected; failures += 1) {
         budget += RetryPolicy.interval(policy, failures, () => 1);
     }
