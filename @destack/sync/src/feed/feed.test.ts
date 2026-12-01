@@ -40,7 +40,7 @@ import { Random } from "./test/random.ts";
 import { Workload } from "./test/workload.ts";
 import type { Item, Query } from "../query/query.ts";
 import { Simulation } from "@destack/environment/simulation";
-import { testWorldOptions } from "@destack/test/world";
+import { testSimulationOptions } from "@destack/test/world";
 import { followRuns, seededRuns, followAtScale } from "./test/run.ts";
 
 /** The commits the stress test writes. */
@@ -52,7 +52,7 @@ const STRESS_STREAMS = 50;
 test("repeat positions at heartbeats", async () => {
     // follow the notes of a scope to their snapshot on a stopped clock
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: 1000,
     });
@@ -80,7 +80,7 @@ test("repeat positions at heartbeats", async () => {
 
 test("report drained streams closed", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -116,7 +116,7 @@ test("report drained streams closed", async () => {
 test("hold outside commits until heartbeat", async () => {
     // follow the inbox's notes to their snapshot
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: 1000,
     });
@@ -161,7 +161,7 @@ test("hold outside commits until heartbeat", async () => {
 test("publish positions to waiters", async () => {
     // follow the inbox's notes to their snapshot, under a follower's request
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: 1000,
     });
@@ -231,7 +231,7 @@ test("publish positions to waiters", async () => {
 
 test("maintain a scope query", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -305,7 +305,7 @@ test("maintain a scope query", async () => {
 test("feed tables declared while reading", async () => {
     // read notes for a caught-up stream, then feed tasks as well
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -347,7 +347,7 @@ test("feed tables declared while reading", async () => {
 
 test("page large snapshots", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -376,7 +376,7 @@ test("page large snapshots", async () => {
 
 test("serve old and current subscribers", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -405,7 +405,7 @@ test("serve old and current subscribers", async () => {
 
 test("snapshot on a new epoch", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -440,7 +440,7 @@ test("snapshot on a new epoch", async () => {
 
 test("follow the head in merged pages", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -499,7 +499,7 @@ test("follow the head in merged pages", async () => {
 
 test("continue past stopped readers", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -524,7 +524,7 @@ test("continue past stopped readers", async () => {
 
 test("end subscribers on close", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -559,7 +559,7 @@ test("end subscribers on close", async () => {
 
 test("reuse unchanged ordered rows", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -609,7 +609,7 @@ test("reuse unchanged ordered rows", async () => {
 
 test("read commits at once", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -637,7 +637,7 @@ test("read commits at once", async () => {
 
 test("reuse lists until changed", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -670,7 +670,7 @@ test("reuse lists until changed", async () => {
 
 test("watch nested includes", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -722,7 +722,7 @@ test("watch nested includes", async () => {
 
 test("watch JSON column objects", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -775,7 +775,7 @@ test("watch JSON column objects", async () => {
 
 test("resume past unfed commits", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -812,7 +812,7 @@ test("resume past unfed commits", async () => {
 
 test("serve many streams from one read", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -968,7 +968,7 @@ function failureOf(read: Promise<unknown>): Promise<unknown> {
 
 test("end drained waiting streams", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -1012,7 +1012,7 @@ test("end drained waiting streams", async () => {
 test("place head-resumed streams", async () => {
     // commit a note, then resume the inbox's notes at the head with a heartbeat a minute away
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: 1000,
     });
@@ -1036,7 +1036,7 @@ test("place head-resumed streams", async () => {
 
 test("reshape an open stream", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -1097,7 +1097,7 @@ test("reshape an open stream", async () => {
 
 test("reshape before opening", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -1168,7 +1168,7 @@ async function notesQueries(parameters: JsonObject) {
 
 test("resume without resending", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });

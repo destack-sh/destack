@@ -21,7 +21,7 @@ import {
     START,
 } from "../test/fixture.ts";
 import { AUDIENCE } from "./test/query.ts";
-import { testWorldOptions } from "@destack/test/world";
+import { testSimulationOptions } from "@destack/test/world";
 
 /** The tables the feed serves. */
 const TABLES: readonly Table[] = [project, task, comment, tag, taskTag, page];
@@ -64,7 +64,7 @@ async function first(
 
 test("refuse hidden reads", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -105,7 +105,7 @@ test("refuse hidden reads", async () => {
 
 test("conceal hidden columns", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -131,7 +131,7 @@ test("conceal hidden columns", async () => {
 
 test("follow visibility changes", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -208,7 +208,7 @@ test("follow visibility changes", async () => {
 
 test("send rows by permission", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -276,7 +276,7 @@ test("send rows by permission", async () => {
 
 test("refuse oversized windows", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -332,7 +332,7 @@ test("refuse oversized windows", async () => {
 
 test("refuse subscribers beyond a feed's limit", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -354,7 +354,7 @@ test("refuse subscribers beyond a feed's limit", async () => {
 
 test("page catch-up changes between transactions", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });

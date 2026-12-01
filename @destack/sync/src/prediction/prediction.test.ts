@@ -11,7 +11,7 @@ import type { Call, Mutation } from "../call/index.ts";
 import { Prediction } from "./prediction.ts";
 import { mutation, predictionTables } from "./table.ts";
 import { schema, found, zip } from "@destack/schema";
-import { testWorldOptions } from "@destack/test/world";
+import { testSimulationOptions } from "@destack/test/world";
 
 /** The release the calls were made against. */
 const RELEASE = "2026.9.0";
@@ -114,7 +114,7 @@ async function pushed(
 
 test("rebase predicted mutations", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -198,7 +198,7 @@ test("rebase predicted mutations", async () => {
 
 test("drop emptied groups", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -252,7 +252,7 @@ test("drop emptied groups", async () => {
 
 test("push unfollowed logs again", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -314,7 +314,7 @@ test("push unfollowed logs again", async () => {
 
 test("compose into queued mutations", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -374,7 +374,7 @@ test("compose into queued mutations", async () => {
 
 test("read and count pending mutations", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -429,7 +429,7 @@ test("read and count pending mutations", async () => {
 
 test("predict branch edits", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });

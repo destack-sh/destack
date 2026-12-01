@@ -5,14 +5,14 @@ import { eq, Table } from "@destack/db";
 import { PackageId } from "@destack/package";
 import { open, START } from "../test/fixture.ts";
 import { Scope } from "./scope.ts";
-import { testWorldOptions } from "@destack/test/world";
+import { testSimulationOptions } from "@destack/test/world";
 
 /** The package declaring the scope types of the scenarios. */
 const PACKAGE_ID = PackageId.parse("package-01996ab0-0000-7000-8000-000000000009");
 
 test("read chains and fence", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -59,7 +59,7 @@ test("read chains and fence", async () => {
 
 test("read scopes below", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -99,7 +99,7 @@ test("place a scope in its chain", () => {
 
 test("read many chains at once", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -130,7 +130,7 @@ test("read many chains at once", async () => {
 
 test("fail commits read before fences", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });

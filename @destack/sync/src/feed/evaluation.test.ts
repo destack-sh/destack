@@ -8,7 +8,7 @@ import { Feed } from "./feed.ts";
 import type { Page, RowChange } from "../query/page.ts";
 import { ConditionAudience } from "./test/audience.ts";
 import { SimulatedClock, Simulation } from "@destack/environment/simulation";
-import { testWorldOptions } from "@destack/test/world";
+import { testSimulationOptions } from "@destack/test/world";
 
 /** An audience deciding by some conditions, then by others once it decides again. */
 class SwitchingAudience implements Audience {
@@ -156,7 +156,7 @@ class ProjectAudience extends ConditionAudience {
 
 test("redecide on access changes", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -199,7 +199,7 @@ test("redecide on access changes", async () => {
 
 test("send rows after redecision", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -253,7 +253,7 @@ function imagesOf(changes: readonly RowChange[]) {
 
 test("send changed images only", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -304,7 +304,7 @@ test("send changed images only", async () => {
 
 test("reread expired windows", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: 1000,
     });
@@ -339,7 +339,7 @@ test("reread expired windows", async () => {
 
 test("wake streams at expiry", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: 1000,
     });

@@ -4,7 +4,7 @@ import type { Row, Table } from "@destack/db";
 import { Feed } from "../feed/feed.ts";
 import { ConditionAudience } from "../feed/test/audience.ts";
 import { first, note, open, take, START } from "../test/fixture.ts";
-import { testWorldOptions } from "@destack/test/world";
+import { testSimulationOptions } from "@destack/test/world";
 
 /** An audience showing every row and recording the rows it decides. */
 class CountingAudience extends ConditionAudience {
@@ -23,7 +23,7 @@ class CountingAudience extends ConditionAudience {
 
 test("decide changed rows only", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });

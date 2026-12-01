@@ -3,7 +3,7 @@ import { Uuid } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
 import { Simulation } from "@destack/environment/simulation";
 import { RequestId } from "./request.ts";
-import { testWorldOptions } from "@destack/test/world";
+import { testSimulationOptions } from "@destack/test/world";
 
 /** A reading's time, 2026-10-06 in Unix milliseconds. */
 const TIME = Date.UTC(2026, 9, 6);
@@ -36,7 +36,7 @@ test("derive time-ordered UUIDv8s", async () => {
 test("key derived identifiers by key", async () => {
     // derive one key at two times and another key at the first time, and create one in a world
     const world = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: TIME,
     }).environment("client");
@@ -62,7 +62,7 @@ test("key derived identifiers by key", async () => {
 test("refuse other UUIDs", async () => {
     // derive an identifier, and create one in a world
     const world = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: TIME,
     }).environment("client");

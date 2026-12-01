@@ -46,7 +46,7 @@ import type { Page } from "../query/page.ts";
 import { Scope } from "../scope/scope.ts";
 import { Simulation } from "@destack/environment/simulation";
 import { waitAborted } from "@destack/environment";
-import { testWorldOptions } from "@destack/test/world";
+import { testSimulationOptions } from "@destack/test/world";
 
 /** The lag a replica stays live within, as access sets it: 30 s. */
 const LAG = 30_000;
@@ -79,7 +79,7 @@ const BOB = { ...ALICE, id: "bob" };
 
 test("follow and promote a scope", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -143,7 +143,7 @@ test("follow and promote a scope", async () => {
 
 test("delete unreplicated rows", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -195,7 +195,7 @@ test("delete unreplicated rows", async () => {
 
 test("replicate each other's tables", async () => {
     // store the notes on one database and the projects on the other, on a clock that stands still
-    await using simulation = new Simulation({ world: testWorldOptions(), seed: 1, start: 0 });
+    await using simulation = new Simulation({ ...testSimulationOptions(), seed: 1, start: 0 });
     const home = await open({ simulation });
     const other = await open({ simulation });
     await home.transaction(async (transaction) => await transaction.insert(note).values(first));
@@ -259,7 +259,7 @@ test("replicate each other's tables", async () => {
 
 test("refuse publishing back", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -302,7 +302,7 @@ test("refuse publishing back", async () => {
 
 test("replicate several scopes", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -386,7 +386,7 @@ test("replicate several scopes", async () => {
 
 test("promote replicated scope rows", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -448,7 +448,7 @@ test("replicate a whole database", async () => {
     // store entries of several scopes with sensitive and binary columns, an unlogged cache and a machine-bound key
     const tables = [entry, cache, machineKey, ...replicaTables];
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -541,7 +541,7 @@ test("replicate a whole database", async () => {
 
 test("follow in fixed statements", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -586,7 +586,7 @@ test("capture small spaces in one page", async () => {
     // store a space's rows in many tables, most of them empty
     const tables = SPACE_TABLES;
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -666,7 +666,7 @@ test("capture small spaces in one page", async () => {
 
 test("keep unchanged positions", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -709,7 +709,7 @@ test("keep unchanged positions", async () => {
 
 test("reshape past deletes", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -762,7 +762,7 @@ test("reshape past deletes", async () => {
 
 test("resnapshot on column changes", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -815,7 +815,7 @@ test("resnapshot on column changes", async () => {
 
 test("resnapshot rekeyed rows", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -864,7 +864,7 @@ test("resnapshot rekeyed rows", async () => {
 
 test("replicate swapped names", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -911,7 +911,7 @@ test("replicate swapped names", async () => {
 
 test("arrive through a replica", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -965,7 +965,7 @@ test("arrive through a replica", async () => {
 
 test("arrive through the log's replicas", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -1003,7 +1003,7 @@ test("arrive through the log's replicas", async () => {
 
 test("arrive after restore epochs", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -1039,7 +1039,7 @@ test("arrive after restore epochs", async () => {
 
 test("stage and apply a run", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -1096,7 +1096,7 @@ test("stage and apply a run", async () => {
 
 test("nest retained measures", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -1182,7 +1182,7 @@ test("nest retained measures", async () => {
 
 test("replicate binary columns", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -1219,7 +1219,7 @@ test("replicate binary columns", async () => {
 
 test("resume an ended stream", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -1281,7 +1281,7 @@ test("resume an ended stream", async () => {
 
 test("fail on failed sources", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -1326,7 +1326,7 @@ test("fail on failed sources", async () => {
 
 test("back off lapsed credentials", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: 1000,
     });
@@ -1365,7 +1365,7 @@ test("back off lapsed credentials", async () => {
 
 test("wait out refused followers", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: 1000,
     });
@@ -1419,7 +1419,7 @@ test("wait out refused followers", async () => {
 
 test("retry a lost or unavailable source", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: 1000,
     });
@@ -1483,7 +1483,7 @@ test("retry a lost or unavailable source", async () => {
 
 test("fail after five lapses", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: 1000,
     });
@@ -1532,7 +1532,7 @@ test("fail after five lapses", async () => {
 
 test("finish a snapshot past drain", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -1600,7 +1600,7 @@ test("finish a snapshot past drain", async () => {
 
 test("match rows by audience", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -1667,7 +1667,7 @@ test("match rows by audience", async () => {
 
 test("apply concurrent deliveries", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -1707,7 +1707,7 @@ test("apply concurrent deliveries", async () => {
 
 test("replace a moved unique row", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -1753,7 +1753,7 @@ test("replace a moved unique row", async () => {
 
 test("drop a replica's rows", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -1791,7 +1791,7 @@ test("drop a replica's rows", async () => {
 
 test("replicate nested scopes", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -1907,7 +1907,7 @@ test("replicate nested scopes", async () => {
 
 test("retain shown columns", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -2080,7 +2080,7 @@ function byGroup(groups: readonly AggregateGroup[]): AggregateGroup[] {
 
 test("resume or reshape subscriptions", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -2124,7 +2124,7 @@ test("resume or reshape subscriptions", async () => {
 
 test("end silent streams", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: 1000,
     });
@@ -2197,7 +2197,7 @@ test("end silent streams", async () => {
 async function waitsLeftAfter(end: "stop" | "failure") {
     // follow one page, then stop or fail, and count the timers still keeping the process alive
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: 1000,
     });
@@ -2256,7 +2256,7 @@ test("stop silence timers on failure", async () => {
 
 test("keep live across follows", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: 1000,
     });
@@ -2306,7 +2306,7 @@ test("keep live across follows", async () => {
 
 test("move past bare pages", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: 1000,
     });
@@ -2358,7 +2358,7 @@ test("move past bare pages", async () => {
 
 test("report current replicas", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -2443,7 +2443,7 @@ const unit = defineTable(
 
 test("leave predefined rows out", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -2482,7 +2482,7 @@ test("leave predefined rows out", async () => {
 
 test("drop a replica without tables", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -2595,7 +2595,7 @@ const TARGETS: Relation = {
 
 test("include two-step links", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -2648,7 +2648,7 @@ test("include two-step links", async () => {
 
 test("hold included comments", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });
@@ -2714,7 +2714,7 @@ test("hold included comments", async () => {
 
 test("prune by related conditions", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });

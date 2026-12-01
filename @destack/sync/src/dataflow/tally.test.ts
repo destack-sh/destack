@@ -4,14 +4,14 @@ import { eq } from "@destack/db";
 import { Feed } from "../feed/feed.ts";
 import type { Query } from "../query/query.ts";
 import { open, task, until, START } from "../test/fixture.ts";
-import { testWorldOptions } from "@destack/test/world";
+import { testSimulationOptions } from "@destack/test/world";
 
 /** The distinct ranks of the one measured group. */
 const RANKS = 40;
 
 test("measure distinct-value extremes", async () => {
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: START,
     });

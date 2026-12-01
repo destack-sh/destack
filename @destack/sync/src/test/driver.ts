@@ -1,13 +1,12 @@
 import { type Condition, eq, Expression, type Table, type LogPosition } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
-import type { Given, SetStep } from "@destack/package/declare";
+import type { Scenario, SetStep } from "@destack/package/declare";
 import { Simulation, type SimulatedTelemetry } from "@destack/environment/simulation";
 import { type JsonValue, present } from "@destack/schema";
 import type { Driver } from "@destack/test";
-import { testWorldOptions } from "@destack/test/world";
 import { Replica } from "../replica/replica.ts";
 import type { Query } from "../query/index.ts";
-import { comment, open, openReplica, project, relations, START, task } from "./fixture.ts";
+import { comment, open, openReplica, project, relations, task } from "./fixture.ts";
 import { Feed } from "../feed/feed.ts";
 import { ConditionAudience } from "../feed/test/audience.ts";
 import {
@@ -110,43 +109,40 @@ export class FeedDriver implements Driver<FeedStep, FeedObservation> {
         return this.#simulation.telemetry;
     }
 
-    /** Start a world with a database of the project's tables, given no examples. */
-    static async start(_given: Given): Promise<FeedDriver> {
-        const simulation = new Simulation({ world: testWorldOptions(), seed: SEED, start: START });
-
+    /** Start a world with a database of the project's tables. */
+    static async start(_scenario: Scenario, simulation: Simulation): Promise<FeedDriver> {
         return new FeedDriver(simulation, await open({ simulation }));
     }
 
     /** Take one step, until every follower and subscriber has it. */
     async act(step: SetStep | FeedStep): Promise<void> {
         // write random rows
-        if (step.action === "seed") {
-            await this.#workload.seed(this.#source, step.rows);
+        if ("seed" in step) {
+            await this.#workload.seed(this.#source, step.seed);
         }
         // file open tasks, in a project when named
-        else if (step.action === "file") {
-            await this.#file(step.tasks, step.project);
+        else if ("file" in step) {
+            await this.#file(step.file, step.project);
         }
         // start followers until each has the rows
-        else if (step.action === "follow") {
-            await this.#follow(step.queries, step.followers, step.audiences);
+        else if ("follow" in step) {
+            await this.#follow(step.follow, step.followers, step.audiences);
         }
         // subscribe directly until each subscriber completes
-        else if (step.action === "subscribe") {
-            await this.#subscribe(step.queries, step.subscribers);
+        else if ("subscribe" in step) {
+            await this.#subscribe(step.subscribe, step.subscribers);
         }
         // snapshot into a new follower's memory, or a new replica database
-        else if (step.action === "snapshot" || step.action === "replicate") {
+        else if ("snapshot" in step || "replicate" in step) {
+            const queries = "snapshot" in step ? step.snapshot : step.replicate;
             const database =
-                step.action === "replicate"
-                    ? await openReplica({ simulation: this.#simulation })
-                    : undefined;
+                "replicate" in step ? await openReplica({ simulation: this.#simulation }) : undefined;
             const replica = new Replica({
                 name: "replica",
                 scope: "inbox",
                 tables: Workload.tables,
             });
-            const follower = new Follower(this.#feed, QUERY_SETS[step.queries], Workload.tables, {
+            const follower = new Follower(this.#feed, QUERY_SETS[queries], Workload.tables, {
                 audience: AUDIENCE,
                 ...(database === undefined ? {} : { replica: { replica, database } }),
             });
@@ -156,40 +152,40 @@ export class FeedDriver implements Driver<FeedStep, FeedObservation> {
             this.#snapshot = follower.replica.rows.size;
         }
         // write a row, until everyone has it
-        else if (step.action === "write") {
+        else if ("write" in step) {
             await this.#workload.write(this.#source);
             await this.#reached();
         }
         // rank a task anew by the write's number
-        else if (step.action === "rank") {
+        else if ("rank" in step) {
             const rank = this.#count() % 10;
             await this.#source.transaction(
                 async (transaction) =>
-                    await transaction.update(task).set({ rank }).where(eq(task.id, step.task)),
+                    await transaction.update(task).set({ rank }).where(eq(task.id, step.rank)),
             );
             await this.#reached();
         }
         // rename a project back and forth
-        else if (step.action === "rename") {
+        else if ("rename" in step) {
             const name = this.#count() % 2 === 0 ? "x" : "a";
             await this.#source.transaction(
                 async (transaction) =>
                     await transaction
                         .update(project)
                         .set({ name })
-                        .where(eq(project.id, step.project)),
+                        .where(eq(project.id, step.rename)),
             );
             await this.#reached();
         }
         // comment on one of the first tasks
-        else if (step.action === "comment") {
+        else if ("comment" in step) {
             const index = this.#count();
             await this.#source.transaction(
                 async (transaction) =>
                     await transaction.insert(comment).values({
                         id: `c${index}`,
                         scope: "inbox",
-                        taskId: `t${this.#random.integer(step.among)}`,
+                        taskId: `t${this.#random.integer(step.comment.among)}`,
                         position: index,
                     }),
             );
@@ -233,13 +229,12 @@ export class FeedDriver implements Driver<FeedStep, FeedObservation> {
         return this.#simulation.fingerprint;
     }
 
-    /** Stop the followers and subscribers, then the world. */
+    /** Stop the followers and subscribers, leaving the world to its owner. */
     async [Symbol.asyncDispose](): Promise<void> {
         // stop every reader before the world they read
         await Promise.all(this.#followers.map((follower) => follower.stop()));
         this.#subscribing.abort();
         await Promise.all(this.#subscriptions);
-        await this.#simulation[Symbol.asyncDispose]();
     }
 
     /** Number the next write. */
