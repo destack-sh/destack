@@ -1,8 +1,8 @@
 import { Condition, TABLE } from "@destack/db";
 import { connectBunSqlite } from "@destack/db/bun";
 import { type ObjectConnection } from "@destack/object/client";
-import { ObjectClient } from "@destack/object/device";
-import { CalendarLayout, ObjectType, ObjectView, type ObjectQuery } from "@destack/object";
+import { ObjectReplica } from "@destack/object/device";
+import { CalendarLayout, ObjectType, ObjectView, type ObjectQueryInput } from "@destack/object";
 import { principal } from "@destack/access";
 import { Scope } from "@destack/sync";
 import { type JsonObject, JsonValue, nth, present, schema, type TimeScale } from "@destack/schema";
@@ -285,7 +285,7 @@ interface Shaped {
     /** The month a calendar shows, absent for other layouts. */
     readonly window: TimeScale | undefined;
     /** The query reading the view's rows. */
-    readonly query: Pick<ObjectQuery, "where" | "orderBy" | "limit">;
+    readonly query: Pick<ObjectQueryInput, "where" | "orderBy" | "limit">;
 }
 
 /** Page followed rows under a terminal's keys: move, filter, switch views and run actions. */
@@ -1003,18 +1003,18 @@ async function renderResult(
 async function* watch(
     noun: CatalogType,
     remote: ObjectConnection,
-    query: Pick<ObjectQuery, "where" | "orderBy" | "limit">,
+    query: Pick<ObjectQueryInput, "where" | "orderBy" | "limit">,
     signal: AbortSignal,
     context: CommandContext,
 ): AsyncGenerator<readonly JsonObject[]> {
     // replicate the type's rows in memory as the person signed in
     const { environment } = await context.device();
     const objects = ObjectType.keyed([noun.type]);
-    const database = await connectBunSqlite(":memory:", ObjectClient.tables(objects), {
+    const database = await connectBunSqlite(":memory:", ObjectReplica.tables(objects), {
         environment,
     });
     const { userId } = (await context.session()).credential;
-    const client = await ObjectClient.open({
+    const client = await ObjectReplica.open({
         database,
         objects,
         scope: present(remote.scope, `the scope of ${noun.plural}`),
@@ -1027,15 +1027,15 @@ async function* watch(
     const stopping = new AbortController();
     const stopped = AbortSignal.any([signal, stopping.signal]);
     let failure: Error | undefined;
-    const stopRefusals = client.store.listenRefusals((error) => {
+    const stopRefusals = client.$store.listenRefusals((error) => {
         failure ??= error instanceof Error ? error : new Error(String(error));
         stopping.abort();
     });
-    const following = client.follow(stopped);
+    const following = client.$follow(stopped);
     try {
         // yield the records as JSON once the replica has them, and after every change
         const definition = noun.type.table[TABLE];
-        for await (const records of client.queryType(noun.type).findMany(query).watch(stopped)) {
+        for await (const records of client.$collection(noun.type).findMany(query).watch(stopped)) {
             yield records.map((record) =>
                 definition.record(definition.encode(definition.row(record))),
             );
@@ -1047,7 +1047,7 @@ async function* watch(
         stopRefusals();
         stopping.abort();
         await following;
-        await client.close();
+        await client.$close();
         await database.close();
     }
 }

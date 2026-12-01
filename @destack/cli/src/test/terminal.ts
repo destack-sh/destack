@@ -100,7 +100,7 @@ export class TerminalFixture {
         onTestFinished(() => device[Symbol.asyncDispose]());
 
         // read the owner's login as the command lines read it
-        const row = await device.local.query.login.findFirst({ where: { id: login } });
+        const row = await device.local.login.findFirst({ where: { id: login } });
         if (row === undefined) {
             throw new TypeError(`the home's device has no login '${login}'`);
         }
@@ -131,7 +131,7 @@ export class TerminalFixture {
             universe: world.universe.origin,
         });
         onTestFinished(() => device[Symbol.asyncDispose]());
-        const row = await device.local.query.login.findFirst({ where: { id: login.id } });
+        const row = await device.local.login.findFirst({ where: { id: login.id } });
         if (row === undefined) {
             throw new TypeError(`the computer's device has no login '${login.id}'`);
         }
@@ -217,11 +217,11 @@ export class TerminalFixture {
         const objects = await this.wait(
             this.device.open(session, { space: home, installation: name }, { type }, stack),
         );
-        const live = objects.query.type.findFirst({ where: { id } }).subscribe();
+        const live = objects.type.findFirst({ where: { id } }).subscribe();
         stack.defer(() => live.close());
         await live.ready;
         await this.computer.waitUntil(
-            objects.database,
+            objects.$database,
             async () => (await live.read()) !== undefined,
             INSTALLED_MILLISECONDS,
         );

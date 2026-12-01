@@ -1,7 +1,6 @@
 import { space } from "@destack/account/object";
 import { Shareable } from "@destack/object";
 import { present, schema } from "@destack/schema";
-import { RequestId } from "@destack/sync";
 import { CommandOption, type CommandBody } from "../command/command.ts";
 import { CliError } from "../error/index.ts";
 import { Cell } from "../terminal/cell.ts";
@@ -46,7 +45,6 @@ export const shareCommand: CommandBody = {
         const session = await context.session();
         const invitation = await session.objects().invitation.create({
             scope: accountId,
-            requestId: RequestId.create(device.environment),
             object: space.reference(accountId, spaceId),
             relationship: { relation: role.data, subject },
         });
@@ -96,7 +94,6 @@ export const acceptCommand: CommandBody = {
     isJson: true,
     async run({ arguments: { invitation }, isJson: json }, context) {
         // find the invitation among those to the person
-        const device = await context.device();
         const session = await context.session();
         const user = session.credential;
         const { items } = await session.accounts().user.invited({ id: user.userId });
@@ -111,7 +108,6 @@ export const acceptCommand: CommandBody = {
         // accept it in the scope it lives in
         await session.objects().invitation.accept({
             scope: found.relationship.object.scope,
-            requestId: RequestId.create(device.environment),
             id: found.id,
         });
         const { object } = found.relationship;

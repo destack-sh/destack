@@ -6,8 +6,7 @@ import { present, schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { jsonLines, TerminalFixture } from "../test/terminal.ts";
 import greeterPackage from "../../tests/fixture/greeter/src/package.ts";
-import { createClient } from "@destack/object/client";
-import { RequestId } from "@destack/sync";
+import { ObjectCollection } from "@destack/object/client";
 
 /** The world of every scenario: the example organization publishing the starter template. */
 const FIXTURES = { organizations: [PUBLISHER], published: ["starter", "viewer", "greeter"] };
@@ -358,14 +357,13 @@ test("run server code live", async () => {
     const greeter = imported.default;
     const { device } = terminal;
     const session = await device.session(terminal.login.id);
-    const client = createClient(
+    const client = ObjectCollection.http(
         greeter,
         session.endpoint(greeter.id, await device.locate(space)),
         device.environment,
     );
-    const request = () => RequestId.create(device.environment);
-    const created = await client.greeting.create({ spaceId: space, requestId: request() });
-    const say = () => client.greeting.say({ spaceId: space, id: created.id, requestId: request() });
+    const created = await client.greeting.create({ spaceId: space });
+    const say = () => client.greeting.say({ spaceId: space, id: created.id });
     const before = await say();
 
     // save new words, then call until the workload answers them

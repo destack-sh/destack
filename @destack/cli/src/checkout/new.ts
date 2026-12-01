@@ -3,7 +3,6 @@ import { resolve } from "node:path";
 import { UniverseHome } from "@destack/machine/process";
 import { PackageName } from "@destack/package";
 import { present } from "@destack/schema";
-import { RequestId } from "@destack/sync";
 import { CommandOption, type CommandBody } from "../command/command.ts";
 import { PackageSpecifier } from "../catalog/installation.ts";
 import { readPackageJson } from "@destack/build/local";
@@ -48,7 +47,6 @@ export const newCommand: CommandBody = {
         const repository = await forge.client.repository.create({
             spaceId: forge.home,
             account: forge.account,
-            requestId: RequestId.create(device.environment),
             name: PackageName.split(name).local,
             hosting: "platform",
         });
@@ -67,7 +65,6 @@ export const newCommand: CommandBody = {
                 : resolve(directory);
         const created = await device.machine().checkout.create({
             machineId: (await device.loopback.computer()).machine.id,
-            requestId: RequestId.create(device.environment),
             directory: target,
             source: {
                 kind: "template",

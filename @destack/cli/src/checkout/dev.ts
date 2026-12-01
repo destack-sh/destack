@@ -9,7 +9,6 @@ import { SYNCED } from "@destack/object";
 import { CommandOption, type CommandCall, type CommandBody } from "../command/command.ts";
 import type { CommandContext } from "../command/context.ts";
 
-import { RequestId } from "@destack/sync";
 import { Account } from "@destack/account/object";
 import { LocalCheckout } from "./checkout.ts";
 import { InstallationWatch } from "../catalog/status.ts";
@@ -70,7 +69,7 @@ export const devCommand: CommandBody = {
         const device = await context.device();
         const place = await device.locate(spaceId);
         const stack = await context.package(stackPackage, place);
-        const { items } = await stack.installation.list({
+        const items = await stack.installation.findMany({
             scope: spaceId,
             where: { packageId: checkout.package.id },
             limit: 1,
@@ -81,7 +80,6 @@ export const devCommand: CommandBody = {
             checkout: checkout.id,
             build: null,
         } as const;
-        const request = () => RequestId.create(device.environment);
 
         // point the space's installation of the package at the checkout, detaching one its stack declares
         const [installed] = items;
@@ -90,7 +88,6 @@ export const devCommand: CommandBody = {
             await stack.installation.detach({
                 scope: spaceId,
                 id: installed.id,
-                requestId: request(),
                 fields: ["selection"],
             });
         }
@@ -99,7 +96,6 @@ export const devCommand: CommandBody = {
             await stack.installation.update({
                 scope: spaceId,
                 id: installed.id,
-                requestId: request(),
                 revision: current.revision,
                 selection,
             });
@@ -122,7 +118,6 @@ export const devCommand: CommandBody = {
         await checkouts.follow({
             machineId: checkout.machine,
             id: checkout.id,
-            requestId: request(),
             space: spaceId,
             installation: id,
             directory: checkout.path,
@@ -166,7 +161,7 @@ export const devCommand: CommandBody = {
         // print each failed sync of the checkout once, and its recovery
         await using followed = new AsyncDisposableStack();
         const local = await device.follow({ checkout: checkoutObject.checkout }, followed);
-        const found = local.query.checkout.findFirst({ where: { id: checkout.id } });
+        const found = local.checkout.findFirst({ where: { id: checkout.id } });
         const syncing = (async () => {
             let shown: string | undefined;
             for await (const row of found.watch(interrupt.signal)) {
@@ -203,14 +198,12 @@ export const devCommand: CommandBody = {
             await checkouts.unfollow({
                 machineId: checkout.machine,
                 id: checkout.id,
-                requestId: request(),
                 installation: id,
             });
             if (isDeclared) {
                 await stack.installation.attach({
                     scope: spaceId,
                     id,
-                    requestId: request(),
                     fields: ["selection"],
                 });
             }
@@ -276,7 +269,6 @@ async function publish(
     const published = await stack.build.publish({
         spaceId: built.space,
         id: built.id,
-        requestId: RequestId.create(device.environment),
         account,
     });
 
@@ -315,7 +307,6 @@ async function build(
 }> {
     // draw request identifiers from the device's environment
     const device = await context.device();
-    const { environment } = device;
 
     // push the checkout's working tree, or its HEAD for a release, which refuses uncommitted changes
     const checkout = await LocalCheckout.open(directory, false, context);
@@ -334,7 +325,6 @@ async function build(
     // create the build of the pushed commit, which the space's runner compiles
     const created = await stack.build.create({
         spaceId: space,
-        requestId: RequestId.create(environment),
         source: {
             kind: "commit",
             repository: checkout.repository,
@@ -374,9 +364,7 @@ async function follow(
 
     // show each phase until the build finishes
     const live = context.terminal.live(json);
-    for await (const row of builds.query.build
-        .findFirst({ where: { id } })
-        .watch(interrupt.signal)) {
+    for await (const row of builds.build.findFirst({ where: { id } }).watch(interrupt.signal)) {
         // show each state, and end once the build finished
         if (row !== undefined) {
             const current = stackObject.Build.of(row);

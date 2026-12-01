@@ -7,7 +7,6 @@ import { ForgeError } from "@destack/forge/error";
 import { LATEST_TAG } from "@destack/registry/object";
 import { type Identifier, type JsonObject, present, schema } from "@destack/schema";
 import stackPackage, { STACK_INSTALLATION } from "@destack/stack/package";
-import { RequestId } from "@destack/sync";
 import { type CommandBody, type CommandCall, CommandOption } from "../command/command.ts";
 import { HOME_INSTALLATION } from "@destack/account/object";
 import type { CommandContext } from "../command/context.ts";
@@ -196,7 +195,7 @@ export const uninstallCommand: CommandBody = {
         const where = PackageName.safeParse(asked).success
             ? { packageId: await packageOf(asked, context) }
             : { name: asked };
-        const { items } = await stack.installation.list({ scope: space, where, limit: 1 });
+        const items = await stack.installation.findMany({ scope: space, where, limit: 1 });
         const [installed] = items;
         if (installed === undefined) {
             throw CliError.of(
@@ -220,11 +219,9 @@ export const uninstallCommand: CommandBody = {
         }
 
         // delete it, follow it until its controller removed it, then drop its package's tables when purged
-        const { environment } = await context.device();
         await stack.installation.delete({
             scope: space,
             id: installed.id,
-            requestId: RequestId.create(environment),
         });
         await new InstallationWatch(installed.id, space, context).removed();
         if (isPurging) {
@@ -342,7 +339,6 @@ function decideCommand(decision: "approve" | "reject"): CommandBody {
             await objects.approval[decision]({
                 scope: space,
                 id: waiting.approval,
-                requestId: RequestId.create(context.environment),
             });
             const done = decision === "approve" ? "Approved" : "Rejected";
             await context.terminal.print(
@@ -450,10 +446,9 @@ export class InstallationTarget {
     ): Promise<{ readonly id: Identifier<"installation">; readonly name: string }> {
         // read the package's installation, of which a space has one, and the one of that name
         const device = await context.device();
-        const { environment } = device;
         const stacks = await context.package(stackPackage, await device.locate(space));
         const find = async (where: { readonly packageId: PackageId } | { readonly name: string }) =>
-            (await stacks.installation.list({ scope: space, where, limit: 1 })).items[0];
+            (await stacks.installation.findMany({ scope: space, where, limit: 1 }))[0];
         const { packageId, selection } = this;
         const installed = await find({ packageId });
         const name = asked ?? installed?.name ?? this.fallback;
@@ -489,7 +484,6 @@ export class InstallationTarget {
             }
             const created = await stacks.installation.create({
                 scope: space,
-                requestId: RequestId.create(environment),
                 packageId,
                 selection,
                 ...stack,
@@ -511,7 +505,6 @@ export class InstallationTarget {
             await stacks.installation.update({
                 scope: space,
                 id: installed.id,
-                requestId: RequestId.create(environment),
                 revision: installed.revision,
                 selection,
                 ...stack,

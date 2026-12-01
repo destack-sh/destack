@@ -30,8 +30,8 @@ test("open a link", async () => {
 
     // store it as a window row, which the desktop shows
     const windows = await device.objects({ window });
-    onTestFinished(() => windows.close());
-    const rows = await windows.query.window.findMany();
+    onTestFinished(() => windows.$close());
+    const rows = await windows.window.findMany();
 
     // expect one view window of the link, which no desktop observed yet
     expect({ answered, windows: rows.map((row) => [row.link, row.kind, row.conditions]) }).toEqual({
@@ -65,8 +65,8 @@ test("open an object", async () => {
 
     // read the windows the desktop shows, and the card's link: its space's address opening the object
     const windows = await terminal.device.objects({ window });
-    onTestFinished(() => windows.close());
-    const rows = await windows.query.window.findMany();
+    onTestFinished(() => windows.$close());
+    const rows = await windows.window.findMany();
     const { home } = terminal.computer.world.owner;
     const object = { packageId: card.policy.definition.packageId, type: "card", scope: home, id };
     const label = SpaceOrigin.format(SpaceAddress.origin(terminal.address("home")));

@@ -1,11 +1,10 @@
 import { Installation, installation, bucket, database } from "@destack/stack/object";
-import { RelationalQuery } from "@destack/object/client";
+import { Subscription } from "@destack/object/client";
 import { principal } from "@destack/access";
 import { approval, type Progress, type Resource, Status } from "@destack/object";
 import { Plan, type Risk, type StepKind } from "@destack/resource";
 import type { Identifier } from "@destack/schema";
 import objectPackage from "@destack/object/package";
-import { RequestId } from "@destack/sync";
 import { vault } from "@destack/vault/object";
 import type { EventState, ListState, Terminal, Tone } from "../terminal/index.ts";
 import type { CommandContext } from "../command/context.ts";
@@ -241,7 +240,7 @@ export class InstallationWatch {
         const device = await context.device();
         const stack = await context.package(stackPackage, await device.locate(space));
         await using opened = new AsyncDisposableStack();
-        const { query } = await device.open(
+        const objects = await device.open(
             session,
             { space },
             { installation, database, bucket, vault, approval },
@@ -261,14 +260,14 @@ export class InstallationWatch {
             orderBy: { name: "asc" },
             limit: STATUS_RESOURCES + 1,
         } as const;
-        const status = RelationalQuery.latest(
+        const status = Subscription.latest(
             {
-                installed: query.installation.findFirst({ where: { id } }),
+                installed: objects.installation.findFirst({ where: { id } }),
                 // wake once a plan's change request asks its approval
-                asked: query.approval.findMany({ where: { state: "requested" } }),
-                databases: query.database.findMany(owned),
-                buckets: query.bucket.findMany(owned),
-                vaults: query.vault.findMany(owned),
+                asked: objects.approval.findMany({ where: { state: "requested" } }),
+                databases: objects.database.findMany(owned),
+                buckets: objects.bucket.findMany(owned),
+                vaults: objects.vault.findMany(owned),
             },
             signal === undefined ? watching.signal : AbortSignal.any([watching.signal, signal]),
         );
@@ -321,13 +320,13 @@ export class InstallationWatch {
         const session = await context.session();
         await using opened = new AsyncDisposableStack();
         const device = await context.device();
-        const { query } = await device.open(session, { space }, { installation }, opened);
+        const objects = await device.open(session, { space }, { installation }, opened);
         const watching = new AbortController();
         opened.defer(() => watching.abort());
 
         // end once the installation is gone
-        const removal = RelationalQuery.latest(
-            { installed: query.installation.findFirst({ where: { id } }) },
+        const removal = Subscription.latest(
+            { installed: objects.installation.findFirst({ where: { id } }) },
             watching.signal,
         );
         for await (const { installed } of removal) {
@@ -374,12 +373,10 @@ export class InstallationWatch {
                     );
                 }
                 const device = await context.device();
-                const { environment } = device;
                 const objects = await context.package(objectPackage, await device.locate(space));
                 await objects.approval.approve({
                     scope: space,
                     id: waiting.approval,
-                    requestId: RequestId.create(environment),
                 });
                 approved = waiting.digest;
             }

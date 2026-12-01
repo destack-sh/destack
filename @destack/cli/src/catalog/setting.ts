@@ -13,7 +13,7 @@ import type { Terminal } from "../terminal/index.ts";
 
 import { LIST_OPTIONS } from "../catalog/flag.ts";
 import type { ObjectConnection } from "@destack/object/client";
-import type { ObjectClient } from "@destack/object/device";
+import type { ObjectReplica } from "@destack/object/device";
 import type { CatalogType } from "./type.ts";
 import { Cell } from "../terminal/cell.ts";
 import { Grid } from "../terminal/grid.ts";
@@ -202,7 +202,7 @@ async function resolve(context: CommandContext, declared: Setting): Promise<Sett
     // read the device's values of the setting, which only the device stores
     await using stack = new AsyncDisposableStack();
     const settings = await context.objects({ deviceSetting }, stack);
-    const rows = await settings.query.deviceSetting.findMany({ where: declared.reference });
+    const rows = await settings.deviceSetting.findMany({ where: declared.reference });
     const device = rows.map(({ id, revision, packageId, name, value, release, edition }) =>
         DeviceValue.parse({ id, revision, packageId, name, value, release, edition }),
     );
@@ -461,10 +461,10 @@ class StoreSettingValues implements SettingValues {
 /** The values this computer's device stores as its local objects. */
 class DeviceSettingValues implements SettingValues {
     /** The device's local setting values. */
-    readonly #settings: ObjectClient<{ readonly deviceSetting: typeof deviceSetting }>;
+    readonly #settings: ObjectReplica<{ readonly deviceSetting: typeof deviceSetting }>;
 
     /** Read and write the device's local values. */
-    constructor(settings: ObjectClient<{ readonly deviceSetting: typeof deviceSetting }>) {
+    constructor(settings: ObjectReplica<{ readonly deviceSetting: typeof deviceSetting }>) {
         this.#settings = settings;
     }
 
@@ -478,7 +478,7 @@ class DeviceSettingValues implements SettingValues {
 
     /** Read the value of a setting on the device. */
     async current(declared: Setting): Promise<Row | undefined> {
-        const [row] = await this.#settings.query.deviceSetting.findMany({
+        const [row] = await this.#settings.deviceSetting.findMany({
             where: declared.reference,
         });
 
@@ -496,17 +496,17 @@ class DeviceSettingValues implements SettingValues {
         }
 
         // write against the release declaring the setting, over the value stored before
-        await this.#settings.mutate(deviceSetting).set(declared.deviceWrite(value)).confirmed;
+        await this.#settings.deviceSetting.set(declared.deviceWrite(value));
     }
 
     /** Remove the value, which leaves the default. */
     async reset(current: Row): Promise<void> {
-        await this.#settings.mutate(deviceSetting).delete({ id: current.id }).confirmed;
+        await this.#settings.deviceSetting.delete({ id: current.id });
     }
 
     /** Print every value the device stores, as JSON or a table. */
     async print(context: CommandContext, json: boolean): Promise<void> {
-        const rows = await this.#settings.query.deviceSetting.findMany();
+        const rows = await this.#settings.deviceSetting.findMany();
         const cells = rows.map((row) =>
             [row.packageId, row.name, JSON.stringify(row.value)].map((each) => Cell.plain(each)),
         );

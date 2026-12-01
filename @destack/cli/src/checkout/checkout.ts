@@ -7,7 +7,6 @@ import { Claim, PackageDirectory } from "@destack/object";
 import { account } from "@destack/account/object";
 import { GitAuthor } from "@destack/git";
 import type { Commit, Identifier } from "@destack/schema";
-import { RequestId } from "@destack/sync";
 import type { CommandContext } from "../command/context.ts";
 import { CliError } from "../error/index.ts";
 import type { WorkingTreeSource } from "@destack/machine/checkout";
@@ -90,7 +89,6 @@ export class LocalCheckout {
         const register = (source: WorkingTreeSource) =>
             client.machine().checkout.create({
                 machineId,
-                requestId: RequestId.create(client.environment),
                 directory: canonical,
                 source,
             });
@@ -110,13 +108,11 @@ export class LocalCheckout {
         const name = isRemembered ? remembered : isFork ? forked : packageJson.package.name;
         const { client: registry, home, account: holder } = await context.registry(name);
         const local = PackageName.split(name).local;
-        const [listed] = (
-            await registry.repository.list({
-                spaceId: home,
-                where: { account: holder, name: local },
-                limit: 1,
-            })
-        ).items;
+        const [listed] = await registry.repository.findMany({
+            scope: home,
+            where: { account: holder, name: local },
+            limit: 1,
+        });
 
         // create the repository where it is missing, and point the working tree's remote of the universe at it
         const found =
@@ -124,7 +120,6 @@ export class LocalCheckout {
             (await registry.repository.create({
                 spaceId: home,
                 account: holder,
-                requestId: RequestId.create(client.environment),
                 name: local,
                 visibility: packageJson.publishConfig?.access === "public" ? "public" : "private",
                 hosting: "platform",
@@ -156,7 +151,6 @@ export class LocalCheckout {
         const pushed = await client.machine().checkout.push({
             machineId: this.machine,
             id: this.id,
-            requestId: RequestId.create(client.environment),
             lease,
             of,
             author: this.author,
@@ -173,7 +167,6 @@ export class LocalCheckout {
         const stack = await context.package(stackPackage, await device.locate(space));
         const created = await stack.build.create({
             spaceId: space,
-            requestId: RequestId.create(device.environment),
             source: { kind: "commit", repository: this.repository, commit, directory: this.path },
         });
 
@@ -220,8 +213,8 @@ export class LocalCheckout {
 
         // find the repository in the account's forge
         const { client: registry, home, account: holder } = await context.registry(name);
-        const { items } = await registry.repository.list({
-            spaceId: home,
+        const items = await registry.repository.findMany({
+            scope: home,
             where: { account: holder, name: local },
             limit: 1,
         });

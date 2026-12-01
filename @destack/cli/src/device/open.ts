@@ -56,7 +56,7 @@ export const openCommand: CommandBody = {
             if (await desktop.isRunning()) {
                 await using stack = new AsyncDisposableStack();
                 const windows = await context.objects({ window }, stack);
-                await windows.mutate(window).open({ link }).confirmed;
+                await windows.window.open({ link });
             } else {
                 await desktop.launch(desktop.locate(), link);
             }

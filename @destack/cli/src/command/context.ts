@@ -8,8 +8,8 @@ import type { Project } from "@destack/check/project";
 import type { Login } from "@destack/account/native";
 import type { Environment } from "@destack/environment";
 import { type ObjectType, type Package } from "@destack/object";
-import type { ClientOf } from "@destack/object/client";
-import type { ObjectClient } from "@destack/object/device";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
+import type { ObjectReplica } from "@destack/object/device";
 import type registryPackage from "@destack/registry/package";
 import { PackageName } from "@destack/package";
 import type { Setting } from "@destack/setting";
@@ -265,7 +265,7 @@ export class CommandContext implements AsyncDisposable {
     /** Open the registry of a package name's account, in its region's home, as the person. */
     async registry(name: string): Promise<{
         /** The registry's client. */
-        readonly client: ClientOf<typeof registryPackage>;
+        readonly client: ObjectClient<ObjectsOf<typeof registryPackage>>;
         /** The region's home serving the registry. */
         readonly home: Identifier<"space">;
         /** The account of the name's handle. */
@@ -277,7 +277,7 @@ export class CommandContext implements AsyncDisposable {
         const home = Account.home(account.id);
 
         // call the registry the home serves
-        const { createClient } = await this.module(() => import("@destack/object/client"));
+        const { ObjectCollection } = await this.module(() => import("@destack/object/client"));
         const { default: registryPackage } = await this.module(
             () => import("@destack/registry/package"),
         );
@@ -285,7 +285,7 @@ export class CommandContext implements AsyncDisposable {
         const endpoint = session.endpoint(registryPackage.id, await device.locate(home));
 
         return {
-            client: createClient(registryPackage, endpoint, device.environment),
+            client: ObjectCollection.http(registryPackage, endpoint, device.environment),
             home,
             account,
         };
@@ -295,11 +295,11 @@ export class CommandContext implements AsyncDisposable {
     async objects<const Objects extends Readonly<Record<string, ObjectType>>>(
         objects: Objects,
         stack: AsyncDisposableStack,
-    ): Promise<ObjectClient<Objects>> {
+    ): Promise<ObjectReplica<Objects>> {
         // open the objects, closed with the stack
         const client = await this.device();
         const opened = await client.objects(objects);
-        stack.defer(() => opened.close());
+        stack.defer(() => opened.$close());
 
         return opened;
     }
@@ -311,12 +311,12 @@ export class CommandContext implements AsyncDisposable {
         consent: "ask" | "approve" = "ask",
     ) {
         // send as the person, answering at the terminal what a call asks of them
-        const { createClient } = await this.module(() => import("@destack/object/client"));
+        const { ObjectCollection } = await this.module(() => import("@destack/object/client"));
         const client = await this.device();
         const session = await this.session();
         const answered = this.consent(consent);
 
-        return createClient<Handle["router"]>(
+        return ObjectCollection.http(
             handle,
             {
                 url: UNRESOLVED_ORIGIN,

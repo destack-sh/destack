@@ -35,7 +35,7 @@ test("sign in by mailed code", async () => {
         [],
         typed,
     );
-    const stored = await device.local.query.login.findMany();
+    const stored = await device.local.login.findMany();
 
     // switch to the home once, keeping one login for the person
     expect({ first, second, stored: stored.map((row) => [row.id, row.subject.id]) }).toEqual({
@@ -105,7 +105,7 @@ test("sign in again after sign-out", async () => {
     const { device } = terminal;
     await device.set(currentLogin, terminal.login.id);
     const signedOut = await terminal.printed(["logout", "--json"]);
-    const remaining = await device.local.query.login.findMany();
+    const remaining = await device.local.login.findMany();
 
     // sign the owner in again
     const signedIn = await terminal.signIn(
@@ -114,7 +114,7 @@ test("sign in again after sign-out", async () => {
         [],
         (code) => code,
     );
-    const [again] = await device.local.query.login.findMany();
+    const [again] = await device.local.login.findMany();
 
     // act as nobody once signed out, then as the owner's new login
     expect({

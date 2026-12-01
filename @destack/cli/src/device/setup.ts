@@ -161,7 +161,7 @@ export class Setup {
         // find this computer's distribution, which development builds have none of
         const { scope: deviceId } = await this.machine.loopback.computer();
         const client = this.machine.loopback.connect(updatePackage);
-        const [row, other] = (await client.distribution.list({ deviceId })).items;
+        const [row, other] = await client.distribution.findMany({ scope: deviceId });
         if (row === undefined) {
             throw CliError.of(
                 "DISTRIBUTION_BLOCKED",
