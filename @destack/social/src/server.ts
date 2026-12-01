@@ -36,7 +36,7 @@ const mentions = implementWorkflow(mentioning, {
             "text",
             textChunk.call("list", {
                 ...textChunk.in(scope),
-                where: { parentId: parent.id, field },
+                where: { parent, field },
                 orderBy: { position: "asc" },
             }),
         );
