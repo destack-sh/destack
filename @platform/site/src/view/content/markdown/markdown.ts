@@ -316,9 +316,7 @@ function shapeFigure(paragraph: mdast.Paragraph, context: MarkdownContext): void
     // constrain an authored width to positive pixels, and require the image's description
     const width = attributes["width"];
     if (width !== undefined && !/^[1-9][0-9]*$/u.test(width)) {
-        throw new Error(
-            `media width '${width}' in '${context.slug}' is invalid: it must be a number`,
-        );
+        throw new Error(`media width '${width}' in '${context.slug}' is invalid: must be a number`);
     }
     if (image.alt == undefined || image.alt === "") {
         throw new Error(`alt text of '${image.url}' in '${context.slug}' is required`);
@@ -508,7 +506,7 @@ function youtubeVideo(source: string) {
                 ? second
                 : undefined;
     if (id == undefined || !/^[\w-]{11}$/u.test(id)) {
-        throw new Error(`YouTube video '${source}' is invalid: it must be a YouTube URL`);
+        throw new Error(`YouTube video '${source}' is invalid: must be a YouTube URL`);
     }
 
     // preserve an optional start time in seconds or YouTube's hour/minute/second form
@@ -519,7 +517,7 @@ function youtubeVideo(source: string) {
         let seconds = Number(start);
         if (!/^\d+$/u.test(start)) {
             if (duration == null || start === "") {
-                throw new Error(`YouTube start time of '${source}' is invalid: it must be seconds`);
+                throw new Error(`YouTube start time of '${source}' is invalid: must be seconds`);
             }
             seconds =
                 Number(duration[1] ?? 0) * 3600 +
@@ -600,7 +598,7 @@ function resolveLink(href: string, context: MarkdownContext) {
         const content = requireContext(context.sourceRoutes, "source routes", context).get(target);
         if (content == undefined) {
             throw new Error(
-                `link '${href}' in '${context.slug}' is invalid: it leaves its content collection`,
+                `link '${href}' in '${context.slug}' is invalid: leaves its content collection`,
             );
         }
 
@@ -671,12 +669,12 @@ function resolveAsset(href: string, context: MarkdownContext) {
     // require an existing non-Markdown file inside the collection
     if (!target.startsWith(`${collection}/`)) {
         throw new Error(
-            `asset '${href}' in '${context.slug}' is invalid: it leaves the content directory`,
+            `asset '${href}' in '${context.slug}' is invalid: leaves the content directory`,
         );
     } else if (!requireContext(context.files, "files", context).has(target)) {
         throw new Error(`asset '${href}' in '${context.slug}' not found`);
     } else if (extensionOf(target) === ".md") {
-        throw new Error(`asset '${href}' in '${context.slug}' is invalid: it must not be Markdown`);
+        throw new Error(`asset '${href}' in '${context.slug}' is invalid: must not be Markdown`);
     }
 
     // reuse the placeholder of an asset collected before

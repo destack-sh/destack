@@ -280,7 +280,7 @@ function sectionEntries(page: RenderedPage, context: string): SearchEntry[] {
 /** Require a value the collection assembled. */
 function present<Value>(value: Value | undefined, route: string): Value {
     if (value === undefined) {
-        throw new Error(`page '${route}' is invalid: it is incomplete`);
+        throw new Error(`page '${route}' is invalid: incomplete`);
     }
 
     return value;
@@ -433,7 +433,7 @@ function parseDocumentPath(path: string, file: string) {
             const match = DOCUMENT_SEGMENT_PATTERN.exec(isLast ? segment.slice(0, -3) : segment);
             if (match === null) {
                 throw new Error(
-                    `documentation path '${file}' is invalid: it must start with a number`,
+                    `documentation path '${file}' is invalid: must start with a number`,
                 );
             }
             hierarchy.push(Number(match[1]));

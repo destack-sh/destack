@@ -146,7 +146,7 @@ function downloadOf(target: Target, download: CatalogDownload): Download {
 
     // require a calendar version
     if (!/^\d{4}\.\d+\.\d+(?:-nightly\.\d+)?$/u.test(version)) {
-        throw new Error(`download version '${version}' is invalid: it must be a release version`);
+        throw new Error(`download version '${version}' is invalid: must be a release version`);
     }
 
     // require an immutable target address on the download origin
@@ -157,7 +157,7 @@ function downloadOf(target: Target, download: CatalogDownload): Download {
         address.hash !== "" ||
         !/^\/targets\/[a-f0-9]{64}\.[a-z0-9_-]+\.(?:dmg|tar\.gz)$/u.test(address.pathname)
     ) {
-        throw new Error("download address is invalid: it must be a URL");
+        throw new Error("download address is invalid: must be a URL");
     }
 
     return { target, label: LABELS[target], version, url, file: name, size };
