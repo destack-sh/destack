@@ -3,7 +3,7 @@ import { article, type TestFollower, TestSocial } from "../test/index.ts";
 import { expect, refusal, test } from "@destack/test";
 import { presence } from "./index.ts";
 
-test("show an article's readers who is on it once per writer, what they do and where, until they leave", async () => {
+test("show presence", async () => {
     await using fixture = await TestSocial.open();
     const { scope, actors } = fixture;
     const draft = await fixture.call(

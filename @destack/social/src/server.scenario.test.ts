@@ -5,7 +5,7 @@ import { TextSpan } from "@destack/object";
 import { comment } from "./object/index.ts";
 import { type Actor, article, type Mentioned, TestSocial } from "./test/index.ts";
 
-test("record activities for mentioned principals, announce threads and replies to their subscribers, and answer a mention with a reply", async () => {
+test("notify mentions and replies", async () => {
     await using fixture = await TestSocial.open();
     const { scope, actors } = fixture;
     const activities = async (actor: Actor) =>
@@ -137,7 +137,7 @@ test("record activities for mentioned principals, announce threads and replies t
     ]);
 });
 
-test("notify a principal mentioned twice in one comment once, and answer a reply with the reply it creates", async () => {
+test("notify duplicate mentions once", async () => {
     await using fixture = await TestSocial.open();
     const { scope, actors } = fixture;
 
@@ -195,7 +195,7 @@ test("notify a principal mentioned twice in one comment once, and answer a reply
     expect([replied.thread?.id, TextSpan.plain(body)]).toEqual([first.id, "Done"]);
 });
 
-test("subscribe a thread's author, repliers and newly mentioned readers, each privately, skip a mentioned stranger, and resubscribe on a new mention", async () => {
+test("subscribe thread participants", async () => {
     await using fixture = await TestSocial.open();
     const { scope, actors } = fixture;
     const subscriptions = async (actor: Actor) =>

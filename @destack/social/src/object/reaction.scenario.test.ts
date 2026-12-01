@@ -2,7 +2,7 @@ import { article, TestSocial } from "../test/index.ts";
 import { expect, refusal, test } from "@destack/test";
 import { comment, reaction } from "./index.ts";
 
-test("let commenters react once per emoji to articles and their comments, counted on each", async () => {
+test("react once per emoji", async () => {
     await using fixture = await TestSocial.open();
     const { scope, actors } = fixture;
 

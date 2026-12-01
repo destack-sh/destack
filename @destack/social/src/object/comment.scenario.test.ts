@@ -4,7 +4,7 @@ import { article, TestSocial } from "../test/index.ts";
 import { expect, refusal, test } from "@destack/test";
 import { Comment, comment } from "./index.ts";
 
-test("let commenters start and reply to threads on an article, authors edit, editors resolve, and owners delete threads with their replies", async () => {
+test("comment in threads", async () => {
     await using fixture = await TestSocial.open();
     const { scope, actors } = fixture;
 

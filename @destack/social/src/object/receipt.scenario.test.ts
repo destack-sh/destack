@@ -2,7 +2,7 @@ import { type Actor, article, TestSocial } from "../test/index.ts";
 import { expect, test } from "@destack/test";
 import { favourite, receipt } from "./index.ts";
 
-test("give each reader one receipt and one favourite of an article, marked again in place and private to them", async () => {
+test("mark receipts and favourites", async () => {
     await using fixture = await TestSocial.open();
     const { scope, actors } = fixture;
     const draft = await fixture.call(
