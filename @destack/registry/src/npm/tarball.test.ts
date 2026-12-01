@@ -3,7 +3,7 @@ import { Pipe } from "@destack/environment";
 import { Tarball, TarballEntry } from "@destack/package/archive";
 import { BuildImage } from "@destack/package/manifest";
 import { MemoryBuild } from "@destack/package/test";
-import { PackageVersion } from "@destack/package";
+import { PackageModule, PackageVersion } from "@destack/package";
 import { expect, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import { NpmTarball } from "./tarball.ts";
@@ -33,9 +33,9 @@ test("pack an image's root build", async () => {
     const environment = simulation.environment("test");
     const { crypto, compression } = environment;
     await using store = await TestBuildStore.create(environment);
+    // build the package file without its version, as build content has it
     const authored = {
         name: "@example/notes",
-        version: "2026.11.3",
         exports: { "./package": "./src/package.ts" },
         dependencies: { "@destack/object": "workspace:*", zod: "4.1.0" },
         peerDependencies: { "@destack/test": "workspace:*" },
@@ -72,9 +72,10 @@ test("pack an image's root build", async () => {
         read.push([entry.path, new TextDecoder().decode(await TarballEntry.bytes(entry))]);
     }
 
-    // release the package file with its workspace dependencies as the default tag
+    // release the package file at the build's version, its workspace dependencies as the default tag, and add its package's module
     const released = {
         ...authored,
+        version: NOTES.version,
         dependencies: { "@destack/object": "latest", zod: "4.1.0" },
         peerDependencies: { "@destack/test": "*" },
         devDependencies: { "@destack/test": "latest" },
@@ -87,6 +88,7 @@ test("pack an image's root build", async () => {
         read: [
             ["package/package.json", `${JSON.stringify(released, null, 4)}\n`],
             ["package/src/package.ts", "export {};\n"],
+            ["package/destack.package.js", PackageModule.source(NOTES)],
         ],
         listed: {
             manifest: {

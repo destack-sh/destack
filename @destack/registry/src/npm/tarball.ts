@@ -1,8 +1,8 @@
 import type { BuildStore } from "@destack/build/store";
 import { type Environment, Pipe } from "@destack/environment";
-import { PackageJson } from "@destack/package";
+import { PackageJson, PackageModule } from "@destack/package";
 import { Tarball, TarballEntry } from "@destack/package/archive";
-import { type BuildReader, BuildImage } from "@destack/package/manifest";
+import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
 import { type Digest, present, schema, Text } from "@destack/schema";
 import { NpmRelease } from "./packument.ts";
 
@@ -55,19 +55,30 @@ export const NpmTarball = {
             files.map(async (file) => [file.path, await reader.load(file.path)] as const),
         );
 
-        // release the package file, and archive every other file as the build has it
+        // release the package file at the build's version, and archive every other file as the build has it
+        const owner = BuildManifest.package(reader.manifest);
         const authored = present(
             loaded.find(([path]) => path === PACKAGE_FILE),
             "the build's package file",
         )[1];
         const manifest = PackageJson.release(
-            schema.jsonObject().parse(JSON.parse(new TextDecoder().decode(authored))),
+            {
+                ...schema.jsonObject().parse(JSON.parse(new TextDecoder().decode(authored))),
+                version: owner.version,
+            },
             versions,
         );
-        const released = new TextEncoder().encode(`${JSON.stringify(manifest, null, 4)}\n`);
-        const entries = loaded.map(([path, bytes]) =>
-            TarballEntry.of(`${ROOT}/${path}`, path === PACKAGE_FILE ? released : bytes),
-        );
+        const encoder = new TextEncoder();
+        const released = encoder.encode(`${JSON.stringify(manifest, null, 4)}\n`);
+        const entries = [
+            ...loaded.map(([path, bytes]) =>
+                TarballEntry.of(`${ROOT}/${path}`, path === PACKAGE_FILE ? released : bytes),
+            ),
+            TarballEntry.of(
+                `${ROOT}/${PackageModule.path}`,
+                encoder.encode(PackageModule.source(owner)),
+            ),
+        ];
 
         // compress the archive, and hash it as npm's subresource integrity
         const archived = Tarball.stream(
