@@ -1,7 +1,15 @@
 import { type SelectRecord } from "@destack/db";
 import { ConnectionError } from "../error/error.ts";
 import { none, permission, relation, through, union } from "@destack/access";
-import { type MethodContextOf, CONSUMER, defineObject, field } from "@destack/object";
+import {
+    type MethodContextOf,
+    CONSUMER,
+    defineObject,
+    field,
+    type RowShape,
+    Shape,
+} from "@destack/object";
+import { integration } from "./integration.ts";
 import { schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { Credential, Material } from "../credential/credential.ts";
@@ -310,6 +318,24 @@ export const DISCONNECTED: Authorized = {
 
 /** Connections: the checks their creation runs, and the installation an authorized one holds. */
 export const Connection = {
+    /** Follow each integration of another scope a live connection refers to, from its home. */
+    shape(): RowShape {
+        return Shape.per(connection, {
+            where: { deletedAt: { isNull: true } },
+            shape: async (row) =>
+                row.integration === null || row.integration.scope === row.scope
+                    ? undefined
+                    : {
+                          scope: row.integration.scope,
+                          queries: [
+                              integration.query({
+                                  where: { id: integration.identifier(row.integration.id) },
+                              }),
+                          ],
+                      },
+        });
+    },
+
     /** Read why a connection is or is not authorized, absent before its controller reports it. */
     authorized(row: Pick<Connection, "conditions">): AuthorizedReason | undefined {
         const condition = row.conditions["Authorized"];

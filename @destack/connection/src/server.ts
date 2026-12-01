@@ -5,7 +5,8 @@ import { connectionVault } from "./stack/vault.ts";
 import connectionPackage from "./package.ts";
 import { implementConnection } from "./server/connection.ts";
 import { implementIntegration } from "./server/integration.ts";
-import { integrationFollow } from "./server/replica.ts";
+import { Connection } from "./object/connection.ts";
+import { integration } from "./object/integration.ts";
 import { ConnectionCredential } from "./server/token.ts";
 
 export * from "./server/index.ts";
@@ -24,6 +25,7 @@ export default implementPackage(connectionPackage, (context) => {
 
     return {
         objects: [implementConnection(tokens), implementIntegration(tokens), authorizationRequest],
-        follows: [integrationFollow],
+        follows: [integration],
+        shapes: [Connection.shape()],
     };
 });

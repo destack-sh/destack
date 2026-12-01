@@ -44,6 +44,7 @@ import {
     ObjectCollection,
 } from "@destack/object/client";
 import {
+    Connection,
     authorizationRequest,
     integration,
     connection,
@@ -51,7 +52,6 @@ import {
 } from "../object/index.ts";
 import { ISSUING, testIssuer } from "./issuer.ts";
 import {
-    integrationFollow,
     implementIntegration,
     implementConnection,
     Runner,
@@ -688,7 +688,9 @@ export class TestConnection {
                         authorizationRequest,
                         ...(primary === undefined ? [implementIntegration(tokens)] : []),
                     ],
-                    ...(primary === undefined ? {} : { follows: [integrationFollow] }),
+                    ...(primary === undefined
+                        ? {}
+                        : { follows: [integration], shapes: [Connection.shape()] }),
                 }).at(installed),
                 implementPackage(vaultPackage, {
                     objects: [implementVault(), implementSecret(), implementSecretVersion()],
