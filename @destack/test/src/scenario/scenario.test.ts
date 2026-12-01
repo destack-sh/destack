@@ -164,8 +164,8 @@ test("check observations", async () => {
     } as const;
 
     expect([
-        (await Runner.playthrough(createTallyMarkTwice, TallyDriver)).failures,
-        (await Runner.playthrough(misread, TallyDriver)).failures,
+        (await Runner.playthrough(createTallyMarkTwice, TallyDriver, "bench")).failures,
+        (await Runner.playthrough(misread, TallyDriver, "bench")).failures,
     ]).toEqual([
         [],
         [
@@ -182,7 +182,7 @@ test("measure in Go benchmark lines", async () => {
         failures,
         fingerprints,
         errors,
-    } = await Runner.playthrough(markTally, TallyDriver);
+    } = await Runner.playthrough(markTally, TallyDriver, "bench");
     expect([failures, fingerprints, errors]).toEqual([[], [3, 4, 9], []]);
 
     // expect the metric growth of the measured repetitions only and no failed check, the host CPU left out as it varies
@@ -230,8 +230,8 @@ test("name the first differing step", () => {
     const diverging = { ...play, fingerprints: [3, 5, 9] };
 
     expect([
-        Runner.checkDeterminism(markTally, play, play),
-        Runner.checkDeterminism(markTally, play, diverging),
+        Runner.checkDeterminism(markTally, play, play, "bench"),
+        Runner.checkDeterminism(markTally, play, diverging, "bench"),
     ]).toEqual([undefined, 'step 1: {"action":"mark"}']);
 });
 
@@ -255,7 +255,7 @@ test("fail checks the telemetry breaks", async () => {
             },
         ],
     } as const;
-    const { measurements: measured } = await Runner.playthrough(overchecked, TallyDriver);
+    const { measurements: measured } = await Runner.playthrough(overchecked, TallyDriver, "bench");
 
     expect(measured.flatMap(({ failures }) => failures)).toEqual([
         'tally.mark ended 2 spans {"name":"tally.mark","host":"t*y"}, not 3',
@@ -264,6 +264,28 @@ test("fail checks the telemetry breaks", async () => {
         'tally.mark grew {"name":"tally.marks","host":"tally"} by 1, more than 0.5: 1 tally',
         'tally.mark grew no {"name":"tally.unmarks"}: bound a cost that occurs',
         'tally.mark grew {"name":"tally.marks"} by 2, not 3',
+    ]);
+});
+
+test("play operations once outside the bench", async () => {
+    // mark once, without the metric check
+    const unbounded = {
+        ...markTally,
+        when: [
+            {
+                operation: "tally.mark",
+                times: "{marks}",
+                step: { action: "mark" },
+                then: [{ metric: { name: "tally.marks" }, count: 99 }],
+            },
+        ],
+        then: [],
+    } as const;
+    const { measurements, failures } = await Runner.playthrough(unbounded, TallyDriver, "scenario");
+
+    expect([failures, measurements.map(({ times, failures: failed }) => [times, failed])]).toEqual([
+        [],
+        [[1, []]],
     ]);
 });
 
@@ -286,8 +308,8 @@ test("collect a play's undeclared error records", async () => {
         ],
     } as const;
     expect([
-        (await Runner.playthrough(negative, TallyDriver)).errors,
-        (await Runner.playthrough(declared, TallyDriver)).errors,
+        (await Runner.playthrough(negative, TallyDriver, "bench")).errors,
+        (await Runner.playthrough(declared, TallyDriver, "bench")).errors,
     ]).toEqual([["negative marks"], []]);
 });
 

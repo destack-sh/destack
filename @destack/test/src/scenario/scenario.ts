@@ -17,6 +17,7 @@ import { OtlpExport } from "@destack/telemetry/otlp";
 import { isDeepStrictEqual } from "node:util";
 import { expect, inject, test } from "vitest";
 import { testHost } from "../host/index.ts";
+import type { TestTier } from "../config/config.ts";
 import { Recording } from "./recording.ts";
 
 /** The variable naming a run's baseline, the commit by default. */
@@ -36,6 +37,9 @@ const PROFILE_VARIABLE = "DESTACK_BENCH_CPUPROFILE";
 
 /** The results directory below the workspace root. */
 const BENCH_DIRECTORY = "target/bench";
+
+/** The bytes of a gibibyte, the unit the configuration states memory in. */
+const BYTES_PER_GIBIBYTE = 2 ** 30;
 
 /** The file that marks a workspace's root. */
 const LOCKFILE = "bun.lock";
@@ -111,8 +115,8 @@ export interface Measurement {
 
 /** Play scenarios and measure their operations. */
 export const Runner = {
-    /** Play a scenario through a new driver, measuring its operations. */
-    async playthrough(scenario: Scenario, type: DriverType): Promise<Playthrough> {
+    /** Play a scenario through a new driver in a tier, measuring its operations. */
+    async playthrough(scenario: Scenario, type: DriverType, tier: TestTier): Promise<Playthrough> {
         // start the driver
         const { clock, process } = testHost();
         const started = clock.now();
@@ -120,7 +124,7 @@ export const Runner = {
         report(scenario, "start", started);
 
         // take each step, measuring operations and checking observations
-        const { when, then } = Runner.resolve(scenario);
+        const { when, then } = Runner.resolve(scenario, tier);
         const start = await Recording.read(driver.telemetry);
         const failures: string[] = [];
         const measurements: Measurement[] = [];
@@ -130,7 +134,7 @@ export const Runner = {
             const taken = clock.now();
             try {
                 if (Operation.is(entry)) {
-                    const measurement = await measure(driver, entry, process.usage);
+                    const measurement = await measure(driver, entry, process.usage, tier);
                     failures.push(
                         ...measurement.failures,
                         ...(await observe(driver, entry.then ?? [], labelOf(entry))),
@@ -160,14 +164,14 @@ export const Runner = {
         const errors = played.undeclaredErrors(declared);
 
         // dump the world's telemetry when benched
-        const isBenched = inject("tier") === "bench";
-        const telemetry = isBenched
-            ? [
-                  OtlpExport.traces(driver.telemetry.spans),
-                  OtlpExport.logs(driver.telemetry.logs),
-                  ...(await driver.telemetry.metrics()).map((each) => OtlpExport.metrics(each)),
-              ]
-            : [];
+        const telemetry =
+            tier === "bench"
+                ? [
+                      OtlpExport.traces(driver.telemetry.spans),
+                      OtlpExport.logs(driver.telemetry.logs),
+                      ...(await driver.telemetry.metrics()).map((each) => OtlpExport.metrics(each)),
+                  ]
+                : [];
 
         return { failures, measurements, fingerprints, errors, telemetry };
     },
@@ -177,9 +181,10 @@ export const Runner = {
         const type = Runner.driverOf(scenario.interaction, scenario.name, types);
         test(scenario.name, async () => {
             // play it and save a bench's results, again in a fresh world for each counted run
-            const first = await Runner.playthrough(scenario, type);
+            const tier = present(inject("tier"), "a test tier");
+            const first = await Runner.playthrough(scenario, type, tier);
             const { variables } = testHost().process;
-            if (inject("tier") === "bench") {
+            if (tier === "bench") {
                 const configuration = await Runner.configuration(scenario, type);
                 const baseline = variables[BASELINE_VARIABLE] ?? String(configuration["commit"]);
                 const count = schema
@@ -187,7 +192,8 @@ export const Runner = {
                     .min(1)
                     .parse(Number(variables[COUNT_VARIABLE] ?? "1"));
                 for (let run = 0; run < count; run += 1) {
-                    const played = run === 0 ? first : await Runner.playthrough(scenario, type);
+                    const played =
+                        run === 0 ? first : await Runner.playthrough(scenario, type, tier);
                     const named = played.measurements.filter(
                         (each) => each.operation !== undefined,
                     );
@@ -203,20 +209,22 @@ export const Runner = {
 
             // replay the seed when asked
             if (variables[REPLAY_VARIABLE] === "1") {
-                const second = await Runner.playthrough(scenario, type);
-                expect(Runner.checkDeterminism(scenario, first, second)).toBeUndefined();
+                const second = await Runner.playthrough(scenario, type, tier);
+                expect(Runner.checkDeterminism(scenario, first, second, tier)).toBeUndefined();
             }
         });
     },
 
-    /** Resolve a scenario's parameters for the current tier. */
-    resolve(scenario: Scenario): {
+    /** Resolve a scenario's parameters for a tier. */
+    resolve(
+        scenario: Scenario,
+        tier: TestTier,
+    ): {
         readonly when: readonly unknown[];
         readonly then: readonly Check[];
     } {
         // set the repetition parameters to one outside the bench, as Go's -benchtime=1x does
-        const isBenched = inject("tier") === "bench";
-        const parameters = isBenched ? scenario.parameters : Runner.once(scenario);
+        const parameters = tier === "bench" ? scenario.parameters : Runner.once(scenario);
 
         // resolve the steps, then the end's checks
         const when = scenario.when.map((step) => Reference.resolve(step, parameters));
@@ -252,11 +260,12 @@ export const Runner = {
         scenario: Scenario,
         first: Playthrough,
         second: Playthrough,
+        tier: TestTier,
     ): string | undefined {
         const index = first.fingerprints.findIndex(
             (fingerprint, at) => second.fingerprints[at] !== fingerprint,
         );
-        const entry = Runner.resolve(scenario).when[index];
+        const entry = Runner.resolve(scenario, tier).when[index];
 
         return entry === undefined ? undefined : `step ${index}: ${labelOf(entry)}`;
     },
@@ -301,12 +310,22 @@ export const Runner = {
         const commit = await output(["git", "rev-parse", "--short", "HEAD"]);
         const isDirty = (await output(["git", "status", "--porcelain"])) !== "";
 
+        // read the machine and its load, as pyperf records them
+        const memory = Math.round(host.memory / BYTES_PER_GIBIBYTE);
+        const load = host.load().map((each) => each.toFixed(2));
+
         return {
             pkg: scenario.package.name,
             ...inject("targets"),
             ...type.configuration,
             os: host.os,
             arch: host.architecture,
+            cpu: host.processor,
+            "cpu-count": String(host.processors),
+            memory: `${memory} GiB`,
+            "load-average": load.join(" "),
+            hostname: host.hostname,
+            date: new Date(testHost().clock.now()).toISOString(),
             commit: isDirty ? `${commit}-dirty` : commit,
         };
     },
@@ -409,6 +428,7 @@ async function measure(
     driver: Driver,
     operation: Operation,
     usage: () => { readonly user: number; readonly system: number },
+    tier: TestTier,
 ): Promise<Measurement> {
     // warm up, then time each repetition
     const warmup = operation.warmup ?? 0;
@@ -441,7 +461,7 @@ async function measure(
     const isSeeded = Object.values(inject("targets") ?? {}).every(
         (target) => !EXTERNAL_TARGETS.has(target),
     );
-    const isMeasured = isSeeded && inject("tier") === "bench";
+    const isMeasured = isSeeded && tier === "bench";
     const checks = (operation.then ?? []).filter((check) => isMeasured || !("metric" in check));
 
     // record the totals and the failed checks
