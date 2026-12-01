@@ -52,6 +52,7 @@ export const DatabaseError = defineErrorFamily({
 
         // broken
         CHANNEL_BROKEN: {},
+        CONTROL_BROKEN: {},
         FOLLOW_BROKEN: {},
         MIGRATION_BROKEN: {},
         QUERY_BROKEN: {},

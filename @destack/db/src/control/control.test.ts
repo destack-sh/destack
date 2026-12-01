@@ -250,7 +250,10 @@ test("reconcile pending rows", async () => {
     ]);
 
     // capture the refusal once, in db's scope, with its key
-    const keys = telemetry.records().map((record) => record.attributes["destack.key"]);
+    const keys = telemetry
+        .records()
+        .filter((record) => record.event === "exception")
+        .map((record) => record.attributes["destack.key"]);
     expect([keys, telemetry.take()]).toEqual([
         ['{"id":"refused"}'],
         [{ scope: "@destack/db", name: "Failure", message: "refused" }],

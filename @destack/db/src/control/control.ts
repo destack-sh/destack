@@ -54,6 +54,12 @@ const TRANSIENT_REPORT_MILLISECONDS = 60_000;
 /** The transient failures a key reaches before a report, its retries 1, 2 and 4 s apart. */
 const TRANSIENT_REPORT_ATTEMPTS = 4;
 
+/** How long a stopping loop waits for its passes: controller-runtime's 30 s shutdown default. */
+const STOP_MILLISECONDS = 30_000;
+
+/** How long a reconciliation runs before it is logged as slow: 10 s, far past a pass's budget. */
+const SLOW_PASS_MILLISECONDS = 10_000;
+
 /** The most links a pass has, OpenTelemetry's default span link limit. */
 const LINK_LIMIT = 128;
 
@@ -348,6 +354,8 @@ export class ControlLoop {
     readonly #transient = new Map<Job, Map<string, number>>();
     /** The keys reconciling now by controller with their abort controllers. */
     readonly #running = new Map<Job, Map<string, AbortController>>();
+    /** Whether the loop is stopping. */
+    #isStopping = false;
     /** Each controller's latest listing, which the next one waits for. */
     readonly #listing = new Map<Job, Promise<void>>();
     /** The running reconciliations and follows. */
@@ -551,11 +559,26 @@ export class ControlLoop {
 
     /** Run the controllers until the signal aborts. */
     async run(signal: AbortSignal): Promise<void> {
+        // log the loop's start
+        const store = { "db.namespace": this.database.state.name };
+        this.#instruments.log.info("destack.controller.loop.started", store);
+
         // stop every loop once one or a controller fails, the first failure kept
         const running = AbortSignal.any([signal, this.#failing.signal]);
 
-        // note what the loop leaves the moment it stops, before its running keys end
-        running.addEventListener("abort", () => this.#leave(), { once: true });
+        // log the keys a stop waits for
+        running.addEventListener(
+            "abort",
+            () => {
+                this.#isStopping = true;
+                this.#instruments.log.info("destack.controller.loop.stopping", {
+                    ...store,
+                    "destack.controller.keys": this.#runningKeys(),
+                });
+                this.#leave();
+            },
+            { once: true },
+        );
         const stopping = (loop: Promise<void>) =>
             loop.catch((error: unknown) => {
                 this.#failing.abort(error);
@@ -591,6 +614,11 @@ export class ControlLoop {
         }
         // release this instance's locks and settle the idle waiters
         finally {
+            const reason: unknown = running.reason;
+            this.#instruments.log.info("destack.controller.loop.stopped", {
+                ...store,
+                "destack.controller.reason": Failure.of(reason).message,
+            });
             this.#isStopped = true;
             for (const stop of unwatch) {
                 stop?.();
@@ -1620,6 +1648,7 @@ export class ControlLoop {
 
     /** Start due keys and wakes, and sleep until more are due. */
     async #work(signal: AbortSignal): Promise<void> {
+        // start due keys until stopped
         while (!signal.aborted) {
             // list the controllers whose earliest waiting row came due
             this.#woken = new AbortController();
@@ -1695,7 +1724,31 @@ export class ControlLoop {
                 stop.abort(new Error("the control loop stopped"));
             }
         }
-        await Promise.all(this.#reconciling);
+
+        // fail with the keys still running past the deadline
+        const waited = new AbortController();
+        const isStopped = await Promise.race([
+            Promise.all(this.#reconciling).then(() => true),
+            this.#clock.sleep(STOP_MILLISECONDS, waited.signal).then(
+                () => false,
+                () => true,
+            ),
+        ]);
+        waited.abort();
+        if (!isStopped) {
+            const keys = this.#runningKeys().map((key) => `'${key}'`);
+            throw DatabaseError.of(
+                "CONTROL_BROKEN",
+                `control loop of '${this.database.state.name}' is broken: '${keys.join(", ")}' still ran ${STOP_MILLISECONDS} ms after it stopped`,
+            );
+        }
+    }
+
+    /** List the running keys, each after its controller's name. */
+    #runningKeys(): string[] {
+        return [...this.#running].flatMap(([controller, keyed]) =>
+            [...keyed.keys()].map((key) => `${controller.name} ${key}`),
+        );
     }
 
     /** Write what the cursors deferred, each in turn. */
@@ -1874,6 +1927,15 @@ export class ControlLoop {
             }
         };
         const reconciling = this.#reconcile(work, stop, settle).finally(() => {
+            // log a key ending during a stop
+            if (this.#isStopping) {
+                this.#instruments.log.info("destack.controller.key.stopped", {
+                    "db.namespace": this.database.state.name,
+                    "destack.controller.name": work.controller.name,
+                    "destack.key": work.key,
+                });
+            }
+
             // free the key and its change waiters, settling it
             running.delete(work.key);
             this.#changes.get(work.controller)?.delete(work.key);
@@ -2025,8 +2087,19 @@ export class ControlLoop {
                         return;
                     }
 
-                    // reconcile the rows
-                    await controller.reconcile(rows, reconciliation);
+                    // reconcile the rows, logging a slow pass
+                    const slow = this.#clock.setTimeout(() => {
+                        this.#instruments.log.warn("destack.controller.pass.slow", {
+                            "db.namespace": this.database.state.name,
+                            "destack.controller.name": controller.name,
+                            "destack.key": key,
+                        });
+                    }, SLOW_PASS_MILLISECONDS);
+                    try {
+                        await controller.reconcile(rows, reconciliation);
+                    } finally {
+                        this.#clock.clearTimeout(slow);
+                    }
 
                     // take the key's next page of matching rows after a full one
                     if (rows.length === KEY_ROWS) {
