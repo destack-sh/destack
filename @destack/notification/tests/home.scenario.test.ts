@@ -158,7 +158,11 @@ test("follow the spaces of an account once the person owns it, and their activit
     const activities = (spaceId: string) => [
         "activity",
         spaceId,
-        { object: "activity", package: activity.package.id, where: { recipientId } },
+        {
+            object: "activity",
+            package: activity.package.id,
+            where: { recipient: { id: recipientId } },
+        },
     ];
     const personal = Account.personal(recipientId);
     expect({ guest, owner }).toEqual({

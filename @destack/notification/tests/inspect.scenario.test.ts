@@ -57,7 +57,7 @@ test("describe a declared notification for manifests with its actions, and key i
                             name: "documents",
                             presence: "required",
                             source: "selected",
-                            type: document.typeReference,
+                            types: [document.typeReference],
                         },
                         { kind: "text", name: "text", presence: "required" },
                     ],
