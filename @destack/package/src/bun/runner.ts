@@ -197,7 +197,7 @@ export class ModuleRunner {
         importer: string | undefined,
         stack: readonly string[],
     ): Promise<ModuleExports> {
-        // import an external module natively, as the workload's build would
+        // import a builtin, or a dependency at the file the server resolved it to from the app's root
         if ("externalize" in module) {
             const imported = await ModuleRunner.#importNative(module.externalize, stack);
             const exports = ModuleRunner.#exportsOf(imported, id);
@@ -263,11 +263,9 @@ export class ModuleRunner {
         }
     }
 
-    /** Report whether a module loads outside the server: data, a builtin or a dependency. */
+    /** Report whether a module loads without asking the server: data or a builtin. */
     static #isExternal(url: string): boolean {
-        const isLocal = url.startsWith("/") || url.startsWith(".") || url.startsWith("\0");
-
-        return EXTERNAL_SCHEMES.test(url) || (!isLocal && !url.includes(":"));
+        return EXTERNAL_SCHEMES.test(url);
     }
 
     /** Read an imported namespace as exports, refusing anything else. */
