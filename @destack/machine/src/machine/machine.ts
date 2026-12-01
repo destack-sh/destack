@@ -554,12 +554,12 @@ export class Machine {
 
     /** Read the names of the packages the machine provides its apps, once. */
     provides(): Promise<ReadonlySet<string>> {
-        this.#provides ??= this.builtinImages().then(
-            async (linked) =>
-                new Set(
-                    (await BuildImage.provided(linked, (digest) => this.builds.get(digest))).keys(),
-                ),
-        );
+        this.#provides ??= this.scope.span("destack.machine.provides", {}, async () => {
+            const linked = await this.builtinImages();
+            const provided = await BuildImage.provided(linked, (digest) => this.builds.get(digest));
+
+            return new Set(provided.keys());
+        });
         this.#provides.catch(() => {
             this.#provides = undefined;
         });
