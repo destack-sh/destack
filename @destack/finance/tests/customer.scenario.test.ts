@@ -22,6 +22,7 @@ test("store one customer per account, refusing a second, a provider field and a 
     ]);
 
     // refuse a second customer of the account, a field outside the billing details, and billing by a viewer
+    const bob = finance.fixture.subject("bob");
     expect([
         await refusal(
             finance.call(
@@ -40,6 +41,10 @@ test("store one customer per account, refusing a second, a provider field and a 
     ]).toEqual([
         ["CONFLICT", "OBJECT_EXISTS", "'customer' with the same 'account' already exists"],
         ["BAD_REQUEST", "INPUT_INVALID", 'invalid input: unrecognized key: "providerId"'],
-        ["FORBIDDEN", "PERMISSION_DENIED", "permission 'bill' is forbidden: it is not granted"],
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            `permission 'customer.bill' is forbidden: user '${bob.scope}/${bob.id}' cannot bill customer '${buyer.scope}/${buyer.id}'`,
+        ],
     ]);
 });

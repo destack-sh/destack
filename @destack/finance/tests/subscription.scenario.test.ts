@@ -24,6 +24,7 @@ test("authorize subscription calls by the caller's role on the account", async (
     ]);
 
     // let the owner cancel at the period's end, and refuse the viewer
+    const bob = finance.fixture.subject("bob");
     const cancelling = await finance.call(
         "alice",
         subscription.call("update", {
@@ -44,16 +45,21 @@ test("authorize subscription calls by the caller's role on the account", async (
         ),
     ]).toEqual([
         true,
-        ["FORBIDDEN", "PERMISSION_DENIED", "permission 'bill' is forbidden: it is not granted"],
+        [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            `permission 'subscription.bill' is forbidden: user '${bob.scope}/${bob.id}' cannot bill subscription '${created.scope}/${created.id}'`,
+        ],
     ]);
 
     // refuse the provider's transitions to the owner
+    const alice = finance.fixture.subject("alice");
     expect(
         await refusal(finance.call("alice", subscription.call("activate", { id: created.id }))),
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'provide' is forbidden: it is not granted",
+        `permission 'subscription.provide' is forbidden: user '${alice.scope}/${alice.id}' cannot provide subscription '${created.scope}/${created.id}'`,
     ]);
 });
 
