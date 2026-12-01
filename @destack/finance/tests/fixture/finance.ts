@@ -346,7 +346,7 @@ export class Finance {
     /** Derive an account's plan as its spaces read it, in a stable order. */
     async entitlements(accountId: Identifier<"account">): Promise<Resolution[]> {
         const now = this.fixture.environment.clock.now();
-        const plan = new Entitlement(this.database, accountId, Scope.universe.id);
+        const plan = Entitlement.of(this.database, accountId, Scope.universe.id);
         const resolutions = await plan.resolve(this.database.snapshot(), now);
 
         return resolutions.toSorted(

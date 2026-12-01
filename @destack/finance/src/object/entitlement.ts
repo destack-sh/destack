@@ -33,14 +33,23 @@ export class Entitlement {
     readonly accountId: Identifier<"account">;
     /** The database replicating the account's plan. */
     readonly #database: DatabaseConnection;
-    /** The scope the plan's rows replicate from. */
-    readonly #source: string;
+    /** The shape the database follows the plan through: the account's, or every account's. */
+    readonly #followed: Shape;
 
-    /** Read an account's plan from a database replicating it from a scope. */
-    constructor(database: DatabaseConnection, accountId: Identifier<"account">, source: string) {
+    /** Read an account's plan from a database following it through a shape. */
+    constructor(database: DatabaseConnection, accountId: Identifier<"account">, followed: Shape) {
         this.accountId = accountId;
         this.#database = database;
-        this.#source = source;
+        this.#followed = followed;
+    }
+
+    /** Read an account's plan from a database following that account's plan from a scope. */
+    static of(
+        database: DatabaseConnection,
+        accountId: Identifier<"account">,
+        source: string,
+    ): Entitlement {
+        return new Entitlement(database, accountId, Entitlement.shape(accountId, source));
     }
 
     /** The object types a plan derives from. */
@@ -96,8 +105,7 @@ export class Entitlement {
     /** Decide a use of the plan now, pending until the plan replicated. */
     async decide(use: EntitlementUse, now: number): Promise<Decision> {
         // wait while the plan replicates
-        const plan = Entitlement.shape(this.accountId, this.#source);
-        if (!(await Shape.isSynced(this.#database, plan, Entitlement.objects))) {
+        if (!(await Shape.isSynced(this.#database, this.#followed, Entitlement.objects))) {
             return PENDING;
         }
 

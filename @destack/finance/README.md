@@ -148,7 +148,7 @@ export async function canCall(database: DatabaseConnection, accountId: Identifie
     // decide the feature's use by the account's grants and quotas
     const packageId = PackageId.parse("package-01996ab0-0000-7000-8000-000000000001");
     const feature = { packageId, name: "api.calls" };
-    const plan = new Entitlement(database, accountId, Scope.universe.id);
+    const plan = Entitlement.of(database, accountId, Scope.universe.id);
     const decision = await plan.decide(
         { kind: "feature", feature },
         Date.now(),
