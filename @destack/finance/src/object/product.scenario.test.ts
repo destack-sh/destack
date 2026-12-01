@@ -1,10 +1,10 @@
 import { t } from "@destack/locale";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
-import { price, Price, product, productFeature, seller } from "../src/object/index.ts";
-import { Finance } from "./fixture/finance.ts";
-import { calls, domains, hosting, support, sync } from "./fixture/storage.ts";
+import { price, Price, product, productFeature, seller } from "./index.ts";
+import { Finance } from "../../tests/fixture/finance.ts";
+import { calls, domains, hosting, support, sync } from "../../tests/fixture/storage.ts";
 
-test("offer a product granting features to buyers while on sale", async () => {
+test("offer a product", async () => {
     const finance = await Finance.open();
     onTestFinished(() => finance.close());
 
@@ -98,7 +98,7 @@ test("offer a product granting features to buyers while on sale", async () => {
     ]).toEqual([["Pro"], ["Pro", "Team"]]);
 });
 
-test("authorize offers by the shop's role and the package's publisher", async () => {
+test("authorize offers", async () => {
     const finance = await Finance.open();
     onTestFinished(() => finance.close());
     const offer = await finance.offer();
@@ -159,7 +159,7 @@ test("authorize offers by the shop's role and the package's publisher", async ()
     expect([granted.packageId, granted.feature]).toEqual([hosting.id, domains.name]);
 });
 
-test("refuse offering an archived price or product", async () => {
+test("refuse archived offers", async () => {
     const finance = await Finance.open();
     onTestFinished(() => finance.close());
     const offer = await finance.offer();
@@ -178,7 +178,7 @@ test("refuse offering an archived price or product", async () => {
     ]);
 });
 
-test("refuse prices their product or seller cannot bill", async () => {
+test("refuse unbillable prices", async () => {
     const finance = await Finance.open();
     onTestFinished(() => finance.close());
 

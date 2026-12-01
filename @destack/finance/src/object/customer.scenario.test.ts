@@ -1,8 +1,8 @@
 import { expect, onTestFinished, refusal, test } from "@destack/test";
-import { customer } from "../src/object/index.ts";
-import { Finance } from "./fixture/finance.ts";
+import { customer } from "./index.ts";
+import { Finance } from "../../tests/fixture/finance.ts";
 
-test("store one customer per account, refusing a second, a provider field and a viewer", async () => {
+test("store one customer per account", async () => {
     const finance = await Finance.open();
     onTestFinished(() => finance.close());
 

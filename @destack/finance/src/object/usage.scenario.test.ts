@@ -1,13 +1,7 @@
 import { DeclarationReference } from "@destack/package/declare";
 import { t } from "@destack/locale";
-import { quota } from "../src/object/index.ts";
-import { asc, eq } from "@destack/db";
-import { announcement } from "@destack/notification/object";
-import { nth, type Identifier, schema, Uuid } from "@destack/schema";
-import type { CallInput } from "@destack/object";
-import { RequestId } from "@destack/sync";
-import { expect, onTestFinished, refusal, test } from "@destack/test";
 import {
+    quota,
     charge,
     price,
     Price,
@@ -17,9 +11,15 @@ import {
     subscription,
     type Subscription,
     subscriptionItem,
-} from "../src/object/index.ts";
-import { spaces } from "../src/test/index.ts";
-import { Finance, ids, resolved, type Offer } from "./fixture/finance.ts";
+} from "./index.ts";
+import { asc, eq } from "@destack/db";
+import { announcement } from "@destack/notification/object";
+import { nth, type Identifier, schema, Uuid } from "@destack/schema";
+import type { CallInput } from "@destack/object";
+import { RequestId } from "@destack/sync";
+import { expect, onTestFinished, refusal, test } from "@destack/test";
+import { spaces } from "../test/index.ts";
+import { Finance, ids, resolved, type Offer } from "../../tests/fixture/finance.ts";
 import {
     archived,
     calls,
@@ -32,7 +32,7 @@ import {
     storage,
     stored,
     uptime,
-} from "./fixture/storage.ts";
+} from "../../tests/fixture/storage.ts";
 
 /** The start of the first billing period. */
 const START = Date.UTC(2026, 9, 1);
@@ -238,7 +238,7 @@ function diskUse(name: string, time: number) {
     };
 }
 
-test("sum a feature's meters per space and announce its states once", async () => {
+test("sum meters per space", async () => {
     // subscribe the buyer to a free plan storing 1000 bytes, reading two days into the period
     const { finance, offer } = await open({ start: AFTER_STORING });
     const free = await offerFree(finance);
@@ -334,7 +334,7 @@ test("sum a feature's meters per space and announce its states once", async () =
     ]);
 });
 
-test("announce a usage state once when its quota is derived again", async () => {
+test("announce usage states once", async () => {
     // store 900 of the free plan's 1000 bytes: near the limit, reading two days into the period
     const { finance, offer } = await open({ start: AFTER_STORING });
     const free = await offerFree(finance);
@@ -364,7 +364,7 @@ test("announce a usage state once when its quota is derived again", async () => 
     ]);
 });
 
-test("bill an averaged meter by time share and cap its current level", async () => {
+test("bill averaged meters", async () => {
     // subscribe the buyer to a free plan storing 2 GB on disk, read at the month's last instant
     const { finance, offer } = await open({
         start: END - 1,
@@ -411,7 +411,7 @@ test("bill an averaged meter by time share and cap its current level", async () 
     });
 });
 
-test("rate metered usage against the included usage and spending limit", async () => {
+test("rate metered usage", async () => {
     // subscribe the buyer to a plan including 9 euro of requests at 10 cents each
     const { finance, offer } = await open();
     const prices = await offerPlan(
@@ -489,7 +489,7 @@ test("rate metered usage against the included usage and spending limit", async (
     ]);
 });
 
-test("bill nothing for usage outside a subscription's current period", async () => {
+test("bill only the current period", async () => {
     // store 100 GB-months in one space and 50 in another, at 2 cents a GB-month, without a subscription
     const { finance, offer } = await open();
     const now = finance.fixture.clock.now();
@@ -548,7 +548,7 @@ test("bill nothing for usage outside a subscription's current period", async () 
     expect({ rated, late }).toEqual({ rated: billed, late: billed });
 });
 
-test("cap each machine's priced hours per period at the SKU maximum", async () => {
+test("cap machine hours", async () => {
     // run machine a 8 then 6 hours and machine b 3 hours in October, then machine a 4 hours in November
     const { finance } = await openSeller();
     const machines = await finance.fixture.declareMachines(ids.buyer, 2);
@@ -590,7 +590,7 @@ test("cap each machine's priced hours per period at the SKU maximum", async () =
     ]);
 });
 
-test("rate flushed usage once across a restart of its machine", async () => {
+test("rate once across restarts", async () => {
     // append 100 GB-months measured two hours ago, which the machine flushes at once as past the flush age
     const { finance } = await openSeller();
     const now = finance.fixture.clock.now();
@@ -621,7 +621,7 @@ test("rate flushed usage once across a restart of its machine", async () => {
     });
 });
 
-test("rate usage once when two ratings overlap", async () => {
+test("rate overlapping usage once", async () => {
     // append 100 and 50 GB-months in two spaces, then rate twice at once
     const { finance } = await openSeller();
     const now = finance.fixture.clock.now();
@@ -649,7 +649,7 @@ test("rate usage once when two ratings overlap", async () => {
     ]);
 });
 
-test("capture usage before the current billed period as refused", async () => {
+test("refuse past-period usage", async () => {
     // subscribe the buyer to a plan whose period started yesterday, capturing refused uses
     const { finance, offer } = await open();
     const now = finance.fixture.clock.now();
@@ -689,7 +689,7 @@ test("capture usage before the current billed period as refused", async () => {
     });
 });
 
-test("store one credit line per account, seller and period", async () => {
+test("store one credit line", async () => {
     // credit the buyer for the period from Carol's shop and from another seller
     const { finance, shop } = await openSeller();
     const credit = (sellerId: string) =>

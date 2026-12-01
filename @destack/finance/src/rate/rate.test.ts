@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
-import { defineSku } from "../src/declare/index.ts";
-import { CREDITS, Rate } from "../src/rate/index.ts";
-import { disk, storage } from "./fixture/storage.ts";
+import { defineSku } from "../declare/index.ts";
+import { CREDITS, Rate } from "./index.ts";
+import { disk, storage } from "../../tests/fixture/storage.ts";
 import { t } from "@destack/locale";
 
 /** A gigabyte, as storage prices count it. */
@@ -47,7 +47,7 @@ const credited = defineSku(
     { package: storage },
 );
 
-test("rate SKU usage at list price in the billing currency", () => {
+test("rate SKU usage", () => {
     // rate usage at a list price and a credit price, billed and not
     const rated = [
         Rate.usage(listed, 500 * GB, true, "1"),

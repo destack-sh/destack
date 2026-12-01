@@ -1,11 +1,11 @@
 import { expect, refusal, test } from "@destack/test";
-import { defineFeature } from "../src/declare/index.ts";
-import { compareFeature, describeFeature, featureSymbols } from "../src/inspect/index.ts";
+import { defineFeature } from "./index.ts";
+import { compareFeature, describeFeature, featureSymbols } from "../inspect/index.ts";
 import { schema } from "@destack/schema";
 import { testSimulation } from "@destack/object/test";
-import { ReleaseReader } from "../src/release/reader.ts";
-import { type Feature, type FeatureOptions } from "../src/feature/index.ts";
-import { TestFinance } from "../src/test/index.ts";
+import { ReleaseReader } from "../release/reader.ts";
+import { type Feature, type FeatureOptions } from "../feature/index.ts";
+import { TestFinance } from "../test/index.ts";
 import {
     calls,
     storageLimit,
@@ -15,10 +15,10 @@ import {
     stored,
     support,
     sync,
-} from "./fixture/storage.ts";
+} from "../../tests/fixture/storage.ts";
 import { t } from "@destack/locale";
 
-test("read features and meters back from a release", async () => {
+test("read features and meters", async () => {
     // read the storage package's declarations back from its build
     const build = await TestFinance.release(
         storage,
@@ -43,7 +43,7 @@ test("read features and meters back from a release", async () => {
     ]);
 });
 
-test("relate a metered feature to its meters", () => {
+test("relate features to meters", () => {
     expect([featureSymbols(calls), featureSymbols(sync)]).toEqual([
         [
             {
@@ -85,7 +85,7 @@ function staticSeats(value: schema.Schema): Feature {
     return declare({ ...seats.definition, kind: "static", value });
 }
 
-test("plan a feature's change between two releases", async () => {
+test("plan feature changes", async () => {
     // accept an unchanged feature, widen its values safely, and refuse a narrowing or a change of kind
     expect([
         planSeats(seats),

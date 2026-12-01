@@ -1,26 +1,107 @@
-import { eq } from "@destack/db";
-import { nth } from "@destack/schema";
+import { t } from "@destack/locale";
+import { asc, eq } from "@destack/db";
 import { expect, onTestFinished, test } from "@destack/test";
+import { account, Region } from "@destack/account/object";
 import {
+    product,
+    productFeature,
+    subscription,
     Price,
     type Resolution,
-    subscription,
     type Subscription,
     subscriptionItem,
-} from "../src/object/index.ts";
-import { spaces } from "../src/test/index.ts";
-import { CALL_LIMIT, Finance, ids, resolved, STORAGE_LIMIT, SEATS } from "./fixture/finance.ts";
+} from "./index.ts";
 import {
+    Finance,
+    ids,
+    CALL_LIMIT,
+    resolved,
+    STORAGE_LIMIT,
+    SEATS,
+} from "../../tests/fixture/finance.ts";
+import {
+    storage,
+    support,
     calls,
     storageLimit,
     requests,
     seats,
-    storage,
     stored,
-    support,
     sync,
-} from "./fixture/storage.ts";
+} from "../../tests/fixture/storage.ts";
 import { RequestId } from "@destack/sync";
+import { nth } from "@destack/schema";
+import { spaces } from "../test/index.ts";
+
+/** A month in milliseconds. */
+const MONTH = 30 * 86_400_000;
+
+test("grant the default product", async () => {
+    // offer the shop's paid plan and its default product granting community support
+    const finance = await Finance.open();
+    onTestFinished(() => finance.close());
+    const offer = await finance.offer();
+    const free = await finance.call(
+        "carol",
+        product.call("create", {
+            account: finance.accounts.shop,
+            name: t`Free`,
+            description: t`Community support.`,
+            isDefault: true,
+        }),
+    );
+    await finance.call(
+        "carol",
+        productFeature.call("create", {
+            parent: { id: free.id },
+            packageId: storage.id,
+            feature: support.name,
+            value: "community",
+        }),
+    );
+
+    // derive every account's support from its plan, then again once the buyer subscribes to the paid plan
+    const read = async () => {
+        const accounts = await finance.database
+            .select({ id: account.table.id })
+            .from(account.table)
+            .orderBy(asc(account.table.id));
+        const values = await Promise.all(
+            accounts.map(async ({ id }) => {
+                const plan = await finance.entitlements(id);
+                const granted = plan.find((each) => each.feature === support.name);
+
+                return granted?.kind === "static" ? [[id, granted.value]] : [];
+            }),
+        );
+
+        return values.flat();
+    };
+    await finance.derive();
+    const before = await read();
+    await finance.customer();
+    const now = finance.fixture.clock.now();
+    const subscribed = await finance.subscribe(offer, { start: now, end: now + MONTH });
+    await finance.store.mutate(finance.store.as(subscription), {
+        id: RequestId.create(finance.store.environment),
+        calls: [subscription.call("activate", subscription.target(subscribed))],
+    });
+    await finance.derive();
+
+    // grant the default to every account of the region the universe stores, and the paid plan's items alone to the buyer once it subscribes
+    const { database } = finance.fixture.space.universe.storage;
+    const served = await Region.require(database.snapshot(), "eu");
+    const rows = await database
+        .select({ id: account.table.id })
+        .from(account.table)
+        .where(eq(account.table.regionId, served.id))
+        .orderBy(asc(account.table.id));
+    const accounts = rows.map((row) => row.id);
+    expect({ before, after: await read() }).toEqual({
+        before: accounts.map((scope) => [scope, "community"]),
+        after: accounts.map((scope) => [scope, scope === ids.buyer ? "priority" : "community"]),
+    });
+});
 
 /** The start of the subscription's first billing period. */
 const START = Date.UTC(2026, 9, 1);
@@ -91,7 +172,7 @@ async function transition(
     );
 }
 
-test("grant a subscription's features while active or past due", async () => {
+test("grant subscription features", async () => {
     const { finance, offer } = await open();
 
     // subscribe the buyer to the monthly price, granting nothing while incomplete
@@ -123,7 +204,7 @@ test("grant a subscription's features while active or past due", async () => {
     expect(await finance.entitlements(ids.buyer)).toEqual([]);
 });
 
-test("count metered usage within the subscription's current period", async () => {
+test("count usage per period", async () => {
     const { finance, offer } = await open();
     const active = await transition(
         finance,
@@ -177,7 +258,7 @@ test("count metered usage within the subscription's current period", async () =>
     ]);
 });
 
-test("combine the grants of a subscription's plan and add-on items", async () => {
+test("combine plan and add-on grants", async () => {
     const { finance, offer } = await open();
 
     // subscribe to the plan with an add-on item of more calls, unlimited storage, more seats and community support
@@ -227,7 +308,7 @@ test("combine the grants of a subscription's plan and add-on items", async () =>
     ]);
 });
 
-test("resolve an item's current grants with its meters' usage", async () => {
+test("resolve current grants", async () => {
     const { finance, offer } = await open();
     const active = await transition(
         finance,
@@ -262,7 +343,7 @@ test("resolve an item's current grants with its meters' usage", async () => {
     ]);
 });
 
-test("keep a subscription's grant of a feature its package's latest release drops", async () => {
+test("retain dropped features", async () => {
     const { finance, offer } = await open();
 
     // grant the plan's features to an active subscription

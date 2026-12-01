@@ -2,11 +2,11 @@ import { t } from "@destack/locale";
 import { PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
-import { defineCatalog, defineFeature } from "../src/declare/index.ts";
-import { price, product, productFeature, seller } from "../src/object/index.ts";
-import { TestFinance } from "../src/test/index.ts";
+import { defineCatalog, defineFeature } from "./index.ts";
+import { price, product, productFeature, seller } from "../object/index.ts";
+import { TestFinance } from "../test/index.ts";
 import type { StackDocument } from "@destack/stack/declare";
-import financePackage from "../src/package.ts";
+import financePackage from "../package.ts";
 
 /** The platform's package declaring the plans' features, which the platform's seller publishes. */
 const tiers = PackageVersion.parse({
@@ -53,7 +53,7 @@ function catalog(fee: number, isPro: boolean): StackDocument<readonly [typeof fi
     };
 }
 
-test("reconcile the seller and plans a stack declares", async () => {
+test("reconcile declared plans", async () => {
     // declare Go and Pro twice through the home's stack, which the platform's operator owns
     const finance = await TestFinance.open([[tiers, [seats]]]);
     onTestFinished(() => finance.close());

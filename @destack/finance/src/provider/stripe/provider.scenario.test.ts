@@ -17,21 +17,16 @@ import {
     subscription,
     SubscriptionItem,
     subscriptionItem,
-} from "../src/object/index.ts";
-import { ProviderEvent } from "../src/provider/index.ts";
-import {
-    Stripe,
-    StripeClient,
-    StripeProvider,
-    STRIPE_EVENTS,
-} from "../src/provider/stripe/index.ts";
-import { StripeSignature } from "../src/provider/stripe/signature.ts";
-import { stripeWebhook, stripeWebhookSecret } from "../src/declare/webhook.ts";
-import financePackage from "../src/package.ts";
-import { spaces, type StripeDelivery, TestStripe } from "../src/test/index.ts";
-import { Finance, ids, resolved } from "./fixture/finance.ts";
-import { Period } from "../src/rate/period.ts";
-import { calls, disk, diskSku, requests, storage } from "./fixture/storage.ts";
+} from "../../object/index.ts";
+import { ProviderEvent } from "../index.ts";
+import { Stripe, StripeClient, StripeProvider, STRIPE_EVENTS } from "./index.ts";
+import { StripeSignature } from "./signature.ts";
+import { stripeWebhook, stripeWebhookSecret } from "../../declare/webhook.ts";
+import financePackage from "../../package.ts";
+import { spaces, type StripeDelivery, TestStripe } from "../../test/index.ts";
+import { Finance, ids, resolved } from "../../../tests/fixture/finance.ts";
+import { Period } from "../../rate/period.ts";
+import { calls, disk, diskSku, requests, storage } from "../../../tests/fixture/storage.ts";
 
 /** The URL finance takes Stripe's deliveries at: its webhook mount below its package's path. */
 const WEBHOOK = `https://finance--home--destack.destack.space${PackageMount.path(financePackage.id)}/webhooks/stripe`;
@@ -224,7 +219,7 @@ async function subscriptions(finance: Finance) {
     }));
 }
 
-test("open a seller's connected account in its onboarding country", async () => {
+test("open a connected account", async () => {
     // onboard Carol's shop from Austria at opening, then try again from Switzerland
     const { finance, offer } = await open();
     const [shop] = await finance.database
@@ -253,7 +248,7 @@ test("open a seller's connected account in its onboarding country", async () => 
     ]);
 });
 
-test("subscribe through Checkout and mirror the paid invoice", async () => {
+test("subscribe through Checkout", async () => {
     // open a checkout of the Go plan as Alice
     const { stripe, finance, deliver } = await open();
     const go = await offerGo(finance);
@@ -321,7 +316,7 @@ test("subscribe through Checkout and mirror the paid invoice", async () => {
     });
 });
 
-test("replace an open checkout session until its buyer pays", async () => {
+test("replace open checkout sessions", async () => {
     // open a checkout of Go twice, as a buyer coming back after closing the page
     const { stripe, finance, deliver } = await open();
     const go = await offerGo(finance);
@@ -363,7 +358,7 @@ test("replace an open checkout session until its buyer pays", async () => {
     });
 });
 
-test("set a new subscription's spending limit from its included usage", async () => {
+test("set the spending limit", async () => {
     // subscribe Example's buyer to Go and Dave's account to a plan billing requests past a fee of nothing, both through Checkout
     const { stripe, finance, deliver } = await open();
     const metered = await offerPlan(finance, t`Metered`, [
@@ -427,7 +422,7 @@ test("set a new subscription's spending limit from its included usage", async ()
     ]);
 });
 
-test("invoice metered usage on the renewal draft less included usage", async () => {
+test("invoice metered usage", async () => {
     // subscribe to Go through Checkout
     const { stripe, finance, deliver } = await open();
     const go = await offerGo(finance);
@@ -502,7 +497,7 @@ test("invoice metered usage on the renewal draft less included usage", async () 
     });
 });
 
-test("apply signed deliveries for the home's own customers alone", async () => {
+test("apply signed deliveries", async () => {
     // open a checkout of the Go plan
     const { stripe, finance, deliver } = await open();
     const go = await offerGo(finance);
@@ -574,7 +569,7 @@ test("apply signed deliveries for the home's own customers alone", async () => {
     });
 });
 
-test("move between the default product and Go through Stripe", async () => {
+test("switch plans through Stripe", async () => {
     // reset the default product's calls with the calendar month, then Go's with its Stripe period
     const { stripe, finance, deliver } = await open();
     const free = await offerFree(finance);
@@ -645,7 +640,7 @@ test("move between the default product and Go through Stripe", async () => {
     });
 });
 
-test("change a plan at Stripe once the change commits", async () => {
+test("change a plan at Stripe", async () => {
     // subscribe to Go through Checkout, with Pro on offer beside it
     const { stripe, finance, deliver } = await open();
     const go = await offerGo(finance);
@@ -722,7 +717,7 @@ test("change a plan at Stripe once the change commits", async () => {
     });
 });
 
-test("invoice rated usage on the renewal draft up to the spending limit", async () => {
+test("invoice up to the limit", async () => {
     // bill 10 euro of disk once at the default spending limit and once without a limit, in two worlds at once
     const outcomes = await Promise.all(
         [0, null].map((spendingLimit) => invoiceDisk(spendingLimit)),
@@ -826,7 +821,7 @@ async function invoiceDisk(spendingLimit: number | null) {
     };
 }
 
-test("apply each invoice event once and keep Stripe's latest invoice", async () => {
+test("apply invoice events once", async () => {
     // complete a checkout of Go, holding back the paid invoice's event
     const { stripe, finance, deliver } = await open();
     const go = await offerGo(finance);

@@ -1,6 +1,6 @@
 import { expect, onTestFinished, refusal, test } from "@destack/test";
-import { subscription } from "../src/object/index.ts";
-import { Finance } from "./fixture/finance.ts";
+import { subscription } from "./index.ts";
+import { Finance } from "../../tests/fixture/finance.ts";
 
 /** The start of the subscription's first billing period. */
 const START = Date.UTC(2026, 9, 1);
@@ -8,7 +8,7 @@ const START = Date.UTC(2026, 9, 1);
 /** The end of the first billing period. */
 const END = Date.UTC(2026, 10, 1);
 
-test("authorize subscription calls by the caller's role on the account", async () => {
+test("authorize subscription calls", async () => {
     const finance = await Finance.open();
     onTestFinished(() => finance.close());
     await finance.customer();
@@ -63,7 +63,7 @@ test("authorize subscription calls by the caller's role on the account", async (
     ]);
 });
 
-test("refuse subscribing without a customer", async () => {
+test("require a customer", async () => {
     const finance = await Finance.open();
     onTestFinished(() => finance.close());
     const offer = await finance.offer();
