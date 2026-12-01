@@ -1,11 +1,11 @@
-import { and, eq, type Table } from "@destack/db";
+import { and, eq, Table } from "@destack/db";
 import type { DatabaseConnection, Tracker } from "@destack/db/database";
 import { principal } from "@destack/access";
 import type { ObjectType } from "@destack/object";
 import { EphemeralStorage } from "@destack/object/server";
 import { type Identifier, present } from "@destack/schema";
-import { Subject } from "@destack/sync";
-import { socket, type SocketKind } from "@destack/stack/object";
+import { type ObjectReference, Subject } from "@destack/sync";
+import { installation, socket, type SocketKind } from "@destack/stack/object";
 import stackPackage from "@destack/stack/package";
 import type { Environment } from "@destack/environment";
 
@@ -16,7 +16,7 @@ export interface SocketOptions {
     /** The principal connected. */
     readonly principal: Subject;
     /** The account client the socket's credential is bound to, absent for an unbound credential. */
-    readonly client?: Identifier<"client">;
+    readonly client?: ObjectReference;
     /** The session the socket authenticated with, as access decisions key it. */
     readonly session?: string;
     /** The installation connected. */
@@ -79,30 +79,27 @@ export class SocketRegistry implements AsyncDisposable {
         const now = this.#environment.clock.now();
         try {
             await this.storage.write(id, async (transaction) => {
-                await transaction.insert(socket.table).values({
+                const record = {
                     id,
                     scope: spaceId,
                     writerId: id,
                     kind: options.kind,
-                    principalPackageId: options.principal.packageId,
-                    principalType: options.principal.type,
-                    principalScope: options.principal.scope,
-                    principalId: options.principal.id,
-                    clientId: options.client ?? null,
+                    principal: options.principal,
+                    client: options.client ?? null,
                     session: options.session ?? null,
-                    installationId: options.installation ?? null,
+                    installation:
+                        options.installation === undefined
+                            ? null
+                            : installation.reference(spaceId, options.installation),
                     lastActiveAt: now,
                     createdAt: now,
-                    createdByPackageId: null,
-                    createdByType: null,
-                    createdByScope: null,
-                    createdById: null,
+                    createdBy: null,
                     updatedAt: now,
-                    updatedByPackageId: null,
-                    updatedByType: null,
-                    updatedByScope: null,
-                    updatedById: null,
-                });
+                    updatedBy: null,
+                };
+                await transaction
+                    .insert(socket.table)
+                    .values(Table.completeRow(socket.table, Table.values(socket.table, record)));
             });
         } catch (error) {
             release();
