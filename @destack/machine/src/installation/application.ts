@@ -21,9 +21,7 @@ import { account, space } from "@destack/account/object";
 import { planOf } from "../space/entitlement.ts";
 import {
     InstallationVersion,
-    ObjectDescription,
     ObjectType,
-    ObjectTypePool,
     Observation,
     SYNCED,
     SYNCED_DECISION,
@@ -35,6 +33,7 @@ import {
     Status,
 } from "@destack/object";
 import { KNOWN_TYPES } from "@destack/stack/stack";
+import { ObjectTypeReference } from "@destack/sync";
 import { Setting } from "@destack/setting";
 import { setting, SettingValue } from "@destack/setting/object";
 import { DeclarationReference } from "@destack/package/declare";
@@ -215,42 +214,49 @@ export class ApplicationInstallation {
             .read(installationRevision.table)
             .findMany({ where: { id: { in: targeted } } });
 
-        // read the object types each build on this machine declares
-        const { scope } = options.space.machine;
-        const described: ObjectDescription[][] = [];
+        // read the image of each one this machine holds
+        const { machine } = options.space;
+        const images: Digest[] = [];
         for (const row of unserved) {
             const revision = present(
                 revisions.find((each) => each.id === row.targetRevision?.id),
                 `the revision of ${row.name}`,
             );
-            const built = await Build.require(
+            const { image } = await Build.require(
                 { read: (table) => call.read(table) },
                 revision.scope,
                 revision.build.id,
             );
-            const { image } = built;
             if (await options.space.isPulled(image)) {
-                const reader = await options.space.root(row.packageId, image);
-                described.push(
-                    await scope.span("destack.installation.establish.read", {}, () =>
-                        ObjectDescription.read(reader),
-                    ),
-                );
+                images.push(image);
             }
         }
 
-        // declare each package's types once the types they refer to are known, leaving the others to wait
+        // declare each image's types once what they refer to outside it is known, leaving the others to wait
         const { store } = call.execution;
-        const pool = ObjectTypePool.of(store.relations.known(KNOWN_TYPES));
+        const known = new Map(
+            store.relations
+                .known(KNOWN_TYPES)
+                .map((each) => [ObjectTypeReference.key(each.typeReference), each] as const),
+        );
+        const resolve = (reference: ObjectTypeReference) =>
+            known.get(ObjectTypeReference.key(reference));
         const types: ObjectType[] = [];
-        for (let pending = described; pending.length > 0;) {
-            const ready = pending.filter((each) => pool.missing(each).length === 0);
+        for (let pending = images; pending.length > 0;) {
+            const declared = await Promise.all(
+                pending.map((image) => machine.types(image, resolve)),
+            );
+            const ready = pending.filter((_image, index) => declared[index] !== undefined);
             if (ready.length === 0) {
                 break;
             }
-            types.push(...ready.flatMap((each) => pool.declare(each)));
-            pending = pending.filter((each) => !ready.includes(each));
+            for (const each of declared.flatMap((list) => list ?? [])) {
+                types.push(each);
+                known.set(ObjectTypeReference.key(each.typeReference), each);
+            }
+            pending = pending.filter((image) => !ready.includes(image));
         }
+        const { scope } = machine;
         await scope.span("destack.installation.establish.compile", {}, async () => {
             store.establish(types.map((type) => type.policy));
         });

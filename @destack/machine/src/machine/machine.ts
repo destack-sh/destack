@@ -28,7 +28,7 @@ import { IdentityRegistry } from "@destack/account/identity";
 import * as accountObject from "@destack/account/object";
 import { Account, Identity, Key, placement } from "@destack/account/object";
 import accountPackage from "@destack/account/package";
-import { eq, Table, type SelectRecord } from "@destack/db";
+import { Cache, eq, Table, type SelectRecord } from "@destack/db";
 import type {
     DatabaseConnection,
     Snapshot,
@@ -57,7 +57,10 @@ import {
     type Fetch,
     InstallationVersion,
     type Release,
+    type KnownDeclaration,
+    ObjectDescription,
     type ObjectType,
+    ObjectTypePool,
     Shape,
     type MethodInput,
     type Package,
@@ -102,6 +105,7 @@ import {
 } from "@destack/schema";
 import * as stackObject from "@destack/stack/object";
 import stackPackage from "@destack/stack/package";
+import { KNOWN_TYPES } from "@destack/stack/stack";
 import { PROCESS_RUNTIME } from "@destack/stack/object";
 import type { Runtime } from "../runtime/runtime.ts";
 import { Handoff } from "../transfer/handoff.ts";
@@ -113,6 +117,13 @@ import { MachineError } from "../error/index.ts";
 
 /** How long the machine's and its spaces' services drain accepted requests at a stop. */
 export const DRAIN_TIMEOUT_MILLISECONDS = 10000;
+
+/**
+ * The declarations of images a machine keeps, the least recently used dropped first.
+ *
+ * A space runs a few images, and spaces mostly share releases, so 64 covers many spaces.
+ */
+const DECLARED_IMAGES = 64;
 
 /** The origin this machine calls its own spaces at, through itself, not the network. */
 const OWN_MACHINE = "http://machine.invalid";
@@ -267,6 +278,8 @@ export class Machine {
     #builtinImages: Promise<ReadonlyMap<string, BuildImage>> | undefined;
     /** The names of the packages it provides its apps, read once. */
     #provides: Promise<ReadonlySet<string>> | undefined;
+    /** The object types each image declares, by image and its outside references' releases. */
+    readonly #types: Cache<Promise<readonly ObjectType[]>>;
     /** Its universe's identifier, read from the issuer's metadata once. */
     readonly #universeId = new Once<Identifier<"universe">>();
     /** The mirror of public npm packages its universe's npm address answers. */
@@ -316,6 +329,11 @@ export class Machine {
         this.health.set("starting", "it has not read its enrollment yet");
         this.environment = options.environment;
         this.scope = TelemetryScope.of(import.meta.destack.package, options.environment.telemetry);
+        this.#types = new Cache({
+            name: "machine_types",
+            capacity: DECLARED_IMAGES,
+            scope: this.scope,
+        });
         this.identity = options.identity;
         this.keyring = options.keyring;
         this.database = options.database;
@@ -565,6 +583,57 @@ export class Machine {
         });
 
         return this.#provides;
+    }
+
+    /** Declare an image's root types once per outside resolution, absent while one is unknown. */
+    async types(
+        image: Digest,
+        resolve: (reference: ObjectTypeReference) => KnownDeclaration | undefined,
+    ): Promise<readonly ObjectType[] | undefined> {
+        // read the descriptions of the builds the image runs past what the host serves
+        const read = await this.builds.image(image);
+        const builds = BuildImage.runs(read, await this.provides());
+        const described = (
+            await Promise.all(
+                builds.map(async (build) =>
+                    ObjectDescription.read(await this.builds.contents(build)),
+                ),
+            )
+        ).flat();
+
+        // resolve what they refer to outside the image and the platform, waiting while any is unknown
+        const missing = ObjectTypePool.of(KNOWN_TYPES).missing(described);
+        const outside = missing.map((reference) => resolve(reference));
+        if (outside.some((each) => each === undefined)) {
+            return undefined;
+        }
+        const resolved = outside.filter((each) => each !== undefined);
+
+        // key the declaration by the image and each outside type's identity and release
+        const key = [
+            image,
+            ...resolved
+                .map(
+                    (each) =>
+                        `${ObjectTypeReference.key(each.typeReference)} ${each.package.version}`,
+                )
+                .toSorted(),
+        ].join("\n");
+
+        // declare them once per key, forgetting a failed declaration
+        const declared = await this.#types.take(key, () => {
+            const declaring = this.scope.span("destack.machine.types", {}, async () =>
+                ObjectTypePool.of([...KNOWN_TYPES, ...resolved]).declare(described),
+            );
+            declaring.catch(() => this.#types.delete(key));
+
+            return declaring;
+        });
+
+        // answer the root build's own types, its dependencies' left to their own installations
+        const root = BuildManifest.package(await this.builds.get(read.root));
+
+        return declared.filter((type) => type.package.id === root.id);
     }
 
     /** Pull the images of the releases the machine links once, by package name. */
