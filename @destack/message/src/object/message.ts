@@ -240,14 +240,14 @@ export const message = defineObject(
             else if (target.to.channel !== "desktop" || target.status !== "sent") {
                 throw MessageError.of(
                     "MESSAGE_BLOCKED",
-                    `cannot receive message '${target.id}': it is not a sent desktop message`,
+                    `cannot receive message '${target.id}': not a sent desktop message`,
                 );
             }
             // refuse any caller but the client it shows on
             else if (call.caller.credential?.client !== target.to.client) {
                 throw MessageError.of(
                     "CLIENT_DENIED",
-                    `message '${target.id}' is forbidden: it shows on another client`,
+                    `message '${target.id}' is forbidden: shows on another client`,
                 );
             }
 

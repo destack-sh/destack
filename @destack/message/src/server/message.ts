@@ -88,7 +88,7 @@ export function implementMessage(options: MessageOptions) {
                 else if (ciphertext === undefined) {
                     throw MessageError.of(
                         "CONTENT_REQUIRED",
-                        `encrypted content is required: a message on ${to.channel} is missing it`,
+                        `encrypted ${to.channel} content is required`,
                     );
                 }
 

@@ -45,15 +45,15 @@ const ANSWERS: readonly TestMailAnswer[] = [
     MailError.of("PROVIDER_EXHAUSTED", "sending rate exceeds the SES limit", {
         data: { awsCode: "Throttling" },
     }),
-    MailError.of("CREDENTIALS_UNAVAILABLE", "SES credential is unavailable: it expired", {
+    MailError.of("CREDENTIALS_UNAVAILABLE", "SES credential is unavailable: expired", {
         data: { awsCode: "ExpiredTokenException" },
     }),
     MailError.of("PROVIDER_UNAVAILABLE", "SES is unavailable", { data: {} }),
     MailError.of("PROVIDER_UNREACHABLE", "could not connect to SES"),
-    MailError.of("MESSAGE_INVALID", "sender address is invalid: it is unverified", {
+    MailError.of("MESSAGE_INVALID", "sender address is invalid: unverified", {
         data: { awsCode: "MessageRejected" },
     }),
-    MailError.of("ADDRESS_INVALID", "address is invalid: it is not a dot-atom addr-spec"),
+    MailError.of("ADDRESS_INVALID", "address is invalid: not a dot-atom addr-spec"),
 ];
 
 /** Send one email message through a transport answering as scripted, reading the outcome. */
@@ -130,7 +130,7 @@ test("read transport refusals as outcomes", async () => {
                 refusal: {
                     reason: "CREDENTIALS_UNAVAILABLE",
                     code: "ExpiredTokenException",
-                    message: "SES credential is unavailable: it expired",
+                    message: "SES credential is unavailable: expired",
                 },
             },
             {
@@ -146,14 +146,14 @@ test("read transport refusals as outcomes", async () => {
                 refusal: {
                     reason: "MESSAGE_INVALID",
                     code: "MessageRejected",
-                    message: "sender address is invalid: it is unverified",
+                    message: "sender address is invalid: unverified",
                 },
             },
             {
                 kind: "failed",
                 refusal: {
                     reason: "ADDRESS_INVALID",
-                    message: "address is invalid: it is not a dot-atom addr-spec",
+                    message: "address is invalid: not a dot-atom addr-spec",
                 },
             },
         ],

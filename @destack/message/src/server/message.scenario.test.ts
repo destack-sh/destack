@@ -33,7 +33,7 @@ const THROTTLED = MailError.of("PROVIDER_EXHAUSTED", "sending rate exceeds the S
 });
 
 /** A refusal for good of an unverified address. */
-const REJECTED = MailError.of("MESSAGE_INVALID", "sender address is invalid: it is unverified", {
+const REJECTED = MailError.of("MESSAGE_INVALID", "sender address is invalid: unverified", {
     data: { awsCode: "MessageRejected" },
 });
 
@@ -193,12 +193,12 @@ test("show desktop messages", async () => {
             [
                 "PRECONDITION_FAILED",
                 "MESSAGE_BLOCKED",
-                `cannot receive message '${email}': it is not a sent desktop message`,
+                `cannot receive message '${email}': not a sent desktop message`,
             ],
             [
                 "FORBIDDEN",
                 "CLIENT_DENIED",
-                `message '${foreign}' is forbidden: it shows on another client`,
+                `message '${foreign}' is forbidden: shows on another client`,
             ],
         ],
         desktop: { status: "delivered", ciphertext: null },
@@ -213,11 +213,7 @@ test("refuse empty pushes", async () => {
         await refusal(fixture.send(to)),
         await refusal(fixture.send({ ...to, client: CLIENT })),
     ]).toEqual([
-        [
-            "BAD_REQUEST",
-            "CONTENT_REQUIRED",
-            "encrypted content is required: a message on push is missing it",
-        ],
+        ["BAD_REQUEST", "CONTENT_REQUIRED", "encrypted push content is required"],
         [
             "NOT_FOUND",
             "RECIPIENT_GONE_NOT_FOUND",
