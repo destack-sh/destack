@@ -114,14 +114,14 @@ export const Jwe = {
         if (refused !== undefined) {
             throw IdentityError.of(
                 "CIPHERTEXT_INVALID",
-                `ciphertext header is invalid: it has '${refused}'`,
+                `ciphertext header is invalid: has '${refused}'`,
             );
         }
         const parsed = JweHeader.safeParse(members);
         if (!parsed.success) {
             throw IdentityError.of(
                 "CIPHERTEXT_INVALID",
-                "ciphertext is invalid: it has an invalid header",
+                "ciphertext is invalid: has an invalid header",
             );
         }
         const header = parsed.data;
@@ -349,10 +349,7 @@ function segments(compact: string): readonly [string, string, string, string, st
         body === undefined ||
         tag === undefined
     ) {
-        throw IdentityError.of(
-            "CIPHERTEXT_INVALID",
-            "ciphertext is invalid: it is not a compact JWE",
-        );
+        throw IdentityError.of("CIPHERTEXT_INVALID", "ciphertext is invalid: not a compact JWE");
     }
 
     return [header, key, iv, body, tag];

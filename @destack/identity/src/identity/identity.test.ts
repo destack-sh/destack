@@ -41,6 +41,6 @@ test("refuse non-operations", async () => {
     expect(await refusal(() => IdentityOperation.read("eyJhbGciOiJub25lIn0.e30."))).toEqual([
         "BAD_REQUEST",
         "OPERATION_INVALID",
-        "operation is invalid: it is not an identity operation",
+        "operation is invalid: not an identity operation",
     ]);
 });

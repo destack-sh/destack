@@ -37,7 +37,7 @@ export const Jwks = {
             if (found === undefined) {
                 throw IdentityError.of(
                     "KEY_UNAUTHENTICATED",
-                    "authentication required: no key of the set signed the token",
+                    "authentication required: unknown token signer",
                 );
             }
 
@@ -57,9 +57,13 @@ export const Jwks = {
                 const reasons = settled.flatMap((each): unknown[] =>
                     each.status === "rejected" ? [each.reason] : [],
                 );
-                throw IdentityError.of("KEY_INVALID", "key set is invalid: no key of it imports", {
-                    cause: new AggregateError(reasons),
-                });
+                throw IdentityError.of(
+                    "KEY_INVALID",
+                    "key set is invalid: missing importable key",
+                    {
+                        cause: new AggregateError(reasons),
+                    },
+                );
             }
 
             return keys;
@@ -77,7 +81,7 @@ export const Jwks = {
         if (url.protocol !== "https:" && !(url.protocol === "http:" && isLoopback)) {
             throw IdentityError.of(
                 "KEY_SET_INVALID",
-                `key set '${url.href}' is invalid: it requires HTTPS outside loopback`,
+                `key set '${url.href}' is invalid: requires HTTPS outside loopback`,
             );
         }
 

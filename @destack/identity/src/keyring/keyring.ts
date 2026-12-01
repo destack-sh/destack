@@ -230,7 +230,7 @@ export class LocalKeyring implements Keyring {
         if (keyId === undefined || !VERSION.test(keyId)) {
             throw IdentityError.of(
                 "CIPHERTEXT_INVALID",
-                "ciphertext is invalid: it does not reference a root key version",
+                "ciphertext is invalid: does not reference a root key version",
             );
         }
 

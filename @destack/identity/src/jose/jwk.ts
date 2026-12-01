@@ -45,14 +45,14 @@ export const Jwk = Object.assign(jwkSchema, {
         if (members === undefined) {
             throw IdentityError.of(
                 "KEY_INVALID",
-                `key type '${jwk.kty}' is invalid: it has no thumbprint`,
+                `key type '${jwk.kty}' is invalid: missing thumbprint`,
             );
         }
         const missing = members.find((member) => typeof jwk[member] !== "string");
         if (missing !== undefined) {
             throw IdentityError.of(
                 "KEY_INVALID",
-                `'${jwk.kty}' key is invalid: it has no '${missing}'`,
+                `'${jwk.kty}' key is invalid: missing '${missing}'`,
             );
         }
         const ordered = Object.fromEntries(members.map((member) => [member, jwk[member]]));

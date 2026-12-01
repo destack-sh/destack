@@ -209,7 +209,7 @@ export class AwsKms {
         } catch (error) {
             throw IdentityError.of(
                 "KMS_UNAVAILABLE",
-                `KMS at '${endpoint}' is unavailable: it did not respond`,
+                `KMS at '${endpoint}' is unavailable: did not respond`,
                 {
                     cause: error,
                 },

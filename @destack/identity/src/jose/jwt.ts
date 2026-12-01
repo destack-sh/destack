@@ -102,7 +102,7 @@ export const Jwt = {
             if (!(claim in claims)) {
                 throw IdentityError.of(
                     "CLAIM_UNAUTHENTICATED",
-                    `authentication required: the token has no '${claim}' claim`,
+                    `authentication required: missing '${claim}' claim`,
                 );
             }
         }
@@ -125,7 +125,7 @@ export const Jwt = {
             if (claims.iat === undefined) {
                 throw IdentityError.of(
                     "CLAIM_UNAUTHENTICATED",
-                    "authentication required: the token has no iat claim",
+                    "authentication required: missing iat claim",
                 );
             } else if (now - claims.iat > options.maxTokenAge + tolerance) {
                 throw IdentityError.of(

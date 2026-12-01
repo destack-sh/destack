@@ -68,7 +68,7 @@ export const PublicKey = Object.assign(publicKey, {
         try {
             return await crypto.importKey("jwk", key, algorithm, false, ["verify"]);
         } catch (error) {
-            throw IdentityError.of("KEY_INVALID", "public key is invalid: it does not import", {
+            throw IdentityError.of("KEY_INVALID", "public key is invalid: does not import", {
                 cause: error,
             });
         }

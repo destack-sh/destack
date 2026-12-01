@@ -100,12 +100,12 @@ test("refuse invalid tokens", async () => {
         hmac: [
             "UNAUTHORIZED",
             "KEY_UNAUTHENTICATED",
-            "authentication required: no key of the set signed the token",
+            "authentication required: unknown token signer",
         ],
         other: [
             "UNAUTHORIZED",
             "KEY_UNAUTHENTICATED",
-            "authentication required: no key of the set signed the token",
+            "authentication required: unknown token signer",
         ],
         forged: [
             "UNAUTHORIZED",
@@ -227,7 +227,7 @@ test("fetch key sets securely", async () => {
         plain: [
             "BAD_REQUEST",
             "KEY_SET_INVALID",
-            "key set 'http://issuer.test/keys' is invalid: it requires HTTPS outside loopback",
+            "key set 'http://issuer.test/keys' is invalid: requires HTTPS outside loopback",
         ],
     });
 });
@@ -288,7 +288,7 @@ test("cache remote key sets", async () => {
         1,
         1,
         2,
-        "authentication required: no key of the set signed the token",
+        "authentication required: unknown token signer",
         2,
         1,
         3,
@@ -388,11 +388,7 @@ test("sign with PEM keys", async () => {
             ["RS256", "assertion"],
         ],
         signature: 96,
-        refused: [
-            "BAD_REQUEST",
-            "KEY_INVALID",
-            "key is invalid: it is not a PKCS #8 PEM private key",
-        ],
+        refused: ["BAD_REQUEST", "KEY_INVALID", "key is invalid: not a PKCS #8 PEM private key"],
     });
 });
 
@@ -441,30 +437,30 @@ test("refuse weak keys", async () => {
         short: [
             "BAD_REQUEST",
             "KEY_INVALID",
-            "'RS256' key is invalid: it has 1024 bits, below 2048 bits",
+            "'RS256' key is invalid: has 1024 bits, below 2048 bits",
         ],
         secret: [
             "BAD_REQUEST",
             "KEY_INVALID",
-            "'HS256' key is invalid: it has 128 bits, below 256 bits",
+            "'HS256' key is invalid: has 128 bits, below 256 bits",
         ],
-        unfitting: ["BAD_REQUEST", "KEY_INVALID", "key is invalid: it does not sign 'ES256'"],
-        encryption: ["BAD_REQUEST", "KEY_INVALID", "key is invalid: it is not an 'ES256' key"],
+        unfitting: ["BAD_REQUEST", "KEY_INVALID", "key is invalid: does not sign 'ES256'"],
+        encryption: ["BAD_REQUEST", "KEY_INVALID", "key is invalid: not an 'ES256' key"],
         confused: [
             "UNAUTHORIZED",
             "ALGORITHM_UNAUTHENTICATED",
-            "authentication required: no key verifies algorithm 'HS256'",
+            "authentication required: unknown algorithm 'HS256'",
         ],
         critical: [
             "UNAUTHORIZED",
             "TOKEN_UNAUTHENTICATED",
             "authentication required: the token marks an extension critical",
         ],
-        thumbprint: ["BAD_REQUEST", "KEY_INVALID", "'EC' key is invalid: it has no 'y'"],
+        thumbprint: ["BAD_REQUEST", "KEY_INVALID", "'EC' key is invalid: missing 'y'"],
         prototype: [
             "BAD_REQUEST",
             "KEY_INVALID",
-            "key type 'toString' is invalid: it has no thumbprint",
+            "key type 'toString' is invalid: missing thumbprint",
         ],
     });
 });
@@ -506,10 +502,10 @@ test("refuse invalid JWE headers", async () => {
         management: await refusal(Jwe.decrypt(compact, recipient.privateKey, world.crypto)),
     }).toEqual({
         members: [
-            ["BAD_REQUEST", "CIPHERTEXT_INVALID", "ciphertext header is invalid: it has 'crit'"],
-            ["BAD_REQUEST", "CIPHERTEXT_INVALID", "ciphertext header is invalid: it has 'zip'"],
-            ["BAD_REQUEST", "CIPHERTEXT_INVALID", "ciphertext header is invalid: it has 'apu'"],
-            ["BAD_REQUEST", "CIPHERTEXT_INVALID", "ciphertext header is invalid: it has 'apv'"],
+            ["BAD_REQUEST", "CIPHERTEXT_INVALID", "ciphertext header is invalid: has 'crit'"],
+            ["BAD_REQUEST", "CIPHERTEXT_INVALID", "ciphertext header is invalid: has 'zip'"],
+            ["BAD_REQUEST", "CIPHERTEXT_INVALID", "ciphertext header is invalid: has 'apu'"],
+            ["BAD_REQUEST", "CIPHERTEXT_INVALID", "ciphertext header is invalid: has 'apv'"],
         ],
         tag: [
             "BAD_REQUEST",
@@ -569,7 +565,7 @@ test("refuse stale or untyped tokens", async () => {
         required: [
             "UNAUTHORIZED",
             "CLAIM_UNAUTHENTICATED",
-            "authentication required: the token has no 'jti' claim",
+            "authentication required: missing 'jti' claim",
         ],
     });
 });

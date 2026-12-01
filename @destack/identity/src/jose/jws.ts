@@ -95,7 +95,7 @@ export const Jws = {
         if (fitting.length === 0) {
             throw IdentityError.of(
                 "ALGORITHM_UNAUTHENTICATED",
-                `authentication required: no key verifies algorithm '${algorithm}'`,
+                `authentication required: unknown algorithm '${algorithm}'`,
             );
         }
 
@@ -144,10 +144,7 @@ export const Jws = {
     async importJwk(jwk: Jwk, algorithm: JwsAlgorithm, crypto: Crypto): Promise<CryptoKey> {
         // refuse a key of another type, curve or algorithm
         if (!Jwk.fits(jwk, algorithm)) {
-            throw IdentityError.of(
-                "KEY_INVALID",
-                `key is invalid: it is not an '${algorithm}' key`,
-            );
+            throw IdentityError.of("KEY_INVALID", `key is invalid: not an '${algorithm}' key`);
         }
 
         // sign and verify with a secret, sign with a private key, and verify with a public one
@@ -165,10 +162,7 @@ export const Jws = {
         // read the PEM's base64 body, refusing another label
         const body = PKCS8_PEM.exec(pem.trim())?.[1];
         if (body === undefined) {
-            throw IdentityError.of(
-                "KEY_INVALID",
-                "key is invalid: it is not a PKCS #8 PEM private key",
-            );
+            throw IdentityError.of("KEY_INVALID", "key is invalid: not a PKCS #8 PEM private key");
         }
 
         // decode its DER for signing
@@ -176,7 +170,7 @@ export const Jws = {
         try {
             der = Uint8Array.fromBase64(body.replaceAll(/\s/gu, ""));
         } catch (error) {
-            throw IdentityError.of("KEY_INVALID", "PEM body is invalid: it is not base64", {
+            throw IdentityError.of("KEY_INVALID", "PEM body is invalid: not base64", {
                 cause: error,
             });
         }
@@ -196,7 +190,7 @@ async function signingKey(
 ): Promise<CryptoKey> {
     // refuse a key of another algorithm
     if (!fits(key, algorithm)) {
-        throw IdentityError.of("KEY_INVALID", `key is invalid: it does not sign '${algorithm}'`);
+        throw IdentityError.of("KEY_INVALID", `key is invalid: does not sign '${algorithm}'`);
     }
 
     return key instanceof Uint8Array ? importSecret(key, algorithm, "sign", crypto) : key;
@@ -222,7 +216,7 @@ async function checkKey(imported: Promise<CryptoKey>, algorithm: JwsAlgorithm): 
     try {
         key = await imported;
     } catch (error) {
-        throw IdentityError.of("KEY_INVALID", `'${algorithm}' key is invalid: it does not import`, {
+        throw IdentityError.of("KEY_INVALID", `'${algorithm}' key is invalid: does not import`, {
             cause: error,
         });
     }
@@ -238,7 +232,7 @@ async function checkKey(imported: Promise<CryptoKey>, algorithm: JwsAlgorithm): 
     if (bits !== undefined && bits < least) {
         throw IdentityError.of(
             "KEY_INVALID",
-            `'${algorithm}' key is invalid: it has ${bits} bits, below ${least} bits`,
+            `'${algorithm}' key is invalid: has ${bits} bits, below ${least} bits`,
         );
     }
 

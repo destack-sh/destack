@@ -49,7 +49,7 @@ export const IdentityOperation = Object.assign(identityOperation, {
         if (alg === undefined) {
             throw IdentityError.of(
                 "KEY_INVALID",
-                "rotation key is invalid: it is not an Ed25519 or P-256 key",
+                "rotation key is invalid: not an Ed25519 or P-256 key",
             );
         }
         const payload = new TextEncoder().encode(JSON.stringify(operation));
@@ -63,7 +63,7 @@ export const IdentityOperation = Object.assign(identityOperation, {
         if (!claims.success) {
             throw IdentityError.of(
                 "OPERATION_INVALID",
-                "operation is invalid: it is not an identity operation",
+                "operation is invalid: not an identity operation",
             );
         }
 
