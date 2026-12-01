@@ -549,7 +549,7 @@ async function requireReplaced(
             const name = row.relation ?? "owner";
             throw AccessError.of(
                 "RELATIONSHIP_BLOCKED",
-                `cannot remove '${name}' of ${relationship.object.type} '${relationship.object.id}': it is the last one`,
+                `cannot remove '${name}' of ${relationship.object.type} '${relationship.object.id}': the last one`,
             );
         }
     }
@@ -578,7 +578,7 @@ async function requireRemaining(
         const name = row.relation ?? "owner";
         throw AccessError.of(
             "RELATIONSHIP_BLOCKED",
-            `cannot remove '${name}' of ${relationship.object.type} '${relationship.object.id}': it is the last one`,
+            `cannot remove '${name}' of ${relationship.object.type} '${relationship.object.id}': the last one`,
         );
     }
 }

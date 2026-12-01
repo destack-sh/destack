@@ -103,7 +103,7 @@ test("authenticate machine assertions once", async () => {
             [
                 "UNAUTHORIZED",
                 "ASSERTION_KEY_UNAUTHENTICATED",
-                "authentication required: assertion has no standing key",
+                "authentication required: missing standing key",
             ],
             ["UNAUTHORIZED", "ASSERTION_UNAUTHENTICATED", "invalid assertion"],
             ["UNAUTHORIZED", "ASSERTION_UNAUTHENTICATED", "invalid assertion"],

@@ -60,7 +60,7 @@ export const Assertion = {
         if (algorithm === undefined) {
             throw AccessError.of(
                 "KEYS_BLOCKED",
-                "cannot use the assertion key: it has no signing algorithm",
+                "cannot use the assertion key: missing signing algorithm",
             );
         }
         const issuedAt = Math.floor(now / 1000);
@@ -103,7 +103,7 @@ export class AssertionVerifier {
         if (key === undefined) {
             throw AccessError.of(
                 "ASSERTION_KEY_UNAUTHENTICATED",
-                "authentication required: assertion has no standing key",
+                "authentication required: missing standing key",
             );
         }
 

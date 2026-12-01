@@ -434,7 +434,7 @@ export const Role = {
                 if (bindings.length > 0) {
                     throw AccessError.of(
                         "ROLE_BLOCKED",
-                        "cannot delete the role: it is still bound or included",
+                        "cannot delete the role: still bound or included",
                     );
                 }
 

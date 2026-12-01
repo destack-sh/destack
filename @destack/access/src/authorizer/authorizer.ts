@@ -190,7 +190,7 @@ export class Authorizer {
         ) {
             throw AccessError.of(
                 "SUBJECT_INVALID",
-                `subject is invalid: relation '${request.relation}' does not accept it`,
+                `subject is invalid: wrong type for relation '${request.relation}'`,
             );
         }
         // refuse a wildcard as a role's subject
@@ -225,7 +225,7 @@ export class Authorizer {
         } else if (expiresAt !== null && (!Number.isFinite(expiresAt) || expiresAt <= now)) {
             throw AccessError.of(
                 "RELATIONSHIP_EXPIRY_INVALID",
-                "relationship expiry is invalid: it must be in the future",
+                "relationship expiry is invalid: must be in the future",
             );
         }
     }
@@ -608,7 +608,7 @@ export class Authorizer {
         else if (access.isSuspended && (await allows(access.active()))) {
             return AccessError.of(
                 "SCOPE_DENIED",
-                `scope '${access.scope}' is forbidden: it is suspended`,
+                `scope '${access.scope}' is forbidden: suspended`,
             );
         }
 
@@ -832,7 +832,7 @@ export class Authorizer {
         if (permission.packageId !== target.packageId || permission.type !== target.type) {
             throw AccessError.of(
                 "PERMISSION_TYPE_INVALID",
-                "permission is invalid: it must belong to the object's type",
+                "permission is invalid: must belong to the object's type",
             );
         }
         const mapping = this.schema.requireMapping(target);

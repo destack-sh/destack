@@ -180,10 +180,7 @@ export class Access {
     ): Promise<Access> {
         // reject invalid request time before reading expiring records
         if (!Number.isFinite(context.now)) {
-            throw AccessError.of(
-                "REQUEST_TIME_INVALID",
-                "request time is invalid: it must be finite",
-            );
+            throw AccessError.of("REQUEST_TIME_INVALID", "request time is invalid: must be finite");
         }
 
         // read the chain, unless the caller read it in the same snapshot already

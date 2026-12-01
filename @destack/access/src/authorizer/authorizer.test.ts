@@ -457,7 +457,7 @@ databaseTest(
         ).toEqual([
             "BAD_REQUEST",
             "PAGE_INVALID",
-            "invitation page limit is invalid: it must be 1 to 100",
+            "invitation page limit is invalid: must be 1 to 100",
         ]);
         expect(
             await refusal(
@@ -561,7 +561,7 @@ databaseTest(
         ).toEqual([
             "FORBIDDEN",
             "INVITATION_ADDRESSEE_DENIED",
-            "invitation is forbidden: it is addressed to someone else",
+            "invitation is forbidden: addressed to someone else",
         ]);
         const agent = principal.installation.reference("personal", "assistant");
         expect(
@@ -588,7 +588,7 @@ databaseTest(
         ).toEqual([
             "FORBIDDEN",
             "INVITATION_ADDRESSEE_DENIED",
-            "invitation is forbidden: it is addressed to someone else",
+            "invitation is forbidden: addressed to someone else",
         ]);
         await Authorization.run(
             authorizer,
@@ -755,7 +755,7 @@ databaseTest(
             delegateScopes: ["personal", "personal"],
             refusals: [
                 "AUTHORITY_DENIED: authority is forbidden: a principal can grant only its own authority",
-                "DELEGATE_DENIED: grant is forbidden: it needs one other principal as delegate",
+                "DELEGATE_DENIED: grant is forbidden: needs one other principal as delegate",
             ],
         });
     },
@@ -811,9 +811,9 @@ databaseTest(
         }).toEqual({
             grants: [later.id],
             caller: [alice.subject, [assistant], [Grant.claim(later)]],
-            lapsed: "GRANT_DENIED: user 'alice' is forbidden: installation 'assistant' has no grant to act for it",
+            lapsed: "GRANT_DENIED: user 'alice' is forbidden: missing grant for installation 'assistant'",
             unlinked:
-                "GRANT_DENIED: installation 'assistant' is forbidden: installation 'subagent' has no grant to act for it",
+                "GRANT_DENIED: installation 'assistant' is forbidden: missing grant for installation 'subagent'",
         });
     },
 );
@@ -1323,7 +1323,7 @@ databaseTest(
             );
         const refused = AccessError.of(
             "SUBJECT_OUTSIDE_CHAIN_DENIED",
-            "subject 'group#member' in 'account-2' is forbidden: it is outside the scope chain of 'personal'",
+            "subject 'group#member' in 'account-2' is forbidden: outside the scope chain of 'personal'",
         );
         await expect(share("account-2")).rejects.toEqual(refused);
         await expect(create()).rejects.toEqual(refused);
@@ -3037,7 +3037,7 @@ test("refuse suspended readers", async () => {
         return refused?.message;
     };
     expect([await refuse(bob), await refuse(alice)]).toEqual([
-        "scope 'suspended' is forbidden: it is suspended",
+        "scope 'suspended' is forbidden: suspended",
         undefined,
     ]);
 });

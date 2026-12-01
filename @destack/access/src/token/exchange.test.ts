@@ -52,7 +52,7 @@ test("ask the egress to act", () => {
         none: {},
     });
     expect(malformed).toThrow(
-        `header '${Exchange.header}' is invalid: it must be a token exchange header`,
+        `header '${Exchange.header}' is invalid: must be a token exchange header`,
     );
 });
 

@@ -342,7 +342,7 @@ test("keep required relationships", async () => {
     const last = [
         "PRECONDITION_FAILED",
         "RELATIONSHIP_BLOCKED",
-        "cannot remove 'root' of account 'account-1': it is the last one",
+        "cannot remove 'root' of account 'account-1': the last one",
     ];
     expect({ refused, lapsing, emptied, roots }).toEqual({
         refused: last,
@@ -508,8 +508,7 @@ test("store declared relationships", async () => {
             Relationship.revoke(node.reference("personal", "c"), released, authorization),
         ),
     );
-    const message =
-        "cannot change 'relationship': it is managed by its declaration, so detach it first";
+    const message = "cannot change 'relationship': managed by its declaration, so detach it first";
     expect({ refused, moved: moved.map(([objectId]) => objectId), kept, revoked }).toEqual({
         refused: [
             ["PRECONDITION_FAILED", "DECLARATION_BLOCKED", message],

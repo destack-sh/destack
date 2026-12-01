@@ -89,7 +89,7 @@ export const Invitation = {
         if (!Number.isInteger(page.limit) || page.limit < 1 || page.limit > INVITATION_PAGE) {
             throw AccessError.of(
                 "PAGE_INVALID",
-                `invitation page limit is invalid: it must be 1 to ${INVITATION_PAGE}`,
+                `invitation page limit is invalid: must be 1 to ${INVITATION_PAGE}`,
             );
         }
 
@@ -130,7 +130,7 @@ export const Invitation = {
         if (row.status !== "pending") {
             throw AccessError.of(
                 "INVITATION_BLOCKED",
-                `cannot accept the invitation: it is ${row.status}`,
+                `cannot accept the invitation: ${row.status}`,
             );
         }
 
@@ -260,7 +260,7 @@ export const Invitation = {
                 if (!Number.isFinite(expiresAt) || expiresAt <= context.now) {
                     throw AccessError.of(
                         "INVITATION_EXPIRY_INVALID",
-                        "invitation expiry is invalid: it must be in the future",
+                        "invitation expiry is invalid: must be in the future",
                     );
                 }
 
@@ -273,7 +273,7 @@ export const Invitation = {
                     ) {
                         throw AccessError.of(
                             "INVITATION_SUBJECT_DENIED",
-                            "invitation subject is forbidden: it must be one principal",
+                            "invitation subject is forbidden: must be one principal",
                         );
                     }
                     await authorization.authorizeGrant(invited);
@@ -315,10 +315,7 @@ export const Invitation = {
                 const context = authorization.context();
                 const invitation = await Invitation.read(authorization.transaction, id);
                 if (invitation.expiresAt <= context.now) {
-                    throw AccessError.of(
-                        "INVITATION_DENIED",
-                        "invitation is forbidden: it expired",
-                    );
+                    throw AccessError.of("INVITATION_DENIED", "invitation is forbidden: expired");
                 }
 
                 // require a grantor for a request
@@ -339,7 +336,7 @@ export const Invitation = {
                     } else if (!Invitation.addresses(invitation, accepting, context)) {
                         throw AccessError.of(
                             "INVITATION_ADDRESSEE_DENIED",
-                            "invitation is forbidden: it is addressed to someone else",
+                            "invitation is forbidden: addressed to someone else",
                         );
                     }
                     subject = accepting;
@@ -458,10 +455,7 @@ async function settle(
         .read(accessInvitation)
         .findFirst({ where: { id: Invitation.id(id) } });
     if (row === undefined || row.status !== "pending") {
-        throw AccessError.of(
-            "INVITATION_BLOCKED",
-            "cannot accept the invitation: it is no longer pending",
-        );
+        throw AccessError.of("INVITATION_BLOCKED", "cannot accept the invitation: not pending");
     }
 
     // mark it settled

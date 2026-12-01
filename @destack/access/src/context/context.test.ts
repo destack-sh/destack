@@ -27,11 +27,7 @@ test("roundtrip forwarded callers", async () => {
     // read back the forwarded and absent callers, and refuse a header that is not a JSON caller
     const read = Caller.forwarded(new Request("http://runner.test", { headers }));
     const absent = Caller.forwarded(new Request("http://runner.test"));
-    const malformed = [
-        "BAD_REQUEST",
-        "CALLER_INVALID",
-        "forwarded caller is invalid: it is malformed",
-    ];
+    const malformed = ["BAD_REQUEST", "CALLER_INVALID", "forwarded caller is invalid: malformed"];
 
     expect([read, absent, await refusedHeader("{}"), await refusedHeader("{")]).toEqual([
         { caller: alice, credential: session },

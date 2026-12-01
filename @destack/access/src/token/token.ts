@@ -403,7 +403,7 @@ function requireDeployments(
     ) {
         throw AccessError.of(
             "WORKLOAD_IDENTITY_UNAUTHENTICATED",
-            "authentication required: workload token has a deployment of no asserted subject",
+            "authentication required: missing deployment subject",
         );
     }
 }

@@ -150,7 +150,7 @@ export const Manager = {
         ) {
             throw AccessError.of(
                 "DECLARATION_BLOCKED",
-                `cannot change '${name}': it is managed by its declaration, so detach it first`,
+                `cannot change '${name}': managed by its declaration, so detach it first`,
             );
         }
     },

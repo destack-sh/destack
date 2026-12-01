@@ -499,7 +499,7 @@ export class Authorization {
         if (isOutside && !(await this.authorizer.chain.isHome(this.snapshot, subject.scope))) {
             throw AccessError.of(
                 "SUBJECT_OUTSIDE_CHAIN_DENIED",
-                `subject '${subject.type}#${subject.relation}' in '${subject.scope}' is forbidden: it is outside the scope chain of '${object.scope}'`,
+                `subject '${subject.type}#${subject.relation}' in '${subject.scope}' is forbidden: outside the scope chain of '${object.scope}'`,
             );
         }
     }
@@ -534,7 +534,7 @@ export class Authorization {
         ) {
             throw AccessError.of(
                 "OWNER_DENIED",
-                "role granting everything is forbidden: only owners can bind it",
+                "role granting everything is forbidden: owners only",
             );
         }
 
@@ -579,7 +579,7 @@ export class Authorization {
         if (grant === undefined) {
             throw AccessError.of(
                 "UNGRANTABLE_DENIED",
-                "relationship is forbidden: it cannot be granted",
+                "relationship is forbidden: cannot be granted",
             );
         }
 

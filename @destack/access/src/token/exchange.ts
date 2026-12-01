@@ -68,7 +68,7 @@ export const Exchange = {
         if (!asked.success) {
             throw AccessError.of(
                 "EXCHANGE_INVALID",
-                `header '${Exchange.header}' is invalid: it must be a token exchange header`,
+                `header '${Exchange.header}' is invalid: must be a token exchange header`,
             );
         }
 

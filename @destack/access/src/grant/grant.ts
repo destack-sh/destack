@@ -118,7 +118,7 @@ export const Grant = {
             if (live === undefined) {
                 throw AccessError.of(
                     "GRANT_DENIED",
-                    `${delegator.type} '${delegator.id}' is forbidden: ${delegate.type} '${delegate.id}' has no grant to act for it`,
+                    `${delegator.type} '${delegator.id}' is forbidden: missing grant for ${delegate.type} '${delegate.id}'`,
                 );
             }
             grants.push(Grant.claim(live));
@@ -200,12 +200,12 @@ export const Grant = {
             ) {
                 throw AccessError.of(
                     "DELEGATE_DENIED",
-                    "grant is forbidden: it needs one other principal as delegate",
+                    "grant is forbidden: needs one other principal as delegate",
                 );
             } else if (input.expiresAt !== undefined && input.expiresAt <= context.now) {
                 throw AccessError.of(
                     "GRANT_EXPIRY_INVALID",
-                    "grant expiry is invalid: it must be after its creation",
+                    "grant expiry is invalid: must be after its creation",
                 );
             }
             // let only a space let its delegate act for the actors whose changes invoke it there

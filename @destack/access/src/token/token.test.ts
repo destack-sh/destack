@@ -383,7 +383,7 @@ test("verify scoped tokens", async () => {
     const identity = [
         "UNAUTHORIZED",
         "WORKLOAD_IDENTITY_UNAUTHENTICATED",
-        "authentication required: workload token has a deployment of no asserted subject",
+        "authentication required: missing deployment subject",
     ];
     expect(chainRefusals).toEqual([
         [
@@ -490,7 +490,7 @@ test("verify scoped tokens", async () => {
     ).toEqual([
         "UNAUTHORIZED",
         "WORKLOAD_IDENTITY_UNAUTHENTICATED",
-        "authentication required: workload token has a deployment of no asserted subject",
+        "authentication required: missing deployment subject",
     ]);
 
     // accept the installation its space's key authenticated without a deployment, as its host forwards its writes

@@ -325,7 +325,7 @@ test("compose roles through includes", async () => {
     ).toEqual([
         "PRECONDITION_FAILED",
         "ROLE_BLOCKED",
-        "cannot delete the role: it is still bound or included",
+        "cannot delete the role: still bound or included",
     ]);
 });
 
@@ -662,11 +662,7 @@ test("protect the last owner", async () => {
                     ),
             ),
         ),
-    ).toEqual([
-        "FORBIDDEN",
-        "OWNER_DENIED",
-        "role granting everything is forbidden: only owners can bind it",
-    ]);
+    ).toEqual(["FORBIDDEN", "OWNER_DENIED", "role granting everything is forbidden: owners only"]);
 
     // leave at least one owner
     const [first] = await database
@@ -701,7 +697,7 @@ test("protect the last owner", async () => {
     ).toEqual([
         "PRECONDITION_FAILED",
         "RELATIONSHIP_BLOCKED",
-        "cannot remove 'owner' of space 'personal': it is the last one",
+        "cannot remove 'owner' of space 'personal': the last one",
     ]);
 });
 
@@ -1031,7 +1027,7 @@ test("manage declared roles", async () => {
         refused: [
             "PRECONDITION_FAILED",
             "DECLARATION_BLOCKED",
-            "cannot change 'role': it is managed by its declaration, so detach it first",
+            "cannot change 'role': managed by its declaration, so detach it first",
         ],
         changed: "done",
         retaken: ["CONFLICT", "ROLE_NAME_EXISTS", "role name already exists"],

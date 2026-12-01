@@ -1014,7 +1014,7 @@ export class AccessSchema {
             ) {
                 throw AccessError.of(
                     "DECLARATION_BROKEN",
-                    `transitive relation '${expression.relation}' is invalid: it must relate the type to itself`,
+                    `transitive relation '${expression.relation}' is invalid: must relate the type to itself`,
                 );
             } else if (
                 (expression.kind === "granters" || expression.kind === "readers") &&
@@ -1119,10 +1119,7 @@ export class AccessSchema {
             // accept a scope's contents, a relation, or a permission the object's relations decide
             if (subject.relation === CONTAINED) {
                 if (type.definition.scope !== true) {
-                    throw AccessError.of(
-                        "DECLARATION_BROKEN",
-                        `${type.name} is no scope: it contains nothing`,
-                    );
+                    throw AccessError.of("DECLARATION_BROKEN", `scope '${type.name}' is empty`);
                 }
             } else if (!Object.hasOwn(type.definition.relations, subject.relation)) {
                 this.deciding(type.permission(subject.relation));

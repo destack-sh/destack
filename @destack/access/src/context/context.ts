@@ -372,7 +372,7 @@ export const Caller = {
         // refuse a header that is not a JSON caller with its credential
         const parsed = Authentication.safeParse(JsonValue.parse(forwarded));
         if (!parsed.success) {
-            throw AccessError.of("CALLER_INVALID", "forwarded caller is invalid: it is malformed");
+            throw AccessError.of("CALLER_INVALID", "forwarded caller is invalid: malformed");
         }
 
         return parsed.data;
@@ -464,7 +464,7 @@ export const AccessContext = {
         if (value === undefined || (typeof value === "number" && !Number.isFinite(value))) {
             throw AccessError.of(
                 "ATTRIBUTE_INVALID",
-                `context attribute '${name}' is invalid: it is missing or does not match its schema`,
+                `context attribute '${name}' is invalid: missing or does not match its schema`,
             );
         }
 
