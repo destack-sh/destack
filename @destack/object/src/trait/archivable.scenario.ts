@@ -24,7 +24,7 @@ export const archiveIssues = defineScenario({
             step: {
                 call: "issue.create",
                 as: "alice",
-                input: { teamId: "$teams.0", title: "issue {n}" },
+                input: { team: { id: "$teams.0" }, title: "issue {n}" },
                 bind: "issues",
             },
         },
