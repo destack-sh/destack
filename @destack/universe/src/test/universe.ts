@@ -1,7 +1,7 @@
 import { PackageId } from "@destack/package";
 import { TestPlan } from "@destack/finance/test/plan";
 import { type FeatureGrant } from "@destack/finance/feature";
-import { financeShape, quota, type Quota } from "@destack/finance/object";
+import { Entitlement, quota, type Quota } from "@destack/finance/object";
 import { and, eq } from "@destack/db";
 import { UniverseOrigin } from "@destack/account/address";
 import { Bookmark } from "@destack/object/client";
@@ -535,7 +535,7 @@ export class TestUniverse implements AsyncDisposable {
     async grant(accountId: Identifier<"account">, granted: FeatureGrant): Promise<void> {
         // stand in for the replica of the platform home's rows
         const home = await this.platformHome();
-        const followed = { shape: financeShape, key: {}, scope: home };
+        const followed = Entitlement.shape("every", home);
         const { database } = this.storage;
         await TestPlan.grant(database, accountId, granted, followed, home, this.environment);
     }
@@ -548,7 +548,7 @@ export class TestUniverse implements AsyncDisposable {
         // stand in for the replica of the platform home's quota of the feature, replacing an earlier one
         const now = this.clock.now();
         const home = await this.platformHome();
-        await TestPlan.follow(this.storage.database, { shape: financeShape, key: {}, scope: home });
+        await TestPlan.follow(this.storage.database, Entitlement.shape("every", home));
         const { database } = this.storage;
         await database.transaction((transaction) =>
             transaction.log.asReplica(async () => {

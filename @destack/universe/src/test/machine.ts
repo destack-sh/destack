@@ -7,12 +7,12 @@ import { UniverseOrigin } from "@destack/account/address";
 import { Directory, MachineKey, Session } from "@destack/account/client";
 import { Bookmark, ObjectCollection } from "@destack/object/client";
 import { IdentityRegistry } from "@destack/account/identity";
-import { directoryShape, identityShape, machineShape } from "@destack/account/object";
+import { assignment, Identity } from "@destack/account/object";
 import accountPackage from "@destack/account/package";
 import { TestDatabase } from "@destack/db/test";
 import type { Clock, Environment } from "@destack/environment";
 import { LocalKeyring, MemoryKeychain } from "@destack/identity";
-import { type Fetch, Package, PackageMount, tablesOf } from "@destack/object";
+import { type Fetch, Package, PackageMount, type Shape, tablesOf } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { implementPackage, ObjectStore } from "@destack/object/server";
 import { TestObjectStore } from "@destack/object/test";
@@ -20,6 +20,9 @@ import { PackageVersion, type PackageId } from "@destack/package";
 import { Identifier, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import universePackage from "../package.ts";
+
+/** The universe's types a machine follows: the directory's, identities and assignments. */
+const MACHINE_FOLLOWS = [...Directory.objects, ...Identity.objects, assignment];
 
 /** A test machine's state beside its database: the keyring secrets of the spaces' keys. */
 export const MachineWorld = schema.object({
@@ -61,7 +64,7 @@ export class TestMachine implements AsyncDisposable {
         name: "machine",
         ...tablesOf({
             packages: [objectPackage],
-            follows: [directoryShape.at(), identityShape.at(), machineShape.at()],
+            follows: MACHINE_FOLLOWS,
             tables: [],
         }),
     });
@@ -151,7 +154,7 @@ export class TestMachine implements AsyncDisposable {
         ).connect(accountPackage, origin.origin);
 
         // follow the directory, the identities and the machine's assignments as the machine, into the given database or a new one
-        const follows = TestMachine.#follows(id);
+        const shapes = TestMachine.#shapes(id);
         const handle = Package.of(PackageVersion.of(universePackage), { objects: [] });
         const storage =
             options.storage ??
@@ -161,7 +164,12 @@ export class TestMachine implements AsyncDisposable {
             }));
         const replica = new ObjectStore({
             blobs: new MemoryBlobStorage(environment.crypto),
-            servers: [implementPackage(handle, { follows })],
+            servers: [
+                implementPackage(handle, {
+                    follows: MACHINE_FOLLOWS,
+                    shapes,
+                }),
+            ],
             chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
             principal: principal.machine.reference(Scope.universe.id, id),
             publisher: () => ({
@@ -259,12 +267,15 @@ export class TestMachine implements AsyncDisposable {
         return `machine-${id.slice(-12)}`;
     }
 
-    /** List the follows of a machine: the directory, the identities and its assignments. */
-    static #follows(id: Identifier<"machine">) {
+    /** List the shapes a machine follows: the directory, the identities and its assignments. */
+    static #shapes(id: Identifier<"machine">): readonly Shape[] {
         return [
-            directoryShape.at({ key: { scope: Scope.universe.id } }),
-            identityShape.at({ key: { scope: Scope.universe.id } }),
-            machineShape.at({ key: { scope: Scope.universe.id, machine: id } }),
+            Directory.shape(),
+            Identity.shape(),
+            {
+                scope: Scope.universe.id,
+                queries: [assignment.query({ where: { machine: { id } } })],
+            },
         ];
     }
 

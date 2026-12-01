@@ -13,7 +13,7 @@ import { IdentityKeystore, IdentityRegistry } from "@destack/account/identity";
 import { OAuthError } from "@destack/account/authentication";
 import { Bookmark } from "@destack/object/client";
 import { account, Account, claim, listing, Region } from "@destack/account/object";
-import { Entitlement, financeShape } from "@destack/finance/object";
+import { Entitlement } from "@destack/finance/object";
 import type { EntitlementUse } from "@destack/account/server";
 import registryPackage from "@destack/registry/package";
 import { packageObject } from "@destack/registry/object";
@@ -26,7 +26,7 @@ import { accountServer, DnsOverHttps, Platform } from "@destack/account/server";
 import type { Bucket } from "@destack/bucket";
 import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
 import type { Keyring } from "@destack/identity";
-import { call, type CallKey, type Fetch, PackageMount, tablesOf } from "@destack/object";
+import { call, type CallKey, type Fetch, PackageMount, Shape, tablesOf } from "@destack/object";
 import { ObjectConnectionHost, Health, Server } from "@destack/object/server";
 import objectServer, { implementPackage, ObjectStore } from "@destack/object/server";
 import { PackageVersion, PackageId, PackageRelease } from "@destack/package";
@@ -116,7 +116,7 @@ export class Universe implements AsyncDisposable {
         name: "account",
         ...tablesOf({
             packages: UNIVERSE_PACKAGES,
-            follows: [financeShape.at({ key: { scope: Scope.universe.id } })],
+            follows: Entitlement.objects,
             tables: [universeRow],
         }),
     });
@@ -288,18 +288,19 @@ export class Universe implements AsyncDisposable {
                     await Account.byHandle(database.snapshot(), handle),
                     "the platform's account",
                 );
-                const key = { scope: Account.home(platform.id) };
-                const plan = new Entitlement(database, accountId, { shape: financeShape, key });
+                const plan = new Entitlement(database, accountId, Account.home(platform.id));
 
                 return await plan.decide(use, clock.now());
             },
         });
 
         // follow those rows from the platform's home
-        const follows = [
-            financeShape.per(account, {
-                key: async (row) =>
-                    row.handle === handle ? { key: { scope: Account.home(row.id) } } : undefined,
+        const shapes = [
+            Shape.per(account, {
+                shape: async (row) =>
+                    row.handle === handle
+                        ? Entitlement.shape("every", Account.home(row.id))
+                        : undefined,
             }),
         ];
 
@@ -315,7 +316,11 @@ export class Universe implements AsyncDisposable {
                 entitlementWatches: Entitlement.watches,
             }),
             settingServer({ after: [] }),
-            implementPackage(universePackage, { objects: applied.objects, follows }),
+            implementPackage(universePackage, {
+                objects: applied.objects,
+                follows: Entitlement.objects,
+                shapes,
+            }),
         ];
         const store: ObjectStore = new ObjectStore({
             // open the version a value names, else the release the universe runs: the distribution's
