@@ -11,7 +11,7 @@ export const renameKeys = defineScenario({
     name: "renameKeys",
     description: t`Rename teams' keys and get the teams by their former keys, each verb within its statements.`,
     given: { examples: [trackerExample] },
-    parameters: { calls: 10 },
+    parameters: { calls: 10, warmup: 10 },
     when: [
         {
             operation: "team.create",
@@ -21,14 +21,14 @@ export const renameKeys = defineScenario({
         {
             operation: "team.update",
             times: "{calls}",
-            warmup: "{calls}",
+            warmup: "{warmup}",
             step: { call: "team.update", as: "alice", input: { id: "$teams.{n}", key: "new{n}" } },
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 14 }],
         },
         {
             operation: "team.get",
             times: "{calls}",
-            warmup: "{calls}",
+            warmup: "{warmup}",
             step: { call: "team.get", as: "alice", input: { id: "old{n}" } },
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 3 }],
         },

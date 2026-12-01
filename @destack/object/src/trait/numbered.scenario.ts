@@ -11,7 +11,7 @@ export const numberIssues = defineScenario({
     name: "numberIssues",
     description: t`Create issues numbered within a team and move them to another, each verb within its statements.`,
     given: { examples: [trackerExample] },
-    parameters: { calls: 10 },
+    parameters: { calls: 10, warmup: 10 },
     when: [
         {
             operation: "team.create",
@@ -21,7 +21,7 @@ export const numberIssues = defineScenario({
         {
             operation: "issue.create",
             times: "{calls}",
-            warmup: "{calls}",
+            warmup: "{warmup}",
             step: {
                 call: "issue.create",
                 as: "alice",
@@ -33,7 +33,7 @@ export const numberIssues = defineScenario({
         {
             operation: "issue.update",
             times: "{calls}",
-            warmup: "{calls}",
+            warmup: "{warmup}",
             step: {
                 call: "issue.update",
                 as: "alice",
@@ -42,5 +42,5 @@ export const numberIssues = defineScenario({
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 13 }],
         },
     ],
-    then: [{ observe: { count: "issue" }, is: 20 }],
+    then: [{ observe: { count: "issue" }, is: "{calls + warmup}" }],
 });

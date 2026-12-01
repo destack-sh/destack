@@ -42,13 +42,13 @@ export const typeIntoPages = defineScenario({
     name: "typeIntoPages",
     description: t`Type a sentence into empty pages, each edit within its statements.`,
     given: { examples: [trackerExample] },
-    parameters: { calls: 10 },
+    parameters: { calls: 10, warmup: 10 },
     when: [
         created,
         {
             operation: "page.edit",
             times: "{calls}",
-            warmup: "{calls}",
+            warmup: "{warmup}",
             step: typed,
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 15 }],
         },
@@ -63,14 +63,14 @@ export const typeInsideText = defineScenario({
     name: "typeInsideText",
     description: t`Type a word inside each page's earlier sentence, each edit within its statements.`,
     given: { examples: [trackerExample] },
-    parameters: { calls: 10 },
+    parameters: { calls: 10, warmup: 10 },
     when: [
         created,
         { times: PAGES, step: typed },
         {
             operation: "page.edit",
             times: "{calls}",
-            warmup: "{calls}",
+            warmup: "{warmup}",
             step: inside,
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 13 }],
         },
@@ -85,7 +85,7 @@ export const deletePieces = defineScenario({
     name: "deletePieces",
     description: t`Delete each page's quick, keeping the word another person typed inside it, each edit within its statements.`,
     given: { examples: [trackerExample] },
-    parameters: { calls: 10 },
+    parameters: { calls: 10, warmup: 10 },
     when: [
         created,
         { times: PAGES, step: typed },
@@ -93,7 +93,7 @@ export const deletePieces = defineScenario({
         {
             operation: "page.edit",
             times: "{calls}",
-            warmup: "{calls}",
+            warmup: "{warmup}",
             step: {
                 call: "page.edit",
                 as: "alice",

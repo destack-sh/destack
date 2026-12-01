@@ -11,12 +11,12 @@ export const runEachVerb = defineScenario({
     name: "runEachVerb",
     description: t`Create, get, list, update, nest and delete notebooks as one person, each verb within its statements.`,
     given: { examples: [notesExample] },
-    parameters: { calls: 10 },
+    parameters: { calls: 10, warmup: 10 },
     when: [
         {
             operation: "notebook.create",
             times: "{calls}",
-            warmup: "{calls}",
+            warmup: "{warmup}",
             step: {
                 call: "notebook.create",
                 as: "alice",
@@ -28,21 +28,21 @@ export const runEachVerb = defineScenario({
         {
             operation: "notebook.get",
             times: "{calls}",
-            warmup: "{calls}",
+            warmup: "{warmup}",
             step: { call: "notebook.get", as: "alice", input: { id: "$books.{n}" } },
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 2 }],
         },
         {
             operation: "notebook.list",
             times: "{calls}",
-            warmup: "{calls}",
+            warmup: "{warmup}",
             step: { call: "notebook.list", as: "alice", input: { limit: 20 } },
             then: [{ metric: { name: "db.client.operation.duration" }, count: 0 }],
         },
         {
             operation: "notebook.update",
             times: "{calls}",
-            warmup: "{calls}",
+            warmup: "{warmup}",
             step: {
                 call: "notebook.update",
                 as: "alice",
@@ -53,7 +53,7 @@ export const runEachVerb = defineScenario({
         {
             operation: "note.create",
             times: "{calls}",
-            warmup: "{calls}",
+            warmup: "{warmup}",
             step: {
                 call: "note.create",
                 as: "alice",
@@ -64,7 +64,7 @@ export const runEachVerb = defineScenario({
         {
             operation: "notebook.delete",
             times: "{calls}",
-            warmup: "{calls}",
+            warmup: "{warmup}",
             step: { call: "notebook.delete", as: "alice", input: { id: "$books.{n}" } },
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 12 }],
         },

@@ -11,12 +11,12 @@ export const predictAndConfirm = defineScenario({
     name: "predictAndConfirm",
     description: t`Create notebooks through a person's client, waiting for the prediction or the confirmation, and read them back.`,
     given: { examples: [notesExample] },
-    parameters: { calls: 10 },
+    parameters: { calls: 10, warmup: 10 },
     when: [
         {
             operation: "notebook.predict",
             times: "{calls}",
-            warmup: "{calls}",
+            warmup: "{warmup}",
             step: {
                 call: "notebook.create",
                 as: "alice",
@@ -28,7 +28,7 @@ export const predictAndConfirm = defineScenario({
         {
             operation: "notebook.confirm",
             times: "{calls}",
-            warmup: "{calls}",
+            warmup: "{warmup}",
             step: {
                 call: "notebook.create",
                 as: "alice",
@@ -40,7 +40,7 @@ export const predictAndConfirm = defineScenario({
         {
             operation: "notebook.read",
             times: "{calls}",
-            warmup: "{calls}",
+            warmup: "{warmup}",
             step: { query: "notebook", as: "alice" },
         },
     ],

@@ -11,7 +11,7 @@ export const archiveIssues = defineScenario({
     name: "archiveIssues",
     description: t`Archive issues, list them from the archive and unarchive them, each verb within its statements.`,
     given: { examples: [trackerExample] },
-    parameters: { calls: 10 },
+    parameters: { calls: 10, warmup: 10 },
     when: [
         {
             operation: "team.create",
@@ -20,7 +20,7 @@ export const archiveIssues = defineScenario({
         },
         {
             operation: "issue.create",
-            times: 20,
+            times: "{calls + warmup}",
             step: {
                 call: "issue.create",
                 as: "alice",
@@ -31,24 +31,24 @@ export const archiveIssues = defineScenario({
         {
             operation: "issue.archive",
             times: "{calls}",
-            warmup: "{calls}",
+            warmup: "{warmup}",
             step: { call: "issue.archive", as: "alice", input: { id: "$issues.{n}" } },
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 10 }],
         },
         {
             operation: "issue.list",
             times: "{calls}",
-            warmup: "{calls}",
+            warmup: "{warmup}",
             step: { call: "issue.list", as: "alice", input: { archived: "only", limit: 20 } },
             then: [{ metric: { name: "db.client.operation.duration" }, count: 0 }],
         },
         {
             operation: "issue.unarchive",
             times: "{calls}",
-            warmup: "{calls}",
+            warmup: "{warmup}",
             step: { call: "issue.unarchive", as: "alice", input: { id: "$issues.{n}" } },
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 9 }],
         },
     ],
-    then: [{ observe: { count: "issue" }, is: 20 }],
+    then: [{ observe: { count: "issue" }, is: "{calls + warmup}" }],
 });
