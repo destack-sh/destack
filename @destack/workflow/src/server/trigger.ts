@@ -390,14 +390,14 @@ export class TriggerServer<Input> {
         if (row === undefined) {
             throw WorkflowError.of(
                 "TRIGGER_UNAVAILABLE",
-                `trigger '${name}' is unavailable: it is not recorded yet`,
+                `trigger '${name}' is unavailable: not recorded yet`,
             );
         }
         // refuse a paused trigger
         else if (row.state === "paused") {
             throw WorkflowError.of(
                 "TRIGGER_UNAVAILABLE",
-                `trigger '${name}' is unavailable: it is paused`,
+                `trigger '${name}' is unavailable: paused`,
             );
         }
     }

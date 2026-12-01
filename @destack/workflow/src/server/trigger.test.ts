@@ -196,7 +196,7 @@ test("fire declared schedules once", async () => {
         refused: [
             "PRECONDITION_FAILED",
             "DECLARATION_BLOCKED",
-            `cannot change '${minutely.trigger.name}': it is managed by its declaration, so detach it first`,
+            `cannot change '${minutely.trigger.name}': managed by its declaration, so detach it first`,
         ],
     });
 });

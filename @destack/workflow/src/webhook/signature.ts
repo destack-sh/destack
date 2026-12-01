@@ -41,7 +41,7 @@ export const WebhookSignature = {
         try {
             return schema.json().parse(JSON.parse(body));
         } catch {
-            throw WorkflowError.of("BODY_INVALID", "webhook body is invalid: it must be JSON");
+            throw WorkflowError.of("BODY_INVALID", "webhook body is invalid: must be JSON");
         }
     },
 };

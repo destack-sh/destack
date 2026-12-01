@@ -221,7 +221,7 @@ export class Step<Waits extends ObjectType = ObjectType> {
             if (approvers.length === 0) {
                 throw ObjectError.of(
                     "APPROVERS_REQUIRED",
-                    `approver for '${permission.name}' is required: it waits for a role's approvals, which name nobody to ask`,
+                    `approver for '${permission.name}' is required: missing approvers`,
                 );
             }
 
@@ -327,7 +327,7 @@ export class Step<Waits extends ObjectType = ObjectType> {
             const failure = Failure.of(
                 WorkflowError.of(
                     "CHANGE_REQUEST_DENIED",
-                    `change request '${changeRequestId}' is forbidden: it was '${request.state}'`,
+                    `change request '${changeRequestId}' is forbidden: was '${request.state}'`,
                 ),
             );
             await this.#complete(name, { failure });

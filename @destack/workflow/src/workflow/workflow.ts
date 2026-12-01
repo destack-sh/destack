@@ -172,7 +172,7 @@ export function defineWorkflow<
     if (duplicate !== undefined) {
         throw WorkflowError.of(
             "TRIGGER_INVALID",
-            `trigger '${duplicate}' of workflow '${name}' is invalid: it is a duplicate`,
+            `trigger '${duplicate}' of workflow '${name}' is invalid: a duplicate`,
         );
     }
 

@@ -111,7 +111,7 @@ export class Run<Input = unknown, Output = unknown, Waits extends ObjectType = O
         else if (live !== undefined && creation.mode === "replace") {
             throw WorkflowError.of(
                 "RUN_BLOCKED",
-                `cannot replace run '${live.id}' of key '${creation.key}': it has begun`,
+                `cannot replace run '${live.id}' of key '${creation.key}': has begun`,
             );
         }
         // answer the live run of the key
@@ -302,7 +302,7 @@ export class Run<Input = unknown, Output = unknown, Waits extends ObjectType = O
         if (granted === undefined) {
             throw AccessError.of(
                 "GRANT_DENIED",
-                `${this.actor.type} '${this.actor.id}' is forbidden: ${delegate.type} '${delegate.id}' has no grant to act for the space's actors`,
+                `${this.actor.type} '${this.actor.id}' is forbidden: missing grant for ${delegate.type} '${delegate.id}' to act for the space`,
             );
         }
 

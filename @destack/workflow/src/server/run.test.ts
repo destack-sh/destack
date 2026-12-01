@@ -307,7 +307,7 @@ test("fail without consent", async () => {
     const { failure } = schema.looseObject({ failure: Failure }).parse(run);
     expect([failure.code, failure.message]).toEqual([
         "FORBIDDEN",
-        `user '${carol.id}' is forbidden: installation '${fixture.served.store.as(write.run).subject.id}' has no grant to act for it`,
+        `user '${carol.id}' is forbidden: missing grant for installation '${fixture.served.store.as(write.run).subject.id}'`,
     ]);
 });
 
