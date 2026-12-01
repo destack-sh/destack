@@ -15,7 +15,7 @@ import { RENDER_DEADLINE } from "../declare/render.ts";
 import { abortable } from "@destack/environment";
 import { ViewError } from "../error/error.ts";
 import { useEnvironment, useMount } from "../page/context.ts";
-import { type Accessor, createMemo, onCleanup } from "../solid/reactive.ts";
+import { type Accessor, createMemo, createSignal, onCleanup } from "../solid/reactive.ts";
 import { isServer } from "../solid/component.ts";
 
 /** The span attribute with the items a query's value shows, one for a value of another shape. */
@@ -27,12 +27,18 @@ export interface ScopeOptions {
     readonly scope?: ContextScope | Accessor<string>;
 }
 
+/** A followed query's local value, and whether the replica has the query whole. */
+export type QueryAccessor<Value> = Accessor<Value> & {
+    /** Whether the replica has the query from its server, so an empty value means none. */
+    readonly isComplete: Accessor<boolean>;
+};
+
 /** Follow a query of some object types live, on the view's node of the queried type's scope. */
 export function useQuery<const Objects extends Readonly<Record<string, ObjectType>>, Value>(
     objects: Objects,
     query: (builders: ObjectQueries<Objects>) => RelationalQuery<Value>,
     options: ScopeOptions = {},
-): Accessor<Value> {
+): QueryAccessor<Value> {
     // measure each value the query shows until the frame that shows it
     const environment = useEnvironment();
     const instruments = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
@@ -43,7 +49,20 @@ export function useQuery<const Objects extends Readonly<Record<string, ObjectTyp
         );
     };
 
-    return createMemo(() => {
+    // know whether the replica has the query whole, anew for each query the memo builds
+    const [isComplete, setComplete] = createSignal(false, { ownedWrite: true });
+    let latest: Promise<void> | undefined;
+    const complete = (ready: Promise<void>) => {
+        latest = ready;
+        setComplete(false);
+        ready.then(
+            () => latest === ready && setComplete(true),
+            () => undefined,
+        );
+    };
+
+    // follow the query anew whenever it or what it reads changes
+    const value = createMemo(() => {
         // build the query over the node it reads on, tracking what it reads
         let node: ObjectNode | undefined;
         const current = () => present(node, "the query's node");
@@ -60,7 +79,7 @@ export function useQuery<const Objects extends Readonly<Record<string, ObjectTyp
         if (scoped.kind === "open") {
             node = scoped.node;
 
-            return follow(built, { node, view }, scoped.signal, render);
+            return follow(built, { node, view }, scoped.signal, render, complete);
         }
 
         // else follow it once the node opens, as the mount's clients replace the opening node
@@ -73,8 +92,10 @@ export function useQuery<const Objects extends Readonly<Record<string, ObjectTyp
         // observe a refused open, which a rerun of the memo may abandon
         opening.catch(() => undefined);
 
-        return following(opening, built, view, scoped.signal, render);
+        return following(opening, built, view, scoped.signal, render, complete);
     });
+
+    return Object.assign(value, { isComplete });
 }
 
 /** Follow a query once its node opens. */
@@ -84,9 +105,10 @@ async function* following<Value>(
     view: string,
     signal: AbortSignal,
     render: (value: Value) => void,
+    complete: (ready: Promise<void>) => void,
 ): AsyncGenerator<Value, void> {
     const node = await opening;
-    yield* follow(query, { node, view }, signal, render);
+    yield* follow(query, { node, view }, signal, render, complete);
 }
 
 /** Call an object type's mutating method on the view's node of its scope, predicted there first. */
@@ -199,14 +221,18 @@ async function* follow<Value>(
     read: { readonly node: ObjectNode; readonly view: string },
     signal: AbortSignal,
     render: (value: Value) => void,
+    complete: (ready: Promise<void>) => void,
 ): AsyncGenerator<Value> {
     // render one complete snapshot on the server, which ends the page's stream
     if (isServer) {
-        yield await readOnce(query, read, signal);
+        const value = await readOnce(query, read, signal);
+        complete(Promise.resolve());
+        yield value;
     }
-    // else follow it live until aborted
+    // else follow it live from the local replica until aborted, complete once the replica has it
     else {
         const live = query.subscribe();
+        complete(live.ready);
         try {
             for await (const value of live.watch(signal)) {
                 render(value);
