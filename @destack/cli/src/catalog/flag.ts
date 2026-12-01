@@ -14,12 +14,20 @@ import {
     type OrderBy,
     TABLE,
 } from "@destack/db";
-import { type JsonObject, type JsonValue, present, schema, nth, WEEK_DAYS } from "@destack/schema";
+import {
+    type JsonObject,
+    type JsonValue,
+    nth,
+    PlainDate,
+    present,
+    schema,
+    TimeZone,
+    WEEK_DAYS,
+} from "@destack/schema";
 import { ObjectReference, Scope, Subject } from "@destack/sync";
 import { GLOBAL_OPTIONS, CommandOption, type CommandCall } from "../command/command.ts";
 
 import { CliError } from "../error/index.ts";
-import { WallTime } from "../terminal/time.ts";
 
 /** The options a list reads beside its field flags. */
 export const LIST_OPTIONS = {
@@ -76,11 +84,11 @@ const RESERVED: ReadonlySet<string> = new Set([
 /** The days of `@name`, by their offset from today. */
 const RELATIVE_DAYS: Readonly<Record<string, number>> = { yesterday: -1, today: 0, tomorrow: 1 };
 
-/** The weekdays of `@name`, by their index in a JavaScript date. */
-const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+/** The weekdays of `@name`, Monday first as ISO 8601 numbers them from 1. */
+const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 
-/** A calendar date, read as local midnight. */
-const DATE = /^(\d{4})-(\d{2})-(\d{2})$/u;
+/** The shape of a calendar date, which a date the calendar lacks also has. */
+const DATE_SHAPE = /^\d{4}-\d{2}-\d{2}$/u;
 
 /** The pattern of an identifier's JSON Schema, with the identity before its UUID. */
 const IDENTIFIER = /^\^([a-z][a-z0-9-]*?)-\[0-9a-f\]\{8\}-/u;
@@ -102,9 +110,6 @@ type ValueSchema = schema.Infer<typeof ValueSchema>;
 
 /** The value type a flag reads, from its property's JSON Schema. */
 type FlagType = "string" | "integer" | "number" | "boolean";
-
-/** A day of the calendar: its year, month from 1 and day of the month. */
-type CalendarDate = Pick<WallTime, "year" | "month" | "day">;
 
 /** A flag's value type, enumeration and identity, as its property's JSON Schema gives them. */
 type FlagShape = Pick<Flag, "type" | "values" | "identity" | "isKeyed">;
@@ -405,13 +410,10 @@ export class FlagSet {
      */
     filter(userId: string | undefined, now: number, timeZone: string): FilterOptions {
         // read now and today in the person's time zone
-        const today = WallTime.of(now, timeZone);
+        const today = TimeZone.date(timeZone, now);
         const day = (offset: number) =>
-            FlagSet.#midnight(
-                { year: today.year, month: today.month, day: today.day + offset },
-                timeZone,
-            );
-        const weekday = new Date(Date.UTC(today.year, today.month - 1, today.day)).getUTCDay();
+            TimeZone.instant(timeZone, PlainDate.add(today, { days: offset }), "00:00");
+        const weekday = PlainDate.dayOfWeek(today);
 
         // name the days around today and the coming weekdays
         const values: Record<string, Comparable> = {
@@ -422,7 +424,7 @@ export class FlagSet {
             values[name] = day(offset);
         }
         for (const [index, name] of WEEKDAYS.entries()) {
-            values[name] = day((index - weekday + WEEK_DAYS) % WEEK_DAYS);
+            values[name] = day((index + 1 - weekday + WEEK_DAYS) % WEEK_DAYS);
         }
 
         return {
@@ -566,16 +568,14 @@ export class FlagSet {
     #convert(path: readonly string[], literal: Comparable, timeZone: string): Comparable {
         const field = path.length === 1 ? this.type.fields[nth(path, 0)] : undefined;
 
-        // read a date or an instant for a time field
+        // read a date as its midnight in the time zone, else an instant, refusing a day the calendar lacks
         if (field?.type === "time" && typeof literal === "string") {
-            const date = DATE.exec(literal);
-            const instant =
-                date === null
-                    ? Date.parse(literal)
-                    : FlagSet.#midnight(
-                          { year: Number(date[1]), month: Number(date[2]), day: Number(date[3]) },
-                          timeZone,
-                      );
+            const date = PlainDate.safeParse(literal);
+            const instant = date.success
+                ? TimeZone.instant(timeZone, date.data, "00:00")
+                : DATE_SHAPE.test(literal)
+                  ? Number.NaN
+                  : Date.parse(literal);
             if (Number.isNaN(instant)) {
                 throw CliError.of(
                     "USAGE_INVALID",
@@ -724,15 +724,6 @@ export class FlagSet {
         }
 
         return merged;
-    }
-
-    /** Read the instant a date starts in a time zone, a day past the month's end rolling over. */
-    static #midnight(date: CalendarDate, timeZone: string): number {
-        // move the date's midnight in UTC by the zone's offset, then once more across an offset change
-        const utc = Date.UTC(date.year, date.month - 1, date.day);
-        const first = utc - WallTime.offset(utc, timeZone);
-
-        return utc - WallTime.offset(first, timeZone);
     }
 
     /** Report whether a JSON Schema type is a flag's. */

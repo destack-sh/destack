@@ -1,7 +1,7 @@
-import { CalendarDay, CalendarLayout, type ObjectType } from "@destack/object";
+import { type CalendarDay, CalendarLayout, type ObjectType } from "@destack/object";
 
 import { Locale } from "@destack/locale";
-import { type JsonObject, WEEK_DAYS, type TimeScale } from "@destack/schema";
+import { type JsonObject, PlainDate, TimeZone, WEEK_DAYS, type TimeScale } from "@destack/schema";
 import { Cell } from "../cell.ts";
 import { Frame } from "../frame.ts";
 import type { Page } from "../page.ts";
@@ -94,19 +94,17 @@ export const CalendarPage = {
                 .padEnd(DAY_CELL),
         );
         const lines = [
-            `${MARGIN}${terminal.style("bold", span.formatRange(CalendarDay.instant(start), CalendarDay.instant(end)))}`,
+            `${MARGIN}${terminal.style("bold", span.formatRange(TimeZone.instant("UTC", start.date, "00:00"), TimeZone.instant("UTC", end.date, "00:00")))}`,
             `${MARGIN}${terminal.style("dim", names.join("").trimEnd())}`,
         ];
 
         // pad the first week to its weekday, then draw each day, bold with objects and inverted today
-        const offset = (CalendarDay.weekday(start) - firstDay + WEEK_DAYS) % WEEK_DAYS;
+        const offset = (PlainDate.dayOfWeek(start.date) - firstDay + WEEK_DAYS) % WEEK_DAYS;
         const cells = [...Array.from({ length: offset }, () => undefined), ...days];
         for (let week = 0; week < cells.length; week += WEEK_DAYS) {
             const drawn = cells.slice(week, week + WEEK_DAYS).map((day) => {
                 const number =
-                    day === undefined
-                        ? ""
-                        : String(Number(day.date.slice(8))).padStart(DAY_CELL - 1);
+                    day === undefined ? "" : String(PlainDate.day(day.date)).padStart(DAY_CELL - 1);
                 const styled =
                     day?.date === today?.date
                         ? terminal.style("inverse", number)
@@ -131,7 +129,7 @@ export const CalendarPage = {
             timeZone: "UTC",
         });
 
-        return format.format(CalendarDay.instant(day));
+        return format.format(TimeZone.instant("UTC", day.date, "00:00"));
     },
 
     /** Write each row's day and title for a program. */
