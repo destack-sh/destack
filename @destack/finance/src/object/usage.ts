@@ -75,7 +75,7 @@ export const Usage = {
             const verb = isAveraged ? "needs" : "refuses";
             throw FinanceError.of(
                 "LEVEL_INVALID",
-                `event of meter '${name}' is invalid: it '${verb}' a level because its aggregation is '${meter.definition.aggregation}'`,
+                `event of meter '${name}' is invalid: '${verb}' a level because its aggregation is '${meter.definition.aggregation}'`,
             );
         }
 
@@ -94,7 +94,7 @@ export const Usage = {
         } else if (!meter.accepts(sku.definition.attributes)) {
             throw FinanceError.of(
                 "METER_INVALID",
-                `sku '${sku.name}' is invalid: it prices attributes ${JSON.stringify(sku.definition.attributes)} that meter '${name}' does not declare`,
+                `sku '${sku.name}' is invalid: prices attributes ${JSON.stringify(sku.definition.attributes)} that meter '${name}' does not declare`,
             );
         } else if (!isAveraged && meter.definition.aggregation !== "sum") {
             throw FinanceError.of(

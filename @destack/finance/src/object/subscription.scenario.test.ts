@@ -72,6 +72,6 @@ test("require a customer", async () => {
     expect(await refusal(finance.subscribe(offer, { start: START, end: END }))).toEqual([
         "PRECONDITION_FAILED",
         "CUSTOMER_BLOCKED",
-        "cannot bill: this account has no customer",
+        "cannot bill: missing customer",
     ]);
 });

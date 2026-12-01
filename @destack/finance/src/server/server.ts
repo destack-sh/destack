@@ -55,7 +55,7 @@ export function implementFinance(
                 (async () => {
                     throw FinanceError.of(
                         "PROVIDER_BLOCKED",
-                        "cannot bill: finance has no payment provider",
+                        "cannot bill: missing payment provider",
                     );
                 }),
         },

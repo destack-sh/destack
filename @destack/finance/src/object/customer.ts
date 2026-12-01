@@ -320,7 +320,7 @@ export const Customer = {
             .read(customer)
             .findMany({ where: { account: { id: accountId } } });
         if (row === undefined) {
-            throw FinanceError.of("CUSTOMER_BLOCKED", "cannot bill: this account has no customer");
+            throw FinanceError.of("CUSTOMER_BLOCKED", "cannot bill: missing customer");
         }
     },
 };

@@ -173,8 +173,8 @@ test("refuse archived offers", async () => {
     await finance.call("carol", product.call("archive", { id: offer.product }));
     expect([before, archivedPrice, await offered()]).toEqual([
         "done",
-        ["BAD_REQUEST", "PRICE_INVALID", `price '${offer.monthly.id}' is invalid: it is archived`],
-        ["BAD_REQUEST", "PRODUCT_INVALID", `product '${offer.product}' is invalid: it is archived`],
+        ["BAD_REQUEST", "PRICE_INVALID", `price '${offer.monthly.id}' is invalid: archived`],
+        ["BAD_REQUEST", "PRODUCT_INVALID", `product '${offer.product}' is invalid: archived`],
     ]);
 });
 
@@ -236,17 +236,17 @@ test("refuse unbillable prices", async () => {
         [
             "BAD_REQUEST",
             "USAGE_INVALID",
-            "included usage '900' is invalid: it exceeds the price's fee of 500 'EUR'",
+            "included usage '900' is invalid: exceeds the price's fee of 500 'EUR'",
         ],
         [
             "BAD_REQUEST",
             "CURRENCY_INVALID",
-            `currency 'USD' is invalid: seller '${shop.id}' has no credit price in it`,
+            `currency 'USD' is invalid: missing credit price for seller '${shop.id}'`,
         ],
         [
             "BAD_REQUEST",
             "PRODUCT_INVALID",
-            `product '${free.id}' is invalid: it is every account's default, so it cannot have prices`,
+            `product '${free.id}' is invalid: every account's default, so it cannot have prices`,
         ],
     ]);
 });

@@ -343,12 +343,12 @@ export class Rating {
         if (time < chosen.currentPeriodStart) {
             throw FinanceError.of(
                 "USAGE_INVALID",
-                `usage at '${time}' is invalid: it is before the current period of subscription '${chosen.id}', which already billed it`,
+                `usage at '${time}' is invalid: before the billed current period of subscription '${chosen.id}'`,
             );
         } else if (time >= chosen.currentPeriodEnd) {
             throw FinanceError.of(
                 "USAGE_UNAVAILABLE",
-                `usage at '${time}' is unavailable: it is after the period of subscription '${chosen.id}', so retry once the next one starts`,
+                `usage at '${time}' is unavailable: after the period of subscription '${chosen.id}', so retry once the next one starts`,
             );
         }
 
@@ -421,7 +421,7 @@ export class Rating {
         if (credit === undefined) {
             throw FinanceError.of(
                 "CONVERSION_BLOCKED",
-                `cannot convert prices of seller '${sold.id}': it has no price for '${from}' in '${to}'`,
+                `cannot convert prices of seller '${sold.id}': missing price for '${from}' in '${to}'`,
             );
         }
 

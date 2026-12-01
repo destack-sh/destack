@@ -47,7 +47,7 @@ async function prepareOnboard(
     if (billing.isPlatform(row.account.id)) {
         throw FinanceError.of(
             "SELLER_DENIED",
-            "the platform as a seller is forbidden: it sells on the provider account itself",
+            "the platform as a seller is forbidden: sells on the provider account itself",
         );
     }
 
@@ -56,7 +56,7 @@ async function prepareOnboard(
     if (row.country !== null && row.country !== country) {
         throw FinanceError.of(
             "COUNTRY_INVALID",
-            `country of seller '${row.id}' is invalid: it stays '${row.country}' after registering`,
+            `country of seller '${row.id}' is invalid: stays '${row.country}' after registering`,
         );
     }
 

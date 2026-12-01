@@ -185,7 +185,7 @@ export class Feature<Value extends schema.Schema = schema.Schema> {
         if (!isAccepted) {
             throw FinanceError.of(
                 "VALUE_INVALID",
-                `granted value is invalid: feature '${DeclarationReference.key(this.reference)}' rejects it`,
+                `granted value is invalid: rejected by feature '${DeclarationReference.key(this.reference)}'`,
             );
         }
     }

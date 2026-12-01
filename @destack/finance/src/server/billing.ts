@@ -103,10 +103,7 @@ export class Billing {
     /** Require the provider a sale needs. */
     requireProvider(): PaymentProvider {
         if (this.provider === undefined) {
-            throw FinanceError.of(
-                "PROVIDER_BLOCKED",
-                "cannot sell: this home has no payment provider",
-            );
+            throw FinanceError.of("PROVIDER_BLOCKED", "cannot sell: missing payment provider");
         }
 
         return this.provider;
@@ -134,7 +131,7 @@ export class Billing {
         ) {
             throw FinanceError.of(
                 "CHECKOUT_BLOCKED",
-                `cannot complete checkout session '${open.id}': it is paid, and its subscription starts once the provider reports it`,
+                `cannot complete checkout session '${open.id}': paid, waiting for the provider to start its subscription`,
             );
         }
 
@@ -446,7 +443,7 @@ export class Billing {
         if (sold.providerId === null || sold.status !== "active") {
             throw FinanceError.of(
                 "SELLER_BLOCKED",
-                `cannot charge seller '${sold.id}': it is ${sold.status}, and only an active seller can take charges`,
+                `cannot charge seller '${sold.id}': ${sold.status}, and only an active seller can take charges`,
             );
         }
 

@@ -243,7 +243,7 @@ test("open a connected account", async () => {
         [
             "BAD_REQUEST",
             "COUNTRY_INVALID",
-            `country of seller '${offer.seller.id}' is invalid: it stays 'AT' after registering`,
+            `country of seller '${offer.seller.id}' is invalid: stays 'AT' after registering`,
         ],
     ]);
 });
@@ -352,7 +352,7 @@ test("replace open checkout sessions", async () => {
         refused: [
             "PRECONDITION_FAILED",
             "CHECKOUT_BLOCKED",
-            `cannot complete checkout session '${current.id}': it is paid, and its subscription starts once the provider reports it`,
+            `cannot complete checkout session '${current.id}': paid, waiting for the provider to start its subscription`,
         ],
         subscriptions: ["active"],
     });

@@ -682,7 +682,7 @@ test("refuse past-period usage", async () => {
             {
                 scope: "@destack/finance",
                 name: "Error",
-                message: `usage at '${now - 2 * DAY}' is invalid: it is before the current period of subscription '${running.id}', which already billed it`,
+                message: `usage at '${now - 2 * DAY}' is invalid: before the billed current period of subscription '${running.id}'`,
             },
         ],
         rated: [["Usage", spaces.notes, 1, "2", "2", "open"]],

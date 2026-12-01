@@ -192,11 +192,11 @@ export const Price = {
         // refuse a price or product taken off sale
         const owner = await reader.read(product.table).findFirst({ where: { id: row.parent.id } });
         if (row.archivedAt !== null) {
-            throw FinanceError.of("PRICE_INVALID", `price '${id}' is invalid: it is archived`);
+            throw FinanceError.of("PRICE_INVALID", `price '${id}' is invalid: archived`);
         } else if (present(owner, "a price's product").archivedAt !== null) {
             throw FinanceError.of(
                 "PRODUCT_INVALID",
-                `product '${row.parent.id}' is invalid: it is archived`,
+                `product '${row.parent.id}' is invalid: archived`,
             );
         }
 
@@ -237,7 +237,7 @@ export const Price = {
         } else if (owner.isDefault) {
             throw FinanceError.of(
                 "PRODUCT_INVALID",
-                `product '${parentId}' is invalid: it is every account's default, so it cannot have prices`,
+                `product '${parentId}' is invalid: every account's default, so it cannot have prices`,
             );
         }
 
@@ -250,7 +250,7 @@ export const Price = {
         } else if (sold.creditPrices[terms.currency] === undefined) {
             throw FinanceError.of(
                 "CURRENCY_INVALID",
-                `currency '${terms.currency}' is invalid: seller '${sold.id}' has no credit price in it`,
+                `currency '${terms.currency}' is invalid: missing credit price for seller '${sold.id}'`,
             );
         }
 
@@ -279,7 +279,7 @@ export const Price = {
         if (priced.length > 0) {
             throw FinanceError.of(
                 "PRODUCT_INVALID",
-                `product '${row.id}' is invalid: it has prices, but every account's default product cannot have prices`,
+                `product '${row.id}' is invalid: has prices, but every account's default product cannot have prices`,
             );
         }
     },
@@ -297,7 +297,7 @@ function requireFee(terms: Pick<Price, keyof typeof PRICE_TERMS>): void {
     if (fee < terms.includedUsage) {
         throw FinanceError.of(
             "USAGE_INVALID",
-            `included usage '${terms.includedUsage}' is invalid: it exceeds the price's fee of ${fee} '${terms.currency}'`,
+            `included usage '${terms.includedUsage}' is invalid: exceeds the price's fee of ${fee} '${terms.currency}'`,
         );
     }
 }
