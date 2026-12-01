@@ -7,7 +7,7 @@ import { type BlobStore, type Snapshot, Transaction } from "@destack/db/database
 import { Lease } from "@destack/resource";
 import { UniverseOrigin } from "@destack/account/address";
 import { Directory } from "@destack/account/client";
-import { account, claimShape, spaceRecordShape } from "@destack/account/object";
+import { account, claim, space } from "@destack/account/object";
 import {
     Claim,
     claimTable,
@@ -65,15 +65,6 @@ export interface ForgeOptions {
     /** The forge's own vault, which stores the credentials of Git remotes. */
     readonly vault: ObjectReference;
 }
-
-/** How long the forge follows a calling space's row: an hour, 2 renewals and 1 KB per space. */
-const STANDING_TTL = { hours: 1 } as const;
-
-/** Follow the row of each space calling the forge, which places it inside its account. */
-export const standingFollow = spaceRecordShape.onDemand(STANDING_TTL);
-
-/** Follow the universe's claims of account handles and package names as the forge reads them. */
-export const claimFollow = claimShape.onDemand(CLAIM_TTL);
 
 /** The reads a name lookup takes: claims it follows on demand, and the replicated rows. */
 export interface ClaimReader {
@@ -172,8 +163,9 @@ export class Forge {
     definition(): ImplementationInput<typeof forgePackage> {
         return {
             objects: this.handled,
-            follows: [claimFollow],
-            standing: [standingFollow],
+            follows: [claim],
+            // follow the row of each space calling the forge, which places it inside its account
+            standing: [space],
             // answer builds, npm and Git
             mounts: {
                 builds: (request, _caller, context, store) => this.#builds(request, context, store),
@@ -302,8 +294,13 @@ export class Forge {
     }
 
     /** Follow a claim's key at the universe on demand. */
-    static #acquire(reader: ClaimReader, claim: ReturnType<typeof Claim.key>): Promise<void> {
-        return reader.acquire(claimFollow, { key: { scope: Scope.universe.id, ...claim } });
+    static #acquire(reader: ClaimReader, claimed: ReturnType<typeof Claim.key>): Promise<void> {
+        const query = claim.query({
+            scopes: "every",
+            where: { index: claimed.index, key: claimed.key },
+        });
+
+        return reader.acquire({ scope: Scope.universe.id, queries: [query] }, CLAIM_TTL);
     }
 
     /** Find the package of a global name, reporting one the caller may not read as missing. */
@@ -315,7 +312,7 @@ export class Forge {
         // read the package as the caller, concealing a refusal
         const view = objects.database.snapshot();
         const reader: ClaimReader = {
-            acquire: (follow, at) => objects.acquire(follow, at, context.signal),
+            acquire: (shape, ttl) => objects.acquire(shape, ttl, context.signal),
             read: (table) => view.read(table),
         };
         const found = await Forge.package(name, reader, this.#options.home);
@@ -356,7 +353,7 @@ export class Forge {
         // find the package of the name, and read it as the caller, concealing each refusal
         const snapshot = objects.database.snapshot();
         const reader: ClaimReader = {
-            acquire: (follow, at) => objects.acquire(follow, at),
+            acquire: (shape, ttl) => objects.acquire(shape, ttl),
             read: (table) => snapshot.read(table),
         };
         const full = `@${handle}/${name}`;
@@ -499,7 +496,7 @@ export class Forge {
         // find the repository, and open it as the caller, concealing each refusal
         const snapshot = objects.database.snapshot();
         const reader: ClaimReader = {
-            acquire: (follow, at) => objects.acquire(follow, at, context.signal),
+            acquire: (shape, ttl) => objects.acquire(shape, ttl, context.signal),
             read: (table) => snapshot.read(table),
         };
         const target = await Forge.repository(link.handle, link.name, reader, this.#options.home);
@@ -574,7 +571,7 @@ export class Forge {
         const keyed = Claim.key(account, "handle", [handle]);
         const snapshot = objects.database.snapshot();
         const reader: ClaimReader = {
-            acquire: (follow, at) => objects.acquire(follow, at),
+            acquire: (shape, ttl) => objects.acquire(shape, ttl),
             read: (table) => snapshot.read(table),
         };
         await Forge.#acquire(reader, keyed);

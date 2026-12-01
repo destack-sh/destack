@@ -21,7 +21,7 @@ import {
 } from "@destack/object";
 import { nth, Identifier } from "@destack/schema";
 import { PackageId } from "@destack/package";
-import { reference, referenceShape, repository } from "@destack/registry/object";
+import { reference, repository } from "@destack/registry/object";
 import type { TestPerson } from "@destack/account/test";
 
 test("serve repositories to git", async () => {
@@ -320,13 +320,15 @@ test("sync references and packages", async () => {
         const pages = await connection.store.stream(
             {
                 ...Shape.subscription(
-                    tenant.forge.space,
                     [
                         {
-                            shape: referenceShape,
-                            keys: [{ id: main.id }],
+                            scope: tenant.forge.space,
+                            queries: [
+                                reference.query({ where: { id: main.id }, with: { parent: true } }),
+                            ],
                         },
                     ],
+                    [reference],
                     { target },
                 ),
                 revision: FOLLOWER_REVISION,
