@@ -62,7 +62,7 @@ async function first(
     return nth(pages, 0);
 }
 
-test("refuse queries reading what the audience or the feed hides", async () => {
+test("refuse hidden reads", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -103,7 +103,7 @@ test("refuse queries reading what the audience or the feed hides", async () => {
     ]);
 });
 
-test("conceal the columns an audience hides and list them", async () => {
+test("conceal hidden columns", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -129,7 +129,7 @@ test("conceal the columns an audience hides and list them", async () => {
     ]);
 });
 
-test("follow rows whose visibility the audience changes", async () => {
+test("follow visibility changes", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -206,7 +206,7 @@ test("follow rows whose visibility the audience changes", async () => {
     ]).toEqual([[], [false, [["insert", "t1"]]], [false, [["delete", "t1"]]]]);
 });
 
-test("send the rows each query selects under the query's permission, and a row once its permission comes", async () => {
+test("send rows by permission", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -274,7 +274,7 @@ test("send the rows each query selects under the query's permission, and a row o
     ]).toEqual([["t1", "t3"], [["insert", "t2"]]]);
 });
 
-test("refuse queries whose windows outgrow the feed's capacity", async () => {
+test("refuse oversized windows", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,

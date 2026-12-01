@@ -10,7 +10,7 @@ import { testWorldOptions } from "@destack/test/world";
 /** The package declaring the scope types of the scenarios. */
 const PACKAGE_ID = PackageId.parse("package-01996ab0-0000-7000-8000-000000000009");
 
-test("read chains up to the universe, refuse unknown scopes, and fence a scope for a transfer", async () => {
+test("read chains and fence", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -57,7 +57,7 @@ test("read chains up to the universe, refuse unknown scopes, and fence a scope f
     expect(await moved()).toEqual([undefined, undefined, undefined]);
 });
 
-test("read a scope and every scope below it, nearest first, leaving its siblings and parent out", async () => {
+test("read scopes below", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -85,7 +85,7 @@ test("read a scope and every scope below it, nearest first, leaving its siblings
     ]).toEqual([["space", "hall", "room", "desk"], ["desk"]]);
 });
 
-test("lie within itself, a scope above it and the universe, apart from a sibling and a scope below", () => {
+test("place a scope in its chain", () => {
     // read enclosure from the space's row alone
     const space = folder("space", "account", ["account"]);
     expect([
@@ -97,7 +97,7 @@ test("lie within itself, a scope above it and the universe, apart from a sibling
     ]).toEqual([true, true, true, false, false]);
 });
 
-test("read several scopes' chains at once, each as it reads alone", async () => {
+test("read many chains at once", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -128,7 +128,7 @@ test("read several scopes' chains at once, each as it reads alone", async () => 
     ]);
 });
 
-test("fail the commit of a transaction that read a chain before a fence, and show it the fence when it runs again", async () => {
+test("fail commits read before fences", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,

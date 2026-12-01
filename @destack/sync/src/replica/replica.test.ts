@@ -77,7 +77,7 @@ const ALICE = {
 /** A principal reading beside alice. */
 const BOB = { ...ALICE, id: "bob" };
 
-test("follow a scope of another database into a local replica, then promote its rows to local rows", async () => {
+test("follow and promote a scope", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -141,7 +141,7 @@ test("follow a scope of another database into a local replica, then promote its 
     ]).toEqual([false, ["a"]]);
 });
 
-test("delete the rows of a table a reshaped replica stopped replicating, retaining its other tables' rows", async () => {
+test("delete unreplicated rows", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -193,7 +193,7 @@ test("delete the rows of a table a reshaped replica stopped replicating, retaini
     ]);
 });
 
-test("follow two databases each replicating the other's table, receiving each write as one page and any other commit in the scope as a bare page", async () => {
+test("replicate each other's tables", async () => {
     // store the notes on one database and the projects on the other, on a clock that stands still
     await using simulation = new Simulation({ world: testWorldOptions(), seed: 1, start: 0 });
     const home = await open({ simulation });
@@ -257,7 +257,7 @@ test("follow two databases each replicating the other's table, receiving each wr
     ]);
 });
 
-test("refuse publishing a replicated table back to the database it replicates from, with rows or without, and publish it on to any other", async () => {
+test("refuse publishing back", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -300,7 +300,7 @@ test("refuse publishing a replicated table back to the database it replicates fr
     ]);
 });
 
-test("replicate several scopes in one replica recorded elsewhere, storing each scope with its row in the replica", async () => {
+test("replicate several scopes", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -384,7 +384,7 @@ test("replicate several scopes in one replica recorded elsewhere, storing each s
     ]).toEqual([[true, true], ["a", "b"], ["inbox", "archive", undefined, "universe"], undefined]);
 });
 
-test("promote a replica of scope rows so the transaction promoting it finds them copied by no replica", async () => {
+test("promote replicated scope rows", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -444,7 +444,7 @@ test("promote a replica of scope rows so the transaction promoting it finds them
     });
 });
 
-test("replicate a whole database: follow its logged rows, then capture every column once its source stops writing", async () => {
+test("replicate a whole database", async () => {
     // store entries of several scopes with sensitive and binary columns, an unlogged cache and a machine-bound key
     const tables = [entry, cache, machineKey, ...replicaTables];
     await using simulation = new Simulation({
@@ -539,7 +539,7 @@ test("replicate a whole database: follow its logged rows, then capture every col
     expect(await ReplicaSet.isReplicated(target.snapshot(), "database")).toBe(false);
 });
 
-test("follow and wait for each commit of one row in a fixed count of statements, registering the replica once", async () => {
+test("follow in fixed statements", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -582,7 +582,7 @@ test("follow and wait for each commit of one row in a fixed count of statements,
     expect(new Set(costs)).toEqual(new Set([5]));
 });
 
-test("capture a space's few dozen rows across many tables as one page applied in one transaction, and a larger one in pages of rows staged before the last", async () => {
+test("capture small spaces in one page", async () => {
     // store a space's rows in many tables, most of them empty
     const tables = SPACE_TABLES;
     await using simulation = new Simulation({
@@ -664,7 +664,7 @@ test("capture a space's few dozen rows across many tables as one page applied in
     expect(await target.select().from(head)).toHaveLength(INSERT_BATCH);
 });
 
-test("keep the position of unchanged tables, and snapshot a replica gaining tables its subscription never sent", async () => {
+test("keep unchanged positions", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -707,7 +707,7 @@ test("keep the position of unchanged tables, and snapshot a replica gaining tabl
     });
 });
 
-test("reshape a replica that left a table, passing over the source's deletes of its rows", async () => {
+test("reshape past deletes", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -760,7 +760,7 @@ test("reshape a replica that left a table, passing over the source's deletes of 
     });
 });
 
-test("snapshot a replica again once a kept table's logged columns change", async () => {
+test("resnapshot on column changes", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -813,7 +813,7 @@ test("snapshot a replica again once a kept table's logged columns change", async
     ]);
 });
 
-test("snapshot a row the source replaced under a new key with the same unique name", async () => {
+test("resnapshot rekeyed rows", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -862,7 +862,7 @@ test("snapshot a row the source replaced under a new key with the same unique na
     expect(await local.select().from(label)).toEqual([{ id: "l2", scope: "inbox", name: "red" }]);
 });
 
-test("replicate rows that swapped their unique names across several commits of one page", async () => {
+test("replicate swapped names", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -909,7 +909,7 @@ test("replicate rows that swapped their unique names across several commits of o
     ]);
 });
 
-test("arrive at a position only through a replica that has it", async () => {
+test("arrive through a replica", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -963,7 +963,7 @@ test("arrive at a position only through a replica that has it", async () => {
     ]);
 });
 
-test("arrive at a position through the replicas of its log, skipping a required one following another log", async () => {
+test("arrive through the log's replicas", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -1001,7 +1001,7 @@ test("arrive at a position through the replicas of its log, skipping a required 
     ]).toEqual([true, false]);
 });
 
-test("arrive at a position of a restored log only once every replica of the log follows its new epoch", async () => {
+test("arrive after restore epochs", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -1037,7 +1037,7 @@ test("arrive at a position of a restored log only once every replica of the log 
     expect([behind, await new ReplicaSet(local).isAt(replicas, position)]).toEqual([false, true]);
 });
 
-test("stage a run's pages and apply them at once when the run completes", async () => {
+test("stage and apply a run", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -1094,7 +1094,7 @@ test("stage a run's pages and apply them at once when the run completes", async 
     expect(await state()).toEqual([["a", "b"], { log: LOG, epoch, sequence: 4 }]);
 });
 
-test("nest each retained row's measures, whole or per group, in the rows a replica reads", async () => {
+test("nest retained measures", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -1180,7 +1180,7 @@ test("nest each retained row's measures, whole or per group, in the rows a repli
     ]);
 });
 
-test("replicate a table's binary column and store nothing for a required column the log leaves out", async () => {
+test("replicate binary columns", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -1217,7 +1217,7 @@ test("replicate a table's binary column and store nothing for a required column 
     ]);
 });
 
-test("resume a stream the source ends from the replica's position at once, reporting the follow synced once", async () => {
+test("resume an ended stream", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -1279,7 +1279,7 @@ test("resume a stream the source ends from the replica's position at once, repor
     }).toEqual({ requested: [undefined, snapshot, snapshot], notes: [["a", "Renamed"]], syncs: 1 });
 });
 
-test("fail following once the source fails or ends a stream without a page", async () => {
+test("fail on failed sources", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -1324,7 +1324,7 @@ test("fail following once the source fails or ends a stream without a page", asy
     ]);
 });
 
-test("resume a follow after a backoff once its source refuses a fresh credential as lapsed before any page", async () => {
+test("back off lapsed credentials", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -1363,7 +1363,7 @@ test("resume a follow after a backoff once its source refuses a fresh credential
     ]).toEqual([[1000, 2000], ["n1"]]);
 });
 
-test("wait out a follower its issuer refuses, backing off and logging until it follows again", async () => {
+test("wait out refused followers", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -1477,7 +1477,7 @@ test("retry a lost or unavailable source", async () => {
     ]);
 });
 
-test("fail a follow whose source lapses five fresh credentials in a row before any page", async () => {
+test("fail after five lapses", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -1526,7 +1526,7 @@ test("fail a follow whose source lapses five fresh credentials in a row before a
     ]);
 });
 
-test("finish a snapshot of several pages past a drain, then resume from its completed position", async () => {
+test("finish a snapshot past drain", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -1594,7 +1594,7 @@ test("finish a snapshot of several pages past a drain, then resume from its comp
     });
 });
 
-test("match the rows of the replicas each reader sees by audience and target, and retain a row two replicas include until neither does", async () => {
+test("match rows by audience", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -1661,7 +1661,7 @@ test("match the rows of the replicas each reader sees by audience and target, an
     ]);
 });
 
-test("apply two replicas delivering one row at once one after the other, losing no race and recording both copies", async () => {
+test("apply concurrent deliveries", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -1701,7 +1701,7 @@ test("apply two replicas delivering one row at once one after the other, losing 
     }).toEqual({ notes: ["shared"], copies: ["left", "right"], lostRaces: 0 });
 });
 
-test("replace a row another replica still includes when a source commit moves its unique name to a new key", async () => {
+test("replace a moved unique row", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -1747,7 +1747,7 @@ test("replace a row another replica still includes when a source commit moves it
     }).toEqual({ labels: ["l2"], keys: [`left ${Key.name(label, { id: "l2" })}`] });
 });
 
-test("drop a replica: delete the rows no other replica includes and forget its record", async () => {
+test("drop a replica's rows", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -1785,7 +1785,7 @@ test("drop a replica: delete the rows no other replica includes and forget its r
     ]).toEqual([["shared", "z"], [inboxSubscription("right")]]);
 });
 
-test("replicate the rows in the scopes of replicated rows, and take them out with the row they are in", async () => {
+test("replicate nested scopes", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -1901,7 +1901,7 @@ test("replicate the rows in the scopes of replicated rows, and take them out wit
     await snapshotting;
 });
 
-test("retain a column one replica hides while another shows it, and clear it once none does", async () => {
+test("retain shown columns", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -2074,7 +2074,7 @@ function byGroup(groups: readonly AggregateGroup[]): AggregateGroup[] {
     );
 }
 
-test("resume a subscription from the replica's position under its access, reshape one of other parameters, and snapshot another", async () => {
+test("resume or reshape subscriptions", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -2118,7 +2118,7 @@ test("resume a subscription from the replica's position under its access, reshap
     ]);
 });
 
-test("keep a replica live while its pages arrive within the lag, and end a stream silent for two lags to resume", async () => {
+test("end silent streams", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -2235,7 +2235,7 @@ async function waitsLeftAfter(end: "stop" | "failure") {
     return { outcome, waits: simulation.clock.fail(new Error("the test ended")) };
 }
 
-test("stop a follow's silence timer when its stream fails, as when it stops", async () => {
+test("stop silence timers on failure", async () => {
     // leave as many timers after a failure as after a stop
     const stopped = await waitsLeftAfter("stop");
     const failed = await waitsLeftAfter("failure");
@@ -2250,7 +2250,7 @@ test("stop a follow's silence timer when its stream fails, as when it stops", as
     });
 });
 
-test("keep a replica live across its follows while its pages arrive within the lag, past a follow's stop", async () => {
+test("keep live across follows", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -2300,7 +2300,7 @@ test("keep a replica live across its follows while its pages arrive within the l
     });
 });
 
-test("move past bare pages in memory without a statement, leaving the snapshot's recorded position", async () => {
+test("move past bare pages", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -2352,7 +2352,7 @@ test("move past bare pages in memory without a statement, leaving the snapshot's
     });
 });
 
-test("report a replica current for the request it completed a run of, and for a reshaped request only once a run of it completes", async () => {
+test("report current replicas", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -2437,7 +2437,7 @@ const unit = defineTable(
     { log: {}, predefined: [{ id: "metre", scope: "inbox", name: "Metre" }] },
 );
 
-test("leave a predefined row out of a replica, which retains it after dropping the replica", async () => {
+test("leave predefined rows out", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -2476,7 +2476,7 @@ test("leave a predefined row out of a replica, which retains it after dropping t
     });
 });
 
-test("drop a replica without its tables, with the rows of every table its record lists", async () => {
+test("drop a replica without tables", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -2589,7 +2589,7 @@ const TARGETS: Relation = {
     on: { kind: "key", column: "id", parent: "target" },
 };
 
-test("include the links two steps from the links a replica stores in its scope, and follow a relinked one to its new targets", async () => {
+test("include two-step links", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -2642,7 +2642,7 @@ test("include the links two steps from the links a replica stores in its scope, 
     });
 });
 
-test("hold the comments a replica's task includes, querying the task alone and refusing a capture", async () => {
+test("hold included comments", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -2708,7 +2708,7 @@ test("hold the comments a replica's task includes, querying the task alone and r
     });
 });
 
-test("follow the comments of open tasks, pruning by key the rows a condition through a relation selects", async () => {
+test("prune by related conditions", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,

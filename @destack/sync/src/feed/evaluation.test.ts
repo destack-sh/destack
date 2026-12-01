@@ -154,7 +154,7 @@ class ProjectAudience extends ConditionAudience {
     }
 }
 
-test("send a row a transaction changes beside a change of access, deciding every row again", async () => {
+test("redecide on access changes", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -197,7 +197,7 @@ test("send a row a transaction changes beside a change of access, deciding every
     ).toEqual([["update", "a", "Done"]]);
 });
 
-test("send the rows an audience shows after deciding again at the same position", async () => {
+test("send rows after redecision", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -251,7 +251,7 @@ function imagesOf(changes: readonly RowChange[]) {
     ]);
 }
 
-test("send only the rows whose image changes when deciding again, their concealment among them", async () => {
+test("send changed images only", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -302,7 +302,7 @@ test("send only the rows whose image changes when deciding again, their concealm
     });
 });
 
-test("read shared windows again once their decisions expire, under one key", async () => {
+test("reread expired windows", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -337,7 +337,7 @@ test("read shared windows again once their decisions expire, under one key", asy
     ]);
 });
 
-test("wake every stream sharing an evaluation at its expiry, after another stream stopped waiting", async () => {
+test("wake streams at expiry", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,

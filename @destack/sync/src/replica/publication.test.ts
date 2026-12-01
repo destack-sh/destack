@@ -7,7 +7,7 @@ import { definePublication, Subscription } from "./publication.ts";
 import { Replica } from "./replica.ts";
 import { testWorldOptions } from "@destack/test/world";
 
-test("record a follower's request at its source, keeping its latest revision of a log and taking another epoch's", async () => {
+test("record follower requests", async () => {
     // record a request, a later revision with other parameters, then an earlier revision arriving late
     const database = await openReplica({
         simulation: new Simulation({ world: testWorldOptions(), seed: 1, start: 1000 }),
@@ -43,7 +43,7 @@ test("record a follower's request at its source, keeping its latest revision of 
     ]);
 });
 
-test("write a follower's request only when it is new, at a later revision or with other parameters", async () => {
+test("write only new requests", async () => {
     // record a request, the same one with its parameters' keys reordered, and an earlier revision
     const database = await openReplica({
         simulation: new Simulation({ world: testWorldOptions(), seed: 1, start: 1000 }),
@@ -94,7 +94,7 @@ test("write a follower's request only when it is new, at a later revision or wit
     });
 });
 
-test("refuse a subscription whose parameters its publication rejects, reading valid ones as parsed", async () => {
+test("refuse invalid subscriptions", async () => {
     // declare a publication of notes by a required folder
     const publication = definePublication({
         name: "folder",

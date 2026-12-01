@@ -21,7 +21,7 @@ class CountingAudience extends ConditionAudience {
     }
 }
 
-test("decide only the changed rows meeting a query's condition", async () => {
+test("decide changed rows only", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,

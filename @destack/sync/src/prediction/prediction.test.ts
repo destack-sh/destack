@@ -112,7 +112,7 @@ async function pushed(
     });
 }
 
-test("rebase predicted mutations onto source pages until the source executes or rejects them", async () => {
+test("rebase predicted mutations", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -196,7 +196,7 @@ test("rebase predicted mutations onto source pages until the source executes or 
     expect((await client.select({ id: mutation.id }).from(mutation)).length).toBe(0);
 });
 
-test("drop a group every predicted row left, without a count measuring it", async () => {
+test("drop emptied groups", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -250,7 +250,7 @@ test("drop a group every predicted row left, without a count measuring it", asyn
     ]);
 });
 
-test("push again on a snapshot the mutations of a log and epoch no replica follows, retaining the rest", async () => {
+test("push unfollowed logs again", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -312,7 +312,7 @@ test("push again on a snapshot the mutations of a log and epoch no replica follo
     expect((await prediction.pending(client)).map((entry) => entry.id)).toEqual([IDS[2]]);
 });
 
-test("compose predictions into the origin's latest queued mutation until a push sends it", async () => {
+test("compose into queued mutations", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -372,7 +372,7 @@ test("compose predictions into the origin's latest queued mutation until a push 
     ]);
 });
 
-test("read pending mutations up to a limit, and count each state with branch edits pending", async () => {
+test("read and count pending mutations", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -427,7 +427,7 @@ test("read pending mutations up to a limit, and count each state with branch edi
     });
 });
 
-test("predict a checked-out branch's rows under its edits, and push the edits to their branch", async () => {
+test("predict branch edits", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,

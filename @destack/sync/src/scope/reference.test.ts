@@ -7,7 +7,7 @@ const packageId = ObjectReference.shape.packageId.parse(
     "package-01996ab0-0000-7000-8000-000000000009",
 );
 
-test("store a reference under a name over its four columns", () => {
+test("store a reference", () => {
     const composite = ObjectReference.composite("target");
     const article = { packageId, type: "article", scope: "space-1", id: "article-1" };
     const row = composite.write("target", article);
@@ -24,7 +24,7 @@ test("store a reference under a name over its four columns", () => {
     ]);
 });
 
-test("store a subject with its relation, and read a plain subject without one", () => {
+test("store a subject", () => {
     const composite = Subject.composite("subject");
     const team = { packageId, type: "team", scope: "space-1", id: "team-1" };
     const members = { ...team, relation: "member" };

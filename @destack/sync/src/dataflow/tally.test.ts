@@ -9,7 +9,7 @@ import { testWorldOptions } from "@destack/test/world";
 /** The distinct ranks of the one measured group. */
 const RANKS = 40;
 
-test("measure a group of many distinct values as its extreme, and read its values once at its first lost extreme", async () => {
+test("measure distinct-value extremes", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,

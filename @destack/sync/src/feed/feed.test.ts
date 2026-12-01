@@ -20,12 +20,28 @@ import {
     START,
 } from "../test/fixture.ts";
 import { Follower } from "./test/replica.ts";
-import { AUDIENCE, FILTERS, WINDOWS } from "./test/query.ts";
+import {
+    AUDIENCE,
+    FILTERS,
+    WINDOWS,
+    CHAINS,
+    COMPUTED,
+    LOOKUPS,
+    RELATED,
+    ROLLUPS,
+    EVERYTHING,
+    WITHIN,
+    TREE,
+    MEMORY_AUDIENCE,
+    PATHS,
+    TALLIES,
+} from "./test/query.ts";
 import { Random } from "./test/random.ts";
 import { Workload } from "./test/workload.ts";
 import type { Item, Query } from "../query/query.ts";
 import { Simulation } from "@destack/environment/simulation";
 import { testWorldOptions } from "@destack/test/world";
+import { followRuns, seededRuns, followAtScale } from "./test/run.ts";
 
 /** The commits the stress test writes. */
 const STRESS_COMMITS = 100;
@@ -33,7 +49,7 @@ const STRESS_COMMITS = 100;
 /** The streams the stress test follows one query with. */
 const STRESS_STREAMS = 50;
 
-test("repeat a caught-up stream's position at each heartbeat as the clock advances", async () => {
+test("repeat positions at heartbeats", async () => {
     // follow the notes of a scope to their snapshot on a stopped clock
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -62,7 +78,7 @@ test("repeat a caught-up stream's position at each heartbeat as the clock advanc
     await pages.return(undefined);
 });
 
-test("report a stream that ends by draining as closed, the same stream it opened", async () => {
+test("report drained streams closed", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -97,7 +113,7 @@ test("report a stream that ends by draining as closed, the same stream it opened
     ]).toEqual([true, ["opened", "closed"], true]);
 });
 
-test("publish nothing past a commit outside a caught-up stream's queries until the next heartbeat", async () => {
+test("hold outside commits until heartbeat", async () => {
     // follow the inbox's notes to their snapshot
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -142,7 +158,7 @@ test("publish nothing past a commit outside a caught-up stream's queries until t
     await pages.return(undefined);
 });
 
-test("publish a caught-up stream's position at once when its follower waits for a later one", async () => {
+test("publish positions to waiters", async () => {
     // follow the inbox's notes to their snapshot, under a follower's request
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -213,7 +229,7 @@ test("publish a caught-up stream's position at once when its follower waits for 
     await pages.return(undefined);
 });
 
-test("maintain a query of one scope's matching rows", async () => {
+test("maintain a scope query", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -286,7 +302,7 @@ test("maintain a query of one scope's matching rows", async () => {
     ]);
 });
 
-test("feed a table declared while reading, its changes reaching a stream from then on", async () => {
+test("feed tables declared while reading", async () => {
     // read notes for a caught-up stream, then feed tasks as well
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -329,7 +345,7 @@ test("feed a table declared while reading, its changes reaching a stream from th
     });
 });
 
-test("page a snapshot of more rows than a page and continue after its first page", async () => {
+test("page large snapshots", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -358,7 +374,7 @@ test("page a snapshot of more rows than a page and continue after its first page
     expect(new Set(pages.map((page) => page.position.sequence)).size).toBe(1);
 });
 
-test("serve subscribers behind the feed from the log and current ones from memory", async () => {
+test("serve old and current subscribers", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -387,7 +403,7 @@ test("serve subscribers behind the feed from the log and current ones from memor
     ]);
 });
 
-test("snapshot again when the source starts a new epoch", async () => {
+test("snapshot on a new epoch", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -422,7 +438,7 @@ test("snapshot again when the source starts a new epoch", async () => {
     ]);
 });
 
-test("follow the head through pages merged within an interval", async () => {
+test("follow the head in merged pages", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -481,7 +497,7 @@ test("follow the head through pages merged within an interval", async () => {
     ]);
 });
 
-test("continue serving a subscriber while another stops reading", async () => {
+test("continue past stopped readers", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -506,7 +522,7 @@ test("continue serving a subscriber while another stops reading", async () => {
     }
 });
 
-test("end every subscriber with the failure once the database closes", async () => {
+test("end subscribers on close", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -544,7 +560,7 @@ test("end every subscriber with the failure once the database closes", async () 
     ]).toEqual([closed, [closed, closed], []]);
 });
 
-test("watch an ordered query reusing unchanged rows and placing a changed row by its order", async () => {
+test("reuse unchanged ordered rows", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -594,7 +610,7 @@ test("watch an ordered query reusing unchanged rows and placing a changed row by
     ]);
 });
 
-test("read a commit at once while a watcher keeps the feed following behind it", async () => {
+test("read commits at once", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -622,7 +638,7 @@ test("read a commit at once while a watcher keeps the feed following behind it",
     expect(read.map((item) => item.row["title"])).toEqual(["Apples"]);
 });
 
-test("read a query's items again as the same list until a commit changes its rows", async () => {
+test("reuse lists until changed", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -655,7 +671,7 @@ test("read a query's items again as the same list until a commit changes its row
     }).toEqual({ isKept: true, isNew: true, titles: ["Apples", "Bread"] });
 });
 
-test("watch projects with their tasks, reordering one project's tasks and leaving the other project as it was", async () => {
+test("watch nested includes", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -707,7 +723,7 @@ test("watch projects with their tasks, reordering one project's tasks and leavin
     ]).toEqual([[["laundry", "dishes"], ["report"]], true, false, true]);
 });
 
-test("watch a board whose JSON columns store an object and a list of objects apart from its included cards", async () => {
+test("watch JSON column objects", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -760,7 +776,7 @@ test("watch a board whose JSON columns store an object and a list of objects apa
     ]);
 });
 
-test("resume at once past commits of tables the feed leaves out", async () => {
+test("resume past unfed commits", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -797,7 +813,7 @@ test("resume at once past commits of tables the feed leaves out", async () => {
     ]);
 });
 
-test("serve many streams of one query from the one read of the log each commit takes", async () => {
+test("serve many streams from one read", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -953,7 +969,7 @@ function failureOf(read: Promise<unknown>): Promise<unknown> {
     );
 }
 
-test("end a stream drained while it waits at a completed page of its position", async () => {
+test("end drained waiting streams", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -996,7 +1012,7 @@ test("end a stream drained while it waits at a completed page of its position", 
     ]);
 });
 
-test("place a stream resumed at the log's head at once, with a completed page of its position", async () => {
+test("place head-resumed streams", async () => {
     // commit a note, then resume the inbox's notes at the head with a heartbeat a minute away
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -1021,7 +1037,7 @@ test("place a stream resumed at the log's head at once, with a completed page of
     });
 });
 
-test("reshape an open stream in place once its follower's request asks other parameters over the same tables", async () => {
+test("reshape an open stream", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -1082,7 +1098,7 @@ test("reshape an open stream in place once its follower's request asks other par
     });
 });
 
-test("reshape a stream at its start when its follower asked other parameters before it opened", async () => {
+test("reshape before opening", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -1153,7 +1169,7 @@ async function notesQueries(parameters: JsonObject) {
     };
 }
 
-test("resume a stateful subscriber without sending selected rows again", async () => {
+test("resume without resending", async () => {
     await using simulation = new Simulation({
         world: testWorldOptions(),
         seed: 1,
@@ -1179,4 +1195,82 @@ test("resume a stateful subscriber without sending selected rows again", async (
         resumed.some((resent) => resent.reset),
         resumed.flatMap((resent) => resent.changes),
     ]).toEqual([false, []]);
+});
+
+followRuns(
+    seededRuns({
+        chains: CHAINS,
+        extras: COMPUTED,
+        related: RELATED,
+        lookups: LOOKUPS,
+        rollups: ROLLUPS,
+    }),
+);
+
+followRuns({
+    "everything through a replica": {
+        queries: EVERYTHING,
+        seed: 17,
+        bursts: 20,
+        reconnect: 6,
+        isReplicated: true,
+    },
+});
+
+followRuns(seededRuns({ within: WITHIN, everything: EVERYTHING }));
+
+followRuns({
+    "filters moved to a tree": {
+        queries: FILTERS,
+        seed: 23,
+        bursts: 16,
+        reconnect: 5,
+        reshape: TREE,
+    },
+    "filters moved to a tree in place": {
+        queries: FILTERS,
+        seed: 29,
+        bursts: 16,
+        reconnect: 5,
+        reshape: TREE,
+        isReshapedInPlace: true,
+    },
+    "a tree moved to filters in place": {
+        queries: TREE,
+        seed: 31,
+        bursts: 16,
+        reconnect: 5,
+        reshape: FILTERS,
+        isReshapedInPlace: true,
+    },
+});
+
+followAtScale("everything at scale", {
+    queries: EVERYTHING,
+    seed: 31,
+    bursts: 6,
+    reconnect: 2,
+    seedRows: 300,
+    pageSize: 50,
+    isReplicated: true,
+});
+
+/** The query sets of row shapes: filters, windows, trees, tallies and paths. */
+const SHAPES = { filters: FILTERS, windows: WINDOWS, tree: TREE, tallies: TALLIES, paths: PATHS };
+
+followRuns({
+    ...seededRuns(SHAPES),
+    ...Object.fromEntries(
+        Object.entries(SHAPES).map(([name, queries]) => [
+            `${name} decided in memory`,
+            { queries, seed: 37, bursts: 16, reconnect: 5, audience: MEMORY_AUDIENCE },
+        ]),
+    ),
+    "windows moved to filters": {
+        queries: WINDOWS,
+        seed: 29,
+        bursts: 16,
+        reconnect: 5,
+        reshape: FILTERS,
+    },
 });

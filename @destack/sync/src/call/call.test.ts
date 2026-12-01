@@ -16,7 +16,7 @@ const CALL = {
     input: {},
 };
 
-test("accept a created UUIDv7 or a derived UUIDv8 as a mutation's request identifier, refusing others", () => {
+test("accept request identifiers", () => {
     // parse a created, a derived, a random and a name-based identifier
     const ids = [
         "01996ab0-0000-7000-8000-000000000001",

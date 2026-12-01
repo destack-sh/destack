@@ -8,7 +8,7 @@ import { Stream } from "./stream.ts";
 /** The interval between published pages, in milliseconds. */
 const EVERY = 1000;
 
-test("publish a page at once after a quiet interval, and merge the pages within it at its end", async () => {
+test("publish and merge pages", async () => {
     const simulation = testSimulation();
     const source = pages();
     const published = Stream.coalesce(source.pages, EVERY, [note], simulation.clock);
@@ -43,7 +43,7 @@ test("publish a page at once after a quiet interval, and merge the pages within 
     expect(await quiet).toEqual({ done: false, value: page(6, [change("delete", "a")]) });
 });
 
-test("publish the buffered page once the pages end", async () => {
+test("publish the buffer at the end", async () => {
     const simulation = testSimulation();
     const source = pages();
     const published = Stream.coalesce(source.pages, EVERY, [note], simulation.clock);
@@ -62,7 +62,7 @@ test("publish the buffered page once the pages end", async () => {
     expect(await published.next()).toEqual({ done: true, value: undefined });
 });
 
-test("stop the pages once the consumer stops, after the page read ahead", async () => {
+test("stop with the consumer", async () => {
     const simulation = testSimulation();
     const source = pages();
     const published = Stream.coalesce(source.pages, EVERY, [note], simulation.clock);

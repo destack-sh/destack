@@ -37,7 +37,7 @@ function idOf(row: Row): string {
     return id;
 }
 
-test("arrange rows as a sorted list does through random moves", () => {
+test("arrange rows like a sorted list", () => {
     // move rows at random in a window and a sorted list alike
     const random = new Random(7);
     const window = new Window(compare, LIMIT, null, [], true);

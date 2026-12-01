@@ -8,7 +8,7 @@ import { testWorldOptions } from "@destack/test/world";
 /** A reading's time, 2026-10-06 in Unix milliseconds. */
 const TIME = Date.UTC(2026, 9, 6);
 
-test("derive the same time-ordered UUIDv8 for a key however often, its retry period read from its time", async () => {
+test("derive time-ordered UUIDv8s", async () => {
     // derive a key twice at one time, another key at the same time, and the key a millisecond later
     const derived = await RequestId.derive(TIME, "stream-1 batch-1", testHost().crypto);
     const repeated = await RequestId.derive(TIME, "stream-1 batch-1", testHost().crypto);
@@ -33,7 +33,7 @@ test("derive the same time-ordered UUIDv8 for a key however often, its retry per
     });
 });
 
-test("key derived identifiers of one key at different times as one request, and created ones whole", async () => {
+test("key derived identifiers by key", async () => {
     // derive one key at two times and another key at the first time, and create one in a world
     const world = new Simulation({
         world: testWorldOptions(),
@@ -59,7 +59,7 @@ test("key derived identifiers of one key at different times as one request, and 
     expect(RequestId.key(other)).not.toEqual(RequestId.key(first));
 });
 
-test("accept created and derived identifiers, and refuse other UUID versions and expired ones", async () => {
+test("refuse other UUIDs", async () => {
     // derive an identifier, and create one in a world
     const world = new Simulation({
         world: testWorldOptions(),
