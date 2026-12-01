@@ -434,9 +434,9 @@ export class BuildTree {
                 join(target, "package.json"),
                 JSON.stringify({ ...authored, version: released.version, type: "module", exports }),
             );
-            await files.writeTextFile(
+            await files.writeFile(
                 join(target, PackageModule.path),
-                PackageModule.source(released),
+                await reader.load(PackageModule.path),
             );
         }
 
