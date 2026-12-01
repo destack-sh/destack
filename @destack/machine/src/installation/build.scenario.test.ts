@@ -234,28 +234,29 @@ async function implementBuild() {
     };
 }
 
-test("reuse a source's live build", async () => {
+test("run builds on the runner", async () => {
     // create the fixture commit's build twice, then once more for its Workers output alone
-    const { fixture, owner, create } = await implementBuild();
-    const first = await create();
+    const { fixture, owner, runner, machine, create } = await implementBuild();
+    const created = await create();
     const again = await create();
-    const other = await owner.build.create({
+    const workers = await owner.build.create({
         spaceId: ids.space,
         requestId: RequestId.create(fixture.machine.environment),
         source: fixtureSource(),
         outputs: ["workerd"],
     });
-
-    // answer the first build to the second creation, and a new build to the third
-    expect([again.id === first.id, other.id === first.id]).toEqual([true, false]);
-});
-
-test("compile a commit on the runner", async () => {
-    // create the build, placing its compile on the space's runner
-    const { fixture, machine, create } = await implementBuild();
-    const created = await create();
     const target = { spaceId: ids.space, id: created.id };
     const step = await fixture.compileStep(created.id);
+
+    // refuse pushing it unfinished
+    const push = (as: typeof owner, id: typeof created.id) =>
+        as.build.push({
+            spaceId: ids.space,
+            id,
+            account: fixture.accountReference,
+            requestId: RequestId.create(fixture.machine.environment),
+        });
+    const unfinished = await refusal(push(owner, created.id));
 
     // push the build's files, manifest, image and graph into the space's builds, then complete
     const reader = await writeBuild();
@@ -270,8 +271,6 @@ test("compile a commit on the runner", async () => {
     const objects = [
         ...new Set([...(await digests(reader)), root, imageDigest, ...graphs]),
     ].toSorted();
-
-    // expect the push to upload the objects the space lacks, leaving out those its machine ships
     const isShipped = await (
         await fixture.builds()
     ).has(objects.map((digest) => Digest.parse(digest)));
@@ -285,65 +284,73 @@ test("compile a commit on the runner", async () => {
     const stored = await space.image(image);
     const readBack = await space.contents(stored.root);
 
+    // push it as the runner and as the owner
+    const asRunner = await refusal(push(runner, created.id));
+    const pushed = await push(owner, created.id);
+    const isInRegistry = await fixture.isPushed(image);
+
+    // end the Workers build's compile as its owner, then complete it as the runner with an image never pushed
+    const ended = workers;
+    const endedStep = await fixture.compileStep(ended.id);
+    const ownerEnd = await refusal(
+        fixture.endCompile(fixture.as(fixture.owner.id), ended.id, {
+            method: "fail",
+            failure: Failure.http("INTERNAL_SERVER_ERROR", "x"),
+        }),
+    );
+    const unpushed = await fixture.endCompile(machine, ended.id, {
+        method: "complete",
+        output: { image: "a".repeat(64), outputs: OUTPUTS },
+    });
+
+    // fail a build of both outputs as its runner, then refuse cancelling it
+    const failing = await owner.build.create({
+        spaceId: ids.space,
+        requestId: RequestId.create(fixture.machine.environment),
+        source: fixtureSource(),
+        outputs: ["bun", "workerd"],
+    });
+    const failure = Failure.http("UNPROCESSABLE_CONTENT", "the inspection failed");
+    const failed = await fixture.endCompile(machine, failing.id, { method: "fail", failure });
+    const cancelled = await refusal(
+        owner.build.cancel({
+            spaceId: ids.space,
+            id: failing.id,
+            requestId: RequestId.create(fixture.machine.environment),
+        }),
+    );
+
     expect({
+        reused: [again.id === created.id, workers.id === created.id],
         created: created.state,
         runner: step.runner,
+        unfinished,
         uploaded: [...uploaded].toSorted(),
         finished: [finished.state, finished.outputs, finished.commit, image],
         stored,
         read: [readBack.manifest, await readBack.files()],
-    }).toEqual({
-        created: "running",
-        runner: principal.machine.reference(Scope.universe.id, fixture.machine.id),
-        uploaded: lacking,
-        finished: ["succeeded", OUTPUTS, fixtureSource().commit, imageDigest],
-        stored: expected,
-        read: [reader.manifest, await reader.files()],
-    });
-});
-
-test("push a build to the registry", async () => {
-    // create a build and push it unfinished
-    const { fixture, owner, runner, machine, create } = await implementBuild();
-    const created = await create();
-    const target = { spaceId: ids.space, id: created.id };
-    const unfinished = await refusal(
-        owner.build.push({
-            ...target,
-            account: fixture.accountReference,
-            requestId: RequestId.create(fixture.machine.environment),
-        }),
-    );
-
-    // compile it to its stored image
-    await fixture.storeBuild(machine, target, await writeBuild());
-    const image = present((await fixture.finished(created.id)).image, "the stored image");
-
-    // push it as the runner and as the owner
-    const asRunner = await refusal(
-        runner.build.push({
-            ...target,
-            account: fixture.accountReference,
-            requestId: RequestId.create(fixture.machine.environment),
-        }),
-    );
-    const pushed = await owner.build.push({
-        ...target,
-        account: fixture.accountReference,
-        requestId: RequestId.create(fixture.machine.environment),
-    });
-
-    expect({
-        unfinished,
         asRunner,
         pushed,
-        isInRegistry: await fixture.isPushed(image),
+        isInRegistry,
+        ownerEnd,
+        unpushed: [unpushed.state, unpushed.failure],
+        failed: [failed.state, failed.failure],
+        cancelled,
     }).toEqual({
+        // answer the live build to the second creation, and a new build to the Workers one
+        reused: [true, false],
+        created: "running",
+        runner: principal.machine.reference(Scope.universe.id, fixture.machine.id),
         unfinished: [
             "SERVICE_UNAVAILABLE",
             "BUILD_UNAVAILABLE",
             `build '${created.id}' is unavailable: 'running'`,
         ],
+        // upload the objects the space lacks, leaving out those its machine ships
+        uploaded: lacking,
+        finished: ["succeeded", OUTPUTS, fixtureSource().commit, imageDigest],
+        stored: expected,
+        read: [reader.manifest, await reader.files()],
         asRunner: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
@@ -351,28 +358,10 @@ test("push a build to the registry", async () => {
         ],
         pushed: { image },
         isInRegistry: true,
-    });
-});
-
-test("end a compile as its runner", async () => {
-    // end the compile as the build's owner, then complete it as the runner with an image never pushed
-    const { fixture, machine, create } = await implementBuild();
-    const created = await create();
-    const failure = Failure.http("INTERNAL_SERVER_ERROR", "x");
-    const step = await fixture.compileStep(created.id);
-    const asOwner = await refusal(
-        fixture.endCompile(fixture.as(fixture.owner.id), created.id, { method: "fail", failure }),
-    );
-    const unpushed = await fixture.endCompile(machine, created.id, {
-        method: "complete",
-        output: { image: "a".repeat(64), outputs: OUTPUTS },
-    });
-
-    expect({ asOwner, unpushed: [unpushed.state, unpushed.failure] }).toEqual({
-        asOwner: [
+        ownerEnd: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            `permission 'compile-step.end' is forbidden: user '${fixture.owner.subject.scope}/${fixture.owner.subject.id}' cannot end compile-step '${ids.space}/${step.id}'`,
+            `permission 'compile-step.end' is forbidden: user '${fixture.owner.subject.scope}/${fixture.owner.subject.id}' cannot end compile-step '${ids.space}/${endedStep.id}'`,
         ],
         unpushed: [
             "failed",
@@ -383,30 +372,13 @@ test("end a compile as its runner", async () => {
                 ),
             ),
         ],
+        failed: ["failed", failure],
+        cancelled: [
+            "PRECONDITION_FAILED",
+            "BUILD_BLOCKED",
+            `cannot cancel build '${failing.id}': 'failed'`,
+        ],
     });
-});
-
-test("fail a build", async () => {
-    // fail the build's compile as its runner
-    const { fixture, owner, machine, create } = await implementBuild();
-    const created = await create();
-    const target = { spaceId: ids.space, id: created.id };
-    const failure = Failure.http("UNPROCESSABLE_CONTENT", "the inspection failed");
-    const failed = await fixture.endCompile(machine, created.id, { method: "fail", failure });
-
-    // refuse cancelling the finished build
-    expect([
-        [failed.state, failed.failure],
-        await refusal(
-            owner.build.cancel({
-                ...target,
-                requestId: RequestId.create(fixture.machine.environment),
-            }),
-        ),
-    ]).toEqual([
-        ["failed", failure],
-        ["PRECONDITION_FAILED", "BUILD_BLOCKED", `cannot cancel build '${created.id}': 'failed'`],
-    ]);
 });
 
 test("refuse a space without a runner", async () => {

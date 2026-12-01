@@ -207,28 +207,6 @@ test("host installations in a space object", async () => {
         ),
     );
 
-    expect([statuses, conversed]).toEqual([
-        [200, 200],
-        installations.map((installation, index) => ({
-            protocol: "echo",
-            answers: ["pong", `${installation} hi`, JSON.stringify([`socket-${index}`])],
-        })),
-    ]);
-});
-
-test("move a facet's wake-up", async () => {
-    // start the echo workload of two installations in the space's object
-    const worker = await start();
-    const installations = [INSTALLATION, SECOND_INSTALLATION];
-    await Promise.all(
-        installations.map((installation) =>
-            startEcho(worker, `${SPACE}/${installation}`, {
-                installation,
-                secret: `${SECRET}:${installation}`,
-            }),
-        ),
-    );
-
     // move the first installation's wake-up with its own secret, then with the second's
     const move = async (secret: string) => {
         const response = await worker.dispatchFetch(
@@ -245,7 +223,12 @@ test("move a facet's wake-up", async () => {
     const own = await move(`${SECRET}:${INSTALLATION}`);
     const foreign = await move(`${SECRET}:${SECOND_INSTALLATION}`);
 
-    expect({ own, foreign }).toEqual({
+    expect({ statuses, conversed, own, foreign }).toEqual({
+        statuses: [200, 200],
+        conversed: installations.map((installation, index) => ({
+            protocol: "echo",
+            answers: ["pong", `${installation} hi`, JSON.stringify([`socket-${index}`])],
+        })),
         own: [200, {}],
         foreign: [
             401,

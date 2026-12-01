@@ -813,7 +813,7 @@ test("launch a view", async () => {
     });
 });
 
-test("serve anonymous visitors", async () => {
+test("serve notes' origin by session", async () => {
     // install notes in the owner's home
     const opened = await openHome();
     const { computer, spaceId } = opened;
@@ -823,6 +823,7 @@ test("serve anonymous visitors", async () => {
     const image = await computer.world.distribution.image(build);
     const port = new URL(await computer.device.origin()).port;
     const origin = `http://${notesLabel(opened.address)}.space.localhost:${port}`;
+    const navigate = { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" };
 
     // serve the page without a cookie to an anonymous visitor, and take their telemetry
     const unopened = await listener.fetch(new Request(`${origin}/home`));
@@ -834,16 +835,75 @@ test("serve anonymous visitors", async () => {
         }),
     );
 
-    // refuse a launch with a forged token and a session cookie the space did not sign
+    // refuse a launch with a forged token and a fetch with a session cookie the space did not sign
     const forgedToken = await listener.fetch(new Request(`${origin}/home?token=forged`));
     const forgedSession = await listener.fetch(
         new Request(`${origin}/home`, { headers: { cookie: `${SESSION_COOKIE}=forged` } }),
     );
+
+    // send a page load with that cookie, as an earlier universe's, to sign in again
+    const foreign = await listener.fetch(
+        new Request(`${origin}/`, {
+            headers: { cookie: `${SESSION_COOKIE}=forged`, ...navigate },
+        }),
+    );
+
+    // load the origin's root with no session, and sign the owner in at the issuer
+    const loaded = await listener.fetch(new Request(`${origin}/`, { headers: navigate }));
+    const authorize = new URL(header(loaded, "location"));
+    const attempt = nth(header(loaded, "set-cookie").split(";"), 0);
+    const back = new URL(
+        await computer.world.universe.approve(authorize.href, computer.world.owner),
+    );
+    const completed = await listener.fetch(
+        new Request(back.href, { headers: { cookie: attempt } }),
+    );
+
+    // trade the launch for the origin's session, then load the page as the owner
+    const traded = await listener.fetch(new Request(header(completed, "location")));
+    const cookie = nth(header(traded, "set-cookie").split(";"), 0);
+    const page = await listener.fetch(
+        new Request(new URL(header(traded, "location"), origin).href, { headers: { cookie } }),
+    );
+
+    // open notes' view through the open path of an installation's origin, at its own origin
+    const path = OpenRequest.path({
+        kind: "view",
+        address: { space: opened.address, installation: "notes", view: "home", path: "/" },
+    });
+    const redirected = await listener.fetch(new Request(`${origin}${path}`));
+
+    // open the space's front, and refuse a path naming an installation without its view
+    const front = await listener.fetch(
+        new Request(`${origin}${OpenRequest.path({ kind: "space", space: opened.address })}`),
+    );
+    const invalid = await listener.fetch(
+        new Request(`${origin}/.destack/open?space=${opened.address}&installation=notes`),
+    );
+    const home = InstallationOrigin.format({
+        ...SpaceAddress.origin(opened.address),
+        name: HOME_INSTALLATION,
+    });
+
     expect({
         unopened: [unopened.status, await contextOf(unopened)],
         telemetry: await summary(telemetry),
         forgedToken: forgedToken.status,
         forgedSession: [...(await summary(forgedSession)), header(forgedSession, "set-cookie")],
+        foreign: [foreign.status, new URL(header(foreign, "location")).pathname],
+        loaded: loaded.status,
+        client: [
+            authorize.origin + authorize.pathname,
+            [...authorize.searchParams.keys()],
+            authorize.searchParams.get("client_id"),
+        ],
+        back: back.origin + back.pathname,
+        completed: [completed.status, completed.headers.getSetCookie().at(-1)],
+        traded: traded.status,
+        page: [page.status, Launched.pick({ view: true }).parse(await contextOf(page)).view],
+        redirected: [redirected.status, header(redirected, "location")],
+        front: [front.status, header(front, "location")],
+        invalid: invalid.status,
     }).toEqual({
         unopened: [
             200,
@@ -870,6 +930,25 @@ test("serve anonymous visitors", async () => {
             ),
             `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
         ],
+        foreign: [302, "/oauth/oauth2/authorize"],
+        loaded: 302,
+        client: [
+            `${computer.world.universe.origin}/oauth/oauth2/authorize`,
+            ["client_id", "request"],
+            origin,
+        ],
+        back: `${origin}/.destack/open`,
+        completed: [303, "destack-sign-in=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"],
+        traded: 303,
+        page: [200, "home"],
+        // at the space's origin, with the asking origin as host
+        redirected: [
+            303,
+            `https://${notesLabel(opened.address)}.destack.space/home?host=${encodeURIComponent(origin)}`,
+        ],
+        // at the root of the space's main installation, which serves its main view
+        front: [303, `https://${home}.destack.space/?host=${encodeURIComponent(origin)}`],
+        invalid: 400,
     });
 });
 
@@ -950,118 +1029,6 @@ test("ask for consent at the issuer", async () => {
     });
 });
 
-test("sign page loads in", async () => {
-    // install notes in the owner's home, and load its origin's root as a browser with no session
-    const opened = await openHome();
-    const { computer } = opened;
-    const listener = computer.computer;
-    await install(opened, await notesBuild(computer.environment.crypto), "notes");
-    const port = new URL(await computer.device.origin()).port;
-    const origin = `http://${notesLabel(opened.address)}.space.localhost:${port}`;
-    const loaded = await listener.fetch(
-        new Request(`${origin}/`, {
-            headers: { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" },
-        }),
-    );
-    const authorize = new URL(header(loaded, "location"));
-    const attempt = nth(header(loaded, "set-cookie").split(";"), 0);
-
-    // sign the owner in at the issuer, which returns the browser to the origin's open path with a code
-    const back = new URL(
-        await computer.world.universe.approve(authorize.href, computer.world.owner),
-    );
-    const completed = await listener.fetch(
-        new Request(back.href, { headers: { cookie: attempt } }),
-    );
-
-    // trade the launch for the origin's session, then load the page as the owner
-    const traded = await listener.fetch(new Request(header(completed, "location")));
-    const cookie = nth(header(traded, "set-cookie").split(";"), 0);
-    const page = await listener.fetch(
-        new Request(new URL(header(traded, "location"), origin).href, { headers: { cookie } }),
-    );
-    expect({
-        loaded: loaded.status,
-        client: [
-            authorize.origin + authorize.pathname,
-            [...authorize.searchParams.keys()],
-            authorize.searchParams.get("client_id"),
-        ],
-        back: back.origin + back.pathname,
-        completed: [completed.status, completed.headers.getSetCookie().at(-1)],
-        traded: traded.status,
-        page: [page.status, Launched.pick({ view: true }).parse(await contextOf(page)).view],
-    }).toEqual({
-        loaded: 302,
-        client: [
-            `${computer.world.universe.origin}/oauth/oauth2/authorize`,
-            ["client_id", "request"],
-            origin,
-        ],
-        back: `${origin}/.destack/open`,
-        completed: [303, "destack-sign-in=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"],
-        traded: 303,
-        page: [200, "home"],
-    });
-});
-
-test("sign foreign sessions in again", async () => {
-    // install notes in the owner's home
-    const opened = await openHome();
-    const { computer } = opened;
-    const listener = computer.computer;
-    await install(opened, await notesBuild(computer.environment.crypto), "notes");
-    const port = new URL(await computer.device.origin()).port;
-    const origin = `http://${notesLabel(opened.address)}.space.localhost:${port}`;
-
-    // load a page with a session cookie the space did not sign, as an earlier universe's
-    const loaded = await listener.fetch(
-        new Request(`${origin}/`, {
-            headers: {
-                cookie: `${SESSION_COOKIE}=forged`,
-                "sec-fetch-mode": "navigate",
-                "sec-fetch-dest": "document",
-            },
-        }),
-    );
-
-    // open notes' view through the open path of an installation's origin, at its own origin
-    const path = OpenRequest.path({
-        kind: "view",
-        address: { space: opened.address, installation: "notes", view: "home", path: "/" },
-    });
-    const redirected = await listener.fetch(new Request(`${origin}${path}`));
-
-    // open the space's front, and refuse a path naming an installation without its view
-    const front = await listener.fetch(
-        new Request(`${origin}${OpenRequest.path({ kind: "space", space: opened.address })}`),
-    );
-    const invalid = await listener.fetch(
-        new Request(`${origin}/.destack/open?space=${opened.address}&installation=notes`),
-    );
-    const home = InstallationOrigin.format({
-        ...SpaceAddress.origin(opened.address),
-        name: HOME_INSTALLATION,
-    });
-
-    expect({
-        loaded: [loaded.status, new URL(header(loaded, "location")).pathname],
-        redirected: [redirected.status, header(redirected, "location")],
-        front: [front.status, header(front, "location")],
-        invalid: invalid.status,
-    }).toEqual({
-        loaded: [302, "/oauth/oauth2/authorize"],
-        // at the space's origin, with the asking origin as host
-        redirected: [
-            303,
-            `https://${notesLabel(opened.address)}.destack.space/home?host=${encodeURIComponent(origin)}`,
-        ],
-        // at the root of the space's main installation, which serves its main view
-        front: [303, `https://${home}.destack.space/?host=${encodeURIComponent(origin)}`],
-        invalid: 400,
-    });
-});
-
 test("send child paths to their origin", async () => {
     // install notes, and tasks placed below it as its child
     const opened = await openHome();
@@ -1100,7 +1067,7 @@ test("send child paths to their origin", async () => {
     ]);
 });
 
-test("serve link-shared objects", async () => {
+test("share articles by link and with anyone", async () => {
     // open the articles reader as the owner and create a article
     const home = await openHome();
     const { environment } = home.computer.device;
@@ -1158,6 +1125,29 @@ test("serve link-shared objects", async () => {
     // revoke the link, then read by it again
     await owner.run(article, "revoke", { id: created.id, relationshipId: granted.id });
     const revoked = await read(visit(cookie));
+    // create a second article and let anyone edit it
+    const draft = Identified.parse(await owner.run(article, "create", { title: "Draft" }));
+    await owner.run(article, "grant", {
+        id: draft.id,
+        relation: "editor",
+        subject: anyone.reference("*", "*"),
+    });
+
+    // edit it as two anonymous visitors, each from the address its first proxy wrote
+    const editor = (from: string) =>
+        client(async (request) => {
+            const headers = new Headers(request.headers);
+            headers.set("sec-fetch-site", "same-origin");
+            headers.set("forwarded", `for=${from}`);
+
+            return listener.fetch(new Request(request, { headers }));
+        });
+    const edit = (from: string, title: string) =>
+        refusal(editor(from).run(article, "update", { id: draft.id, title }));
+    const first = await edit("192.0.2.1", "Plan");
+    const again = await edit("192.0.2.1", "Plans");
+    const other = await edit("192.0.2.2", "Plans");
+
     expect({
         linked: [linked.status, header(linked, "location"), header(linked, "set-cookie")],
         outside: header(outside, "location"),
@@ -1165,6 +1155,9 @@ test("serve link-shared objects", async () => {
         withLink,
         without,
         revoked,
+        first,
+        again,
+        other,
     }).toEqual({
         linked: [303, "/reader", `${LINK_COOKIE}=${secret}; Path=/; HttpOnly; SameSite=Lax`],
         outside: "/evil.example/reader",
@@ -1178,47 +1171,7 @@ test("serve link-shared objects", async () => {
         withLink: "Roadmap",
         without: ["NOT_FOUND", "NOT_FOUND", `article '${created.id}' not found`],
         revoked: ["NOT_FOUND", "NOT_FOUND", `article '${created.id}' not found`],
-    });
-});
-
-test("rate-limit anonymous writes", async () => {
-    // open the articles reader as the owner, create an article and let anyone edit it
-    const home = await openHome();
-    await install(home, await articlesBuild(home.computer.environment.crypto), "articles");
-    const page = await openPage(home, {
-        space: home.address,
-        installation: "articles",
-        view: "reader",
-        path: "/",
-    });
-    const client = (send: (request: Request) => Promise<Response>) =>
-        page.connect(home.spaceId, { send, bookmark: new Bookmark() });
-    const owner = client(page.fetch);
-    const created = Identified.parse(await owner.run(article, "create", { title: "Roadmap" }));
-    await owner.run(article, "grant", {
-        id: created.id,
-        relation: "editor",
-        subject: anyone.reference("*", "*"),
-    });
-
-    // edit it as two anonymous visitors, each from the address its first proxy wrote
-    const listener = home.computer.computer;
-    const visitor = (address: string) =>
-        client(async (request) => {
-            const headers = new Headers(request.headers);
-            headers.set("sec-fetch-site", "same-origin");
-            headers.set("forwarded", `for=${address}`);
-
-            return listener.fetch(new Request(request, { headers }));
-        });
-    const edit = (address: string, title: string) =>
-        refusal(visitor(address).run(article, "update", { id: created.id, title }));
-    const first = await edit("192.0.2.1", "Plan");
-    const again = await edit("192.0.2.1", "Plans");
-    const other = await edit("192.0.2.2", "Plans");
-
-    // let each visitor edit once an hour, the second visitor apart from the first
-    expect({ first, again, other }).toEqual({
+        // let each visitor edit once an hour, the second visitor apart from the first
         first: "done",
         again: [
             "TOO_MANY_REQUESTS",
@@ -1248,16 +1201,15 @@ test("refuse unread permissions", async () => {
     ]);
 });
 
-test("scope a page's calls", async () => {
+test("serve the tasks board's calls", async () => {
     // open the tasks board in the owner's home
     const home = await openHome();
+    const { owner } = home.computer.world;
+    const { environment } = home.computer;
+    const listener = home.computer.computer;
     const installation = await installTasks(home);
-    const page = await openPage(home, {
-        space: home.address,
-        installation: "tasks",
-        view: "board",
-        path: "/",
-    });
+    const address = { space: home.address, installation: "tasks", view: "board", path: "/" };
+    const page = await openPage(home, address);
 
     // create a task, complete it and list it through the page's own package
     const remote = page.connect(home.spaceId);
@@ -1266,28 +1218,18 @@ test("scope a page's calls", async () => {
     const listed = await remote.list(task);
 
     // read the installation through the space's stack, which the grant does not give
-    const call = (packageId: string, path: string) =>
-        page.fetch(
-            new Request(
-                `${page.origin}${ScopePath.of(home.spaceId)}${PackageMount.path(packageId)}${path}`,
-                {
-                    headers: { [VERSION_HEADER]: stackPackage.version, [EDITION_HEADER]: "1" },
-                },
-            ),
-        );
-    const outside = await call(
-        stackPackage.id,
-        `/installations/${installation.id}?scope=${home.spaceId}`,
+    const outside = await page.fetch(
+        new Request(
+            `${page.origin}${ScopePath.of(home.spaceId)}${PackageMount.path(stackPackage.id)}/installations/${installation.id}?scope=${home.spaceId}`,
+            { headers: { [VERSION_HEADER]: stackPackage.version, [EDITION_HEADER]: "1" } },
+        ),
     );
 
     // refuse a call from another site, and show an anonymous visitor without the page's cookie no tasks
-    const listener = home.computer.computer;
-    const foreign = await listener.fetch(
+    const foreignCall = await listener.fetch(
         new Request(
             `${page.origin}${ScopePath.of(home.spaceId)}${PackageMount.path(installation.packageId)}/tasks`,
-            {
-                headers: { cookie: page.cookie, origin: "https://foreign.test" },
-            },
+            { headers: { cookie: page.cookie, origin: "https://foreign.test" } },
         ),
     );
     const visitor = page.connect(home.spaceId, {
@@ -1300,11 +1242,79 @@ test("scope a page's calls", async () => {
     });
     const unshared = (await visitor.list(task)).map((row) => row["title"]);
 
+    // send two parts of a photo from the page, and create a task with it
+    const files = new ObjectFileClient({
+        url: `${page.origin}${ScopePath.of(home.spaceId)}${PackageMount.path(installation.packageId)}`,
+        fetch: page.fetch,
+        environment,
+    });
+    const bytes = new Uint8Array(PART_BYTES + 1000).map((_, place) => place % 251);
+    const photo = await files.upload(new Blob([bytes]), { name: "tram.jpg", type: "image/jpeg" })
+        .done;
+    const ride = Identified.parse(await remote.run(task, "create", { title: "Ride", photo }));
+
+    // show a range across its parts as an image of the page does, and refuse another site
+    const reference = task.reference(home.spaceId, ride.id);
+    const photoAddress = files.address(reference, "photo");
+    const range = { range: `bytes=${PART_BYTES - 4}-${PART_BYTES + 3}` };
+    const shown = await page.fetch(new Request(photoAddress, { headers: range }));
+    const foreignFile = await listener.fetch(
+        new Request(photoAddress, {
+            headers: { cookie: page.cookie, "sec-fetch-site": "cross-site" },
+        }),
+    );
+    const isSame =
+        (await Digest.of(await files.open(reference, "photo"), environment.crypto)) ===
+        (await Digest.of(bytes, environment.crypto));
+
+    // revoke the grant, then refuse the page's next token once its current one lapses
+    const bookmark = new Bookmark();
+    const list = (opened: typeof page) =>
+        refusal(opened.connect(home.spaceId, { bookmark }).list(task));
+    const before = await list(page);
+    const accounts = page.session.accounts();
+    const objects = createClient(
+        objectPackage,
+        { ...page.session.endpoint(PackageId.parse(objectPackage.id)), bookmark },
+        home.computer.device.environment,
+    );
+    await objects.grant.revoke({
+        scope: owner.id,
+        id: page.grant.id,
+        requestId: RequestId.create(environment),
+    });
+    await home.computer.world.simulation.wait(
+        environment.clock.sleep(TOKEN_LIFETIME_MILLISECONDS + 1),
+    );
+    const revoked = await list(page);
+
+    // grant it again, then revoke the launching client
+    const regranted = await openPage(home, address);
+    await accounts.client.revoke({
+        scope: owner.id,
+        id: present(regranted.signedIn.row.client.id, "the login's client"),
+        requestId: RequestId.create(environment),
+    });
+    const signedOut = await list(regranted);
+
+    const originDenied = answered(
+        "FORBIDDEN",
+        "ORIGIN_DENIED",
+        403,
+        "page origin is forbidden: can only be called from the page itself",
+    );
     expect({
         listed: listed.map((row) => [row["title"], row["status"]]),
         outside: [outside.status, await outside.json()],
-        foreign: await summary(foreign),
+        foreignCall: await summary(foreignCall),
         unshared,
+        photo: [photo.parts.length, photo.size],
+        isSame,
+        shown: [shown.status, shown.headers.get("content-range"), await shown.bytes()],
+        foreignFile: await summary(foreignFile),
+        before,
+        revoked,
+        signedOut,
     }).toEqual({
         listed: [["Water", "done"]],
         outside: [
@@ -1323,59 +1333,8 @@ test("scope a page's calls", async () => {
                 },
             },
         ],
-        foreign: answered(
-            "FORBIDDEN",
-            "ORIGIN_DENIED",
-            403,
-            "page origin is forbidden: can only be called from the page itself",
-        ),
+        foreignCall: originDenied,
         unshared: [],
-    });
-});
-
-test("upload a file from a page", async () => {
-    // open the tasks board in the owner's home
-    const home = await openHome();
-    const installation = await installTasks(home);
-    const page = await openPage(home, {
-        space: home.address,
-        installation: "tasks",
-        view: "board",
-        path: "/",
-    });
-
-    // send two parts of a photo from the page, and create a task with it
-    const { environment } = home.computer;
-    const files = new ObjectFileClient({
-        url: `${page.origin}${ScopePath.of(home.spaceId)}${PackageMount.path(installation.packageId)}`,
-        fetch: page.fetch,
-        environment,
-    });
-    const bytes = new Uint8Array(PART_BYTES + 1000).map((_, place) => place % 251);
-    const photo = await files.upload(new Blob([bytes]), { name: "tram.jpg", type: "image/jpeg" })
-        .done;
-    const remote = page.connect(home.spaceId);
-    const created = Identified.parse(await remote.run(task, "create", { title: "Ride", photo }));
-
-    // show a range across its parts as an image of the page does, and refuse another site
-    const reference = task.reference(home.spaceId, created.id);
-    const address = files.address(reference, "photo");
-    const range = { range: `bytes=${PART_BYTES - 4}-${PART_BYTES + 3}` };
-    const shown = await page.fetch(new Request(address, { headers: range }));
-    const foreign = await home.computer.computer.fetch(
-        new Request(address, {
-            headers: { cookie: page.cookie, "sec-fetch-site": "cross-site" },
-        }),
-    );
-
-    expect({
-        photo: [photo.parts.length, photo.size],
-        isSame:
-            (await Digest.of(await files.open(reference, "photo"), environment.crypto)) ===
-            (await Digest.of(bytes, environment.crypto)),
-        shown: [shown.status, shown.headers.get("content-range"), await shown.bytes()],
-        foreign: await summary(foreign),
-    }).toEqual({
         photo: [2, bytes.byteLength],
         isSame: true,
         shown: [
@@ -1383,56 +1342,7 @@ test("upload a file from a page", async () => {
             `bytes ${PART_BYTES - 4}-${PART_BYTES + 3}/${bytes.byteLength}`,
             bytes.slice(PART_BYTES - 4, PART_BYTES + 4),
         ],
-        foreign: answered(
-            "FORBIDDEN",
-            "ORIGIN_DENIED",
-            403,
-            "page origin is forbidden: can only be called from the page itself",
-        ),
-    });
-});
-
-test("end calls on revocation", async () => {
-    // open the tasks board and list its tasks
-    const home = await openHome();
-    const { owner } = home.computer.world;
-    await installTasks(home);
-    const address = { space: home.address, installation: "tasks", view: "board", path: "/" };
-    const page = await openPage(home, address);
-    const bookmark = new Bookmark();
-    const list = (opened: typeof page) =>
-        refusal(opened.connect(home.spaceId, { bookmark }).list(task));
-    const before = await list(page);
-
-    // revoke the grant, grant it again, then revoke the launching client
-    const accounts = page.session.accounts();
-    const objects = createClient(
-        objectPackage,
-        {
-            ...page.session.endpoint(PackageId.parse(objectPackage.id)),
-            bookmark,
-        },
-        home.computer.device.environment,
-    );
-    await objects.grant.revoke({
-        scope: owner.id,
-        id: page.grant.id,
-        requestId: RequestId.create(home.computer.environment),
-    });
-
-    // refuse the page's next token once its current one lapses
-    const { clock } = home.computer.environment;
-    await home.computer.world.simulation.wait(clock.sleep(TOKEN_LIFETIME_MILLISECONDS + 1));
-    const revoked = await list(page);
-    const regranted = await openPage(home, address);
-    await accounts.client.revoke({
-        scope: owner.id,
-        id: present(regranted.signedIn.row.client.id, "the login's client"),
-        requestId: RequestId.create(home.computer.environment),
-    });
-    const signedOut = await list(regranted);
-
-    expect({ before, revoked, signedOut }).toEqual({
+        foreignFile: originDenied,
         before: "done",
         revoked: [
             "BAD_REQUEST",
@@ -1515,7 +1425,7 @@ test("retain sessions across restarts", async () => {
     });
 });
 
-test("scope the start page's calls", async () => {
+test("scope the start page and bind clients", async () => {
     // open the start page, whose grant lists the space's installations and gives the owner's settings
     const home = await openHome();
     const { owner } = home.computer.world;
@@ -1548,9 +1458,9 @@ test("scope the start page's calls", async () => {
     });
 
     // push revoking the owner's client over the page's connection to the universe, which the start page's grant does not allow
-    const client = schema.identifier("client").parse(page.signedIn.row.client.id);
+    const launching = schema.identifier("client").parse(page.signedIn.row.client.id);
     const call = accountObject.client.call("revoke", {
-        ...accountObject.client.target({ scope: user.identifier(owner.id), id: client }),
+        ...accountObject.client.target({ scope: user.identifier(owner.id), id: launching }),
     });
     const universe = page.connect(owner.id, { mount: ScopePath.of(owner.id) });
     const pushed = await universe.store
@@ -1572,52 +1482,8 @@ test("scope the start page's calls", async () => {
     );
     const part = ObjectFilePart.parse(await sent.json());
 
-    // list each applied and each enabled installation, and refuse the push at the universe as outside the grant
-    expect({
-        sent: [part.digest === digest, part.size],
-        installations: installations.items.map((row) => row.name).toSorted(),
-        applied: applied.items.map((row) => row.id).toSorted(),
-        pushed,
-    }).toEqual({
-        sent: [true, PART_BYTES],
-        installations: [
-            "connection",
-            "forge",
-            "home",
-            "inbox",
-            "message",
-            "observability",
-            "social",
-            "stack",
-            "vault",
-        ],
-        applied: installations.items.map((row) => row.id).toSorted(),
-        pushed: {
-            defined: true,
-            code: "FORBIDDEN",
-            status: 403,
-            reason: "GRANT_DENIED",
-            domain: "@destack/object",
-            message: `'revoke' on client '${client}' is forbidden: outside grant '${page.grant.id}'`,
-            data: {
-                permission: accountObject.client.permission("revoke"),
-                object: accountObject.client.reference(owner.id, client),
-                grant: page.grant.id,
-            },
-        },
-    });
-});
-
-test("bind pages to a browser client", async () => {
-    // open the start page and the tasks board
-    const home = await openHome();
+    // install the tasks and open their board beside the start page
     await installTasks(home);
-    const page = await openPage(home, {
-        space: home.address,
-        installation: "home",
-        view: "start",
-        path: "/",
-    });
     const board = await openPage(home, {
         space: home.address,
         installation: "tasks",
@@ -1687,7 +1553,12 @@ test("bind pages to a browser client", async () => {
     });
     const removed = await bind(url);
 
+    // list each applied and each enabled installation, refuse the push at the universe as outside the grant, and bind the client
     expect({
+        sent: [part.digest === digest, part.size],
+        installations: installations.items.map((row) => row.name).toSorted(),
+        applied: applied.items.map((row) => row.id).toSorted(),
+        pushed,
         registered: [registered.status, await registered.json()],
         refused: await summary(refused),
         keyed: keyed.status,
@@ -1696,6 +1567,32 @@ test("bind pages to a browser client", async () => {
         elsewhere: await summary(elsewhere),
         removed: await summary(removed),
     }).toEqual({
+        sent: [true, PART_BYTES],
+        installations: [
+            "connection",
+            "forge",
+            "home",
+            "inbox",
+            "message",
+            "observability",
+            "social",
+            "stack",
+            "vault",
+        ],
+        applied: installations.items.map((row) => row.id).toSorted(),
+        pushed: {
+            defined: true,
+            code: "FORBIDDEN",
+            status: 403,
+            reason: "GRANT_DENIED",
+            domain: "@destack/object",
+            message: `'revoke' on client '${launching}' is forbidden: outside grant '${page.grant.id}'`,
+            data: {
+                permission: accountObject.client.permission("revoke"),
+                object: accountObject.client.reference(owner.id, launching),
+                grant: page.grant.id,
+            },
+        },
         registered: [201, { client }],
         refused: answered(
             "NOT_FOUND",
@@ -1776,9 +1673,9 @@ const ServedCatalog = schema.looseObject({
     messages: schema.record(schema.string(), schema.string()),
 });
 
-test("serve library assets", async () => {
+test("serve a view's modules and assets", async () => {
     // publish a widget library with its German catalog and a font
-    const { crypto } = testHost();
+    const { crypto, compression } = testHost();
     const widgets = await TestViewBuild.of(
         WIDGETS,
         {},
@@ -1790,6 +1687,17 @@ test("serve library assets", async () => {
         },
         crypto,
     );
+
+    // install a greeting importing the widget library, with a hashed chunk and its German catalog
+    const modules: [string, string][] = [
+        ["browser/greeting.js", 'import "./device.js";\n'],
+        [
+            "browser/device.js",
+            'import { close } from "@example/widgets";\nimport "./chunk/shared.js";\n',
+        ],
+        ["browser/chunk/shared.js", "export const shared = 1;\n"],
+        ["browser/chunk/shared-Bq3x9Zk1.js", "export {};"],
+    ];
     const greeting = await TestViewBuild.of(
         GREETING,
         {
@@ -1807,8 +1715,11 @@ test("serve library assets", async () => {
         },
         {
             files: new Map([
+                ...modules.map(([path, code]): [string, Uint8Array<ArrayBuffer>] => [
+                    path,
+                    new TextEncoder().encode(code),
+                ]),
                 ["locale/de.json", catalog(GREETING.id, "Willkommen zurück")],
-                ["browser/chunk/shared-Bq3x9Zk1.js", new TextEncoder().encode("export {};")],
             ]),
             dependencies: [widgets],
         },
@@ -1835,6 +1746,7 @@ test("serve library assets", async () => {
             return [read.package, read.messages["greeting"]];
         }),
     );
+
     // read the French catalogs neither package has, which the view's loader takes as none
     const missing = await Promise.all(
         ["/locale/fr.json", `/locale/${WIDGETS.id}/fr.json`].map(async (path) => {
@@ -1855,85 +1767,19 @@ test("serve library assets", async () => {
 
         return [response.status, response.headers.get("cache-control")];
     };
-    expect({
-        served,
-        missing,
-        font: [font.status, font.headers.get("cache-control"), await font.text()],
-        entry: await cached("/browser/greeting.js"),
-        chunk: await cached("/browser/chunk/shared-Bq3x9Zk1.js"),
-    }).toEqual({
-        served: [
-            [GREETING.id, "Willkommen zurück"],
-            [WIDGETS.id, "Schließen"],
-        ],
-        missing: [404, 404],
-        font: [200, "public, max-age=31536000, immutable", "type"],
-        entry: [200, "no-cache"],
-        chunk: [200, "public, max-age=31536000, immutable"],
-    });
-});
-
-test("serve view modules", async () => {
-    // install a greeting importing the widget library
-    const { crypto, compression } = testHost();
-    const widgets = await TestViewBuild.of(WIDGETS, {}, {}, crypto);
-    const files: [string, string][] = [
-        ["browser/greeting.js", 'import "./device.js";\n'],
-        [
-            "browser/device.js",
-            'import { close } from "@example/widgets";\nimport "./chunk/shared.js";\n',
-        ],
-        ["browser/chunk/shared.js", "export const shared = 1;\n"],
-    ];
-    const greeting = await TestViewBuild.of(
-        GREETING,
-        {
-            greeting: {
-                entrypoint: "browser/greeting.js",
-                stylesheets: [],
-                sandbox: {},
-                presents: [],
-                opens: [],
-                categories: [],
-                audience: "person" as const,
-                packages: [],
-                render: { mode: "client" },
-            },
-        },
-        {
-            files: new Map([
-                ...files.map(([path, code]): [string, Uint8Array<ArrayBuffer>] => [
-                    path,
-                    new TextEncoder().encode(code),
-                ]),
-                ["locale/de.json", catalog(GREETING.id, "Willkommen zurück")],
-            ]),
-            dependencies: [widgets],
-        },
-        crypto,
-    );
-    const opened = await openHome();
-    const { world } = opened.computer;
-    await opened.cloud.publish(await world.distribution.image(widgets), world.owner);
-    await install(opened, greeting, "greeting", [widgets]);
+    const entry = await cached("/browser/greeting.js");
+    const chunk = await cached("/browser/chunk/shared-Bq3x9Zk1.js");
 
     // read the document's entry and preloads
-    const page = await openPage(opened, {
-        space: opened.address,
-        installation: "greeting",
-        view: "greeting",
-        path: "/",
-    });
-    const address = new URL(header(page.traded, "location"), page.launched.url).href;
     const document = await (await page.fetch(new Request(address))).text();
-    const entry = nth(
+    const located = nth(
         present(/<script type="module" src="([^"]+)"/u.exec(document), "the entry"),
         1,
     );
     const preloads = [...document.matchAll(/<link rel="modulepreload" href="([^"]+)">/gu)].map(
         (match) => nth(match, 1),
     );
-    const root = entry.slice(0, -"browser/greeting.js".length);
+    const root = located.slice(0, -"browser/greeting.js".length);
 
     // read a module, a catalog and a stale module
     const read = async (path: string) => {
@@ -1943,6 +1789,9 @@ test("serve view modules", async () => {
     };
     const module = await read(`${root}browser/device.js`);
     const catalogued = await read(`${root}locale/de.json`);
+    const stale = await read(
+        `${OriginPath.module}/${"0".repeat(64)}.${"0".repeat(16)}/browser/device.js`,
+    );
 
     // read the module gzipped, refused gzip and plain, decompressing the gzipped body
     const coded = async (encoding: string | undefined) => {
@@ -1964,17 +1813,18 @@ test("serve view modules", async () => {
     const gzipped = await coded("br, gzip");
     const refused = await coded("gzip;q=0");
     const plain = await coded(undefined);
-    const stale = await read(
-        `${OriginPath.module}/${"0".repeat(64)}.${"0".repeat(16)}/browser/device.js`,
-    );
 
     // expect module URLs and no import map
     const widget = present(preloads[1], "the library's module");
-    const located = MODULE_PREFIX;
     expect({
+        served,
+        missing,
+        font: [font.status, font.headers.get("cache-control"), await font.text()],
+        entry,
+        chunk,
         isMapped: document.includes("importmap"),
-        isRootLocated: located.test(root),
-        isWidgetLocated: located.test(widget) && widget.endsWith("/browser/index.js"),
+        isRootLocated: MODULE_PREFIX.test(root),
+        isWidgetLocated: MODULE_PREFIX.test(widget) && widget.endsWith("/browser/index.js"),
         preloads,
         module,
         catalogued: catalogued.slice(0, 2),
@@ -1985,6 +1835,14 @@ test("serve view modules", async () => {
             gzipped.etag === `${plain.etag?.slice(0, -1)}-gzip"` && refused.etag === plain.etag,
         texts: [gzipped.text, refused.text],
     }).toEqual({
+        served: [
+            [GREETING.id, "Willkommen zurück"],
+            [WIDGETS.id, "Schließen"],
+        ],
+        missing: [404, 404],
+        font: [200, "public, max-age=31536000, immutable", "type"],
+        entry: [200, "no-cache"],
+        chunk: [200, "public, max-age=31536000, immutable"],
         isMapped: false,
         isRootLocated: true,
         isWidgetLocated: true,

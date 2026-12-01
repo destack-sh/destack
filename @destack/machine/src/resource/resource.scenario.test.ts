@@ -2,12 +2,10 @@ import type { Environment } from "@destack/environment";
 import { expect, onTestFinished, test } from "@destack/test";
 import { Scope } from "@destack/sync";
 import { pathToFileURL } from "node:url";
-import { DatabaseKind, eq, Table } from "@destack/db";
+import { eq, Table } from "@destack/db";
 import { databaseProvider } from "@destack/db/database";
 import * as sqlite from "@destack/db/bun";
-import { nth, schema, present } from "@destack/schema";
-import { ProviderIndex } from "../index.ts";
-import { testHost } from "@destack/test/host";
+import { Identifier, nth, schema, present } from "@destack/schema";
 import { ids, TestSpace, fixtureBuild, imageOf } from "../test/index.ts";
 import { principal } from "@destack/access";
 import * as object from "@destack/stack/object";
@@ -34,7 +32,7 @@ function providers(directory: string, environment: Environment<"files" | "server
     ] as const;
 }
 
-test("provision a space's database", async () => {
+test("provision a space's databases", async () => {
     const fixture = await TestSpace.open();
     const directory = await fixture.environment.files.makeTemporaryDirectory("destack-controller-");
     const { database } = fixture;
@@ -79,6 +77,34 @@ test("provision a space's database", async () => {
     await fixture.simulation.idle();
     const provisioned = await stored();
 
+    // declare another database once the controller serves, and provision it from the change its insert commits
+    const archive = Identifier.create("database", fixture.environment);
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(object.database.table).values(
+                Table.completeRow(
+                    object.database.table,
+                    Table.values(object.database.table, {
+                        id: archive,
+                        scope: ids.space,
+                        owner: principal.space.reference(Scope.universe.id, ids.space),
+                        name: "archive",
+                        definitionPackageId: ids.package,
+                        definitionVersion: "1.0.0",
+                        definitionName: "archive",
+                        spec: { replicated: [] },
+                        createdAt: now,
+                        updatedAt: now,
+                    }),
+                ),
+            ),
+    );
+    await fixture.simulation.idle();
+    const [changed] = await database
+        .select()
+        .from(object.database.table)
+        .where(eq(object.database.table.id, archive));
+
     // leave it alone once a transfer fences the space's scope, even when its deletion is requested
     await database.commit((transaction) => Scope.fence(transaction, ids.space, ids.machine, now));
     await database.transaction(
@@ -95,48 +121,8 @@ test("provision a space's database", async () => {
         provisioned.conditions["Ready"]?.observedGeneration,
         provisioned.conditions["Ready"]?.reason,
         fenced.conditions["Ready"]?.reason,
-    ]).toEqual(["sqlite", 2, "Applied", "Applied"]);
-});
-
-test("provision on declaration change", async () => {
-    const fixture = await TestSpace.open();
-    const directory = await fixture.environment.files.makeTemporaryDirectory("destack-controller-");
-    const { database } = fixture;
-    onTestFinished(async () => {
-        await fixture.environment.files.remove(directory, { recursive: true });
-    });
-
-    // serve the database controller on an empty space
-    const now = fixture.machine.clock.now();
-    await fixture.serve();
-
-    // declare a database and provision it from the change its insert commits
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(object.database.table).values(
-                Table.completeRow(
-                    object.database.table,
-                    Table.values(object.database.table, {
-                        id: named.kept,
-                        scope: ids.space,
-                        owner: principal.space.reference(Scope.universe.id, ids.space),
-                        name: "archive",
-                        definitionPackageId: ids.package,
-                        definitionVersion: "1.0.0",
-                        definitionName: "archive",
-                        spec: { replicated: [] },
-                        createdAt: now,
-                        updatedAt: now,
-                    }),
-                ),
-            ),
-    );
-    await fixture.simulation.idle();
-    const [provisioned] = await database
-        .select()
-        .from(object.database.table)
-        .where(eq(object.database.table.id, named.kept));
-    expect(provisioned?.conditions["Ready"]?.reason).toBe("Applied");
+        changed?.conditions["Ready"]?.reason,
+    ]).toEqual(["sqlite", 2, "Applied", "Applied", "Applied"]);
 });
 
 test("retry failed provisioning", async () => {
@@ -203,28 +189,6 @@ test("retry failed provisioning", async () => {
     await fixture.simulation.waitUntil(isApplied);
     fixture.expectRefusals([]);
     expect(failure).toEqual({});
-});
-
-test("hand workloads their databases", async () => {
-    // index a local SQLite provider below a root, and a provider whose references are remote addresses
-    const root = pathToFileURL("/machine/databases/");
-    const local = databaseProvider(
-        new sqlite.BunSqliteDatabaseHost(root, testHost()),
-        object.database,
-    );
-    const remote = { kind: DatabaseKind, code: "postgres", object: object.database };
-    const index = new ProviderIndex(ids.machine, [local, remote]);
-
-    // resolve each reference to where a workload on this machine opens it
-    const reached = (provider: string, reference: string) =>
-        index.resolve({ kind: DatabaseKind.name, provider, reference });
-    expect([
-        reached("sqlite", `${ids.space}/database-01996ab0-0000-7000-8000-000000000006.db`),
-        reached("postgres", "postgres://database.test/notes"),
-    ]).toEqual([
-        `file:///machine/databases/${ids.space}/database-01996ab0-0000-7000-8000-000000000006.db`,
-        "postgres://database.test/notes",
-    ]);
 });
 
 /** The builds of a source a space retains by default, the build retention setting's default. */

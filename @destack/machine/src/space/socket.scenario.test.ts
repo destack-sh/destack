@@ -10,7 +10,7 @@ import { client } from "@destack/account/object";
 /** The browser profile the owner's view runs on. */
 const browser = schema.identifier("client").parse("client-01996ab0-0000-7000-8000-0000000000b1");
 
-test("list live sockets", async () => {
+test("list live sockets and their sessions", async () => {
     // serve the owner's space with its sockets in memory
     const fixture = await TestSpace.open({});
     const sockets = await fixture.sockets();
@@ -76,14 +76,8 @@ test("list live sockets", async () => {
         "SCOPE_NOT_FOUND",
         `scope '${ids.space}' not found`,
     ]);
-});
 
-test("show socket sessions", async () => {
-    // serve the owner's space, whose stack lets a viewer read its sockets
-    const fixture = await TestSpace.open({});
-    const sockets = await fixture.sockets();
-    await fixture.serve();
-    const owner = fixture.owner.subject;
+    // let a viewer read the space's sockets through its stack
     const person = await fixture.universe.signIn("viewer@example.com");
     const viewer = person.subject;
     await fixture.apply([], {
@@ -110,13 +104,13 @@ test("show socket sessions", async () => {
         client: client.reference(person.id, visitor),
         session: "client:9c2e",
     });
-    const listed = async (user: string | Subject) =>
+    const sessions = async (user: string | Subject) =>
         (await fixture.as(user).client(stackPackage).socket.list({ spaceId: ids.space })).items.map(
             (item) => [item.principal, item.client?.id, item.session],
         );
 
     // show the viewer its own tab's client and the owner every tab's
-    expect({ viewer: await listed(person.id), owner: await listed(fixture.owner.id) }).toEqual({
+    expect({ viewer: await sessions(person.id), owner: await sessions(fixture.owner.id) }).toEqual({
         viewer: [
             [owner, undefined, undefined],
             [viewer, visitor, "client:9c2e"],

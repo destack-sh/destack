@@ -41,39 +41,37 @@ async function start(): Promise<Miniflare> {
     return worker;
 }
 
-test("measure object and facet databases", async () => {
+test("measure and copy facet databases", async () => {
     const worker = await start();
 
     // address the space's object
     const namespace = await worker.getDurableObjectNamespace("PARTITION");
     const space = namespace.get(namespace.idFromName(SPACE));
-    const response = await space.fetch("https://space/");
-    const { space: own, installation } = Measured.parse(await response.json());
 
     // count each object's whole storage
+    const measured = await space.fetch("https://space/");
+    const { space: own, installation } = Measured.parse(await measured.json());
+
+    // copy the database through the space's object, and read the entries back from the second object
+    const copied = await space.fetch("https://space/copy");
+
     expect({
         space: own.measured,
         installation: installation.measured,
         isApart: installation.own > own.own,
-    }).toEqual({ space: own.own, installation: installation.own, isApart: true });
-});
-
-test("copy a facet database", async () => {
-    const worker = await start();
-
-    // copy the database through the space's object
-    const namespace = await worker.getDurableObjectNamespace("PARTITION");
-    const space = namespace.get(namespace.idFromName(SPACE));
-    const response = await space.fetch("https://space/copy");
-    const copied = Copied.parse(await response.json());
-
-    // read the entries back from the second object, the store with the manifest and a page
-    expect(copied).toEqual({
-        pages: 2,
-        entries: [
-            { id: "a", title: "Kept" },
-            { id: "b", title: "Moved" },
-        ],
-        stray: 401,
+        copied: Copied.parse(await copied.json()),
+    }).toEqual({
+        space: own.own,
+        installation: installation.own,
+        isApart: true,
+        // the store with the manifest and a page
+        copied: {
+            pages: 2,
+            entries: [
+                { id: "a", title: "Kept" },
+                { id: "b", title: "Moved" },
+            ],
+            stray: 401,
+        },
     });
 });

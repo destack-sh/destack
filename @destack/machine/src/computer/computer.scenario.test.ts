@@ -267,46 +267,6 @@ test("report a missing machine key", async () => {
     });
 });
 
-test("start spaces while serving", async () => {
-    // serve the owner's home, then close the machine
-    const { home } = await TestComputer.home();
-    const spaceId = home.world.owner.home;
-    await home.ready(spaceId);
-    const served = (await home.machine.space(spaceId)).id;
-    await home.close();
-
-    // refuse to start the space again, as no stop would close it
-    expect([served, await refusal(home.machine.space(spaceId))]).toEqual([
-        spaceId,
-        [
-            "SERVICE_UNAVAILABLE",
-            "SERVER_UNAVAILABLE",
-            `server '${home.machine.id}' is unavailable: stopped: it stopped serving`,
-        ],
-    ]);
-});
-
-test("answer health probes", async () => {
-    // probe the owner's served home
-    const { home } = await TestComputer.home();
-    const spaceId = home.world.owner.home;
-    await home.ready(spaceId);
-    const space = await home.machine.space(spaceId);
-    const probe = async (path: string) => {
-        const answered = await space.fetch(
-            new Request(`${SpaceMount.url("http://127.0.0.1", spaceId)}${path}`),
-        );
-
-        return [answered.status, await answered.text()];
-    };
-
-    // answer both ok while every installation serves its revision
-    expect([await probe("/livez"), await probe("/readyz")]).toEqual([
-        [200, "ok\n"],
-        [200, "ok\n"],
-    ]);
-});
-
 /** An npm listing: the package's name and each version's tarball address. */
 const NpmListing = schema.looseObject({
     name: schema.string(),
@@ -316,83 +276,101 @@ const NpmListing = schema.looseObject({
     ),
 });
 
-test("answer the destack.json schema", async () => {
-    // ask for the schema at the universe's origin
-    const { home } = await TestComputer.home();
-    const { universe } = await home.machine.enrolled("asking for the schema");
-    const response = await home.browse(new Request(`${universe.origin}/schemas/destack.json`));
+test("serve a home's probes, schema and registries", async () => {
+    // serve the owner's home with the journal published
+    const { home } = await TestComputer.home({ published: ["journal"] });
+    const spaceId = home.world.owner.home;
+    await home.ready(spaceId);
+    const space = await home.machine.space(spaceId);
+    const { universe } = await home.machine.enrolled("asking the universe");
+    const registry = await home.machine.registry();
+    const below = new URL(registry.url).pathname;
 
-    // expect the schema file of the package declaring destack.json, as JSON Schema
+    // probe the served home, answering both ok while every installation serves its revision
+    const probe = async (path: string) => {
+        const answered = await space.fetch(
+            new Request(`${SpaceMount.url("http://127.0.0.1", spaceId)}${path}`),
+        );
+
+        return [answered.status, await answered.text()];
+    };
+    const probes = [await probe("/livez"), await probe("/readyz")];
+
+    // ask for the destack.json schema at the universe's origin
+    const schemaFile = await home.browse(new Request(`${universe.origin}/schemas/destack.json`));
     const declared = await home.environment.files.readTextFile(
         fileURLToPath(import.meta.resolve("@destack/package/schemas/destack.json")),
     );
-    expect([response.status, response.headers.get("content-type"), await response.text()]).toEqual([
-        200,
-        "application/schema+json",
-        declared,
-    ]);
-});
 
-test("forward npm clients to the forge", async () => {
     // ask for a published package at the universe, the machine's own host, and another universe
-    const { home } = await TestComputer.home({ published: ["journal"] });
-    const { universe } = await home.machine.enrolled("asking for a package");
-    const registry = new URL((await home.machine.registry()).url).pathname;
-    const path = `${registry}@example%2fjournal`;
+    const path = `${below}@example%2fjournal`;
     const atUniverse = await home.browse(new Request(`${universe.origin}${path}`));
     const atMachine = await home.browse(new Request(`https://eu.machine.test${path}`));
     const stale = path.replace(/universe-[^/]+/u, "universe-01996ab0-0000-7000-8000-0000000000ff");
     const atStale = await home.browse(new Request(`${universe.origin}${stale}`));
-
-    // read the forwarded listing's tarballs, at the universe's npm address by version
     const listed = NpmListing.parse(await atUniverse.json());
     const npm = UniverseOrigin.npm(universe.origin, await home.machine.universeId());
-    const versions = Object.keys(listed.versions);
 
-    // answer the one at the universe from the publisher's forge, and the other as the machine's
-    expect([
-        [
+    // ask for a public package at the mirror, without a token and with the machine's
+    const mirror = `${universe.origin}${below}npmjs`;
+    const anonymous = await home.browse(new Request(`${mirror}/zod`));
+    const authorized = await home.browse(
+        new Request(`${mirror}/zod`, { headers: { authorization: `Bearer ${registry.token}` } }),
+    );
+    const mirrored = NpmListing.parse(await authorized.json());
+
+    // close the machine, then refuse to start the space again, as no stop would close it
+    await home.close();
+    const restarted = await refusal(home.machine.space(spaceId));
+
+    expect({
+        probes,
+        schema: [
+            schemaFile.status,
+            schemaFile.headers.get("content-type"),
+            await schemaFile.text(),
+        ],
+        atUniverse: [
             atUniverse.status,
             listed.name,
             Object.values(listed.versions).map((each) => each.dist.tarball),
         ],
-        [atMachine.status],
-        [atStale.status],
-    ]).toEqual([
-        [
+        atMachine: atMachine.status,
+        atStale: atStale.status,
+        anonymous: [anonymous.status, anonymous.headers.get("www-authenticate")],
+        authorized: [
+            authorized.status,
+            mirrored.name,
+            Object.values(mirrored.versions).map((each) => each.dist.tarball),
+        ],
+        restarted,
+    }).toEqual({
+        probes: [
+            [200, "ok\n"],
+            [200, "ok\n"],
+        ],
+        schema: [200, "application/schema+json", declared],
+        // answer the one at the universe from the publisher's forge, and the others as not found
+        atUniverse: [
             200,
             "@example/journal",
-            versions.map((version) => `${npm}/@example/journal/-/journal-${version}.tgz`),
+            Object.keys(listed.versions).map(
+                (version) => `${npm}/@example/journal/-/journal-${version}.tgz`,
+            ),
         ],
-        [404],
-        [404],
-    ]);
-});
-
-test("mirror public packages", async () => {
-    // ask for a public package at the mirror, without a token and with the machine's
-    const { home } = await TestComputer.home();
-    const { universe } = await home.machine.enrolled("asking for a public package");
-    const registry = await home.machine.registry();
-    const mirror = `${universe.origin}${new URL(registry.url).pathname}npmjs`;
-    const anonymous = await home.browse(new Request(`${mirror}/zod`));
-    const authorization = { authorization: `Bearer ${registry.token}` };
-    const authorized = await home.browse(new Request(`${mirror}/zod`, { headers: authorization }));
-
-    // read the listing's versions
-    const listing = NpmListing.parse(await authorized.json());
-    const versions = Object.keys(listing.versions);
-
-    // refuse the anonymous caller, and point the machine's install at the mirror's tarballs
-    expect([
-        [anonymous.status, anonymous.headers.get("www-authenticate")],
-        [
-            authorized.status,
-            listing.name,
-            Object.values(listing.versions).map((each) => each.dist.tarball),
+        atMachine: 404,
+        atStale: 404,
+        // refuse the anonymous caller, and point the machine's install at the mirror's tarballs
+        anonymous: [401, "Bearer"],
+        authorized: [
+            200,
+            "zod",
+            Object.keys(mirrored.versions).map((version) => `${mirror}/zod/-/zod-${version}.tgz`),
         ],
-    ]).toEqual([
-        [401, "Bearer"],
-        [200, "zod", versions.map((version) => `${mirror}/zod/-/zod-${version}.tgz`)],
-    ]);
+        restarted: [
+            "SERVICE_UNAVAILABLE",
+            "SERVER_UNAVAILABLE",
+            `server '${home.machine.id}' is unavailable: stopped: it stopped serving`,
+        ],
+    });
 });

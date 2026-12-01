@@ -182,8 +182,8 @@ async function targeted(database: DatabaseConnection, id: Identifier<"installati
     return present(row, `the rollout of ${id}`).targetRevision?.id;
 }
 
-test("accept account tokens at home", async () => {
-    // host the account's home and another space of the account, each serving the cards
+test("write account objects at home only", async () => {
+    // host the account's home and another space of the account, each serving the cards and the memos
     const { home, other } = await TestPartition.open();
 
     // write an account card at the home with an account-bound token, and read the account's cards at the other space with one
@@ -196,23 +196,9 @@ test("accept account tokens at home", async () => {
             title: "Plan",
         });
     await home.simulation.idle();
-    const refused = await refusal(
+    const refusedToken = await refusal(
         other.person(home.owner, ids.account).client(board).card.list({ scope: ids.account }),
     );
-    expect({ scope: created.scope, title: created.title, refused }).toEqual({
-        scope: ids.account,
-        title: "Plan",
-        refused: [
-            "FORBIDDEN",
-            "PARTITION_TOKEN_DENIED",
-            "partition is forbidden: the universe token is bound to another partition",
-        ],
-    });
-});
-
-test("write account memos at home", async () => {
-    // host the account's home and another space of the account, each serving the memos
-    const { home, other } = await TestPartition.open();
 
     // write an account memo at the home as its owner, and the same at the other space's store
     const write = (store: ObjectStore) =>
@@ -220,11 +206,23 @@ test("write account memos at home", async () => {
             id: RequestId.create(store.environment),
             calls: [memo.call("create", { ...memo.in(ids.account), title: "Plan" })],
         });
-    const [created] = await write(await home.store());
-    const refused = await refusal(write(await other.store()));
-    expect({ created: present(created, "the memo").scope, refused }).toEqual({
-        created: ids.account,
-        refused: [
+    const [memoCreated] = await write(await home.store());
+    const refusedReplica = await refusal(write(await other.store()));
+
+    expect({
+        card: [created.scope, created.title],
+        refusedToken,
+        memo: present(memoCreated, "the memo").scope,
+        refusedReplica,
+    }).toEqual({
+        card: [ids.account, "Plan"],
+        refusedToken: [
+            "FORBIDDEN",
+            "PARTITION_TOKEN_DENIED",
+            "partition is forbidden: the universe token is bound to another partition",
+        ],
+        memo: ids.account,
+        refusedReplica: [
             "PRECONDITION_FAILED",
             "REPLICA_BLOCKED",
             `cannot change memo rows of '${ids.account}': replicas here, so send changes to their home`,

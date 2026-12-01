@@ -1103,7 +1103,25 @@ test("refuse a newer builtin", async () => {
     });
 });
 
-test("refuse a declared database", async () => {
+/** Declare the notes package with some objects and mounts, as the object package describes it. */
+function declaring(objects: object, mounts: object): Declaration {
+    return {
+        ...requesting({}),
+        description: {
+            ...testIdentity,
+            objects,
+            mounts,
+            protocols: [],
+            views: [],
+            follows: [],
+            permissions: {},
+            capabilities: {},
+            errors: [],
+        },
+    };
+}
+
+test("refuse undeployable builds", async () => {
     // install notes declaring a database in addition to the space's main database
     const fixture = await TestSpace.open();
     const { database } = fixture;
@@ -1118,109 +1136,66 @@ test("refuse a declared database", async () => {
         ids.notes,
         await notesBuild([main, archive], fixture.environment.crypto),
     );
+    const refusedNow = async () => {
+        await fixture.simulation.idle();
+        const installed = await readInstalled(database, notes.id);
 
-    // refuse deploying it
-    const message = `${ids.package} declares the databases archive: the space's main database keeps every installation's tables`;
-    await fixture.simulation.idle();
-    const refused = single(fixture.takeRefusals());
-    const installed = await readInstalled(database, notes.id);
-    expect({
-        deployments: await database.select().from(object.deployment.table),
-        refused,
-        synced: installed.conditions["Synced"],
-        applied: installed.appliedRevision,
-    }).toEqual({
-        deployments: [],
-        refused: ["PRECONDITION_FAILED", "DATABASE_BLOCKED", message],
-        synced: refusedCondition(installed, "DATABASE_BLOCKED", message),
-        applied: null,
-    });
-});
+        return {
+            deployments: await database.select().from(object.deployment.table),
+            refused: single(fixture.takeRefusals()),
+            installed,
+        };
+    };
+    const databases = await refusedNow();
 
-test("refuse unserved hooks", async () => {
-    // install notes routing hooks on its note type, built without stack's hooks workload
-    const fixture = await TestSpace.open();
-    const { database } = fixture;
-    await serveControllers(fixture);
-    const hooked: Declaration = {
-        ...requesting({}),
-        description: {
-            ...testIdentity,
-            objects: {
-                notes: {
-                    type: { packageId: ids.package, type: "note" },
-                    hooks: { create: ["handle"] },
-                },
+    // move it to a build routing hooks on its note type, built without stack's hooks workload
+    const hooked = declaring(
+        {
+            notes: {
+                type: { packageId: ids.package, type: "note" },
+                hooks: { create: ["handle"] },
             },
-            mounts: {},
-            protocols: [],
-            views: [],
-            follows: [],
-            permissions: {},
-            capabilities: {},
-            errors: [],
         },
-    };
-    const notes = await installNotes(
-        fixture,
-        ids.notes,
-        await notesBuild([main, hooked], fixture.environment.crypto),
+        {},
     );
+    await recordBuild(fixture, await notesBuild([main, hooked], fixture.environment.crypto));
+    const hooks = await refusedNow();
 
-    // refuse deploying it
-    const message = `${notesPackage.name} routes hooks, but nothing serves them: declare @destack/stack`;
-    await fixture.simulation.idle();
-    const refused = single(fixture.takeRefusals());
-    const installed = await readInstalled(database, notes.id);
-    expect({
-        deployments: await database.select().from(object.deployment.table),
-        refused,
-        synced: installed.conditions["Synced"],
-    }).toEqual({
+    // move it to a build declaring a mount, built without any workload
+    const mounted = declaring({}, { inbox: { path: "/inbox" } });
+    await recordBuild(
+        fixture,
+        await notesBuild([main, mounted], fixture.environment.crypto, {}, []),
+    );
+    const mounts = await refusedNow();
+
+    // refuse each, deploying nothing and reporting why on the installation
+    const refusedAs = (reason: string, message: string, at: typeof databases) => ({
         deployments: [],
-        refused: ["PRECONDITION_FAILED", "HOOK_BLOCKED", message],
-        synced: refusedCondition(installed, "HOOK_BLOCKED", message),
+        refused: ["PRECONDITION_FAILED", reason, message],
+        synced: refusedCondition(at.installed, reason, message),
     });
-});
-
-test("refuse unanswered mounts", async () => {
-    // install notes declaring a mount, built without any workload
-    const fixture = await TestSpace.open();
-    const { database } = fixture;
-    await serveControllers(fixture);
-    const adapted: Declaration = {
-        ...requesting({}),
-        description: {
-            ...testIdentity,
-            objects: {},
-            mounts: { inbox: { path: "/inbox" } },
-            protocols: [],
-            views: [],
-            follows: [],
-            permissions: {},
-            capabilities: {},
-            errors: [],
-        },
-    };
-    const notes = await installNotes(
-        fixture,
-        ids.notes,
-        await notesBuild([main, adapted], fixture.environment.crypto, {}, []),
-    );
-
-    // refuse deploying it
-    const message = `${notesPackage.name} declares mounts, but no workload of its build answers them`;
-    await fixture.simulation.idle();
-    const refused = single(fixture.takeRefusals());
-    const installed = await readInstalled(database, notes.id);
-    expect({
-        deployments: await database.select().from(object.deployment.table),
-        refused,
-        synced: installed.conditions["Synced"],
-    }).toEqual({
-        deployments: [],
-        refused: ["PRECONDITION_FAILED", "MOUNT_BLOCKED", message],
-        synced: refusedCondition(installed, "MOUNT_BLOCKED", message),
+    const of = (at: typeof databases) => ({
+        deployments: at.deployments,
+        refused: at.refused,
+        synced: at.installed.conditions["Synced"],
+    });
+    expect({ databases: of(databases), hooks: of(hooks), mounts: of(mounts) }).toEqual({
+        databases: refusedAs(
+            "DATABASE_BLOCKED",
+            `${ids.package} declares the databases archive: the space's main database keeps every installation's tables`,
+            databases,
+        ),
+        hooks: refusedAs(
+            "HOOK_BLOCKED",
+            `${notesPackage.name} routes hooks, but nothing serves them: declare @destack/stack`,
+            hooks,
+        ),
+        mounts: refusedAs(
+            "MOUNT_BLOCKED",
+            `${notesPackage.name} declares mounts, but no workload of its build answers them`,
+            mounts,
+        ),
     });
 });
 
@@ -2014,7 +1989,7 @@ test("deploy an entitled capability", async () => {
         refused: {
             ready: [
                 "failed",
-                "@destack/stack CAPABILITY_BLOCKED: cannot use capability 'sync': it needs 'sync': no plan of the account grants feature sync",
+                "@destack/stack CAPABILITY_BLOCKED: cannot use capability 'sync': needs 'sync': no plan of the account grants feature sync",
             ],
             deployed: [],
         },

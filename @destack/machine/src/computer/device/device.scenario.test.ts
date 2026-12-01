@@ -31,11 +31,25 @@ test("store device settings", async () => {
     await device.set(currentLogin, signedIn.id);
     const rows = await device.local.query.deviceSetting.findMany();
 
-    // expect one local value per setting
+    // follow the owner's settings and set the focus through that client, which the universe resolves
+    const session = await device.session(signedIn.id);
+    await using stack = new AsyncDisposableStack();
+    const settings = await device.open(session, { scope: signedIn.subject.id }, { setting }, stack);
+    const focused = { schedules: [], allowed: [], isTimeSensitiveAllowed: false };
+    await settings.mutate(setting).create({
+        ...focus.reference,
+        value: focused,
+        release: focus.package.version,
+        edition: 1,
+        mode: "set",
+    }).confirmed;
+
+    // expect one local value per setting, and the focus at the universe
     expect({
         defaults,
         resolved: [await device.setting(currentSpace), await device.setting(currentLogin)],
         rows: rows.map((row) => [row.name, row.value, row.revision]),
+        focus: await device.setting(focus),
     }).toEqual({
         defaults: [null, null],
         resolved: [home, signedIn.id],
@@ -43,13 +57,17 @@ test("store device settings", async () => {
             ["space", home, 2],
             ["login", signedIn.id, 1],
         ],
+        focus: focused,
     });
 });
 
 test("act as the chosen login", async () => {
-    // sign two people in on this computer
+    // refuse the account before anyone enrolled the machine
     const computer = await TestComputer.open();
     const { device } = computer;
+    const unenrolled = await refusal(device.account());
+
+    // sign two people in on this computer
     const owner = await computer.signIn(OWNER_EMAIL);
     const other = await computer.signIn(OTHER_EMAIL);
 
@@ -57,10 +75,16 @@ test("act as the chosen login", async () => {
     const unchosen = await refusal(device.login());
     await device.set(currentLogin, other.id);
     expect({
+        unenrolled,
         unchosen,
         chosen: (await device.login())?.id,
         signedIn: [owner.name, other.name],
     }).toEqual({
+        unenrolled: [
+            "PRECONDITION_FAILED",
+            "ENROLLMENT_BLOCKED",
+            "cannot use this machine: not enrolled as a self-hosted machine, so sign in to enroll it",
+        ],
         unchosen: [
             "PRECONDITION_FAILED",
             "PERSON_BLOCKED",
@@ -71,18 +95,7 @@ test("act as the chosen login", async () => {
     });
 });
 
-test("refuse an unenrolled machine's account", async () => {
-    const { device } = await TestComputer.open();
-
-    // read the account before anyone enrolled the machine
-    expect(await refusal(device.account())).toEqual([
-        "PRECONDITION_FAILED",
-        "ENROLLMENT_BLOCKED",
-        "cannot use this machine: not enrolled as a self-hosted machine, so sign in to enroll it",
-    ]);
-});
-
-test("describe a space's types", async () => {
+test("read the owner's home through the device", async () => {
     // connect to the stack package of the owner's home at its machine
     const { home, login } = await TestComputer.home();
     const { device, world } = home;
@@ -90,120 +103,70 @@ test("describe a space's types", async () => {
     const stack = session.connection(stackPackage, world.owner.home, async () =>
         device.place({ space: world.owner.home }),
     );
-
-    // describe the installations
     const described = await stack.describe([installation.typeReference]);
 
-    // expect the installation type first, then the types it refers to
-    expect(described.map((type) => type.name)).toEqual([
-        "installation",
-        "installation-revision",
-        "build",
-        "space",
-        "account",
-        "region",
-        "organization",
-        "user",
-    ]);
-});
-
-test("push a mutation through a scope", async () => {
-    // sign the owner in and follow their settings
-    const computer = await TestComputer.open();
-    const { device } = computer;
-    const signedIn = await computer.signIn(OWNER_EMAIL);
-    const session = await device.session(signedIn.id);
-    await using stack = new AsyncDisposableStack();
-    const settings = await device.open(session, { scope: signedIn.subject.id }, { setting }, stack);
-
-    // set the focus through that client
-    const value = { schedules: [], allowed: [], isTimeSensitiveAllowed: false };
-    await settings.mutate(setting).create({
-        ...focus.reference,
-        value,
-        release: focus.package.version,
-        edition: 1,
-        mode: "set",
-    }).confirmed;
-
-    // expect the universe to resolve it
-    expect(await device.setting(focus)).toEqual(value);
-});
-
-test("forward calls to a space", async () => {
-    // reach the home's stack package through the machine as the owner's person
-    const { home, login } = await TestComputer.home();
-    const { device, world } = home;
+    // reach the same package through the machine as the owner's person, and through a target of no kind
     const people = `${PackageMount.path(machinePackage.id)}${PEOPLE_PATH}/${login}`;
-    const stack = device.loopback.connection(
+    const forwarded = device.loopback.connection(
         `${people}/space/${world.owner.home}/${stackPackage.id}`,
         world.owner.home,
     );
-
-    // describe the rollouts there, and through a target of no kind
-    const described = await stack.describe([installation.typeReference]);
+    const forwardedTypes = await forwarded.describe([installation.typeReference]);
     const nowhere = device.loopback.connection(
         `${people}/elsewhere/${stackPackage.id}`,
         world.owner.home,
     );
 
-    // expect the space's answer, as the session gives it directly, and the target refused
+    // resolve the owner's home three ways, and a space they have none of
+    const address = await session.address(await device.locate(world.owner.home));
+    const resolved = [
+        await device.find(session, address, {}),
+        await device.find(session, world.owner.home, {}),
+        await device.find(session, "home", {}),
+    ];
+
+    // resolve the owner's account and the vault installed in their home, and write them back
+    const lookup = device.lookup(session);
+    const { handle } = world.owner;
+    const account = await lookup.resolve(Address.parse(`@${handle}`), undefined);
+    const vault = await lookup.resolve(Address.parse(`@${handle}/home/vault`), undefined);
+
     expect({
-        described: described.map((type) => type.name).slice(0, 2),
+        described: described.map((type) => type.name),
+        forwarded: forwardedTypes.map((type) => type.name).slice(0, 2),
         nowhere: await refusal(nowhere.describe([installation.typeReference])),
+        resolved,
+        noSpace: await refusal(device.find(session, "nowhere", {})),
+        types: [account.object.type, vault.object.type],
+        account: account.object.id,
+        written: [await lookup.address(account, undefined), await lookup.address(vault, undefined)],
+        relative: await lookup.address(vault, world.owner.home),
+        noAddress: await refusal(lookup.resolve(Address.parse(`@${handle}/nowhere`), undefined)),
     }).toEqual({
-        described: ["installation", "installation-revision"],
+        // the installation type first, then the types it refers to
+        described: [
+            "installation",
+            "installation-revision",
+            "build",
+            "space",
+            "account",
+            "region",
+            "organization",
+            "user",
+        ],
+        forwarded: ["installation", "installation-revision"],
         nowhere: [
             "BAD_REQUEST",
             "TARGET_INVALID",
             "target 'elsewhere' is invalid: use universe/<package>, space/<space>/<package> or installation/<space>/<installation>/<package>",
         ],
-    });
-});
-
-test("resolve the home", async () => {
-    // resolve the owner's home three ways, and a space they have none of
-    const { home, login } = await TestComputer.home();
-    const { device, world } = home;
-    const session = await device.session(login);
-    const address = await session.address(await device.locate(world.owner.home));
-
-    // expect each name of the home to resolve to its space, and the other refused
-    expect({
-        resolved: [
-            await device.find(session, address, {}),
-            await device.find(session, world.owner.home, {}),
-            await device.find(session, "home", {}),
-        ],
-        nowhere: await refusal(device.find(session, "nowhere", {})),
-    }).toEqual({
         resolved: [world.owner.home, world.owner.home, world.owner.home],
-        nowhere: ["NOT_FOUND", "SPACE_NOT_FOUND", "space 'nowhere' of yours not found"],
-    });
-});
-
-test("resolve addresses", async () => {
-    // resolve the owner's account and the vault installed in their home
-    const { home, login } = await TestComputer.home();
-    const { device, world } = home;
-    const lookup = device.lookup(await device.session(login));
-    const { handle } = world.owner;
-    const account = await lookup.resolve(Address.parse(`@${handle}`), undefined);
-    const vault = await lookup.resolve(Address.parse(`@${handle}/home/vault`), undefined);
-
-    // write them back, the vault also relative to the home, and refuse a segment naming nothing
-    expect({
-        types: [account.object.type, vault.object.type],
-        account: account.object.id,
-        written: [await lookup.address(account, undefined), await lookup.address(vault, undefined)],
-        relative: await lookup.address(vault, world.owner.home),
-        nowhere: await refusal(lookup.resolve(Address.parse(`@${handle}/nowhere`), undefined)),
-    }).toEqual({
+        noSpace: ["NOT_FOUND", "SPACE_NOT_FOUND", "space 'nowhere' of yours not found"],
         types: ["account", "installation"],
         account: world.owner.account,
         written: [`@${handle}`, `@${handle}/home/vault`],
         relative: "vault",
-        nowhere: [
+        noAddress: [
             "NOT_FOUND",
             "ADDRESS_NOT_FOUND",
             `address '@${handle}/nowhere' not found: no space or package of that name`,

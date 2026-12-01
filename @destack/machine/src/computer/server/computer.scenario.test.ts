@@ -102,10 +102,11 @@ async function outcome(authorizing: Promise<void>): Promise<string> {
     return refused === "done" ? "allowed" : refused[2];
 }
 
-test("restrict procedures to the owner", async () => {
-    const { authenticator } = (await TestComputer.open()).computer;
-
-    // allow a served service's permissionless and public procedures
+test("authorize a computer's procedures", async () => {
+    // allow a served service's permissionless and public procedures, and the owner's alone otherwise
+    const computer = await TestComputer.open();
+    const opened = computer.computer;
+    const { authenticator } = opened;
     const anonymous = {
         ...installationCall("public", "rows"),
         context: {
@@ -114,19 +115,84 @@ test("restrict procedures to the owner", async () => {
             },
         },
     };
-    expect([
+    const authorized = [
         await outcome(authenticator.authorizeSpace(anonymous)),
         await outcome(authenticator.authorizeSpace(installationCall("identity", "own"))),
         await outcome(authenticator.authorizeSpace(installationCall("machine", "own"))),
         await outcome(authenticator.authorizeMachine(installationCall("identity", "own"))),
         await outcome(authenticator.authorizeMachine(installationCall("identity", "read"))),
-    ]).toEqual([
-        "allowed",
-        "allowed",
-        "machine procedure is forbidden: only the owner can call machine procedures",
-        "machine procedure is forbidden: only the owner can call the machine's own procedures",
-        "allowed",
-    ]);
+    ];
+
+    // record a distribution as the device and ask to stage it, which a development build cannot take
+    const { device } = computer;
+    const now = computer.clock.now();
+    const [row] = await opened.objects.mutate(opened.objects.as(distribution, now), {
+        id: RequestId.create(opened.objects.environment),
+        calls: [
+            distribution.call("create", { ...distribution.in(device.id), installed: "2026.9.0" }),
+        ],
+    });
+    const staged = await refusal(
+        computer.connect(updatePackage).distribution.stage({
+            deviceId: device.id,
+            requestId: RequestId.create(computer.environment),
+            id: present(row, "the recorded distribution").id,
+        }),
+    );
+
+    // call stop as another device, then as this one, on this computer's owner credential
+    const machineId = computer.machine.id;
+    const stop = (id: Identifier<"device">) => {
+        const subject = principal.device.reference(Scope.universe.id, id);
+        const at = computer.clock.now();
+        const authentication: Authentication = {
+            caller: Caller.of(subject),
+            credential: {
+                kind: "local",
+                id,
+                audience: machinePackage.id,
+                verifiedAt: at,
+                expiresAt: at + TOKEN_LIFETIME_MILLISECONDS,
+            },
+        };
+        const client = createClient(
+            machinePackage,
+            {
+                url: "http://127.0.0.1/",
+                fetch: (request: Request) =>
+                    opened.instance.fetch(machinePackage, request, async () => authentication),
+            },
+            device.environment,
+        );
+
+        return refusal(
+            client.computer.stop({
+                deviceId: device.id,
+                id: machineId,
+                requestId: RequestId.create(device.environment),
+            }),
+        );
+    };
+    const other = await stop(Identifier.create("device", computer.environment));
+    const own = await stop(device.id);
+
+    expect({ authorized, staged, other, own }).toEqual({
+        authorized: [
+            "allowed",
+            "allowed",
+            "machine procedure is forbidden: only the owner can call machine procedures",
+            "machine procedure is forbidden: only the owner can call the machine's own procedures",
+            "allowed",
+        ],
+        staged: [
+            "PRECONDITION_FAILED",
+            "DEVELOPMENT_BUILD_BLOCKED",
+            "cannot update: development builds cannot take published updates",
+        ],
+        // refuse another device, which sees nothing of this device's scope, and stop as this one
+        other: ["NOT_FOUND", "SCOPE_NOT_FOUND", `scope '${device.id}' not found`],
+        own: "done",
+    });
 });
 
 test("authenticate owner calls", async () => {
@@ -241,53 +307,6 @@ test("record each start", async () => {
         },
         true,
         ["none", "open", "dialing", "none"],
-    ]);
-});
-
-test("stop only as the device", async () => {
-    const computer = await TestComputer.open();
-    const opened = computer.computer;
-    const machineId = computer.machine.id;
-    const deviceId = computer.device.id;
-    const other = Identifier.create("device", computer.environment);
-
-    // call stop as a device on this computer's owner credential
-    const stop = (id: Identifier<"device">) => {
-        const subject = principal.device.reference(Scope.universe.id, id);
-        const now = computer.clock.now();
-        const authentication: Authentication = {
-            caller: Caller.of(subject),
-            credential: {
-                kind: "local",
-                id,
-                audience: machinePackage.id,
-                verifiedAt: now,
-                expiresAt: now + TOKEN_LIFETIME_MILLISECONDS,
-            },
-        };
-        const client = createClient(
-            machinePackage,
-            {
-                url: "http://127.0.0.1/",
-                fetch: (request: Request) =>
-                    opened.instance.fetch(machinePackage, request, async () => authentication),
-            },
-            computer.device.environment,
-        );
-
-        return refusal(
-            client.computer.stop({
-                deviceId,
-                id: machineId,
-                requestId: RequestId.create(computer.device.environment),
-            }),
-        );
-    };
-
-    // refuse another device, which sees nothing of this device's scope
-    expect([await stop(deviceId), await stop(other)]).toEqual([
-        "done",
-        ["NOT_FOUND", "SCOPE_NOT_FOUND", `scope '${deviceId}' not found`],
     ]);
 });
 
@@ -664,38 +683,6 @@ test("report a refused repository", async () => {
     } finally {
         await refusing.stop(true);
     }
-});
-
-test("refuse staging without a distribution", async () => {
-    const opened = await TestComputer.open();
-    const { device } = opened;
-    const { objects } = opened.computer;
-    const client = opened.connect(updatePackage);
-
-    // record a distribution as the device and ask to stage it
-    const now = opened.clock.now();
-    const [row] = await objects.mutate(objects.as(distribution, now), {
-        id: RequestId.create(objects.environment),
-        calls: [
-            distribution.call("create", {
-                ...distribution.in(device.id),
-                installed: "2026.9.0",
-            }),
-        ],
-    });
-    const refused = await refusal(
-        client.distribution.stage({
-            deviceId: device.id,
-            requestId: RequestId.create(opened.environment),
-            id: row?.id ?? "",
-        }),
-    );
-
-    expect(refused).toEqual([
-        "PRECONDITION_FAILED",
-        "DEVELOPMENT_BUILD_BLOCKED",
-        "cannot update: development builds cannot take published updates",
-    ]);
 });
 
 test("follow the distribution on restart", async () => {

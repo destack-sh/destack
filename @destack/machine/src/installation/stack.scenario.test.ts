@@ -334,69 +334,7 @@ test("apply a waiting stack", async () => {
     ]);
 });
 
-test("skip unchanged installations", async () => {
-    const fixture = await TestSpace.open();
-    const { database } = fixture;
-
-    // apply a stack declaring notes
-    const notes = {
-        packageId: ids.package,
-        version: { kind: "release", version: "2026.9.0" },
-        status: "enabled",
-        name: "notes",
-        bindings: {},
-        compute: {},
-        capabilities: [],
-        directories: [],
-        isolation: "sandbox",
-        labels: {},
-    };
-    const store = await serve(fixture);
-    const stack = await readStack(database);
-    await submit(fixture, store, stack, {
-        version: FIXTURE_BRANCH,
-        directory: ".",
-        stack: {
-            export: "personal",
-            parameters: {},
-            definition: { ...evaluatePersonal(), installations: { notes } },
-        },
-    });
-
-    // read the revisions of the notes installation and its rollout
-    const revisions = async () => {
-        const [installed] = await database
-            .select({ id: installation.table.id, revision: installation.table.revision })
-            .from(installation.table)
-            .where(eq(installation.table.name, "notes"));
-        const found = present(installed, "the notes installation");
-        const [followed] = await database
-            .select({ revision: installation.table.revision })
-            .from(installation.table)
-            .where(eq(installation.table.id, found.id));
-
-        return [found.revision, present(followed, "the notes rollout").revision];
-    };
-    const before = await revisions();
-
-    // apply the same definition again, as after a restart that lost the applied revision
-    await database.transaction(
-        async (transaction) =>
-            await transaction
-                .update(installation.table)
-                .set({ appliedRevisionId: null })
-                .where(eq(installation.table.id, stack.id)),
-    );
-    await fixture.simulation.idle();
-
-    // read the installation's fields joined in, so the declaration compares equal and writes nothing
-    expect([(await readStack(database)).conditions["Ready"]?.reason, await revisions()]).toEqual([
-        "Applied",
-        before,
-    ]);
-});
-
-test("merge installation labels", async () => {
+test("apply a stack's notes installation", async () => {
     const fixture = await TestSpace.open();
     const { database } = fixture;
 
@@ -417,58 +355,6 @@ test("merge installation labels", async () => {
             },
         });
     await apply({ tier: "web", owner: "team" });
-
-    // label the installation as another writer, then apply the stack changing one label and dropping the other
-    const labelsOf = async () => {
-        const [installed] = await database
-            .select({ labels: installation.table.labels })
-            .from(installation.table)
-            .where(eq(installation.table.name, "notes"));
-
-        return present(installed, "the notes installation").labels;
-    };
-    const applied = await labelsOf();
-    await database.transaction(
-        async (transaction) =>
-            await transaction
-                .update(installation.table)
-                .set({ labels: { ...applied, pinned: "yes" } })
-                .where(eq(installation.table.name, "notes")),
-    );
-    await apply({ tier: "app" });
-
-    // expect the stack's label changed, its dropped one removed, and the other writer's kept
-    expect(await labelsOf()).toEqual({ tier: "app", pinned: "yes" });
-});
-
-test("detach and attach a selection", async () => {
-    const fixture = await TestSpace.open();
-    const { database } = fixture;
-
-    // apply a stack declaring notes at a release
-    const notes = {
-        packageId: ids.package,
-        version: { kind: "release", version: "2026.9.0" },
-        status: "enabled",
-        name: "notes",
-        bindings: {},
-        compute: {},
-        capabilities: [],
-        directories: [],
-        isolation: "sandbox",
-        labels: {},
-    };
-    const store = await serve(fixture);
-    const stack = await readStack(database);
-    await submit(fixture, store, stack, {
-        version: FIXTURE_BRANCH,
-        directory: ".",
-        stack: {
-            export: "personal",
-            parameters: {},
-            definition: { ...evaluatePersonal(), installations: { notes } },
-        },
-    });
     const read = async () => {
         const [row] = await database
             .select()
@@ -477,6 +363,34 @@ test("detach and attach a selection", async () => {
 
         return present(row, "the notes installation");
     };
+    const before = (await read()).revision;
+
+    // apply the same definition again, as after a restart that lost the applied revision
+    await database.transaction(
+        async (transaction) =>
+            await transaction
+                .update(installation.table)
+                .set({ appliedRevisionId: null })
+                .where(eq(installation.table.id, stack.id)),
+    );
+    await fixture.simulation.idle();
+    const reapplied = [
+        (await readStack(database)).conditions["Ready"]?.reason,
+        (await read()).revision,
+    ];
+
+    // label the installation as another writer, then apply the stack changing one label and dropping the other
+    await database.transaction(
+        async (transaction) =>
+            await transaction
+                .update(installation.table)
+                .set({ labels: { ...(await read()).labels, pinned: "yes" } })
+                .where(eq(installation.table.name, "notes")),
+    );
+    await apply({ tier: "app" });
+    const labels = (await read()).labels;
+
+    // detach its selection and select the latest release instead
     const call = async (...calls: Parameters<typeof store.mutate>[1]["calls"]) => {
         await store.mutate(store.as(installation), {
             id: RequestId.create(fixture.machine.environment),
@@ -484,11 +398,11 @@ test("detach and attach a selection", async () => {
         });
         await fixture.simulation.idle();
     };
-
-    // detach its selection and select the latest release instead
-    const declared = await read();
     await call(
-        installation.call("detach", { ...installation.target(declared), fields: ["selection"] }),
+        installation.call("detach", {
+            ...installation.target(await read()),
+            fields: ["selection"],
+        }),
     );
     await call(
         installation.call("update", {
@@ -503,10 +417,17 @@ test("detach and attach a selection", async () => {
         installation.call("attach", { ...installation.target(detached), fields: ["selection"] }),
     );
     const returned = await read();
+
     expect({
+        reapplied,
+        labels,
         detached: [detached.detachedFields, detached.selection],
         returned: [returned.detachedFields, returned.selection],
     }).toEqual({
+        // join the installation's fields, so the declaration compares equal and writes nothing
+        reapplied: ["Applied", before],
+        // change the stack's label, remove its dropped one, and keep the other writer's
+        labels: { tier: "app", pinned: "yes" },
         detached: [["selection"], { kind: "release", version: "latest" }],
         returned: [[], { kind: "release", version: "2026.9.0" }],
     });
@@ -1766,10 +1687,16 @@ test("refuse another package's build", async () => {
     ]);
 });
 
-test("run newer releases", async () => {
-    // install the published package at its latest release, and a package nobody published
+test("follow packages' latest releases", async () => {
+    // call the registry, which this space serves no installation of, once the space settled
     const fixture = await TestSpace.open();
     await fixture.serve();
+    await fixture.simulation.idle();
+    const registry = fixture.as(fixture.owner.subject).client(registryPackage);
+    const callRegistry = () => refusal(registry.package.list({ spaceId: ids.space }));
+    const settled = await callRegistry();
+
+    // install the published package at its latest release, and a package nobody published
     const installer = fixture.as(fixture.owner.subject).client(stackPackage);
     const unclaimed = PackageId.parse(Identifier.create("package", fixture.machine.environment));
     const createInstallation = (packageId: PackageId, name: string) =>
@@ -1784,27 +1711,56 @@ test("run newer releases", async () => {
     const unpublished = await createInstallation(unclaimed, "unclaimed");
     await fixture.simulation.idle();
     const before = await runningVersion(fixture);
+    const waitingRegistry = await callRegistry();
 
-    // publish a newer release, then update the installation as its owner
+    // publish a newer release and make it public, then update the installation as its owner
     await fixture.publish(
         await fixtureBuild(ids.package, "2027.1.0", fixture.environment.crypto, "@example/notes"),
     );
+    await fixture.visibility(ids.package, "public");
     await installer.installation.reconcile({
         scope: ids.space,
         id: notes.id,
         requestId: RequestId.create(fixture.machine.environment),
     });
     await fixture.simulation.idle();
+    const listed = async () => {
+        const row = await fixture.machine.directory.snapshot
+            .read(listing.table)
+            .findFirst({ where: { objectId: ids.package } });
+
+        return row === undefined
+            ? undefined
+            : [row.account.id, row.fields["name"], row.fields["latest"]];
+    };
+    const shown = await listed();
+    const after = await runningVersion(fixture);
+
+    // make it unlisted again
+    await fixture.visibility(ids.package, "unlisted");
+    await fixture.simulation.idle();
 
     // expect the unpublished package waiting for its first release, its pages refused at once, and the newer release run once updated
     const waiting = (await readInstalled(fixture.database, unpublished.id)).conditions["Ready"];
     const served = { spaceId: ids.space, installation: "unclaimed" };
+    const named = `installation serving package '${registryPackage.id}'`;
     expect({
+        settled,
+        waitingRegistry,
         waiting: [waiting?.status, waiting?.reason],
         refused: await refusal(Installation.requireServed(fixture.database, served)),
         before,
-        after: await runningVersion(fixture),
+        after,
+        shown,
+        withdrawn: await listed(),
     }).toEqual({
+        // answer not found in the settled space, and unavailable while an installation waits
+        settled: ["NOT_FOUND", "INSTALLATION_NOT_FOUND", `${named} in this space not found`],
+        waitingRegistry: [
+            "SERVICE_UNAVAILABLE",
+            "INSTALLATION_UNAVAILABLE",
+            `${named} is unavailable: this space does not serve it yet`,
+        ],
         waiting: ["false", "WaitingForLatest"],
         refused: [
             "SERVICE_UNAVAILABLE",
@@ -1813,38 +1769,9 @@ test("run newer releases", async () => {
         ],
         before: "2026.12.0",
         after: "2027.1.0",
-    });
-});
-
-test("answer unserved packages", async () => {
-    // call the registry, which this space serves no installation of, once the space settled
-    const fixture = await TestSpace.open();
-    await fixture.serve();
-    await fixture.simulation.idle();
-    const registry = fixture.as(fixture.owner.subject).client(registryPackage);
-    const call = () => refusal(registry.package.list({ spaceId: ids.space }));
-    const settled = await call();
-
-    // install a package nobody published, which waits, then call again
-    const installer = fixture.as(fixture.owner.subject).client(stackPackage);
-    await installer.installation.create({
-        scope: ids.space,
-        requestId: RequestId.create(fixture.machine.environment),
-        packageId: PackageId.parse(Identifier.create("package", fixture.machine.environment)),
-        selection: { kind: "release", version: "latest" },
-        name: "unpublished",
-    });
-    await fixture.simulation.idle();
-
-    // expect not found in the settled space, and unavailable while the installation waits
-    const named = `installation serving package '${registryPackage.id}'`;
-    expect({ settled, waiting: await call() }).toEqual({
-        settled: ["NOT_FOUND", "INSTALLATION_NOT_FOUND", `${named} in this space not found`],
-        waiting: [
-            "SERVICE_UNAVAILABLE",
-            "INSTALLATION_UNAVAILABLE",
-            `${named} is unavailable: this space does not serve it yet`,
-        ],
+        // list the public package with its name and latest, then no listing once unlisted
+        shown: [ids.account, "notes", "2027.1.0"],
+        withdrawn: undefined,
     });
 });
 
@@ -1882,50 +1809,6 @@ test("run a declared newer release", async () => {
     expect({ before, after: await runningVersion(fixture) }).toEqual({
         before: "2026.12.0",
         after: "2027.1.0",
-    });
-});
-
-test("list public packages", async () => {
-    // publish a newer release, then make the package public
-    const fixture = await TestSpace.open();
-    await fixture.serve();
-    await fixture.publish(
-        await fixtureBuild(ids.package, "2027.1.0", fixture.environment.crypto, "@example/notes"),
-    );
-    await fixture.visibility(ids.package, "public");
-    await fixture.simulation.idle();
-    const listed = async () => {
-        const row = await fixture.machine.directory.snapshot
-            .read(listing.table)
-            .findFirst({ where: { objectId: ids.package } });
-
-        return row === undefined
-            ? undefined
-            : [row.account.id, row.fields["name"], row.fields["latest"]];
-    };
-    const shown = await listed();
-
-    // install it at its latest, which the machine resolves from the listing
-    const installer = fixture.as(fixture.owner.subject).client(stackPackage);
-    await installer.installation.create({
-        scope: ids.space,
-        requestId: RequestId.create(fixture.machine.environment),
-        packageId: ids.package,
-        selection: { kind: "release", version: "latest" },
-        name: "notes",
-    });
-    await fixture.simulation.idle();
-    const run = await runningVersion(fixture);
-
-    // make it unlisted again
-    await fixture.visibility(ids.package, "unlisted");
-    await fixture.simulation.idle();
-
-    // expect its listing with its name and latest, the installation running it, then no listing
-    expect({ shown, run, withdrawn: await listed() }).toEqual({
-        shown: [ids.account, "notes", "2027.1.0"],
-        run: "2027.1.0",
-        withdrawn: undefined,
     });
 });
 

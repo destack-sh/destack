@@ -220,11 +220,17 @@ async function openNotes(
 ) {
     const space = await TestSpace.open();
     await deployNotes(space, deployments);
+
+    return { space, ...notesGateway(space, options) };
+}
+
+/** Open a gateway over a space serving notes, recording its runtime and token exchanges. */
+function notesGateway(space: TestSpace, options: Parameters<typeof openGateway>[1] = {}) {
     const recording = new RecordingRuntime();
     const tokens = new RecordingTokenExchange(space.machine.environment);
     const gateway = openGateway(space, { runtimes: [recording], tokens, ...options });
 
-    return { space, runtime: recording, tokens, gateway };
+    return { runtime: recording, tokens, gateway };
 }
 
 /** A person's verified call toward notes, as a page's origin hands it. */
@@ -301,246 +307,423 @@ function movedAnswer(): Response {
     return Response.json(misdirected.toJSON(), { status: misdirected.status });
 }
 
-test("route to the caller's release", async () => {
-    // call notes as a person speaking each release
-    const { gateway, space } = await openNotes();
-    const authentication = personAt(space.machine.clock.now());
-    const call = async (version?: string) => {
-        const forwarded = gateway.ingress(
+test("serve notes' ingress", async () => {
+    // open one space serving notes' two deployments, each section with its own gateway
+    const space = await TestSpace.open();
+    await deployNotes(space, [EARLIER, NEWEST]);
+
+    // route to the caller's release
+    {
+        // call notes as a person speaking each release
+        const { gateway } = notesGateway(space, {});
+        const authentication = personAt(space.machine.clock.now());
+        const call = async (version?: string) => {
+            const forwarded = gateway.ingress(
+                ids.notes,
+                "/notes/list",
+                new Request("http://notes.test/", {
+                    headers: version === undefined ? {} : { [VERSION_HEADER]: version },
+                }),
+                authentication,
+            );
+            const refused = await refusal(forwarded);
+
+            return refused === "done"
+                ? schema
+                      .looseObject({ instanceId: schema.string() })
+                      .parse(await (await forwarded).json()).instanceId
+                : refused.join(": ");
+        };
+
+        // route each caller's version to the deployment serving it
+        expect([
+            await call("2026.8.0"),
+            await call("2026.9.0"),
+            await call("2026.10.0"),
+            await call("2026.11.0"),
+            await call(import.meta.destack.package.version),
+            await call(),
+            await call("next"),
+        ]).toEqual([
+            EARLIER.instanceId,
+            EARLIER.instanceId,
+            NEWEST.instanceId,
+            `SERVICE_UNAVAILABLE: DEPLOYMENT_UNAVAILABLE: deployment of installation '${ids.notes}' is unavailable: none running serves the call`,
+            `SERVICE_UNAVAILABLE: DEPLOYMENT_UNAVAILABLE: deployment of installation '${ids.notes}' is unavailable: none running serves the call`,
+            "BAD_REQUEST: VERSION_INVALID: requires Destack-Version",
+            "BAD_REQUEST: VERSION_INVALID: invalid Destack-Version: next",
+        ]);
+    }
+
+    // count requests and bytes
+    {
+        // serve two calls through the space's traffic
+        const traffic = new Traffic();
+        const { gateway } = notesGateway(space, { traffic });
+        const call = () =>
+            gateway.ingress(
+                ids.notes,
+                "/notes/list",
+                new Request("http://notes.test/", { headers: { [VERSION_HEADER]: "2026.9.0" } }),
+                personAt(space.machine.clock.now()),
+            );
+        const read = traffic.countEgress(ids.space, ids.notes, await call());
+        const unread = traffic.countEgress(ids.space, ids.notes, await call());
+        const body = await read.text();
+        const first = traffic.take();
+        const rest = await unread.text();
+        const second = traffic.take();
+        const third = traffic.take();
+
+        // count the requests and each response's bytes, tracing no work
+        const bytes = new TextEncoder().encode(body).byteLength;
+        const counted = {
+            scope: ids.space,
+            installation: ids.notes,
+            cpuMilliseconds: 0,
+            ingress: 0,
+        };
+        expect({ first, second, third, isSame: rest === body }).toEqual({
+            first: [{ ...counted, requests: 2, egress: bytes }],
+            second: [{ ...counted, requests: 0, egress: bytes }],
+            third: [],
+            isSame: true,
+        });
+    }
+
+    // forward a verified person's call
+    {
+        // call notes as a verified person
+        const { gateway, runtime: recording, tokens } = notesGateway(space, {});
+        const authentication = personAt(space.machine.clock.now());
+        await gateway.ingress(
             ids.notes,
             "/notes/list",
-            new Request("http://notes.test/", {
-                headers: version === undefined ? {} : { [VERSION_HEADER]: version },
-            }),
+            new Request("http://notes.test/", { headers: { [VERSION_HEADER]: "2026.10.0" } }),
             authentication,
         );
-        const refused = await refusal(forwarded);
 
-        return refused === "done"
-            ? schema
-                  .looseObject({ instanceId: schema.string() })
-                  .parse(await (await forwarded).json()).instanceId
-            : refused.join(": ");
-    };
+        expect([nth(recording.authentications, 0), tokens.exchanged]).toEqual([authentication, []]);
+    }
 
-    // route each caller's version to the deployment serving it
-    expect([
-        await call("2026.8.0"),
-        await call("2026.9.0"),
-        await call("2026.10.0"),
-        await call("2026.11.0"),
-        await call(import.meta.destack.package.version),
-        await call(),
-        await call("next"),
-    ]).toEqual([
-        EARLIER.instanceId,
-        EARLIER.instanceId,
-        NEWEST.instanceId,
-        `SERVICE_UNAVAILABLE: DEPLOYMENT_UNAVAILABLE: deployment of installation '${ids.notes}' is unavailable: none running serves the call`,
-        `SERVICE_UNAVAILABLE: DEPLOYMENT_UNAVAILABLE: deployment of installation '${ids.notes}' is unavailable: none running serves the call`,
-        "BAD_REQUEST: VERSION_INVALID: requires Destack-Version",
-        "BAD_REQUEST: VERSION_INVALID: invalid Destack-Version: next",
-    ]);
+    // refuse an unknown installation origin
+    {
+        // ask for an origin whose installation name the space has none of
+        const { gateway } = notesGateway(space, {});
+        const answered = await gateway.serve(new Request("http://nots--space--example.localhost/"));
+
+        expect([answered.status, await answerOf(answered)]).toEqual([
+            404,
+            "NOT_FOUND: INSTALLATION_NOT_FOUND: installation 'nots' served by this machine in this space not found",
+        ]);
+    }
 });
 
-test("count requests and bytes", async () => {
-    // serve two calls through the space's traffic
-    const traffic = new Traffic();
-    const { gateway, space } = await openNotes([EARLIER, NEWEST], { traffic });
-    const call = () =>
-        gateway.ingress(
-            ids.notes,
-            "/notes/list",
-            new Request("http://notes.test/", { headers: { [VERSION_HEADER]: "2026.9.0" } }),
-            personAt(space.machine.clock.now()),
-        );
-    const read = traffic.countEgress(ids.space, ids.notes, await call());
-    const unread = traffic.countEgress(ids.space, ids.notes, await call());
-    const body = await read.text();
-    const first = traffic.take();
-    const rest = await unread.text();
-    const second = traffic.take();
-    const third = traffic.take();
+test("send notes' egress", async () => {
+    // open one space serving notes' two deployments, each section with its own gateway
+    const space = await TestSpace.open();
+    await deployNotes(space, [EARLIER, NEWEST]);
 
-    // count the requests and each response's bytes, tracing no work
-    const bytes = new TextEncoder().encode(body).byteLength;
-    const counted = { scope: ids.space, installation: ids.notes, cpuMilliseconds: 0, ingress: 0 };
-    expect({ first, second, third, isSame: rest === body }).toEqual({
-        first: [{ ...counted, requests: 2, egress: bytes }],
-        second: [{ ...counted, requests: 0, egress: bytes }],
-        third: [],
-        isSame: true,
-    });
-});
+    // sign calls leaving the machine
+    {
+        // serve the object package in the space and record the calls leaving the machine
+        const served: [string, string, string | null, string | null][] = [];
+        const sent: [string, string | null, string | null][] = [];
+        const { gateway, runtime: recording } = notesGateway(space, {
+            packages: [objectPackage],
+            call: async (_packageId, request, vouching) => {
+                const authentication = await vouching?.(request);
+                served.push([
+                    new URL(request.url).pathname,
+                    present(authentication, "the served call's caller").credential.audience,
+                    request.headers.get("authorization"),
+                    request.headers.get(CALLER_HEADER) ?? request.headers.get("cookie"),
+                ]);
 
-test("sign calls leaving the machine", async () => {
-    // serve the object package in the space and record the calls leaving the machine
-    const served: [string, string, string | null, string | null][] = [];
-    const sent: [string, string | null, string | null][] = [];
-    const {
-        gateway,
-        runtime: recording,
-        space,
-    } = await openNotes([EARLIER, NEWEST], {
-        packages: [objectPackage],
-        call: async (_packageId, request, vouching) => {
-            const authentication = await vouching?.(request);
-            served.push([
-                new URL(request.url).pathname,
-                present(authentication, "the served call's caller").credential.audience,
-                request.headers.get("authorization"),
-                request.headers.get(CALLER_HEADER) ?? request.headers.get("cookie"),
-            ]);
+                return Response.json({});
+            },
+            sign: (claims) => `signed ${claims.sub} for ${String(claims.aud)}`,
+            send: async (request) => {
+                sent.push([
+                    request.url,
+                    request.headers.get("authorization"),
+                    request.headers.get(CALLER_HEADER) ?? request.headers.get("cookie"),
+                ]);
 
-            return Response.json({});
-        },
-        sign: (claims) => `signed ${claims.sub} for ${String(claims.aud)}`,
-        send: async (request) => {
-            sent.push([
-                request.url,
-                request.headers.get("authorization"),
-                request.headers.get(CALLER_HEADER) ?? request.headers.get("cookie"),
-            ]);
+                return Response.json({});
+            },
+        });
+        const call = async (address: string, path: string, secret?: string) => {
+            const forwarded = gateway.egress(egress(address, `${path}?limit=1`, {}, secret));
+            const refused = await refusal(forwarded);
 
-            return Response.json({});
-        },
-    });
-    const call = async (address: string, path: string, secret?: string) => {
-        const forwarded = gateway.egress(egress(address, `${path}?limit=1`, {}, secret));
-        const refused = await refusal(forwarded);
+            return refused === "done" ? (await forwarded).status : refused.join(": ");
+        };
 
-        return refused === "done" ? (await forwarded).status : refused.join(": ");
-    };
-
-    // call the bound notes, the served object package and the space's packages at its machine, and refuse an unknown secret
-    const remote = `${PackageMount.path(REMOTE_PACKAGE)}/notes/list`;
-    const statuses = [
-        await call("notes", "/notes/list"),
-        await call("@destack/object", "/notes/list"),
-        await call(ids.space, remote),
-        await call("notes", "/notes/list", "other"),
-    ];
-    const caller = principal.installation.reference(ids.space, tasks.installationId).id;
-    const located = await space.machine.directory.locate(ids.space, space.machine.clock.now());
-    expect({ statuses, forwarded: recording.forwarded, served, sent }).toEqual({
-        statuses: [
-            200,
-            200,
-            200,
-            "UNAUTHORIZED: INSTANCE_SECRET_UNAUTHENTICATED: authentication required: the instance secret is invalid",
-        ],
-        forwarded: [
-            [NEWEST.instanceId, `${PackageMount.path(ids.package)}/notes/list`, caller, null],
-        ],
-        served: [["/notes/list", objectPackage.id, null, null]],
-        sent: [
-            [
-                `${SpaceMount.url(located.url, ids.space)}${remote}?limit=1`,
-                `Bearer signed ${caller} for ${PackageId.resource(REMOTE_PACKAGE)}`,
-                null,
+        // call the bound notes, the served object package and the space's packages at its machine, and refuse an unknown secret
+        const remote = `${PackageMount.path(REMOTE_PACKAGE)}/notes/list`;
+        const statuses = [
+            await call("notes", "/notes/list"),
+            await call("@destack/object", "/notes/list"),
+            await call(ids.space, remote),
+            await call("notes", "/notes/list", "other"),
+        ];
+        const caller = principal.installation.reference(ids.space, tasks.installationId).id;
+        const located = await space.machine.directory.locate(ids.space, space.machine.clock.now());
+        expect({ statuses, forwarded: recording.forwarded, served, sent }).toEqual({
+            statuses: [
+                200,
+                200,
+                200,
+                "UNAUTHORIZED: INSTANCE_SECRET_UNAUTHENTICATED: authentication required: the instance secret is invalid",
             ],
-        ],
-    });
-});
+            forwarded: [
+                [NEWEST.instanceId, `${PackageMount.path(ids.package)}/notes/list`, caller, null],
+            ],
+            served: [["/notes/list", objectPackage.id, null, null]],
+            sent: [
+                [
+                    `${SpaceMount.url(located.url, ids.space)}${remote}?limit=1`,
+                    `Bearer signed ${caller} for ${PackageId.resource(REMOTE_PACKAGE)}`,
+                    null,
+                ],
+            ],
+        });
+    }
 
-test("resend to a moved space", async () => {
-    // answer the first call that the space moved, and the second as served
-    const sent: [string, string][] = [];
-    const { gateway } = await openNotes([EARLIER, NEWEST], {
-        sign: () => "signed",
-        send: async (request) => {
-            sent.push([new URL(request.url).pathname, await request.text()]);
+    // resend to a moved space
+    {
+        // answer the first call that the space moved, and the second as served
+        const sent: [string, string][] = [];
+        const { gateway } = notesGateway(space, {
+            sign: () => "signed",
+            send: async (request) => {
+                sent.push([new URL(request.url).pathname, await request.text()]);
 
-            return sent.length === 1 ? movedAnswer() : Response.json({ created: true });
-        },
-    });
+                return sent.length === 1 ? movedAnswer() : Response.json({ created: true });
+            },
+        });
 
-    // call the space's own package with a sized body
-    const body = JSON.stringify({ title: "Launch" });
-    const path = `${PackageMount.path(REMOTE_PACKAGE)}/notes/create`;
-    const response = await gateway.egress(
-        egress(ids.space, path, {
-            method: "POST",
-            body,
-            headers: { "content-length": String(body.length) },
-        }),
-    );
+        // call the space's own package with a sized body
+        const body = JSON.stringify({ title: "Launch" });
+        const path = `${PackageMount.path(REMOTE_PACKAGE)}/notes/create`;
+        const response = await gateway.egress(
+            egress(ids.space, path, {
+                method: "POST",
+                body,
+                headers: { "content-length": String(body.length) },
+            }),
+        );
 
-    // resolve the address again and resend the whole body once
-    const target = `${SpaceMount.path(ids.space)}${path}`;
-    expect({ status: response.status, sent }).toEqual({
-        status: 200,
-        sent: [
-            [target, body],
-            [target, body],
-        ],
-    });
-});
+        // resolve the address again and resend the whole body once
+        const target = `${SpaceMount.path(ids.space)}${path}`;
+        expect({ status: response.status, sent }).toEqual({
+            status: 200,
+            sent: [
+                [target, body],
+                [target, body],
+            ],
+        });
+    }
 
-test("send large bodies once", async () => {
-    // answer every call that the space moved
-    const sent: [string, number][] = [];
-    const { gateway } = await openNotes([EARLIER, NEWEST], {
-        sign: () => "signed",
-        send: async (request) => {
-            sent.push([new URL(request.url).pathname, (await request.text()).length]);
+    // send large bodies once
+    {
+        // answer every call that the space moved
+        const sent: [string, number][] = [];
+        const { gateway } = notesGateway(space, {
+            sign: () => "signed",
+            send: async (request) => {
+                sent.push([new URL(request.url).pathname, (await request.text()).length]);
 
-            return movedAnswer();
-        },
-    });
+                return movedAnswer();
+            },
+        });
 
-    // call with a body above the resend bound and with a stream of unknown length
-    const path = `${PackageMount.path(REMOTE_PACKAGE)}/notes/create`;
-    const large = "x".repeat(1024 * 1024 + 1);
-    const sized = await gateway.egress(
-        egress(ids.space, path, {
-            method: "POST",
-            body: large,
-            headers: { "content-length": String(large.length) },
-        }),
-    );
-    const streamed = await gateway.egress(
-        egress(ids.space, path, {
-            method: "POST",
-            body: new Blob([JSON.stringify({ title: "Launch" })]).stream(),
-            duplex: "half",
-        }),
-    );
+        // call with a body above the resend bound and with a stream of unknown length
+        const path = `${PackageMount.path(REMOTE_PACKAGE)}/notes/create`;
+        const large = "x".repeat(1024 * 1024 + 1);
+        const sized = await gateway.egress(
+            egress(ids.space, path, {
+                method: "POST",
+                body: large,
+                headers: { "content-length": String(large.length) },
+            }),
+        );
+        const streamed = await gateway.egress(
+            egress(ids.space, path, {
+                method: "POST",
+                body: new Blob([JSON.stringify({ title: "Launch" })]).stream(),
+                duplex: "half",
+            }),
+        );
 
-    // answer misdirected to the caller after one attempt with the whole body
-    const target = `${SpaceMount.path(ids.space)}${path}`;
-    expect({ statuses: [sized.status, streamed.status], sent }).toEqual({
-        statuses: [421, 421],
-        sent: [
-            [target, large.length],
-            [target, JSON.stringify({ title: "Launch" }).length],
-        ],
-    });
-});
+        // answer misdirected to the caller after one attempt with the whole body
+        const target = `${SpaceMount.path(ids.space)}${path}`;
+        expect({ statuses: [sized.status, streamed.status], sent }).toEqual({
+            statuses: [421, 421],
+            sent: [
+                [target, large.length],
+                [target, JSON.stringify({ title: "Launch" }).length],
+            ],
+        });
+    }
 
-test("pass an unreadable 421", async () => {
-    // answer a 421 without a call error
-    let sent = 0;
-    const { gateway } = await openNotes([EARLIER, NEWEST], {
-        sign: () => "signed",
-        send: async () => {
-            sent += 1;
+    // pass an unreadable 421
+    {
+        // answer a 421 without a call error
+        let sent = 0;
+        const { gateway } = notesGateway(space, {
+            sign: () => "signed",
+            send: async () => {
+                sent += 1;
 
-            return new Response("misdirected request", { status: 421 });
-        },
-    });
-    const response = await gateway.egress(
-        egress(ids.space, `${PackageMount.path(REMOTE_PACKAGE)}/notes/create`, {
-            method: "POST",
-            body: "{}",
-            headers: { "content-length": "2" },
-        }),
-    );
+                return new Response("misdirected request", { status: 421 });
+            },
+        });
+        const response = await gateway.egress(
+            egress(ids.space, `${PackageMount.path(REMOTE_PACKAGE)}/notes/create`, {
+                method: "POST",
+                body: "{}",
+                headers: { "content-length": "2" },
+            }),
+        );
 
-    expect({ answer: [response.status, await response.text()], sent }).toEqual({
-        answer: [421, "misdirected request"],
-        sent: 1,
-    });
+        expect({ answer: [response.status, await response.text()], sent }).toEqual({
+            answer: [421, "misdirected request"],
+            sent: 1,
+        });
+    }
+
+    // relay an instance's OTLP export
+    {
+        // record each export the space observes
+        const observed: [string, unknown][] = [];
+        const { gateway } = notesGateway(space, {
+            observe: async (signal, body) => {
+                observed.push([signal, body]);
+            },
+        });
+        const send = async (secret: string, path: string, body: string) =>
+            answerOf(
+                await gateway.serve(
+                    new Request(`http://127.0.0.1:7470${path}`, {
+                        method: "POST",
+                        headers: { authorization: `Bearer ${secret}` },
+                        body,
+                    }),
+                ),
+            );
+
+        // relay the export of the instance the secret proves
+        expect([
+            await send("tasks-secret", "/.destack/telemetry/v1/traces", '{"resourceSpans":[]}'),
+            await send("other", "/.destack/telemetry/v1/traces", '{"resourceSpans":[]}'),
+            await send("tasks-secret", "/.destack/telemetry/v1/profiles", "{}"),
+            await send("tasks-secret", "/.destack/telemetry/v1/logs", "logs"),
+            observed,
+        ]).toEqual([
+            {},
+            "UNAUTHORIZED: INSTANCE_SECRET_UNAUTHENTICATED: authentication required: the instance secret is invalid",
+            "NOT_FOUND: SIGNAL_NOT_FOUND: OTLP signal at this path not found",
+            "BAD_REQUEST: BODY_INVALID: 'an OTLP/JSON logs export' is invalid: not JSON",
+            [["traces", { resourceSpans: [] }]],
+        ]);
+    }
+
+    // borrow a connection as a person
+    {
+        // borrow a key lease as whoever calls, and record what leaves the machine
+        const borrowed: (string | undefined)[] = [];
+        const sent: [string, string | null][] = [];
+        const { gateway } = notesGateway(space, {
+            borrow: async (_lent, consumer) => {
+                borrowed.push(consumer.id);
+                const protocol = {
+                    kind: "key",
+                    header: "authorization",
+                    scheme: "Bearer",
+                } as const;
+                const material = { kind: "key", key: "person-key" } as const;
+
+                return {
+                    protocol,
+                    credential: { material },
+                    resource: "https://api.example.com/v1",
+                };
+            },
+            send: async (request) => {
+                sent.push([request.url, request.headers.get("authorization")]);
+
+                return Response.json({});
+            },
+        });
+
+        // call through the connection as the person, then anonymously
+        const path = `/.destack/connection/${TOKEN_CONNECTION}/items?page=2`;
+        const call = async (authentication?: Authentication) =>
+            (
+                await gateway.serve(
+                    new Request(`http://127.0.0.1:7470${path}`),
+                    authentication === undefined ? undefined : async () => authentication,
+                )
+            ).status;
+        const statuses = [await call(personAt(space.machine.clock.now())), await call()];
+
+        expect({ statuses, borrowed, sent }).toEqual({
+            statuses: [200, 401],
+            borrowed: ["user-owner"],
+            sent: [["https://api.example.com/v1/items?page=2", "Bearer person-key"]],
+        });
+    }
+
+    // send exchanged and signed calls
+    {
+        // record each call leaving the machine
+        const sent: [string, string | null, string | null][] = [];
+        const { gateway, tokens } = notesGateway(space, {
+            sign: () => "signed",
+            send: async (request) => {
+                sent.push([
+                    new URL(request.url).pathname,
+                    request.headers.get("authorization"),
+                    request.headers.get(Exchange.header),
+                ]);
+
+                return Response.json({});
+            },
+        });
+
+        // call the space's package for a person under their grant, and as the installation
+        const person = principal.user.reference(Scope.universe.id, "user-ada");
+        const asked = {
+            subject: person,
+            grants: [
+                {
+                    id: Identifier.create("grant", space.machine.environment),
+                    scope: person.id,
+                    permissions: [],
+                },
+            ],
+        };
+        const path = `${PackageMount.path(REMOTE_PACKAGE)}/note/get`;
+        await gateway.egress(egress(ids.space, path, { headers: Exchange.ask(asked) }));
+        await gateway.egress(egress(ids.space, path));
+
+        const target = `${SpaceMount.path(ids.space)}${path}`;
+        expect({ exchanged: tokens.exchanged, sent }).toEqual({
+            exchanged: [
+                [
+                    principal.installation.reference(tasks.scope, tasks.installationId),
+                    asked,
+                    { audience: REMOTE_PACKAGE, scope: ids.space },
+                ],
+            ],
+            sent: [
+                [target, "Bearer exchanged-1", null],
+                [target, "Bearer signed", null],
+            ],
+        });
+    }
 });
 
 /** List an installation's mounts: notes' webhook mount, none for any other. */
@@ -604,55 +787,6 @@ test("wait for a deploying installation", async () => {
     ]);
 });
 
-test("forward a verified person's call", async () => {
-    // call notes as a verified person
-    const { gateway, runtime: recording, tokens, space } = await openNotes();
-    const authentication = personAt(space.machine.clock.now());
-    await gateway.ingress(
-        ids.notes,
-        "/notes/list",
-        new Request("http://notes.test/", { headers: { [VERSION_HEADER]: "2026.10.0" } }),
-        authentication,
-    );
-
-    expect([nth(recording.authentications, 0), tokens.exchanged]).toEqual([authentication, []]);
-});
-
-test("relay an instance's OTLP export", async () => {
-    // record each export the space observes
-    const observed: [string, unknown][] = [];
-    const { gateway } = await openNotes([EARLIER, NEWEST], {
-        observe: async (signal, body) => {
-            observed.push([signal, body]);
-        },
-    });
-    const send = async (secret: string, path: string, body: string) =>
-        answerOf(
-            await gateway.serve(
-                new Request(`http://127.0.0.1:7470${path}`, {
-                    method: "POST",
-                    headers: { authorization: `Bearer ${secret}` },
-                    body,
-                }),
-            ),
-        );
-
-    // relay the export of the instance the secret proves
-    expect([
-        await send("tasks-secret", "/.destack/telemetry/v1/traces", '{"resourceSpans":[]}'),
-        await send("other", "/.destack/telemetry/v1/traces", '{"resourceSpans":[]}'),
-        await send("tasks-secret", "/.destack/telemetry/v1/profiles", "{}"),
-        await send("tasks-secret", "/.destack/telemetry/v1/logs", "logs"),
-        observed,
-    ]).toEqual([
-        {},
-        "UNAUTHORIZED: INSTANCE_SECRET_UNAUTHENTICATED: authentication required: the instance secret is invalid",
-        "NOT_FOUND: SIGNAL_NOT_FOUND: OTLP signal at this path not found",
-        "BAD_REQUEST: BODY_INVALID: 'an OTLP/JSON logs export' is invalid: not JSON",
-        [["traces", { resourceSpans: [] }]],
-    ]);
-});
-
 test("apply a connection's credential", async () => {
     // borrow a header from one connection and a client certificate from the other
     const sent: [
@@ -713,91 +847,6 @@ test("apply a connection's credential", async () => {
     });
 });
 
-test("borrow a connection as a person", async () => {
-    // borrow a key lease as whoever calls, and record what leaves the machine
-    const borrowed: (string | undefined)[] = [];
-    const sent: [string, string | null][] = [];
-    const { gateway, space } = await openNotes([EARLIER, NEWEST], {
-        borrow: async (_lent, consumer) => {
-            borrowed.push(consumer.id);
-            const protocol = { kind: "key", header: "authorization", scheme: "Bearer" } as const;
-            const material = { kind: "key", key: "person-key" } as const;
-
-            return { protocol, credential: { material }, resource: "https://api.example.com/v1" };
-        },
-        send: async (request) => {
-            sent.push([request.url, request.headers.get("authorization")]);
-
-            return Response.json({});
-        },
-    });
-
-    // call through the connection as the person, then anonymously
-    const path = `/.destack/connection/${TOKEN_CONNECTION}/items?page=2`;
-    const call = async (authentication?: Authentication) =>
-        (
-            await gateway.serve(
-                new Request(`http://127.0.0.1:7470${path}`),
-                authentication === undefined ? undefined : async () => authentication,
-            )
-        ).status;
-    const statuses = [await call(personAt(space.machine.clock.now())), await call()];
-
-    expect({ statuses, borrowed, sent }).toEqual({
-        statuses: [200, 401],
-        borrowed: ["user-owner"],
-        sent: [["https://api.example.com/v1/items?page=2", "Bearer person-key"]],
-    });
-});
-
-test("send exchanged and signed calls", async () => {
-    // record each call leaving the machine
-    const sent: [string, string | null, string | null][] = [];
-    const { gateway, tokens, space } = await openNotes([EARLIER, NEWEST], {
-        sign: () => "signed",
-        send: async (request) => {
-            sent.push([
-                new URL(request.url).pathname,
-                request.headers.get("authorization"),
-                request.headers.get(Exchange.header),
-            ]);
-
-            return Response.json({});
-        },
-    });
-
-    // call the space's package for a person under their grant, and as the installation
-    const person = principal.user.reference(Scope.universe.id, "user-ada");
-    const asked = {
-        subject: person,
-        grants: [
-            {
-                id: Identifier.create("grant", space.machine.environment),
-                scope: person.id,
-                permissions: [],
-            },
-        ],
-    };
-    const path = `${PackageMount.path(REMOTE_PACKAGE)}/note/get`;
-    await gateway.egress(egress(ids.space, path, { headers: Exchange.ask(asked) }));
-    await gateway.egress(egress(ids.space, path));
-
-    const target = `${SpaceMount.path(ids.space)}${path}`;
-    expect({ exchanged: tokens.exchanged, sent }).toEqual({
-        exchanged: [
-            [
-                principal.installation.reference(tasks.scope, tasks.installationId),
-                asked,
-                { audience: REMOTE_PACKAGE, scope: ids.space },
-            ],
-        ],
-        sent: [
-            [target, "Bearer exchanged-1", null],
-            [target, "Bearer signed", null],
-        ],
-    });
-});
-
 test("resend to the right partition", async () => {
     // serve a room's calls only in the room's partition, recording each call's partition and body
     const room = "room-01996ab0-0000-7000-8000-0000000000c1";
@@ -854,17 +903,6 @@ test("resend to the right partition", async () => {
             [room, "hello"],
             [room, "hi"],
         ],
-    ]);
-});
-
-test("refuse an unknown installation origin", async () => {
-    // ask for an origin whose installation name the space has none of
-    const { gateway } = await openNotes();
-    const answered = await gateway.serve(new Request("http://nots--space--example.localhost/"));
-
-    expect([answered.status, await answerOf(answered)]).toEqual([
-        404,
-        "NOT_FOUND: INSTALLATION_NOT_FOUND: installation 'nots' served by this machine in this space not found",
     ]);
 });
 

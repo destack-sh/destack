@@ -51,41 +51,34 @@ async function open() {
 }
 
 test("block exceeded resources", async () => {
-    // block the database, then compute too, then bring both within the plan
-    const { entitlement, control } = await open();
-    await entitlement("database", "blocked");
-    const database = await control();
-    await entitlement("compute", "blocked");
-    const compute = await control();
-    await entitlement("database", "within");
-    await entitlement("compute", "within");
-    const within = await control();
-
-    const allowed = ["true", "Within"];
-    const blocked = ["false", "Blocked"];
-    expect({ database, compute, within }).toEqual({
-        database: { database: blocked, bucket: allowed, compute: allowed, network: allowed },
-        compute: { database: blocked, bucket: allowed, compute: blocked, network: allowed },
-        within: { database: allowed, bucket: allowed, compute: allowed, network: allowed },
-    });
-});
-
-test("cap writes over the database limit", async () => {
     // read whether the space's scope row caps its writes after the controller runs
     const { fixture, entitlement, control } = await open();
     const isCapped = async () => {
-        await control();
         const [link] = await Scope.chain(fixture.database.snapshot(), ids.space);
 
         return link?.isCapped;
     };
 
-    // block the database, look again, and lift it as a plan change does
+    // block the database, look again, then compute too, then bring both within the plan
     await entitlement("database", "blocked");
-    const blocked = await isCapped();
-    const again = await isCapped();
+    const database = await control();
+    const cappedOnce = await isCapped();
+    await control();
+    const cappedAgain = await isCapped();
+    await entitlement("compute", "blocked");
+    const compute = await control();
     await entitlement("database", "within");
+    await entitlement("compute", "within");
+    const within = await control();
     const lifted = await isCapped();
 
-    expect({ blocked, again, lifted }).toEqual({ blocked: true, again: true, lifted: false });
+    const allowed = ["true", "Within"];
+    const blocked = ["false", "Blocked"];
+    expect({ database, capped: [cappedOnce, cappedAgain], compute, within, lifted }).toEqual({
+        database: { database: blocked, bucket: allowed, compute: allowed, network: allowed },
+        capped: [true, true],
+        compute: { database: blocked, bucket: allowed, compute: blocked, network: allowed },
+        within: { database: allowed, bucket: allowed, compute: allowed, network: allowed },
+        lifted: false,
+    });
 });
