@@ -342,8 +342,7 @@ function parseDefinition<Shape extends schema.Schema>(
     try {
         value = JSON.parse(text);
     } catch (error) {
-        const detail = "it is no JSON";
-        throw PackageError.of("DEFINITION_INVALID", `definition '${path}' is invalid: ${detail}`, {
+        throw PackageError.of("DEFINITION_INVALID", `definition '${path}' is invalid: not JSON`, {
             cause: error,
         });
     }

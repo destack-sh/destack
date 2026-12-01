@@ -56,7 +56,7 @@ test("refuse invalid JSON", () => {
         }
     })();
 
-    expect(refused).toEqual(`definition '${PATH}' is invalid: not a JSON`);
+    expect(refused).toEqual(`definition '${PATH}' is invalid: not JSON`);
 });
 
 /** Write a destack.json listing extensions. */
