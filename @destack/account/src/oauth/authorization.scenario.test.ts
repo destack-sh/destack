@@ -328,7 +328,7 @@ test("authorize an application with PKCE", async () => {
     const refused = await browser.fetch(`/oauth2/authorize?${disabled}`);
     expect([refused.status, refused.headers.get("location")]).toEqual([
         302,
-        `${ORIGIN}/sign-in?error=unauthorized_client&error_description=client+is+invalid%3A+it+is+disabled`,
+        `${ORIGIN}/sign-in?error=unauthorized_client&error_description=client+is+invalid%3A+disabled`,
     ]);
 
     // delete the application
