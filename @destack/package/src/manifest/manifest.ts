@@ -1,4 +1,13 @@
-import { canonicalize, Digest, type DigestCrypto, Instant, schema, Version } from "@destack/schema";
+import {
+    canonicalize,
+    Digest,
+    type DigestCrypto,
+    Instant,
+    type JsonObject,
+    JsonValue,
+    schema,
+    Version,
+} from "@destack/schema";
 import {
     DeclarationName,
     DependencyName,
@@ -107,6 +116,22 @@ export const BuildManifest = Object.assign(manifest, {
     /** Serialize a manifest as its canonical bytes, whose digest identifies the build. */
     serialize(value: BuildManifest): Uint8Array<ArrayBuffer> {
         return new TextEncoder().encode(canonicalize(value));
+    },
+
+    /** Set the package of each table of a tables list to an identity where it is the owner's. */
+    identifyTables(tables: JsonObject, owner: PackageVersion, identity: JsonObject): JsonObject {
+        return Object.fromEntries(
+            Object.entries(tables).map(([dialect, list]) => [
+                dialect,
+                list !== undefined && JsonValue.isArray(list)
+                    ? list.map((entry) =>
+                          JsonValue.isObject(entry)
+                              ? PackageVersion.identify(entry, owner, identity)
+                              : entry,
+                      )
+                    : list,
+            ]),
+        );
     },
 
     /** Read a manifest's bytes from a store that verified their digest, as its build wrote them. */

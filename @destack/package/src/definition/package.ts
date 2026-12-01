@@ -1,4 +1,4 @@
-import { nth, Digest, JsonValue, schema, Version } from "@destack/schema";
+import { nth, Digest, type JsonObject, JsonValue, schema, Version } from "@destack/schema";
 
 /** The pattern of a package-local name: lowercase words and hyphens, such as role-permission. */
 export const NAME_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
@@ -170,18 +170,13 @@ export const PackageVersion = Object.assign(packageSchema, {
         return { id, name, version };
     },
 
-    /** Remove a package's version from its identities in JSON, as build content leaves it out. */
-    unstamp(value: JsonValue, owner: PackageVersion): JsonValue {
-        return mapIdentities(value, owner, { id: owner.id, name: owner.name });
-    },
+    /** Set a list entry's package to an identity when it is the owner's, leaving others. */
+    identify(entry: JsonObject, owner: PackageVersion, identity: JsonObject): JsonObject {
+        const current = entry["package"];
+        const isOwned =
+            current !== undefined && JsonValue.isObject(current) && current["id"] === owner.id;
 
-    /** Give a package's identities in JSON its version, joining build content and release. */
-    stamp(value: JsonValue, owner: PackageVersion): JsonValue {
-        return mapIdentities(value, owner, {
-            id: owner.id,
-            name: owner.name,
-            version: owner.version,
-        });
+        return isOwned ? { ...entry, package: identity } : entry;
     },
 
     /** Read the package a declaration has, under the package key or its `package` property. */
@@ -245,32 +240,3 @@ export const PackageRelease = Object.assign(packageRelease, {
 });
 /** An immutable Destack package release. */
 export type PackageRelease = schema.Infer<typeof packageRelease>;
-
-/** Replace each JSON object that names a package, with or without its version, by an identity. */
-function mapIdentities(value: JsonValue, owner: PackageVersion, identity: JsonValue): JsonValue {
-    // map each item of a list
-    if (JsonValue.isArray(value)) {
-        return value.map((each) => mapIdentities(each, owner, identity));
-    }
-    // replace the package's identity, and map each field of any other object
-    else if (JsonValue.isObject(value)) {
-        const keys = Object.keys(value).toSorted();
-        const isIdentity =
-            value["id"] === owner.id &&
-            value["name"] === owner.name &&
-            (keys.join() === "id,name" || keys.join() === "id,name,version");
-
-        return isIdentity
-            ? identity
-            : Object.fromEntries(
-                  Object.entries(value).map(([key, each]) => [
-                      key,
-                      each === undefined ? each : mapIdentities(each, owner, identity),
-                  ]),
-              );
-    }
-    // keep any other value
-    else {
-        return value;
-    }
-}

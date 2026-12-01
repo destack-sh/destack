@@ -355,14 +355,37 @@ export class BuildReader {
 
     /** Read the tables the package's object types keep, by dialect, at the release's version. */
     async tables(): Promise<JsonObject> {
-        return JsonValue.object(await this.#stamped(this.manifest.lists.tables));
+        const tables = JsonValue.object(await this.read<JsonValue>(this.manifest.lists.tables));
+        const { manifest } = this;
+
+        return BuildManifest.isPackage(manifest)
+            ? BuildManifest.identifyTables(
+                  tables,
+                  manifest.package,
+                  PackageVersion.of(manifest.package),
+              )
+            : tables;
     }
 
-    /** Read the declaration list once. */
+    /** Read the declaration list once, each declaration's package at the release's version. */
     #declared(): Promise<readonly Declaration[]> {
-        return this.#declarations.get(async () =>
-            schema.array(Declaration).parse(await this.#stamped(this.manifest.lists.declarations)),
-        );
+        return this.#declarations.get(async () => {
+            // read the declarations, then set the release's identity on the package's own
+            const read = await this.read<JsonValue>(this.manifest.lists.declarations);
+            const declarations = schema.array(Declaration).parse(read);
+            const { manifest } = this;
+
+            return BuildManifest.isPackage(manifest)
+                ? declarations.map((declaration) => ({
+                      ...declaration,
+                      description: PackageVersion.identify(
+                          declaration.description,
+                          manifest.package,
+                          PackageVersion.of(manifest.package),
+                      ),
+                  }))
+                : declarations;
+        });
     }
 
     /** Write the release's module of its package and its listing, none for an npm unit's build. */
@@ -388,15 +411,6 @@ export class BuildReader {
 
             return { file, bytes };
         });
-    }
-
-    /** Read a list of the build's content, its package given the release's version. */
-    async #stamped(list: PackageFile): Promise<JsonValue> {
-        const content = await this.read<JsonValue>(list);
-
-        return BuildManifest.isPackage(this.manifest)
-            ? PackageVersion.stamp(content, this.manifest.package)
-            : content;
     }
 
     /** Refuse lists without their formats, as a store checks a build it takes in from outside. */

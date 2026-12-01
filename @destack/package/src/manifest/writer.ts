@@ -1,11 +1,5 @@
 import type { Crypto } from "@destack/environment";
-import {
-    canonicalize,
-    Digest,
-    type JsonObject,
-    type JsonValue,
-    type Version,
-} from "@destack/schema";
+import { canonicalize, Digest, type JsonObject, type Version } from "@destack/schema";
 import {
     type NpmPackage,
     PackageVersion,
@@ -147,21 +141,21 @@ export class BuildWriter {
         const files = [...this.#files.values()].toSorted((left, right) =>
             left.path < right.path ? -1 : Number(left.path > right.path),
         );
-        // leave a Destack package's version out of its content, as the manifest carries it
-        const unstamped = (value: JsonValue) =>
-            "id" in contents.package ? PackageVersion.unstamp(value, contents.package) : value;
+        // leave a Destack package's version out of its lists, as the manifest carries it
+        const owner = contents.package;
+        const { declarations, tables } =
+            "id" in owner
+                ? BuildWriter.#identified(contents, owner, { id: owner.id, name: owner.name })
+                : { declarations: contents.declarations ?? [], tables: contents.tables ?? {} };
         const lists = {
             files: await this.#writeJson(MANIFEST_LISTS.files, files),
             sourceMaps: await this.#writeJson(MANIFEST_LISTS.sourceMaps, contents.sourceMaps ?? []),
-            declarations: await this.#writeJson(
-                MANIFEST_LISTS.declarations,
-                unstamped(contents.declarations ?? []),
-            ),
+            declarations: await this.#writeJson(MANIFEST_LISTS.declarations, declarations),
             relationships: await this.#writeJson(
                 MANIFEST_LISTS.relationships,
                 contents.relationships ?? [],
             ),
-            tables: await this.#writeJson(MANIFEST_LISTS.tables, unstamped(contents.tables ?? {})),
+            tables: await this.#writeJson(MANIFEST_LISTS.tables, tables),
         };
 
         // check each output, and list the files its runtime loads
@@ -212,6 +206,22 @@ export class BuildWriter {
         await this.#storage.write(MANIFEST_PATH, BuildManifest.serialize(manifest));
 
         return manifest;
+    }
+
+    /** Set an identity on the declarations and tables that are the owner's. */
+    static #identified(
+        contents: Pick<BuildContent, "declarations" | "tables">,
+        owner: PackageVersion,
+        identity: JsonObject,
+    ): { readonly declarations: readonly Declaration[]; readonly tables: JsonObject } {
+        // set the identity on each declaration and each table that is the owner's
+        const declarations = (contents.declarations ?? []).map((declaration) => ({
+            ...declaration,
+            description: PackageVersion.identify(declaration.description, owner, identity),
+        }));
+        const tables = BuildManifest.identifyTables(contents.tables ?? {}, owner, identity);
+
+        return { declarations, tables };
     }
 
     /** Report whether an output's runtime loads a file: its code, its definitions or a catalog. */
