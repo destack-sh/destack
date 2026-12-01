@@ -5,7 +5,8 @@ import { expect, refusal, test } from "@destack/test";
 
 import { ids, TestSpace } from "../test/index.ts";
 import stackPackage from "@destack/stack/package";
-import { socket } from "@destack/stack/object";
+import { installation, socket } from "@destack/stack/object";
+import { client } from "@destack/account/object";
 
 /** The browser profile the owner's view runs on. */
 const browser = schema.identifier("client").parse("client-01996ab0-0000-7000-8000-0000000000b1");
@@ -21,9 +22,9 @@ test("list a space's live sockets to its members only", async () => {
             .map((item) => [
                 item.kind,
                 item.principal,
-                item.client?.id,
+                item.client,
                 item.session,
-                item.installation?.id,
+                item.installation,
                 item.lastActiveAt >= item.createdAt,
             ]);
     const machine = [
@@ -40,7 +41,7 @@ test("list a space's live sockets to its members only", async () => {
     const tab = await sockets.connect(ids.space, {
         kind: "tab",
         principal: owner,
-        client: browser,
+        client: client.reference(fixture.owner.id, browser),
         session: "client:5f1d",
         installation: ids.notes,
     });
@@ -53,7 +54,14 @@ test("list a space's live sockets to its members only", async () => {
     await tab.beat();
     expect(await listed(fixture.owner.id)).toEqual([
         machine,
-        ["tab", owner, browser, "client:5f1d", ids.notes, true],
+        [
+            "tab",
+            owner,
+            client.reference(fixture.owner.id, browser),
+            "client:5f1d",
+            installation.reference(ids.space, ids.notes),
+            true,
+        ],
     ]);
 
     // drop the closed tab once and leave the machine
@@ -93,14 +101,14 @@ test("show a socket's client and session to its principal and the space's manage
     await sockets.connect(ids.space, {
         kind: "tab",
         principal: owner,
-        client: browser,
+        client: client.reference(fixture.owner.id, browser),
         session: "client:5f1d",
     });
     await fixture.simulation.sleep(1);
     await sockets.connect(ids.space, {
         kind: "tab",
         principal: viewer,
-        client: visitor,
+        client: client.reference(person.id, visitor),
         session: "client:9c2e",
     });
     const listed = async (user: string | Subject) =>
