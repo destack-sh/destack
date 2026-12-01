@@ -79,7 +79,7 @@ test("issue a token client with its grant, act through it, and revoke both", asy
         scope: owner.id,
         name: "agent",
         kind: "token",
-        machineId: null,
+        machine: null,
         platform: null,
         platformVersion: null,
         architecture: null,

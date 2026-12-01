@@ -27,7 +27,7 @@ async function foundOrganization(fixture: TestAccount, founder: TestPerson) {
 async function memberships(person: TestPerson, organizationId: string) {
     const { items } = await person.client(objectPackage).relationship.list({
         scope: Scope.universe.id,
-        where: { objectId: organizationId, relation: { in: [...MEMBERSHIPS] } },
+        where: { object: { id: organizationId }, relation: { in: [...MEMBERSHIPS] } },
     });
 
     return items;
@@ -200,17 +200,17 @@ test("change an organization's owners only as an owner, keeping at least one", a
             [
                 "FORBIDDEN",
                 "PERMISSION_DENIED",
-                "permission 'administer' is forbidden: it is not granted",
+                "permission 'organization.administer' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-00000000000e' cannot administer organization 'universe/organization-01a0f4c2-c400-76fd-8e38-370000000d35'",
             ],
             [
                 "FORBIDDEN",
                 "PERMISSION_DENIED",
-                "permission 'administer' is forbidden: it is not granted",
+                "permission 'organization.administer' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-00000000000e' cannot administer organization 'universe/organization-01a0f4c2-c400-76fd-8e38-370000000d35'",
             ],
             [
                 "FORBIDDEN",
                 "PERMISSION_DENIED",
-                "permission 'delete' is forbidden: it is not granted",
+                "permission 'organization.delete' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-00000000000e' cannot delete organization 'universe/organization-01a0f4c2-c400-76fd-8e38-370000000d35'",
             ],
         ],
         [
@@ -315,7 +315,7 @@ test("make a nested group's members members of its parent, following moves and r
             scope: organizationId,
             requestId: RequestId.create(fixture.store.environment),
             name,
-            ...(parentId === undefined ? {} : { parentId }),
+            ...(parentId === undefined ? {} : { parent: { id: parentId } }),
         });
     const sales = await create("Sales");
     const support = await create("Support");

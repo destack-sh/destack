@@ -469,7 +469,7 @@ test("invite a new operator as the platform's owner beside the first", async () 
     await new Platform(fixture.store, successor).apply(fixture.store.clock.now());
     const { items } = await operator.client(objectPackage).relationship.list({
         scope: Scope.universe.id,
-        where: { objectId: platformId, relation: "owner" },
+        where: { object: { id: platformId }, relation: "owner" },
     });
     expect([
         invited,

@@ -1,4 +1,4 @@
-import { Region } from "../src/object/index.ts";
+import { region } from "../src/object/index.ts";
 import { RequestId, Scope, Subject } from "@destack/sync";
 import { Account, account } from "../src/object/account.ts";
 import { expect, refusal, test } from "@destack/test";
@@ -96,7 +96,7 @@ test("create a person's shared account beside their personal one, and refuse a s
         requestId: RequestId.create(fixture.environment),
         handle: "florian",
         name: "Personal",
-        region: Region.reference("eu"),
+        region: region.reference(Scope.universe.id, (await fixture.region("eu")).id),
         kind: "shared" as const,
     };
     const shared = await client.account.create(creation);
@@ -132,7 +132,7 @@ test("create a person's shared account beside their personal one, and refuse a s
             labels: {},
             handle: "florian",
             name: "Personal",
-            regionId: (await fixture.region("eu")).id,
+            region: region.reference(Scope.universe.id, (await fixture.region("eu")).id),
             kind: "shared",
             deletedAt: null,
             scope: owner.id,
@@ -154,7 +154,7 @@ test("give every account's home the home stack, a shared account's and a person'
         requestId: RequestId.create(fixture.environment),
         handle: "shared-home",
         name: "Shared",
-        region: Region.reference("eu"),
+        region: region.reference(Scope.universe.id, (await fixture.region("eu")).id),
         kind: "shared",
     });
 
@@ -198,7 +198,7 @@ test("let another signed-in user find a person's accounts by their profile alone
                 requestId: RequestId.create(fixture.environment),
                 handle: "intruder",
                 name: "Intruder",
-                region: Region.reference("eu"),
+                region: region.reference(Scope.universe.id, (await fixture.region("eu")).id),
                 kind: "shared",
             }),
         ].map((attempt) => refusal(attempt)),
@@ -210,7 +210,7 @@ test("let another signed-in user find a person's accounts by their profile alone
         handle,
         name,
         kind,
-        regionId: shared.region.id,
+        region: shared.region,
         revision: 1,
         deletedAt: null,
     });
@@ -392,7 +392,7 @@ test("resolve the paying account: an organization's payer for it and its account
         handle: "example-second",
         name: "Example",
         kind: "shared",
-        region: Region.reference("us"),
+        region: region.reference(Scope.universe.id, (await fixture.region("us")).id),
     });
 
     // charge the organization and both its accounts to its payer, the person's account and home space to the account
@@ -424,7 +424,7 @@ test("create accounts in an organization, administered by its owner members", as
         handle: "initech",
         name: "Example",
         kind: "shared",
-        region: Region.reference("us"),
+        region: region.reference(Scope.universe.id, (await fixture.region("us")).id),
     });
     expect(created).toEqual({
         id: created.id,
@@ -442,7 +442,7 @@ test("create accounts in an organization, administered by its owner members", as
         labels: {},
         handle: "initech",
         name: "Example",
-        regionId: (await fixture.region("us")).id,
+        region: region.reference(Scope.universe.id, (await fixture.region("us")).id),
         kind: "shared",
         deletedAt: null,
         scope: example.id,
@@ -554,12 +554,12 @@ test("refuse where a person receives notifications to another person's home and 
         stranger: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'user.recipient' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-00000000000b' cannot recipient user 'universe/user-01996ab0-0000-7000-8000-00000000000a'",
+            "permission 'user.recipient' is forbidden: space 'universe/space-01996ab0-0000-7000-8000-00000000000b' cannot recipient user 'universe/user-01996ab0-0000-7000-8000-00000000000a'",
         ],
         other: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'user.recipient' is forbidden: space 'universe/space-01996ab0-0000-7000-8000-00000000000b' cannot recipient user 'universe/user-01996ab0-0000-7000-8000-00000000000a'",
+            "permission 'user.recipient' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-00000000000b' cannot recipient user 'universe/user-01996ab0-0000-7000-8000-00000000000a'",
         ],
     });
 });
