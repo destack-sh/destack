@@ -1,3 +1,4 @@
+import { PackageModule } from "@destack/package";
 import { Catalog } from "@destack/locale";
 import * as accountObject from "@destack/account/object";
 import { AccountError } from "@destack/account/error";
@@ -1201,8 +1202,14 @@ export class InstallationOriginServer {
             throw MachineError.of("VIEW_NOT_FOUND", `module '${url}' of the views not found`);
         }
         const build = await this.#reader(located.build);
-        const file = await build.file(located.path);
         const headers = { "cache-control": IMMUTABLE, "permissions-policy": policy };
+
+        // serve a Destack package's module, which its release has beside its files
+        const packaged = InstallationOriginServer.#packageModule(build, located.path);
+        if (packaged !== undefined) {
+            return new Response(packaged, { headers: { ...headers, "content-type": MODULE_TYPE } });
+        }
+        const file = await build.file(located.path);
 
         // serve a module rewritten, any other file as is
         const rewritten =
@@ -1211,6 +1218,15 @@ export class InstallationOriginServer {
                 : undefined;
 
         return this.#file(request, file, () => build.load(file.path), headers, rewritten);
+    }
+
+    /** Write a Destack build's package module when a path names it, absent for any other path. */
+    static #packageModule(build: BuildReader, path: string): string | undefined {
+        const { manifest } = build;
+
+        return path === PackageModule.path && BuildManifest.isPackage(manifest)
+            ? PackageModule.source(manifest.package)
+            : undefined;
     }
 
     /** Serve a page's development path from its checkout's development server, uncached. */
@@ -1313,8 +1329,7 @@ export class InstallationOriginServer {
                     map,
                     await reader.digest(),
                     { builds: prefix, modules: `${base}${OriginPath.module}/` },
-                    async (build) =>
-                        BuildManifest.dependencies((await this.#reader(build)).manifest, "browser"),
+                    async (build) => (await this.#reader(build)).manifest,
                     this.#space.machine.environment.crypto,
                 ),
         );
@@ -1551,9 +1566,13 @@ export class InstallationOriginServer {
             `${page.image} ${base} ${entry}`,
             () =>
                 resolution.preloads(entry, async (module) => {
-                    // read a module's code
+                    // read a module's code, a Destack package's module as its release has it
                     const located = present(resolution.locate(module), `module '${module}'`);
                     const build = await this.#reader(located.build);
+                    const packaged = InstallationOriginServer.#packageModule(build, located.path);
+                    if (packaged !== undefined) {
+                        return packaged;
+                    }
                     const file = await build.file(located.path);
 
                     return file.mediaType === MODULE_TYPE

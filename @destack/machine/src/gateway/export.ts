@@ -1,3 +1,4 @@
+import { PackageModule } from "@destack/package";
 import { dirname, extname, join } from "node:path";
 import type { LocalBuildStore } from "@destack/build";
 import { type Environment, FileSystemError } from "@destack/environment";
@@ -79,7 +80,7 @@ export class StaticExport {
             map,
             opened.root,
             { builds: prefix, modules: `${OriginPath.module}/` },
-            async (build) => BuildManifest.dependencies(await this.#builds.get(build), "browser"),
+            (build) => this.#builds.get(build),
             this.#environment.crypto,
         );
         const page = (text: string) => resolution.document(text, "");
@@ -150,8 +151,9 @@ export class StaticExport {
         this.#types.set(extname(path), file.mediaType);
     }
 
-    /** Copy a build's browser files to their module URLs. */
+    /** Copy a build's browser files to their module URLs, with its package's module. */
     async #copyBuild(digest: Digest, resolution: ModuleResolution): Promise<void> {
+        // copy the browser files, rewriting the modules
         const reader = await this.#builds.contents(digest);
         for (const file of StaticExport.#browserFiles(reader.manifest, await reader.files())) {
             const url = resolution.url(digest, file.path);
@@ -160,6 +162,20 @@ export class StaticExport {
                     ? (text: string) => resolution.rewrite(text, url)
                     : undefined;
             await this.#copy(reader, file, url, rewrite);
+        }
+
+        // write a Destack package's module beside its files
+        const { manifest } = reader;
+        if (BuildManifest.isPackage(manifest)) {
+            const path = resolution.url(digest, PackageModule.path);
+            const target = join(this.directory, path);
+            this.#paths.add(path);
+            await this.#environment.files.mkdir(dirname(target), { recursive: true });
+            await this.#environment.files.writeTextFile(
+                target,
+                PackageModule.source(manifest.package),
+            );
+            this.#types.set(extname(path), MODULE_TYPE);
         }
     }
 

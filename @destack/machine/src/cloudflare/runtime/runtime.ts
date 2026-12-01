@@ -1,7 +1,8 @@
+import { PackageModule } from "@destack/package";
 import type { WorkloadTelemetry } from "@destack/object/workload";
 import type { Random, Telemetry } from "@destack/environment";
 import { Authentication } from "@destack/access";
-import { Digest, type Identifier, JsonValue } from "@destack/schema";
+import { Digest, type Identifier, JsonValue, nth } from "@destack/schema";
 import { START_PATH, STOP_PATH } from "@destack/object/cloudflare";
 import type { Deriver } from "@destack/identity";
 import {
@@ -18,7 +19,7 @@ import {
     type WorkerLoader,
 } from "./instance.ts";
 import { WORKERD_COMPATIBILITY_DATE } from "@destack/package/runtime";
-import { type BuildReader, ImportMap } from "@destack/package/manifest";
+import { type BuildReader, ImportMap, BuildManifest } from "@destack/package/manifest";
 import type { Space } from "../../space/space.ts";
 import type {} from "@destack/package/import-meta";
 import { MachineError } from "../../error/index.ts";
@@ -215,15 +216,30 @@ export class WorkerdRuntime implements Runtime {
                 digest === own ? Promise.resolve(build) : this.#served().builds.contents(digest),
         );
 
+        // give each Destack build its package's module beside its files
+        const packages = new Map<string, string>();
+        const imports = { ...map.imports };
+        for (const digest of new Set([...reached.keys()].map((name) => nth(name.split("/"), 0)))) {
+            const reader =
+                digest === own ? build : await this.#served().builds.contents(Digest.parse(digest));
+            if (BuildManifest.isPackage(reader.manifest)) {
+                const name = `${digest}/${PackageModule.path}`;
+                packages.set(name, PackageModule.source(reader.manifest.package));
+                imports[PackageModule.specifier(reader.manifest.package.id)] =
+                    `${MODULE_BASE}${name}`;
+            }
+        }
+
         // resolve each module's imports through the map, ahead of loading
+        const mapped = { ...map, imports };
         const resolved = await Promise.all(
             [...reached].map(async ([name, code]): Promise<[string, string]> => [
                 name,
-                await ImportMap.apply(map, code, `${MODULE_BASE}${name}`),
+                await ImportMap.apply(mapped, code, `${MODULE_BASE}${name}`),
             ]),
         );
 
-        return Object.fromEntries(resolved);
+        return { ...Object.fromEntries(resolved), ...Object.fromEntries(packages) };
     }
 
     /** Call an export of an image's root module once, in an isolate of its own beside the space. */
