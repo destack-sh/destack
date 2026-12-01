@@ -48,7 +48,7 @@ test("read HTTP answers as outcomes", () => {
     ]);
 });
 
-test("defer lost or timed-out posts and rethrow other failures", async () => {
+test("defer lost posts", async () => {
     // post to an origin nothing serves, and to one that never answers before the timeout
     await using simulation = new Simulation({ world: testWorldOptions(), seed: 1, start: NOW });
     const { clock } = simulation;

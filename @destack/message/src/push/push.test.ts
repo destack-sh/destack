@@ -34,7 +34,7 @@ const EXAMPLE = {
     body: "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN",
 };
 
-test("encrypt RFC 8291's example message to its exact body", async () => {
+test("encrypt the RFC 8291 example", async () => {
     // encrypt with the example's sender keys and salt
     const sender = await importBrowser(
         { p256dh: EXAMPLE.sender.publicKey, auth: EXAMPLE.receiver.keys.auth },
@@ -60,7 +60,7 @@ test("encrypt RFC 8291's example message to its exact body", async () => {
     expect([encode(body), await decrypt(browser, body)]).toEqual([EXAMPLE.body, EXAMPLE.message]);
 });
 
-test("encrypt each push under a fresh key and salt", async () => {
+test("encrypt with fresh keys", async () => {
     const browser = await subscribeBrowser(world);
     const stranger = await subscribeBrowser(world);
     const message = new TextEncoder().encode(JSON.stringify({ title: "Alice mentioned you" }));
@@ -79,7 +79,7 @@ test("encrypt each push under a fresh key and salt", async () => {
     await expect(decrypt(stranger, first)).rejects.toThrow(DOMException);
 });
 
-test("accept only mailto and https VAPID contacts", async () => {
+test("validate VAPID contacts", async () => {
     // accept a mailto contact
     const { pair: keys } = await KeyPair.generate(world.crypto);
     const vapid = new Vapid(keys, "mailto:push@destack.app", world.crypto);
@@ -133,7 +133,7 @@ async function pushTo(responses: Response[]) {
     return { provider, vapid, browser, message, service, send };
 }
 
-test("post a push signed with VAPID and encrypted with aes128gcm", async () => {
+test("post signed pushes", async () => {
     const { provider, vapid, browser, service, send } = await pushTo([
         new Response(null, { status: 201 }),
     ]);
@@ -233,7 +233,7 @@ function readSegment(segment: string): unknown {
     );
 }
 
-test("refuse a push payload larger than one record", async () => {
+test("refuse oversized payloads", async () => {
     // fill a payload one byte past the most a push carries
     const environment = testSimulation().environment("push");
     const data = "a".repeat(PUSH_DATA_BYTES - 1);

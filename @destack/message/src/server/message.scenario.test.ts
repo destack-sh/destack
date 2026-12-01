@@ -62,7 +62,7 @@ async function listLeaks(fixture: TestMessage): Promise<string[]> {
     return leaking;
 }
 
-test("settle messages by their provider's outcomes", async () => {
+test("settle provider outcomes", async () => {
     // defer one email then send it, refuse one for good, and defer one until the retries exhaust
     const fixture = await TestMessage.open({
         mails: [THROTTLED, "sent", REJECTED, ...Array.from({ length: 8 }, () => THROTTLED)],
@@ -127,7 +127,7 @@ test("settle messages by their provider's outcomes", async () => {
     });
 });
 
-test("unsubscribe a browser its push service answers gone", async () => {
+test("unsubscribe gone browsers", async () => {
     // push to a browser the push service answers as gone
     const fixture = await TestMessage.open({ pushes: [410] });
     const { to } = await fixture.browser("/subscriptions/1");
@@ -162,7 +162,7 @@ test("unsubscribe a browser its push service answers gone", async () => {
     });
 });
 
-test("show a desktop message until its client receives it", async () => {
+test("show desktop messages", async () => {
     const fixture = await TestMessage.open();
     const messages = fixture.owner.client(messagePackage);
     const receive = (id: string) =>
@@ -205,7 +205,7 @@ test("show a desktop message until its client receives it", async () => {
     });
 });
 
-test("refuse a push without content or a subscribed browser", async () => {
+test("refuse empty pushes", async () => {
     // push to a subscribed browser without content, and to a client receiving no pushes
     const fixture = await TestMessage.open();
     const { to } = await fixture.browser("/1");
@@ -226,7 +226,7 @@ test("refuse a push without content or a subscribed browser", async () => {
     ]);
 });
 
-test("sign pushes with the scope's server key", async () => {
+test("sign pushes", async () => {
     // read the server key, and push once to a subscribed browser
     const fixture = await TestMessage.open();
     const { key } = await fixture.owner
@@ -243,7 +243,7 @@ test("sign pushes with the scope's server key", async () => {
     expect(authorization).toEqual([key]);
 });
 
-test("refuse pushes on a machine without a push provider", async () => {
+test("require a push provider", async () => {
     // serve a machine sending email alone
     const fixture = await TestMessage.open({ server: EMAIL_ONLY });
     const messages = fixture.owner.client(messagePackage);

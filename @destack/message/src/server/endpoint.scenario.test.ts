@@ -76,7 +76,7 @@ async function readPosts(fixture: TestMessage, posts: readonly TestRequest[]) {
     );
 }
 
-test("refuse a webhook message unless the sender manages its endpoint", async () => {
+test("refuse unmanaged endpoints", async () => {
     // create an endpoint, and a member who may send messages but not manage endpoints
     const fixture = await TestMessage.open();
     const id = await fixture.subscribe({ ...EVENTS, secret: await fixture.secret(SECRET_VALUE) });
@@ -108,7 +108,7 @@ test("refuse a webhook message unless the sender manages its endpoint", async ()
     ]);
 });
 
-test("rotate an endpoint's secret and release the old one", async () => {
+test("rotate an endpoint secret", async () => {
     // create an endpoint with a secret, a second secret, and a member managing endpoints
     const fixture = await TestMessage.open();
     const first = await fixture.secret(SECRET_VALUE);
@@ -142,7 +142,7 @@ test("rotate an endpoint's secret and release the old one", async () => {
     });
 });
 
-test("post subscribed calls in each endpoint's format", async () => {
+test("post subscribed calls", async () => {
     // subscribe one endpoint to renames as signed events, and one to creates and deletes in NDJSON
     const fixture = await TestMessage.open();
     const stored = await fixture.secret(SECRET_VALUE);
@@ -201,7 +201,7 @@ test("post subscribed calls in each endpoint's format", async () => {
     });
 });
 
-test("deliver only later calls once an endpoint is enabled again", async () => {
+test("deliver after re-enabling", async () => {
     // deliver a first call
     const fixture = await TestMessage.open();
     const id = await fixture.subscribe({
@@ -242,7 +242,7 @@ test("deliver only later calls once an endpoint is enabled again", async () => {
     });
 });
 
-test("fail webhook messages their endpoint can no longer take", async () => {
+test("fail rejected webhooks", async () => {
     // subscribe three endpoints to one call each, the first two answered with a server failure
     const fixture = await TestMessage.open({ hooks: [500, 500, 302] });
     const stored = await fixture.secret(SECRET_VALUE);
@@ -302,7 +302,7 @@ test("fail webhook messages their endpoint can no longer take", async () => {
     });
 });
 
-test("refuse a secret header that webhook posts reserve", async () => {
+test("refuse reserved headers", async () => {
     const fixture = await TestMessage.open();
     const stored = await fixture.secret(SECRET_VALUE);
     const subscribe = (name: string) =>
