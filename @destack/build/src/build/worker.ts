@@ -63,7 +63,6 @@ import { outputsOf, type PackageBuildOptions, type ModuleOptions } from "./build
 import { BuildDirectory } from "./directory.ts";
 import { compileCatalogs } from "./catalog.ts";
 import { describeGraph } from "../graph/module.ts";
-import { ExampleDeclaration } from "../graph/example.ts";
 import { ScenarioDeclaration } from "../graph/scenario.ts";
 import { type Outline, type OutlineModule, Outliner } from "../outline/outline.ts";
 import { HostCache } from "./host-cache.ts";
@@ -141,7 +140,7 @@ interface CompileContext {
     readonly projects: ReadonlyMap<string, Project>;
     /** The package's evaluated declarations. */
     readonly declarations: readonly EvaluatedDeclaration[];
-    /** Read the package's examples and scenarios, each by its name with the module exporting it. */
+    /** Read the package's scenarios, each by its name with the module exporting it. */
     readonly definitions: () => Promise<readonly DefinitionModule[]>;
     /** The extensions of the package's dependency closure. */
     readonly extensions: readonly BuildExtension[];
@@ -183,10 +182,7 @@ export class CompilerWorker {
     #evaluated:
         | {
               readonly key: string;
-              readonly definitions: Promise<{
-                  readonly examples: readonly ExampleDeclaration[];
-                  readonly scenarios: readonly ScenarioDeclaration[];
-              }>;
+              readonly scenarios: Promise<readonly ScenarioDeclaration[]>;
           }
         | undefined;
     /** The cache of packages below stored tree roots, which never change. */
@@ -282,8 +278,8 @@ export class CompilerWorker {
         const transformer = this.#transformer(options, project.packageJson);
         const graphed = DeclarationGraph.read(declared.declarations, declared.relationships);
 
-        // outline its modules, and read its examples and scenarios
-        const { outlines, examples, scenarios } = await this.#definitions(project, transformer);
+        // outline its modules, and read its scenarios
+        const { outlines, scenarios } = await this.#definitions(project, transformer);
 
         // describe each module's graph file
         const source = project.packageJson.package;
@@ -294,18 +290,16 @@ export class CompilerWorker {
 
         return describeGraph(source, outlines, graphed, tests, {
             package: await findPackage("@destack/package", this.#packages, this.toolchain),
-            examples,
             scenarios,
         });
     }
 
-    /** Outline a package's modules, and read its examples and scenarios with evaluated names. */
+    /** Outline a package's modules, and read its scenarios with evaluated names. */
     async #definitions(
         project: Project,
         transformer: ModuleTransformer,
     ): Promise<{
         readonly outlines: readonly Outline[];
-        readonly examples: readonly ExampleDeclaration[];
         readonly scenarios: readonly ScenarioDeclaration[];
     }> {
         // outline each of its modules from their syntax
@@ -323,29 +317,20 @@ export class CompilerWorker {
             outlines.map((outline) => [outline.path, outline.digest]),
         ]);
         if (this.#evaluated?.key === key) {
-            return { outlines, ...(await this.#evaluated.definitions) };
+            return { outlines, scenarios: await this.#evaluated.scenarios };
         }
 
-        // read its examples and scenarios, with the names and properties their modules evaluate
+        // read its scenarios, with the names and descriptions their modules evaluate
         const definitions = outlines.flatMap((outline) => outline.definitions);
-        const read = {
-            examples: await Promise.all(
-                definitions
-                    .filter((definition) => definition.kind === "example")
-                    .map((definition) => ExampleDeclaration.read(definition)),
-            ),
-            scenarios: await Promise.all(
-                definitions
-                    .filter((definition) => definition.kind === "scenario")
-                    .map((definition) => ScenarioDeclaration.read(definition)),
-            ),
-        };
+        const read = await Promise.all(
+            definitions.map((definition) => ScenarioDeclaration.read(definition)),
+        );
 
         // evaluate them, for the next reader of the same inputs too
         const evaluated = Evaluation.definitions(project, read, transformer);
-        this.#evaluated = { key, definitions: evaluated };
+        this.#evaluated = { key, scenarios: evaluated };
 
-        return { outlines, ...(await evaluated) };
+        return { outlines, scenarios: await evaluated };
     }
 
     /** Evaluate a package's declarations from source, on its dependencies' builds. */
@@ -813,22 +798,18 @@ export class CompilerWorker {
         transformer: ModuleTransformer,
         mode: BundleMode,
     ): CompileContext {
-        // read the package's examples and scenarios once, when an extension first asks for them
+        // read the package's scenarios once, when an extension first asks for them
         const primary = found(projects, CompilerWorker.#primary(planned));
-        const located =
-            (kind: DefinitionModule["kind"]) =>
-            (each: ExampleDeclaration | ScenarioDeclaration): DefinitionModule => ({
-                name: each.name,
-                kind,
-                file: join(primary.directory, each.source.file),
-                export: each.symbol,
-            });
+        const located = (each: ScenarioDeclaration): DefinitionModule => ({
+            name: each.name,
+            file: join(primary.directory, each.source.file),
+            export: each.symbol,
+        });
         let read: Promise<readonly DefinitionModule[]> | undefined;
         const definitions = async () => {
-            read ??= this.#definitions(primary, transformer).then(({ examples, scenarios }) => [
-                ...examples.map(located("example")),
-                ...scenarios.map(located("scenario")),
-            ]);
+            read ??= this.#definitions(primary, transformer).then(({ scenarios }) =>
+                scenarios.map(located),
+            );
 
             return await read;
         };

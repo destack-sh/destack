@@ -1,4 +1,4 @@
-import { TEST_START, testWorldOptions } from "@destack/test/world";
+import { TEST_START, testSimulationOptions } from "@destack/test/world";
 import type { Crypto } from "@destack/environment";
 import { dirname, join } from "node:path";
 import { Simulation } from "@destack/environment/simulation";
@@ -851,7 +851,7 @@ test("refuse empty cache directories", async () => {
     // run in a world whose cache directory variable is empty
     const host = testHost();
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: TEST_START,
         host: host.host,

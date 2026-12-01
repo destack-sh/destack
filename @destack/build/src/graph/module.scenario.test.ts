@@ -37,10 +37,10 @@ const CARD_INTERACTION = `import type { Interaction } from "@destack/package/dec
 import { schema } from "@destack/schema";
 
 /** A card's step: marking it done. */
-const DoneStep = schema.object({ action: schema.literal("done") });
+const DoneStep = schema.object({ mark: schema.object({}) });
 
 /** A card's observation: its state. */
-const StateObservation = schema.object({ kind: schema.literal("state") });
+const StateObservation = schema.object({ state: schema.object({}) });
 
 /** The interaction of cards. */
 export const cardInteraction: Interaction<
@@ -60,9 +60,9 @@ function local(moniker: string): string {
     return moniker.slice(moniker.indexOf("/") + 1);
 }
 
-/** A module declaring an example of the card and a scenario taking steps on it. */
+/** A module declaring a loud card and a scenario completing it. */
 const CARD_EXAMPLES = `import { t } from "@destack/locale";
-import { defineExample, defineScenario } from "@destack/package/declare";
+import { defineScenario } from "@destack/package/declare";
 import { NoteCard } from "./card.ts";
 import { cardInteraction } from "./card.interaction.ts";
 import { LOUD_LOOK } from "./card.look.ts";
@@ -71,30 +71,30 @@ import { LOUD_LOOK } from "./card.look.ts";
 const DONE = "done";
 
 /** The step that completes a card. */
-const DONE_STEP = { action: "done" } as const;
+const DONE_STEP = { mark: {} } as const;
 
 /** The steps that complete a card and quiet it. */
-const STEPS = [{ ...DONE_STEP }, { action: "set", properties: { tone: "quiet" } }] as const;
+const STEPS = [{ ...DONE_STEP }, { set: { tone: "quiet" } }] as const;
 
 /** A loud card. */
-export const noteCardLoud = defineExample({
+export const noteCardLoud = defineScenario({
     of: NoteCard,
+    interaction: cardInteraction,
     name: "loud",
     description: t\`A loud card.\`,
-    properties: { title: "Groceries", ...LOUD_LOOK, lines: 1 / -0.5 },
+    globals: { width: 320 },
     render: (properties) => NoteCard({ title: "Groceries", ...properties }),
+    when: [{ set: { title: "Groceries", ...LOUD_LOOK, lines: 1 / -0.5 } }],
 });
 
 /** Complete a loud card. */
 export const noteCardComplete = defineScenario({
     of: NoteCard,
-    interaction: cardInteraction,
+    from: noteCardLoud,
     name: "complete",
     description: t\`Complete a card.\`,
-    given: { examples: [noteCardLoud], globals: { width: 320 } },
-    parameters: {},
     when: [...STEPS],
-    then: [{ observe: { kind: "state" }, is: DONE }],
+    then: [{ state: {}, is: DONE }],
 });
 `;
 
@@ -234,12 +234,11 @@ test.concurrent("declare examples with their properties", async ({ expect }) => 
     const build = await input.build(library.request);
     const modules = await input.index();
 
-    // read the example module's declarations and edges, with monikers within the package
+    // read the scenario module's declarations and edges, with monikers within the package
     const module = present(
         modules.find((each) => each.path === "src/card.example.ts"),
         "the example module's graph",
     );
-    const loud = module.declarations.find((declaration) => declaration.kind === "example");
 
     // describe each as the card package's message of its sentence
     const owner = BuildManifest.package(build.manifest).id;
@@ -267,26 +266,30 @@ test.concurrent("declare examples with their properties", async ({ expect }) => 
                 name: "noteCard.complete",
                 description: {
                     description: sentence("Complete a card."),
+                    from: `${owner}/src/card.example.ts#noteCardLoud:scenario:noteCard.loud`,
+                    layout: "centered",
+                    globals: { width: 320 },
+                    parameters: {},
+                    when: [{ mark: {} }, { set: { tone: "quiet" } }],
+                    then: [{ state: {}, is: "done" }],
+                },
+            },
+            {
+                moniker: "src/card.example.ts#noteCardLoud:scenario:noteCard.loud",
+                kind: "scenario",
+                name: "noteCard.loud",
+                description: {
+                    description: sentence("A loud card."),
                     interaction: graph.Moniker.of({
                         packageId: BuildManifest.package(build.manifest).id,
                         module: "src/card.interaction.ts",
                         name: "cardInteraction",
                     }),
-                    examples: [loud?.moniker],
+                    layout: "centered",
                     globals: { width: 320 },
                     parameters: {},
-                    when: [{ action: "done" }, { action: "set", properties: { tone: "quiet" } }],
-                    then: [{ observe: { kind: "state" }, is: "done" }],
-                },
-            },
-            {
-                moniker: "src/card.example.ts#noteCardLoud:example:noteCard.loud",
-                kind: "example",
-                name: "noteCard.loud",
-                description: {
-                    description: sentence("A loud card."),
-                    properties: { title: "Groceries", tone: "loud", lines: -2 },
-                    objects: {},
+                    when: [{ set: { title: "Groceries", tone: "loud", lines: -2 } }],
+                    then: [],
                 },
             },
         ],
@@ -297,8 +300,8 @@ test.concurrent("declare examples with their properties", async ({ expect }) => 
                 "src/card.ts#NoteCard",
             ],
             [
-                "src/card.example.ts#noteCardLoud:example:noteCard.loud",
-                "shows",
+                "src/card.example.ts#noteCardLoud:scenario:noteCard.loud",
+                "covers",
                 "src/card.ts#NoteCard",
             ],
         ],

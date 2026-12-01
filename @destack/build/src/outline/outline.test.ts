@@ -55,8 +55,8 @@ onPostgresql("locks", () => {});
 `;
 
 /** A module defining an example outside a module-level constant. */
-const STRAY = `import { defineExample } from "@destack/package/declare";
-export default defineExample({ name: "stray" });
+const STRAY = `import { defineScenario } from "@destack/package/declare";
+export default defineScenario({ name: "stray" });
 `;
 
 /** The package's files, with a CommonJS dependency's declaration file. */
@@ -208,15 +208,15 @@ test("read conditional tests", async () => {
     ]);
 });
 
-test("refuse misplaced examples", async () => {
+test("refuse misplaced scenarios", async () => {
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { directory, outliner } = await outlined(environment.files, environment);
-    const offset = STRAY.indexOf("defineExample({");
+    const offset = STRAY.indexOf("defineScenario({");
 
     expect(await refusal(outliner.outline(join(directory, "src/stray.ts")))).toEqual([
         "BAD_REQUEST",
         "INSPECTION_INVALID",
-        `definition example at 'src/stray.ts:${String(offset)}' is invalid: must initialize a module-level constant`,
+        `definition scenario at 'src/stray.ts:${String(offset)}' is invalid: must initialize a module-level constant`,
     ]);
 });

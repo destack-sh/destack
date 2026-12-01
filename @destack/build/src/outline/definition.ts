@@ -6,15 +6,14 @@ import { JsonValue } from "@destack/schema";
 import { BuildError, type BuildReason } from "../error/index.ts";
 import { children, qualifiedName } from "./node.ts";
 
-/** The module declaring the example and scenario constructors. */
+/** The module declaring the scenario constructor. */
 const DECLARE_MODULE = "@destack/package/declare";
 
 /** The declaration kinds a module defines through constructor calls. */
-type DefinitionKind = "example" | "scenario";
+type DefinitionKind = "scenario";
 
 /** The constructors whose calls a module's outline reads, by the declaration kind each defines. */
 const CONSTRUCTORS: Readonly<Record<string, DefinitionKind>> = {
-    defineExample: "example",
     defineScenario: "scenario",
 };
 
@@ -220,6 +219,11 @@ export class DefinitionFields {
         }
 
         return lists;
+    }
+
+    /** Report whether the definition gives a field. */
+    has(name: string): boolean {
+        return this.#fields.has(name);
     }
 
     /** Read an optional field as literal JSON. */

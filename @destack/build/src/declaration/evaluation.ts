@@ -19,14 +19,13 @@ import {
     DeclarationSite,
     DependencyName,
     graph,
-    Message,
     PackageVersion,
     PackageJson,
 } from "@destack/package";
 import { DECLARED_MODULE } from "@destack/package/transform";
 import type { FunctionExport } from "./declaration.ts";
-import type { ExampleDeclaration, ExampleOutline } from "../graph/example.ts";
 import type { ScenarioDeclaration, ScenarioOutline } from "../graph/scenario.ts";
+import { ScenarioDescription } from "@destack/package/declare";
 import type { ConstructorCatalog, ConstructorKind } from "./catalog.ts";
 import type { Project } from "../source/index.ts";
 import { modulePlugin } from "@destack/package/vite";
@@ -93,14 +92,12 @@ const EvaluatedEntry = schema.object({
 /** The exports of the generated entry. */
 type EvaluatedEntry = schema.Infer<typeof EvaluatedEntry>;
 
-/** The exports of the generated examples entry. */
+/** The exports of the generated scenarios entry. */
 const EvaluatedDefinitions = schema.object({
-    /** The name of each example, then of each scenario, as its module qualifies it. */
+    /** The name of each scenario, as its module qualifies it. */
     names: schema.array(schema.string()),
-    /** The properties of each example, as its module evaluates them. */
-    properties: schema.array(schema.jsonObject()),
-    /** The sentence of each example, then of each scenario, as its module writes it. */
-    descriptions: schema.array(Message),
+    /** The description of each scenario, as its module evaluates it. */
+    descriptions: schema.array(ScenarioDescription.omit({ interaction: true, from: true })),
 });
 
 /** The name a description gives its declaration. */
@@ -253,63 +250,38 @@ export const Evaluation = {
         return { declarations, modules: [...modules] };
     },
 
-    /** Evaluate a package's examples and scenarios: names, sentences, and examples' properties. */
+    /** Evaluate a package's scenarios: names and descriptions, after what each continues. */
     async definitions(
         project: Project,
-        read: {
-            readonly examples: readonly ExampleOutline[];
-            readonly scenarios: readonly ScenarioOutline[];
-        },
+        read: readonly ScenarioOutline[],
         transformer: ModuleTransformer,
-    ): Promise<{
-        readonly examples: ExampleDeclaration[];
-        readonly scenarios: ScenarioDeclaration[];
-    }> {
-        // import each example and scenario, and export their names and the examples' properties
-        const sites = [...read.examples, ...read.scenarios];
-        if (sites.length === 0) {
-            return { examples: [], scenarios: [] };
+    ): Promise<ScenarioDeclaration[]> {
+        // import each scenario, and export its name and its description's JSON
+        if (read.length === 0) {
+            return [];
         }
         const source = [
-            ...sites.map(
+            ...read.map(
                 (site, index) =>
                     `import { ${JSON.stringify(site.symbol)} as definition${index} } from ${JSON.stringify(join(project.directory, site.source.file))};`,
             ),
-            `export const names = [${sites.map((_, index) => `definition${index}.name`).join(", ")}];`,
-            `export const properties = [${read.examples.map((_, index) => `definition${index}.properties`).join(", ")}];`,
-            `export const descriptions = [${sites.map((_, index) => `definition${index}.description`).join(", ")}];`,
+            `export const names = [${read.map((_, index) => `definition${index}.name`).join(", ")}];`,
+            `export const descriptions = [${read.map((_, index) => describedAt(index)).join(", ")}];`,
         ].join("\n");
-        const { names, properties, descriptions } = EvaluatedDefinitions.parse(
+        const { names, descriptions } = EvaluatedDefinitions.parse(
             (await evaluateEntry(source, project, { transformer })).namespace,
         );
 
-        // name and describe each as its module does, and give each example its properties
-        const evaluatedName = (index: number, symbol: string) =>
-            present(names[index], `the name of ${symbol}`);
-        const evaluatedDescription = (index: number, symbol: string) =>
-            present(descriptions[index], `the description of ${symbol}`);
-        const examples = read.examples.map((example, index) => ({
-            ...example,
-            name: evaluatedName(index, example.symbol),
-            description: evaluatedDescription(index, example.symbol),
-            properties: present(properties[index], `the properties of ${example.symbol}`),
+        // name and describe each as its module does
+        const scenarios = read.map((scenario, index) => ({
+            ...scenario,
+            name: present(names[index], `the name of ${scenario.symbol}`),
+            description: present(descriptions[index], `the description of ${scenario.symbol}`),
         }));
-        const scenarios = read.scenarios.map((scenario, index) => {
-            const position = read.examples.length + index;
 
-            return {
-                ...scenario,
-                name: evaluatedName(position, scenario.symbol),
-                description: {
-                    ...scenario.description,
-                    description: evaluatedDescription(position, scenario.symbol),
-                },
-            };
-        });
-
-        // refuse a name two examples or scenarios share, as a stage finds each by its name
+        // refuse a name two scenarios share, as a stage finds each by its name
         const named = new Map<string, string>();
-        for (const each of [...examples, ...scenarios]) {
+        for (const each of scenarios) {
             const location = `${each.source.file}#${each.symbol}`;
             const other = named.get(each.name);
             if (other !== undefined) {
@@ -321,7 +293,7 @@ export const Evaluation = {
             named.set(each.name, location);
         }
 
-        return { examples, scenarios };
+        return scenarios;
     },
 };
 
@@ -985,4 +957,15 @@ function isProvisioned(value: unknown): boolean {
         typeof kind === "object" && kind !== null ? Reflect.get(kind, "provisioned") : undefined;
 
     return provisioned !== undefined;
+}
+
+/** Write the expression reading a definition's description as JSON, by its import's index. */
+function describedAt(index: number): string {
+    const definition = `definition${index}`;
+
+    return (
+        `{ description: ${definition}.description, layout: ${definition}.layout, ` +
+        `...(${definition}.globals === undefined ? {} : { globals: ${definition}.globals }), ` +
+        `parameters: ${definition}.parameters, when: ${definition}.when, then: ${definition}.then }`
+    );
 }

@@ -1,6 +1,6 @@
 import { graph, type PackageVersion } from "@destack/package";
 import type { TestDeclaration } from "../outline/test.ts";
-import type { Registration } from "./example.ts";
+import type { Registration } from "./module.ts";
 
 /** The tests a build declares with the package defining their kinds. */
 export interface TestSource {

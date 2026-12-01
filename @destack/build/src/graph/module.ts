@@ -5,17 +5,24 @@ import type { Outline } from "../outline/outline.ts";
 import { BuildError } from "../error/index.ts";
 import { DeclarationGraph } from "./declaration.ts";
 import { TestGraph, type TestSource } from "./test.ts";
-import { type ExampleDeclaration, ExampleGraph } from "./example.ts";
 import { type ScenarioDeclaration, ScenarioGraph } from "./scenario.ts";
 
-/** The examples and scenarios a build declares with the package defining their kinds. */
-export interface ExampleSource {
-    /** The package defining the example and scenario kinds. */
+/** The scenarios a build declares with the package defining their kind. */
+export interface ScenarioSource {
+    /** The package defining the scenario kind. */
     readonly package: PackageVersion;
-    /** The examples of every module. */
-    readonly examples: readonly ExampleDeclaration[];
     /** The scenarios of every module. */
     readonly scenarios: readonly ScenarioDeclaration[];
+}
+
+/** A declaration a module registers, with the edges from it and its registering call's range. */
+export interface Registration {
+    /** The declaration. */
+    readonly declaration: graph.Declaration;
+    /** The edges from the declaration. */
+    readonly edges: readonly graph.Edge[];
+    /** The range of the defining call. */
+    readonly source: SourceRange;
 }
 
 /** The package-wide graph inputs each module's graph file draws on. */
@@ -24,8 +31,6 @@ interface PackageGraph {
     readonly declared: DeclarationGraph;
     /** The package's tests. */
     readonly tested: TestGraph;
-    /** The package's examples. */
-    readonly examples: ExampleGraph;
     /** The package's scenarios. */
     readonly scenarios: ScenarioGraph;
 }
@@ -56,7 +61,7 @@ export function describeGraph(
     outlines: readonly Outline[],
     declared: DeclarationGraph,
     tests: TestSource,
-    played: ExampleSource,
+    played: ScenarioSource,
 ): graph.Module[] {
     // refuse a declaration in a module the outlines leave out
     const paths = new Set(outlines.map((outline) => outline.path));
@@ -70,13 +75,12 @@ export function describeGraph(
         );
     }
 
-    // collect the package's tests, examples and scenarios
+    // collect the package's tests and scenarios
     const tested = new TestGraph(source, tests);
-    const examples = new ExampleGraph(source, played.package, played.examples, declared);
-    const scenarios = new ScenarioGraph(source, played.package, played.scenarios, examples);
+    const scenarios = new ScenarioGraph(source, played.package, played.scenarios);
 
     return outlines.map((outline) =>
-        describeModule(source, outline, { declared, tested, examples, scenarios }),
+        describeModule(source, outline, { declared, tested, scenarios }),
     );
 }
 
@@ -84,7 +88,7 @@ export function describeGraph(
 function describeModule(
     source: PackageVersion,
     outline: Outline,
-    { declared, tested, examples, scenarios }: PackageGraph,
+    { declared, tested, scenarios }: PackageGraph,
 ): graph.Module {
     // depend on each resolved import, and extend what each class and interface names
     const moniker = graph.Moniker.of({ packageId: source.id, module: outline.path });
@@ -98,17 +102,16 @@ function describeModule(
         edges.add(edge.from, edge.kind, edge.to);
     }
 
-    // describe the module's declarations, tests, examples and scenarios with their edges
+    // describe the module's declarations, tests and scenarios with their edges
     const tests = tested.describe(outline.path);
-    const moduleExamples = examples.describe(outline.path);
     const moduleScenarios = scenarios.describe(outline.path);
     const described = [
         ...declared.describe(outline.path),
-        ...[...tests, ...moduleExamples, ...moduleScenarios].map((entry) => entry.declaration),
+        ...[...tests, ...moduleScenarios].map((entry) => entry.declaration),
     ].toSorted((left, right) => Text.compare(left.moniker, right.moniker));
     for (const edge of [
         ...declared.edges(outline.path),
-        ...[...moduleExamples, ...moduleScenarios].flatMap((entry) => entry.edges),
+        ...moduleScenarios.flatMap((entry) => entry.edges),
     ]) {
         edges.add(edge.from, edge.kind, edge.to);
     }

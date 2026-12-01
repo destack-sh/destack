@@ -5,7 +5,7 @@ import { CompilerFingerprint } from "./fingerprint.ts";
 import { testSimulation } from "../test/world.ts";
 import type { FileSystem } from "@destack/environment";
 import { join } from "node:path";
-import { testWorldOptions } from "@destack/test/world";
+import { testSimulationOptions } from "@destack/test/world";
 
 /** The resources of a release's application, beside its helpers. */
 const RESOURCES = "/Applications/Destack.app/Contents/Resources";
@@ -17,7 +17,7 @@ const SCRIPT = "/$bunfs/root/destack";
 async function identify(revision: string, bundle: string, manifest: string): Promise<string> {
     // start a release's compiler process on the runtime build, its bundle written in place in memory
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: 0,
         files: "memory",
