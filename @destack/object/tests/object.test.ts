@@ -5,7 +5,7 @@ import { TestDatabase } from "@destack/db/test";
 import { defineDatabase, eq } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { testCallKey } from "@destack/object/test";
-import { present, schema, type JsonObject } from "@destack/schema";
+import { Identifier, present, schema, type JsonObject } from "@destack/schema";
 import {
     defineObject,
     field,
@@ -409,6 +409,65 @@ test("refuse aggregates that measure rows some readers of their holder may not l
             "aggregate 'bookCount' of 'book' counts rows that readers of 'shelf' may not list: list them through parent 'read'",
         ),
     );
+});
+
+test("complete a reference's scope from its object, and leave a method's own input of the same name as given", async () => {
+    // keep a ticket's place, moved by a method taking a place's name under the same name
+    const world = testSimulation().environment("test");
+    const ticket = defineObject(
+        {
+            name: "ticket",
+            plural: "tickets",
+            title: t`${plural(argument("count"), { one: "Ticket", other: "Tickets" })}`,
+            scope: space,
+            fields: { place: field.reference(space).optional() },
+            access: {
+                relations: { owner: { subjects: [principal.user] } },
+                permissions: { read: relation("owner"), write: relation("owner") },
+            },
+        },
+        (method) => ({
+            create: method.create("write", { fields: ["place"] }),
+            move: method.mutation({
+                title: t`Move`,
+                permission: "write",
+                input: schema.object({
+                    /** The new place's name. */
+                    place: schema.object({ name: schema.string() }),
+                }),
+            }),
+        }),
+    );
+
+    // store the space a ticket is placed in
+    const storage = await TestDatabase.create(objectDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(space.table).values({
+                id: spaceId,
+                scope: Scope.universe.id,
+                createdAt: 0,
+                updatedAt: 0,
+            }),
+    );
+
+    // complete the place's scope, refuse an unknown place, and leave the move's own place
+    const view = database.snapshot();
+    const unknown = Identifier.create("space", world);
+    expect([
+        await ticket.resolve("create", { place: { id: spaceId } }, spaceId, view),
+        await refusal(ticket.resolve("create", { place: { id: unknown } }, spaceId, view)),
+        await ticket.resolve("move", { place: { name: "Lobby" } }, spaceId, view),
+    ]).toEqual([
+        { place: { id: spaceId, scope: Scope.universe.id } },
+        ["NOT_FOUND", "REFERENCE_NOT_FOUND", `space '${unknown}' not found`],
+        { place: { name: "Lobby" } },
+    ]);
 });
 
 test("refuse a containment grant on a type living in the universe alone, and allow it on a scope type there", () => {

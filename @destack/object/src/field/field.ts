@@ -1126,7 +1126,10 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
                       parts: { id: `${property}Id` },
                       shared: { scope: "scope" },
                   }
-                : { parts: { scope: `${property}Scope`, id: `${property}Id` } }),
+                : {
+                      parts: { scope: `${property}Scope`, id: `${property}Id` },
+                      completed: ["scope"],
+                  }),
             constants: () => {
                 const policy = target.kind === "object" ? target.target().policy : target.target;
 

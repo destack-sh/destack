@@ -2538,21 +2538,24 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.cache.related;
     }
 
-    /** Replace the keys an input's references give with their targets' identifiers. */
+    /** Replace the keys a method's input references give with their targets' identifiers. */
     async resolve(
+        method: string,
         input: JsonObject,
         scope: string,
         view: Pick<Snapshot, "read">,
     ): Promise<JsonObject> {
-        // list the references an input may give by key: reference fields, the parent, and declared inputs
+        // list the references an input gives by key, leaving out the method's own input keys
+        const own = this.method(method).input;
+        const declared = own instanceof schema.Object ? own.shape : {};
         const parent = this.parent?.object;
         const references: [string, ObjectType | undefined][] = [
-            ...Object.entries(this.fields).map(
-                ([name, field]): [string, ObjectType | undefined] => [
-                    name,
-                    field.type === "reference" ? field.target?.() : undefined,
-                ],
-            ),
+            ...Object.entries(this.fields)
+                .filter(([field]) => !Object.hasOwn(declared, field))
+                .map(([field, declaration]): [string, ObjectType | undefined] => [
+                    field,
+                    declaration.type === "reference" ? declaration.target?.() : undefined,
+                ]),
             ["parent", parent === "any" ? undefined : parent],
         ];
         const targets = Object.entries(this.inputTargets).flatMap(
@@ -2567,7 +2570,25 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             if (target !== undefined && value !== undefined && value !== null) {
                 const { id: key } = REFERENCE_KEY.parse(value);
                 const id = await ObjectType.#holderOf(target, key, scope, view);
-                resolved[name] = { ...JsonValue.object(value), id };
+                const given = JsonValue.object(value);
+
+                // complete a stored scope the value leaves out from its object's row
+                const composite = this.table[TABLE].composites[name];
+                const isCompleted = composite?.completed.includes("scope") === true;
+                if (isCompleted && given["scope"] === undefined) {
+                    const row = await view.read(target.table).findFirst({ where: { id } });
+                    if (row === undefined) {
+                        throw ObjectError.of(
+                            "REFERENCE_NOT_FOUND",
+                            `${target.name} '${id}' not found`,
+                        );
+                    }
+                    resolved[name] = { ...given, id, scope: ObjectType.scopeOf(row) };
+                }
+                // take the value as given, with its holder's identifier
+                else {
+                    resolved[name] = { ...given, id };
+                }
             }
         }
         for (const [name, target] of targets) {

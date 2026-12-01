@@ -3653,7 +3653,7 @@ export class ObjectStore {
         authorization.requireScopeOf(object);
         const snapshot = await this.#view(database, authorization, scope, at, branch);
         const view = snapshot ?? transaction.view();
-        const resolved = await object.resolve(fields, scope, view);
+        const resolved = await object.resolve(name, fields, scope, view);
         const targetId = await ObjectStore.#targetId(object, name, { id, keyed }, scope, view);
         const execution: StoreExecution = {
             kind: "store",
@@ -3719,7 +3719,7 @@ export class ObjectStore {
         const scope = object.readScope(name, input);
         const { fields, id, keyed, revision } = ObjectStore.#fields(object, name, input);
         const view = transaction.view();
-        const resolved = await object.resolve(fields, scope, view);
+        const resolved = await object.resolve(name, fields, scope, view);
         const targetId = await ObjectStore.#targetId(object, name, { id, keyed }, scope, view);
 
         // build the call in the scope's chain the store follows, writing through the transaction
