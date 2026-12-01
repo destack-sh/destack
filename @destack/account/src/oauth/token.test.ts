@@ -4,7 +4,7 @@ import { expect, refusal, test } from "@destack/test";
 import { OAuthError } from "../authentication/token.ts";
 import { TokenEndpoint } from "./token.ts";
 
-test("read a refused grant check as an invalid grant, and pass an OAuth error and an outage on as they are", async () => {
+test("classify grant failures", async () => {
     // read a refusal, an OAuth error and an outage
     const outage = DatabaseError.of(
         "CONNECTION_UNAVAILABLE",

@@ -1,12 +1,63 @@
-import accountPackage from "../src/package.ts";
+import { RequestId, type Subject } from "@destack/sync";
+import { expect, test, refusal } from "@destack/test";
+import objectPackage from "@destack/object/package";
+import accountPackage from "../package.ts";
+import { Account, space, placement } from "../object/index.ts";
+import { OWNER_EMAIL, STRANGER_EMAIL, TestAccount, type TestPerson, ids } from "../test/index.ts";
 import { accessRelationship, Role } from "@destack/access";
 import { and, eq } from "@destack/db";
 import { Claim, type ClaimLookup, type ClaimOwner } from "@destack/object";
-import { RequestId } from "@destack/sync";
-import { expect, test, refusal } from "@destack/test";
-import { Account, placement, space } from "../src/object/index.ts";
-import { TestAccount, ids, OWNER_EMAIL, type TestPerson } from "../src/test/index.ts";
 import type { Identifier } from "@destack/schema";
+
+test("decide space membership", async () => {
+    // create the owner's space, and make the member its viewer and the partner its guest
+    await using accounts = await TestAccount.open();
+    const [owner, member, partner, stranger] = [
+        await accounts.signIn(OWNER_EMAIL),
+        await accounts.signIn("member@example.com"),
+        await accounts.signIn("partner@example.com"),
+        await accounts.signIn(STRANGER_EMAIL),
+    ];
+    const { accountId, spaceId } = await accounts.createSpace(owner);
+    const grant = (relation: "viewer" | "guest", subject: Subject) =>
+        owner.client(objectPackage).relationship.create({
+            scope: accountId,
+            requestId: RequestId.create(accounts.store.environment),
+            object: space.reference(accountId, spaceId),
+            relation,
+            subject,
+        });
+    await grant("viewer", member.subject);
+    await grant("guest", partner.subject);
+
+    // read and list the space as each person
+    const reads = (person: TestPerson) =>
+        refusal(person.client(accountPackage).space.get({ accountId, id: spaceId }));
+    const finds = async (person: TestPerson) =>
+        (await person.client(accountPackage).space.list({ accountId })).items
+            .map((item) => item.id)
+            .toSorted();
+    const decided = {
+        read: [
+            await reads(owner),
+            await reads(member),
+            await reads(partner),
+            await reads(stranger),
+        ],
+        list: [await finds(partner), await finds(stranger)],
+    };
+
+    // let the stranger read it once the owner makes them a viewer too
+    await grant("viewer", stranger.subject);
+    // let everyone find the account's home, which is open to guests, and the guest the space too
+    const hidden = ["NOT_FOUND", "NOT_FOUND", `space '${spaceId}' not found`];
+    const home = Account.home(accountId);
+    expect({ ...decided, later: await reads(stranger) }).toEqual({
+        read: ["done", "done", hidden, hidden],
+        list: [[home, spaceId].toSorted(), [home]],
+        later: "done",
+    });
+});
 
 /** Create a space of a name in a person's personal account, on a machine when given. */
 function create(
@@ -42,7 +93,7 @@ function placements(fixture: TestAccount, person: TestPerson) {
         .orderBy(placement.table.spaceId);
 }
 
-test("place a new space on its account's region cloud machine, on a machine of the account, or on a named cloud machine of the region", async () => {
+test("place a new space", async () => {
     // let a person create spaces in their personal account, with their machine enrolled in it
     await using fixture = await TestAccount.open();
     const person = await fixture.signIn("person@example.com");
@@ -89,7 +140,7 @@ test("place a new space on its account's region cloud machine, on a machine of t
     });
 });
 
-test("leave a new space unplaced while no machine hosts its account, and place it once one admits it", async () => {
+test("place a space once admitted", async () => {
     // take every account's tenancy of the region's shared machine away
     await using fixture = await TestAccount.open();
     const person = await fixture.signIn("person@example.com");
@@ -132,7 +183,7 @@ test("leave a new space unplaced while no machine hosts its account, and place i
     });
 });
 
-test("refuse a space under a taken name or on another account's machine, placing nothing", async () => {
+test("refuse taken names", async () => {
     // let a person create a space, and enroll a machine of the owner's account
     await using fixture = await TestAccount.open();
     const person = await fixture.signIn("person@example.com");
@@ -156,7 +207,7 @@ test("refuse a space under a taken name or on another account's machine, placing
     });
 });
 
-test("rename a space to a free address in its account, releasing the old one, and refuse a taken or malformed one", async () => {
+test("rename a space", async () => {
     // let a person create two spaces in their personal account
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
@@ -202,7 +253,7 @@ test("rename a space to a free address in its account, releasing the old one, an
     });
 });
 
-test("create a space at the universe owning itself, served by its machine and its account's home", async () => {
+test("create a self-owned space", async () => {
     // let a person create a space in their account at a clock standing still
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);

@@ -4,10 +4,10 @@ import { IdentityOperation, KeyPair } from "@destack/identity";
 import { RequestId } from "@destack/sync";
 import { type Digest, present } from "@destack/schema";
 import { expect, onTestFinished, test, refusal } from "@destack/test";
-import { Identity } from "../src/object/index.ts";
-import accountPackage from "../src/package.ts";
-import { RECOVERY_MILLISECONDS } from "../src/server/index.ts";
-import { TestAccount, OWNER_EMAIL } from "../src/test/index.ts";
+import { Identity } from "../object/index.ts";
+import accountPackage from "../package.ts";
+import { RECOVERY_MILLISECONDS } from "./index.ts";
+import { TestAccount, OWNER_EMAIL } from "../test/index.ts";
 
 /** Serve identities through the account package, a space placed on a machine that starts them. */
 async function openRegistry(world: Environment) {
@@ -50,7 +50,7 @@ async function openRegistry(world: Environment) {
     };
 }
 
-test("start a space's identity from its machine, chain operations by rotation keys, and let a higher-priority key nullify within the recovery window", async () => {
+test("chain identity operations", async () => {
     // run in a world of its own
     await using simulation = testSimulation();
     const world = simulation.environment("test");
@@ -196,7 +196,7 @@ test("start a space's identity from its machine, chain operations by rotation ke
     ).toEqual(unrecoverable);
 });
 
-test("append the first of two operations racing past the same operation, and refuse the second as a later operation", async () => {
+test("refuse racing operations", async () => {
     // run in a world of its own
     await using simulation = testSimulation();
     const world = simulation.environment("test");

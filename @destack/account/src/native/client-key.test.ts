@@ -4,7 +4,7 @@ import { Identifier } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
 import { ClientKey } from "./client-key.ts";
 
-test("prove a client to its computer's machine by its stored key, refusing a forgotten or stale one", async () => {
+test("prove a client by key", async () => {
     // store a key for a registered client and prove it now
     const simulation = testSimulation(Date.UTC(2026, 9, 14));
     const { clock } = simulation;

@@ -1,16 +1,16 @@
-import { TokenResponse } from "../src/authentication/index.ts";
+import { TokenResponse } from "../authentication/index.ts";
 import type { Crypto } from "@destack/environment";
 import { Jwt } from "@destack/identity";
 import { Relationship } from "@destack/access";
 import { PackageId } from "@destack/package";
 import { RequestId } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
-import { TOKEN_PATH } from "../src/authentication/path.ts";
-import { account } from "../src/object/index.ts";
-import { JWT_BEARER } from "../src/oauth/index.ts";
-import accountPackage from "../src/package.ts";
-import { ISSUER, ORIGIN, OWNER_EMAIL, TestAccount } from "../src/test/index.ts";
-import { IssuerCredential, Session } from "../src/client/index.ts";
+import { TOKEN_PATH } from "../authentication/path.ts";
+import { account } from "../object/index.ts";
+import { JWT_BEARER } from "./index.ts";
+import accountPackage from "../package.ts";
+import { ISSUER, ORIGIN, OWNER_EMAIL, TestAccount } from "../test/index.ts";
+import { IssuerCredential, Session } from "../client/index.ts";
 import { Bookmark } from "@destack/object/client";
 import { Claim } from "@destack/object";
 
@@ -40,7 +40,7 @@ async function issuerKey(crypto: Crypto, kid: string) {
     return { privateKey: pair.privateKey, jwk: { ...jwk, kid, alg: "RS256", use: "sig" } };
 }
 
-test("grant a trusted workflow a token once by its issuer's OIDC token, refusing a replay, an untrusted workflow, another audience and a forged signature", async () => {
+test("grant a trusted workflow a token", async () => {
     // serve an OIDC issuer publishing its discovery document and one RS256 key
     await using fixture = await TestAccount.open();
     const { crypto, clock } = fixture.environment;

@@ -15,7 +15,7 @@ const VECTORS = [
     [20_000_000_000, "65353130"],
 ] as const;
 
-test("generate RFC 6238 Appendix B's SHA-1 codes at each of its moments", async () => {
+test("generate RFC 6238 codes", async () => {
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("totp");
     const totp = await Totp.of(SEED, crypto, 8);
@@ -29,7 +29,7 @@ test("generate RFC 6238 Appendix B's SHA-1 codes at each of its moments", async 
     expect(codes).toEqual(VECTORS.map(([seconds, code]) => [seconds, code]));
 });
 
-test("accept a code a step either side of now once, refusing an expired code and a reused step", async () => {
+test("accept a code once per step", async () => {
     // generate the codes of the steps around a moment, paused there
     await using simulation = testSimulation();
     const environment = simulation.environment("totp");

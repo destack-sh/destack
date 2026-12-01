@@ -1,12 +1,12 @@
-import accountPackage from "../src/package.ts";
+import accountPackage from "../package.ts";
 import { Identifier, nth } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { Account } from "../src/object/index.ts";
-import { TestAccount, ids, STRANGER_EMAIL, OWNER_EMAIL } from "../src/test/index.ts";
-import { claimNames, place } from "./fixture.ts";
+import { Account } from "../object/index.ts";
+import { TestAccount, ids, STRANGER_EMAIL, OWNER_EMAIL } from "../test/index.ts";
+import { claimNames, place } from "../test/fixture.ts";
 import { Claim, Claimant } from "@destack/object";
 
-test("claim a name as the account's home", async () => {
+test("claim a home name", async () => {
     // claim a space's name as the owner's home, whose identity its machine started
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);

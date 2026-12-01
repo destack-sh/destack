@@ -4,9 +4,9 @@ import { eq } from "@destack/db";
 import { Identifier, present } from "@destack/schema";
 import { RequestId, Scope } from "@destack/sync";
 import { expect, refusal, single, test } from "@destack/test";
-import { client, session } from "../src/object/index.ts";
-import accountPackage from "../src/package.ts";
-import { TestAccount, TestJwt, OWNER_EMAIL, STRANGER_EMAIL } from "../src/test/index.ts";
+import { client, session } from "../object/index.ts";
+import accountPackage from "../package.ts";
+import { TestAccount, TestJwt, OWNER_EMAIL, STRANGER_EMAIL } from "../test/index.ts";
 
 /** The browser's public key of RFC 8291's example subscription. */
 const RFC_8291_KEY =
@@ -15,7 +15,7 @@ const RFC_8291_KEY =
 /** The authentication secret of RFC 8291's example subscription. */
 const RFC_8291_AUTH = "BTBZMqHH6r4Tts7J_aSIgg";
 
-test("let an installation act for a person under the grant the person created, until they revoke it", async () => {
+test("act under a person's grant", async () => {
     // store the owner's browser with a push subscription, and an installation of their space with an identity
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
@@ -102,7 +102,7 @@ test("let an installation act for a person under the grant the person created, u
     });
 });
 
-test("stamp a token acting for a person under their grant with the universe's position, living within the person's session", async () => {
+test("bind grant tokens to the session", async () => {
     // grant an installation of the owner's space reading their clients
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
@@ -189,7 +189,7 @@ async function clientOf(fixture: TestAccount, userId: Identifier<"user">) {
     return present(found, `the client of ${userId}`).id;
 }
 
-test("live an exchanged token within the person's client, refusing a revoked client and another person's", async () => {
+test("bind exchanged tokens to the client", async () => {
     // exchange the installation's token for the owner's within the owner's client, then within a stranger's
     await using fixture = await TestAccount.open();
     const { owner, inbox } = await grantInbox(fixture);

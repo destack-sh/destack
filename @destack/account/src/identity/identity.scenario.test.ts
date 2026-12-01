@@ -1,4 +1,4 @@
-import { TokenResponse } from "../src/authentication/index.ts";
+import { TokenResponse } from "../authentication/index.ts";
 import { Scope, RequestId } from "@destack/sync";
 import { CONTAINED, principal } from "@destack/access";
 import { eq } from "@destack/db";
@@ -10,11 +10,11 @@ import {
 } from "@destack/access/token";
 import { expect, refusal, test } from "@destack/test";
 import { found, Identifier, present, schema } from "@destack/schema";
-import { MachineKey } from "../src/client/index.ts";
-import { TOKEN_PATH } from "../src/authentication/path.ts";
-import { Account, account, Identity, key, machine, region, Region } from "../src/object/index.ts";
-import { JWT_BEARER } from "../src/oauth/index.ts";
-import accountPackage from "../src/package.ts";
+import { MachineKey } from "../client/index.ts";
+import { TOKEN_PATH } from "../authentication/path.ts";
+import { Account, account, Identity, key, machine, region, Region } from "../object/index.ts";
+import { JWT_BEARER } from "../oauth/index.ts";
+import accountPackage from "../package.ts";
 import { MemoryKeychain } from "@destack/identity";
 import {
     TestAccount,
@@ -25,8 +25,8 @@ import {
     OPERATOR_EMAIL,
     OWNER_EMAIL,
     STRANGER_EMAIL,
-} from "../src/test/index.ts";
-import { ANY_STRING } from "./fixture.ts";
+} from "../test/index.ts";
+import { ANY_STRING } from "../test/fixture.ts";
 
 /** The token endpoint every assertion is for. */
 const ENDPOINT = `${ISSUER}${TOKEN_PATH}`;
@@ -141,7 +141,7 @@ async function enrollCloud(accounts: TestAccount) {
     return { operator, identity, first, enrolled };
 }
 
-test("enroll a machine as its account's owner, authenticate it across a key rotation, and refuse its tokens once revoked", async () => {
+test("enroll and revoke a machine", async () => {
     // enroll a machine under the owner's account and read itself by its token
     await using accounts = await TestAccount.open();
     const owner = await accounts.signIn(OWNER_EMAIL);
@@ -282,7 +282,7 @@ test("enroll a machine as its account's owner, authenticate it across a key rota
     expect(await grant(accounts, identity)).toEqual(NO_STANDING_KEY);
 });
 
-test("grant a machine a token lasting as long as it asks, a minute without and ten at most, which verifies", async () => {
+test("grant a machine token's lifetime", async () => {
     // take a token without a lifetime, one asked to last ten minutes, and one asked to last an hour
     await using accounts = await TestAccount.open();
     const { identity } = await enrollCloud(accounts);
@@ -322,7 +322,7 @@ test("grant a machine a token lasting as long as it asks, a minute without and t
     }).toEqual({ seconds: [60, 600, 600], verified: 10 * minute });
 });
 
-test("grant a cloud machine a token for a minute as itself alone, by its enrolled key", async () => {
+test("grant a cloud machine a token", async () => {
     // enroll a cloud machine of the region and take a token as it
     await using accounts = await TestAccount.open();
     const { identity, enrolled } = await enrollCloud(accounts);
@@ -364,7 +364,7 @@ test("grant a cloud machine a token for a minute as itself alone, by its enrolle
     ]);
 });
 
-test("spend each of a machine's assertions once, and refuse an assertion for another endpoint", async () => {
+test("spend each assertion once", async () => {
     // assert twice for the token endpoint and once for another
     await using accounts = await TestAccount.open();
     const { identity } = await enrollCloud(accounts);
@@ -389,7 +389,7 @@ test("spend each of a machine's assertions once, and refuse an assertion for ano
     ]);
 });
 
-test("refuse a machine's assertions by its first key once it rotates, and revoking the rotated key again", async () => {
+test("refuse rotated keys", async () => {
     // rotate the cloud machine's key as the machine
     await using accounts = await TestAccount.open();
     const { identity, first, enrolled } = await enrollCloud(accounts);
@@ -414,7 +414,7 @@ test("refuse a machine's assertions by its first key once it rotates, and revoki
     ]);
 });
 
-test("refuse a cloud machine's grants while the operator disables it and once the operator deletes it", async () => {
+test("refuse a disabled cloud machine", async () => {
     // disable the cloud machine, grant once enabled again, then delete it
     await using accounts = await TestAccount.open();
     const { operator, identity } = await enrollCloud(accounts);
@@ -437,7 +437,7 @@ test("refuse a cloud machine's grants while the operator disables it and once th
     ]);
 });
 
-test("issue a machine's token at the store clock's time, verifiable after the clock advances to it", async () => {
+test("issue tokens on the store clock", async () => {
     // run the account package ten minutes ahead of real time, standing still there
     await using fixture = await TestAccount.open();
     await fixture.simulation.jump(fixture.clock.now() + 10 * 60_000);
@@ -503,7 +503,7 @@ test("issue a machine's token at the store clock's time, verifiable after the cl
     ]);
 });
 
-test("reuse a machine's token for several calls to one package, exchanging it once", async () => {
+test("reuse a machine token", async () => {
     // count the machine's exchanges at the token endpoint
     await using accounts = await TestAccount.open();
     const owner = await accounts.signIn(OWNER_EMAIL);
@@ -537,7 +537,7 @@ test("reuse a machine's token for several calls to one package, exchanging it on
     });
 });
 
-test("grant a machine tokens for any machine's partition and any space, whose access decides what it may do there", async () => {
+test("grant machine tokens anywhere", async () => {
     // enroll an account's machine, take the region's shared cloud machine and place a space on the cloud
     await using accounts = await TestAccount.open();
     const owner = await accounts.signIn(OWNER_EMAIL);
@@ -557,7 +557,7 @@ test("grant a machine tokens for any machine's partition and any space, whose ac
     ]).toEqual(["done", "done", "done", "done", "done", "done"]);
 });
 
-test("grant a space a token in another space stating the people it is home to, and refuse it a machine's partition", async () => {
+test("grant a space a token", async () => {
     // sign the owner in, whose home space asserts itself, and take another space and a machine
     await using accounts = await TestAccount.open();
     const owner = await accounts.signIn(OWNER_EMAIL);
@@ -590,7 +590,7 @@ test("grant a space a token in another space stating the people it is home to, a
     ]);
 });
 
-test("disable, drain and enable a machine, refusing its token grants while disabled", async () => {
+test("disable and enable a machine", async () => {
     // enroll a machine of the owner's account
     await using accounts = await TestAccount.open();
     const owner = await accounts.signIn(OWNER_EMAIL);
@@ -625,7 +625,7 @@ test("disable, drain and enable a machine, refusing its token grants while disab
     ]);
 });
 
-test("store one key when two processes generate a machine's first key at once, both adopting the one stored first", async () => {
+test("store one first key", async () => {
     // generate the first key from two identities sharing one keychain
     await using accounts = await TestAccount.open();
     const keys = new MemoryKeychain();
@@ -669,7 +669,7 @@ function byX(left: { readonly x: string }, right: { readonly x: string }): numbe
     return left.x.localeCompare(right.x);
 }
 
-test("rotate once for two identities of one machine rotating at once, ending on the key the universe has as current", async () => {
+test("rotate once concurrently", async () => {
     // enroll a machine at a clock standing still
     await using accounts = await TestAccount.open();
     const owner = await accounts.signIn(OWNER_EMAIL);
@@ -722,7 +722,7 @@ test("rotate once for two identities of one machine rotating at once, ending on 
     );
 });
 
-test("authenticate a machine's token in a space it serves while its key stands, and refuse it once the machine is revoked", async () => {
+test("authenticate a machine in its space", async () => {
     // enroll a machine serving a space, and grant it a token there by its assertion
     await using accounts = await TestAccount.open();
     const owner = await accounts.signIn(OWNER_EMAIL);

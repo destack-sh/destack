@@ -1,4 +1,4 @@
-import accountPackage from "../src/package.ts";
+import accountPackage from "../package.ts";
 import { Contact, accessRelationship } from "@destack/access";
 import { and, eq } from "@destack/db";
 import type { Environment } from "@destack/environment";
@@ -6,9 +6,9 @@ import objectPackage from "@destack/object/package";
 import { present } from "@destack/schema";
 import { RequestId, Scope, Subject } from "@destack/sync";
 import { expect, test, refusal, type Refusal } from "@destack/test";
-import { group } from "../src/object/group.ts";
-import { MEMBERSHIPS, type Membership, organization } from "../src/object/organization.ts";
-import { TestAccount, TestDns, type TestPerson, OWNER_EMAIL } from "../src/test/index.ts";
+import { group } from "../object/group.ts";
+import { MEMBERSHIPS, type Membership, organization } from "../object/organization.ts";
+import { TestAccount, TestDns, type TestPerson, OWNER_EMAIL } from "../test/index.ts";
 
 /** Create an organization with one account as its founder, paying for it. */
 async function foundOrganization(fixture: TestAccount, founder: TestPerson) {
@@ -91,7 +91,7 @@ async function nesting(fixture: TestAccount, groupId: string): Promise<string[]>
     return rows.map((row) => row.id);
 }
 
-test("grant an organization's members the access of their relations", async () => {
+test("grant member access", async () => {
     // add a person in each relation below owner, and revoke one more person's membership
     await using fixture = await TestAccount.open();
     const founder = await fixture.signIn("founder@example.com");
@@ -141,7 +141,7 @@ test("grant an organization's members the access of their relations", async () =
     ]);
 });
 
-test("change an organization's owners only as an owner, keeping at least one", async () => {
+test("change owners", async () => {
     // add an administrator and a member
     await using fixture = await TestAccount.open();
     let founder = await fixture.signIn("founder@example.com");
@@ -224,7 +224,7 @@ test("change an organization's owners only as an owner, keeping at least one", a
     ]);
 });
 
-test("list an invitation to a person's email to them, and make them a member once they accept it", async () => {
+test("accept an invitation", async () => {
     // invite a signed-up person's email to the organization
     await using fixture = await TestAccount.open();
     const founder = await fixture.signIn("founder@example.com");
@@ -260,7 +260,7 @@ test("list an invitation to a person's email to them, and make them a member onc
     ]).toEqual([[invited.id], [["member", invitee.id]], "done"]);
 });
 
-test("serve an organization's accounts on hostnames below the domains it verified", async () => {
+test("serve accounts on verified domains", async () => {
     // claim a domain for the organization over a test DNS
     const dns = new TestDns();
     await using fixture = await TestAccount.open({ resolver: dns });
@@ -305,7 +305,7 @@ test("serve an organization's accounts on hostnames below the domains it verifie
     });
 });
 
-test("make a nested group's members members of its parent, following moves and removals", async () => {
+test("nest groups", async () => {
     // nest a team in one department and move it to another
     await using fixture = await TestAccount.open();
     const founder = await fixture.signIn("founder@example.com");

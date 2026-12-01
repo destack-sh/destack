@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { AccountHandle } from "./handle.ts";
 
-test("make a handle stem from a name, falling back to the default for a name without handle characters", () => {
+test("derive a handle stem", () => {
     expect([
         AccountHandle.stem("Ada.Lovelace"),
         AccountHandle.stem("--ada--"),
@@ -10,7 +10,7 @@ test("make a handle stem from a name, falling back to the default for a name wit
     ]).toEqual(["ada-lovelace", "ada", "n-c-d", "a-very-long-login-name-t"]);
 });
 
-test("number the candidates past the first, across a batch boundary, trimmed to the handle length", () => {
+test("number handle candidates", () => {
     expect([
         AccountHandle.candidates("crowded", 1, 3),
         AccountHandle.candidates("crowded", 99, 3),

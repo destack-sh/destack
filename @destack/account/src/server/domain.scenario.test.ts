@@ -1,9 +1,9 @@
 import type { ClientOf } from "@destack/object/client";
 import { RequestId, Subject } from "@destack/sync";
 import { expect, test, refusal } from "@destack/test";
-import accountPackage from "../src/package.ts";
+import accountPackage from "../package.ts";
 import type { Environment } from "@destack/environment";
-import { TestDomain } from "./domain.ts";
+import { TestDomain } from "../../tests/fixture/domain.ts";
 
 /** Serve a hostname in an account as a client of the account package. */
 function serve(
@@ -42,7 +42,7 @@ function claimedDomain(fixture: TestDomain, id: string) {
     };
 }
 
-test("claim and verify a domain once through its TXT record", async () => {
+test("verify a domain by TXT record", async () => {
     await using fixture = await TestDomain.open();
     const { accountId, name } = fixture;
     const owner = fixture.owner.client(accountPackage);
@@ -86,7 +86,7 @@ test("claim and verify a domain once through its TXT record", async () => {
     expect(fixture.dns.lookups).toEqual([challenge, challenge]);
 });
 
-test("refuse IP literals and wildcards as domain claims", async () => {
+test("refuse IP and wildcard domains", async () => {
     await using fixture = await TestDomain.open();
     const { accountId } = fixture;
     const owner = fixture.owner.client(accountPackage);
@@ -117,7 +117,7 @@ test("refuse IP literals and wildcards as domain claims", async () => {
     expect(await owner.domain.list({ scope: accountId })).toEqual({ items: [], cursor: null });
 });
 
-test("let a second account claim a domain and refuse its verification once another verified it", async () => {
+test("refuse a verified domain", async () => {
     await using fixture = await TestDomain.open();
     const { accountId, otherId, name } = fixture;
     const owner = fixture.owner.client(accountPackage);
@@ -163,7 +163,7 @@ test("let a second account claim a domain and refuse its verification once anoth
     expect(await rival.domain.get({ scope: otherId, id: second.id })).toEqual(second);
 });
 
-test("serve hostnames below a verified domain alone, and refuse to remove the domain while one serves", async () => {
+test("serve hostnames below a domain", async () => {
     await using fixture = await TestDomain.open();
     const { accountId, otherId, name } = fixture;
     const owner = fixture.owner.client(accountPackage);
@@ -215,7 +215,7 @@ test("serve hostnames below a verified domain alone, and refuse to remove the do
     ).toEqual([name, notes, `*.${name}`].toSorted());
 });
 
-test("hide an account's domains from a stranger to every domain method", async () => {
+test("hide domains from strangers", async () => {
     await using fixture = await TestDomain.open();
     const { accountId, name } = fixture;
     const owner = fixture.owner.client(accountPackage);
@@ -251,7 +251,7 @@ test("hide an account's domains from a stranger to every domain method", async (
     expect(fixture.dns.lookups).toEqual([]);
 });
 
-test("refuse a domain claim until the account's plan allows custom domains", async () => {
+test("require a plan for domains", async () => {
     // serve the domains under the account's entitlements
     await using fixture = await TestDomain.open();
     const owner = fixture.owner.client(accountPackage);

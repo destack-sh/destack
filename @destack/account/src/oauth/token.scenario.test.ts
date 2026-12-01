@@ -1,24 +1,192 @@
+import { TokenResponse } from "../authentication/index.ts";
+import { expect, test, refusal, single } from "@destack/test";
+import { Identifier, present, schema } from "@destack/schema";
+import {
+    ISSUER,
+    TestAccount,
+    TestBrowser,
+    TestJwt,
+    OWNER_EMAIL,
+    STRANGER_EMAIL,
+} from "../test/index.ts";
+import { REDIRECT, SECOND, answered, codeOf, provider, registerNotes } from "../test/oauth.ts";
 import {
     TokenVerifier,
     type AccessToken,
     TOKEN_LIFETIME_MILLISECONDS,
 } from "@destack/access/token";
-
 import { FOLLOWER_REVISION } from "@destack/sync/test";
 import objectPackage from "@destack/object/package";
 import { type GrantPermission, principal } from "@destack/access";
-import { Identifier, present } from "@destack/schema";
 import { PackageId } from "@destack/package";
 import { Scope, Subject, RequestId } from "@destack/sync";
 import { ObjectSink } from "@destack/object/server";
-import { expect, refusal, single, test } from "@destack/test";
-import { account } from "../src/object/account.ts";
-import { Identity } from "../src/object/identity.ts";
-import { Credential } from "../src/credential/credential.ts";
-import { PERSONAL_ACCESS_TOKEN_TYPE } from "../src/oauth/index.ts";
-import accountPackage from "../src/package.ts";
-import { TestAccount, TestJwt, ISSUER, OWNER_EMAIL, STRANGER_EMAIL } from "../src/test/index.ts";
-import { ANY_NUMBER, ANY_STRING, firstPage } from "./fixture.ts";
+import { account } from "../object/account.ts";
+import { Identity } from "../object/identity.ts";
+import { Credential } from "../credential/credential.ts";
+import { PERSONAL_ACCESS_TOKEN_TYPE } from "./index.ts";
+import accountPackage from "../package.ts";
+import { ANY_NUMBER, ANY_STRING, firstPage } from "../test/fixture.ts";
+
+test("rotate and revoke tokens", async () => {
+    // redeem a code of a registered client for its tokens
+    await using fixture = await TestAccount.open();
+    const { person: owner, browser } = await fixture.signInBrowser("ada@example.com");
+    const registered = await registerNotes(fixture, owner);
+    const query = new URLSearchParams({
+        response_type: "code",
+        client_id: registered.clientId,
+        redirect_uri: REDIRECT,
+        scope: "openid offline_access",
+        code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+        code_challenge_method: "S256",
+    });
+    const consentPage = TestBrowser.location(await browser.fetch(`/oauth2/authorize?${query}`));
+    const code = codeOf(await browser.consent(consentPage, "approve"));
+    const redeemed = await provider(fixture, "/oauth2/token", {
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: REDIRECT,
+        client_id: registered.clientId,
+        code_verifier: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+    });
+    const tokens = TokenResponse.parse(await redeemed.clone().json());
+
+    // introspect both tokens as their client and as another
+    const stranger = Identifier.create("client", fixture.environment);
+    const introspect = async (token: string | undefined, clientId: string) => {
+        const answer = await provider(fixture, "/oauth2/introspect", {
+            token: present(token, "the token"),
+            client_id: clientId,
+        });
+
+        return schema.looseObject({ active: schema.boolean() }).parse(await answer.json()).active;
+    };
+    const activity = [
+        await introspect(tokens.access_token, registered.clientId),
+        await introspect(tokens.refresh_token, registered.clientId),
+        await introspect(tokens.access_token, stranger),
+        await introspect(tokens.refresh_token, stranger),
+    ];
+
+    // refuse a fresh code once its minute passed and its expiry swept it
+    const redeem = (lapsingCode: string) =>
+        provider(fixture, "/oauth2/token", {
+            grant_type: "authorization_code",
+            code: lapsingCode,
+            redirect_uri: REDIRECT,
+            client_id: registered.clientId,
+            code_verifier: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+        });
+    const lapsing = codeOf(TestBrowser.location(await browser.fetch(`/oauth2/authorize?${query}`)));
+    await fixture.simulation.jump(fixture.clock.now() + 61 * SECOND);
+    const lapsed = await answered(await redeem(lapsing));
+
+    // sign the person out, ending the session the access token rests on
+    await browser.fetch("/sign-out", {});
+    const ended = await introspect(tokens.access_token, registered.clientId);
+
+    // refuse narrowing a refresh to a scope naming no resource
+    const narrowed = await answered(
+        await provider(fixture, "/oauth2/token", {
+            grant_type: "refresh_token",
+            refresh_token: present(tokens.refresh_token, "the refresh token"),
+            client_id: registered.clientId,
+            scope: "offline_access",
+        }),
+    );
+
+    // renew offline, rotating the refresh token twice, then refuse the first one returning and every token of its family
+    const refresh = async (token: string | undefined) =>
+        provider(fixture, "/oauth2/token", {
+            grant_type: "refresh_token",
+            refresh_token: present(token, "the refresh token"),
+            client_id: registered.clientId,
+        });
+    const renewing = await refresh(tokens.refresh_token);
+    const second = TokenResponse.parse(await renewing.clone().json());
+    const third = TokenResponse.parse(await (await refresh(second.refresh_token)).json());
+    const reused = await answered(await refresh(tokens.refresh_token));
+    const revoked = await answered(await refresh(third.refresh_token));
+
+    // refuse a form giving a parameter twice
+    const repeated = await fixture.fetch(
+        new Request(`${ISSUER}/oauth2/token`, {
+            method: "POST",
+            headers: { "content-type": "application/x-www-form-urlencoded" },
+            body: "grant_type=refresh_token&grant_type=authorization_code",
+        }),
+    );
+
+    // refuse basic credentials that are no base64
+    const malformed = await provider(
+        fixture,
+        "/oauth2/token",
+        { grant_type: "refresh_token", refresh_token: present(tokens.refresh_token, "the token") },
+        { authorization: "Basic %%%" },
+    );
+
+    expect({
+        caching: redeemed.headers.get("cache-control"),
+        activity,
+        ended,
+        narrowed,
+        renewed: renewing.status,
+        reused,
+        revoked,
+        repeated: await answered(repeated),
+        malformed: await answered(malformed),
+        lapsed,
+    }).toEqual({
+        caching: "no-store",
+        activity: [true, true, false, false],
+        ended: false,
+        narrowed: [
+            400,
+            {
+                error: "invalid_target",
+                error_description: "resource is invalid: the request names none",
+            },
+        ],
+        renewed: 200,
+        reused: [
+            400,
+            {
+                error: "invalid_grant",
+                error_description: "refresh token is invalid: it was used before",
+            },
+        ],
+        revoked: [
+            400,
+            {
+                error: "invalid_grant",
+                error_description:
+                    "refresh token is invalid: it is unknown or belongs to another client",
+            },
+        ],
+        repeated: [
+            400,
+            {
+                error: "invalid_request",
+                error_description: "request is invalid: a parameter is given more than once",
+            },
+        ],
+        malformed: [
+            401,
+            {
+                error: "invalid_client",
+                error_description: "authentication required: the basic credentials are malformed",
+            },
+        ],
+        lapsed: [
+            400,
+            {
+                error: "invalid_grant",
+                error_description: "code is invalid: it is unknown or belongs to another client",
+            },
+        ],
+    });
+});
 
 /** A month and a day, past the thirty days a refresh token lasts. */
 const REFRESH_EXPIRED_MILLISECONDS = 31 * 24 * 60 * 60_000;
@@ -34,7 +202,7 @@ function stampOf(claims: AccessToken): number {
     return single(present(claims.caller.credential.watermarks, "the watermarks")).sequence;
 }
 
-test("issue a token client with its grant, act through it, and revoke both", async () => {
+test("issue and revoke a token client", async () => {
     await using fixture = await TestAccount.open();
     let owner = await fixture.signIn(OWNER_EMAIL);
     const { accountId, spaceId } = await fixture.createSpace(owner);
@@ -284,7 +452,7 @@ test("issue a token client with its grant, act through it, and revoke both", asy
     });
 });
 
-test("end a personal access token's exchanged tokens at its grant's lapse, and refuse it once lapsed", async () => {
+test("lapse personal access tokens", async () => {
     await using fixture = await TestAccount.open();
     const { clock } = fixture;
     let owner = await fixture.signIn(OWNER_EMAIL);
@@ -327,7 +495,7 @@ test("end a personal access token's exchanged tokens at its grant's lapse, and r
     ]);
 });
 
-test("exchange an installation's token for tokens of its account's spaces with its account grants", async () => {
+test("exchange installation tokens", async () => {
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
     const { accountId, spaceId, machine } = await fixture.createSpace(owner);
@@ -394,7 +562,7 @@ test("exchange an installation's token for tokens of its account's spaces with i
     ]);
 });
 
-test("follow a space's chain at the universe as the space, through the tokens its issuer grants its assertions", async () => {
+test("follow the chain by assertion", async () => {
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
     const { accountId, spaceId, machine } = await fixture.createSpace(owner);
@@ -424,7 +592,7 @@ test("follow a space's chain at the universe as the space, through the tokens it
     expect(await refusal(followed).finally(() => controller.abort())).toBe("done");
 });
 
-test("authenticate a person's universe token in the space it is bound to, refusing it in another and calling anonymously without one", async () => {
+test("bind universe tokens to a space", async () => {
     // sign a person's token toward the account package in their home
     await using fixture = await TestAccount.open();
     const person = await fixture.signIn("person@example.com");
@@ -466,7 +634,7 @@ test("authenticate a person's universe token in the space it is bound to, refusi
     });
 });
 
-test("refuse a person's refresh once their refresh token expired, as the issuer's OAuth error", async () => {
+test("refuse an expired refresh", async () => {
     // sign a person in, then let a month pass
     await using fixture = await TestAccount.open();
     const person = await fixture.signIn("monthly@example.test");
@@ -480,7 +648,7 @@ test("refuse a person's refresh once their refresh token expired, as the issuer'
     ]);
 });
 
-test("sign a person in with a fresh code a month after their first sign-in, refusing only the old session's refresh", async () => {
+test("sign in again after a month", async () => {
     // sign a person in, then let a month pass and sign them in again with a new code
     await using fixture = await TestAccount.open();
     const first = await fixture.signIn("returning@example.test");
@@ -499,7 +667,7 @@ test("sign a person in with a fresh code a month after their first sign-in, refu
     ]);
 });
 
-test("grant an installation a token naming no space toward the universe, and one naming the space a call goes to, for the same package", async () => {
+test("grant installation tokens", async () => {
     // make an installation of a space its account's editor
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);

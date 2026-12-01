@@ -9,7 +9,7 @@ function answered(status: number, body: unknown): Response {
         : Response.json(body, { status });
 }
 
-test("refuse a token request with its OAuth error, else as unavailable or as a bad gateway", async () => {
+test("classify token refusals", async () => {
     // read refusals with an OAuth error, with and without a description, and answers without one
     const grant = { error: "invalid_grant", error_description: "assertion has no standing key" };
     const refusals = await Promise.all(
@@ -71,7 +71,7 @@ test("refuse a token request with its OAuth error, else as unavailable or as a b
     ]);
 });
 
-test("read the wait a failing token endpoint states, in seconds or as a date, and none without one", async () => {
+test("read token endpoint waits", async () => {
     // answer as limited with a wait of two seconds, as failing until a date, and as failing alone
     const now = Date.parse("2026-11-21T10:00:00Z");
     const waits = await Promise.all(

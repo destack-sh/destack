@@ -1,14 +1,14 @@
-import accountPackage from "../src/package.ts";
+import accountPackage from "../package.ts";
 import { present } from "@destack/schema";
 import { RequestId } from "@destack/sync";
-import { SpaceAddress } from "../src/address/index.ts";
+import { SpaceAddress } from "../address/index.ts";
 import { expect, test } from "@destack/test";
-import { Directory } from "../src/client/index.ts";
-import { AccountHandle } from "../src/address/handle.ts";
-import { space, Region } from "../src/object/index.ts";
-import { TestAccount } from "../src/test/index.ts";
+import { Directory } from "../client/index.ts";
+import { AccountHandle } from "../address/handle.ts";
+import { space, Region } from "../object/index.ts";
+import { TestAccount } from "../test/index.ts";
 
-test("suggest the first free number of a person's email stem past the handles accounts take", async () => {
+test("suggest a free handle", async () => {
     // take the stem's handle at sign-up and its second number with another account
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn("crowded@example.com");
@@ -38,7 +38,7 @@ test("suggest the first free number of a person's email stem past the handles ac
     });
 });
 
-test("refuse handles with doubled hyphens, which punycode labels such as xn-- start with", () => {
+test("refuse doubled hyphens", () => {
     const handles = ["xn--abc", "a--b", "a-b", "a"];
     expect(handles.map((handle) => AccountHandle.safeParse(handle).success)).toEqual([
         false,
@@ -48,7 +48,7 @@ test("refuse handles with doubled hyphens, which punycode labels such as xn-- st
     ]);
 });
 
-test("keep a renamed handle naming its account and spaces until another account takes it", async () => {
+test("redirect a renamed handle", async () => {
     // create a space in an account, and read its address
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn("ada@example.com");

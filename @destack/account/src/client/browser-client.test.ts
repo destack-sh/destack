@@ -29,7 +29,7 @@ function memoryStore(): ClientStore {
     };
 }
 
-test("register the browser's client and key once, bind each visit, and register anew once the host answers the client gone", async () => {
+test("register the browser client once", async () => {
     // answer as a host would: register, take the key, bind until the person removes the client
     const world = testSimulation().environment("test");
     const removed = new Set<string>();

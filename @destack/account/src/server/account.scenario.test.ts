@@ -1,11 +1,11 @@
-import { region } from "../src/object/index.ts";
-import { RequestId, Scope, Subject } from "@destack/sync";
-import { Account, account } from "../src/object/account.ts";
+import { region, account, group, user } from "../object/index.ts";
+import { RequestId, Scope, Subject, type ObjectReference } from "@destack/sync";
+import { Account } from "../object/account.ts";
 import { expect, refusal, test } from "@destack/test";
 import { eq } from "@destack/db";
-import accountPackage from "../src/package.ts";
-import { ANY_STRING } from "./fixture.ts";
-import { placement } from "../src/object/placement.ts";
+import accountPackage from "../package.ts";
+import { ANY_STRING } from "../test/fixture.ts";
+import { placement } from "../object/placement.ts";
 import { PackageId } from "@destack/package";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import {
@@ -18,11 +18,13 @@ import {
     OWNER_EMAIL,
     STACKS,
     STRANGER_EMAIL,
-} from "../src/test/index.ts";
-import { type Identifier, present, schema } from "@destack/schema";
-import { space } from "../src/object/space.ts";
+} from "../test/index.ts";
+import { Identifier, present, schema } from "@destack/schema";
+import { space } from "../object/space.ts";
+import { AccessContext, Caller, type Permission, principal } from "@destack/access";
+import objectPackage from "@destack/object/package";
 
-test("rename a user as themselves, the user created and changed on the store's clock", async () => {
+test("rename a user", async () => {
     // sign the user up and rename them at a clock standing still
     await using fixture = await TestAccount.open();
     const signedUpAt = fixture.clock.now();
@@ -47,7 +49,7 @@ test("rename a user as themselves, the user created and changed on the store's c
     });
 });
 
-test("change a user's time zone and locale, and refuse an unknown time zone", async () => {
+test("change a user's time zone", async () => {
     // change the time zone to an unknown one, then to a known one with a locale
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
@@ -86,7 +88,7 @@ test("change a user's time zone and locale, and refuse an unknown time zone", as
     });
 });
 
-test("create a person's shared account beside their personal one, and refuse a second personal one", async () => {
+test("create a shared account", async () => {
     // create a shared account, and another personal one
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn("person@example.com");
@@ -145,7 +147,7 @@ test("create a person's shared account beside their personal one, and refuse a s
     });
 });
 
-test("give every account's home the home stack, a shared account's and a person's alike", async () => {
+test("give every home the home stack", async () => {
     // sign a person up, then create a shared account
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn("person@example.com");
@@ -173,7 +175,7 @@ test("give every account's home the home stack, a shared account's and a person'
     ]);
 });
 
-test("let another signed-in user find a person's accounts by their profile alone, and read, change or add none", async () => {
+test("find accounts by profile", async () => {
     // create a shared account of the owner
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
@@ -231,7 +233,7 @@ test("let another signed-in user find a person's accounts by their profile alone
     });
 });
 
-test("refuse exchanging a person's token once they revoke the client it was issued to", async () => {
+test("refuse a revoked client's exchange", async () => {
     // revoke the client the owner signed in on
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
@@ -251,7 +253,7 @@ test("refuse exchanging a person's token once they revoke the client it was issu
     ]);
 });
 
-test("exchange tokens acting as a user through lent authority or account administration", async () => {
+test("exchange tokens as a user", async () => {
     await using fixture = await TestAccount.open();
     let administrator = await fixture.signIn("administrator@example.com");
     let member = await fixture.signIn("member@example.com");
@@ -319,7 +321,7 @@ test("exchange tokens acting as a user through lent authority or account adminis
     expect(await refusal(exchange(assistant))).toEqual(refused);
 });
 
-test("exchange a token acting as a member in the account's space, with the member's memberships and the acting administrator", async () => {
+test("exchange tokens as a member", async () => {
     await using fixture = await TestAccount.open();
     let administrator = await fixture.signIn("administrator@example.com");
     const member = await fixture.signIn("member@example.com");
@@ -375,7 +377,7 @@ test("exchange a token acting as a member in the account's space, with the membe
     });
 });
 
-test("resolve the paying account: an organization's payer for it and its accounts, a person's account itself, and a space's through its account", async () => {
+test("resolve the paying account", async () => {
     await using fixture = await TestAccount.open();
     const founder = await fixture.signIn("founder@example.com");
 
@@ -406,7 +408,7 @@ test("resolve the paying account: an organization's payer for it and its account
     ]).toEqual([example.payer, example.payer, example.payer, founder.account, founder.account]);
 });
 
-test("create accounts in an organization, administered by its owner members", async () => {
+test("create organization accounts", async () => {
     await using fixture = await TestAccount.open();
     let founder = await fixture.signIn("founder@example.com");
     const partner = await fixture.signIn("partner@example.com");
@@ -479,7 +481,7 @@ test("create accounts in an organization, administered by its owner members", as
     });
 });
 
-test("create a person's home with their personal account at sign-up, placed on a cloud machine of their region, which a machine reads", async () => {
+test("create a home at sign-up", async () => {
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
     const { machine } = await fixture.createSpace(owner);
@@ -512,7 +514,7 @@ test("create a person's home with their personal account at sign-up, placed on a
     ]);
 });
 
-test("show a person's public profile with their locale to anyone signed in, and their private fields to themselves alone", async () => {
+test("show public and private profiles", async () => {
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn("person@example.com");
     const stranger = await fixture.signIn(STRANGER_EMAIL);
@@ -536,7 +538,7 @@ test("show a person's public profile with their locale to anyone signed in, and 
     });
 });
 
-test("refuse where a person receives notifications to another person's home and to other people", async () => {
+test("guard notification homes", async () => {
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
     const other = await fixture.signIn(STRANGER_EMAIL);
@@ -564,7 +566,7 @@ test("refuse where a person receives notifications to another person's home and 
     });
 });
 
-test("let the machine serving an account read its spaces, whose rows its replicas follow", async () => {
+test("let the serving machine read spaces", async () => {
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
     const { accountId, spaceId, machine } = await fixture.personalHome(owner);
@@ -572,4 +574,147 @@ test("let the machine serving an account read its spaces, whose rows its replica
     // read the home as the cloud machine serving it, as its owner reads it
     const read = await machine.client(accountPackage).space.get({ accountId, id: spaceId });
     expect(read).toEqual(await owner.client(accountPackage).space.get({ accountId, id: spaceId }));
+});
+
+test("decide account access", async () => {
+    // create two accounts as their owner, and make the member an editor of the first
+    await using accounts = await TestAccount.open();
+    const owner = await accounts.signIn(OWNER_EMAIL);
+    const member = await accounts.signIn("member@example.com");
+    const { id: accountId } = await accounts.createAccount(owner);
+    const { id: otherAccountId } = await accounts.createAccount(owner);
+    const onAccount = account.reference(owner.id, accountId);
+    await owner.client(objectPackage).relationship.create({
+        scope: onAccount.scope,
+        requestId: RequestId.create(accounts.environment),
+        object: onAccount,
+        relation: "editor",
+        subject: member.subject,
+    });
+
+    // make a group in each account
+    const createGroup = async (scope: Identifier<"account">, name: string) => {
+        const created = await owner.client(accountPackage).group.create({
+            scope,
+            requestId: RequestId.create(accounts.environment),
+            name,
+        });
+
+        return group.reference(scope, created.id);
+    };
+    const readers = await createGroup(accountId, "readers");
+    const others = await createGroup(otherAccountId, "elsewhere");
+
+    // decide reading and updating a group inside each account as each person
+    const { authorizer } = accounts.store;
+    const decide = async (subject: Subject, permission: Permission, target: ObjectReference) => {
+        const time = accounts.clock.now();
+        const credential = {
+            kind: "test",
+            id: "test-1",
+            audience: accountPackage.id,
+            verifiedAt: time,
+            expiresAt: time + 60_000,
+        };
+        const snapshot = accounts.database.snapshot();
+        const context = AccessContext.of(Caller.of(subject), time, { credential });
+        const access = await authorizer.resolve(snapshot, target.scope, context);
+        const decision = await authorizer.check(snapshot, permission, target, access);
+
+        return decision.isAllowed ? "allowed" : "denied";
+    };
+    const decided = await Promise.all(
+        [owner.subject, member.subject].map(async (subject) => [
+            await decide(subject, group.permission("read"), readers),
+            await decide(subject, group.permission("update"), readers),
+            await decide(subject, group.permission("read"), others),
+            await decide(subject, account.permission("read"), onAccount),
+        ]),
+    );
+    expect(decided).toEqual([
+        ["allowed", "allowed", "allowed", "allowed"],
+        ["denied", "denied", "denied", "allowed"],
+    ]);
+});
+
+test("let a home act for people", async () => {
+    // sign a person up, their home on their user row
+    await using accounts = await TestAccount.open();
+    const person = await accounts.signIn("person@example.com");
+    const { authorizer } = accounts.store;
+
+    // decide `follow` and `recipient` on the person as their home and as another space
+    const decide = async (spaceId: string, permission: "follow" | "recipient") => {
+        const subject = principal.space.reference(Scope.universe.id, spaceId);
+        const context = AccessContext.of(Caller.of(subject), accounts.store.clock.now());
+        const snapshot = accounts.database.snapshot();
+        const access = await authorizer.resolve(snapshot, "universe", context);
+        const decision = await authorizer.check(
+            snapshot,
+            user.permission(permission),
+            person.subject,
+            access,
+        );
+
+        return decision.isAllowed;
+    };
+    const other = Identifier.create("space", accounts.environment);
+    expect([
+        await decide(person.home, "follow"),
+        await decide(other, "follow"),
+        await decide(person.home, "recipient"),
+        await decide(other, "recipient"),
+    ]).toEqual([true, false, true, false]);
+});
+
+test("let publishers publish", async () => {
+    // create an account as its owner, make one person its publisher and another an editor
+    await using accounts = await TestAccount.open();
+    const owner = await accounts.signIn(OWNER_EMAIL);
+    const publisher = await accounts.signIn("publisher@example.com");
+    const editor = await accounts.signIn("editor@example.com");
+    const { id: accountId } = await accounts.createAccount(owner);
+    const onAccount = account.reference(owner.id, accountId);
+    for (const [person, relation] of [
+        [publisher, "publisher"],
+        [editor, "editor"],
+    ] as const) {
+        await owner.client(objectPackage).relationship.create({
+            scope: onAccount.scope,
+            requestId: RequestId.create(accounts.environment),
+            object: onAccount,
+            relation,
+            subject: person.subject,
+        });
+    }
+
+    // decide publishing and managing the account as each person
+    const { authorizer } = accounts.store;
+    const decide = async (subject: Subject, permission: Permission) => {
+        const time = accounts.clock.now();
+        const credential = {
+            kind: "test",
+            id: "test-1",
+            audience: accountPackage.id,
+            verifiedAt: time,
+            expiresAt: time + 60_000,
+        };
+        const snapshot = accounts.database.snapshot();
+        const context = AccessContext.of(Caller.of(subject), time, { credential });
+        const access = await authorizer.resolve(snapshot, onAccount.scope, context);
+        const decision = await authorizer.check(snapshot, permission, onAccount, access);
+
+        return decision.isAllowed ? "allowed" : "denied";
+    };
+    const decided = await Promise.all(
+        [owner.subject, publisher.subject, editor.subject].map(async (subject) => [
+            await decide(subject, account.permission("publish")),
+            await decide(subject, account.permission("manage")),
+        ]),
+    );
+    expect(decided).toEqual([
+        ["allowed", "allowed"],
+        ["allowed", "denied"],
+        ["denied", "denied"],
+    ]);
 });

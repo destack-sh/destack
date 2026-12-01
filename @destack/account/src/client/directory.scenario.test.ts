@@ -1,23 +1,16 @@
 import { testSimulation } from "@destack/object/test";
 import type { ClientOf } from "@destack/object/client";
-import accountPackage from "../src/package.ts";
+import accountPackage from "../package.ts";
 import { defineDatabase } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { Identifier, schema } from "@destack/schema";
 import { RequestId, Scope } from "@destack/sync";
 import { expect, onTestFinished, Recording, test, refusal } from "@destack/test";
-import { MachineOrigin } from "../src/address/index.ts";
-import { Directory } from "../src/client/index.ts";
-import { Account, endpoint, placement } from "../src/object/index.ts";
-import {
-    DOMAINS,
-    TestAccount,
-    UNIVERSE,
-    ids,
-    STRANGER_EMAIL,
-    OWNER_EMAIL,
-} from "../src/test/index.ts";
-import { claimNames, place } from "./fixture.ts";
+import { MachineOrigin } from "../address/index.ts";
+import { Directory } from "./index.ts";
+import { Account, endpoint, placement } from "../object/index.ts";
+import { DOMAINS, TestAccount, UNIVERSE, ids, STRANGER_EMAIL, OWNER_EMAIL } from "../test/index.ts";
+import { claimNames, place } from "../test/fixture.ts";
 import { Claimant } from "@destack/object";
 
 /** The origin of the region's relay serving the machine's tunnel. */
@@ -93,7 +86,7 @@ async function openNotes() {
     };
 }
 
-test("find and resolve a place's address over the directory's rows, to the URL its relay publishes", async () => {
+test("resolve a place's address", async () => {
     // store a place called notes on a machine its relay publishes
     const opened = await openNotes();
     await using fixture = opened.fixture;
@@ -119,7 +112,7 @@ test("find and resolve a place's address over the directory's rows, to the URL i
     ]);
 });
 
-test("list an account's placements to those reading it and to any machine, and to no other person", async () => {
+test("list placements to readers", async () => {
     // store a space of an account, and an outsider with a machine of their own account
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
@@ -154,7 +147,7 @@ test("list an account's placements to those reading it and to any machine, and t
     ]);
 });
 
-test("find the account claiming a place's identifier, and none for an identifier no account claims", async () => {
+test("find a place's account", async () => {
     // claim the place's names, its identifier among them
     const opened = await openNotes();
     await using fixture = opened.fixture;
@@ -167,7 +160,7 @@ test("find the account claiming a place's identifier, and none for an identifier
     ]).toEqual([opened.accountId, undefined]);
 });
 
-test("find no account or place at an address once the account's deletion was requested", async () => {
+test("hide deleted accounts", async () => {
     // delete the account of a named place as its owner stepped up
     const opened = await openNotes();
     await using fixture = opened.fixture;
@@ -187,7 +180,7 @@ test("find no account or place at an address once the account's deletion was req
     ]).toEqual([undefined, undefined]);
 });
 
-test("read a space's address in its account for those reading the account, an organization account's members among them, and for nobody else", async () => {
+test("read a space's address", async () => {
     // create a space in a person's and an organization's account
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
@@ -229,7 +222,7 @@ test("read a space's address in its account for those reading the account, an or
     ]);
 });
 
-test("locate each of many spaces placed on a machine in one statement for its placement, reading the machine's endpoint once", async () => {
+test("locate many spaces at once", async () => {
     // run in a world of its own
     await using simulation = testSimulation();
     const world = simulation.environment("test");

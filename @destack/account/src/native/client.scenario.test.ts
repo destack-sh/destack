@@ -113,7 +113,7 @@ async function native(accounts: TestAccount) {
     return { nativeClient, issuer, logins, sessions, network, laptop };
 }
 
-test("ask the issuer for a fresh sign-in within the challenged age in a step-up, which takes every factor the person enrolled", async () => {
+test("step up with every enrolled factor", async () => {
     await using accounts = await TestAccount.open();
     const { nativeClient } = await native(accounts);
 
@@ -139,7 +139,7 @@ test("ask the issuer for a fresh sign-in within the challenged age in a step-up,
     expect([asked.get("prompt"), asked.get("max_age")]).toEqual(["login", "900"]);
 });
 
-test("sign a person in through a browser redirect with PKCE as a new client, and forget them and their refresh token", async () => {
+test("sign in by browser redirect", async () => {
     await using accounts = await TestAccount.open();
     const { person: owner, browser: ownerBrowser } = await accounts.signInBrowser(EMAIL);
     const { nativeClient, logins, sessions, network } = await native(accounts);
@@ -187,7 +187,7 @@ test("sign a person in through a browser redirect with PKCE as a new client, and
     }).toEqual({ rows: [], session: undefined });
 });
 
-test("end a login whose refresh grant the issuer refuses", async () => {
+test("end a refused login", async () => {
     // sign a person in through the browser, then store a refresh token the issuer does not know
     await using accounts = await TestAccount.open();
     const { person: owner, browser: ownerBrowser } = await accounts.signInBrowser(EMAIL);
@@ -222,7 +222,7 @@ test("end a login whose refresh grant the issuer refuses", async () => {
     });
 });
 
-test("end a login whose client was revoked", async () => {
+test("end a revoked client's login", async () => {
     // sign a person in through the browser, then revoke the login's client as the person
     await using accounts = await TestAccount.open();
     const { person: owner, browser: ownerBrowser } = await accounts.signInBrowser(EMAIL);
@@ -261,7 +261,7 @@ test("end a login whose client was revoked", async () => {
     });
 });
 
-test("fail a browser sign-in redirected by another issuer", async () => {
+test("refuse another issuer's redirect", async () => {
     await using accounts = await TestAccount.open();
     const { nativeClient, logins, network } = await native(accounts);
 
@@ -297,7 +297,7 @@ test("fail a browser sign-in redirected by another issuer", async () => {
     });
 });
 
-test("sign a person in with a device code once they approve it, and replace the client an earlier sign-in here registered", async () => {
+test("sign in by device code", async () => {
     await using accounts = await TestAccount.open();
     const { person: owner, browser } = await accounts.signInBrowser(EMAIL);
     const { nativeClient, logins } = await native(accounts);
@@ -334,7 +334,7 @@ test("sign a person in with a device code once they approve it, and replace the 
     });
 });
 
-test("sign a person in with a mailed code as a new client, refusing a wrong code", async () => {
+test("sign in by mailed code", async () => {
     await using accounts = await TestAccount.open();
     const owner = await accounts.signIn(EMAIL);
     const { nativeClient, logins } = await native(accounts);
@@ -360,7 +360,7 @@ test("sign a person in with a mailed code as a new client, refusing a wrong code
     });
 });
 
-test("sign a new person up with a mailed code and their handle, refusing a new email without one or with a taken one", async () => {
+test("sign up by mailed code", async () => {
     await using accounts = await TestAccount.open();
     const { nativeClient, logins } = await native(accounts);
     const email = "bea@example.com";
@@ -404,7 +404,7 @@ test("sign a new person up with a mailed code and their handle, refusing a new e
     });
 });
 
-test("read a person's account through tokens refreshed after a mailed code signed them in, without a browser session", async () => {
+test("read the account with refreshed tokens", async () => {
     await using accounts = await TestAccount.open();
     const owner = await accounts.signIn(EMAIL);
     const { nativeClient, laptop } = await native(accounts);

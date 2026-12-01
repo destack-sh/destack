@@ -10,7 +10,7 @@ import { SessionStore } from "./session.ts";
 /** The time the sessions refresh their tokens at, in UTC epoch milliseconds: 2026-01-01. */
 const NOW = 1_767_225_600_000;
 
-test("save the first of two racing sign-ins' sessions for both, and replace it on a later sign-in", async () => {
+test("share racing sign-ins", async () => {
     // run in a world of its own
     await using simulation = testSimulation();
     const world = simulation.environment("test");
@@ -36,7 +36,7 @@ test("save the first of two racing sign-ins' sessions for both, and replace it o
     ]);
 });
 
-test("keep the session a racing sign-in saves after sign-out reads the old one, and forget it once signed out", async () => {
+test("keep a racing sign-in's session", async () => {
     // run in a world of its own
     await using simulation = testSimulation();
     const world = simulation.environment("test");
@@ -64,7 +64,7 @@ test("keep the session a racing sign-in saves after sign-out reads the old one, 
     ]);
 });
 
-test("refresh a session's access token once for every caller at once, and anew once the person signs out", async () => {
+test("refresh tokens once for all", async () => {
     // run in a world of its own
     await using simulation = testSimulation();
     const world = simulation.environment("test");
@@ -99,7 +99,7 @@ test("refresh a session's access token once for every caller at once, and anew o
     });
 });
 
-test("start a replacing session's access tokens anew, as its earlier client's no longer hold", async () => {
+test("restart replaced tokens", async () => {
     // run in a world of its own
     await using simulation = testSimulation();
     const world = simulation.environment("test");

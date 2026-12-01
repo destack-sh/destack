@@ -12,7 +12,7 @@ const PLAIN_ISSUER = "http://issuer.test";
 /** The workflow the plain issuer signs for. */
 const WORKFLOW = "repo:example/notes:environment:release";
 
-test("refuse a plain HTTP issuer at a universe over HTTPS, before asking it for keys", async () => {
+test("refuse plain HTTP issuers", async () => {
     // let an account trust a workflow of a plain HTTP issuer
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);

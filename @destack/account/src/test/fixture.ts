@@ -6,10 +6,10 @@ import { RemoteStore, Reservation } from "@destack/object/server";
 import { RequestId, type Page, Scope } from "@destack/sync";
 import { schema } from "@destack/schema";
 import { expect } from "@destack/test";
-import { account } from "../src/object/account.ts";
-import { claim } from "../src/object/claim.ts";
+import { account } from "../object/account.ts";
+import { claim } from "../object/claim.ts";
 import type { TestCaller } from "@destack/object/test";
-import accountPackage from "../src/package.ts";
+import accountPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
 
 /** Any string, for a value the issuer draws at random, such as a token's identifier. */

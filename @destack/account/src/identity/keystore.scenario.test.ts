@@ -1,4 +1,4 @@
-import { AccountAuthentication } from "../src/better-auth/authentication.ts";
+import { AccountAuthentication } from "../better-auth/authentication.ts";
 import type { Environment } from "@destack/environment";
 import { SpaceMount } from "@destack/object";
 import { Jwks, Jws, Jwt, LocalKeyring, MemoryKeychain, Recipient } from "@destack/identity";
@@ -9,16 +9,11 @@ import { Identifier, present, schema } from "@destack/schema";
 import { SPACE_KEY, TokenVerifier } from "@destack/access/token";
 import { principal, universe } from "@destack/access";
 import { Scope, RequestId } from "@destack/sync";
-import accountPackage from "../src/package.ts";
+import accountPackage from "../package.ts";
 import { expect, onTestFinished, refusal, single, test } from "@destack/test";
-import {
-    identityKey,
-    IdentityKeystore,
-    IdentityRegistry,
-    KEY_SET_MILLISECONDS,
-} from "../src/identity/index.ts";
-import { Identity } from "../src/object/index.ts";
-import { TestAccount, OWNER_EMAIL } from "../src/test/index.ts";
+import { identityKey, IdentityKeystore, IdentityRegistry, KEY_SET_MILLISECONDS } from "./index.ts";
+import { Identity } from "../object/index.ts";
+import { TestAccount, OWNER_EMAIL } from "../test/index.ts";
 import { TestDatabase } from "@destack/db/test";
 
 /** Read the key of a token. */
@@ -103,7 +98,7 @@ async function derive(
     return (await root.derive({ label, context: "" })).toHex();
 }
 
-test("sign with the active key until every verifier read the next one, verifying tokens of every published key with a key set a verifier caches", async () => {
+test("rotate signing keys", async () => {
     // start a space's identity on a clock the test moves
     const { clock, simulation, database, place, keystore, registry } = await openKeystore();
     const subject = await place();
@@ -135,7 +130,7 @@ test("sign with the active key until every verifier read the next one, verifying
     ]).toEqual([[firstKey, firstKey, nextKey], "user-1", "user-1", 2]);
 });
 
-test("rekey an identity once a move completes, so the keys its source stored neither sign for it nor rotate it", async () => {
+test("rekey after a move", async () => {
     // start a space's identity, storing a replica of its keys as a move's source stores them
     const { accounts, database, place, keystore, registry } = await openKeystore();
     const source = await openKeys(accounts.environment);
@@ -172,7 +167,7 @@ test("rekey an identity once a move completes, so the keys its source stored nei
     ]);
 });
 
-test("sign an installation's request for the space it goes to by its space's key, and refuse a request to no space", async () => {
+test("sign installation requests", async () => {
     // start a space's identity on its machine
     const { accounts, database, place, keystore } = await openKeystore();
     const space = await place();
@@ -238,7 +233,7 @@ test("sign an installation's request for the space it goes to by its space's key
     ]);
 });
 
-test("derive one key per space and label, the same after a move rewraps the space's secret", async () => {
+test("derive space keys", async () => {
     // store two spaces' keys under the source machine's keyring
     const opened = await openKeystore();
     const world = opened.accounts.environment;
@@ -288,7 +283,7 @@ test("derive one key per space and label, the same after a move rewraps the spac
     });
 });
 
-test("send a request as the universe bound to the space it goes to, which a verifier of the universe's keys accepts for that space alone", async () => {
+test("bind universe requests to a space", async () => {
     // take the universe's identity, which its start generates
     await using accounts = await TestAccount.open();
     const { clock, database, keystore } = accounts;

@@ -13,7 +13,7 @@ import { TABLE } from "@destack/db";
 import { nth, Identifier, present, schema } from "@destack/schema";
 import { RequestId, Scope } from "@destack/sync";
 import { expect, test, refusal, type Refusal } from "@destack/test";
-import { Directory } from "../src/client/index.ts";
+import { Directory } from "../client/index.ts";
 import {
     account,
     assignment,
@@ -26,18 +26,11 @@ import {
     placement,
     space,
     type Tenancy,
-} from "../src/object/index.ts";
-import { ACCESS_TOKEN_TYPE } from "../src/oauth/index.ts";
-import accountPackage from "../src/package.ts";
-import {
-    TestAccount,
-    ISSUER,
-    UNIVERSE,
-    ids,
-    type TestPerson,
-    OWNER_EMAIL,
-} from "../src/test/index.ts";
-import { claimNames, firstPage, place } from "./fixture.ts";
+} from "../object/index.ts";
+import { ACCESS_TOKEN_TYPE } from "../oauth/index.ts";
+import accountPackage from "../package.ts";
+import { TestAccount, ISSUER, UNIVERSE, ids, type TestPerson, OWNER_EMAIL } from "../test/index.ts";
+import { claimNames, firstPage, place } from "../test/fixture.ts";
 import { Claim, Claimant, type ClaimLookup, type ClaimOwner, Shape } from "@destack/object";
 
 /** The machines a region's spaces spread over. */
@@ -287,7 +280,7 @@ async function enroll(
     return fixture.as(await fixture.enroll(accountId, person));
 }
 
-test("place a created space again only as the machine serving it, and let the account's other machines read where it runs", async () => {
+test("place as the serving machine", async () => {
     // place the laptop's space again as each machine, and a space nobody created
     const opened = await openPlacement();
     await using fixture = opened.fixture;
@@ -319,7 +312,7 @@ test("place a created space again only as the machine serving it, and let the ac
     ]);
 });
 
-test("read who pays for a placed space only as the machine serving it", async () => {
+test("read a placed space's payer", async () => {
     // read the laptop space's payer as each machine
     const opened = await openPlacement();
     await using fixture = opened.fixture;
@@ -350,7 +343,7 @@ test("read who pays for a placed space only as the machine serving it", async ()
     ]);
 });
 
-test("reserve and confirm a space's names only as the space itself", async () => {
+test("reserve names as the space", async () => {
     // reserve the laptop space's name as the peer, as the laptop serving it and as the space
     const opened = await openPlacement();
     await using fixture = opened.fixture;
@@ -384,7 +377,7 @@ test("reserve and confirm a space's names only as the space itself", async () =>
     ]);
 });
 
-test("store the account's row in the chain replica of a space storing accounts", async () => {
+test("store the account in the chain", async () => {
     // start the laptop space's identity as its machine, and follow its account's chain as the space
     const opened = await openPlacement();
     await using fixture = opened.fixture;
@@ -432,7 +425,7 @@ test("store the account's row in the chain replica of a space storing accounts",
     ).toEqual([[accountId, undefined]]);
 });
 
-test("follow a machine's chain as a space of its account, and refuse a space of another account", async () => {
+test("follow the chain as a space", async () => {
     // place a space of another account on that account's machine, beside the laptop's space
     const opened = await openPlacement();
     await using fixture = opened.fixture;
@@ -499,7 +492,7 @@ test("follow a machine's chain as a space of its account, and refuse a space of 
     ]);
 });
 
-test("follow a machine's chain via the universe as a machine of its account, and refuse a machine of another account", async () => {
+test("follow the chain as a machine", async () => {
     // follow the laptop machine's chain via the universe as its account's peer and as another account's machine
     const opened = await openPlacement();
     await using fixture = opened.fixture;
@@ -559,7 +552,7 @@ test("follow a machine's chain via the universe as a machine of its account, and
     ]);
 });
 
-test("refuse a machine exchanging a token for itself, which it asks for with its assertion", async () => {
+test("refuse self-exchange", async () => {
     // take the laptop machine's token for the account package
     const opened = await openPlacement();
     await using fixture = opened.fixture;
@@ -584,7 +577,7 @@ test("refuse a machine exchanging a token for itself, which it asks for with its
     ]);
 });
 
-test("move a space only to a standing machine of its account, which serves it from the next epoch on", async () => {
+test("move to a standing machine", async () => {
     // store a cloud machine of the account, one of another account, and a disabled and a deleted machine of the account
     const opened = await openPlacement();
     await using fixture = opened.fixture;
@@ -636,7 +629,7 @@ test("move a space only to a standing machine of its account, which serves it fr
     ]);
 });
 
-test("publish a machine's tunnel as the machine alone", async () => {
+test("publish a tunnel", async () => {
     // claim the laptop space's name
     const opened = await openPlacement();
     await using fixture = opened.fixture;
@@ -691,7 +684,7 @@ test("publish a machine's tunnel as the machine alone", async () => {
     ]);
 });
 
-test("withdraw a deleted machine's published tunnel", async () => {
+test("withdraw a deleted tunnel", async () => {
     // publish a tunnel, then delete the machine
     const opened = await openPlacement();
     await using fixture = opened.fixture;
@@ -713,7 +706,7 @@ test("withdraw a deleted machine's published tunnel", async () => {
     expect(await url(fixture, peer, accountId, deleted.subject.id)).toEqual(undefined);
 });
 
-test("move and withdraw a space only as the machine serving it, at the epoch it serves it", async () => {
+test("move as the serving machine", async () => {
     // move the laptop's space toward the peer
     const opened = await openPlacement();
     await using fixture = opened.fixture;
@@ -766,7 +759,7 @@ test("move and withdraw a space only as the machine serving it, at the epoch it 
     ]);
 });
 
-test("replicate the spaces giving a machine work to that machine alone, until the work or the placement ends", async () => {
+test("replicate work to its machine", async () => {
     // store a machine serving a space, a machine running its work and another machine
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
@@ -827,7 +820,7 @@ test("replicate the spaces giving a machine work to that machine alone, until th
     ]);
 });
 
-test("remove a space's delegated grants when the space is finalized", async () => {
+test("remove delegated grants", async () => {
     // store a space and the owner's space beside it
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
@@ -885,7 +878,7 @@ test("remove a space's delegated grants when the space is finalized", async () =
     expect(grants.map((grant) => grant.delegate)).toEqual(delegates.slice(1));
 });
 
-test("replicate a drained machine's status to every machine through the directory", async () => {
+test("replicate drain status", async () => {
     // store two machines a millisecond apart, so their identifiers order as they enroll, and drain the first
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
@@ -933,7 +926,7 @@ test("drop a lapsed tunnel", async () => {
     });
 });
 
-test("pick each space's machine regardless of the machines' order, and move only the spaces of a machine that leaves", async () => {
+test("pick machines stably", async () => {
     // pick every space's machine among the machines, and again among them reversed and without one
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("placement");
@@ -965,7 +958,7 @@ test("pick each space's machine regardless of the machines' order, and move only
     });
 });
 
-test("schedule a space where its tenancy keeps it: unset, unentitled, placed, moving, without a machine, or ambiguous", async () => {
+test("schedule by tenancy", async () => {
     // place the laptop's space on the laptop, a personal machine of the account, with no tenancy set
     const opened = await openPlacement();
     await using fixture = opened.fixture;
@@ -1048,7 +1041,7 @@ test("schedule a space where its tenancy keeps it: unset, unentitled, placed, mo
     ]);
 });
 
-test("move a space off a draining machine, decide again once it is placed, and keep its placement when nothing changed", async () => {
+test("move off a draining machine", async () => {
     // place the laptop's space on the laptop beside the peer, both personal machines of the account
     const opened = await openPlacement();
     await using fixture = opened.fixture;
@@ -1091,7 +1084,7 @@ test("move a space off a draining machine, decide again once it is placed, and k
     ]);
 });
 
-test("relate a move's target as the space's one receiver, keep it when asked again, replace it on the next move, and release it once the space is placed again", async () => {
+test("relate a move's target", async () => {
     // move the laptop's space toward the peer, then toward a third machine of the account
     const opened = await openPlacement();
     await using fixture = opened.fixture;

@@ -1,6 +1,6 @@
 import { TestAccess } from "@destack/access/test";
 import objectPackage from "@destack/object/package";
-import accountPackage from "../src/package.ts";
+import accountPackage from "../package.ts";
 import {
     Contact,
     principal,
@@ -12,7 +12,7 @@ import {
 import { and, eq, inArray, isNull } from "@destack/db";
 import { RequestId, Scope } from "@destack/sync";
 import { expect, test, refusal, type Refusal } from "@destack/test";
-import { MachineKey } from "../src/client/machine-key.ts";
+import { MachineKey } from "../client/machine-key.ts";
 import {
     account,
     endpoint,
@@ -24,8 +24,8 @@ import {
     space,
     Account,
     Region,
-} from "../src/object/index.ts";
-import { Platform, PlatformDefinition, UniverseRole } from "../src/server/index.ts";
+} from "../object/index.ts";
+import { Platform, PlatformDefinition, UniverseRole } from "./index.ts";
 import { LocalKeyring } from "@destack/identity";
 import { Identifier, nth, present } from "@destack/schema";
 import {
@@ -36,8 +36,8 @@ import {
     PLATFORM_STACK,
     STACKS,
     STRANGER_EMAIL,
-} from "../src/test/index.ts";
-import { Directory } from "../src/client/index.ts";
+} from "../test/index.ts";
+import { Directory } from "../client/index.ts";
 import type { Environment } from "@destack/environment";
 
 /** The OIDC issuer signing the platform's publishing workflow's tokens. */
@@ -98,7 +98,7 @@ async function declare(environment: Environment): Promise<MachineKey> {
     );
 }
 
-test("apply the platform organization once, with its publishers as accounts and its reserved handles as names without accounts", async () => {
+test("apply the platform organization", async () => {
     // apply the platform twice
     await using fixture = await TestAccount.open();
     const first = await new Platform(fixture.store, PLATFORM).apply(fixture.clock.now());
@@ -123,7 +123,7 @@ test("apply the platform organization once, with its publishers as accounts and 
     ]).toEqual([first, ["app", "destack"], undefined, publisher.id]);
 });
 
-test("answer a person the platform's reserved and taken handles as taken", async () => {
+test("answer reserved handles as taken", async () => {
     // apply the platform, and give a person an account of their own
     await using fixture = await TestAccount.open();
     await new Platform(fixture.store, PLATFORM).apply(fixture.clock.now());
@@ -162,7 +162,7 @@ test("answer a person the platform's reserved and taken handles as taken", async
     ]);
 });
 
-test("answer a handle's holder and its payer, the reserving organization's for a reserved one", async () => {
+test("answer a handle's holder", async () => {
     // apply the platform, whose account takes destack and whose organization reserves admin
     await using fixture = await TestAccount.open();
     await new Platform(fixture.store, PLATFORM).apply(fixture.clock.now());
@@ -180,7 +180,7 @@ test("answer a handle's holder and its payer, the reserving organization's for a
     ]).toEqual([held, held, held, null]);
 });
 
-test("transfer a reserved handle to the account it renames, once, keeping its lookalikes taken", async () => {
+test("transfer a reserved handle", async () => {
     // give a person an account, then transfer the reserved security handle to it twice
     await using fixture = await TestAccount.open();
     await new Platform(fixture.store, PLATFORM).apply(fixture.clock.now());
@@ -200,7 +200,7 @@ test("transfer a reserved handle to the account it renames, once, keeping its lo
     ]).toEqual([owned.id, "security", "available", "taken"]);
 });
 
-test("revoke the bindings of a universe role its definition no longer declares", async () => {
+test("revoke undeclared role bindings", async () => {
     // apply the platform, then leave a binding of the machines' role an older definition declared
     await using fixture = await TestAccount.open();
     const { database } = fixture.storage;
@@ -241,7 +241,7 @@ test("revoke the bindings of a universe role its definition no longer declares",
     expect(await bindings()).toEqual(declared);
 });
 
-test("make the platform organization's owners operators when an apply created it without the operator role", async () => {
+test("make owners operators", async () => {
     // apply the platform, then drop the operator role with its bindings, as an apply failing after the creation leaves it
     await using fixture = await TestAccount.open();
     const first = await new Platform(fixture.store, PLATFORM).apply(fixture.store.clock.now());
@@ -270,7 +270,7 @@ test("make the platform organization's owners operators when an apply created it
     }).toEqual({ second: first, platform: first });
 });
 
-test("move the platform's home to a newly declared stack once, with its hostnames", async () => {
+test("move the platform home", async () => {
     // apply the platform, then declare its home's stack at a new release with hostnames, and apply it twice
     await using fixture = await TestAccount.open();
     await new Platform(fixture.store, PLATFORM).apply(fixture.store.clock.now());
@@ -314,7 +314,7 @@ test("move the platform's home to a newly declared stack once, with its hostname
     });
 });
 
-test("apply the declared managed machines with their keys once, and the declared client alone as the platform's publisher", async () => {
+test("apply managed machines", async () => {
     // declare a managed machine for each region
     await using fixture = await TestAccount.open();
     const [europe, america] = [
@@ -447,7 +447,7 @@ test("apply the declared managed machines with their keys once, and the declared
     ]);
 });
 
-test("invite a new operator as the platform's owner beside the first", async () => {
+test("invite an operator", async () => {
     // apply the platform for a new operator at a clock standing still, and sign in a stranger and the new operator
     await using fixture = await TestAccount.open();
     const successor = { ...PLATFORM, operator: SUCCESSOR_EMAIL };
@@ -504,13 +504,14 @@ test("invite a new operator as the platform's owner beside the first", async () 
     ]);
 });
 
-test("enroll a cloud machine serving a region as an owner of the platform organization, and refuse anyone else", async () => {
+test("enroll a cloud machine", async () => {
     // give a stranger an account beside the platform of the operator
     await using fixture = await TestAccount.open();
     const stranger = await fixture.signIn(STRANGER_EMAIL);
     const { id: accountId } = await fixture.createAccount(stranger);
 
     // enroll a cloud machine of the eu region as each person
+    const eu = await fixture.region("eu");
     expect([
         await refusal(
             fixture.enroll(fixture.platform, await fixture.signIn(OPERATOR_EMAIL), {
@@ -524,7 +525,7 @@ test("enroll a cloud machine serving a region as an owner of the platform organi
         [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'region.operate' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-00000000000b' cannot operate region 'universe/region-01a0f4c2-c400-7346-b120-2c0000003674'",
+            `permission 'region.operate' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-00000000000b' cannot operate region 'universe/${eu.id}'`,
         ],
         "done",
     ]);

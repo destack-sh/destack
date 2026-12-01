@@ -1,4 +1,4 @@
-import accountPackage from "../src/package.ts";
+import accountPackage from "../package.ts";
 import objectPackage from "@destack/object/package";
 import { AccessContext, Caller } from "@destack/access";
 import { eq } from "@destack/db";
@@ -6,9 +6,9 @@ import { present } from "@destack/schema";
 import { RequestId, Subject } from "@destack/sync";
 import { MemoryKeychain } from "@destack/identity";
 import { expect, test, refusal } from "@destack/test";
-import { MachineKey } from "../src/client/index.ts";
-import { account, key, Key, machine } from "../src/object/index.ts";
-import { TestAccount, type TestPerson, OWNER_EMAIL, STRANGER_EMAIL } from "../src/test/index.ts";
+import { MachineKey } from "../client/index.ts";
+import { account, key, Key, machine } from "../object/index.ts";
+import { TestAccount, type TestPerson, OWNER_EMAIL, STRANGER_EMAIL } from "../test/index.ts";
 
 /** A year and a day, past every key's lifetime, in milliseconds. */
 const PAST_LIFETIME = 366 * 24 * 60 * 60 * 1000;
@@ -22,7 +22,7 @@ async function nameOf(owner: TestPerson, accountId: string, enrolled: MachineKey
     ).name;
 }
 
-test("rotate a machine's key, revoking its other keys, and match the keys authenticating at a time", async () => {
+test("rotate a machine's key", async () => {
     // enroll a machine and register a new key at a clock standing still
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
@@ -79,7 +79,7 @@ test("rotate a machine's key, revoking its other keys, and match the keys authen
     });
 });
 
-test("enroll machines proposing one name under its first free numbered variants, and under the name of a deleted one, which then addresses the new machine", async () => {
+test("number machine names", async () => {
     // enroll three machines proposing the same name in one account
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
@@ -113,7 +113,7 @@ test("enroll machines proposing one name under its first free numbered variants,
     ]);
 });
 
-test("let an operator read, drain and enable a machine and read its keys, and refuse renaming it and a stranger draining it", async () => {
+test("operate a machine", async () => {
     // make the members of a partner's account operators of the owner's machine
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
@@ -185,7 +185,7 @@ test("let an operator read, drain and enable a machine and read its keys, and re
     ]);
 });
 
-test("record a machine's contact with what it reports, replacing its host, and refuse a report without one", async () => {
+test("record a machine's contact", async () => {
     // report the version, runtimes, host, system, start and update state as the machine at a clock standing still
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
@@ -240,7 +240,7 @@ test("record a machine's contact with what it reports, replacing its host, and r
     });
 });
 
-test("refuse a machine sharing or unmasking its own row, which no role of its own covers", async () => {
+test("refuse machine self-sharing", async () => {
     // enroll a machine of the owner's account, and a tenant account to share it with
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
@@ -279,7 +279,7 @@ test("refuse a machine sharing or unmasking its own row, which no role of its ow
     });
 });
 
-test("refuse a cloud machine's host and tunnel", async () => {
+test("refuse a cloud machine's tunnel", async () => {
     // declare a dedicated cloud machine of the owner's account
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);

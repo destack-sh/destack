@@ -9,7 +9,7 @@ import { SECOND_MILLISECONDS } from "../authentication/token.ts";
 /** How far the store's clock runs ahead of the wall clock in the test: one day. */
 const AHEAD_MILLISECONDS = 86_400_000;
 
-test("answer an exchanged token's expiry on the store's clock, as its signed claims carry it", async () => {
+test("answer an exchanged token's expiry", async () => {
     // exchange a person's token for a package once the store's clock runs a day ahead of the wall clock
     await using accounts = await TestAccount.open();
     const person = await accounts.signIn("ada@example.test");
@@ -21,7 +21,7 @@ test("answer an exchanged token's expiry on the store's clock, as its signed cla
     expect(exchanged.expiresAt).toBe(present(exp, "the token's expiry") * SECOND_MILLISECONDS);
 });
 
-test("narrow an exchanged token to reading when asked, and leave it whole otherwise", async () => {
+test("narrow an exchanged token", async () => {
     // exchange a person's token for a package to read alone, and as a whole
     await using accounts = await TestAccount.open();
     const person = await accounts.signIn("ada@example.test");

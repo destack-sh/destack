@@ -28,7 +28,7 @@ function answer(error: string | undefined): Fetch {
             : Response.json({ error }, { status: 400 });
 }
 
-test("poll a device code into a grant, a wait, a slow down, a refusal, or a loud failure", async () => {
+test("poll a device code", async () => {
     // poll once per answer the device flow defines and once with an error it does not
     await using simulation = testSimulation();
     const environment = simulation.environment("issuer");

@@ -6,7 +6,7 @@ import { Credential } from "./credential.ts";
 /** The length of every secret's prefix, such as dst_pat_. */
 const PREFIX_LENGTH = 8;
 
-test("create each kind of secret as its prefix before 32 random bytes in canonical base64url, beside its digest", async () => {
+test("create prefixed secrets", async () => {
     // create a secret of each kind
     await using simulation = testSimulation();
     const environment = simulation.environment("credential");

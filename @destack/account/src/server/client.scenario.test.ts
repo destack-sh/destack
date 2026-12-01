@@ -3,12 +3,12 @@ import { eq } from "@destack/db";
 import { Identifier } from "@destack/schema";
 import { RequestId, Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
-import { session } from "../src/object/session.ts";
+import { session } from "../object/session.ts";
 import { KeyPair, Proof, type ProofRequest, PublicKey } from "@destack/identity";
-import { client } from "../src/object/client.ts";
-import { key } from "../src/object/key.ts";
-import accountPackage from "../src/package.ts";
-import { TestAccount, STRANGER_EMAIL } from "../src/test/index.ts";
+import { client } from "../object/client.ts";
+import { key } from "../object/key.ts";
+import accountPackage from "../package.ts";
+import { TestAccount, STRANGER_EMAIL } from "../test/index.ts";
 
 /** The browser's public key of RFC 8291's example subscription. */
 const RFC_8291_KEY =
@@ -36,7 +36,7 @@ function prove(
     return Proof.sign(pair.privateKey, pair.publicKey, subject, now, world, request);
 }
 
-test("register clients with proven keys and revoke them with the sessions linked to them", async () => {
+test("register and revoke clients", async () => {
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn("person@example.com");
     const again = await fixture.signIn("person@example.com");
@@ -318,7 +318,7 @@ test("register clients with proven keys and revoke them with the sessions linked
     });
 });
 
-test("return the first registration of a browser registered twice", async () => {
+test("register a browser once", async () => {
     // register a browser by the id it generated, twice, as a page opening again does
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn("person@example.com");
@@ -337,7 +337,7 @@ test("return the first registration of a browser registered twice", async () => 
     expect(await register()).toEqual(first);
 });
 
-test("refuse a stranger a registered client id", async () => {
+test("refuse a stranger's client id", async () => {
     // register a browser as one person
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn("person@example.com");
@@ -361,7 +361,7 @@ test("refuse a stranger a registered client id", async () => {
     ]);
 });
 
-test("refresh a person's access token once it expires, and keep calling as the person", async () => {
+test("refresh an expired access token", async () => {
     await using fixture = await TestAccount.open();
     const person = await fixture.signIn("person@example.com");
 
