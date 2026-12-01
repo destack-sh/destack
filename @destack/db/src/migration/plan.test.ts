@@ -1,12 +1,25 @@
 import { expect, onTestFinished, refusal, test } from "@destack/test";
-import { defineTable, index, integer, json, sql, text, uniqueIndex } from "../index.ts";
+import {
+    defineTable,
+    index,
+    integer,
+    json,
+    sql,
+    text,
+    uniqueIndex,
+    asc,
+    check,
+    defineDatabase,
+    eq,
+    TABLE,
+    unique,
+} from "../index.ts";
 import { Change } from "../log/change.ts";
 import { PackageVersion } from "@destack/package";
 import { present, schema, Version } from "@destack/schema";
-import { TABLE, type Table } from "../table/table.ts";
+import { type Table } from "../table/table.ts";
 import type { Column } from "../table/column.ts";
 import { qualify } from "../table/namespace.ts";
-import { defineDatabase } from "../declare/database.ts";
 import { mergeStates } from "./merge.ts";
 import { applyPlan } from "./apply.ts";
 import { TestDatabase } from "../test/database.ts";
@@ -15,6 +28,7 @@ import type { TablePlan } from "./plan.ts";
 import { Expression } from "../expression/expression.ts";
 import { ResourceError } from "@destack/resource/error";
 import { testSimulation } from "@destack/test/world";
+import type { DatabaseConnection } from "../database/connection.ts";
 
 /** This package's current release, which the tables migrating to the next release start from. */
 const CURRENT_RELEASE = { package: { ...import.meta.destack.package, version: "2026.10.0" } };
@@ -368,7 +382,7 @@ function triggered(statements: readonly string[], tables: readonly Table[]): str
         .filter((name) => triggers.some((statement) => statement.includes(`"${name}`)));
 }
 
-test("reinstall the triggers of the tables a plan changes alone", async () => {
+test("reinstall changed triggers", async () => {
     // create the tasks, then add the notes beside them
     const database = await open([taskOne, note]);
     await database.migrate([taskOne]);
@@ -480,7 +494,7 @@ function release(tables: readonly Table[]) {
     return defineDatabase({ name: "main", tables });
 }
 
-test("create declared tables once and plan nothing afterwards", async () => {
+test("create tables once", async () => {
     const database = await open([taskOne]);
 
     // create the table, then find the database current
@@ -496,7 +510,7 @@ test("create declared tables once and plan nothing afterwards", async () => {
     ).toEqual([]);
 });
 
-test("write a table's predefined rows in a fresh database, unlogged, and plan nothing afterwards", async () => {
+test("write predefined rows once", async () => {
     const database = await open([unit]);
 
     // create the table and upsert its predefined rows
@@ -535,7 +549,7 @@ test("write a table's predefined rows in a fresh database, unlogged, and plan no
     ).toEqual([]);
 });
 
-test("keep a package's tables once its manager leaves all of them out", async () => {
+test("keep tables a manager leaves", async () => {
     const database = await open([]);
     await database.migrate([labelPlain]);
     await database.migrate([taskOne], { manager: "tasks" });
@@ -568,7 +582,7 @@ test("keep a package's tables once its manager leaves all of them out", async ()
     expect(review(purged)).toEqual([`destructive delete table/${table(taskOne)}: drop table`]);
 });
 
-test("drop a referencing table before the table it references", async () => {
+test("drop referencing tables first", async () => {
     // apply the folders and the pages referencing them, then leave both out of a release keeping the labels
     const database = await open([]);
     await database.migrate([folderTwo, page, labelPlain], { manager: "files" });
@@ -581,7 +595,7 @@ test("drop a referencing table before the table it references", async () => {
     ]);
 });
 
-test("drop tables whose foreign keys reference each other", async () => {
+test("drop mutually referencing tables", async () => {
     // apply the albums and the photos referencing each other, then leave both out of a release keeping the labels
     const database = await open([]);
     await database.migrate([album, photo, labelPlain], { manager: "photos" });
@@ -603,7 +617,7 @@ test("drop tables whose foreign keys reference each other", async () => {
     expect(await database.unapplied([labelPlain])).toEqual([]);
 });
 
-test("refuse taking over a table another manager applied, leaving it as applied", async () => {
+test("refuse foreign managers' tables", async () => {
     // apply the tasks as one manager, then declare them as another
     const database = await open([]);
     await database.migrate([taskOne], { manager: "tasks" });
@@ -620,7 +634,7 @@ test("refuse taking over a table another manager applied, leaving it as applied"
     });
 });
 
-test("drop a column a partial unique index uses, keeping the index's name over another column", async () => {
+test("drop indexed columns safely", async () => {
     // key machines by name among the unrevoked ones, then among the undeleted ones
     const revoked = defineTable(
         "machine",
@@ -666,7 +680,7 @@ test("drop a column a partial unique index uses, keeping the index's name over a
     }).toEqual({ unapplied: [], rows: [{ id: "a", name: "laptop" }] });
 });
 
-test("rename, drop, add and index columns while preserving rows", async () => {
+test("rename drop add and index columns", async () => {
     const database = await open([taskTwo]);
     await database.migrate([taskOne]);
     await database.transaction(
@@ -710,7 +724,7 @@ test("rename, drop, add and index columns while preserving rows", async () => {
     ).toEqual([]);
 });
 
-test("convert rows to a new release and log the converted values", async () => {
+test("convert and log rows", async () => {
     const database = await open([taskThree]);
     await database.migrate([taskTwo]);
     await database.transaction(
@@ -744,7 +758,7 @@ test("convert rows to a new release and log the converted values", async () => {
     ).toEqual([["update", { id: "a" }, "normal", "high"]]);
 });
 
-test("convert a JSON column into an object and log the column's stored value", async () => {
+test("convert JSON columns", async () => {
     // store a workload of the earlier release
     const database = await open([workloadTwo]);
     await database.migrate([workloadOne]);
@@ -772,7 +786,7 @@ test("convert a JSON column into an object and log the column's stored value", a
     });
 });
 
-test("fill a nullable column of any kind with a conversion to null, and refuse it for a required one", async () => {
+test("fill nullable conversions with null", async () => {
     // store a task of the earlier release
     const database = await open([taskListed]);
     await database.migrate([taskTwo]);
@@ -800,7 +814,7 @@ test("fill a nullable column of any kind with a conversion to null, and refuse i
     });
 });
 
-test("drop a column in an edition that assigns nothing, updating no rows", async () => {
+test("drop columns without updates", async () => {
     const database = await open([taskDropped]);
     await database.migrate([taskTwo]);
     await database.transaction(
@@ -825,7 +839,7 @@ test("drop a column in an edition that assigns nothing, updating no rows", async
     });
 });
 
-test("name what the declarations must fix instead of planning", async () => {
+test("name declaration fixes", async () => {
     const database = await open([taskOne]);
     await database.migrate([taskOne]);
     await database.transaction(
@@ -904,7 +918,7 @@ const preferenceConverted = defineTable(
     NEXT_RELEASE,
 );
 
-test("widen column values freely and narrow them only by a conversion", async () => {
+test("widen freely and narrow by conversion", async () => {
     const database = await open([preferenceConverted]);
     await database.migrate([preferenceOne]);
     await database.run(
@@ -953,7 +967,7 @@ const preferenceRewritten = defineTable(
     NEXT_RELEASE,
 );
 
-test("refuse a release changing a row conversion an applied release has", async () => {
+test("refuse changed applied conversions", async () => {
     // apply the conversion to edition 2, then plan a release rewriting it
     const database = await open([preferenceConverted]);
     await database.migrate([preferenceOne]);
@@ -997,7 +1011,7 @@ const layoutSized = defineTable(
     NEXT_RELEASE,
 );
 
-test("refuse requiring a key stored values lack without a conversion, reading rows as stored", async () => {
+test("refuse unconverted required keys", async () => {
     const database = await open([layoutSized]);
     await database.migrate([layoutOne]);
     await database.run(
@@ -1040,7 +1054,7 @@ const preferenceMisconverted = defineTable(
     NEXT_RELEASE,
 );
 
-test("refuse a conversion writing a value its column refuses, leaving the rows as they were", async () => {
+test("refuse invalid conversions", async () => {
     const database = await open([preferenceMisconverted]);
     await database.migrate([preferenceOne]);
     await database.run(
@@ -1079,7 +1093,7 @@ const preferenceReplaced = defineTable(
     NEXT_RELEASE,
 );
 
-test("refuse a conversion from a dropped column writing a value its column refuses", async () => {
+test("refuse invalid dropped conversions", async () => {
     const database = await open([preferenceReplaced]);
     await database.migrate([preferenceOne]);
     await database.run(
@@ -1118,7 +1132,7 @@ const preferenceRebuilt = defineTable(
     CURRENT_RELEASE,
 );
 
-test("convert rows by the conversion a rebuilt release adds, once", async () => {
+test("apply added conversions once", async () => {
     const database = await open([preferenceRebuilt]);
     await database.migrate([preferenceOne]);
     await database.run(
@@ -1152,7 +1166,7 @@ const preferenceStrict = defineTable(
     NEXT_RELEASE,
 );
 
-test("narrow values and require a new column without a default only over a table without rows", async () => {
+test("narrow empty tables only", async () => {
     // change an empty table freely
     const empty = await open([preferenceStrict]);
     await empty.migrate([preferenceOne]);
@@ -1237,7 +1251,7 @@ const issueLevels = defineTable(
     CURRENT_RELEASE,
 );
 
-test("store rows at a table's first edition, then convert them on migrating to its second", async () => {
+test("convert between editions", async () => {
     // store a warning and an error at the first edition
     const first = TestDatabase.edition(issueLevels, 1);
     const database = await open([first]);
@@ -1263,7 +1277,7 @@ test("store rows at a table's first edition, then convert them on migrating to i
     });
 });
 
-test("fill a new required column without a default by its edition's conversion over existing rows", async () => {
+test("fill required columns by conversion", async () => {
     // migrate tasks with rows to a release requiring a priority its conversion derives
     const database = await open([taskRequired]);
     await database.migrate([taskTwo]);
@@ -1338,7 +1352,7 @@ const taskReplaced = defineTable(
     CURRENT_RELEASE,
 );
 
-test("replace a column by a new one its edition's conversion derives from it, in one release", async () => {
+test("replace a column by conversion", async () => {
     // migrate tasks with rows to a release replacing urgent by the priority it converts to
     const database = await open([taskReplaced]);
     await database.migrate([taskTwo]);
@@ -1391,7 +1405,7 @@ const taskLabeled = defineTable(
     CURRENT_RELEASE,
 );
 
-test("convert rows across two new editions, the later reading what the earlier converted", async () => {
+test("convert across two editions", async () => {
     // migrate tasks with rows two editions on, dropping urgent on the way
     const database = await open([taskLabeled]);
     await database.migrate([taskTwo]);
@@ -1433,7 +1447,7 @@ const leaseOwned = defineTable(
     NEXT_RELEASE,
 );
 
-test("fill a new required key column by its edition's conversion over existing rows", async () => {
+test("fill required keys by conversion", async () => {
     // key existing leases by a new owner their conversion fills
     const database = await open([leaseOwned]);
     await database.migrate([leaseOne]);
@@ -1478,7 +1492,7 @@ const preferenceThemed = defineTable(
     NEXT_RELEASE,
 );
 
-test("roll back without contracting what a newer release added, and refuse tables the older release cannot read", async () => {
+test("roll back without contracting", async () => {
     // apply the next release adding a theme column and a theme table, then roll back to the first
     const database = await open([preferenceOne]);
     await database.migrate([preferenceThemed, themeTable]);
@@ -1518,7 +1532,7 @@ test("roll back without contracting what a newer release added, and refuse table
     });
 });
 
-test("rename a table with its state under the new name alone, and forget the state a past rename left under the old name", async () => {
+test("rename tables with state", async () => {
     // rename folders to directories, then add themes, which plans again
     const renamed = await open([folderOne]);
     await renamed.migrate([directoryTable]);
@@ -1559,7 +1573,7 @@ test("rename a table with its state under the new name alone, and forget the sta
     });
 });
 
-test("build, rebuild and drop a table's global indexes by queueing its existing rows, and plan nothing once built", async () => {
+test("build global indexes", async () => {
     // store two members before their table declares a global index
     const database = await open([memberOne, outbox]);
     await database.migrate([memberOne, outbox]);
@@ -1625,7 +1639,7 @@ function indexName(declaration: Table, name: string): string {
     return qualify(declaration[TABLE].package, name);
 }
 
-test("rebuild a table other tables reference, preserving their rows", async () => {
+test("rebuild referenced tables", async () => {
     const database = await open([folderOne, document]);
     await database.migrate([folderOne, document]);
     await database.run(
@@ -1684,7 +1698,7 @@ test("rebuild a table other tables reference, preserving their rows", async () =
     ]);
 });
 
-test("rebuild two tables in one plan, the second after renaming its column", async () => {
+test("rebuild two tables", async () => {
     // store a folder and a task as first released
     const database = await open([folderOne, taskOne]);
     await database.migrate([folderOne, taskOne]);
@@ -1708,7 +1722,7 @@ test("rebuild two tables in one plan, the second after renaming its column", asy
     });
 });
 
-test("rebuild another manager's table with the table it references, keeping its rows", async () => {
+test("rebuild foreign tables", async () => {
     // apply the folders and documents as one manager, and the documents' attachments as another
     const first = [folderOne, document, attachment];
     const database = await open(first);
@@ -1752,7 +1766,7 @@ test("rebuild another manager's table with the table it references, keeping its 
     });
 });
 
-test("report a failing migration with the statement that failed", async () => {
+test("report failing statements", async () => {
     const database = await open([labelPlain]);
     await database.migrate([labelPlain]);
     const name = sql.relation(table(labelPlain));
@@ -1775,7 +1789,7 @@ test("report a failing migration with the statement that failed", async () => {
     ]);
 });
 
-test("make a column unique and enforce it", async () => {
+test("enforce new unique columns", async () => {
     const database = await open([labelPlain]);
     await database.migrate([labelPlain]);
 
@@ -1811,7 +1825,7 @@ test("make a column unique and enforce it", async () => {
     expect(await database.all(sql`SELECT id, code FROM ${name}`)).toEqual([{ id: "a", code: "x" }]);
 });
 
-test("plan the union of declarations sharing a database", async () => {
+test("plan shared declarations", async () => {
     const database = await open([taskOne]);
 
     // create a shared table once
@@ -1834,7 +1848,7 @@ test("plan the union of declarations sharing a database", async () => {
     ]);
 });
 
-test("expand for two running releases, bridge a renamed column, then contract", async () => {
+test("expand bridge and contract", async () => {
     const database = await open([taskOne]);
     await database.migrate([taskOne]);
     await database.transaction(
@@ -1924,7 +1938,7 @@ test("expand for two running releases, bridge a renamed column, then contract", 
     ]);
 });
 
-test("name declared tables a database has not applied", async () => {
+test("list unapplied tables", async () => {
     const database = await open([taskOne]);
     const declared = defineDatabase({
         name: "main",
@@ -1937,7 +1951,7 @@ test("name declared tables a database has not applied", async () => {
     expect(await declared.check(database)).toEqual([]);
 });
 
-test("add foreign keys to local tables and leave references elsewhere logical", async () => {
+test("add local foreign keys", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -1965,7 +1979,7 @@ test("add foreign keys to local tables and leave references elsewhere logical", 
     ]);
 });
 
-test("let replicas leave out the sensitive columns their log never records", () => {
+test("omit sensitive replica columns", () => {
     // declare a required secret beside a required name
     const credential = defineTable(
         "credential",
@@ -1997,7 +2011,7 @@ test("let replicas leave out the sensitive columns their log never records", () 
     ]);
 });
 
-test("declare a replicated table unique among its home rows, without foreign keys", () => {
+test("key replicated tables by home", () => {
     // declare a list whose items reference it, both replicated by a reader
     const list = defineTable(
         "list",
@@ -2048,7 +2062,7 @@ test("declare a replicated table unique among its home rows, without foreign key
     ]);
 });
 
-test("refuse an applied state in a format this release no longer reads, listing its table and database", async () => {
+test("refuse unreadable applied states", async () => {
     // apply the tasks, then store their state with columns no release reads
     const database = await open([taskOne]);
     await database.migrate([taskOne]);
@@ -2084,7 +2098,7 @@ test("refuse an applied state in a format this release no longer reads, listing 
     ]);
 });
 
-test("describe one package's tables as the whole database describes them", async () => {
+test("describe one package's tables", async () => {
     // describe the attachments placed beside the documents they reference
     const tables = [folderTwo, document, attachment];
     const owner = attachment[TABLE].package.id;
@@ -2092,4 +2106,256 @@ test("describe one package's tables as the whole database describes them", async
     expect(declareState(tables, TestDatabase.target(), { packages: [owner] })).toEqual(
         whole.filter((state) => state.package.id === owner),
     );
+});
+
+/** Installs of stacks with their arguments, the home's beside replicas of other homes'. */
+const install = defineTable(
+    "replicated_install",
+    {
+        /** The install's identifier. */
+        id: text("id").primaryKey(),
+        /** The space storing the install. */
+        scope: text("scope").notNull(),
+        /** The exported stack, absent for an application. */
+        export: text("export"),
+        /** The stack's arguments, which a replica receives masked. */
+        parameters: text("parameters"),
+    },
+    {
+        log: {},
+        constraints: () => [
+            check("replicated_install_stack", {
+                OR: [
+                    { export: { isNotNull: true }, parameters: { isNotNull: true } },
+                    { export: { isNull: true }, parameters: { isNull: true } },
+                ],
+            }),
+        ],
+    },
+);
+
+/** Tags pointing at versions, the home's beside replicas of other homes'. */
+const tag = defineTable(
+    "replicated_tag",
+    {
+        /** The tag's identifier. */
+        id: text("id").primaryKey(),
+        /** The space storing the tag. */
+        scope: text("scope").notNull(),
+        /** The package with the tag. */
+        parentId: text("parent_id").notNull(),
+        /** The tag's name. */
+        name: text("name").notNull(),
+        /** The version the tag points at. */
+        version: text("version").notNull(),
+    },
+    { log: {}, constraints: (row) => [unique("replicated_tag_name").on(row.parentId, row.name)] },
+);
+
+/** Packages, which only the home stores. */
+const parcel = defineTable("replicated_package", {
+    /** The package's identifier. */
+    id: text("id").primaryKey(),
+});
+
+/** Releases of packages, the home's beside replicas of other homes'. */
+const releaseTable = defineTable(
+    "replicated_release",
+    {
+        /** The release's identifier. */
+        id: text("id").primaryKey(),
+        /** The space storing the release. */
+        scope: text("scope").notNull(),
+        /** The released package, whose deletion deletes the home's releases. */
+        parentId: text("parent_id")
+            .notNull()
+            .references(() => parcel.id, { onDelete: "cascade" }),
+        /** The released version. */
+        version: text("version").notNull(),
+    },
+    { log: {} },
+);
+
+/** Pins of releases' packages, the home's beside replicas of other homes'. */
+const pin = defineTable(
+    "replicated_pin",
+    {
+        /** The pin's identifier. */
+        id: text("id").primaryKey(),
+        /** The space storing the pin. */
+        scope: text("scope").notNull(),
+        /** The pinned package, which the home's pins keep from deletion. */
+        packageId: text("package_id")
+            .notNull()
+            .references(() => parcel.id),
+    },
+    { log: {} },
+);
+
+test("constrain home rows only", async () => {
+    // store packages here, and replicate releases and pins that reference them
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            tables: [parcel],
+            replicated: [releaseTable, pin, install],
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const write = (run: (transaction: DatabaseConnection) => PromiseLike<unknown>) =>
+        database.transaction(async (transaction) => {
+            await run(transaction);
+        });
+
+    // release two packages here, pin one, and copy another home's release and pin of both
+    await write((transaction) =>
+        transaction.insert(parcel).values([{ id: "notes" }, { id: "tasks" }]),
+    );
+    await write((transaction) =>
+        transaction
+            .insert(releaseTable)
+            .values([{ id: "r1", scope: "home", parentId: "notes", version: "1.0.0" }]),
+    );
+    await write((transaction) =>
+        transaction.insert(pin).values([{ id: "p1", scope: "home", packageId: "tasks" }]),
+    );
+    await write((transaction) =>
+        transaction.log.asReplica(async () => {
+            await transaction.upsert(releaseTable, [
+                { id: "u1", scope: "other", parentId: "notes", version: "9.0.0" },
+            ]);
+            await transaction.upsert(pin, [{ id: "u2", scope: "other", packageId: "notes" }]);
+        }),
+    );
+
+    // refuse a home release without a version, and copy a replica's without one
+    const releases = sql.relation(releaseTable[TABLE].sqlName);
+    const missing = await refusal(() =>
+        write((transaction) =>
+            transaction.run(
+                sql`INSERT INTO ${releases} (id, scope, parent_id) VALUES ('r2', 'home', 'notes')`,
+            ),
+        ),
+    );
+    await write((transaction) =>
+        transaction.log.asReplica(() =>
+            transaction.run(
+                sql`INSERT INTO ${releases} (id, scope, parent_id, is_replica) VALUES ('u3', 'other', 'tasks', 1)`,
+            ),
+        ),
+    );
+
+    // refuse a home install of a stack without its arguments, and copy a replica's, whose arguments its home masks
+    const unchecked = await refusal(() =>
+        write((transaction) =>
+            transaction.insert(install).values([{ id: "i1", scope: "home", export: "./stack" }]),
+        ),
+    );
+    await write((transaction) =>
+        transaction.log.asReplica(() =>
+            transaction.upsert(install, [{ id: "i2", scope: "other", export: "./stack" }]),
+        ),
+    );
+
+    // delete the released package, and refuse deleting the pinned one
+    await write((transaction) => transaction.delete(parcel).where(eq(parcel.id, "notes")));
+    const pinned = await refusal(() =>
+        write((transaction) => transaction.delete(parcel).where(eq(parcel.id, "tasks"))),
+    );
+
+    // expect the home's release of the deleted package gone, and every replica kept
+    const stored = await database
+        .select({ id: releaseTable.id })
+        .from(releaseTable)
+        .orderBy(asc(releaseTable.id));
+    const pins = await database.select({ id: pin.id }).from(pin).orderBy(asc(pin.id));
+    const installs = await database.select({ id: install.id }).from(install);
+    expect({ missing, unchecked, pinned, stored, pins, installs }).toEqual({
+        missing: ["BAD_REQUEST", "RECORD_INVALID", "record is invalid: it fails a declared check"],
+        unchecked: [
+            "BAD_REQUEST",
+            "RECORD_INVALID",
+            "record is invalid: it fails a declared check",
+        ],
+        pinned: [
+            "PRECONDITION_FAILED",
+            "REFERENCE_BLOCKED",
+            "cannot change the record: the change would leave a reference to a missing record",
+        ],
+        stored: [{ id: "u1" }, { id: "u3" }],
+        pins: [{ id: "p1" }, { id: "u2" }],
+        installs: [{ id: "i2" }],
+    });
+});
+
+test("key home rows uniquely", async () => {
+    // replicate tags into a database that writes its own
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({ name: "main", tables: [], replicated: [tag] }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const write = (run: (transaction: DatabaseConnection) => PromiseLike<unknown>) =>
+        database.transaction(async (transaction) => {
+            await run(transaction);
+        });
+
+    // tag a version, then move the tag by its unique key
+    await write((transaction) =>
+        transaction
+            .insert(tag)
+            .values([
+                { id: "t1", scope: "home", parentId: "notes", name: "latest", version: "1.0.0" },
+            ]),
+    );
+    await write((transaction) =>
+        transaction
+            .insert(tag)
+            .values([
+                { id: "t2", scope: "home", parentId: "notes", name: "latest", version: "1.1.0" },
+            ])
+            .onConflictDoUpdate({ target: [tag.parentId, tag.name], set: { version: "1.1.0" } }),
+    );
+
+    // refuse a second home tag of one name
+    const duplicate = await refusal(() =>
+        write((transaction) =>
+            transaction.insert(tag).values([
+                {
+                    id: "t3",
+                    scope: "home",
+                    parentId: "notes",
+                    name: "latest",
+                    version: "1.0.0",
+                },
+            ]),
+        ),
+    );
+
+    // copy another home's tag of the same name
+    await write((transaction) =>
+        transaction.log.asReplica(() =>
+            transaction.upsert(tag, [
+                { id: "u1", scope: "other", parentId: "notes", name: "latest", version: "9.0.0" },
+            ]),
+        ),
+    );
+
+    // expect the home's duplicate refused and the replica kept beside the home's moved tag
+    const tags = await database
+        .select({ id: tag.id, version: tag.version })
+        .from(tag)
+        .orderBy(asc(tag.id));
+    expect({ duplicate, tags }).toEqual({
+        duplicate: ["CONFLICT", "ROW_EXISTS", "a record with the same unique key already exists"],
+        tags: [
+            { id: "t1", version: "1.1.0" },
+            { id: "u1", version: "9.0.0" },
+        ],
+    });
 });

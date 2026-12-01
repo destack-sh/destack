@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { channelHub } from "./channel.ts";
 
-test("deliver a message to the other parties of its channel's name alone", async () => {
+test("deliver to other parties", async () => {
     // join two parties on each of two names
     const join = channelHub<string>();
     const received: string[] = [];

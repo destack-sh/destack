@@ -193,7 +193,7 @@ function running(loop: ControlLoop): void {
     });
 }
 
-test("reconcile the pending rows listed at the start and those a change makes pending, leaving the rest alone, and a refused key until its next change", async () => {
+test("reconcile pending rows", async () => {
     // record an open job, a done one and a refused one
     await using simulation = testSimulation();
     const { database, write, telemetry } = await openJobs(simulation);
@@ -257,7 +257,7 @@ test("reconcile the pending rows listed at the start and those a change makes pe
     ]);
 });
 
-test("report what made each pass's key due, and link the pass to the span of the transaction whose change did", async () => {
+test("report why keys are due", async () => {
     // record a job open at the start
     await using simulation = testSimulation();
     const { database, write, recorded } = await openJobs(simulation);
@@ -312,7 +312,7 @@ test("report what made each pass's key due, and link the pass to the span of the
     ]);
 });
 
-test("reconcile a waiting row once its time comes due, waking at the earliest one and setting the host's alarm there", async () => {
+test("reconcile when time comes due", async () => {
     // record jobs due later, one already due, and a done one never due
     const simulation = testSimulation();
     const { database, write } = await openJobs(simulation);
@@ -379,7 +379,7 @@ test("reconcile a waiting row once its time comes due, waking at the earliest on
     });
 });
 
-test("reconcile every pending row under one key when a controller groups by no field, listed at the start and on a change", async () => {
+test("reconcile ungrouped rows together", async () => {
     // record two open jobs before the start
     await using simulation = testSimulation();
     const { database, write } = await openJobs(simulation);
@@ -422,7 +422,7 @@ test("reconcile every pending row under one key when a controller groups by no f
     await waitEqual(simulation, () => batches, [["first", "second"], ["third"]]);
 });
 
-test("compare a microsecond field to the loop's time a window earlier, waking as each row leaves the window", async () => {
+test("compare microsecond windows", async () => {
     // record jobs due in microseconds, one past the window and one inside it
     const simulation = testSimulation();
     const { database, write } = await openJobs(simulation);
@@ -467,7 +467,7 @@ test("compare a microsecond field to the loop's time a window earlier, waking as
     ]);
 });
 
-test("wake the jobs a relation reaches from a watched table's changed row", async () => {
+test("wake by relation", async () => {
     // record an open job in each of two spaces, and relate a note to its space's jobs
     await using simulation = testSimulation();
     const { database } = await openJobs(simulation);
@@ -513,7 +513,7 @@ test("wake the jobs a relation reaches from a watched table's changed row", asyn
     });
 });
 
-test("wake only the jobs whose stored condition a watched table's changed row matches", async () => {
+test("wake by stored condition", async () => {
     // record two waiting jobs in one space, each waiting for a note of its own name
     await using simulation = testSimulation();
     const { database } = await openJobs(simulation, [waiter, note, lock]);
@@ -559,7 +559,7 @@ test("wake only the jobs whose stored condition a watched table's changed row ma
     expect(reconciled).toEqual(["second"]);
 });
 
-test("refuse a condition comparing now anywhere but a field's upper bound at its top", async () => {
+test("refuse misplaced now comparisons", async () => {
     await using simulation = testSimulation();
     const { database } = await openJobs(simulation);
     const declare = (when: Controller<typeof job>["when"]) => () =>
@@ -579,7 +579,7 @@ test("refuse a condition comparing now anywhere but a field's upper bound at its
     );
 });
 
-test("reconcile a row once the time in one of its condition's OR branches comes", async () => {
+test("reconcile at an OR branch's time", async () => {
     // keep a done job due in a minute, pending while open or once due
     await using simulation = testSimulation();
     const { database, world, write } = await openJobs(simulation);
@@ -617,7 +617,7 @@ test("reconcile a row once the time in one of its condition's OR branches comes"
     expect({ before, after: reconciled }).toEqual({ before: [], after: [60_000] });
 });
 
-test("select the jobs a watched table's change names", async () => {
+test("select jobs by change", async () => {
     // record an open job in each of two spaces
     await using simulation = testSimulation();
     const { database } = await openJobs(simulation);
@@ -657,7 +657,7 @@ test("select the jobs a watched table's change names", async () => {
     expect(reconciled.toSorted()).toEqual(["first", "first", "second"]);
 });
 
-test("wake a watch on an observation only when it observes, and on a desired change always", async () => {
+test("wake observations selectively", async () => {
     // record a job of a space, and an order there whose watches select it
     await using simulation = testSimulation();
     const { database } = await openJobs(simulation, [job, note, order, lock]);
@@ -729,7 +729,7 @@ test("wake a watch on an observation only when it observes, and on a desired cha
     }).toEqual({ observation: [0, 1], desired: [1, 1] });
 });
 
-test("capture a key failing transiently only once its retries last past the window, and any other failure at once", async () => {
+test("capture lasting transient failures", async () => {
     // record three open jobs
     const simulation = testSimulation();
     const { database, write, telemetry } = await openJobs(simulation);
@@ -808,7 +808,7 @@ test("capture a key failing transiently only once its retries last past the wind
     });
 });
 
-test("retry a transient failure after the wait it asks, else after the backoff", async () => {
+test("retry after the asked wait", async () => {
     // fail "asked" with a retry after a second and "unasked" without one, each until its third attempt
     const simulation = testSimulation();
     const { database, write } = await openJobs(simulation);
@@ -857,7 +857,7 @@ test("retry a transient failure after the wait it asks, else after the backoff",
     ]);
 });
 
-test("retry a failure a controller declares no outcome for after the backoff, capturing it once, and leave a declared refusal", async () => {
+test("retry undeclared failures", async () => {
     // throw a TypeError for "defect" until its third attempt, and refuse "refused" for good
     const simulation = testSimulation();
     const { database, write, telemetry } = await openJobs(simulation);
@@ -915,7 +915,7 @@ test("retry a failure a controller declares no outcome for after the backoff, ca
     });
 });
 
-test("reconcile keys up to a controller's concurrency, never one key twice at once", async () => {
+test("cap key concurrency", async () => {
     // record three open jobs
     await using simulation = testSimulation();
     const { database, write } = await openJobs(simulation);
@@ -973,7 +973,7 @@ test("reconcile keys up to a controller's concurrency, never one key twice at on
     expect(most).toBe(2);
 });
 
-test("lock each key to one instance of several sharing a database, handing it over once its holder stops", async () => {
+test("lock keys across instances", async () => {
     // run two instances of the loop over two connections to one database
     await using simulation = testSimulation();
     const { storage, database, write } = await openJobs(simulation);
@@ -1016,7 +1016,7 @@ test("lock each key to one instance of several sharing a database, handing it ov
     await expect.poll(() => reconciled).toEqual([holder, holder === "first" ? "second" : "first"]);
 });
 
-test("follow a key while its rows stay pending, stopping it once they leave or the loop stops", async () => {
+test("follow pending keys", async () => {
     // record two open jobs
     await using simulation = testSimulation();
     const { database, write } = await openJobs(simulation);
@@ -1062,7 +1062,7 @@ test("follow a key while its rows stay pending, stopping it once they leave or t
     ]);
 });
 
-test("capture a follow that fails while its key stays pending", async () => {
+test("capture failing follows", async () => {
     // record an open job
     await using simulation = testSimulation();
     const { database, write, telemetry } = await openJobs(simulation);
@@ -1086,7 +1086,7 @@ test("capture a follow that fails while its key stays pending", async () => {
     expect(takeFailures(telemetry)).toEqual(['{"id":"refused"}: refused']);
 });
 
-test("take a cursor's changes past its checkpoint, those before the start and those committed later, each once", async () => {
+test("take cursor changes once", async () => {
     // append a note in space a and one in b before the start
     await using simulation = testSimulation();
     const { database } = await openJobs(simulation, [note, lock]);
@@ -1128,7 +1128,7 @@ test("take a cursor's changes past its checkpoint, those before the start and th
     expect(taken).toEqual(["a/first", "b/other", "a/second", "b/again"]);
 });
 
-test("take a cursor's changes once its first untaken one is a batch old, at the start and as they commit", async () => {
+test("take cursor batches by age", async () => {
     // place the cursor and append a note before the start
     const simulation = testSimulation();
     const { database } = await openJobs(simulation, [note, lock]);
@@ -1178,7 +1178,7 @@ test("take a cursor's changes once its first untaken one is a batch old, at the 
     expect(taken).toEqual([50, 110]);
 });
 
-test("project every key at the first start, then only the keys the changes past the loop's position touch, across restarts", async () => {
+test("project changed keys across restarts", async () => {
     // record notes in two spaces before the first start
     await using simulation = testSimulation();
     const { database } = await openJobs(simulation, [note, lock]);
@@ -1243,7 +1243,7 @@ test("project every key at the first start, then only the keys the changes past 
     });
 });
 
-test("project a key again that was running when the loop stopped", async () => {
+test("reproject interrupted keys", async () => {
     // record a note, and project its space until the loop stops the first time
     await using simulation = testSimulation();
     const { database } = await openJobs(simulation, [note, lock]);
@@ -1304,7 +1304,7 @@ test("project a key again that was running when the loop stopped", async () => {
     expect({ held, resumed }).toEqual({ held: ["b"], resumed: ["b"] });
 });
 
-test("list a projection kept in the process at each start, beside one continuing from the position", async () => {
+test("list in-process projections", async () => {
     // record a note, and project its space into rows and into the process
     await using simulation = testSimulation();
     const { database } = await openJobs(simulation, [note, lock]);
@@ -1345,7 +1345,7 @@ test("list a projection kept in the process at each start, beside one continuing
     });
 });
 
-test("replay a late set's projection from the position", async () => {
+test("replay late projections", async () => {
     // place the position
     await using simulation = testSimulation();
     const { database } = await openJobs(simulation, [note, lock]);
@@ -1407,7 +1407,7 @@ test("replay a late set's projection from the position", async () => {
     expect({ before, after }).toEqual({ before: [], after: ["b"] });
 });
 
-test("save a set's position once an interval while running, and at a stop that owes nothing", async () => {
+test("save positions periodically", async () => {
     // project the spaces with notes, saving the position at most once a minute
     await using simulation = testSimulation();
     const { database } = await openJobs(simulation, [note, lock]);
@@ -1451,7 +1451,7 @@ test("save a set's position once an interval while running, and at a stop that o
     });
 });
 
-test("continue a stopped loop's projections in the next loop of the process, listing its controllers again", async () => {
+test("continue projections in the next loop", async () => {
     // reconcile open jobs, leaving the kept one open, and project the spaces with notes
     await using simulation = testSimulation();
     const { database } = await openJobs(simulation, [note, job, lock]);
@@ -1538,7 +1538,7 @@ test("continue a stopped loop's projections in the next loop of the process, lis
     });
 });
 
-test("wake a row at its earliest OR branch's time, a branch with a missing time leaving it", async () => {
+test("wake at the earliest branch", async () => {
     // keep jobs pending once done and due, or due a moment later when early
     await using simulation = testSimulation();
     const { database, world } = await openJobs(simulation, [ticket, job, lock]);
@@ -1594,7 +1594,7 @@ test("wake a row at its earliest OR branch's time, a branch with a missing time 
     ]);
 });
 
-test("delete a table's rows once their expiry passes", async () => {
+test("delete expired rows", async () => {
     // store a challenge expiring now and one expiring in a minute
     await using simulation = testSimulation();
     const { database, world } = await openJobs(simulation, [challenge, lock]);
@@ -1627,7 +1627,7 @@ test("delete a table's rows once their expiry passes", async () => {
     expect({ first, second }).toEqual({ first: ["fresh"], second: [] });
 });
 
-test("list a controller of an unlogged table again after a commit to its table", async () => {
+test("relist after unlogged commits", async () => {
     // reconcile open tickets of an unlogged table
     await using simulation = testSimulation();
     const { database } = await openJobs(simulation, [ticket, lock]);
@@ -1653,7 +1653,7 @@ test("list a controller of an unlogged table again after a commit to its table",
     await waitEqual(simulation, () => reconciled, ["first"]);
 });
 
-test("take a cursor once more after a commit to an unlogged table it reads, then go idle", async () => {
+test("take a cursor after unlogged commits", async () => {
     // count the takes of a cursor over notes and unlogged tickets
     await using simulation = testSimulation();
     const { database } = await openJobs(simulation, [note, ticket, lock]);
@@ -1679,7 +1679,7 @@ test("take a cursor once more after a commit to an unlogged table it reads, then
     expect(takes).toBe(before + 1);
 });
 
-test("project every key again once the changes past the loop's position were compacted while stopped", async () => {
+test("reproject after compaction", async () => {
     // project the spaces with notes, resuming from the loop's position
     await using simulation = testSimulation();
     const { database, world } = await openJobs(simulation, [note, lock]);
@@ -1732,7 +1732,7 @@ test("project every key again once the changes past the loop's position were com
     expect(projected.toSorted()).toEqual(["a", "b"]);
 });
 
-test("select a reloaded table's changes by its name, reading pending rows through a table defined anew", async () => {
+test("select reloaded tables by name", async () => {
     // reconcile open jobs read through a table a module loaded again defined
     await using simulation = testSimulation();
     const { database, write } = await openJobs(simulation);
@@ -1756,7 +1756,7 @@ test("select a reloaded table's changes by its name, reading pending rows throug
     await waitEqual(simulation, () => reconciled, ["first"]);
 });
 
-test("spend no statement on commits to tables no controller reads", async () => {
+test("skip unread tables", async () => {
     // reconcile open jobs, and commit notes no controller reads
     await using simulation = testSimulation();
     const { database } = await openJobs(simulation);
@@ -1793,7 +1793,7 @@ test("spend no statement on commits to tables no controller reads", async () => 
     expect(statements).toBe(2 * NOTE_COMMITS);
 });
 
-test("run timers between the reconciliations of a synchronous database, one key per turn", async () => {
+test("run timers between reconciliations", async () => {
     const { clock } = testHost();
     const storage = await TestDatabase.create([queuedJob, lock], {
         environment: testHost(),

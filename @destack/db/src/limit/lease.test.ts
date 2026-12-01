@@ -14,7 +14,7 @@ async function open() {
     return storage.database;
 }
 
-test("take over a lease at the next epoch once it lapses, refusing the old holder until it lapses again", async () => {
+test("take over lapsed leases", async () => {
     const database = await open();
     const acquire = (holder: string, duration: number, at: number) =>
         Lease.acquire(database, {
@@ -42,7 +42,7 @@ test("take over a lease at the next epoch once it lapses, refusing the old holde
     ]);
 });
 
-test("reuse the holder's lease without writing while two thirds of it remain, and renew it once a third passed", async () => {
+test("renew after a third", async () => {
     const database = await open();
     const acquire = (at: number) =>
         Lease.acquire(database, {
@@ -61,7 +61,7 @@ test("reuse the holder's lease without writing while two thirds of it remain, an
     ]);
 });
 
-test("lease a key to as many holders as it has slots, a released slot to the next holder", async () => {
+test("lease slots to holders", async () => {
     const database = await open();
     const acquire = (holder: string) =>
         Lease.acquire(database, {
@@ -85,7 +85,7 @@ test("lease a key to as many holders as it has slots, a released slot to the nex
     ]);
 });
 
-test("release every key a holder has, leaving other holders'", async () => {
+test("release a holder's keys", async () => {
     const database = await open();
     const acquire = (holder: string, key: string) =>
         Lease.acquire(database, { name: "job", key, holder, duration: 100, now: TEST_START });
@@ -99,7 +99,7 @@ test("release every key a holder has, leaving other holders'", async () => {
     expect(rows).toEqual([{ key: "c", holder: "second" }]);
 });
 
-test("read when a key's taken slots lapse, the latest of them, and none once they lapsed", async () => {
+test("read slot lapses", async () => {
     const database = await open();
     const request = { name: "job", key: "shared" };
 

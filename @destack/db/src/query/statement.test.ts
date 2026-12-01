@@ -39,7 +39,7 @@ function ranked(rows: readonly Record<string, unknown>[]) {
     return rows.map((row) => RANKED.parse(row));
 }
 
-test("run a statement rendered once with each run's values", async () => {
+test("rerun rendered statements", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -71,7 +71,7 @@ test("run a statement rendered once with each run's values", async () => {
     ]);
 });
 
-test("select a JSON array's strings in their order, on every dialect", async () => {
+test("select JSON strings in order", async () => {
     // keep one row with an array of strings
     const world = testSimulation().environment("test");
     const storage = await TestDatabase.create([item], { environment: world, isMigrated: true });

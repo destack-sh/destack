@@ -48,7 +48,7 @@ function pick<Value>(values: readonly Value[], seed: { value: number }): Value {
     return picked;
 }
 
-test("sort and page rows alike in SQL and in memory", async () => {
+test("sort and page alike", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 

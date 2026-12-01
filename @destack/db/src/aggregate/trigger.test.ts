@@ -1,7 +1,7 @@
 import { expect, onTestFinished, test } from "@destack/test";
-import { TestDatabase } from "../../test/database.ts";
-import { asc, eq } from "../../index.ts";
-import { archive, item, list, lists, plainItem } from "./fixture.ts";
+import { TestDatabase } from "../test/database.ts";
+import { asc, eq } from "../index.ts";
+import { archive, item, list, lists, plainItem } from "./test/fixture.ts";
 import { testSimulation } from "@destack/test/world";
 
 /** Open a migrated database with lists and their items. */
@@ -15,7 +15,7 @@ async function open() {
     return storage.database;
 }
 
-test("maintain counts, sums and maximums of the rows referencing each row", async () => {
+test("maintain counts sums and maximums", async () => {
     const database = await open();
     const read = async () =>
         (
@@ -72,7 +72,7 @@ test("maintain counts, sums and maximums of the rows referencing each row", asyn
     ]);
 });
 
-test("compute declared aggregates afresh over the rows present", async () => {
+test("compute aggregates afresh", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -104,7 +104,7 @@ test("compute declared aggregates afresh over the rows present", async () => {
     expect(await read()).toEqual([[1, 1, 3, 3]]);
 });
 
-test("maintain an aggregate the target table declares over another table's rows", async () => {
+test("maintain cross-table aggregates", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 

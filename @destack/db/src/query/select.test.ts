@@ -84,14 +84,14 @@ async function open() {
     return storage.database;
 }
 
-test("read back every column kind as written", async () => {
+test("roundtrip every column kind", async () => {
     const database = await open();
     await database.insert(sample).values(row);
 
     expect(await database.select().from(sample)).toEqual([row]);
 });
 
-test("refuse a stored identifier of another type, which no database check catches", async () => {
+test("refuse foreign identifiers", async () => {
     // store a row, then rewrite its identifier past the column's validation
     const database = await open();
     await database.insert(sample).values(row);
@@ -109,7 +109,7 @@ test("refuse a stored identifier of another type, which no database check catche
     expect(refused).toBe(`the database returned '${other}' for a 'sample' identifier`);
 });
 
-test("key joined rows by their table names", async () => {
+test("key joins by table", async () => {
     const database = await open();
     const second = SampleId.parse("sample-01996ab0-0000-7000-8000-000000000002");
     await database.insert(sample).values([row, { ...row, id: second }]);
@@ -127,7 +127,7 @@ test("key joined rows by their table names", async () => {
     ]);
 });
 
-test("group rows by a selected expression's name, its bound values bound once per use", async () => {
+test("group by expression", async () => {
     const database = await open();
     const second = SampleId.parse("sample-01996ab0-0000-7000-8000-000000000002");
     const third = SampleId.parse("sample-01996ab0-0000-7000-8000-000000000003");

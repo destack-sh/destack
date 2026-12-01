@@ -3,11 +3,10 @@ import { type Channel, type ChannelListener, type Commit, DELIVERED } from "../c
 import { present } from "@destack/schema";
 import { CommitWatch } from "./watch.ts";
 import { TelemetryScope } from "@destack/telemetry";
-import type {} from "@destack/package/import-meta";
 import { Telemetry } from "@destack/environment";
 import { testHost } from "@destack/test/host";
 
-test("announce a commit's tables the database leaves unannounced, nothing when it announces them all, and every table a script changed", () => {
+test("announce unannounced tables", () => {
     // watch commits on a channel recording what the connection announces
     const announced: Commit[] = [];
     const channel: Channel<Commit> = {
@@ -30,7 +29,7 @@ test("announce a commit's tables the database leaves unannounced, nothing when i
     ]);
 });
 
-test("drop the echo of an own commit made before listening settles, waking on another writer's", async () => {
+test("drop own commit echoes", async () => {
     // watch commits on a channel whose delivery the test drives
     let listening: ChannelListener<Commit> | undefined;
     const channel: Channel<Commit> = {

@@ -22,7 +22,7 @@ const folder = defineTable(
 /** Notes, which this package declares. */
 const note = defineTable("note", { id: text("id").primaryKey() });
 
-test("drop repeated tables, and refuse a table both declared and replicated", () => {
+test("drop repeated tables", () => {
     // store the notes and replicate the users and folders, listing notes and users twice
     const database = defineDatabase({
         name: "main",
@@ -45,7 +45,7 @@ test("drop repeated tables, and refuse a table both declared and replicated", ()
     ).toThrow(new TypeError("duplicate SQL table: 'destack__db__user'"));
 });
 
-test("decide replicated tables on a connection by its declaration, and none over bare tables", async () => {
+test("decide replicated tables", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 

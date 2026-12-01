@@ -170,7 +170,7 @@ function urgent(id: string, archivedAt: number | null) {
     return { id, scope: "board", folder: null, name: "urgent", archivedAt };
 }
 
-test("commit a transaction's changes, seeing its writes through its overlay, recording each row's first and last image and leaving rows it put back unchanged", async () => {
+test("commit with overlay images", async () => {
     const { database, base } = await open();
 
     // read and write through the transaction's view
@@ -239,7 +239,7 @@ test("commit a transaction's changes, seeing its writes through its overlay, rec
     });
 });
 
-test("commit several rows changing the same columns in one grouped update", async () => {
+test("group same-column updates", async () => {
     const { database, base } = await open();
 
     // change the priority of two rows in one transaction
@@ -263,7 +263,7 @@ test("commit several rows changing the same columns in one grouped update", asyn
     ]);
 });
 
-test("touch a merged read set with a change of either set's reads", async () => {
+test("touch merged read sets", async () => {
     const { database, base } = await open();
 
     // read one task by key and scan the archive into two sets, then merge the second into the first
@@ -297,7 +297,7 @@ test("touch a merged read set with a change of either set's reads", async () => 
     expect(changes.map((change) => merged.touches(change))).toEqual([true, true, false]);
 });
 
-test("count each write of a change set to some tables, two of one row among them", () => {
+test("count writes per table", () => {
     // write a row twice and another once
     const writes = new ChangeSet();
     const row = { id: "h", scope: "inbox", priority: 1 };
@@ -312,7 +312,7 @@ test("count each write of a change set to some tables, two of one row among them
     });
 });
 
-test("refuse a transaction another commit raced on a row it read or a row its scan selects, and commit one whose reads no commit touched", async () => {
+test("refuse raced reads", async () => {
     const { database, base } = await open();
 
     // read one row by key, scan the inbox, and read the archive apart
@@ -375,7 +375,7 @@ test("refuse a transaction another commit raced on a row it read or a row its sc
     ]);
 });
 
-test("read a transaction's rows with its writes in order up to a limit, count them, and commit its records beside its changes", async () => {
+test("read and count own writes", async () => {
     const { database } = await open();
 
     // write through the transaction and read the inbox with its writes
@@ -418,7 +418,7 @@ test("read a transaction's rows with its writes in order up to a limit, count th
     });
 });
 
-test("show only logged columns in a transaction's images and its view, committed or written", async () => {
+test("show logged columns only", async () => {
     // run in a world of its own
     const simulation = testSimulation();
     const world = simulation.environment("test");
@@ -467,7 +467,7 @@ test("show only logged columns in a transaction's images and its view, committed
     });
 });
 
-test("drop a failed step's writes and records as a savepoint does, leaving the writes before it", async () => {
+test("drop a failed step's writes", async () => {
     const { database } = await open();
 
     // write once, then fail a step that writes and records
@@ -498,7 +498,7 @@ test("drop a failed step's writes and records as a savepoint does, leaving the w
     });
 });
 
-test("commit the last record of a key alone, and the earlier one once a savepoint drops the later", async () => {
+test("commit the last record per key", async () => {
     const { database } = await open();
 
     // record a key twice, then a third time in a failed step
@@ -519,7 +519,7 @@ test("commit the last record of a key alone, and the earlier one once a savepoin
     expect(recorded.map((row) => row.id).toSorted()).toEqual(["other", "second"]);
 });
 
-test("prepare the first participant of a key once before the commit, its writes committing with the transaction's, and confirm it", async () => {
+test("prepare and confirm participants", async () => {
     const { database } = await open();
     const calls: string[] = [];
 
@@ -557,7 +557,7 @@ test("prepare the first participant of a key once before the commit, its writes 
     });
 });
 
-test("cancel the prepared participants once a later one refuses the commit, committing nothing", async () => {
+test("cancel prepared participants", async () => {
     const { database } = await open();
     const calls: string[] = [];
 
@@ -591,7 +591,7 @@ test("cancel the prepared participants once a later one refuses the commit, comm
     });
 });
 
-test("refuse a write sharing a unique key with a committed row, the transaction's or its batch's, nulls being equal and archived rows outside the key", async () => {
+test("refuse duplicate unique keys", async () => {
     // run in a world of its own
     const simulation = testSimulation();
     const world = simulation.environment("test");
@@ -693,7 +693,7 @@ test("refuse a write sharing a unique key with a committed row, the transaction'
     });
 });
 
-test("rehearse writes over a transaction's rows, answering the rows they change, and drop them after", async () => {
+test("rehearse writes", async () => {
     const { database } = await open();
 
     // write once, then rehearse a change of that row and of another
@@ -743,7 +743,7 @@ test("rehearse writes over a transaction's rows, answering the rows they change,
     });
 });
 
-test("refuse a write sharing a unique key that includes a JSON column, comparing its JSON values", async () => {
+test("compare unique JSON keys", async () => {
     // run in a world of its own
     const simulation = testSimulation();
     const world = simulation.environment("test");
@@ -775,7 +775,7 @@ test("refuse a write sharing a unique key that includes a JSON column, comparing
     ]);
 });
 
-test("refuse a write sharing a stored row's unique JSON key in another key order", async () => {
+test("compare JSON in any key order", async () => {
     // run in a world of its own
     const simulation = testSimulation();
     const world = simulation.environment("test");
@@ -813,7 +813,7 @@ test("refuse a write sharing a stored row's unique JSON key in another key order
     ]);
 });
 
-test("refuse a unique key a commit after the transaction's base took as a lost race, which a run repeats to see the key taken", async () => {
+test("refuse keys taken after base", async () => {
     // run in a world of its own
     const simulation = testSimulation();
     const world = simulation.environment("test");
@@ -855,7 +855,7 @@ test("refuse a unique key a commit after the transaction's base took as a lost r
     ]);
 });
 
-test("refuse a unique key a commit took after the transaction checked it as a lost race at the commit", async () => {
+test("refuse keys taken at commit", async () => {
     // run in a world of its own
     const simulation = testSimulation();
     const world = simulation.environment("test");
@@ -885,7 +885,7 @@ test("refuse a unique key a commit took after the transaction checked it as a lo
     ]);
 });
 
-test("refuse a unique key a commit's update took after the transaction checked it as a lost race", async () => {
+test("refuse keys taken by updates", async () => {
     // archive a label holding the name, so the name is free
     const simulation = testSimulation();
     const world = simulation.environment("test");
@@ -911,7 +911,7 @@ test("refuse a unique key a commit's update took after the transaction checked i
     ]);
 });
 
-test("commit a transaction that rewrote a row it read while another commit wrote other rows", async () => {
+test("commit unrelated rewrites", async () => {
     const { database } = await open();
 
     // read and rewrite one task, then let another commit add a task in another folder
@@ -959,7 +959,7 @@ function entryRow(id: string, slug: string, seen: number, note?: string) {
     return { id, scope: "board", slug, details: note === undefined ? null : { note }, seen };
 }
 
-test("commit runs of inserts, plain updates and deletes in a few statements, shifting unique slugs in write order", async () => {
+test("batch inserts updates and deletes", async () => {
     // run in a world of its own
     const simulation = testSimulation();
     const world = simulation.environment("test");
@@ -1051,7 +1051,7 @@ test("commit runs of inserts, plain updates and deletes in a few statements, shi
     });
 });
 
-test("read a committed row once per transaction, and see the transaction's write of it after", async () => {
+test("read committed rows once", async () => {
     const { database, simulation } = await open();
 
     // read one task twice, write it, then read it again
@@ -1075,7 +1075,7 @@ test("read a committed row once per transaction, and see the transaction's write
     });
 });
 
-test("answer keyed reads of rows a transaction wrote from its writes, reading the database for any other key", async () => {
+test("answer keyed reads from writes", async () => {
     const { database, simulation } = await open();
 
     // write one task and rewrite another, then read them by key, and with a committed one
@@ -1116,7 +1116,7 @@ test("answer keyed reads of rows a transaction wrote from its writes, reading th
     });
 });
 
-test("read each writing transaction's identity as its log entries record it, a rolled back one leaving none behind", async () => {
+test("read writer identities", async () => {
     const { database } = await open();
 
     // write in two transactions with one rollback between, reading each identity
@@ -1150,7 +1150,7 @@ test("read each writing transaction's identity as its log entries record it, a r
     });
 });
 
-test("stamp no identity for a transaction that only reads, and the one its entries record for a writer", async () => {
+test("stamp only writers", async () => {
     const { database, base } = await open();
     const changes = async () =>
         (await database.all(sql`SELECT total_changes() AS changes`))[0]?.["changes"];
@@ -1186,7 +1186,7 @@ test("stamp no identity for a transaction that only reads, and the one its entri
     });
 });
 
-test("stamp a transaction again after a rolled back savepoint undid its first logged write", async () => {
+test("restamp after rollback", async () => {
     const { database, base } = await open();
 
     // write in a savepoint that rolls back, then write again in the same transaction
@@ -1212,7 +1212,7 @@ test("stamp a transaction again after a rolled back savepoint undid its first lo
     });
 });
 
-test("record each of many interleaved writers' entries under one identity while readers stamp nothing", async () => {
+test("stamp interleaved writers", async () => {
     // count SQLite's changes per statement, which only SQLite reports
     const { database } = await open({ dialect: "sqlite" });
     const changes = async () =>
@@ -1260,7 +1260,7 @@ const unit = defineTable(
     { predefined: [{ id: "metre", name: "Metre" }] },
 );
 
-test("refuse writing a predefined row, and write other rows of its table", async () => {
+test("refuse predefined rows", async () => {
     // run in a world of its own
     const simulation = testSimulation();
     const world = simulation.environment("test");
@@ -1293,7 +1293,7 @@ test("refuse writing a predefined row, and write other rows of its table", async
     });
 });
 
-test("answer a live read from memory until a commit writes its table, each transaction seeing its own writes", async () => {
+test("cache live reads until written", async () => {
     // run in a world of its own
     const simulation = testSimulation();
     const world = simulation.environment("test");
@@ -1362,7 +1362,7 @@ test("answer a live read from memory until a commit writes its table, each trans
     });
 });
 
-test("read a table's rows anew after a commit wrote it, past compaction removing its log entries", async () => {
+test("reread after compaction", async () => {
     // run in a world of its own
     const simulation = testSimulation();
     const world = simulation.environment("test");
@@ -1401,7 +1401,7 @@ test("read a table's rows anew after a commit wrote it, past compaction removing
     });
 });
 
-test("read a table's predefined rows anew once a migration changes them", async () => {
+test("reread migrated predefined rows", async () => {
     // cache a read of the predefined unit, migrating at one frozen millisecond
     const before = unitTable("Metre");
     const environment = testSimulation().environment("store");
@@ -1438,7 +1438,7 @@ test("read a table's predefined rows anew once a migration changes them", async 
     }).toEqual({ cached: ["Metre"], renamed: ["Meter"], restored: ["Metre"], moves: [1, 1] });
 });
 
-test("see every member committed before a cached read starts, while writers and readers interleave", async () => {
+test("see members before cached reads", async () => {
     // run in a world of its own
     const simulation = testSimulation();
     const world = simulation.environment("test");
@@ -1490,7 +1490,7 @@ test("see every member committed before a cached read starts, while writers and 
     }).toEqual({ stale: 0, members: STRESS_MEMBERS });
 });
 
-test("read anew after a read failed, through the same transaction once the table exists", async () => {
+test("reread after a failed read", async () => {
     // run in a world of its own
     const simulation = testSimulation();
     const world = simulation.environment("test");
@@ -1518,7 +1518,7 @@ test("read anew after a read failed, through the same transaction once the table
     });
 });
 
-test("answer a read from memory across commits writing other tables, reading anew once its table changes", async () => {
+test("cache across other tables' commits", async () => {
     // run in a world of its own
     const simulation = testSimulation();
     const world = simulation.environment("test");
@@ -1564,7 +1564,7 @@ test("answer a read from memory across commits writing other tables, reading ane
     });
 });
 
-test("attribute a transaction to its actor, and forget the actor with its last change", async () => {
+test("attribute to the actor", async () => {
     // write a member as ada through an agent
     const world = testSimulation().environment("test");
     const storage = await TestDatabase.create([member], { environment: world, isMigrated: true });

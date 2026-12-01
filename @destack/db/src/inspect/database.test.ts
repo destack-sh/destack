@@ -35,7 +35,7 @@ const entry = (description: unknown, version: string) => ({
     capabilities: [],
 });
 
-test("plan a database's table changes between releases once across dialects", () => {
+test("plan table changes across dialects", () => {
     // describe two releases of the notes database
     const before = describeDatabase(
         defineDatabase({ name: "notes", tables: [earlierNote, draft] }),

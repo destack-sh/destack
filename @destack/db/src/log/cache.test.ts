@@ -3,12 +3,11 @@ import { TelemetryScope } from "@destack/telemetry";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { ReadCache } from "./cache.ts";
-import type {} from "@destack/package/import-meta";
 
 /** The telemetry the caches count on, recording nothing. */
 const SCOPE = TelemetryScope.of(import.meta.destack.package, Telemetry.none(testHost().clock));
 
-test("share one read per key, store the most recent values and share nothing of a failed read", async () => {
+test("share reads per key", async () => {
     const cache = new ReadCache<string>(2, 1, () => 1, "test", SCOPE);
     const reads: string[] = [];
     const read = (key: string) => async () => {
@@ -43,7 +42,7 @@ test("share one read per key, store the most recent values and share nothing of 
     expect(await cache.get("e", [1], read("e"))).toBe("value of e");
 });
 
-test("answer a value read at the same versions, reading anew once a table's version moves", async () => {
+test("answer by version", async () => {
     const cache = new ReadCache<string>(2, 1, weighBig, "test", SCOPE);
     const reads: string[] = [];
     const read = (key: string) => async () => {
@@ -67,7 +66,7 @@ test("answer a value read at the same versions, reading anew once a table's vers
     expect(reads).toEqual(["a", "a", "a", "b", "big", "big"]);
 });
 
-test("store the newer value when an older read finishes after it", async () => {
+test("keep the newer value", async () => {
     // start a read at 1, finish a read at 2, then finish the read at 1
     const cache = new ReadCache<string>(2, 1, () => 1, "test", SCOPE);
     const older = Promise.withResolvers<string>();
@@ -80,7 +79,7 @@ test("store the newer value when an older read finishes after it", async () => {
     expect(await cache.get("a", [2], async () => "read again")).toBe("newer");
 });
 
-test("store values up to the cache's total weight, dropping the least recently used", async () => {
+test("evict least recently used", async () => {
     // store rows up to three, and none heavier than two
     const cache = new ReadCache<readonly string[]>(
         3,

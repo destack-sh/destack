@@ -45,7 +45,7 @@ async function pagesOf(store: MemoryContentStore, snapshot: Digest): Promise<str
     return Object.values(manifest.tables).flat();
 }
 
-test("snapshot a database's rows into a content-addressed store and restore them into another, rewriting rows both ways", async () => {
+test("snapshot and restore rows", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -75,7 +75,7 @@ test("snapshot a database's rows into a content-addressed store and restore them
     ]);
 });
 
-test("restore onto a base snapshot only the pages an edit, an insert and a deletion changed", async () => {
+test("restore changed pages only", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 

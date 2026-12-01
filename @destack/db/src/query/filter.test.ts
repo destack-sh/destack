@@ -1,7 +1,7 @@
 import { expect, test, refusal } from "@destack/test";
 import { Filter } from "./filter.ts";
 
-test("read comparisons, named values and wildcards into conditions", () => {
+test("parse filter comparisons", () => {
     // compare by equality, order, containment, null and patterns
     const options = { values: { me: "user-1" } };
     expect(
@@ -35,7 +35,7 @@ test("read comparisons, named values and wildcards into conditions", () => {
     ]);
 });
 
-test("bind AND tighter than OR, join adjacent restrictions with AND, and negate with NOT or minus", () => {
+test("bind AND over OR", () => {
     // read SQL's precedence, adjacency, negations, parentheses and relation paths
     expect(
         [
@@ -61,7 +61,7 @@ function convert(path: readonly string[], literal: string | number | boolean) {
     return path[0] === "due" && typeof literal === "string" ? Date.parse(literal) : literal;
 }
 
-test("escape pattern characters and convert literals for their fields", () => {
+test("escape and convert literals", () => {
     // escape %, _ and backslashes, and convert a date for a time field
     expect([Filter.parse("title:50%_off"), Filter.parse("due < 2026-10-10", { convert })]).toEqual([
         { title: { ilike: "%50\\%\\_off%" } },
@@ -69,7 +69,7 @@ test("escape pattern characters and convert literals for their fields", () => {
     ]);
 });
 
-test("nest dotted names under relations, or name one field when a filter reads attribute keys", () => {
+test("nest dotted names", () => {
     // walk the relation, or read the dotted key whole
     expect([
         Filter.parse("project.status = open"),
@@ -77,7 +77,7 @@ test("nest dotted names under relations, or name one field when a filter reads a
     ]).toEqual([{ project: { status: "open" } }, { "session.status": "crashed" }]);
 });
 
-test("decide a filter over plain rows as SQL decides it, dotted keys named whole", () => {
+test("decide filters like SQL", () => {
     // match crashed sessions of one release, and anything but them
     const crashed = Filter.compile('session.status = crashed AND release = "2026.10.1"');
     const healthy = Filter.compile("NOT session.status = crashed");
@@ -92,7 +92,7 @@ test("decide a filter over plain rows as SQL decides it, dotted keys named whole
     ]);
 });
 
-test("refuse a filter on a field outside the filterable ones", async () => {
+test("refuse unfilterable fields", async () => {
     // refuse a field the caller may not filter by
     expect(
         await refusal(() =>

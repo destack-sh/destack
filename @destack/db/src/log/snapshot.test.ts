@@ -103,7 +103,7 @@ function byKey(rows: readonly Row[]): Row[] {
     return rows.toSorted((left, right) => Order.rows(Order.complete([], item), left, right));
 }
 
-test("read tables as they were at sampled earlier positions, ordered and bounded", async () => {
+test("read earlier positions", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -186,7 +186,7 @@ test("read tables as they were at sampled earlier positions, ordered and bounded
     }
 });
 
-test("read history past compaction, and refuse compacted windows and other epochs", async () => {
+test("read history past compaction", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -239,7 +239,7 @@ test("read history past compaction, and refuse compacted windows and other epoch
     ]);
 });
 
-test("read the latest commit and the rows at it inside a writing transaction", async () => {
+test("read the latest commit inside writes", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -279,7 +279,7 @@ test("read the latest commit and the rows at it inside a writing transaction", a
     ]);
 });
 
-test("read tables under an overlay live and at every earlier position", async () => {
+test("read under an overlay", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -362,7 +362,7 @@ test("read tables under an overlay live and at every earlier position", async ()
     }
 });
 
-test("select rows by keys of text and integer columns, none for a missing key", async () => {
+test("select by text and integer keys", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -401,7 +401,7 @@ test("select rows by keys of text and integer columns, none for a missing key", 
     ]);
 });
 
-test("fill a page of visible rows from candidates in batches, deciding every candidate once per batch", async () => {
+test("fill pages in batches", async () => {
     // store twenty items, ranked 1 to 20
     const world = testSimulation().environment("test");
     const storage = await TestDatabase.create([item], { environment: world, isMigrated: true });
@@ -447,7 +447,7 @@ test("fill a page of visible rows from candidates in batches, deciding every can
     });
 });
 
-test("read a table defined anew through its own prepared query, selecting its own columns", async () => {
+test("read redefined tables", async () => {
     // open a database with an item, and define the table again without its label
     const world = testSimulation().environment("test");
     const storage = await TestDatabase.create([item], { environment: world, isMigrated: true });
@@ -488,7 +488,7 @@ test("read a table defined anew through its own prepared query, selecting its ow
     });
 });
 
-test("bind each literal of a nested condition to its own slot, on the prepared query's first read and on a reuse", async () => {
+test("bind nested literals", async () => {
     // open a database with items in two folders
     const world = testSimulation().environment("test");
     const storage = await TestDatabase.create([item], { environment: world, isMigrated: true });
@@ -529,7 +529,7 @@ test("bind each literal of a nested condition to its own slot, on the prepared q
     expect({ first, reused }).toEqual({ first: ["a1"], reused: ["a1", "a2", "b1"] });
 });
 
-test("read each shape of condition and key reads through one prepared query, binding each read's values", async () => {
+test("bind each condition shape", async () => {
     // open a database on a recorded telemetry with items in two folders
     const world = testSimulation().environment("test");
     const telemetry = new SimulatedTelemetry(world);

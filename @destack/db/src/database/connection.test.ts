@@ -62,7 +62,7 @@ function counters(count: number, value: number) {
 /** Test against SQLite alone, as the file tests a connector of it. */
 const onSqlite = testOn("sqlite");
 
-test("upsert rows as they are, get them and remove them by key in one statement each", async () => {
+test("upsert get and remove by key", async () => {
     // run in a world of its own
     const simulation = testSimulation();
     const storage = await TestDatabase.create([counter], {
@@ -116,7 +116,7 @@ test("upsert rows as they are, get them and remove them by key in one statement 
     expect(await read()).toEqual([bob]);
 });
 
-test("list the tables each write operation changes, with tables declared after opening", async () => {
+test("list tables per write", async () => {
     // open posts and their remarks, sections declared later
     const storage = await TestDatabase.create([remark, post], {
         environment: testSimulation().environment("test"),
@@ -158,7 +158,7 @@ test("list the tables each write operation changes, with tables declared after o
     });
 });
 
-test("declare a table migrated after opening on the connection and every connection sharing its state", async () => {
+test("declare tables after opening", async () => {
     // open posts and their remarks, then migrate counters as another manager
     const storage = await TestDatabase.create([remark, post], {
         environment: testSimulation().environment("test"),
@@ -183,7 +183,7 @@ test("declare a table migrated after opening on the connection and every connect
     });
 });
 
-test("answer reads of a table declared after opening from memory until it changes", async () => {
+test("cache late tables' reads", async () => {
     // open a database knowing no tables, migrate counters, which declares them, and listen to other writers
     const simulation = testSimulation();
     const storage = await TestDatabase.create([], { environment: simulation.environment("test") });
@@ -214,7 +214,7 @@ test("answer reads of a table declared after opening from memory until it change
     expect(reads).toEqual([1, 0, 1]);
 });
 
-test("share one frozen copy of a cached read with every reader", async () => {
+test("share frozen cached reads", async () => {
     // migrate counters, listen to other writers, and write one
     const storage = await TestDatabase.create([], {
         environment: testSimulation().environment("test"),
@@ -236,7 +236,7 @@ test("share one frozen copy of a cached read with every reader", async () => {
     }).toEqual({ isShared: true, isFrozen: true });
 });
 
-test("skip planning a declaration the database applied last, by its stamp", async () => {
+test("skip already applied declarations", async () => {
     // migrate counters, then migrate the same declaration again
     const simulation = testSimulation();
     const storage = await TestDatabase.create([], { environment: simulation.environment("test") });
@@ -256,7 +256,7 @@ test("skip planning a declaration the database applied last, by its stamp", asyn
     }).toEqual({ applied: true, again: [], statements: 2 });
 });
 
-test("read each applied table's manager as its applied state names it", async () => {
+test("read each table's manager", async () => {
     // migrate counters under one manager and tallies under another
     const simulation = testSimulation();
     const storage = await TestDatabase.create([], { environment: simulation.environment("test") });
@@ -287,7 +287,7 @@ test("read each applied table's manager as its applied state names it", async ()
     });
 });
 
-test("open a database migrated before managers, keeping its tables under the database's manager", async () => {
+test("open pre-manager databases", async () => {
     // migrate counters, then give the state and stamp tables the shape from before managers
     const simulation = testSimulation();
     const storage = await TestDatabase.create([], { environment: simulation.environment("test") });

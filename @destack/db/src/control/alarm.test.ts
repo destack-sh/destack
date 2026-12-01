@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { AlarmClock, AlarmStorage } from "./alarm.ts";
 
-test("set one host alarm at the earliest time any party sharing it needs, and clear it once none does", async () => {
+test("share one earliest host alarm", async () => {
     const alarms: (number | null)[] = [];
     const clock = new AlarmClock(
         {
@@ -27,7 +27,7 @@ test("set one host alarm at the earliest time any party sharing it needs, and cl
     expect(alarms).toEqual([100, 50, 70, 80, null]);
 });
 
-test("wake the parties due at a ring, keep a wake-up a party sets while woken, and set the host's alarm again", async () => {
+test("wake due parties and rearm", async () => {
     // keep the wake-ups in a storage that outlives the clock, as a Durable Object's does
     const stored = new Map<string, unknown>();
     const alarms: (number | null)[] = [];

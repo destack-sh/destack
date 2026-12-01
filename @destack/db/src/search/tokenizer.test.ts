@@ -6,7 +6,7 @@ function tokensOf(text: string): string[] {
     return Tokenizer.words(text).flatMap((word) => Tokenizer.pairs(word));
 }
 
-test("cut text into words, and scripts without spaces into pairs", () => {
+test("cut words and pairs", () => {
     expect([
         tokensOf("The order-book, No. 12"),
         tokensOf("東京都庁 Tower 庁"),
@@ -20,7 +20,7 @@ test("cut text into words, and scripts without spaces into pairs", () => {
     ]);
 });
 
-test("leave out the diacritics and marks that are no letters, and list every digit", () => {
+test("drop diacritics", () => {
     // compare the marks and digits of Unicode below U+10000 with those listed
     const isLeftOut = new RegExp(`^[${Tokenizer.marks}]$`, "u");
     const isDigit = new RegExp(`^[0-9${Tokenizer.digits}]$`, "u");
@@ -40,7 +40,7 @@ test("leave out the diacritics and marks that are no letters, and list every dig
     expect(wrong).toEqual([]);
 });
 
-test("fold a folded text to itself, and one character by character alike", () => {
+test("fold idempotently", () => {
     const texts = ["Straße ÆØÅ", "ΟΔΟΣ οδός", "हिन्दी", "สวัสดี", "한국어", "ＡＢＣ ﬁ", "İstanbul ı"];
     const folded = texts.map((text) => Tokenizer.fold(text));
 

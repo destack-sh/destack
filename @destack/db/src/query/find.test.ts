@@ -126,7 +126,7 @@ async function open() {
     return connection;
 }
 
-test("include each project's first tasks by rank, each task's project or null, and each task's tags through their join table", async () => {
+test("include ranked and joined rows", async () => {
     const connection = await open();
 
     // limit each project's tasks separately, in rank order
@@ -156,7 +156,7 @@ test("include each project's first tasks by rank, each task's project or null, a
     ]);
 });
 
-test("select rows by their relations, and count and look up through relations, a relation's condition included", async () => {
+test("select through relations", async () => {
     const connection = await open();
 
     // select the projects with an open task, counting their open tasks
@@ -182,7 +182,7 @@ test("select rows by their relations, and count and look up through relations, a
     ]);
 });
 
-test("include a tree's descendants and ancestors by walking its parent column, each node without itself", async () => {
+test("include tree descendants", async () => {
     const connection = await open();
 
     // read every node below and above each node
@@ -201,7 +201,7 @@ test("include a tree's descendants and ancestors by walking its parent column, e
     ]);
 });
 
-test("read the first row by order, and none when no row meets the condition", async () => {
+test("read the first row", async () => {
     const connection = await open();
 
     // read the first and a missing row

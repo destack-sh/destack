@@ -34,7 +34,7 @@ const label = defineTable(
     { constraints: (table) => [uniqueIndex("error_label_name").on(table.folder, table.name)] },
 );
 
-test("classify driver failures and leave domain errors that wrap them alone", () => {
+test("classify driver failures", () => {
     // a driver's unique violation
     const driver = Object.assign(new Error("duplicate key value violates unique constraint"), {
         code: "23505",
@@ -51,7 +51,7 @@ test("classify driver failures and leave domain errors that wrap them alone", ()
     ]);
 });
 
-test("report an aborted transaction thrown directly or wrapped in a cause, and no other failure", () => {
+test("detect aborted transactions", () => {
     // a driver's aborted transaction, a failure wrapping it, and an unrelated driver failure
     const aborted = Object.assign(new Error("current transaction is aborted"), { code: "25P02" });
     const wrapped = new Error("query failed", {
@@ -62,7 +62,7 @@ test("report an aborted transaction thrown directly or wrapped in a cause, and n
     expect([aborted, wrapped, other].map(isAborted)).toEqual([true, true, false]);
 });
 
-test("read the table and key columns a duplicate violates", async () => {
+test("read duplicate key columns", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -87,7 +87,7 @@ test("read the table and key columns a duplicate violates", async () => {
     ).toEqual(["ROW_EXISTS", { table: label[TABLE].name, columns: ["folder", "name"] }]);
 });
 
-test("read the unique key a duplicate violates by its declared names from SQLite's message, a namespaced one included, and PostgreSQL's detail, absent for an index, an expression or an undeclared table", () => {
+test("read violated unique keys", () => {
     const postgres = Object.assign(new Error("duplicate key value violates unique constraint"), {
         table_name: "note",
         detail: "Key (scope, title_text)=(space-1, notes) already exists.",

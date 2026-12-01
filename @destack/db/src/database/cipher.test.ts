@@ -71,7 +71,7 @@ async function stored(database: Awaited<ReturnType<typeof open>>) {
     return Stored.parse(await database.all(sql`SELECT secret, token FROM ${name} ORDER BY id`));
 }
 
-test("encrypt sensitive columns at rest, decrypt them on read, and find a deterministic one by value", async () => {
+test("encrypt sensitive columns", async () => {
     const database = await open();
     const [first, second] = await stored(database);
 
@@ -98,7 +98,7 @@ test("encrypt sensitive columns at rest, decrypt them on read, and find a determ
     ]);
 });
 
-test("encrypt equal secrets apart and equal tokens alike, each bound to its column", async () => {
+test("bind ciphertexts to columns", async () => {
     const database = await open();
     await database.transaction((transaction) =>
         transaction
@@ -123,7 +123,7 @@ test("encrypt equal secrets apart and equal tokens alike, each bound to its colu
     );
 });
 
-test("encrypt the values one transaction updates together, as one statement writes them", async () => {
+test("encrypt updates together", async () => {
     const database = await open();
 
     // change both secrets in one transaction
@@ -150,7 +150,7 @@ test("encrypt the values one transaction updates together, as one statement writ
     ]).toEqual(["a rotated", "b rotated", false]);
 });
 
-test("return the decrypted values of the rows an insert and an update write, as a select reads them", async () => {
+test("return decrypted written rows", async () => {
     // insert and update credentials, returning the written rows
     const database = await open();
     const inserted = await database.transaction(
@@ -176,7 +176,7 @@ test("return the decrypted values of the rows an insert and an update write, as 
     ]);
 });
 
-test("decrypt encrypted JSON and boolean values as the values written", async () => {
+test("decrypt JSON and booleans", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -195,7 +195,7 @@ test("decrypt encrypted JSON and boolean values as the values written", async ()
     ]);
 });
 
-test("refuse writing a sensitive value into a database opened without its key", async () => {
+test("refuse writes without the key", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 

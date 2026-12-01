@@ -50,7 +50,7 @@ const links = defineTable(
 /** A task in space 1, the reference every link here points at. */
 const task = { packageId: "package-2", type: "task", scope: "space-1", id: "task-1" };
 
-test("read a row's composite columns as one value each, none where its key is absent", () => {
+test("read composite values", () => {
     const row = {
         id: "link-1",
         targetPackageId: "package-2",
@@ -67,7 +67,7 @@ test("read a row's composite columns as one value each, none where its key is ab
     expect(Object.keys(target.read(row) ?? {})).toEqual(Object.keys(reference.shape));
 });
 
-test("write a record's composite values into their columns, none as nulls", () => {
+test("write composite values", () => {
     const listed = { packageId: "package-1", type: "list", scope: "space-1", id: "list-1" };
 
     expect([
@@ -87,7 +87,7 @@ test("write a record's composite values into their columns, none as nulls", () =
     ]);
 });
 
-test("refuse a value that changes a constant part or misses its schema", () => {
+test("refuse changed constant parts", () => {
     const page = { packageId: "package-1", type: "page", scope: "space-1", id: "page-1" };
     expect([
         refused(() => links.row({ list: page })),
@@ -100,7 +100,7 @@ test("refuse a value that changes a constant part or misses its schema", () => {
     ]);
 });
 
-test("write conditions on values on their columns, and leave conditions on related objects", () => {
+test("write composite conditions", () => {
     const other = { ...task, id: "task-2" };
 
     expect([
@@ -152,7 +152,7 @@ test("write conditions on values on their columns, and leave conditions on relat
     ]);
 });
 
-test("share a part with the row, refusing another, and refuse a composite's column by name", () => {
+test("share parts with the row", () => {
     // store a parent in its row's own scope
     const parent = new Composite({
         schema: reference,
@@ -200,7 +200,7 @@ test("share a part with the row, refusing another, and refuse a composite's colu
     });
 });
 
-test("compare a part with another composite's part by its path, refusing a stored column", () => {
+test("compare composite parts", () => {
     // compare the target with the list in its own scope, nested in combined conditions
     const compared = links.condition({
         OR: [{ target: { id: { ne: { field: "list.id" } } } }, { id: { eq: { field: "id" } } }],
@@ -233,7 +233,7 @@ function refused(act: () => unknown): string {
     }
 }
 
-test("take a written value without a part a call completes, and still require the others", () => {
+test("complete parts on write", () => {
     // complete a target's scope from the object it refers to
     const completed = new Composite({
         schema: reference,
@@ -250,7 +250,7 @@ test("take a written value without a part a call completes, and still require th
     ]).toEqual([true, false]);
 });
 
-test("refuse a written row storing a value's key without a part every value has", () => {
+test("require stored key parts", () => {
     // store a whole target, and one without its scope
     const whole = {
         targetPackageId: "package-2",

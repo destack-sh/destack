@@ -4,7 +4,7 @@ import { asc, eq } from "../index.ts";
 import { photo, post, remark, section } from "./test/fixture.ts";
 import { testSimulation } from "@destack/test/world";
 
-test("delete the rows referencing a deleted row of their type, also below foreign key cascades", async () => {
+test("delete dependent rows", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -44,7 +44,7 @@ test("delete the rows referencing a deleted row of their type, also below foreig
     expect(await read()).toEqual(["2", "4"]);
 });
 
-test("copy a replica's rows of a table with dependents, marking it a replica's only before a delete", async () => {
+test("copy replica rows with dependents", async () => {
     // open posts with remarks
     const simulation = testSimulation();
     const storage = await TestDatabase.create([remark, post, section, photo], {

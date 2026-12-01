@@ -16,7 +16,7 @@ const counter = defineTable("mutation_counter", {
     value: integer("value").notNull(),
 });
 
-test("return exactly the rows each mutation changed", async () => {
+test("return changed rows exactly", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -98,7 +98,7 @@ const label = defineTable("mutation_label", {
     color: text("color").notNull().default("grey"),
 });
 
-test("insert the same shape twice in one transaction, taking defaults for values left undefined", async () => {
+test("insert defaults for undefined", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -134,7 +134,7 @@ const retention = defineTable("mutation_retention", {
         .default("forever"),
 });
 
-test("take a JSON default that is a plain string, encoded as JSON", async () => {
+test("encode string JSON defaults", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -154,7 +154,7 @@ test("take a JSON default that is a plain string, encoded as JSON", async () => 
     ]);
 });
 
-test("refuse inserting and updating properties of no column", async () => {
+test("refuse unknown columns", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 

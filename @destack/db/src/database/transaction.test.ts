@@ -25,7 +25,7 @@ async function open(environment: Environment) {
     return { database: storage.database, clock: environment.clock };
 }
 
-test("commit both of two concurrent transactions incrementing the same row, running the one losing the race again", async () => {
+test("retry lost races", async () => {
     // race on the real host, whose engines lock the losing transaction
     const { database, clock } = await open(testHost());
 
@@ -47,7 +47,7 @@ test("commit both of two concurrent transactions incrementing the same row, runn
     expect(await database.select({ value: tally.value }).from(tally)).toEqual([{ value: 2 }]);
 });
 
-test("answer a transaction that loses every race as a conflict after five attempts, and a failure of another kind at once", async () => {
+test("fail after five lost races", async () => {
     // lose the race at each attempt, and fail otherwise once
     await using simulation = testSimulation();
     const { database } = await open(simulation.environment("test"));

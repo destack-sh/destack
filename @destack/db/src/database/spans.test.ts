@@ -7,7 +7,7 @@ import { TransactionSpans } from "./spans.ts";
 /** The transactions a database keeps the spans of, as `spans.ts` sets it. */
 const KEPT_TRANSACTIONS = 4096;
 
-test("keep the active span of each transaction, none outside a span, and forget the oldest beyond the kept ones", async () => {
+test("track spans per transaction", async () => {
     // keep the spans of a scope on recorded telemetry
     await using simulation = testSimulation();
     const world = simulation.environment("test");

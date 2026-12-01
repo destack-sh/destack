@@ -45,7 +45,7 @@ const tracks = playlist[TABLE].entryTable("playlist_track");
 /** The entry table of the playlist's sections. */
 const sections = playlist[TABLE].entryTable("playlist_section");
 
-test("keep one entry per array element through inserts, updates and deletes, with copied columns, nested paths and sparse indexes", async () => {
+test("maintain one entry per element", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -93,7 +93,7 @@ test("keep one entry per array element through inserts, updates and deletes, wit
     });
 });
 
-test("fill a new index from the rows a table already has when a migration adds it", async () => {
+test("fill a new index", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 

@@ -1,14 +1,15 @@
 import { Simulation } from "@destack/environment/simulation";
-import { blob, blobMap, blobs, json, text } from "../table/column.ts";
+import { blob, blobMap, blobs, json, text, integer } from "../table/column.ts";
 import { defineTable } from "../table/table.ts";
 import { eq } from "../sql/operator.ts";
 import { TestDatabase } from "../test/index.ts";
 import { MemoryBlobStorage } from "@destack/resource";
 import { Digest, schema } from "@destack/schema";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, test, refusal } from "@destack/test";
 import { BlobStore, gathered } from "./store.ts";
-import { BLOB_TABLES } from "./table.ts";
-import { testWorldOptions } from "@destack/test/world";
+import { BLOB_TABLES, blobTable } from "./table.ts";
+import { testWorldOptions, testSimulation } from "@destack/test/world";
+import { asc } from "../sql/index.ts";
 
 /** When every blob store test starts: 1 October 2026, UTC. */
 const START = Date.UTC(2026, 9, 1);
@@ -138,7 +139,7 @@ async function put(store: BlobStore, content: string, crypto: Parameters<typeof 
     return digest;
 }
 
-test("read an empty blob without reading its pack", async () => {
+test("read empty blobs without packs", async () => {
     // put an empty blob and a non-empty one, recording each pack read
     const { environment, database } = await openBlobs();
     const recording = new RecordingStorage(environment.crypto);
@@ -165,7 +166,7 @@ test("read an empty blob without reading its pack", async () => {
     });
 });
 
-test("retain a blob while a row references it or its write's lease lasts, and delete it a grace after neither does", async () => {
+test("retain referenced or leased blobs", async () => {
     // put a referenced blob and an unreferenced one
     const { simulation, environment, store, database } = await openBlobs();
     const kept = await put(store, "kept", environment.crypto);
@@ -203,7 +204,7 @@ test("retain a blob while a row references it or its write's lease lasts, and de
     });
 });
 
-test("keep a pack of several blobs while a row references any of them, and delete it once none is left", async () => {
+test("retain packs while referenced", async () => {
     // put two blobs in one pack
     const { simulation, environment, store, storage, database } = await openBlobs();
     const upload = async (content: string) => ({
@@ -239,7 +240,7 @@ test("keep a pack of several blobs while a row references any of them, and delet
     });
 });
 
-test("rescue a blob a deleted row let go when a writer leases it again before the collection", async () => {
+test("rescue releasing blobs by lease", async () => {
     // let a blob go with its row, then lease it again for a new row before collecting
     const { simulation, environment, store, database } = await openBlobs();
     const digest = await put(store, "shared", environment.crypto);
@@ -264,7 +265,7 @@ test("rescue a blob a deleted row let go when a writer leases it again before th
     expect(await store.missing([digest])).toEqual([]);
 });
 
-test("keep the blobs a JSON array column lists, and delete one once no row lists it", async () => {
+test("retain JSON array blobs", async () => {
     // list two renditions on a row, past their writes' leases
     const { simulation, environment, store, database } = await openBlobs();
     const file = await put(store, "file", environment.crypto);
@@ -291,7 +292,7 @@ test("keep the blobs a JSON array column lists, and delete one once no row lists
     });
 });
 
-test("keep the blobs JSON objects have, one or several, and delete those no row has", async () => {
+test("retain JSON object blobs", async () => {
     // put a cover and two pages on a row, named like other blobs, past their writes' leases
     const { simulation, environment, store, database } = await openBlobs();
     const [file, cover, first, second, icon] = await Promise.all(
@@ -339,7 +340,7 @@ test("keep the blobs JSON objects have, one or several, and delete those no row 
     });
 });
 
-test("keep a blob a logged row let go for the log's week, rescued by the undo that restores it", async () => {
+test("retain logged blobs for a week", async () => {
     // put a cover on a note, and take it off again past its write's lease
     const { simulation, environment, store, database } = await openBlobs();
     const [kept, lost] = [
@@ -370,7 +371,7 @@ test("keep a blob a logged row let go for the log's week, rescued by the undo th
     });
 });
 
-test("keep the blobs a map column lists by key, and delete one once no row lists it", async () => {
+test("retain map column blobs", async () => {
     // list two captions on a row, past their writes' leases
     const { simulation, environment, store, database } = await openBlobs();
     const file = await put(store, "file", environment.crypto);
@@ -399,7 +400,7 @@ test("keep the blobs a map column lists by key, and delete one once no row lists
     });
 });
 
-test("delete a bundle no row references with its records, then the bundles and files only it listed, once each cascade level's grace passes", async () => {
+test("collect bundles level by level", async () => {
     // record an outer bundle listing a file and an inner bundle, which lists itself and a file an attachment shares
     const { simulation, environment, store, database } = await openBlobs();
     const [outer, inner, own, shared] = [
@@ -428,4 +429,104 @@ test("delete a bundle no row references with its records, then the bundles and f
         bundles: await database.select().from(bundle),
         members: await database.select().from(member),
     }).toEqual({ missing: [outer, inner, own], bundles: [], members: [] });
+});
+
+/** Documents whose body, renditions and expiring archive are blobs of the partition. */
+const document = defineTable(
+    "content_document",
+    {
+        /** The document. */
+        id: text("id").primaryKey(),
+        /** The folder the document lives in. */
+        scope: text("scope").notNull(),
+        /** The body's blob. */
+        body: blob("body").notNull(),
+        /** The renditions' blobs. */
+        renditions: blobs("renditions").notNull(),
+        /** The archive's blob, kept while the document is unexpired. */
+        archive: blob("archive", { while: { expiredAt: { isNull: true } } }),
+        /** When the document expired, absent while live. */
+        expiredAt: integer("expired_at"),
+    },
+    { log: {} },
+);
+
+/** A digest of one repeated hex character, as a test stands for a blob. */
+function digestOf(character: string): Digest {
+    return Digest.parse(character.repeat(64));
+}
+
+test("retire released blobs", async () => {
+    // keep a document with a body, two renditions and an archive
+    const storage = await TestDatabase.create([document, ...BLOB_TABLES], {
+        environment: testSimulation().environment("test"),
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const live = {
+        id: "a",
+        scope: "inbox",
+        body: digestOf("1"),
+        renditions: [digestOf("2"), digestOf("3")],
+        archive: digestOf("4"),
+        expiredAt: null,
+    };
+    await database.insert(blobTable).values(
+        ["1", "2", "3", "4", "5"].map((each) => ({
+            digest: digestOf(each),
+            pack: digestOf(each),
+            offset: 0,
+            size: 1,
+            leasedUntil: 0,
+            isRetired: false,
+        })),
+    );
+    const retired = async () => {
+        const rows = await database
+            .select({ digest: blobTable.digest })
+            .from(blobTable)
+            .where(eq(blobTable.isRetired, true))
+            .orderBy(asc(blobTable.digest));
+        await database.update(blobTable).set({ isRetired: false });
+
+        return rows;
+    };
+    await database.commit((transaction) =>
+        transaction.write({ table: document, before: null, after: live }),
+    );
+    const created = await retired();
+
+    // replace the body and drop a rendition, then expire it, then delete it
+    const edited = { ...live, body: digestOf("5"), renditions: [digestOf("2")] };
+    await database.commit((transaction) =>
+        transaction.write({ table: document, before: live, after: edited }),
+    );
+    const replaced = await retired();
+    const expired = { ...edited, expiredAt: 1 };
+    await database.commit((transaction) =>
+        transaction.write({ table: document, before: edited, after: expired }),
+    );
+    const flipped = await retired();
+    await database.commit((transaction) =>
+        transaction.write({ table: document, before: expired, after: null }),
+    );
+    const deleted = await retired();
+    // refuse a raw deletion outside a transaction, which could lose its retirements
+    const refused = await refusal(() => database.delete(document).execute());
+
+    // retire what a collection then checks for references, kept ones included
+    expect({ created, replaced, flipped, deleted, refused }).toEqual({
+        created: [],
+        replaced: [digestOf("1"), digestOf("2"), digestOf("3"), digestOf("4")].map((digest) => ({
+            digest,
+        })),
+        flipped: [{ digest: digestOf("4") }],
+        deleted: [digestOf("2"), digestOf("4"), digestOf("5")].map((digest) => ({ digest })),
+        refused: [
+            "BAD_REQUEST",
+            "QUERY_INVALID",
+            "'delete' of 'content_document' is invalid: it lets blobs go, so it runs in a transaction",
+        ],
+    });
 });

@@ -8,7 +8,7 @@ import { stalledTemplate } from "./stalled.ts";
 /** The deadline the stalled build runs past: 200 ms. */
 const DEADLINE_MILLISECONDS = 200;
 
-test("stop a template's build past its deadline, and fail the run's later forks with that failure at once", async () => {
+test("fail forks of a timed-out build", async () => {
     // build a template whose build never finishes, in the run with a short deadline
     const run = { ...present(inject("run"), "the run"), deadline: DEADLINE_MILLISECONDS };
     const building = TestRun.image(stalledTemplate, run);
@@ -24,7 +24,7 @@ test("stop a template's build past its deadline, and fail the run's later forks 
     );
 });
 
-test("keep a template build's failure when closing its databases fails too", async () => {
+test("keep build failures on close", async () => {
     // build a template that fails, and whose database fails to close after it
     const run = present(inject("run"), "the run");
     const first = await TestRun.image(failingTemplate, run).catch((error: unknown) => error);

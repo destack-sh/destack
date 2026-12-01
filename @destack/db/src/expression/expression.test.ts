@@ -90,7 +90,7 @@ function draw(seed: { value: number }, depth: number): Expression {
     return Expression.coalesce(draw(seed, depth - 1), draw(seed, depth - 1));
 }
 
-test("compute random expressions alike in SQL and in memory", async () => {
+test("compute random expressions alike", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -147,7 +147,7 @@ test("take the first present text", async () => {
     expect(selected).toEqual([{ value: "a" }, { value: "none" }]);
 });
 
-test("read the text before a separator alike in SQL and in memory", async () => {
+test("split text alike", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -215,7 +215,7 @@ const JSON_EXPRESSIONS: readonly Expression[] = [
     Expression.object({ document: Expression.column("data"), mode: Expression.column("mode") }),
 ];
 
-test("compute JSON expressions alike in SQL and in memory", async () => {
+test("compute JSON alike", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -240,7 +240,7 @@ test("compute JSON expressions alike in SQL and in memory", async () => {
     }
 });
 
-test("upgrade partial records through each later edition, leaving fields computed from absent fields absent", () => {
+test("upgrade partial records", () => {
     // rename title to name in edition 2, and default a new limit in edition 3
     const conversions = {
         2: { name: Expression.column("title") },

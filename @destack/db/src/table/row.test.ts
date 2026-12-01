@@ -37,7 +37,7 @@ const sample = defineTable("row_sample", {
     editedAt: integer("edited_at"),
 });
 
-test("roundtrip every column kind through its JSON form as text", () => {
+test("roundtrip column kinds as JSON", () => {
     const row = {
         id: "a",
         owner: "user-01996ab0-0000-7000-8000-000000000001",
@@ -72,7 +72,7 @@ test("roundtrip every column kind through its JSON form as text", () => {
     expect(Table.decode(sample, { id: "b", views: null })).toEqual({ id: "b", views: null });
 });
 
-test("conceal columns by masking the personal values their schemas mark and leaving out the rest", () => {
+test("mask personal columns", () => {
     // read a call's personal address inside its value, a personal email and a plain note
     const entry = defineTable("conceal_sample", {
         /** The identity. */

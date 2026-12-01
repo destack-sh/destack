@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { render } from "./render.ts";
 import { sql } from "./sql.ts";
 
-test("read a statement as a read when it selects without a writing verb outside its quotes", () => {
+test("detect read statements", () => {
     // classify selects, common tables and writes
     const statements = {
         select: sql`SELECT 1`,

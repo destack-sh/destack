@@ -160,7 +160,7 @@ function draw(seed: { value: number }, depth: number): Condition {
     }
 }
 
-test("decide random conditions alike in SQL and in memory", async () => {
+test("decide random conditions alike", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -205,7 +205,7 @@ test("decide random conditions alike in SQL and in memory", async () => {
     }
 });
 
-test("escape a pattern's wildcards with a backslash, refusing an escape ending it", async () => {
+test("escape pattern wildcards", async () => {
     // match literal wildcards and backslashes only where escaped
     expect([namesLike("a\\%"), namesLike("a%"), namesLike("a\\_"), namesLike("a\\\\b")]).toEqual([
         ["a%"],
@@ -220,7 +220,7 @@ test("escape a pattern's wildcards with a backslash, refusing an escape ending i
     ]);
 });
 
-test("order text by code point, as UTF-8 bytes order it", async () => {
+test("order text by code point", async () => {
     const texts = ["😀", "￿", "é", "z", "b", "B", "a", ""];
     const byByte = texts.toSorted((left, right) =>
         Buffer.compare(UTF8.encode(left), UTF8.encode(right)),
@@ -228,7 +228,7 @@ test("order text by code point, as UTF-8 bytes order it", async () => {
     expect(texts.toSorted((left, right) => Order.codePoints(left, right))).toEqual(byByte);
 });
 
-test("refuse a descending character range, reading a mixed one as its characters", async () => {
+test("refuse descending ranges", async () => {
     // refuse z-a, and read Z-a as Z and a with a hyphen
     const fields = Namespace.fields(sample);
     expect(await refusal(() => Condition.resolve({ name: { characters: "z-a" } }, fields))).toEqual(
@@ -244,7 +244,7 @@ test("refuse a descending character range, reading a mixed one as its characters
     ]).toEqual([true, false]);
 });
 
-test("refuse comparing fields that order as different values, and a field the table lacks", async () => {
+test("refuse mismatched comparisons", async () => {
     // compare text with a number, and a number with a missing field
     expect(await refusal(() => requireCondition({ name: { gt: { field: "count" } } }))).toEqual([
         "BAD_REQUEST",
@@ -258,7 +258,7 @@ test("refuse comparing fields that order as different values, and a field the ta
     ]);
 });
 
-test("read a placeholder's or a field's JSON form as its operand, and refuse unknown or mistyped comparisons", async () => {
+test("read JSON operands", async () => {
     // read the JSON forms the wire sends
     const fields = Namespace.fields(sample);
     expect([
@@ -310,7 +310,7 @@ test("refuse conditions beyond a thousand terms", () => {
     );
 });
 
-test("match a thousand listed values in SQL", async () => {
+test("match a thousand values", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -338,7 +338,7 @@ test("match a thousand listed values in SQL", async () => {
     expect(rows.map((row) => row.id)).toEqual([1]);
 });
 
-test("decide relations through the binding, unknown until the relation is read", () => {
+test("decide relations once read", () => {
     // decide each relation answer
     const predicate = Condition.resolve(
         { OR: [{ NOT: { marks: { name: "a" } } }, { count: 1 }] },
@@ -362,7 +362,7 @@ test("decide relations through the binding, unknown until the relation is read",
     );
 });
 
-test("merge ordered rows of two tables into the first of their order, tying by list and key", () => {
+test("merge ordered rows", () => {
     // order two lists by a shared column
     const marks = defineTable("condition_mark", {
         /** The mark's key. */
@@ -399,7 +399,7 @@ test("merge ordered rows of two tables into the first of their order, tying by l
     ]);
 });
 
-test("resolve conditions by their row's fields in key order, and read their fields, relations and size", () => {
+test("resolve conditions by key", () => {
     const condition: Condition = {
         status: "open",
         due: { isNotNull: true },

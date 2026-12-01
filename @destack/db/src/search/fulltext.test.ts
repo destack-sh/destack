@@ -55,7 +55,7 @@ const SEARCHES = [
     "char",
 ];
 
-test("search rows by word prefixes, current through writes and a migration, alike in SQL and memory", async () => {
+test("search by word prefixes", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -217,7 +217,7 @@ const LETTERS = Array.from(
     ].join(""),
 );
 
-test("match and score random text of every script alike in SQL and memory", async () => {
+test("score every script alike", async () => {
     // store random titles, and search for pieces of them
     const environment = testSimulation().environment("test");
     const { random } = environment;
@@ -274,7 +274,7 @@ test("match and score random text of every script alike in SQL and memory", asyn
     expect(differences).toEqual([]);
 });
 
-test("look rows up by their keys, whether searched or changed", async () => {
+test("look up by key", async () => {
     // index more rows than one statement takes, then change them all
     const environment = testSimulation().environment("test");
     const storage = await TestDatabase.create([note], { environment, isMigrated: true });

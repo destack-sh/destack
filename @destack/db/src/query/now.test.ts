@@ -11,7 +11,7 @@ const SPRING = Date.UTC(2026, 2, 29, 12);
 /** The moment in Vienna. */
 const VIENNA = { now: NOON, timeZone: "Europe/Vienna" };
 
-test("read now at an offset, rounded to the start of a day, ISO week or month in a time zone", () => {
+test("round now by zone", () => {
     expect({
         exact: now.at(VIENNA),
         weekAgo: now.minus({ days: 7 }).at(VIENNA),
@@ -42,7 +42,7 @@ test("read now at an offset, rounded to the start of a day, ISO week or month in
     });
 });
 
-test("read a time back from its placeholder's name, and nothing from another placeholder", () => {
+test("read times by placeholder", () => {
     const time = now.start("week").minus({ days: 1 }).microseconds();
 
     expect({
@@ -51,7 +51,7 @@ test("read a time back from its placeholder's name, and nothing from another pla
     }).toEqual({ parsed: time, other: undefined });
 });
 
-test("bind a condition's times to a moment, in memory or in JSON form, and leave other placeholders", () => {
+test("bind times to a moment", () => {
     const condition = {
         dueAt: { lt: now.start("day") },
         OR: [{ seenAt: { gte: { placeholder: now.minus({ hours: 1 }).placeholder } } }],
@@ -65,7 +65,7 @@ test("bind a condition's times to a moment, in memory or in JSON form, and leave
     });
 });
 
-test("write a condition's placeholders in JSON form, which binds alike", () => {
+test("write placeholders as JSON", () => {
     const condition = { dueAt: { lt: now.start("day") }, owner: { placeholder: "owner" } };
     const written = Condition.json(condition);
 

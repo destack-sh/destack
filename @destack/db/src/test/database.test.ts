@@ -26,7 +26,7 @@ async function copy() {
     return { database: databases.tally.database, value };
 }
 
-test("start each copy of a template's image from its rows and value, every copy's writes separate", async () => {
+test("fork copies from an image", async () => {
     // copy the template twice and write into the first copy only
     const first = await copy();
     await first.database.insert(tally).values({ name: "first", value: 2 });
@@ -47,7 +47,7 @@ test("start each copy of a template's image from its rows and value, every copy'
     });
 });
 
-test("keep the log position the image left in every copy, so followers recorded in it resume", async () => {
+test("keep the log position in copies", async () => {
     // copy the template twice, writing nothing
     const first = await copy();
     const second = await copy();
@@ -56,7 +56,7 @@ test("keep the log position the image left in every copy, so followers recorded 
     expect(await first.database.log.position()).toEqual(await second.database.log.position());
 });
 
-test("copy a template's databases as one set, each with the rows its write left in it", async () => {
+test("copy database sets", async () => {
     // copy the pair template, whose write counts one database's rows into the other
     const image = await TestRun.image(pairTemplate);
     const { simulation, databases, value } = await image.fork("copy");
@@ -81,7 +81,7 @@ test("copy a template's databases as one set, each with the rows its write left 
     });
 });
 
-test("build a template on its parent's image, with the parent's rows and value and its own beside them", async () => {
+test("build on a parent image", async () => {
     // fork the template built on the tally's image, and the tally's own image
     const grown = await (await TestRun.image(grownTemplate)).fork("grown");
     const parent = await (await TestRun.image(tallyTemplate)).fork("parent");
@@ -107,7 +107,7 @@ test("build a template on its parent's image, with the parent's rows and value a
     });
 });
 
-test("carry a parent's volumes and files into the image built on it, leaving the parent's as they were", async () => {
+test("carry parent volumes", async () => {
     // build the image stacked on the shelf's, and fork both
     const stacked = await TestRun.image(stackedTemplate);
     const shelf = await TestRun.image(shelfTemplate);

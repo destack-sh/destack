@@ -64,7 +64,7 @@ const KEPT = {
     expiresAt: 2,
 };
 
-test("refuse rows breaking each check of conditions, comparing with values the column refuses", async () => {
+test("refuse failed checks", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 

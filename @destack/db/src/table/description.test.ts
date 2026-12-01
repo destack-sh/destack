@@ -43,7 +43,7 @@ const shelf = defineTable("describe_shelf", {
     layout: json("layout", schema.record(schema.string(), schema.number())).notNull().default({}),
 });
 
-test("fill JSON columns with their declared defaults", async () => {
+test("fill JSON defaults", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -62,7 +62,7 @@ test("fill JSON columns with their declared defaults", async () => {
     ]);
 });
 
-test("refuse a value outside an enum column's values in the database itself", async () => {
+test("enforce enums in the database", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -87,7 +87,7 @@ test("refuse a value outside an enum column's values in the database itself", as
     expect((await storage.database.select().from(lamp)).length).toBe(2);
 });
 
-test("rebuild a declared table from its state under its properties, reading the rows it writes", async () => {
+test("rebuild a table from state", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -130,7 +130,7 @@ test("rebuild a declared table from its state under its properties, reading the 
     );
 });
 
-test("refuse a table whose unique constraint and index share a name", () => {
+test("refuse shared constraint names", () => {
     // declare a unique constraint and an index under one name
     const label = defineTable(
         "label",

@@ -48,7 +48,7 @@ async function until(check: () => boolean): Promise<void> {
     }
 }
 
-test("send messages between the parties of one path, and continue the channel once its serving party leaves", async () => {
+test("continue after the server leaves", async () => {
     // join two parties: the first serves the socket, the second connects to it
     const directory = await HOST.files.makeTemporaryDirectory("destack-socket-");
     onTestFinished(() => HOST.files.remove(directory, { recursive: true }));
@@ -79,7 +79,7 @@ test("send messages between the parties of one path, and continue the channel on
     ]);
 });
 
-test("release the lock a party that only notified took to serve, once it closes the channel", async () => {
+test("release a notifier's lock", async () => {
     // notify on a channel no party listens on, which joins it as its serving party
     const directory = await HOST.files.makeTemporaryDirectory("destack-socket-");
     onTestFinished(() => HOST.files.remove(directory, { recursive: true }));
@@ -104,7 +104,7 @@ test("release the lock a party that only notified took to serve, once it closes 
     expect([held, released === undefined]).toEqual([undefined, false]);
 });
 
-test("keep listening on the channel when a listener starts as the last one stops", async () => {
+test("keep listening across handover", async () => {
     // stop the serving party's only listener and start another in the same turn
     const directory = await HOST.files.makeTemporaryDirectory("destack-socket-");
     onTestFinished(() => HOST.files.remove(directory, { recursive: true }));
@@ -124,7 +124,7 @@ test("keep listening on the channel when a listener starts as the last one stops
     expect(received).toEqual([{ kind: "commit", from: "other" }]);
 });
 
-test("refuse messages and listeners on a channel once it is closed", async () => {
+test("refuse use after close", async () => {
     // close a channel that never joined, then use it
     const directory = await HOST.files.makeTemporaryDirectory("destack-socket-");
     onTestFinished(() => HOST.files.remove(directory, { recursive: true }));

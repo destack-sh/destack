@@ -14,7 +14,7 @@ const note = defineTable("telemetry_note", {
     body: text("body").notNull(),
 });
 
-test("count a database's statements, transactions, commits and connection waits by their target", async () => {
+test("count statements and waits", async () => {
     // open a database on a recorded telemetry listening for commits, then insert a note and read it back
     await using simulation = testSimulation();
     const world = simulation.environment("test");
@@ -69,7 +69,7 @@ test("count a database's statements, transactions, commits and connection waits 
     expect(grown).toEqual(statements);
 });
 
-test("announce a write through all whenever it runs, whatever rows it answers", async () => {
+test("announce every write", async () => {
     // open a database with two notes, its commit watch listening
     await using simulation = testSimulation();
     const world = simulation.environment("test");
@@ -110,7 +110,7 @@ test("announce a write through all whenever it runs, whatever rows it answers", 
     });
 });
 
-test("tell commit waiters of a row's write, and nothing of a moved checkpoint", async () => {
+test("notify commit waiters", async () => {
     // open a database with a note, its commit watch listening
     await using simulation = testSimulation();
     const world = simulation.environment("test");

@@ -17,7 +17,7 @@ async function open() {
     return storage.database;
 }
 
-test("take a burst at once, refuse the next token until its interval passed, and take it then", async () => {
+test("take a burst then wait", async () => {
     const database = await open();
     const take = (at: number, request: Partial<BucketRequest> = {}) =>
         Bucket.take(database, { ...LIMIT, now: TEST_START + at, ...request });
@@ -35,7 +35,7 @@ test("take a burst at once, refuse the next token until its interval passed, and
     ]);
 });
 
-test("take two tokens at once once the bucket refilled, refusing them while one is missing", async () => {
+test("refill two tokens", async () => {
     const database = await open();
     const take = (at: number) =>
         Bucket.take(database, { ...LIMIT, tokens: 2, now: TEST_START + at });
@@ -51,7 +51,7 @@ test("take two tokens at once once the bucket refilled, refusing them while one 
     ]);
 });
 
-test("refuse more tokens at once than the burst allows", async () => {
+test("refuse beyond the burst", async () => {
     const database = await open();
 
     // ask for four tokens of a burst of three

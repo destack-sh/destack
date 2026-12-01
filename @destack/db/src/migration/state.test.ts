@@ -10,7 +10,7 @@ import { declareState, localState, namespaceState } from "./state.ts";
 /** A package that declares none of the fixture's tables. */
 const OTHER = PackageId.parse("package-01996ab0-0000-7000-8000-0000000000e1");
 
-test("describe the aggregates of the described tables alone, a replica's too, requiring their tables by name", () => {
+test("describe aggregates by table", () => {
     // place another package's aggregated table without describing its aggregates
     const placed = declareState([item], "sqlite", { packages: [OTHER] });
 
@@ -50,7 +50,7 @@ test("describe the aggregates of the described tables alone, a replica's too, re
     });
 });
 
-test("describe a replicated table's dependents only where the database has their table, refusing a local table's missing one", () => {
+test("describe replicated dependents", () => {
     // replicate posts without their remarks, then beside them
     const replicated = new Set([post[TABLE].sqlName]);
     const alone = declareState([post], "sqlite", { replicated });
@@ -67,7 +67,7 @@ test("describe a replicated table's dependents only where the database has their
     ).toEqual([[0], [1, 0]]);
 });
 
-test("merge a table one declaration replicates and another owns into the owned table", () => {
+test("merge replicated and owned tables", () => {
     // declare posts as a replica, as a follower does, and as their own package does
     const replicated = new Set([post[TABLE].sqlName]);
     const [followed] = declareState([post], "sqlite", { replicated });
@@ -84,7 +84,7 @@ test("merge a table one declaration replicates and another owns into the owned t
     ]);
 });
 
-test("prefix a multikey index's source and entry tables with the state's namespace, and read them back without it", () => {
+test("namespace multikey tables", () => {
     // put the playlist's state in a namespace, as a database sharing a storage does
     const declared = single(
         declareState([playlist], "sqlite").filter((state) => state.multikeyIndexes !== undefined),

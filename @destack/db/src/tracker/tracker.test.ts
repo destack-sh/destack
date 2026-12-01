@@ -7,7 +7,7 @@ import { testWorldOptions } from "@destack/test/world";
 /** The heartbeat interval of the test trackers, in milliseconds of their clocks. */
 const HEARTBEAT = 5;
 
-test("replicate which instance tracks an owner, released everywhere at its last release or once its instance stops", async () => {
+test("replicate tracked owners", async () => {
     await using simulation = new Simulation({ world: testWorldOptions(), seed: 1, start: 0 });
     const join = channelHub<TrackerMessage>();
     const east = open(join(TRACKER_CHANNEL), simulation);
@@ -38,7 +38,7 @@ test("replicate which instance tracks an owner, released everywhere at its last 
     ]);
 });
 
-test("hand a late instance the tracked owners, and count a silent instance stopped after three missed heartbeats", async () => {
+test("hand over and expire instances", async () => {
     await using simulation = new Simulation({ world: testWorldOptions(), seed: 1, start: 0 });
     const join = channelHub<TrackerMessage>();
     const east = open(join(TRACKER_CHANNEL), simulation);
@@ -75,7 +75,7 @@ test("hand a late instance the tracked owners, and count a silent instance stopp
     });
 });
 
-test("count an unknown instance live only until this one could receive from it, and report each instance that stops", async () => {
+test("count unknown instances briefly", async () => {
     await using simulation = new Simulation({ world: testWorldOptions(), seed: 1, start: 0 });
     const join = channelHub<TrackerMessage>();
     const east = open(join(TRACKER_CHANNEL), simulation);
@@ -102,7 +102,7 @@ test("count an unknown instance live only until this one could receive from it, 
     });
 });
 
-test("deliver a broadcast on every instance with its sender, and track alone without a channel", async () => {
+test("broadcast with the sender", async () => {
     await using simulation = new Simulation({ world: testWorldOptions(), seed: 1, start: 0 });
     const join = channelHub<TrackerMessage>();
     const east = open(join(TRACKER_CHANNEL), simulation);
@@ -135,7 +135,7 @@ test("deliver a broadcast on every instance with its sender, and track alone wit
     });
 });
 
-test("skip the messages a channel echoes back to their sender, as PostgreSQL's does", async () => {
+test("skip echoed messages", async () => {
     await using simulation = new Simulation({ world: testWorldOptions(), seed: 1, start: 0 });
     const join = channelHub<TrackerMessage>();
     const east = open(join(TRACKER_CHANNEL), simulation);
@@ -154,7 +154,7 @@ test("skip the messages a channel echoes back to their sender, as PostgreSQL's d
     });
 });
 
-test("announce a mark at once and a refresh with the next heartbeat, hand a late instance the marks, and forget unmarked and stopped ones", async () => {
+test("announce and expire marks", async () => {
     await using simulation = new Simulation({ world: testWorldOptions(), seed: 1, start: 0 });
     const join = channelHub<TrackerMessage>();
     const east = open(join(TRACKER_CHANNEL), simulation);

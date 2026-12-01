@@ -1,14 +1,14 @@
 import { Simulation } from "@destack/environment/simulation";
 import { schema } from "@destack/schema";
-import { sql } from "../../sql/index.ts";
-import { expect, onTestFinished, Recording, refusal, test } from "@destack/test";
-import { TestDatabase } from "../../test/database.ts";
-import { DatabaseError, eq, TABLE } from "../../index.ts";
-import type { LogCursor } from "../../database.ts";
-import { Change } from "../change.ts";
-import { LogPosition } from "../position.ts";
-import { changeTables, first, lease, note, reading, revision } from "./fixture.ts";
-import { setting } from "../../bun/test/setting.ts";
+import { sql } from "../sql/index.ts";
+import { expect, onTestFinished, Recording, refusal, test, testOn } from "@destack/test";
+import { TestDatabase } from "../test/database.ts";
+import { DatabaseError, eq, TABLE } from "../index.ts";
+import type { LogCursor } from "../database.ts";
+import { Change } from "./change.ts";
+import { LogPosition } from "./position.ts";
+import { changeTables, first, lease, note, reading, revision } from "./test/fixture.ts";
+import { setting } from "../bun/test/setting.ts";
 import { testSimulation, testWorldOptions } from "@destack/test/world";
 
 /** A reader of the notes. */
@@ -29,7 +29,7 @@ async function open(kind?: "memory" | "file", simulation: Simulation = testSimul
     return { storage, database: storage.database, clock: environment.clock, simulation };
 }
 
-test("log committed changes of tables in commit order", async () => {
+test("log in commit order", async () => {
     const { database, clock } = await open();
     const tables = [note, revision, lease];
     expect((await database.log.position()).sequence).toBe(0);
@@ -203,7 +203,7 @@ test("log committed changes of tables in commit order", async () => {
     expect([(await following.next()).done, (await advancing.next()).done]).toEqual([true, true]);
 });
 
-test("share one read of the log among the followers a commit wakes", async () => {
+test("share log reads", async () => {
     const { database, simulation } = await open();
 
     // wait until a shared log listens, whose first delivery wakes every reader once more
@@ -235,7 +235,7 @@ test("share one read of the log among the followers a commit wakes", async () =>
     }).toEqual({ keys: [[{ id: "a" }], [{ id: "a" }], [{ id: "a" }]], reads: 2 });
 });
 
-test("read the changes the open transaction wrote before its commit, after a log id", async () => {
+test("read uncommitted own changes", async () => {
     const { database } = await open();
     await database.transaction((transaction) => transaction.insert(note).values(first).execute());
 
@@ -265,7 +265,7 @@ test("read the changes the open transaction wrote before its commit, after a log
     ).toEqual([[["update", { id: "a" }, "Renamed"]], [["delete", { id: "a" }, undefined]]]);
 });
 
-test("preserve the log's identifier across a restore's new epoch, and refuse comparing positions of two logs", async () => {
+test("keep the log id across restores", async () => {
     // renew the epoch as a restore does, beside another database's log
     const world = testSimulation();
     const { database } = await open(undefined, world);
@@ -286,7 +286,7 @@ test("preserve the log's identifier across a restore's new epoch, and refuse com
     );
 });
 
-test("preserve the latest sequence once compaction removes every change", async () => {
+test("keep the sequence past compaction", async () => {
     const { database, clock } = await open();
     await database.transaction((transaction) => transaction.insert(note).values(first).execute());
     await database.transaction((transaction) =>
@@ -304,7 +304,7 @@ test("preserve the latest sequence once compaction removes every change", async 
     ]).toEqual([latest, latest, latest]);
 });
 
-test("compact once a change leaves the window, answering when compacting is next due", async () => {
+test("compact past the window", async () => {
     const { database, clock, simulation } = await open();
     const window = 60_000;
     await database.transaction((transaction) => transaction.insert(note).values(first).execute());
@@ -332,7 +332,7 @@ test("compact once a change leaves the window, answering when compacting is next
     });
 });
 
-test("read one scope's changes with the rows before and after them", async () => {
+test("read scope changes with images", async () => {
     const { database } = await open();
     await database.transaction((transaction) => transaction.insert(note).values(first).execute());
     await database.transaction((transaction) =>
@@ -391,7 +391,7 @@ test("read one scope's changes with the rows before and after them", async () =>
     ]);
 });
 
-test("wait for a position through this connection's and another connection's commits", async () => {
+test("wait for positions", async () => {
     const { storage, database } = await open("file");
     const other = await storage.connect(changeTables);
     onTestFinished(() => other.close());
@@ -426,7 +426,7 @@ test("wait for a position through this connection's and another connection's com
     expect(await database.log.wait(position + 10, AbortSignal.timeout(20))).toBe(false);
 });
 
-test("end each page with a whole transaction", async () => {
+test("end pages on whole transactions", async () => {
     const { database } = await open();
 
     // write in a transaction, alone and in one statement, then read pages of two
@@ -457,7 +457,7 @@ test("end each page with a whole transaction", async () => {
     ]);
 });
 
-test("move a consumer's checkpoint only from the position it read, refusing a consumer whose read another one moved past", async () => {
+test("move checkpoints from read positions", async () => {
     const { database, clock } = await open();
     const expiresAt = clock.now() + 60_000;
 
@@ -486,7 +486,7 @@ test("move a consumer's checkpoint only from the position it read, refusing a co
     });
 });
 
-test("claim a consumer's page once from where its checkpoint stands at the first claim's time, claiming nothing behind a move, placing a checkpoint claimed from the start, and end the claim on a move, an advance or a drop", async () => {
+test("claim consumer pages", async () => {
     const { database, clock } = await open();
     const expiresAt = clock.now() + 60_000;
 
@@ -527,7 +527,7 @@ test("claim a consumer's page once from where its checkpoint stands at the first
     });
 });
 
-test("stamp each logged change at its connection's clock as the clock moves between transactions", async () => {
+test("stamp changes by clock", async () => {
     // write a note at one time, and rename it later
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -553,7 +553,7 @@ test("stamp each logged change at its connection's clock as the clock moves betw
     ]);
 });
 
-test("keep a transaction's stamp through a failed savepoint after its first write, logging one time for both writes", async () => {
+test("keep stamps through savepoints", async () => {
     // write a note, fail a nested transaction, then rename the note, the clock moving between
     await using simulation = new Simulation({
         world: testWorldOptions(),
@@ -585,7 +585,7 @@ test("keep a transaction's stamp through a failed savepoint after its first writ
     ]);
 });
 
-test("refuse a logged script outside a transaction, and log one inside a transaction", async () => {
+test("refuse scripts outside transactions", async () => {
     // run a script writing a note outside a transaction, then inside one
     const { database } = await open();
     const insert = `INSERT INTO ${note[TABLE].sqlName} (id, title, scope, views, labels, edited_at) VALUES ('b', 'Script', 'inbox', 1, '[]', 1)`;
@@ -606,7 +606,7 @@ test("refuse a logged script outside a transaction, and log one inside a transac
     });
 });
 
-test("move several checkpoints forward in one statement, never backward, and read them by name", async () => {
+test("move checkpoints forward together", async () => {
     const { database, clock } = await open();
     const expiresAt = clock.now() + 60_000;
 
@@ -623,7 +623,7 @@ test("move several checkpoints forward in one statement, never backward, and rea
     ]);
 });
 
-test("place a consumer's checkpoint at the log's start once, and list the checkpoints of a prefix", async () => {
+test("place checkpoints at the start", async () => {
     const { database, clock } = await open();
     const expiresAt = clock.now() + 60_000;
 
@@ -644,7 +644,7 @@ test("place a consumer's checkpoint at the log's start once, and list the checkp
     }).toEqual({ checkpoints: ["usage:a", "usage:b"], positions: [3, 0] });
 });
 
-test("move a checkpoint past compacted changes of other tables, and hold one at a change of its own tables", async () => {
+test("move checkpoints past compaction", async () => {
     const { database, clock } = await open();
     const now = clock.now();
 
@@ -662,7 +662,7 @@ test("move a checkpoint past compacted changes of other tables, and hold one at 
     ]).toEqual([0, head]);
 });
 
-test("compact a table a checkpoint of other tables never reads, and keep the changes it reads", async () => {
+test("compact unread tables", async () => {
     const { database, clock } = await open();
     const now = clock.now();
 
@@ -691,7 +691,7 @@ test("compact a table a checkpoint of other tables never reads, and keep the cha
     ]);
 });
 
-test("retain the changes after a consumer's checkpoint until it expires or is dropped, and read its position", async () => {
+test("retain changes until checkpoint expiry", async () => {
     const { database, clock } = await open();
     await database.transaction((transaction) => transaction.insert(note).values(first).execute());
     const kept = (await database.log.position()).sequence;
@@ -726,7 +726,7 @@ test("retain the changes after a consumer's checkpoint until it expires or is dr
     ).toEqual([]);
 });
 
-test("bound a transaction's changes by the positions around it", async () => {
+test("bound transactions by position", async () => {
     const { database } = await open();
 
     // write two changes in one transaction
@@ -746,7 +746,7 @@ test("bound a transaction's changes by the positions around it", async () => {
     ]);
 });
 
-test("log the rows of a table without a scope column under its database's scope", async () => {
+test("log unscoped tables by database", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -794,7 +794,7 @@ test("log the rows of a table without a scope column under its database's scope"
     ]);
 });
 
-test("migrate after a transaction that created the log rolled back, as no log remains", async () => {
+test("migrate after a rolled back log", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -818,7 +818,7 @@ test("migrate after a transaction that created the log rolled back, as no log re
     });
 });
 
-test("log a transaction's writes once it creates the log after stamping without one", async () => {
+test("log after late log creation", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -839,7 +839,7 @@ test("log a transaction's writes once it creates the log after stamping without 
     ]);
 });
 
-test("log the insertions of an append-only table alone, refusing its updates", async () => {
+test("log append-only inserts only", async () => {
     const { database } = await open();
 
     // insert two readings, delete the first and try to change the second
@@ -881,7 +881,7 @@ test("log the insertions of an append-only table alone, refusing its updates", a
     ]);
 });
 
-test("read the position of a scope's latest change to some tables, past later changes to others", async () => {
+test("read a scope's latest position", async () => {
     // write a note and a revision in the inbox, then a note in the archive
     const { database, clock } = await open();
     await database.transaction((transaction) =>
@@ -931,7 +931,7 @@ test("read the position of a scope's latest change to some tables, past later ch
     });
 });
 
-test("read the log's position from memory until a commit writes the log, past commits of unlogged tables", async () => {
+test("cache the log position", async () => {
     const { database, simulation } = await open();
     const counted = async () => {
         const before = await Recording.read(simulation.telemetry);
@@ -967,7 +967,7 @@ test("read the log's position from memory until a commit writes the log, past co
     });
 });
 
-test("answer a read from memory until another connection's commit of its table reaches this connection", async () => {
+test("cache until other connections commit", async () => {
     const { storage, database, simulation } = await open("file");
     const other = await storage.connect(changeTables);
     onTestFinished(() => other.close());
@@ -1002,7 +1002,7 @@ test("answer a read from memory until another connection's commit of its table r
     });
 });
 
-test("answer a read anew once another connection deletes an append-only row, which the log never records", async () => {
+test("reread after append-only deletes", async () => {
     const { storage, database } = await open("file");
     const other = await storage.connect(changeTables);
     onTestFinished(() => other.close());
@@ -1030,3 +1030,191 @@ test("answer a read anew once another connection deletes an append-only row, whi
     // read the readings anew without the deleted one
     expect({ before, after: await readings() }).toEqual({ before: ["r"], after: [] });
 });
+
+/** Test against PostgreSQL alone, as the file tests its own connector or host. */
+const onPostgresql = testOn("postgresql");
+
+/** The concurrent writers of the PostgreSQL numbering test: four per pool, filling both pools. */
+const WRITERS = 8;
+
+/** The commits each writer makes. */
+const COMMITS = 10;
+
+/** Open a migrated test database in a world of its own. */
+async function openMigrated() {
+    const simulation = testSimulation();
+    const storage = await TestDatabase.create(changeTables, {
+        environment: simulation.environment("test"),
+    });
+    onTestFinished(() => storage.close());
+    await storage.database.migrate(changeTables);
+
+    return { storage, database: storage.database };
+}
+
+onPostgresql("order postgresql changes by commit, not by write", async () => {
+    const { database } = await openMigrated();
+
+    // write first in a transaction that commits last
+    const released = Promise.withResolvers<void>();
+    const written = Promise.withResolvers<void>();
+    const late = database.transaction(async (transaction) => {
+        await transaction.insert(note).values({ ...first, id: "late" });
+        written.resolve();
+        await released.promise;
+    });
+    await written.promise;
+    await database.transaction((transaction) =>
+        transaction
+            .insert(note)
+            .values({ ...first, id: "early" })
+            .execute(),
+    );
+
+    // hide the uncommitted write, then order it after the earlier commit
+    const before = await database.log.read({ tables: [note], after: 0 });
+    expect(before.changes.map((change) => change.key)).toEqual([{ id: "early" }]);
+    released.resolve();
+    await late;
+    const after = await database.log.read({ tables: [note], after: before.sequence });
+    expect(after.changes.map((change) => change.key)).toEqual([{ id: "late" }]);
+});
+
+onPostgresql(
+    "commit both of two postgresql transactions that read a row together and append to it, running the later again",
+    async () => {
+        const { database } = await openMigrated();
+        await database.transaction((transaction) =>
+            transaction.insert(note).values(first).execute(),
+        );
+
+        // read the row in both before either commits, and append to the title read
+        const both = Promise.withResolvers<void>();
+        let reads = 0;
+        const append = (suffix: string) =>
+            database.commit(async (transaction) => {
+                const [row] = await transaction.read(note).findMany({ where: { id: "a" } });
+                if (row === undefined) {
+                    throw new TypeError("the note is missing");
+                }
+                reads += 1;
+                if (reads === 2) {
+                    both.resolve();
+                }
+                await both.promise;
+                await transaction.write({
+                    table: note,
+                    before: row,
+                    after: { ...row, title: row.title + suffix },
+                });
+            });
+        await Promise.all([append("!"), append("?")]);
+
+        // commit both appends in one of the two orders, the later one read again
+        const [row] = await database
+            .select({ title: note.title })
+            .from(note)
+            .where(eq(note.id, "a"));
+        expect([[{ title: "First!?" }], [{ title: "First?!" }]]).toContainEqual([row]);
+    },
+);
+
+onPostgresql(
+    "run a postgresql update that lost to a concurrent commit again after it, its write last",
+    async () => {
+        const { database } = await openMigrated();
+        await database.transaction((transaction) =>
+            transaction.insert(note).values(first).execute(),
+        );
+
+        // commit both of two concurrent updates, the one losing the race again after the other
+        const released = Promise.withResolvers<void>();
+        const read = Promise.withResolvers<void>();
+        const late = database.transaction(async (transaction) => {
+            await transaction.select().from(note).where(eq(note.id, "a"));
+            read.resolve();
+            await released.promise;
+            await transaction.update(note).set({ title: "Late" }).where(eq(note.id, "a"));
+        });
+        await read.promise;
+        await database.transaction((transaction) =>
+            transaction.update(note).set({ title: "Early" }).where(eq(note.id, "a")).execute(),
+        );
+        released.resolve();
+        await late;
+
+        // keep the later update's title, written after the earlier commit
+        expect(
+            await database.select({ title: note.title }).from(note).where(eq(note.id, "a")),
+        ).toEqual([{ title: "Late" }]);
+    },
+);
+
+onPostgresql(
+    "number concurrent postgresql commits of two pools without gaps, each key's changes in commit order, at once for their writer",
+    async () => {
+        const { storage } = await openMigrated();
+        const other = await storage.connect(changeTables);
+        await storage.database.transaction((transaction) =>
+            transaction
+                .insert(note)
+                .values({ ...first, editedAt: 0 })
+                .execute(),
+        );
+
+        // follow every change from the start through the other pool
+        const total = 1 + WRITERS * COMMITS * 2;
+        const followed: Change[] = [];
+        const stopping = new AbortController();
+        onTestFinished(() => stopping.abort());
+        const following = (async () => {
+            const selection = { tables: [note, revision], after: 0 };
+            for await (const page of other.log.follow(selection, stopping.signal)) {
+                followed.push(...page.changes);
+                if (followed.length >= total) {
+                    return;
+                }
+            }
+        })();
+
+        // commit from both pools at once, each counting the shared note up with a revision
+        const committing = Promise.all(
+            Array.from({ length: WRITERS }, async (_, writer) => {
+                const database = writer % 2 === 0 ? storage.database : other;
+                for (let number = 0; number < COMMITS; number++) {
+                    await database.transaction(
+                        async (transaction) => {
+                            await transaction
+                                .update(note)
+                                .set({ editedAt: sql`${note.editedAt} + 1` })
+                                .where(eq(note.id, "a"));
+                            await transaction.insert(revision).values({
+                                scope: "inbox",
+                                noteId: `writer-${writer}`,
+                                number,
+                                title: "Counted",
+                            });
+                        },
+                        { isolationLevel: "read committed" },
+                    );
+                }
+            }),
+        );
+        await committing;
+
+        // read the last commit at once through its writer's pool
+        expect((await storage.database.log.position()).sequence).toBe(total);
+
+        // number every change once, without gaps
+        await following;
+        expect(followed.map((change) => change.sequence)).toEqual(
+            Array.from({ length: total }, (_, index) => index + 1),
+        );
+
+        // place each later update of the shared note at a higher position, with its higher count
+        const counts = followed.flatMap((change) =>
+            Change.of(change, note) ? [Change.after(change)?.editedAt] : [],
+        );
+        expect(counts).toEqual(Array.from({ length: WRITERS * COMMITS + 1 }, (_, index) => index));
+    },
+);

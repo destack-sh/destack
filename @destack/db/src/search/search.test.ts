@@ -18,7 +18,7 @@ function mark(query: string, ...texts: readonly string[]): string | undefined {
     return score === undefined ? undefined : `${String(score)} ${marked.join(" | ")}`;
 }
 
-test("score the starts of words in any order, then text inside them, and mark where", () => {
+test("score word starts first", () => {
     expect([
         mark("change status", "Change status"),
         mark("cha", "Change status"),
@@ -50,7 +50,7 @@ test("score the starts of words in any order, then text inside them, and mark wh
     ]);
 });
 
-test("mark text in every script and where folding changes its length", () => {
+test("mark folded text", () => {
     expect([
         mark("CAFÉ", "Le café"),
         mark("cafe", "Cafe\u0301s"),
@@ -102,7 +102,7 @@ test("mark text in every script and where folding changes its length", () => {
     ]);
 });
 
-test("rank items, the best first and equal ones in their order", () => {
+test("rank stably", () => {
     const items = ["Order book", "Reorder", "Margins", "Order", "The orders", "The order form"];
 
     expect({
@@ -116,7 +116,7 @@ test("rank items, the best first and equal ones in their order", () => {
     });
 });
 
-test("cut the passage around the first match, whole words where there are spaces", () => {
+test("cut a passage", () => {
     const text =
         "Two minutes of film.\nWe check the margins before the order form goes to the printer.\ufffcDone";
 
@@ -139,7 +139,7 @@ test("cut the passage around the first match, whole words where there are spaces
     ]);
 });
 
-test("choose the word someone most likely meant", () => {
+test("suggest the likely word", () => {
     const terms = ["order", "ordering", "older", "orchid", "harbour", "harbours"].map(
         (term, index) => ({
             term,
@@ -171,7 +171,7 @@ test("choose the word someone most likely meant", () => {
     });
 });
 
-test("refuse a condition's search of no words or too many, and read the first typed ones", () => {
+test("refuse empty or long searches", () => {
     const many = Array.from({ length: 33 }, (_each, index) => `w${String(index)}`).join(" ");
 
     expect(() => Search.parse(" - ")).toThrow(
