@@ -2320,7 +2320,11 @@ export class TestSpace implements AsyncDisposable, TestScope {
 
         // fail with the store's reported failures
         if (failures.length > 0) {
-            throw new AggregateError(failures, "the space's controllers failed");
+            const messages = failures.map((failure) => Failure.of(failure).message);
+            throw new AggregateError(
+                failures,
+                `the space's controllers failed: '${messages.join("', '")}'`,
+            );
         }
         // fail with the generation each condition was observed at unless the stack applied it
         else if (progress !== "current") {
