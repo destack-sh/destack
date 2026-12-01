@@ -1,4 +1,5 @@
 import { Duration, PlainDate, schema, TimeZone } from "@destack/schema";
+import type { Environment } from "@destack/environment";
 import { Placeholder } from "../sql/index.ts";
 
 /** Microseconds per millisecond. */
@@ -26,6 +27,14 @@ export interface Moment {
     /** The time zone days, weeks and months start in, such as Europe/Vienna. */
     readonly timeZone: string;
 }
+
+/** The verbs of moments. */
+export const Moment = {
+    /** Read an environment's moment: its clock's time in its time zone. */
+    of(environment: Pick<Environment, "clock" | "timeZone">): Moment {
+        return { now: environment.clock.now(), timeZone: environment.timeZone };
+    },
+};
 
 /** The time a condition compares a field to: now, at an offset, rounded down to a unit. */
 export class Now extends Placeholder {
