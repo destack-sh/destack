@@ -16,7 +16,7 @@ const StoredItem = schema
     })
     .strip();
 
-test("persist and verify hardware credentials through private CLI input", async () => {
+test("persist hardware credentials", async () => {
     // keep the fixture's records in a directory of the test's own
     const { files, process } = testHost();
     const directory = await files.makeTemporaryDirectory("destack-bitwarden-test-");

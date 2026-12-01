@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { writeBootstrap } from "./bootstrap.ts";
 import { COMMIT } from "@destack/update/test";
 
-test("publish platform archives and the universal macOS installer in the download catalog", async () => {
+test("publish installers", async () => {
     // describe the same macOS release in its two independently authenticated formats
     const { files } = testHost();
     const directory = await files.makeTemporaryDirectory("destack-catalog-");

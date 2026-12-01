@@ -13,7 +13,7 @@ import { COMMIT } from "@destack/update/test";
 /** The real host the repository is served from and read on. */
 const HOST = testHost();
 
-test("recover expired freshness through signed metadata without accepting changed authorization", async () => {
+test("renew freshness safely", async () => {
     // serve a disposable signed repository over the same HTTP path used by renewal jobs
     const directory = await HOST.files.makeTemporaryDirectory("destack-recovery-");
     const files = new Map<string, Buffer>();

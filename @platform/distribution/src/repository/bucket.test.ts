@@ -10,7 +10,7 @@ import { publish } from "./publish.ts";
 import { SignedRepository, SigningKey, TrustedRoot } from "@destack/update/publish";
 import { COMMIT } from "@destack/update/test";
 
-test("publish exact bytes at the bucket's root, and reject stale replacements through conditional S3 requests", async () => {
+test("publish exact bytes conditionally", async () => {
     // keep the repository's files in a directory of the test's own
     const host = testHost();
     const directory = await host.files.makeTemporaryDirectory("destack-upload-");

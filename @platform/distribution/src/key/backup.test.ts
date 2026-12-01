@@ -3,7 +3,7 @@ import { testHost } from "@destack/test/host";
 import { join } from "node:path";
 import { BackupKey, readBackup } from "./backup.ts";
 
-test("encrypt and restore a signing archive without replacing an existing backup", async () => {
+test("back up signing archives", async () => {
     // keep the disposable signing material in a directory of the test's own
     const environment = testHost();
     const { files } = environment;
