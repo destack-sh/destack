@@ -23,7 +23,7 @@ const PageError = defineErrorFamily(
 test("declare a package's reasons", () => {
     // fail with a reason without data and one with data
     const missing = NoteError.of("NOTE_NOT_FOUND", "note note-1 not found");
-    const locked = NoteError.of("NOTE_BLOCKED", "cannot edit note 'note-1': it is locked", {
+    const locked = NoteError.of("NOTE_BLOCKED", "cannot edit note 'note-1': locked", {
         data: { holder: "ada" },
         cause: missing,
     });
@@ -62,7 +62,7 @@ test("declare a package's reasons", () => {
                 code: "PRECONDITION_FAILED",
                 reason: "NOTE_BLOCKED",
                 domain: "@destack/note",
-                message: "cannot edit note 'note-1': it is locked",
+                message: "cannot edit note 'note-1': locked",
                 data: { holder: "ada" },
             },
         ],
@@ -80,7 +80,7 @@ test("refuse invalid data", () => {
     // fail with a holder shorter than the schema allows
     let issues: unknown;
     try {
-        NoteError.of("NOTE_BLOCKED", "cannot edit note 'note-1': it is locked", {
+        NoteError.of("NOTE_BLOCKED", "cannot edit note 'note-1': locked", {
             data: { holder: "a" },
         });
     } catch (error) {
