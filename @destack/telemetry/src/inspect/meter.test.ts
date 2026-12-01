@@ -62,7 +62,7 @@ function outcome(aggregation: "sum" | "max", unit: string) {
     }
 }
 
-test("plan a meter's change between releases: keep its aggregation and unit", () => {
+test("plan meter changes", () => {
     // keep an unchanged meter, and refuse counting another way or in another unit
     expect([outcome("sum", "request"), outcome("max", "call")]).toEqual([
         [],

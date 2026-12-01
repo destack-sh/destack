@@ -112,7 +112,7 @@ async function exportThroughTail(
     return exported;
 }
 
-test("keep failed and slow unsampled traces with their records, warnings alone, and records outside traces", async () => {
+test("keep failed and slow traces", async () => {
     // run a quiet trace, a failed one, a slow one and a quiet one with a warning, and log outside any trace
     const exported = await exportThroughTail(async ({ log, span }, clock) => {
         await span("quiet", {}, () => log.info("example.quiet.saved"));
@@ -141,7 +141,7 @@ test("keep failed and slow unsampled traces with their records, warnings alone, 
     );
 });
 
-test("keep a failed trace's root and its first spans and records up to its bound", async () => {
+test("bound failed traces", async () => {
     // run a failed trace with more child spans and records than an undecided trace buffers
     const exported = await exportThroughTail(async ({ log, span }) => {
         await span("failed", {}, async () => {
@@ -163,7 +163,7 @@ test("keep a failed trace's root and its first spans and records up to its bound
     });
 });
 
-test("sample a ratio of root traces by their random identifier bits and let children follow", () => {
+test("sample root traces", () => {
     // decide roots by the identifier's last 8 hexadecimal digits against the ratio
     const sampler = new RatioSampler(0.5);
     const decide = (traceId: string) => sampler.shouldSample(ROOT_CONTEXT, traceId).decision;
@@ -181,7 +181,7 @@ test("sample a ratio of root traces by their random identifier bits and let chil
     ]);
 });
 
-test("keep a trace once it outlives the slow threshold, passing every later span past the bound", async () => {
+test("keep slow traces", async () => {
     // run a root that turns slow, then ends more children than a pending trace buffers
     const exported = await exportThroughTail(async ({ span }, clock) => {
         await span("stream", {}, async () => {

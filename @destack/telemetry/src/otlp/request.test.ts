@@ -7,7 +7,7 @@ const INSTALLATION = "installation-01996ab0-0000-7000-8000-000000000001";
 /** The build manifest a forwarder knows an export's installation serves. */
 const MANIFEST = "5f8d1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7";
 
-test("stamp each resource of an export with its forwarder's emitter, refusing an export claiming one", async () => {
+test("stamp forwarded resources", async () => {
     // stamp a resource with its own attributes, and one without any
     const own = { key: "service.name", value: { stringValue: "notes" } };
     const stamped = new OtlpExport("logs", {
@@ -42,7 +42,7 @@ test("stamp each resource of an export with its forwarder's emitter, refusing an
     ]);
 });
 
-test("read an empty export as one of no resources, refusing a malformed one", async () => {
+test("read empty exports", async () => {
     // stamp an export omitting its empty resources, as OTLP/JSON omits empty lists
     const empty = new OtlpExport("traces", {}).stamp({ installation: INSTALLATION }).body;
 
@@ -59,7 +59,7 @@ test("read an empty export as one of no resources, refusing a malformed one", as
     ]);
 });
 
-test("read a logs export's records with their times, severity, body, attributes and span", () => {
+test("read log records", () => {
     // read one record emitted in a span, and one with only its observed time
     const records = new OtlpExport("logs", {
         resourceLogs: [

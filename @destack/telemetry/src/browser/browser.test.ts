@@ -85,7 +85,7 @@ class PageWindow extends EventTarget {
     };
 }
 
-test("export a page's uncaught errors and unhandled rejections to its origin at once, its records as it hides, and its crashed session as it leaves", async () => {
+test("export page errors and sessions", async () => {
     // deliver every export to the page's origin, waiting for each, and collect the sessions records name
     const sessions = new Set<string>();
     const delivered: { url: string; body: unknown }[] = [];

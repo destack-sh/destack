@@ -26,7 +26,7 @@ function options(reported: string[] = []) {
     });
 }
 
-test("pass the SDK's warnings to every running telemetry, and to the rest once one shuts down", async () => {
+test("pass SDK warnings", async () => {
     // warn while both run, once one stopped, and once none runs
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -45,7 +45,7 @@ test("pass the SDK's warnings to every running telemetry, and to the rest once o
     });
 });
 
-test("start telemetries side by side, share one shutdown between callers, and refuse flushing after", async () => {
+test("share one shutdown", async () => {
     // start twice in one process, as two worlds do
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -76,7 +76,7 @@ test("start telemetries side by side, share one shutdown between callers, and re
     });
 });
 
-test("export spans and log records at a request's flush, and metrics only at the application's", async () => {
+test("flush per request", async () => {
     // record a span, a log record and a counter on telemetry recording each signal it sends
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -106,7 +106,7 @@ test("export spans and log records at a request's flush, and metrics only at the
     expect({ records, flushed }).toEqual({ records: ["logs", "traces"], flushed: ["metrics"] });
 });
 
-test("join flushes asked while one runs into the one queued behind it, a full flush covering fewer signals", async () => {
+test("join pending flushes", async () => {
     // record a span, then hold the first export until released
     await using simulation = testSimulation();
     const environment = simulation.environment("test");

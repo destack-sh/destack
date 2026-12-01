@@ -35,7 +35,7 @@ function keyOrRefusal(attributes: Readonly<Record<string, string>>) {
     }
 }
 
-test("key a meter's events by their attribute values, refusing values the meter does not declare", () => {
+test("key events by attributes", () => {
     // key a declared value, and refuse a missing, an unknown and an undeclared attribute
     expect([
         keyOrRefusal({ direction: "write" }),

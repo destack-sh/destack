@@ -39,7 +39,7 @@ const LogsExport = schema.looseObject({
     ),
 });
 
-test("record a handler's thrown error before throwing it on, exporting it before the invocation ends", async () => {
+test("record handler errors", async () => {
     // deliver every export in a world, and keep the invocation's background work
     await using simulation = testSimulation();
     const delivered: { signal: OtlpSignal; body: unknown }[] = [];

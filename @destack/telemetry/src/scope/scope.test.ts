@@ -43,7 +43,7 @@ const Exported = schema.looseObject({
     ),
 });
 
-test("declare metrics whose attributes take only their declared values, and export them with their unit", async () => {
+test("declare typed metrics", async () => {
     // collect the metrics each export carries
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -132,7 +132,7 @@ const ExportedLogs = schema.looseObject({
     ),
 });
 
-test("capture handled failures and messages as exceptions with their error type and reason, level, tags and fingerprint, each failure once", async () => {
+test("capture handled failures", async () => {
     // collect the records each export carries, without stack traces
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -257,7 +257,7 @@ test("capture handled failures and messages as exceptions with their error type 
     ]);
 });
 
-test("record visits and actions as the platform's destack.visit and destack.action records, refusing a log record under its names", async () => {
+test("record visits and actions", async () => {
     // collect each export's records with their string attributes
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -325,7 +325,7 @@ test("record visits and actions as the platform's destack.visit and destack.acti
     });
 });
 
-test("describe a failure by its exception attributes, its causes as Caused by sections below its stack", () => {
+test("describe failures with causes", () => {
     // describe a failure caused by a failure caused by a value
     const root = new TypeError("socket closed", { cause: { code: "ECONNRESET" } });
     const failure = new Error("sync failed", { cause: root });

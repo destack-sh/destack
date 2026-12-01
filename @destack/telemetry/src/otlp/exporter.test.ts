@@ -37,7 +37,7 @@ const LogsRequest = schema.looseObject({
     ]),
 });
 
-test("export a log record inside its span as OTLP/JSON, correlated by trace", async () => {
+test("export logs within spans", async () => {
     // deliver every request as parsed JSON
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -204,7 +204,7 @@ test("export a log record inside its span as OTLP/JSON, correlated by trace", as
     `);
 });
 
-test("fail an export that outlasts the timeout", async () => {
+test("time out exports", async () => {
     // export a log through a delivery that never settles but sees its abort
     const reported: string[] = [];
     let isAborted = false;
@@ -231,7 +231,7 @@ test("fail an export that outlasts the timeout", async () => {
     });
 });
 
-test("post each signal below a target's endpoint through the target's fetch", async () => {
+test("post per signal", async () => {
     // record each request the target's fetch posts
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -278,7 +278,7 @@ test("post each signal below a target's endpoint through the target's fetch", as
     ]);
 });
 
-test("export a captured exception with the frames its build's symbolicator resolves", async () => {
+test("export symbolicated exceptions", async () => {
     // resolve each frame to its source, as a build's source maps do
     await using simulation = testSimulation();
     const environment = simulation.environment("test");

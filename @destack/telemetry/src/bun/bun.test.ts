@@ -94,7 +94,7 @@ function hostless(value: unknown): unknown {
     }
 }
 
-test("export a process's uncaught exception and unhandled rejection with its release, then end it as it would have ended", async () => {
+test("export uncaught failures", async () => {
     expect([await fail("exception"), await fail("rejection")]).toMatchInlineSnapshot(`
       [
         {
@@ -291,7 +291,7 @@ const MetricsExport = schema.looseObject({
     ),
 });
 
-test("export the process's user and system CPU seconds as a delta process.cpu.time sum", async () => {
+test("export process CPU time", async () => {
     // observe the process and export its metrics once
     const bodies: string[] = [];
     const source = { name: "@example/notes", version: "2026.9.0" };
