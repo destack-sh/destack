@@ -3,8 +3,9 @@ import type {} from "@destack/package/import-meta";
 import { copyRequest } from "@destack/environment";
 import { type DatabaseSchema, Relations, TABLE } from "@destack/db";
 import { MemoryBlobStorage, ResourceHandle } from "@destack/resource";
-import { directoryShape, identityShape, regionShape } from "@destack/account/object";
-import { type Follow, PackageMount, tablesOf } from "@destack/object";
+import { Directory } from "@destack/account/client";
+import { Identity, region } from "@destack/account/object";
+import { PackageMount, Shape, tablesOf } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { implementPackage, ObjectStore } from "@destack/object/server";
 import {
@@ -30,19 +31,10 @@ import {
     TUNNELS_PATH,
 } from "./tunnel.ts";
 
-/** The universe's identities, whose keys verify the machines' tunnel tokens. */
-const IDENTITY_FOLLOW = identityShape.at({ key: { scope: Scope.universe.id } });
-
-/** The universe's directory, which names resolve through. */
-const DIRECTORY_FOLLOW = directoryShape.at({ key: { scope: Scope.universe.id } });
-
-/** The universe's regions, whose containment sets the machines' tunnel tokens carry. */
-const REGION_FOLLOW = regionShape.at({ key: { scope: Scope.universe.id } });
-
 /** The tables of a relay's memory replica: its own and the followed ones. */
 const REPLICA_TABLES = tablesOf({
     packages: [objectPackage],
-    follows: [DIRECTORY_FOLLOW, IDENTITY_FOLLOW, REGION_FOLLOW],
+    follows: relayPackage.follows,
     tables: [],
 });
 
@@ -90,10 +82,10 @@ async function serveRoot(
     };
 
     // follow the directory and the identities into memory
-    const follows = [DIRECTORY_FOLLOW, IDENTITY_FOLLOW, REGION_FOLLOW];
+    const shapes = [Directory.shape(), Identity.shape()];
     const names = (request: Request) =>
         relay.fetch(copyRequest(restore(request), { signal: request.signal }));
-    const store = await openReplica(context, host, follows, answer, names);
+    const store = await openReplica(context, host, shapes, answer, names);
     const relay = new Relay({
         origin: host.origin,
         universe: host.universe,
@@ -103,13 +95,13 @@ async function serveRoot(
         environment: context.environment,
         region: host.region,
         synced: async () => {
-            // wait until the directory's, the identities' and the regions' replicas synced
+            // wait until the directory's and the identities' replicas synced
             const isSynced = async () => {
-                const synced = await Promise.all([
-                    DIRECTORY_FOLLOW.shape.isSynced(store.database, { scope: Scope.universe.id }),
-                    IDENTITY_FOLLOW.shape.isSynced(store.database, { scope: Scope.universe.id }),
-                    REGION_FOLLOW.shape.isSynced(store.database, { scope: Scope.universe.id }),
-                ]);
+                const synced = await Promise.all(
+                    shapes.map((shape) =>
+                        Shape.isSynced(store.database, shape, relayPackage.follows),
+                    ),
+                );
 
                 return synced.every(Boolean);
             };
@@ -133,8 +125,14 @@ async function servePartition(
     const answer = (request: Request) => tunnelCall(request, running);
 
     // follow the identities and the regions into memory, verifying the renewals by them
-    const follows = [IDENTITY_FOLLOW, REGION_FOLLOW];
-    const store = await openReplica(context, host, follows, answer, refuseNames);
+    const shapes = [
+        Identity.shape(),
+        {
+            scope: Scope.universe.id,
+            queries: [region.query({ scopes: "every" })],
+        },
+    ];
+    const store = await openReplica(context, host, shapes, answer, refuseNames);
     const root = host.tunnels;
     const running: Tunnel = new Tunnel(Tunnel.machine(partition), {
         hibernation: present(context.hibernation, "the hibernation of the tunnel's sockets"),
@@ -148,8 +146,8 @@ async function servePartition(
             // wait until the replicas of the universe's identities and regions synced
             const isSynced = async () => {
                 const synced = await Promise.all(
-                    follows.map((follow) =>
-                        follow.shape.isSynced(store.database, { scope: Scope.universe.id }),
+                    shapes.map((shape) =>
+                        Shape.isSynced(store.database, shape, relayPackage.follows),
                     ),
                 );
 
@@ -191,7 +189,7 @@ async function servePartition(
 async function openReplica(
     context: WorkloadContext,
     host: RelayHost,
-    follows: readonly Follow[],
+    shapes: readonly Shape[],
     tunnels: (request: Request) => Promise<Response>,
     names: (request: Request) => Promise<Response>,
 ): Promise<ObjectStore> {
@@ -204,7 +202,7 @@ async function openReplica(
     // follow the rows from the universe as the machine hosting the relay
     return new ObjectStore({
         blobs: new MemoryBlobStorage(context.environment.crypto),
-        servers: [implementPackage(relayPackage, { follows, mounts: { tunnels, names } })],
+        servers: [implementPackage(relayPackage, { shapes, mounts: { tunnels, names } })],
         chain: async () => undefined,
         principal: host.principal,
         publisher: host.publisher,
