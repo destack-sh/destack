@@ -352,7 +352,7 @@ export class RepositoryHosting {
         if (value.encoding !== "text") {
             throw ForgeError.of(
                 "SECRET_TEXT_BLOCKED",
-                `cannot read the secret of repository '${target.id}': it has no text value`,
+                `cannot read the secret of repository '${target.id}': missing text value`,
             );
         }
         const credential = value.value;
@@ -362,7 +362,7 @@ export class RepositoryHosting {
         if (separator < 1) {
             throw ForgeError.of(
                 "CREDENTIAL_BLOCKED",
-                `cannot read the secret of repository '${target.id}': it is not a user:password credential`,
+                `cannot read the secret of repository '${target.id}': not a user:password credential`,
             );
         }
 

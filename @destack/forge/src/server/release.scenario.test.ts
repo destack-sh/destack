@@ -430,7 +430,7 @@ test("refuse yanked pins", async () => {
     expect(await refusal(forge.publish(greeting, "private", [answer.reader]))).toEqual([
         "PRECONDITION_FAILED",
         "DEPENDENCY_BLOCKED",
-        "cannot release with dependency '@example/answer@2026.9.0': it is yanked",
+        "cannot release with dependency '@example/answer@2026.9.0': yanked",
     ]);
 });
 
@@ -444,7 +444,7 @@ test("refuse older versions", async () => {
     expect(earlier).toEqual([
         "PRECONDITION_FAILED",
         "VERSION_BLOCKED",
-        "cannot publish release '2026.9.0': it precedes '2026.9.1', and releases publish in version order",
+        "cannot publish release '2026.9.0': precedes '2026.9.1', and releases publish in version order",
     ]);
 });
 

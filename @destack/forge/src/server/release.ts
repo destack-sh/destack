@@ -126,7 +126,7 @@ async function requireNextVersion(
     if (latest !== undefined && Version.compare(packed.version, latest) < 0) {
         throw ForgeError.of(
             "VERSION_BLOCKED",
-            `cannot publish release '${packed.version}': it precedes '${latest}', and releases publish in version order`,
+            `cannot publish release '${packed.version}': precedes '${latest}', and releases publish in version order`,
         );
     }
 }

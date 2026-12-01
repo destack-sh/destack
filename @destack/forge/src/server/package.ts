@@ -122,7 +122,7 @@ async function check(
     if (!(await store.isIndexed(read.root))) {
         throw ForgeError.of(
             "BUILD_INVALID",
-            `image '${image}' of ${name} '${version}' is invalid: its root build carries no graph`,
+            `image '${image}' of ${name} '${version}' is invalid: missing graph in its root build`,
         );
     }
 
@@ -244,14 +244,14 @@ async function requirePublished(
         if (found !== undefined && found.yankedAt !== null) {
             throw ForgeError.of(
                 "DEPENDENCY_BLOCKED",
-                `cannot release with dependency '${locked}': it is yanked`,
+                `cannot release with dependency '${locked}': yanked`,
             );
         }
         // refuse a version neither released nor in this publish
         else if (found === undefined && !publishing.has(key)) {
             throw ForgeError.of(
                 "DEPENDENCY_BLOCKED",
-                `cannot release with dependency '${locked}': it is not published`,
+                `cannot release with dependency '${locked}': not published`,
             );
         }
     }
