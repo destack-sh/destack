@@ -2,7 +2,6 @@ import { implementWorkflow } from "./index.ts";
 import { ResourceHandle, Secret } from "@destack/resource";
 import { ResourceContext } from "@destack/resource/context";
 import { schema } from "@destack/schema";
-import { RequestId } from "@destack/sync";
 import { Change } from "@destack/db";
 import { expect, refusal, test } from "@destack/test";
 import { defineWebhook, defineWorkflow, StandardSignature, NO_OUTPUT } from "../index.ts";
@@ -248,7 +247,6 @@ test("start per admitted change", async () => {
     for (const title of ["urgent", "quiet", "urgent"]) {
         await notes.create({
             spaceId: fixture.served.scope,
-            requestId: RequestId.create(fixture.environment),
             title,
         });
     }
@@ -273,14 +271,10 @@ test("start every matching trigger", async () => {
     await fixture.waitUntil(() => true);
 
     // write an urgent note, which both triggers admit
-    await fixture.served
-        .as(alice)
-        .client(notesPackage)
-        .note.create({
-            spaceId: fixture.served.scope,
-            requestId: RequestId.create(fixture.environment),
-            title: "urgent",
-        });
+    await fixture.served.as(alice).client(notesPackage).note.create({
+        spaceId: fixture.served.scope,
+        title: "urgent",
+    });
     const runs = await fixture.waitUntil((rows) => rows[0]?.["state"] === "completed");
     const alarms = await fixture.served.database.select().from(alarm.run.table);
     expect([runs.length, alarms.map((row) => row["state"])]).toEqual([1, ["completed"]]);
@@ -300,7 +294,6 @@ test("catch up after pause", async () => {
     for (const title of ["urgent", "urgent"]) {
         await notes.create({
             spaceId: fixture.served.scope,
-            requestId: RequestId.create(fixture.environment),
             title,
         });
     }
@@ -325,14 +318,10 @@ test("keep idle checkpoints", async () => {
     await fixture.served.database.log.compact(now, now);
 
     // write an urgent note, which the renewed slot still follows
-    await fixture.served
-        .as(alice)
-        .client(notesPackage)
-        .note.create({
-            spaceId: fixture.served.scope,
-            requestId: RequestId.create(fixture.environment),
-            title: "urgent",
-        });
+    await fixture.served.as(alice).client(notesPackage).note.create({
+        spaceId: fixture.served.scope,
+        title: "urgent",
+    });
     const runs = await fixture.waitUntil((rows) => rows[0]?.["state"] === "completed");
     const [row] = await fixture.served.database.select().from(urgent.trigger.table);
     expect([row?.["state"], runs.length]).toEqual(["active", 1]);
@@ -351,7 +340,6 @@ test("reset expired triggers", async () => {
     const write = () =>
         notes.create({
             spaceId: fixture.served.scope,
-            requestId: RequestId.create(fixture.environment),
             title: "urgent",
         });
     await write();

@@ -1,5 +1,4 @@
 import { schema } from "@destack/schema";
-import { RequestId } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { defineWorkflow } from "@destack/workflow";
 import {
@@ -54,14 +53,10 @@ test("advance a run step by step", async () => {
     await fixture.waitUntil(
         (rows) => rows[0]?.["waitType"] !== null && rows[0]?.["waitType"] !== undefined,
     );
-    await fixture.served
-        .as(alice)
-        .client(notesPackage)
-        .note.create({
-            spaceId: fixture.served.scope,
-            requestId: RequestId.create(fixture.environment),
-            title: "Approved: Plan",
-        });
+    await fixture.served.as(alice).client(notesPackage).note.create({
+        spaceId: fixture.served.scope,
+        title: "Approved: Plan",
+    });
     const [run] = await fixture.waitUntil((rows) => rows[0]?.["state"] === "completed");
 
     // expect one draft note, and the run completed with both notes' titles

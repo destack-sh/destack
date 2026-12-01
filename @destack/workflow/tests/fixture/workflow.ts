@@ -262,7 +262,6 @@ export async function openServed<Input, Output>(
     // let alice and bob read the space and write and approve notes in it, binding the role as alice
     const member = await access.role.create({
         scope: served.scope,
-        requestId: RequestId.create(served.environment),
         name: "member",
         description: "Writes and approves notes",
         permissions: [
@@ -274,7 +273,6 @@ export async function openServed<Input, Output>(
     for (const user of [alice, bob]) {
         await access.relationship.create({
             scope: served.scope,
-            requestId: RequestId.create(served.environment),
             object: scope,
             role: member.id,
             subject: user,
@@ -292,7 +290,6 @@ export async function openServed<Input, Output>(
             .client(objectPackage)
             .grant.create({
                 scope: delegator.id,
-                requestId: RequestId.create(served.environment),
                 delegate,
                 permissions: [...permissions],
             });

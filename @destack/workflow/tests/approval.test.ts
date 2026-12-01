@@ -51,14 +51,10 @@ async function openReview(): Promise<{
             { approvers: [bob, alice], count: 2, timeout: { hours: 1 } },
         ),
     );
-    const { id } = await fixture.served
-        .as(alice)
-        .client(notesPackage)
-        .note.create({
-            spaceId: fixture.served.scope,
-            requestId: RequestId.create(fixture.environment),
-            title: "Plan",
-        });
+    const { id } = await fixture.served.as(alice).client(notesPackage).note.create({
+        spaceId: fixture.served.scope,
+        title: "Plan",
+    });
 
     // decide as an approver on their approval of the note
     const decide = async (approver: "alice" | "bob", decision: "approve" | "reject") => {
@@ -131,7 +127,6 @@ async function decideApproval(
     const approvals = fixture.served.as(approver).client(objectPackage).approval;
     await approvals[decision]({
         ...approval.target(asked),
-        requestId: RequestId.create(fixture.environment),
     });
 }
 
@@ -162,7 +157,7 @@ test("ask approval for a call", async () => {
     const { id } = await fixture.served
         .as(alice)
         .client(notesPackage)
-        .note.create({ spaceId, requestId: RequestId.create(fixture.environment), title: "Plan" });
+        .note.create({ spaceId, title: "Plan" });
     await fixture.grant(alice, fixture.served.store.as(release.run).subject, [
         { ...note.permission("read"), scope: spaceId },
         { ...note.permission("publish"), scope: spaceId, mode: "approval" as const },
@@ -209,7 +204,7 @@ test("ask the person to call", async () => {
     const { id } = await fixture.served
         .as(alice)
         .client(notesPackage)
-        .note.create({ spaceId, requestId: RequestId.create(fixture.environment), title: "Plan" });
+        .note.create({ spaceId, title: "Plan" });
     await fixture.grant(alice, fixture.served.store.as(release.run).subject, [
         { ...note.permission("read"), scope: spaceId },
         { ...changeRequest.permission("open"), scope: spaceId },
@@ -265,7 +260,7 @@ test("ask sign-in for a call", async () => {
     const { id } = await fixture.served
         .as(alice)
         .client(notesPackage)
-        .note.create({ spaceId, requestId: RequestId.create(fixture.environment), title: "Plan" });
+        .note.create({ spaceId, title: "Plan" });
     await fixture.grant(alice, fixture.served.store.as(tidy.run).subject, [
         { ...note.permission("archive"), scope: spaceId },
         { ...changeRequest.permission("open"), scope: spaceId },
@@ -326,11 +321,10 @@ test("fail ungatherable approvals", async () => {
     const { id } = await fixture.served
         .as(alice)
         .client(notesPackage)
-        .note.create({ spaceId, requestId: RequestId.create(fixture.environment), title: "Plan" });
+        .note.create({ spaceId, title: "Plan" });
     const access = fixture.served.as(alice).client(objectPackage);
     const reviewed = await access.role.create({
         scope: spaceId,
-        requestId: RequestId.create(fixture.environment),
         name: "reviewed",
         description: "Reads notes, publishes them once two others approve, and asks for approvals",
         permissions: [
@@ -341,7 +335,6 @@ test("fail ungatherable approvals", async () => {
     });
     await access.relationship.create({
         scope: spaceId,
-        requestId: RequestId.create(fixture.environment),
         object: principal.space.reference(Scope.universe.id, spaceId),
         role: reviewed.id,
         subject: bob,
