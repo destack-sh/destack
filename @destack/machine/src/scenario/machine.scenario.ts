@@ -9,34 +9,25 @@ export const resume = defineScenario({
     interaction: machineInteraction,
     name: "resume",
     description: t`Wake a home holding a team's issues after a night.`,
-    given: { examples: [] },
+    
     parameters: { members: 3, issues: 50, night: 28_800_000 },
     when: [
-        { action: "publish", fixture: "apps" },
-        { action: "install", fixture: "apps" },
-        { action: "join", members: "{members}", devices: 1 },
+        { publish: "apps" },
+        { install: "apps" },
+        { join: { members: "{members}", devices: 1 } },
         { call: "team.create", as: "owner", input: { name: "Platform" }, bind: "team" },
-        {
-            times: "{members}",
-            step: {
-                call: "team.grant",
+        { call: "team.grant",
                 as: "owner",
-                input: { id: "$team", relation: "member", subject: "@member-{n}" },
-            },
-        },
+                input: { id: "$team", relation: "member", subject: "@member{n}" }, times: "{members}" },
         {
             call: "issue.create",
-            as: "member-0",
+            as: "member0",
             input: { parent: { id: "$team" }, title: "Issue {n}" },
             repeat: "{issues}",
         },
-        {
-            operation: "machine.wake",
-            times: 1,
-            step: { action: "jump", milliseconds: "{night}" },
-        },
+        { jump: "{night}", operation: "machine.wake", times: 1 },
     ],
-    then: [{ observe: { count: "issue" }, is: "{issues}" }],
+    then: [{ count: "issue", is: "{issues}" }],
 });
 
 /** Restart a home computer followed by three computers. */
@@ -45,20 +36,14 @@ export const restart = defineScenario({
     interaction: machineInteraction,
     name: "restart",
     description: t`Restart a home computer followed by three computers.`,
-    given: { examples: [] },
+    
     parameters: { restarts: 2 },
     when: [
-        { action: "open", computer: "laptop" },
-        { action: "open", computer: "desktop" },
-        { action: "open", computer: "tablet" },
-        {
-            operation: "machine.restart",
-            times: "{restarts}",
-            step: { action: "restart" },
-            // expect three space starts per restart
-            then: [
+        { open: "laptop" },
+        { open: "desktop" },
+        { open: "tablet" },
+        { restart: {}, operation: "machine.restart", times: "{restarts}", then: [
                 { spans: { name: "destack.space.start", host: "home" }, count: "{restarts * 3}" },
-            ],
-        },
+            ] },
     ],
 });

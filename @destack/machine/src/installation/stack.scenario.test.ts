@@ -71,7 +71,7 @@ import {
 import { gauge, meter } from "../test/schema.ts";
 import { RequestId, Scope } from "@destack/sync";
 import { Simulation } from "@destack/environment/simulation";
-import { testWorldOptions } from "@destack/test/world";
+import { testSimulationOptions } from "@destack/test/world";
 import { fixtureGraph } from "@destack/build/test";
 import { defineSetting } from "@destack/setting/declare";
 import { describeSetting } from "@destack/setting/inspect";
@@ -953,7 +953,7 @@ test("install and declare in one plan", async () => {
 test("declare installations from the document", async () => {
     // publish an installable dependency and a library, and two installable packages depending on them
     const world = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: Date.UTC(2026, 9, 1),
     }).environment("test");
@@ -998,7 +998,7 @@ test("declare installations from the document", async () => {
 test("respect installation pins", async () => {
     // publish notes depending on an installable vault, and pages the stack's image lacks, both following their latest tag
     const world = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: Date.UTC(2026, 9, 1),
     }).environment("test");

@@ -25,7 +25,7 @@ import { PackageVersion } from "@destack/package";
 import type { Login } from "@destack/account/native";
 import { freshHandle, type TestPerson } from "@destack/account/test";
 import type { DatabaseConnection } from "@destack/db/database";
-import { TestTemplate, type TestDatabase, TestRun } from "@destack/db/test";
+import { FixtureWorld, type TestDatabase } from "@destack/db/test";
 import { Simulation, SimulatedClock } from "@destack/environment/simulation";
 import { MemoryKeychain } from "@destack/identity";
 import { ObjectCollection } from "@destack/object/client";
@@ -87,18 +87,18 @@ const READY_MILLISECONDS = 30_000;
 /** How long an install may take to apply: 2 min, as a space pulls an app's closure in ~30 s. */
 const INSTALL_MILLISECONDS = 120_000;
 
-/** What a test computer's resources live as long as: the test, or a template's write. */
+/** What a test computer's resources live as long as: the test, or a fixture world's build. */
 type Defer = (cleanup: () => Promise<void> | void) => void;
 
-/** The world the universe template wrote: the universe's keys. */
-const UniverseTemplate = schema.object({
+/** What the universe's fixture world built: the universe's keys. */
+const UniverseFixture = schema.object({
     /** The universe's keys and its people's sign-ins. */
     universe: UniverseWorld,
 });
-/** The world the universe template wrote. */
-type UniverseTemplate = schema.Infer<typeof UniverseTemplate>;
+/** What the universe's fixture world built. */
+type UniverseFixture = schema.Infer<typeof UniverseFixture>;
 
-/** The world a home template wrote: the universe, the cloud computer's state, the login. */
+/** What a home's fixture world built: the universe, the cloud computer's state, the login. */
 const HomeWorld = schema.object({
     /** The universe's keys and its people's sign-ins. */
     universe: UniverseWorld,
@@ -111,10 +111,10 @@ const HomeWorld = schema.object({
     /** The accounts of the organizations the owner created, by handle. */
     organizations: schema.record(schema.string(), schema.identifier("account")),
 });
-/** The world a home template wrote. */
+/** What a home's fixture world built. */
 type HomeWorld = schema.Infer<typeof HomeWorld>;
 
-/** An organization the owner creates in a home's template: its handle and its name. */
+/** An organization the owner creates in a home's fixture world: its handle and its name. */
 export interface TestOrganization {
     /** The organization's handle. */
     readonly handle: string;
@@ -122,7 +122,7 @@ export interface TestOrganization {
     readonly name: string;
 }
 
-/** The organization publishing the tests' packages, which a home's template creates on request. */
+/** The organization publishing the tests' packages, which a home's fixture world creates. */
 export const PUBLISHER: TestOrganization = { handle: "example", name: "Example" };
 
 /** What the owner's home starts with beside the cloud computer's options. */
@@ -138,7 +138,7 @@ export interface TestHomeOptions extends Omit<
     readonly published?: readonly string[];
 }
 
-/** A fixture a home template publishes and installs in the owner's home under a name. */
+/** A fixture package a home's fixture world publishes and installs in the owner's home. */
 export interface TestInstall {
     /** The fixture's directory name below `tests/fixture`, such as `board`. */
     readonly fixture: string;
@@ -285,9 +285,10 @@ export class TestComputer implements AsyncDisposable {
         } = {},
         defer: Defer = onTestFinished,
     ): Promise<TestWorld> {
-        // fork the template's world with its universe and owner, bridging host processes into it
-        const image = await TestRun.image(TestComputer.#universe());
-        const { simulation, databases, value } = await image.fork("copy", { isBridged: true });
+        // copy the fixture world with its universe and owner, bridging host processes into it
+        const { simulation, databases, value } = await FixtureWorld.copy(TestComputer.#universe(), {
+            isBridged: true,
+        });
         defer(() => databases.universe.close());
         const distribution = await TestDistribution.build(
             simulation.environment(FILES_NODE),
@@ -302,7 +303,7 @@ export class TestComputer implements AsyncDisposable {
         );
     }
 
-    /** Start the universe on a simulation, over a template's database and keys when given. */
+    /** Start the universe on a simulation, over a fixture world's database and keys when given. */
     static async #start(
         distribution: TestDistribution,
         simulation: Simulation,
@@ -346,17 +347,18 @@ export class TestComputer implements AsyncDisposable {
     }
 
     /** Describe the run's universe with its owner signed up, which the run writes once. */
-    static #universe(): TestTemplate<
-        UniverseTemplate,
+    static #universe(): FixtureWorld<
+        UniverseFixture,
         { readonly universe: typeof Universe.database }
     > {
-        return new TestTemplate({
+        return {
             name: "machine.universe",
             databases: { universe: Universe.database },
-            value: UniverseTemplate,
-            world: { seed: SEED, start: START },
+            value: UniverseFixture,
+            seed: SEED,
+            start: START,
             build: async ({ databases, simulation, variables }) => {
-                // start the universe over the template's database
+                // start the universe over the fixture world's database
                 await using lifetime = new AsyncDisposableStack();
                 const distribution = await TestDistribution.build(
                     simulation.environment(FILES_NODE),
@@ -376,7 +378,7 @@ export class TestComputer implements AsyncDisposable {
                     universe: await world.universe.world(),
                 };
             },
-        });
+        };
     }
 
     /** Start the region's managed machine, which hosts the region's relay. */
@@ -401,10 +403,6 @@ export class TestComputer implements AsyncDisposable {
         return { url: `${region.relay}${TUNNEL_PATH}`, computer: this };
     }
 
-    /** List the templates the run writes once for the computers' worlds. */
-    static templates() {
-        return [TestComputer.#universe(), TestComputer.homeTemplate([])] as const;
-    }
 
     /** Start a computer in a world, a new one by default, as its process composes it. */
     static async open(
@@ -600,7 +598,7 @@ export class TestComputer implements AsyncDisposable {
         return started;
     }
 
-    /** Start the region's cloud computer serving the owner's home, from the run's template. */
+    /** Start the region's cloud computer serving the owner's home, from the run's fixture world. */
     static async home(
         options: TestHomeOptions = {},
         defer: Defer = onTestFinished,
@@ -609,11 +607,12 @@ export class TestComputer implements AsyncDisposable {
         readonly login: Identifier<"login">;
         readonly organizations: ReadonlyMap<string, Identifier<"account">>;
     }> {
-        // fork the template of the owner's organizations with its universe, bridging host processes into it
+        // copy the fixture world of the owner's organizations, bridging host processes into it
         const { organizations = [], installs = [], published = [], ...started } = options;
-        const template = TestComputer.homeTemplate(organizations, installs, published);
-        const image = await TestRun.image(template);
-        const { simulation, databases, value } = await image.fork("copy", { isBridged: true });
+        const fixture = TestComputer.homeFixture(organizations, installs, published);
+        const { simulation, databases, value } = await FixtureWorld.copy(fixture, {
+            isBridged: true,
+        });
         defer(() => databases.universe.close());
         const distribution = await TestDistribution.build(simulation.environment(FILES_NODE));
         const world = await TestComputer.#start(
@@ -647,29 +646,30 @@ export class TestComputer implements AsyncDisposable {
     }
 
     /** Describe the world of the owner's home and organizations, which the run writes once. */
-    static homeTemplate(
+    static homeFixture(
         given: readonly TestOrganization[],
         installs: readonly TestInstall[] = [],
         published: readonly string[] = [],
-    ): TestTemplate<HomeWorld, { readonly universe: typeof Universe.database }> {
+    ): FixtureWorld<HomeWorld, { readonly universe: typeof Universe.database }> {
         // create the organization publishing the fixtures in every world, beside the given ones
         const organizations = [
             PUBLISHER,
             ...given.filter((organization) => organization.handle !== PUBLISHER.handle),
         ];
 
-        // name the template by what its world holds
+        // name the fixture world by what it holds
         const handles = organizations.map((organization) => organization.handle);
         const installed = installs.map((install) => `${install.fixture}@${install.name}`);
         const released = published.map((fixture) => `${fixture}@latest`);
 
-        return new TestTemplate({
+        return {
             name: ["machine.home", ...handles, ...installed, ...released].join("."),
             databases: { universe: Universe.database },
             value: HomeWorld,
-            world: { seed: SEED, start: START },
+            seed: SEED,
+            start: START,
             build: async ({ databases, directory, simulation, variables }) => {
-                // start the world over the template's database, closed once built
+                // start the world over the fixture world's database, closed once built
                 await using lifetime = new AsyncDisposableStack();
                 const defer: Defer = (cleanup) => {
                     lifetime.defer(cleanup);
@@ -739,7 +739,7 @@ export class TestComputer implements AsyncDisposable {
                     organizations: created,
                 };
             },
-        });
+        };
     }
 
     /** Read the secrets of the computer's keychains by service, as a restart starts with them. */

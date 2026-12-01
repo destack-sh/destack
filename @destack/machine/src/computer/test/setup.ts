@@ -1,8 +1,8 @@
 import { CompilerPool, Workspace } from "@destack/build";
 import { fileURLToPath } from "node:url";
 import { testStore } from "@destack/build/test";
-import { type RunRecord, TestRun } from "@destack/db/test/run";
-import { TestDatabase } from "@destack/db/test";
+import { type FixtureWorldRun, TestDatabase } from "@destack/db/test";
+import { SimulationImage } from "@destack/environment/simulation";
 import { canonicalize, Digest, present } from "@destack/schema";
 import type { TestProject } from "@destack/test";
 import { testHost } from "@destack/test/host";
@@ -31,22 +31,22 @@ import { TelemetryScope } from "@destack/telemetry";
 /** Set a run up with a package's own fixtures beside the machine's, by name and directory. */
 export function setupRun(
     fixtures: Readonly<Record<string, string>> = {},
-    images: readonly RunImage[] = [],
+    worlds: readonly WorldImage[] = [],
 ): (project: TestProject) => Promise<() => Promise<void>> {
-    return (project) => setup(project, fixtures, images);
+    return (project) => setup(project, fixtures, worlds);
 }
 
-/** Build an image a package's tests fork in the run, before any test starts. */
-type RunImage = (run: RunRecord) => Promise<unknown>;
+/** Build the image of a fixture world the tests copy, in the run. */
+type WorldImage = (run: FixtureWorldRun) => Promise<SimulationImage>;
 
 /** Set the machine's own run up. */
 export default setupRun();
 
-/** Build the platform, the stacks and the fixtures, write the templates and make a trash. */
+/** Build the platform, the stacks and the fixtures, then the fixture worlds, and make a trash. */
 async function setup(
     project: TestProject,
     fixtures: Readonly<Record<string, string>>,
-    images: readonly RunImage[],
+    worlds: readonly WorldImage[],
 ): Promise<() => Promise<void>> {
     // measure each phase in the host's telemetry
     const host = testHost();
@@ -184,7 +184,7 @@ async function setup(
         [SCENARIOS_VARIABLE]: canonicalize(scenario),
     };
 
-    // open the run, building the images the package's tests fork, so no test pays for them
+    // open the run's images, keyed by the builds as well as the sources
     for (const [name, image] of Object.entries(built)) {
         log.debug("destack.test.setup.image", {
             "destack.package.name": name,
@@ -194,13 +194,20 @@ async function setup(
     log.info("destack.test.setup.builds", {
         "destack.test.builds": await Digest.json(built, host.crypto),
     });
-    const run = await phase("run", () =>
-        TestRun.open(new URL(import.meta.url), TestDatabase.target(project), { variables }),
+    const release = await phase("run", () =>
+        TestDatabase.setup(new URL(import.meta.url), variables)(project),
     );
-    project.provide("run", run.record);
-    await phase("images", async () => {
-        for (const image of images) {
-            await image(run.record);
+
+    // build the fixture worlds the package's tests copy before any test starts, as each is large
+    const images = present(project.getProvidedContext().images, "the run's images");
+    const run = {
+        store: SimulationImage.store({ ...images, files: host.files }),
+        variables,
+        dialect: TestDatabase.target(project),
+    };
+    await phase("worlds", async () => {
+        for (const world of worlds) {
+            await world(run);
         }
     });
 
@@ -210,7 +217,7 @@ async function setup(
     project.provide("trash", trash);
 
     return async () => {
-        await run.release();
+        await release();
         await files.remove(trash, { recursive: true, force: true });
     };
 }

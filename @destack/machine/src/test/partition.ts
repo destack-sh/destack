@@ -71,8 +71,8 @@ const SPACES: readonly AccountSpace[] = [
     { id: OTHER_SPACE, account: ids.account, name: "other" },
 ];
 
-/** The template of an account's home and another space of the account, serving the board. */
-export const PARTITION_TEMPLATE = TestSpace.template(
+/** The fixture of an account's home and another space of the account, serving the board. */
+export const PARTITION_FIXTURE = TestSpace.fixture(
     { packages: [board] },
     { name: "partition", value: schema.null(), spaces: SPACES, write: async () => null },
 );
@@ -91,11 +91,11 @@ export class TestPartition {
         this.other = fields.other;
     }
 
-    /** Open the account's home and the other space from their template, each serving the board. */
+    /** Open the account's home and the other space from their fixture, each serving the board. */
     static async open(): Promise<TestPartition> {
         // copy both spaces, then install the board in each as its machine serves it
         const { spaces } = await TestSpace.copy(
-            PARTITION_TEMPLATE,
+            PARTITION_FIXTURE,
             TestPackage.options([BOARD_PACKAGE]),
         );
         // take the account's home and the other space from the copy, installing the board in each

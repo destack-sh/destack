@@ -9,16 +9,12 @@ export const create = defineScenario({
     interaction: machineInteraction,
     name: "create",
     description: t`Invite a person to own a new space.`,
-    given: { examples: [] },
+    
     parameters: {},
     when: [
-        { action: "create", space: "team" },
-        { action: "join", members: 1, devices: 0 },
-        {
-            operation: "invitation.create",
-            times: 1,
-            step: { action: "invite", member: "member-0", space: "team" },
-        },
+        { create: "team" },
+        { join: { members: 1, devices: 0 } },
+        { invite: "member0", space: "team", operation: "invitation.create", times: 1 },
     ],
 });
 
@@ -28,16 +24,12 @@ export const accept = defineScenario({
     interaction: machineInteraction,
     name: "accept",
     description: t`Accept an invitation to own a new space.`,
-    given: { examples: [] },
+    
     parameters: {},
     when: [
-        { action: "create", space: "team" },
-        { action: "join", members: 1, devices: 0 },
-        { action: "invite", member: "member-0", space: "team" },
-        {
-            operation: "invitation.accept",
-            times: 1,
-            step: { action: "accept", member: "member-0" },
-        },
+        { create: "team" },
+        { join: { members: 1, devices: 0 } },
+        { invite: "member0", space: "team" },
+        { accept: "member0", operation: "invitation.accept", times: 1 },
     ],
 });

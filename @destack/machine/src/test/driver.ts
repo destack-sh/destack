@@ -6,11 +6,11 @@ import type { Login } from "@destack/account/native";
 import type { Workspace } from "@destack/build";
 import type { DatabaseConnection } from "@destack/db/database";
 import { connectBunSqlite } from "@destack/db/bun";
-import { type Clock, type Environment, World } from "@destack/environment";
+import type { Clock, Environment } from "@destack/environment";
 import { ObjectType, PackageMount, role, SpaceMount } from "@destack/object";
 import { BuildManifest } from "@destack/package/manifest";
 import type { PackageId } from "@destack/package";
-import type { Given, SetStep } from "@destack/package/declare";
+import type { Scenario, SetStep } from "@destack/package/declare";
 import {
     type Identifier,
     type JsonObject,
@@ -21,7 +21,7 @@ import {
 } from "@destack/schema";
 import stackPackage from "@destack/stack/package";
 import { Scope } from "@destack/sync";
-import type { SimulatedTelemetry } from "@destack/environment/simulation";
+import { type SimulatedTelemetry, SimulationStep } from "@destack/environment/simulation";
 import type { Driver } from "@destack/test";
 import {
     type MachineAction,
@@ -30,7 +30,7 @@ import {
     machineInteraction,
     type MachineObservation,
 } from "../scenario/interaction.ts";
-import { ObjectStep } from "@destack/object/test";
+import { CallStep } from "@destack/object";
 import { FILES_NODE, OWNER_EMAIL, TestComputer } from "../computer/test/computer.ts";
 import { TestDistribution } from "../computer/test/distribution.ts";
 import { TestFixture } from "../computer/test/fixture.ts";
@@ -43,8 +43,8 @@ const VISIBLE_MILLISECONDS = 30_000;
 /** The name of the owner's home computer in observations. */
 const HOME = "home";
 
-/** A member's name, such as `member-0`, holding their joining index. */
-const MEMBER = /^member-(\d+)$/u;
+/** A member's name, such as `member0`, holding their joining index. */
+const MEMBER = /^member(\d+)$/u;
 
 /** The owner's name among a world's people. */
 const OWNER = "owner";
@@ -67,17 +67,9 @@ const FixturePackage = schema.looseObject({
     }),
 });
 
-/** The output of a call creating or changing an object: its identifier and its last update. */
-const CallOutput = schema.looseObject({
-    /** The object's identifier. */
-    id: schema.string(),
-    /** When the object changed, absent for an object without timestamps. */
-    updatedAt: schema.number().exactOptional(),
-});
-
 /** A member's device: an object client following the installed objects in its own replica. */
 interface MemberDevice {
-    /** The device's host in the world, such as `member-0.device-1`. */
+    /** The device's host in the world, such as `member0.device1`. */
     readonly host: string;
     /** The device's replica. */
     readonly database: DatabaseConnection;
@@ -115,7 +107,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         [role.name, { type: role, packageId: stackPackage.id }],
     ]);
     /** The identifiers each call bound, by name, in call order. */
-    readonly #bound = new Map<string, string[]>();
+    readonly #bound = new Map<string, JsonValue[]>();
     /** The remote calling each object type's package, by type and person. */
     readonly #callers = new Map<string, ObjectConnection>();
     /** The texts the devices follow, by device, object and field. */
@@ -141,8 +133,9 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         return this.home.clock;
     }
 
-    /** Start the owner's home on its managed computer, given no examples. */
-    static async start(_given: Given): Promise<MachineDriver> {
+    // TODO #Architecture: start in the given world once fixture worlds are scenarios, which images then cover
+    /** Start the owner's home on its managed computer. */
+    static async start(_scenario: Scenario): Promise<MachineDriver> {
         const { home, login: signedIn } = await TestComputer.home({ node: HOME });
 
         return new MachineDriver(home, signedIn);
@@ -163,8 +156,8 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         // read the world's simulation
         const { simulation } = this.home.world;
 
-        // take a step every world shares in the world's simulation
-        if (World.isStep(step)) {
+        // take one of the simulation's own steps
+        if (SimulationStep.is(step)) {
             await simulation.take(step);
         }
         // call an object's method until every device reflects the home
@@ -172,82 +165,82 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
             await this.#call(step);
         }
         // start a personal computer through the relay with the owner signed in
-        else if (step.action === "open") {
+        else if ("open" in step) {
             const relay = this.home.relay();
             const computer = await TestComputer.open({
                 world: this.home.world,
-                node: step.computer,
+                node: step.open,
                 relay: relay.url,
             });
             const signedIn = await computer.signIn(OWNER_EMAIL);
             await computer.enroll(signedIn, this.home.world.owner.account);
-            this.computers.set(step.computer, computer);
+            this.computers.set(step.open, computer);
         }
         // sign a person in, signing them up the first time
-        else if (step.action === "sign-in") {
-            await this.home.signIn(step.email);
+        else if ("signIn" in step) {
+            await this.home.signIn(step.signIn);
         }
         // publish a fixture package as the platform's operator
-        else if (step.action === "publish") {
-            await this.home.publish(TestDistribution.imageOf(step.fixture));
+        else if ("publish" in step) {
+            await this.home.publish(TestDistribution.imageOf(step.publish));
         }
         // install a published fixture package in the owner's home
-        else if (step.action === "install") {
-            await this.#install(step.fixture);
+        else if ("install" in step) {
+            await this.#install(step.install);
         }
         // update an installation to a published release
-        else if (step.action === "update") {
+        else if ("update" in step) {
             const { world } = this.home;
             const build = await TestDistribution.fixture(
                 step.release,
                 world.simulation.environment(FILES_NODE),
             );
-            await this.home.update(this.login, world.owner.home, step.installation, build);
+            await this.home.update(this.login, world.owner.home, step.update, build);
         }
         // move a created space to a computer until it serves the space
-        else if (step.action === "move") {
-            await this.#move(step.space, step.computer);
+        else if ("move" in step) {
+            await this.#move(step.move, step.computer);
         }
         // launch a view as the owner until its document loads
-        else if (step.action === "launch") {
-            await this.#launch(step.installation, step.view);
+        else if ("launch" in step) {
+            await this.#launch(step.launch, step.view);
         }
         // restart the home's computer until it serves the home again
-        else if (step.action === "restart") {
+        else if ("restart" in step) {
             await this.#restart();
         }
         // invite a member to own a created space, as the owner
-        else if (step.action === "invite") {
-            await this.#invite(step.member, step.space);
+        else if ("invite" in step) {
+            await this.#invite(step.invite, step.space);
         }
         // accept a member's latest invitation as them
-        else if (step.action === "accept") {
-            await this.#accept(step.member);
+        else if ("accept" in step) {
+            await this.#accept(step.accept);
         }
         // sign members in, each following the installed objects on their devices
-        else if (step.action === "join") {
-            await this.#join(step.members, step.devices);
+        else if ("join" in step) {
+            await this.#join(step.join.members, step.join.devices);
         }
         // connect more devices of a joined member
-        else if (step.action === "connect") {
-            await this.#connect(step.member, step.devices);
+        else if ("connect" in step) {
+            await this.#connect(step.connect, step.devices);
         }
         // create a space in the owner's account until the machine serves it
-        else if (step.action === "create") {
+        else if ("create" in step) {
             const { account } = this.home.world.owner;
-            this.#spaces.set(step.space, await this.home.space(this.login, account, step.space));
+            this.#spaces.set(step.create, await this.home.space(this.login, account, step.create));
         }
         // send unstored events and wait until every reader's device has them
-        else if (step.action === "broadcast") {
+        else if ("broadcast" in step) {
             await this.#broadcast(step);
         }
         // type text into a text field, members at once, and wait until every device shows it
-        else if (step.action === "type") {
+        else if ("type" in step) {
             await this.#type(step);
         }
-        // refuse the set step, as a world has no example properties
+        // refuse the set step, as a world has no properties
         else {
-            throw new TypeError("a world takes no example properties");
+            throw new TypeError("a world takes no properties");
         }
 
         // end the step once the work it started settles at the current time, failing on a device's failure
@@ -329,11 +322,11 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
     async #join(members: number, devices: number): Promise<void> {
         // sign each new member in on their devices
         for (let index = 0; index < members; index += 1) {
-            const name = `member-${this.members.length}`;
+            const name = `member${this.members.length}`;
             const signedIn = await this.home.signIn(`${name}@scenario.test`);
             const opened: MemberDevice[] = [];
             for (let device = 0; device < devices; device += 1) {
-                opened.push(await this.#open(signedIn, `${name}.device-${device}`));
+                opened.push(await this.#open(signedIn, `${name}.device${device}`));
             }
             this.members.push({ login: signedIn, devices: opened });
         }
@@ -345,7 +338,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         const joined = this.#member(member);
         for (let device = 0; device < devices; device += 1) {
             joined.devices.push(
-                await this.#open(joined.login, `${member}.device-${joined.devices.length}`),
+                await this.#open(joined.login, `${member}.device${joined.devices.length}`),
             );
         }
     }
@@ -399,9 +392,9 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
     /** Call a method as a person, a burst at a rate, binding its result, until settled. */
     async #call(step: MachineCall): Promise<void> {
         // resolve the input, then start each call on time without waiting for the one before
-        const { type: object, method } = ObjectStep.target(step);
+        const { type: object, method } = CallStep.target(step.call);
         const call = await this.#calling(object, method, step.as);
-        const input = ObjectStep.input(step.input, this.#bound, (person) =>
+        const input = CallStep.input(step.input, this.#bound, (person) =>
             this.#principal(person),
         );
         const calls: Promise<unknown>[] = [];
@@ -412,11 +405,11 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
             calls.push(call(input));
         }
 
-        // bind the object the last call returns, and settle every device
+        // bind the output the last call returns, and settle every device
         const outputs = await Promise.all(calls);
         if (step.bind !== undefined) {
-            const id = CallOutput.parse(present(outputs.at(-1), "a call's output")).id;
-            this.#bound.set(step.bind, [...(this.#bound.get(step.bind) ?? []), id]);
+            const output = schema.json().parse(present(outputs.at(-1), "a call's output"));
+            this.#bound.set(step.bind, [...(this.#bound.get(step.bind) ?? []), output]);
         }
         await this.#settle();
     }
@@ -465,10 +458,10 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
 
     /** Send unstored events on an object from a member's device until its holders have them. */
     async #broadcast(
-        step: Extract<MachineAction, { readonly action: "broadcast" }>,
+        step: Extract<MachineAction, { readonly broadcast: string }>,
     ): Promise<void> {
         // listen on every device holding the object before the first event
-        const { type } = present(this.#objects.get(step.object), `an object type ${step.object}`);
+        const { type } = present(this.#objects.get(step.broadcast), `an object type ${step.broadcast}`);
         const id = this.#resolve(step.on);
         const deadline = this.clock.timeout(VISIBLE_MILLISECONDS);
         const received = (await this.#holders(type, id)).map(async ({ client }) => {
@@ -495,16 +488,16 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
 
         // require every holder to have every event
         if ((await Promise.all(received)).includes(false)) {
-            throw new TypeError(`${step.object} '${id}' events did not reach every device`, {
+            throw new TypeError(`${step.broadcast} '${id}' events did not reach every device`, {
                 cause: [this.home.world.telemetry.describe(), ...this.#failures],
             });
         }
     }
 
     /** Type into an object's text field, members at once, until every holder's device shows it. */
-    async #type(step: Extract<MachineAction, { readonly action: "type" }>): Promise<void> {
+    async #type(step: Extract<MachineAction, { readonly type: string }>): Promise<void> {
         // type each member's characters at the field's end from their first device, members at once
-        const { type } = present(this.#objects.get(step.object), `an object type ${step.object}`);
+        const { type } = present(this.#objects.get(step.type), `an object type ${step.type}`);
         const id = this.#resolve(step.on);
         const typing = this.members.slice(0, step.members);
         if (typing.length < step.members) {
@@ -514,7 +507,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
             typing.map(async (member) => {
                 // follow the text on the member's first device
                 const device = present(member.devices[0], "a member's device");
-                const text = this.#text(device, step.object, id, step.field);
+                const text = this.#text(device, step.type, id, step.field);
                 await text.ready;
 
                 // type key by key, then wait for the edits to land
@@ -530,13 +523,13 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         );
 
         // wait until every holder's text has every character typed so far
-        const key = `${step.object} ${id} ${step.field}`;
+        const key = `${step.type} ${id} ${step.field}`;
         const typed = (this.#typed.get(key) ?? 0) + step.members * step.text.length;
         this.#typed.set(key, typed);
         const deadline = this.clock.timeout(VISIBLE_MILLISECONDS);
         const shown = await Promise.all(
             (await this.#holders(type, id)).map(async (device) => {
-                const text = this.#text(device, step.object, id, step.field);
+                const text = this.#text(device, step.type, id, step.field);
                 for await (const rope of text.watch(deadline)) {
                     if (rope.length >= typed) {
                         return true;
@@ -548,7 +541,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         );
         if (shown.includes(false)) {
             throw new TypeError(
-                `field '${step.field}' of ${step.object} '${id}' did not reach every device`,
+                `field '${step.field}' of ${step.type} '${id}' did not reach every device`,
                 {
                     cause: [this.home.world.telemetry.describe(), ...this.#failures],
                 },
@@ -570,14 +563,14 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
 
     /** Resolve a reference to a bound object to its identifier. */
     #resolve(reference: string): string {
-        const { id } = ObjectStep.input({ id: reference }, this.#bound, (person) =>
+        const { id } = CallStep.input({ id: reference }, this.#bound, (person) =>
             this.#principal(person),
         );
 
         return schema.string().parse(id);
     }
 
-    /** Read a member by name, such as `member-0`. */
+    /** Read a member by name, such as `member0`. */
     #member(person: string): Member {
         // refuse anyone but a member, such as the owner, who has no member devices
         const index = MEMBER.exec(person)?.[1];

@@ -9,16 +9,12 @@ export const join = defineScenario({
     interaction: machineInteraction,
     name: "join",
     description: t`Join a member on their first device.`,
-    given: { examples: [] },
+    
     parameters: {},
     when: [
-        { action: "publish", fixture: "apps" },
-        { action: "install", fixture: "apps" },
-        {
-            operation: "user.join",
-            times: 1,
-            step: { action: "join", members: 1, devices: 1 },
-        },
+        { publish: "apps" },
+        { install: "apps" },
+        { join: { members: 1, devices: 1 }, operation: "user.join", times: 1 },
     ],
 });
 
@@ -28,13 +24,9 @@ export const signIn = defineScenario({
     interaction: machineInteraction,
     name: "signIn",
     description: t`Sign the owner in three times.`,
-    given: { examples: [] },
+    
     parameters: { signIns: 3 },
     when: [
-        {
-            operation: "user.signIn",
-            times: "{signIns}",
-            step: { action: "sign-in", email: "owner@example.test" },
-        },
+        { signIn: "owner@example.test", operation: "user.signIn", times: "{signIns}" },
     ],
 });

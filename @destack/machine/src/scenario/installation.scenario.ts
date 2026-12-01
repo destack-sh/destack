@@ -9,14 +9,10 @@ export const publish = defineScenario({
     interaction: machineInteraction,
     name: "publish",
     description: t`Publish an app's release.`,
-    given: { examples: [] },
+    
     parameters: {},
     when: [
-        {
-            operation: "release.publish",
-            times: 1,
-            step: { action: "publish", fixture: "apps" },
-        },
+        { publish: "apps", operation: "release.publish", times: 1 },
     ],
 });
 
@@ -26,17 +22,13 @@ export const create = defineScenario({
     interaction: machineInteraction,
     name: "create",
     description: t`Install a published app in the owner's home.`,
-    given: { examples: [] },
+    
     parameters: {},
     when: [
-        { action: "publish", fixture: "apps" },
-        {
-            operation: "app.install",
-            times: 1,
-            step: { action: "install", fixture: "apps" },
-        },
+        { publish: "apps" },
+        { install: "apps", operation: "app.install", times: 1 },
     ],
-    then: [{ observe: { count: "team" }, is: 0 }],
+    then: [{ count: "team", is: 0 }],
 });
 
 /** Launch the start page from the browser. */
@@ -45,14 +37,10 @@ export const launch = defineScenario({
     interaction: machineInteraction,
     name: "launch",
     description: t`Launch the start page from the browser.`,
-    given: { examples: [] },
+    
     parameters: { launches: 3 },
     when: [
-        {
-            operation: "app.launch",
-            times: "{launches}",
-            step: { action: "launch", installation: "home", view: "start" },
-        },
+        { launch: "home", view: "start", operation: "app.launch", times: "{launches}" },
     ],
 });
 
@@ -62,17 +50,13 @@ export const update = defineScenario({
     interaction: machineInteraction,
     name: "update",
     description: t`Update an installed app to its next release.`,
-    given: { examples: [] },
+    
     parameters: {},
     when: [
-        { action: "publish", fixture: "apps" },
-        { action: "install", fixture: "apps" },
-        { action: "publish", fixture: "apps-next" },
-        {
-            operation: "app.update",
-            times: 1,
-            step: { action: "update", installation: "apps", release: "apps-next" },
-        },
+        { publish: "apps" },
+        { install: "apps" },
+        { publish: "apps-next" },
+        { update: "apps", release: "apps-next", operation: "app.update", times: 1 },
     ],
-    then: [{ observe: { count: "team" }, is: 0 }],
+    then: [{ count: "team", is: 0 }],
 });

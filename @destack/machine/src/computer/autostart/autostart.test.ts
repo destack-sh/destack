@@ -4,7 +4,7 @@ import { expect, test } from "@destack/test";
 import { Autostart } from "./autostart.ts";
 import { LaunchAgent } from "./launchd.ts";
 import { SystemdService } from "./systemd.ts";
-import { testWorldOptions } from "@destack/test/world";
+import { testSimulationOptions } from "@destack/test/world";
 
 /** A machine directory with native configuration metacharacters. */
 const DIRECTORY = '/tmp/destack & "dev" %state';
@@ -23,7 +23,7 @@ async function autostart(os: OperatingSystem) {
         home: "/home/ada",
     } as const;
     await using simulation = new Simulation({
-        world: testWorldOptions(),
+        ...testSimulationOptions(),
         seed: 1,
         start: 0,
         host,

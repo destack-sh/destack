@@ -68,8 +68,8 @@ const RouteWorld = schema.object({
 /** What the route world's copies share. */
 type RouteWorld = schema.Infer<typeof RouteWorld>;
 
-/** The template of the route world, which the run writes once and every route test copies. */
-export const ROUTE_TEMPLATE = TestSpace.template(
+/** The fixture of the route world, which the run writes once and every route test copies. */
+export const ROUTE_FIXTURE = TestSpace.fixture(
     {},
     {
         name: "route",
@@ -118,12 +118,12 @@ export class TestRoute implements AsyncDisposable {
         this.lookup = ClaimLookup.of(database.snapshot().read(claimTable));
     }
 
-    /** Open the route world's spaces from its template, each served with its notes. */
+    /** Open the route world's spaces from its fixture, each served with its notes. */
     static async open(
         options: Pick<TestSpaceOptions, "isServingHostnames"> = {},
     ): Promise<TestRoute> {
         // copy the world into a fork of it, then serve each space
-        const { spaces, world } = await TestSpace.copy(ROUTE_TEMPLATE, options);
+        const { spaces, world } = await TestSpace.copy(ROUTE_FIXTURE, options);
         const { simulation } = present(spaces.get(ids.space), "the fixture's space");
 
         return await TestRoute.#serve(simulation, spaces, world);

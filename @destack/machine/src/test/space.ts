@@ -46,7 +46,7 @@ import {
     Scope,
 } from "@destack/sync";
 import { TestBearer, TestCaller, type TestSigner, type TestScope } from "@destack/object/test";
-import { TestTemplate, TestDatabase, TestRun, type TemplateStorage } from "@destack/db/test";
+import { FixtureWorld, type FixtureWorldCopy, type FixtureWorldStorage, TestDatabase } from "@destack/db/test";
 import { onTestFinished, single, expect } from "@destack/test";
 import { Failure } from "@destack/error";
 import { AccessContext, type Authentication, Caller, principal } from "@destack/access";
@@ -118,7 +118,7 @@ import { RemoteBuildStore, BuildStore } from "@destack/build/store";
 import { fixtureGraph, TestBuildStore, testStore } from "@destack/build/test";
 import { TestDistribution } from "../computer/test/distribution.ts";
 import { InstallationTarget } from "../installation/target.ts";
-import { testWorldOptions } from "@destack/test/world";
+import { testSimulationOptions } from "@destack/test/world";
 
 /** The Destack version the fixture machine runs: this checkout's. */
 const DESTACK_VERSION = import.meta.destack.package.version;
@@ -126,7 +126,7 @@ const DESTACK_VERSION = import.meta.destack.package.version;
 /** The main database of a space a test machine serves without other modules. */
 export const spaceDatabase = SpaceStorage.main();
 
-/** Run a cleanup once a fixture's test or template write ends. */
+/** Run a cleanup once a test or a fixture world's write ends. */
 type Defer = (cleanup: () => Promise<void> | void) => void;
 
 /** The releases a test machine links with the fixture's space, built in its world. */
@@ -151,7 +151,7 @@ export interface StackReleases {
     readonly platformImage: Digest;
 }
 
-/** The options a template's world leaves unset: those making another space or universe. */
+/** The options a fixture world leaves unset: those making another space or universe. */
 const WORLD_OPTIONS = [
     "world",
     "owner",
@@ -188,15 +188,15 @@ function spaceWorldOf<World extends JsonValue>(world: schema.Schema<World>) {
                 builtins: schema.array(schema.object({ packageId: PackageId, image: Digest })),
             }),
         ),
-        /** What the fixture's write returned. */
+        /** What the fixture world's build returned. */
         world,
     });
 }
 
-/** A space world's state in addition to its databases, with a fixture's world. */
+/** A space world's state in addition to its databases, with a fixture world. */
 type SpaceWorld<World extends JsonValue> = schema.Infer<ReturnType<typeof spaceWorldOf<World>>>;
 
-/** The born space alone, without a fixture's world. */
+/** The born space alone, without a fixture world. */
 export const BORN_SPACE: SpaceWorldWrite<null> = {
     name: "space",
     value: schema.null(),
@@ -211,9 +211,9 @@ export const PLATFORM_HOME: SpaceWorldWrite<null> = {
     write: async () => null,
 };
 
-/** A fixture's world a space template writes on its born space, and its copies share. */
+/** A fixture world a space writes on its born space, and its copies share. */
 export interface SpaceWorldWrite<World extends JsonValue> {
-    /** The world's name, which is also its template's name. */
+    /** The world's name, which also names its fixture world. */
     readonly name: string;
     /** What the world's copies share, as its JSON form crosses to the tests. */
     readonly value: schema.Schema<World>;
@@ -264,10 +264,10 @@ const STACK_VERSION = "2026.9.0";
 /** The export of the bundled platform stack that every account's home runs. */
 const HOME_EXPORT = "home";
 
-/** The seed of the simulated worlds templates write and restores run in. */
+/** The seed of the simulated fixture worlds build and copies run in. */
 const WORLD_SEED = 1;
 
-/** The default start moment of a template's world: 2026-10-01T00:00:00Z. */
+/** The default start moment of a fixture world: 2026-10-01T00:00:00Z. */
 const WORLD_START = Date.UTC(2026, 9, 1);
 
 /** The S3 credentials of the fixture's buckets. */
@@ -368,7 +368,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
     #index: Promise<BunGraphStorage> | undefined;
     /** The store of the start the space served at its last serve, whose types callers call. */
     #store: ObjectStore | undefined;
-    /** Run a cleanup once the fixture's test or template write ends. */
+    /** Run a cleanup once the test or the fixture world's write ends. */
     readonly #defer: Defer;
 
     /** The world the space's machine runs in, with every capability. */
@@ -469,11 +469,11 @@ export class TestSpace implements AsyncDisposable, TestScope {
 
     /** Open a space made at the universe, the fixture's account and space by default, hosted. */
     static async open(options: TestSpaceOptions = {}): Promise<TestSpace> {
-        // restore the template's world for the fixture's own space in a fork of it, refusing a given world
+        // copy the fixture world of the born space, unless the test gives a world
         const isWorld = WORLD_OPTIONS.every((name) => options[name] === undefined);
         if (isWorld) {
-            const template = TestSpace.template(options, BORN_SPACE);
-            const copy = await TestSpace.copy(template, options);
+            const fixture = TestSpace.fixture(options, BORN_SPACE);
+            const copy = await TestSpace.copy(fixture, options);
 
             return copy.space;
         }
@@ -491,8 +491,8 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const given: TestSpaceOptions = options;
         const isWorld = WORLD_OPTIONS.every((name) => given[name] === undefined);
         if (isWorld) {
-            const template = TestSpace.template(options, PLATFORM_HOME);
-            const copy = await TestSpace.copy(template, options);
+            const fixture = TestSpace.fixture(options, PLATFORM_HOME);
+            const copy = await TestSpace.copy(fixture, options);
 
             return copy.space;
         }
@@ -508,9 +508,9 @@ export class TestSpace implements AsyncDisposable, TestScope {
     static async #platform(
         options: Omit<TestSpaceOptions, "owner">,
         lifetime: {
-            /** Run a cleanup once the test or the template's write ends. */
+            /** Run a cleanup once the test or the fixture world's build ends. */
             readonly defer: Defer;
-            /** Create a space's database in the template a write runs in, a new one by default. */
+            /** Create a space's database in a fixture world, a new one by default. */
             readonly create?: (space: Identifier<"space">) => Promise<TestDatabase>;
             /** The directory the machine's files stay in, a temporary one by default. */
             readonly files?: string;
@@ -553,49 +553,50 @@ export class TestSpace implements AsyncDisposable, TestScope {
         return fixture;
     }
 
-    /** Define a template of the space's world at a start, and of the world written on it. */
-    static template<World extends JsonValue>(
+    /** Define the fixture world of the space at a start, and of the world written on it. */
+    static fixture<World extends JsonValue>(
         options: TestSpaceOptions,
         world: SpaceWorldWrite<World>,
-    ): TestTemplate<SpaceWorld<World>, SpaceDatabases> {
+    ): FixtureWorld<SpaceWorld<World>, SpaceDatabases> {
         // read the spaces' tables and its world's start
         const database = TestSpace.database(options);
         const names = database.tables.map((table) => table[TABLE].sqlName).toSorted();
         const { start = WORLD_START } = options;
 
-        // name the template by its start, the fixture's world and a hash of its tables, written in a world of its own
+        // name it by its start, its world and a hash of its tables
         const tables = hashName(names.join(" "));
 
-        return new TestTemplate({
+        return {
             name: `stack.world ${new Date(start).toISOString()} ${world.name} ${tables}`,
             databases: { universe: Universe.database, machine: TestMachine.database },
             volume: TestSpace.#base(options),
             value: spaceWorldOf(world.value),
-            world: { seed: WORLD_SEED, start },
+            seed: WORLD_SEED,
+            start,
             build: async ({ databases, directory, simulation, open }) => {
-                // run the world's simulation over the template's databases, its machine creating the spaces' volumes
+                // write the world over the fixture world's databases, its machine creating the spaces' volumes
                 return await TestSpace.#write(options, world, simulation, {
                     databases,
                     open,
                     directory,
                 });
             },
-        });
+        };
     }
 
-    /** Write a template's world and a fixture's over its databases and directory. */
+    /** Write a space's fixture world over its databases and directory. */
     static async #write<World extends JsonValue>(
         options: TestSpaceOptions,
         world: SpaceWorldWrite<World>,
         simulation: Simulation,
-        template: {
-            readonly databases: TemplateStorage<SpaceDatabases>;
+        build: {
+            readonly databases: FixtureWorldStorage<SpaceDatabases>;
             readonly open: (space: Identifier<"space">) => Promise<TestDatabase>;
             readonly directory: string;
         },
     ): Promise<SpaceWorld<World>> {
-        // open the universe, the owner and the machine over the template's databases, closed once written
-        const { databases, open, directory } = template;
+        // open the universe, the owner and the machine over the fixture world's databases, closed once written
+        const { databases, open, directory } = build;
         await using lifetime = new AsyncDisposableStack();
         const defer: Defer = (cleanup) => lifetime.defer(cleanup);
         const shared = await TestSpace.#universe(options, defer, simulation, {
@@ -605,7 +606,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const owner = await universe.signIn(OWNER_EMAIL);
         const machine = await universe.machine(undefined, { storage: databases.machine });
 
-        // host each space over its template database, its files below its own directory
+        // host each space over its fixture world database, its files below its own directory
         const spaces = new Map<Identifier<"space">, TestSpace>();
         const states: SpaceWorld<null>["spaces"][number][] = [];
         const accounts = new Set<Identifier<"account">>();
@@ -656,7 +657,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
             }
         }
 
-        // write the fixture's world on the first space, then return what a copy restores of each space
+        // write the fixture world on the first space, then return what a copy restores of each space
         const first = present(spaces.values().next().value, "the first space");
         const own = await world.write(first, directory, spaces);
 
@@ -694,17 +695,17 @@ export class TestSpace implements AsyncDisposable, TestScope {
         return packages === undefined ? options : { ...options, packages };
     }
 
-    /** Copy a template's world into a fork of it at the write's end, with the fixture's world. */
+    /** Copy a space's fixture world, restored at its write's end. */
     static async copy<World extends JsonValue>(
-        template: TestTemplate<SpaceWorld<World>, SpaceDatabases>,
+        fixture: FixtureWorld<SpaceWorld<World>, SpaceDatabases>,
         options: TestSpaceOptions = {},
     ): Promise<{
         readonly space: TestSpace;
         readonly spaces: ReadonlyMap<Identifier<"space">, TestSpace>;
         readonly world: World;
     }> {
-        // fork the template's image, then restore its world in the fork's simulation
-        const copy = await (await TestRun.image(template)).fork("copy");
+        // copy the fixture world, then host its spaces in it
+        const copy = await FixtureWorld.copy(fixture);
 
         return await TestSpace.#restore(copy, options);
     }
@@ -713,9 +714,9 @@ export class TestSpace implements AsyncDisposable, TestScope {
     static async #create(
         options: TestSpaceOptions,
         lifetime: {
-            /** Run a cleanup once the test or the template's write ends. */
+            /** Run a cleanup once the test or the fixture world's build ends. */
             readonly defer: Defer;
-            /** Create a space's database in the template a write runs in, a new one by default. */
+            /** Create a space's database in a fixture world, a new one by default. */
             readonly create?: (space: Identifier<"space">) => Promise<TestDatabase>;
             /** The directory the machine's files stay in, a temporary one by default. */
             readonly files?: string;
@@ -766,14 +767,9 @@ export class TestSpace implements AsyncDisposable, TestScope {
         return fixture;
     }
 
-    /** Restore a template's world: universe, owner, machine, each space and its own world. */
+    /** Restore a fixture world: universe, owner, machine, each space and its own world. */
     static async #restore<World extends JsonValue>(
-        copy: {
-            readonly simulation: Simulation;
-            readonly databases: TemplateStorage<SpaceDatabases>;
-            readonly volumes: ReadonlyMap<string, TestDatabase>;
-            readonly value: SpaceWorld<World>;
-        },
+        copy: FixtureWorldCopy<SpaceWorld<World>, SpaceDatabases>,
         options: TestSpaceOptions,
     ): Promise<{
         readonly space: TestSpace;
@@ -927,9 +923,9 @@ export class TestSpace implements AsyncDisposable, TestScope {
         return options.world?.simulation ?? TestSpace.#world(WORLD_START);
     }
 
-    /** Start the simulated world a template writes or a restore runs in, its clock at a start. */
+    /** Start the simulated world a fixture writes or a restore runs in, its clock at a start. */
     static #world(start: number): Simulation {
-        return new Simulation({ world: testWorldOptions(), seed: WORLD_SEED, start });
+        return new Simulation({ ...testSimulationOptions(), seed: WORLD_SEED, start });
     }
 
     /** Build the releases a test machine links with the fixture's space, with a world's crypto. */
@@ -1025,7 +1021,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         stored: {
             /** The database the universe stores in, a fresh one by default. */
             readonly storage?: TestDatabase;
-            /** The universe's world a template wrote, none by default. */
+            /** The universe's world a fixture world built, none by default. */
             readonly world?: UniverseWorld;
         } = {},
     ): Promise<TestSpaceWorld> {
@@ -1084,13 +1080,13 @@ export class TestSpace implements AsyncDisposable, TestScope {
         test: TestMachine,
         options: TestSpaceOptions,
         lifetime: {
-            /** Run a cleanup once the test or the template's write ends. */
+            /** Run a cleanup once the test or the fixture world's build ends. */
             readonly defer: Defer;
             /** The directory the machine's files stay in, a temporary one by default. */
             readonly directory?: string;
             /** The databases of the spaces the machine stores already, held before it follows. */
             readonly databases?: ReadonlyMap<Identifier<"space">, TestDatabase>;
-            /** Create a space's database in the template a write runs in, a new one by default. */
+            /** Create a space's database in a fixture world, a new one by default. */
             readonly create?: (space: Identifier<"space">) => Promise<TestDatabase>;
             /** The releases of the servers' packages the machine links from its start. */
             readonly builtins?: readonly PackageRelease[];
@@ -1404,13 +1400,13 @@ export class TestSpace implements AsyncDisposable, TestScope {
         lifetime: {
             /** The test machine hosting the space. */
             readonly machine: TestMachine;
-            /** Run a cleanup once the test or the template's write ends. */
+            /** Run a cleanup once the test or the fixture world's build ends. */
             readonly defer: Defer;
             /** The directory the machine's files stay in, a temporary one by default. */
             readonly directory?: string;
             /** The databases of the spaces the machine stores already, held before it follows. */
             readonly databases?: ReadonlyMap<Identifier<"space">, TestDatabase>;
-            /** Create a space's database in the template a write runs in, a new one by default. */
+            /** Create a space's database in a fixture world, a new one by default. */
             readonly create?: (space: Identifier<"space">) => Promise<TestDatabase>;
             /** The releases of the servers' packages the machine links from its start. */
             readonly builtins?: readonly PackageRelease[];
@@ -2491,11 +2487,11 @@ export class TestSpace implements AsyncDisposable, TestScope {
 interface TestHosting {
     /** The test machine hosting the space. */
     readonly machine: TestMachine;
-    /** Run a cleanup once the test or the template's write ends. */
+    /** Run a cleanup once the test or the fixture world's build ends. */
     readonly defer: Defer;
     /** The directory the machine's files stay in, a temporary one by default. */
     readonly directory?: string;
-    /** Create a space's database in the template a write runs in, a new one by default. */
+    /** Create a space's database in a fixture world, a new one by default. */
     readonly create?: (space: Identifier<"space">) => Promise<TestDatabase>;
 }
 
@@ -2554,7 +2550,7 @@ export interface TestSpaceOptions {
     readonly layer?: BuildLayer;
     /** The providers the machine's volumes offer beside its database host. */
     readonly providers?: readonly (SpaceProvider | StoreProvider)[];
-    /** The moment a template's world starts at, which a restoring simulation's clock reads. */
+    /** The moment a fixture world starts at, which a restoring simulation's clock reads. */
     readonly start?: number;
     /** The machine's connectors of bound resources such as mail, none by default. */
     readonly connectors?: readonly Connector[];
