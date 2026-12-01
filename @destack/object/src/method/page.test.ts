@@ -293,6 +293,25 @@ test("share page trees", async () => {
     ).toBe(true);
 });
 
+test("call verbs taken off a collection", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+    const { as } = await servePages(world);
+
+    // create and get a page through verbs taken off the collection by name, as generic callers do
+    const collection = as(users.alice).client(pagesPackage).page;
+    const create: unknown = Reflect.get(collection, "create");
+    const get: unknown = Reflect.get(collection, "get");
+    if (typeof create !== "function" || typeof get !== "function") {
+        throw new TypeError("the page collection lacks create or get");
+    }
+    const made: unknown = await Reflect.apply(create, undefined, [{ spaceId, title: "Handbook" }]);
+    const id = schema.string().parse(schema.jsonObject().parse(made)["id"]);
+    const read: unknown = await Reflect.apply(get, undefined, [{ scope: spaceId, id }]);
+
+    expect(schema.jsonObject().parse(read)["title"]).toBe("Handbook");
+});
+
 test("build trees offline", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");

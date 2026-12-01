@@ -151,6 +151,17 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
                 : (input: JsonObject) => source.ask(object, name, input);
             Object.defineProperty(this, name, { value: verb, enumerable: true });
         }
+
+        // bind the reads, so each verb works taken off the collection as the methods do
+        const reads = Object.getOwnPropertyNames(Collection.prototype).filter(
+            (name) => name !== "constructor",
+        );
+        for (const name of reads) {
+            const read: unknown = Reflect.get(this, name);
+            if (typeof read === "function") {
+                Object.defineProperty(this, name, { value: read.bind(this), enumerable: true });
+            }
+        }
     }
 
     /** Read and call one object type, its methods as verbs. */
