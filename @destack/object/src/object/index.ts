@@ -44,6 +44,7 @@ export {
     ObjectController,
     type ObjectWatch,
     type ObjectReport,
+    type ObjectFollowing,
     type ObjectReconciliation,
 } from "./controller.ts";
 export { ObjectPolicy } from "./access.ts";
