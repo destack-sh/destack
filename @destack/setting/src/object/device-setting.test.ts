@@ -1,8 +1,7 @@
-import { RequestId } from "@destack/sync";
 import { Observable } from "@destack/object/client";
 import { canonicalize, schema } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
-import { deviceSetting, setting, SettingValue } from "./index.ts";
+import { SettingValue } from "./index.ts";
 import {
     type Setting,
     SettingPlacement,
@@ -28,13 +27,13 @@ test("watch user and space values", async () => {
     const selection = SettingSelection.parse({ scope: alice, space: spaceId });
     const where = { OR: [editor.condition(selection), lineNumbers.condition(selection)] };
     const queries = [personal, acted].map((client) =>
-        client.query.setting.findMany({ where }).subscribe(),
+        client.setting.findMany({ where }).subscribe(),
     );
     onTestFinished(async () => {
         await Promise.all(queries.map((query) => query.close()));
     });
     await Promise.all(queries.map((query) => query.ready));
-    const chain = await acted.replica.chain(acted.database);
+    const chain = await acted.$replica.chain(acted.$database);
     const resolve = (rows: readonly (readonly SettingValue[])[]) => {
         const values = rows.flat();
 
@@ -79,7 +78,7 @@ test("watch user and space values", async () => {
         }
     };
     expect(await changed()).toEqual({ done: false, value: [standard, numbered] });
-    const saved = personal.mutate(setting).create({
+    const saved = personal.setting.create({
         ...named(editor),
         ...SettingPlacement.of({ ...selection, scope: alice }),
         mode: "set",
@@ -87,7 +86,7 @@ test("watch user and space values", async () => {
         release: editor.package.version,
         edition: 1,
     });
-    await saved.confirmed;
+    await saved;
     const value = await saved.predicted;
     const chosen = {
         ...standard,
@@ -112,7 +111,6 @@ test("watch user and space values", async () => {
             value: false,
             release: lineNumbers.package.version,
             edition: 1,
-            requestId: RequestId.create(spaceStore.environment),
         });
     const lowered = {
         ...numbered,
@@ -123,16 +121,14 @@ test("watch user and space values", async () => {
     expect(await changed()).toEqual({ done: false, value: [chosen, lowered] });
 
     // watch the default return once Alice deletes her value
-    await personal.mutate(setting).delete({ id: value.id }).confirmed;
+    await personal.setting.delete({ id: value.id });
     expect(await changed()).toEqual({ done: false, value: [standard, lowered] });
     controller.abort();
     await watching.return?.(undefined);
 
     // resolve the space's recommendation for an anonymous visitor only from the space
     const anonymous = SettingSelection.parse({ scope: null });
-    const visited = acted.query.setting
-        .findMany({ where: lineNumbers.condition(anonymous) })
-        .subscribe();
+    const visited = acted.setting.findMany({ where: lineNumbers.condition(anonymous) }).subscribe();
     onTestFinished(() => visited.close());
     await visited.ready;
     expect(lineNumbers.resolve(anonymous, await visited.read(), chain)).toEqual({
@@ -157,27 +153,26 @@ test("prefer device values", async () => {
             value: "vim",
             release,
             edition: 1,
-            requestId: RequestId.create(served.environment),
         });
-    const local = personal.mutate(deviceSetting).set({
+    const local = personal.deviceSetting.set({
         ...named(editor),
         value: "standard",
         release,
         edition: 1,
     });
     const value = await local.predicted;
-    await local.confirmed;
+    await local;
 
     // read both layers and resolve the device's value over Alice's
     const selection = SettingSelection.parse({ scope: alice });
-    const values = personal.query.setting.findMany({ where: editor.condition(selection) });
+    const values = personal.setting.findMany({ where: editor.condition(selection) });
     const placedRows = values.subscribe();
-    const keptRows = personal.query.deviceSetting.findMany().subscribe();
+    const keptRows = personal.deviceSetting.findMany().subscribe();
     onTestFinished(async () => {
         await Promise.all([placedRows.close(), keptRows.close()]);
     });
     await Promise.all([placedRows.ready, keptRows.ready]);
-    const chain = await personal.replica.chain(personal.database);
+    const chain = await personal.$replica.chain(personal.$database);
     const resolved = editor.resolve(
         selection,
         await placedRows.read(),
@@ -190,7 +185,7 @@ test("prefer device values", async () => {
         value: resolved.value,
         sources: resolved.sources,
         overridden: resolved.overridden,
-        mutations: (await personal.inspect()).mutations,
+        mutations: (await personal.$inspect()).mutations,
     }).toEqual({
         value: "standard",
         sources: [deviceSource(value)],
@@ -204,13 +199,13 @@ test("follow device values", async () => {
     await using served = await openSettings({ scope: aliceUser });
     const personal = await followScope(served, alice);
     const release = editor.package.version;
-    const created = await personal.mutate(deviceSetting).set({
+    const created = await personal.deviceSetting.set({
         ...named(editor),
         value: "standard",
         release,
         edition: 1,
     }).predicted;
-    await personal.mutate(deviceSetting).set({
+    await personal.deviceSetting.set({
         ...named(lineNumbers),
         value: false,
         release: lineNumbers.package.version,
@@ -220,14 +215,12 @@ test("follow device values", async () => {
     // follow the values along her chain and on the device, then change the device's value
     const stopping = new AbortController();
     onTestFinished(() => stopping.abort());
-    const steps = SettingValue.follow(
-        personal,
-        [editor.reference],
-        { scope: alice, device: schema.identifier("device").parse(created.scope) },
-        stopping.signal,
-    );
+    const steps = SettingValue.values(personal, [editor.reference], {
+        scope: alice,
+        device: schema.identifier("device").parse(created.scope),
+    }).watch(stopping.signal);
     const first = await steps.next();
-    await personal.mutate(deviceSetting).update({ id: created.id, value: "vim" }).predicted;
+    await personal.deviceSetting.update({ id: created.id, value: "vim" }).predicted;
     const second = await steps.next();
 
     // yield the device's value of the followed setting alone, each time it changes

@@ -8,7 +8,7 @@ import { Setting, SettingMetadata, SettingScope } from "../setting/setting.ts";
 import { SettingSelection } from "../setting/placement.ts";
 import { DeviceValue, SettingResolution } from "../setting/resolution.ts";
 import { defineObject, field, declarable, propagated } from "@destack/object";
-import { Observable, type ObjectNode } from "@destack/object/client";
+import { Subscription, Observable, type ObjectNode, ObjectQuery } from "@destack/object/client";
 import { canonicalize, Duration, type Identifier, schema, Version } from "@destack/schema";
 import { DeclarationName, type PackageVersion, PackageId } from "@destack/package";
 import { SETTING_MODES } from "../setting/mode.ts";
@@ -239,8 +239,8 @@ export const SettingValue = {
               });
     },
 
-    /** Yield settings' values along a scope's chain and on a device, now and after each change. */
-    async *follow(
+    /** Read settings' values along a scope's chain and on a device, once or live. */
+    values(
         node: ObjectNode,
         settings: readonly DeclarationReference[],
         at: {
@@ -249,57 +249,86 @@ export const SettingValue = {
             /** The device whose own values come first, absent for none. */
             readonly device?: Identifier<"device">;
         },
-        signal: AbortSignal,
-    ): AsyncGenerator<SettingChain> {
-        // follow the settings' values in every scope the node replicates, and the device's own
-        const { scope, device } = at;
+    ): ObjectQuery<SettingChain> {
+        // read the settings' values by package and name, in every scope the node replicates
         const named = settings.map((reference) => ({
             packageId: reference.packageId,
             name: reference.name,
         }));
-        const values = node
-            .queryType(setting)
-            .findMany({ scopes: "every", where: { OR: named } })
-            .subscribe();
-        const devices =
-            device === undefined
-                ? undefined
-                : node
-                      .queryType(deviceSetting)
-                      .findMany({ where: { scope: device, OR: named } })
-                      .subscribe();
-        const followed = devices === undefined ? [values] : [values, devices];
+        const placing = { scopes: "every", where: { OR: named } } as const;
 
-        // read the chain as it stands with the values it places and the device's own
-        const read = async (): Promise<SettingChain> => {
-            // read the chain, then the values it places and the device's own
-            const chain = [...(await node.chain(scope))];
-            const placed = (await values.read()).filter((value) => chain.includes(value.scope));
-            const own = devices === undefined ? [] : [...(await devices.read())];
+        return new ObjectQuery(setting, placing, (options) => {
+            // follow the settings' values, and the device's own
+            const { scope, device } = at;
+            const values = node.$collection(setting).findMany(placing).subscribe(options);
+            const devices =
+                device === undefined
+                    ? undefined
+                    : node
+                          .$collection(deviceSetting)
+                          .findMany({ where: { scope: device, OR: named } })
+                          .subscribe(options);
+            const followed = devices === undefined ? [values] : [values, devices];
 
-            return { chain, values: placed, device: own };
-        };
+            // read the chain as it stands with the values it places and the device's own
+            const read = async (): Promise<SettingChain> => {
+                // read the chain, then the values it places and the device's own
+                const chain = [...(await node.$chain(scope))];
+                const placed = (await values.read()).filter((value) => chain.includes(value.scope));
+                const own = devices === undefined ? [] : [...(await devices.read())];
 
-        // read again at each change of either query, offline too, yielding each read that differs from the last
-        const watches: AsyncIterator<unknown>[] = [
-            values.watch(signal),
-            ...(devices === undefined ? [] : [devices.watch(signal)]),
-        ];
-        const changes = Observable.latest(watches, () => undefined);
-        try {
-            let last: string | undefined;
-            let change = await changes.next();
-            while (change.done !== true) {
-                const next = await read();
-                const canonical = canonicalize(next);
-                if (canonical !== last) {
-                    last = canonical;
-                    yield next;
-                }
-                change = await changes.next();
-            }
-        } finally {
-            await Promise.all(followed.map((live) => live.close()));
-        }
+                return { chain, values: placed, device: own };
+            };
+
+            return {
+                ready: Promise.all(followed.map((live) => live.ready)).then(() => {}),
+                read,
+                watch: (signal) => watchChain(followed, read, signal),
+                close: async () => {
+                    await Promise.all(followed.map((live) => live.close()));
+                },
+            };
+        });
+    },
+
+    /** Read a setting's value for a selection, the device's value first, once or live. */
+    query<Value extends schema.Schema>(
+        node: ObjectNode,
+        declared: Setting<Value>,
+        selection: SettingSelection,
+        at: { readonly scope: string; readonly device?: Identifier<"device"> },
+    ): ObjectQuery<SettingResolution<schema.Infer<Value>>> {
+        const values = SettingValue.values(node, [declared.reference], at);
+
+        return new ObjectQuery(setting, values.options, (options) =>
+            Subscription.presented(values.subscribe(options), ({ chain, values: placed, device }) =>
+                declared.resolve(selection, placed, chain, device),
+            ),
+        );
     },
 };
+
+/** Yield a chain's values at each change of its queries, each that differs from the last. */
+async function* watchChain(
+    followed: readonly Subscription<readonly unknown[]>[],
+    read: () => Promise<SettingChain>,
+    signal: AbortSignal,
+): AsyncGenerator<SettingChain> {
+    // read again at each change of any query, offline too
+    const changes = Observable.latest(
+        followed.map((live) => live.watch(signal)),
+        () => undefined,
+    );
+    let last: string | undefined;
+    let change = await changes.next();
+    while (change.done !== true) {
+        // yield each read that differs from the last
+        const next = await read();
+        const canonical = canonicalize(next);
+        if (canonical !== last) {
+            last = canonical;
+            yield next;
+        }
+        change = await changes.next();
+    }
+}

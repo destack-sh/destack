@@ -1,4 +1,4 @@
-import { RequestId, Subject } from "@destack/sync";
+import { Subject } from "@destack/sync";
 import { Duration } from "@destack/schema";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { setting, SettingValue } from "./index.ts";
@@ -32,7 +32,6 @@ test("write declared values", async () => {
         values.create({
             ...placed,
             value: "vim",
-            requestId: RequestId.create(served.environment),
             ...input,
         });
 
@@ -43,7 +42,6 @@ test("write declared values", async () => {
         scope: alice,
         id: override.id,
         value: "vim",
-        requestId: RequestId.create(served.environment),
     });
     const rows = await served.database
         .snapshot()
@@ -97,7 +95,6 @@ test("write declared values", async () => {
                 scope: alice,
                 id: base.id,
                 value: "emacs",
-                requestId: RequestId.create(served.environment),
             }),
         ),
         await refusal(create({ edition: 2 })),
@@ -146,7 +143,6 @@ test("set values per place", async () => {
         values.set({
             scope: alice,
             ...editor.write(value, place),
-            requestId: RequestId.create(served.environment),
         });
     await set("vim", {});
     await set("standard", {});
@@ -176,7 +172,6 @@ test("resolve along the chain", async () => {
             value: "vim",
             release: editor.package.version,
             edition: 1,
-            requestId: RequestId.create(served.environment),
         });
 
     // resolve the set value and the other setting's default
@@ -198,7 +193,6 @@ test("resolve for a client", async () => {
         value: "vim",
         release: editor.package.version,
         edition: 1,
-        requestId: RequestId.create(served.environment),
     });
 
     // resolve it in her scope, as a terminal shows where a value comes from
@@ -233,7 +227,6 @@ test("read retention days", async () => {
             value: 7,
             release: history.package.version,
             edition: 1,
-            requestId: RequestId.create(kept.environment),
         });
 
     // read the space's week, the default in the other space, and the default in Alice's personal scope
@@ -276,18 +269,14 @@ test("follow scope values", async () => {
         value: "vim",
         release: editor.package.version,
         edition: 1,
-        requestId: RequestId.create(served.environment),
     });
 
     // read the values before and after a change, stopping the follower with the test
     const stopping = new AbortController();
     onTestFinished(() => stopping.abort());
-    const followed = SettingValue.follow(
-        await followScope(served, alice),
-        [editor.reference],
-        { scope: alice },
-        stopping.signal,
-    );
+    const followed = SettingValue.values(await followScope(served, alice), [editor.reference], {
+        scope: alice,
+    }).watch(stopping.signal);
     // take the first read holding the row: the local read comes first, the synced one after
     let first = await followed.next();
     while (first.done !== true && first.value.values.length === 0) {
@@ -297,7 +286,6 @@ test("follow scope values", async () => {
         scope: alice,
         id: created.id,
         value: "standard",
-        requestId: RequestId.create(served.environment),
     });
     const second = await followed.next();
 

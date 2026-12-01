@@ -1,6 +1,6 @@
 import { principal } from "@destack/access";
 import { connectBunSqlite } from "@destack/db/bun";
-import { ObjectClient } from "@destack/object/device";
+import { ObjectReplica } from "@destack/object/device";
 import { TestObjectStore } from "@destack/object/test";
 import { Identifier } from "@destack/schema";
 import { onTestFinished } from "@destack/test";
@@ -48,16 +48,19 @@ export async function followScope(
     served: TestObjectStore,
     scope: string,
 ): Promise<
-    ObjectClient<{ readonly setting: typeof setting; readonly deviceSetting: typeof deviceSetting }>
+    ObjectReplica<{
+        readonly setting: typeof setting;
+        readonly deviceSetting: typeof deviceSetting;
+    }>
 > {
     // replicate the scope's values into a local database beside the device's own values
     const local = await connectBunSqlite(
         ":memory:",
-        ObjectClient.tables({ setting, deviceSetting }),
+        ObjectReplica.tables({ setting, deviceSetting }),
         { environment: served.environment },
     );
     onTestFinished(() => local.close());
-    const client = await ObjectClient.open({
+    const client = await ObjectReplica.open({
         environment: served.environment,
         database: local,
         objects: { setting, deviceSetting },
@@ -70,16 +73,16 @@ export async function followScope(
         remote: served.as(alice).connect(settingPackage, { scope }),
     });
     const controller = new AbortController();
-    const running = client.run(controller.signal);
+    const running = client.$run(controller.signal);
     served.defer(async () => {
         controller.abort();
         await running;
-        await client.close();
+        await client.$close();
     });
 
     // wait until the scope's access replica arrives, as following its chain requires
     await local.log.waitUntil(
-        async () => (await client.access.position(local)) !== undefined,
+        async () => (await client.$access.position(local)) !== undefined,
         controller.signal,
     );
 

@@ -124,22 +124,20 @@ Agreeing requirements win, and conflicting ones refuse the resolution.
 A requirement in an account applies to all its spaces.
 
 ```ts
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type settingPackage from "@destack/setting/package";
 import type { Setting } from "@destack/setting";
 
 /** Require every space in an account to list fifty notes a page. */
 export async function requirePageSize(
-    client: ClientOf<typeof settingPackage>,
+    client: ObjectClient<ObjectsOf<typeof settingPackage>>,
     pageSize: Setting,
     accountId: string,
-    requestId: string,
 ) {
     // place a requirement in the account, against the declaring release
     const { packageId, name } = pageSize.reference;
     await client.setting.create({
         scope: accountId,
-        requestId,
         packageId,
         name,
         mode: "require",
@@ -155,14 +153,14 @@ export async function requirePageSize(
 `resolve` answers the value with its sources.
 
 ```ts
-import type { ClientOf } from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { Identifier } from "@destack/schema";
 import type settingPackage from "@destack/setting/package";
 import type { Setting } from "@destack/setting";
 
 /** Read a space's page size, and whether a requirement fixes it. */
 export async function readPageSize(
-    client: ClientOf<typeof settingPackage>,
+    client: ObjectClient<ObjectsOf<typeof settingPackage>>,
     pageSize: Setting,
     space: Identifier<"space">,
 ) {
