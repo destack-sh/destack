@@ -644,10 +644,14 @@ export class ApplicationInstallation {
             "refuse",
             async () =>
                 this.#describeRefusal(built.image, build, stranded, description) ??
-                (await this.#describeOutdated(built.image)) ??
-                (await this.#describeUnentitled(call, description)) ??
-                (await this.#resolve(call, revision, description, build)) ??
-                (await this.#describeDatabases(build)),
+                (await this.#span("refuse.outdated", () => this.#describeOutdated(built.image))) ??
+                (await this.#span("refuse.unentitled", () =>
+                    this.#describeUnentitled(call, description),
+                )) ??
+                (await this.#span("refuse.resolve", () =>
+                    this.#resolve(call, revision, description, build),
+                )) ??
+                (await this.#span("refuse.databases", () => this.#describeDatabases(build))),
         );
         if (refusal !== undefined) {
             throw refusal;
