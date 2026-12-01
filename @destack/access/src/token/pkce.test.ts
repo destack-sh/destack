@@ -2,7 +2,7 @@ import { testSimulation } from "@destack/test/world";
 import { expect, test } from "@destack/test";
 import { Pkce } from "./pkce.ts";
 
-test("derive the S256 challenge of RFC 7636's example verifier, and draw 43-character verifiers", async () => {
+test("derive the RFC 7636 challenge", async () => {
     // derive the challenge Appendix B of RFC 7636 lists for its verifier
     await using simulation = testSimulation();
     const world = simulation.environment("test");

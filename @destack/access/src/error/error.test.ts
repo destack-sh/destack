@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { AccessError } from "./error.ts";
 
-test("challenge a caller with the step-up an insufficient authentication names", () => {
+test("challenge for step-up", () => {
     const refused = AccessError.of(
         "ASSURANCE_UNAUTHENTICATED",
         "authentication required: authenticate again",

@@ -23,7 +23,7 @@ async function generate(crypto: Crypto): Promise<CryptoKeyPair> {
     return crypto.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
 }
 
-test("authenticate a machine by its assertion once, refusing replayed, expired, forged and foreign ones", async () => {
+test("authenticate machine assertions once", async () => {
     // publish a machine's key, and verify assertions against it
     await using simulation = testSimulation();
     const world = simulation.environment("test");
@@ -111,7 +111,7 @@ test("authenticate a machine by its assertion once, refusing replayed, expired, 
     });
 });
 
-test("authenticate a space and its installation by the space's key, refusing a subject the key cannot assert", async () => {
+test("authenticate space assertions", async () => {
     // publish a space's key, found under the issuer its assertions claim
     await using simulation = testSimulation();
     const world = simulation.environment("test");

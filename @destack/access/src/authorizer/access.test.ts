@@ -21,7 +21,7 @@ function describe(access: Access | undefined) {
     );
 }
 
-test("resolve a caller in the scopes one encloses exactly as each scope resolves alone", async () => {
+test("resolve across enclosed scopes", async () => {
     // place three spaces below an account and one below another
     const fixture = await openFixture();
     onTestFinished(() => fixture.close());

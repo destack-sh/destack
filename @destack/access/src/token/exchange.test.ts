@@ -19,7 +19,7 @@ const grant = {
     permissions: [],
 };
 
-test("ask the egress to act as a served person within their session, a subject under its delegates' grants, or anyone, and as nothing else", () => {
+test("ask the egress to act", () => {
     // read the contexts of a person's call, a delegated call, an installation's call and none
     const contexts = {
         person: Exchange.of(called({ subject: person })),

@@ -19,7 +19,7 @@ const session: Credential = {
     expiresAt: NOW + 60_000,
 };
 
-test("forward a caller with its credential to a runner and read them back, refusing a malformed one", async () => {
+test("roundtrip forwarded callers", async () => {
     // forward alice and her session in a request's headers
     const headers = new Headers();
     Caller.forward({ caller: alice, credential: session }, headers);
@@ -41,7 +41,7 @@ test("forward a caller with its credential to a runner and read them back, refus
     ]);
 });
 
-test("require a credential current for its audience and scope until it lapses", async () => {
+test("require current credentials", async () => {
     // check alice's session at times, audiences and scopes
     expect({
         live: await current(NOW + 59_999),
@@ -75,7 +75,7 @@ function current(now: number, scope = "space-a", audience = ACCESS_PACKAGE_ID) {
     );
 }
 
-test("read the key of a credential and the last moment it stays current", () => {
+test("read credential keys and lapses", () => {
     expect([
         Credential.key(session),
         Credential.clamp(session, NOW + 90_000),
@@ -94,7 +94,7 @@ function refusedHeader(header: string) {
     );
 }
 
-test("require a grant per actor or none, and actors to act for an identified subject", async () => {
+test("require grants per actor", async () => {
     // build an agent and its sub-agent acting for alice, with and without their grants
     const agent = principal.installation.reference("space-1", "installation-agent");
     const subagent = principal.installation.reference("space-1", "installation-subagent");
@@ -134,7 +134,7 @@ test("require a grant per actor or none, and actors to act for an identified sub
     ]);
 });
 
-test("link each grant of a chain to its delegator, the actor before it, and its delegate", () => {
+test("link delegation chains", () => {
     // chain alice's agent and its sub-agent
     const agent = principal.installation.reference("space-1", "installation-agent");
     const subagent = principal.installation.reference("space-1", "installation-subagent");

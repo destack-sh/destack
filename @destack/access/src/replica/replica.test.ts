@@ -54,7 +54,7 @@ function chainOf(
     scopes: readonly string[] = [target, scope],
 ) {
     const name = `${CHAIN_PUBLICATION}:${target}`;
-    const local = scope === target ? authorizer.local : [];
+    const local = scope === target ? authorizer.schema.local : [];
     const parameters = {
         scopes: [...scopes],
         local: [...local],
@@ -72,7 +72,7 @@ function chainOf(
     };
 
     return {
-        replica: authorizer.replicateChain({ name, scope, target }, parameters),
+        replica: authorizer.chain.replicateChain({ name, scope, target }, parameters),
         subscription,
     };
 }
@@ -82,7 +82,7 @@ function universeOf(authorizer: Authorizer, chain: readonly string[]) {
     return chainOf(authorizer, Scope.universe.id, nth(chain, 0), chain);
 }
 
-test("relay an account's access through the space's database into an app's, and follow its revocation", async () => {
+test("relay account access to apps", async () => {
     // open the universe's database with accounts and spaces, the space's, and an app's with notes
     const global = await openDatabase();
     const regional = await openDatabase("personal", global.simulation);
@@ -160,9 +160,9 @@ test("relay an account's access through the space's database into an app's, and 
     // revoke the binding in the account's database, and refuse deciding on a replica that stays stale for a lag
     await owner((authorization) => Relationship.revoke(object, binding.id, authorization));
     const revoked = await global.database.log.position();
-    await app.simulation.jump(app.simulation.clock.now() + notes.lag);
+    await app.simulation.jump(app.simulation.clock.now() + notes.schema.lag);
     const resolving = refusal(notes.resolve(app.database.snapshot(), "personal", carol));
-    await app.simulation.run(app.simulation.clock.now() + notes.lag);
+    await app.simulation.run(app.simulation.clock.now() + notes.schema.lag);
     expect(await resolving).toEqual([
         "SERVICE_UNAVAILABLE",
         "REPLICA_UNAVAILABLE",
@@ -212,7 +212,7 @@ test("relay an account's access through the space's database into an app's, and 
     ]);
 });
 
-test("write a space's own access beside its row where its creator stores it, and replicate it to the home born below it", async () => {
+test("store and replicate space access", async () => {
     // create an account and its space of alice in the universe, which stores the space's row and owners
     const global = await openDatabase();
     const home = await openDatabase(Scope.universe.id, global.simulation);
@@ -249,7 +249,7 @@ test("write a space's own access beside its row where its creator stores it, and
     expect({
         home: await bound(home.database),
         universe: await bound(global.database),
-        isHome: await spaces.isHome(home.database.snapshot(), "personal"),
+        isHome: await spaces.chain.isHome(home.database.snapshot(), "personal"),
     }).toEqual({
         home: [[Role.OWNER, "alice"]],
         universe: [[Role.OWNER, "alice"]],

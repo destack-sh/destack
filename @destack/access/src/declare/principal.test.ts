@@ -3,7 +3,7 @@ import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { InstallationId, principal } from "./principal.ts";
 
-test("derive each space's installation ids by name, the same every time", async () => {
+test("derive installation ids by name", async () => {
     // name installations in two spaces
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("access");

@@ -183,7 +183,7 @@ async function restricted(
     };
 }
 
-test("allow a derived permission exactly where a grant allows its source, in memory and in SQL", async () => {
+test("allow derived permissions", async () => {
     await using simulation = testSimulation();
     const environment = simulation.environment("access");
     const storage = await TestDatabase.create(
@@ -250,7 +250,7 @@ test("allow a derived permission exactly where a grant allows its source, in mem
     ]);
 });
 
-test("allow a permission through objects, one in another scope, where a grant gives the last source on its object anywhere", async () => {
+test("allow through other scopes", async () => {
     await using simulation = testSimulation();
     const environment = simulation.environment("access");
     const storage = await TestDatabase.create(
@@ -328,7 +328,7 @@ test("allow a permission through objects, one in another scope, where a grant gi
     expect([await allowed(anywhere), await allowed(scoped)]).toEqual([["on-one", "reply-one"], []]);
 });
 
-test("cap every permission by the grant, lending a global type's permission in every scope, as relations decide", async () => {
+test("cap permissions by grant", async () => {
     await using simulation = testSimulation();
     const environment = simulation.environment("access");
     const tables = [pageTable, profileTable, personTable, ...accessTables];
@@ -382,7 +382,7 @@ test("cap every permission by the grant, lending a global type's permission in e
     ) => {
         const governing = await authorizer.resolve(
             snapshot,
-            authorizer.governingScope(target),
+            authorizer.chain.governingScope(target),
             context,
         );
         const containing = await authorizer.resolve(snapshot, target.scope, context);
@@ -449,7 +449,7 @@ async function decided(
     return { listed: listed.map((row) => row["id"]), permitted, checked };
 }
 
-test("include wanted permissions in given ones at least as wide, and merge only what they lack", () => {
+test("include wider permissions", () => {
     // give reading every page of a scope, and writing one page each use approved
     const read = page.permission("read");
     const edit = page.permission("edit");
@@ -480,7 +480,7 @@ test("include wanted permissions in given ones at least as wide, and merge only 
     });
 });
 
-test("intersect two grants on the narrower object and method, taking either side alone when the other gives everything", () => {
+test("intersect grants", () => {
     const read = { packageId: module1.package.id, type: "page", name: "read", scope: "space-1" };
     const write = { ...read, name: "write" };
     const one: GrantPermission[] = [{ ...read, objectId: "page-1" }, write];
@@ -503,7 +503,7 @@ test("intersect two grants on the narrower object and method, taking either side
     ]);
 });
 
-test("allow every method of a type a grant binds to no method, else only its bound methods", () => {
+test("bind grants to methods", () => {
     const read = { packageId: module1.package.id, type: "page", name: "read", scope: "space-1" };
     const pages = { packageId: module1.package.id, type: "page" };
     const sheets = { packageId: module1.package.id, type: "sheet" };
@@ -519,7 +519,7 @@ test("allow every method of a type a grant binds to no method, else only its bou
     ]).toEqual([true, false, true, true, true, true]);
 });
 
-test("give a scope-less grant permission in every scope, and narrow it to the other side's scope", () => {
+test("give scope-less grants everywhere", () => {
     const anywhere = { packageId: module1.package.id, type: "page", name: "read" };
     const here: GrantPermission = { ...anywhere, scope: "space-1" };
     const pages = { packageId: module1.package.id, type: "page" };

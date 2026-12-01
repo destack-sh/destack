@@ -13,7 +13,7 @@ function identifier(token: string): string {
     return present(Jwt.claims(token).jti, "the token's identifier");
 }
 
-test("reuse an exchanged token for its key until 80% of its life passed, and exchange again after a failure", async () => {
+test("reuse tokens until 80%", async () => {
     // exchange minute-long tokens under two keys, counting the exchanges
     const cache = new TokenCache();
     let issued = 0;
@@ -49,7 +49,7 @@ test("reuse an exchanged token for its key until 80% of its life passed, and exc
     ]);
 });
 
-test("exchange anew after a step-up instead of reusing the lower-assurance token", async () => {
+test("exchange after step-up", async () => {
     // exchange a token living for hours for a plain call, counting the exchanges
     const cache = new TokenCache();
     let issued = 0;

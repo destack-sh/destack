@@ -15,7 +15,7 @@ const PACKAGE = PackageId.parse("package-01996ab0-0000-7000-8000-000000000001");
 /** An elevation asking for several factors within five minutes. */
 const elevation: Elevation = { assurance: 2, maxAge: 5 * 60_000 };
 
-test("meet an elevation until the moment its age ends, the moment until reports", () => {
+test("meet an elevation until it ages", () => {
     // read the elevation just before, at and after its age ends, and with too weak an assurance
     const assurance = { level: 2, authenticatedAt: AUTHENTICATED_AT };
     const ends = AUTHENTICATED_AT + elevation.maxAge;
@@ -36,7 +36,7 @@ test("meet an elevation until the moment its age ends, the moment until reports"
     });
 });
 
-test("assure a principal's own code by its key, a person by their sign-in, and code acting for a person by nothing", () => {
+test("assure by key or sign-in", () => {
     // read the assurance of an installation's own code, of its code acting for ada, and of ada's session
     const now = AUTHENTICATED_AT;
     const ada = principal.user.reference(Scope.universe.id, "user-ada");

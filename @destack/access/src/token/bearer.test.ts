@@ -6,7 +6,7 @@ function read(headers: Record<string, string>): string | undefined {
     return Bearer.read(new Headers(headers));
 }
 
-test("read the bearer token of a request, and none from other or ambiguous credentials", () => {
+test("read the bearer token", () => {
     // read a token and nothing from other credentials
     expect([
         read({ authorization: "Bearer dst_pat_secret" }),

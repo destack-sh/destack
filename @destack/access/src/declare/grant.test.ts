@@ -5,7 +5,7 @@ import { GrantDeclaration, PermissionSet } from "./grant.ts";
 /** The package declaring the requested types. */
 const NOTES = PackageId.parse("package-01996ab0-0000-7000-8000-000000000001");
 
-test("grant a permission set in its scopes, the home's in each home scope and the universe's in every scope, dropping those of an unknown home or account", () => {
+test("grant permission sets by scope", () => {
     // request a permission in the space, the person's home, the space's account and the universe
     const packageId = NOTES;
     const request = PermissionSet.parse({
@@ -42,7 +42,7 @@ test("grant a permission set in its scopes, the home's in each home scope and th
     ]);
 });
 
-test("accept a package's request of each delegator's scopes, refusing a scope that delegator cannot lend", () => {
+test("accept lendable scopes", () => {
     // request the scopes a space grants at install and a user's on use, their profile in the universe among them
     const packageId = NOTES;
     const read = (type: string) => [{ packageId, type, name: "read" }];
@@ -59,7 +59,7 @@ test("accept a package's request of each delegator's scopes, refusing a scope th
     ]).toEqual([true, [["unrecognized_keys", "space"]]]);
 });
 
-test("merge declarations into one asking for each permission once, per delegator and scope", () => {
+test("merge grant declarations", () => {
     // ask for the settings in two declarations and the profile in one
     const settings = { packageId: NOTES, type: "setting", name: "read" };
     const profile = { packageId: NOTES, type: "user", name: "read" };

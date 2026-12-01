@@ -21,7 +21,7 @@ import { account, accountTable, homeMappings, mappings, node, policies } from ".
 import { openFixture, sessionCredential } from "../test/database.ts";
 import { listRows } from "../test/listing.ts";
 
-test("show an object's relationships to its readers, a concealed relation's only to its subject and whoever may grant it", async () => {
+test("show relationships to readers", async () => {
     // open the fixture, where alice is the owner of node b and granted bob editing it
     const fixture = await openFixture();
     onTestFinished(() => fixture.close());
@@ -101,7 +101,7 @@ test("show an object's relationships to its readers, a concealed relation's only
     expect(await visible(dave)).toEqual(["b:bob", "b:carol", "b:dave"]);
 });
 
-test("show an invitation to its inviting principal, its addressee and whoever may grant on its object", async () => {
+test("show invitations", async () => {
     // open the fixture, where alice is the owner of node b and granted bob editing it
     const fixture = await openFixture();
     onTestFinished(() => fixture.close());
@@ -180,7 +180,7 @@ test("show an invitation to its inviting principal, its addressee and whoever ma
     expect(await visible(fixture.bob)).toEqual([]);
 });
 
-test("read the invitations on an object to one addressee, leaving out other addressees and objects", async () => {
+test("read invitations per addressee", async () => {
     // let alice offer dave viewing node b
     const fixture = await openFixture();
     onTestFinished(() => fixture.close());
@@ -217,7 +217,7 @@ test("read the invitations on an object to one addressee, leaving out other addr
     ]).toEqual([[["pending", "b", "dave", "alice"]], [], []]);
 });
 
-test("relate a subject once however often touched, set a new expiry on the same relationship, and refuse a caller who may not grant it", async () => {
+test("touch relationships once", async () => {
     // open the fixture, where alice is the owner of node b and granted bob editing it
     const fixture = await openFixture();
     onTestFinished(() => fixture.close());
@@ -273,7 +273,7 @@ test("relate a subject once however often touched, set a new expiry on the same 
     });
 });
 
-test("keep an object's last relationship of a required relation through revoking and replacing, and refuse letting one lapse", async () => {
+test("keep required relationships", async () => {
     // create account-1 with alice as its root, and make bob a root too
     const fixture = await openFixture();
     onTestFinished(() => fixture.close());
@@ -356,7 +356,7 @@ test("keep an object's last relationship of a required relation through revoking
     });
 });
 
-test("replace a subject's relationships through a relation with exactly the wanted objects as a grantor, refusing anyone else", async () => {
+test("replace a subject's relationships", async () => {
     // open the fixture, where bob edits node b
     const fixture = await openFixture();
     onTestFinished(() => fixture.close());
@@ -440,7 +440,7 @@ test("replace a subject's relationships through a relation with exactly the want
     ]);
 });
 
-test("store a declaration's relationships under stable identifiers, refuse revoking them from anyone else, and leave them once released", async () => {
+test("store declared relationships", async () => {
     // open the fixture, where alice is the owner of every node
     const fixture = await openFixture();
     onTestFinished(() => fixture.close());

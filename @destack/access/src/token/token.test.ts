@@ -11,7 +11,7 @@ import { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 
 /** Verify signed identity and reject cross-package, cross-partition and stale authority. */
-test("verify scoped tokens and reject invalid claims and signatures", async () => {
+test("verify scoped tokens", async () => {
     await using simulation = testSimulation();
     const world = simulation.environment("test");
     const keys = await world.crypto.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
@@ -511,7 +511,7 @@ test("verify scoped tokens and reject invalid claims and signatures", async () =
     ]);
 });
 
-test("issue the universe a token of its key, verified without a separate client", async () => {
+test("issue universe tokens", async () => {
     // sign as the universe's authority
     await using simulation = testSimulation();
     const world = simulation.environment("test");

@@ -1,9 +1,9 @@
 import { FOLLOWER_REVISION } from "@destack/sync/test";
-import { TEST_START } from "@destack/test/world";
+import { TEST_START, testSimulation } from "@destack/test/world";
 import { SimulatedClock } from "@destack/environment/simulation";
-import { ChainParameters } from "./authorizer.ts";
-import { expect, onTestFinished, test } from "@destack/test";
-import { asc, eq, Table } from "@destack/db";
+import { ChainParameters } from "./schema.ts";
+import { expect, onTestFinished, test, refusal } from "@destack/test";
+import { asc, eq, Table, and } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import {
     ObjectTypeReference,
@@ -22,6 +22,9 @@ import {
     accessRolePermission,
     Authorization,
     Relationship,
+    accessInvitation,
+    Role,
+    Invitation,
 } from "../index.ts";
 import { Authorizer } from "../authorizer.ts";
 import { accessTables, CHAIN_PUBLICATION } from "../replica/replica.ts";
@@ -39,10 +42,14 @@ import {
     regionTable,
     space,
     spaceTable,
+    fixtureDatabase,
+    mappings,
 } from "../test/fixture.ts";
 import { TestAccess } from "../test/access.ts";
 import { homePositions, openDatabase, openFixture, userSubject } from "../test/database.ts";
 import { Identifier, type JsonObject, nth } from "@destack/schema";
+import { TestDatabase } from "@destack/db/test";
+import { principal } from "../declare/principal.ts";
 
 /** The people of the fixed world, each a machine of both regions and a member. */
 const PEOPLE = ["ada", "bea", "cyd", "dov"].map((id) => userSubject(id));
@@ -81,7 +88,7 @@ const CHAIN = [SPACE, "account-0", Scope.universe.id];
 /** The outside scopes of a target's chain: none. */
 const OWN = { via: [], between: [] } as const;
 
-test("replicate a space's chain in one replica", async () => {
+test("replicate a chain in one replica", async () => {
     // insert an account and its space, both of alice, in the home database
     const home = await openDatabase();
     const app = await openFixture();
@@ -165,7 +172,7 @@ test("replicate a space's chain in one replica", async () => {
 test("replicate a chain's relationships and grants", () => {
     // build the universe's chain replica of a space and of an outside follower
     const authorizer = new Authorizer(policies, homeMappings);
-    const scoped = authorizer.replicateChain(
+    const scoped = authorizer.chain.replicateChain(
         { name: `${CHAIN_PUBLICATION}:personal`, scope: Scope.universe.id, target: "personal" },
         {
             scopes: ["personal", "account-1", "universe"],
@@ -174,7 +181,7 @@ test("replicate a chain's relationships and grants", () => {
             ...OWN,
         },
     );
-    const outside = authorizer.replicateChain(
+    const outside = authorizer.chain.replicateChain(
         {
             name: `${CHAIN_PUBLICATION}:placement:via`,
             scope: Scope.universe.id,
@@ -220,10 +227,10 @@ test("replicate a chain's relationships and grants", () => {
     ]);
 });
 
-test("replicate every role permission of a chain's scopes, whatever types it decides", () => {
+test("replicate every role permission", () => {
     // build a space's chain replica at the universe, the space homing nodes
     const authorizer = new Authorizer(policies, homeMappings);
-    const chain = authorizer.replicateChain(
+    const chain = authorizer.chain.replicateChain(
         { name: `${CHAIN_PUBLICATION}:personal`, scope: Scope.universe.id, target: "personal" },
         {
             scopes: ["personal", "account-1", "universe"],
@@ -291,7 +298,7 @@ test("replicate outside chains and drop one", async () => {
 
     // reshape the replica once the follower replicates only the first account, dropping the second's rows
     await follow(app.database, via(["account-1"]), feed);
-    const stored = await replicated(home.database);
+    const homeRows = await replicated(home.database);
     expect([
         await replicated(app.database),
         Object.entries(await homePositions(app.database, scopes)).flatMap(([scope, position]) =>
@@ -299,10 +306,10 @@ test("replicate outside chains and drop one", async () => {
         ),
     ]).toEqual([
         {
-            scopes: stored.scopes.filter(isOutsideSecond),
-            roles: stored.roles.filter(isOutsideSecond),
-            permissions: stored.permissions,
-            relationships: stored.relationships.filter(
+            scopes: homeRows.scopes.filter(isOutsideSecond),
+            roles: homeRows.roles.filter(isOutsideSecond),
+            permissions: homeRows.permissions,
+            relationships: homeRows.relationships.filter(
                 (row) => isOutsideSecond(row) && row.objectId !== "account-2",
             ),
         },
@@ -310,7 +317,7 @@ test("replicate outside chains and drop one", async () => {
     ]);
 });
 
-test("replicate a scope object's row from its source", () => {
+test("replicate scope rows", () => {
     // build the account's chain replica of its type and policies, at every source
     const storing = new Authorizer(policies, homeMappings);
     const relating = new Authorizer(policies, homeMappings, {
@@ -332,7 +339,7 @@ test("replicate a scope object's row from its source", () => {
 test("read a shared table once", () => {
     // replicate node and cell rows, which share one table, via two outside scopes
     const authorizer = new Authorizer(policies, homeMappings, { replicated: new Set([item]) });
-    const outside = authorizer.replicateChain(
+    const outside = authorizer.chain.replicateChain(
         {
             name: `${CHAIN_PUBLICATION}:placement:via`,
             scope: Scope.universe.id,
@@ -393,9 +400,10 @@ function chainOf(
     };
 
     return {
-        replica: follower.replicateChain(request, parameters),
-        source: source.replicateChain(request, parameters),
-        reflected: (previous) => source.replicateChain(request, ChainParameters.parse(previous)),
+        replica: follower.chain.replicateChain(request, parameters),
+        source: source.chain.replicateChain(request, parameters),
+        reflected: (previous) =>
+            source.chain.replicateChain(request, ChainParameters.parse(previous)),
         subscription: {
             ...request,
             publication: CHAIN_PUBLICATION,
@@ -416,7 +424,7 @@ function chainOf(
 
 /** Build the chain replica of account-1 for the personal space, replicating one type. */
 function accountChainOf(authorizer: Authorizer, type: ObjectTypeReference) {
-    return authorizer.replicateChain(
+    return authorizer.chain.replicateChain(
         { name: CHAIN_PUBLICATION, scope: "account-1", target: "personal" },
         {
             scopes: ["personal", "account-1", "universe"],
@@ -614,20 +622,20 @@ test("replicate one chain among thousands", async () => {
     });
 
     // replicate the relationships of the chain and of the objects whose sets it lists, over 4,000
-    const stored = await relationshipsOf(world.home.database);
-    const chained = stored.filter((row) => CHAIN.includes(row.object.id));
+    const homeRows = await relationshipsOf(world.home.database);
+    const chained = homeRows.filter((row) => CHAIN.includes(row.object.id));
     const sets = new Set(
         chained.flatMap((row) =>
             row.subject.relation === undefined ? [] : [ObjectReference.key(row.subject)],
         ),
     );
-    const expected = stored.filter(
+    const expected = homeRows.filter(
         (row) => CHAIN.includes(row.object.id) || sets.has(ObjectReference.key(row.object)),
     );
     const remaining = await relationshipsOf(world.app.database);
     expect([
         remaining.map((row) => row.id),
-        stored.length > 4000,
+        homeRows.length > 4000,
         sets.size > 0,
         expected.length < 40,
     ]).toEqual([expected.map((row) => row.id), true, true, true]);
@@ -763,3 +771,261 @@ async function relationships(database: DatabaseConnection, subject: Subject): Pr
         .from(accessRelationship)
         .where(eq(accessRelationship.subjectId, subject.id));
 }
+
+test("record scopes by partition", async () => {
+    // create an account in the universe and a partitioning space in it
+    const home = await openFixture();
+    onTestFinished(() => home.close());
+    const owner = <Value>(call: (authorization: Authorization) => Promise<Value>) =>
+        Authorization.run(
+            new Authorizer(policies, homeMappings, { partition: Scope.universe.id }),
+            home.database,
+            () => ({
+                ...home.alice,
+                now: TEST_START,
+            }),
+            home.environment,
+            call,
+        );
+    await home.database.insert(accountTable).values({ id: "account-1", scope: "universe" });
+    await owner((authorization) =>
+        authorization.create(account.reference("universe", "account-1"), {
+            owner: userSubject("alice"),
+        }),
+    );
+    await home.database.insert(spaceTable).values({ id: "personal", account: "account-1" });
+    await owner((authorization) =>
+        authorization.create(space.reference("account-1", "personal"), {
+            owner: userSubject("alice"),
+        }),
+    );
+
+    // read the space in its partition and the account in the universe's
+    const chain = await Scope.chain(home.database.snapshot(), "personal");
+    expect(chain.map((link) => [link.object.id, link.partition])).toEqual([
+        ["personal", "personal"],
+        ["account-1", "universe"],
+        ["universe", "universe"],
+    ]);
+});
+
+test("store space access at home", async () => {
+    // open the universe's partition, with an account and a space alice owns created in it
+    const universe = await openFixture();
+    onTestFinished(() => universe.close());
+    const owner = <Value>(call: (authorization: Authorization) => Promise<Value>) =>
+        Authorization.run(
+            new Authorizer(policies, homeMappings, { partition: Scope.universe.id }),
+            universe.database,
+            () => ({ ...universe.alice, now: TEST_START }),
+            universe.environment,
+            call,
+        );
+    await universe.database.insert(accountTable).values({ id: "account-1", scope: "universe" });
+    await owner((authorization) =>
+        authorization.create(account.reference("universe", "account-1"), {
+            owner: userSubject("alice"),
+        }),
+    );
+    await universe.database.insert(spaceTable).values({ id: "personal", account: "account-1" });
+    const personal = space.reference("account-1", "personal");
+    await owner((authorization) => authorization.create(personal, { owner: userSubject("alice") }));
+
+    // bear the space in its partition below its replicated account
+    const partition = await openFixture();
+    onTestFinished(() => partition.close());
+    await new TestAccess(partition.database, partition.environment).replicateScope(
+        account.reference("universe", "account-1"),
+        account,
+    );
+    await partition.database.insert(spaceTable).values({ id: "personal", account: "account-1" });
+    const home = <Value>(call: (authorization: Authorization) => Promise<Value>) =>
+        Authorization.run(
+            new Authorizer(policies, homeMappings, { partition: "personal" }),
+            partition.database,
+            () => ({ ...partition.alice, now: TEST_START }),
+            partition.environment,
+            call,
+        );
+    await home((authorization) => authorization.receive(personal, ["account-1"]));
+
+    // make bob an owner beside the space's row, and refuse the same at its home
+    const ownBob = { object: personal, role: Role.OWNER, subject: userSubject("bob") };
+    const granted = await owner((authorization) => Relationship.grant(ownBob, authorization));
+    const refused = await refusal(
+        home((authorization) => Relationship.grant(ownBob, authorization)),
+    );
+
+    // record the space in its partition below the account, its owners bound beside its row alone
+    const chain = await Scope.chain(partition.database.snapshot(), "personal");
+    expect({
+        granted: granted.subject,
+        refused,
+        chain: chain.map((link) => [link.object.id, link.partition]),
+        home: await owners(partition.database),
+        universe: await owners(universe.database),
+    }).toEqual({
+        granted: userSubject("bob"),
+        refused: [
+            "FORBIDDEN",
+            "ACCESS_DENIED",
+            "access of space 'personal' is forbidden: scope 'account-1' has its home in another database",
+        ],
+        chain: [
+            ["personal", "personal"],
+            ["account-1", "universe"],
+            ["universe", "universe"],
+        ],
+        home: [],
+        universe: ["alice", "bob"],
+    });
+
+    // remove the space beside its row: its scope row and its own access go, its home keeps its scope
+    await owner((authorization) => authorization.remove(personal));
+    expect({
+        universe: await Scope.read(universe.database.snapshot(), ["personal"]),
+        owners: await owners(universe.database),
+        home: (await Scope.read(partition.database.snapshot(), ["personal"])).length,
+    }).toEqual({ universe: [], owners: [], home: 1 });
+});
+
+test("forget removed scopes", async () => {
+    // store an account of alice with a role bound to bob and an invitation for carol
+    const universe = await openFixture();
+    onTestFinished(() => universe.close());
+    const owner = <Value>(call: (authorization: Authorization) => Promise<Value>) =>
+        Authorization.run(
+            new Authorizer(policies, homeMappings, { partition: Scope.universe.id }),
+            universe.database,
+            () => ({ ...universe.alice, now: TEST_START }),
+            universe.environment,
+            call,
+        );
+    const object = account.reference("universe", "account-1");
+    await universe.database.insert(accountTable).values({ id: "account-1", scope: "universe" });
+    await owner((authorization) => authorization.create(object, { owner: userSubject("alice") }));
+    const reader = await owner((authorization) =>
+        Role.create(
+            object,
+            { name: "reader", description: "Reads", permissions: [] },
+            authorization,
+        ),
+    );
+    await owner((authorization) =>
+        Relationship.grant({ object, role: reader.id, subject: userSubject("bob") }, authorization),
+    );
+    await owner((authorization) =>
+        Invitation.create(
+            {
+                title: "Plans",
+                relationship: { object, relation: "member", subject: userSubject("carol") },
+            },
+            authorization,
+        ),
+    );
+
+    // remove the account's access, then create it again under the same identifier
+    await owner((authorization) => authorization.remove(object));
+    const removed = await stored(universe.database);
+    await owner((authorization) => authorization.create(object, { owner: userSubject("alice") }));
+    expect({ removed, recreated: await stored(universe.database) }).toEqual({
+        removed: { relationships: [], roles: [], invitations: [], scopes: [] },
+        recreated: {
+            relationships: [[Role.OWNER, "alice"]],
+            roles: [],
+            invitations: [],
+            scopes: ["account-1"],
+        },
+    });
+});
+
+/** Read account-1's access rows: the relationships and invitations on it, its roles and scope. */
+async function stored(database: DatabaseConnection) {
+    const relationshipRows = await database
+        .select({ roleId: accessRelationship.roleId, subjectId: accessRelationship.subjectId })
+        .from(accessRelationship)
+        .where(eq(accessRelationship.objectId, "account-1"));
+    const roles = await database
+        .select({ id: accessRole.id })
+        .from(accessRole)
+        .where(eq(accessRole.scope, "account-1"));
+    const invitations = await database
+        .select({ id: accessInvitation.id })
+        .from(accessInvitation)
+        .where(eq(accessInvitation.objectId, "account-1"));
+    const scopes = await database
+        .select({ scope: Scope.table.scope })
+        .from(Scope.table)
+        .where(eq(Scope.table.scope, "account-1"));
+
+    return {
+        relationships: relationshipRows.map((row) => [row.roleId, row.subjectId]),
+        roles: roles.map((row) => row.id),
+        invitations: invitations.map((row) => row.id),
+        scopes: scopes.map((row) => row.scope),
+    };
+}
+
+/** List the subjects bound to the owner role on the personal space, in order. */
+async function owners(database: DatabaseConnection): Promise<string[]> {
+    const rows = await database
+        .select({ subjectId: accessRelationship.subjectId })
+        .from(accessRelationship)
+        .where(
+            and(
+                eq(accessRelationship.objectId, "personal"),
+                eq(accessRelationship.roleId, Role.OWNER),
+            ),
+        )
+        .orderBy(asc(accessRelationship.subjectId));
+
+    return rows.map((row) => row.subjectId);
+}
+
+test("fence scopes for transfer", async () => {
+    await using simulation = testSimulation();
+    const environment = simulation.environment("access");
+    const storage = await TestDatabase.create(fixtureDatabase, {
+        environment: environment,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const database = storage.database;
+    const authorizer = new Authorizer(policies, mappings);
+
+    // insert an account and a space inside it
+    const access = new TestAccess(database, environment);
+    await access.replicateScope(account.reference(Scope.universe.id, "account-a"), account);
+    await access.replicateScope(space.reference("account-a", "space-a"), space);
+    const context = AccessContext.of(
+        Caller.of(principal.user.reference("universe", "alice")),
+        1000,
+    );
+    const moved = async () =>
+        await Promise.all(
+            ["account-a", "space-a"].map(
+                async (scope) =>
+                    (await authorizer.resolve(database.snapshot(), scope, context)).moved,
+            ),
+        );
+
+    // move the account and the space below it once fenced, and neither once unfenced
+    await database.commit((transaction) =>
+        Scope.fence(transaction, "account-a", "machine-b", 2000),
+    );
+    expect(await moved()).toEqual([
+        { scope: "account-a", machine: "machine-b" },
+        { scope: "account-a", machine: "machine-b" },
+    ]);
+    await database.commit((transaction) => Scope.unfence(transaction, "account-a"));
+    expect(await moved()).toEqual([undefined, undefined]);
+
+    // refuse fencing a scope the database does not store
+    expect(
+        await refusal(
+            database.commit((transaction) =>
+                Scope.fence(transaction, "account-z", "machine-b", 2000),
+            ),
+        ),
+    ).toEqual(["NOT_FOUND", "SCOPE_NOT_FOUND", "scope 'account-z' not found"]);
+});

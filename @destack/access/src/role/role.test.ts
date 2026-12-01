@@ -140,7 +140,7 @@ async function openRoleFixture() {
     return { ...fixture, query, readable, defineRole, relate };
 }
 
-test("bind roles on an ancestor, covering its descendants until the binding expires", async () => {
+test("bind roles on ancestors", async () => {
     const { database, readable, defineRole, relate } = await openRoleFixture();
     expect(await readable(carol)).toEqual([]);
 
@@ -160,7 +160,7 @@ test("bind roles on an ancestor, covering its descendants until the binding expi
     expect(await readable(carol)).toEqual([]);
 });
 
-test("decide a permission of another type on a node from a role bound on or above it, and refuse roles granting it elsewhere or no longer", async () => {
+test("decide other types by role", async () => {
     const { database, query, defineRole, relate } = await openRoleFixture();
     const decide = async (target: string, context: AccessContext = carol) => {
         const snapshot = database.snapshot();
@@ -198,7 +198,7 @@ test("decide a permission of another type on a node from a role bound on or abov
     }).toEqual({ bound: [true, true, true], elsewhere: false, expired: false });
 });
 
-test("give a permission a role grants on approval only to a call whose change gathered as many approvals from others holding it, and answer how many it needs", async () => {
+test("grant by approvals", async () => {
     const { database, query, defineRole, relate } = await openRoleFixture();
     const reading = node.permission("read");
     const target = node.reference("personal", "b");
@@ -243,7 +243,7 @@ test("give a permission a role grants on approval only to a call whose change ga
     }).toEqual({ direct: false, one: false, own: false, unqualified: false, two: true, needed: 2 });
 });
 
-test("find a scope's role by name, and read an object's relationships through a relation, a role or one subject", async () => {
+test("find roles and relationships", async () => {
     // bind a reader role on note a to carol's membership, and let dave view it
     const { database, defineRole, relate } = await openRoleFixture();
     const reader = await defineRole(1, [node.permission("read")]);
@@ -271,7 +271,7 @@ test("find a scope's role by name, and read an object's relationships through a 
     });
 });
 
-test("ignore roles defined outside the object's scope chain", async () => {
+test("ignore outside roles", async () => {
     const { readable, defineRole, relate } = await openRoleFixture();
 
     // bind a reader role another scope defines on a note
@@ -284,7 +284,7 @@ test("ignore roles defined outside the object's scope chain", async () => {
     expect(await readable(carol)).toEqual([]);
 });
 
-test("bind roles on enclosing scopes and compose roles through includes", async () => {
+test("compose roles through includes", async () => {
     const { database, readable, defineRole, relate, environment } = await openRoleFixture();
 
     // place the personal scope inside the account of its members
@@ -329,7 +329,7 @@ test("bind roles on enclosing scopes and compose roles through includes", async 
     ]);
 });
 
-test("bind roles to groups, nested groups and verified subject sets", async () => {
+test("bind roles to groups", async () => {
     const { readable, defineRole, relate } = await openRoleFixture();
 
     // bind a reader role on "b" to the members of the engineering group
@@ -366,7 +366,7 @@ test("bind roles to groups, nested groups and verified subject sets", async () =
     expect(await readable(carol)).toEqual(["b", "c"]);
 });
 
-test("relate the members of a set in a field", async () => {
+test("relate set members in a field", async () => {
     const { database, readable, relate } = await openRoleFixture();
 
     // relate the members of a team to "c" and store carol as its member in a column
@@ -380,7 +380,7 @@ test("relate the members of a set in a field", async () => {
     expect(await readable(carol)).toEqual(["c"]);
 });
 
-test("decide anew once a transaction adds the caller to a group or to a set's field", async () => {
+test("redecide after membership changes", async () => {
     const { database, query, defineRole, relate, environment } = await openRoleFixture();
 
     // bind a reader on "a" to a group's members, and share "c" with a team's
@@ -430,7 +430,7 @@ test("decide anew once a transaction adds the caller to a group or to a set's fi
     expect(decisions).toEqual([false, false, true, true]);
 });
 
-test("bind only roles whose permissions the granting caller has at their approvals", async () => {
+test("bind only held permissions", async () => {
     const { database, query, alice, defineRole, environment } = await openRoleFixture();
 
     // refuse binding a role that does not exist
@@ -550,7 +550,7 @@ test("bind only roles whose permissions the granting caller has at their approva
     ]);
 });
 
-test("let owners have everything in their scope, make owners, and never remove the last one", async () => {
+test("protect the last owner", async () => {
     const { database, readable, alice, environment } = await openRoleFixture();
 
     // create the personal space in the universe, carol as owner: she reads every note in it
@@ -705,7 +705,7 @@ test("let owners have everything in their scope, make owners, and never remove t
     ]);
 });
 
-test("create a scope without separate owners, whose account's owners are its owners", async () => {
+test("inherit account owners", async () => {
     const { database, environment } = await openRoleFixture();
 
     // create carol's account and a space in it without a separate owner
@@ -744,7 +744,7 @@ test("create a scope without separate owners, whose account's owners are its own
     expect(decision.isAllowed).toBe(true);
 });
 
-test("list the spaces an account contains to the account's owner", async () => {
+test("list an account's spaces", async () => {
     const { database, alice, environment } = await openRoleFixture();
     const query = new Authorizer(policies, [
         ...mappings,
@@ -807,7 +807,7 @@ test("list the spaces an account contains to the account's owner", async () => {
     expect(recorded.map((row) => row["scope"])).toEqual(["space-1", "space-2"]);
 });
 
-test("refuse an offer whose inviting principal lost the authority to grant it", async () => {
+test("refuse stale offers", async () => {
     const { database, query, defineRole, relate, environment } = await openRoleFixture();
     const bob = principal.user.reference("universe", "bob");
     const dave = AccessContext.of(Caller.of(principal.user.reference("universe", "dave")), 1000);
@@ -893,7 +893,7 @@ async function openSpaceWithOwner() {
     return { ...fixture, universe, home, place, owner };
 }
 
-test("declare a role by name, replace its purpose and permissions, then declare it identically without a write", async () => {
+test("declare roles idempotently", async () => {
     const { database, place, owner } = await openSpaceWithOwner();
     const read = { packageId: node.definition.packageId, type: node.name, name: "read" };
     const update = { ...read, name: "update" };
@@ -933,7 +933,7 @@ test("declare a role by name, replace its purpose and permissions, then declare 
     ]).toEqual([expected, expected, 2000]);
 });
 
-test("grant a space's own role bound on the space inside it alone, never on the space's row", async () => {
+test("grant space roles inside only", async () => {
     const { database, home, place, owner, bob, readable } = await openSpaceWithOwner();
 
     // define a role in the space reading its nodes and the space, and bind it on the space to bob
@@ -984,7 +984,7 @@ test("grant a space's own role bound on the space inside it alone, never on the 
     });
 });
 
-test("declare a role as its declaration's manager, refuse it to others until released, then let others change it and refuse the declaration", async () => {
+test("manage declared roles", async () => {
     const { database, place, owner } = await openSpaceWithOwner();
     const read = { packageId: node.definition.packageId, type: node.name, name: "read" };
     const manager = Manager.schema.parse({
@@ -1038,7 +1038,7 @@ test("declare a role as its declaration's manager, refuse it to others until rel
     });
 });
 
-test("replace a declared role's permissions with the declared ones, keeping the rows it grants already, and remove it once it grants none", async () => {
+test("replace declared permissions", async () => {
     const { database, place, owner } = await openSpaceWithOwner();
     const read = { packageId: node.definition.packageId, type: node.name, name: "read" };
     const update = { ...read, name: "update" };
@@ -1103,7 +1103,7 @@ test("replace a declared role's permissions with the declared ones, keeping the 
     });
 });
 
-test("assign a role to one subject alone, revoking the previous subject and leaving an identical binding", async () => {
+test("assign a role to one subject", async () => {
     const { database, place, owner } = await openSpaceWithOwner();
     const reader = await owner(1000, (authorization) =>
         Role.create(
@@ -1144,7 +1144,7 @@ test("assign a role to one subject alone, revoking the previous subject and leav
     ]).toEqual([[binding], [binding]]);
 });
 
-test("refuse declaring and assigning roles to a caller without the permissions", async () => {
+test("refuse unauthorized role changes", async () => {
     const { place, home, database, alice, owner, environment } = await openSpaceWithOwner();
     const read = [space.permission("read")];
     const reader = await owner(1000, (authorization) =>
@@ -1201,7 +1201,7 @@ test("refuse declaring and assigning roles to a caller without the permissions",
     ]);
 });
 
-test("bind a scope's owner at the home of the scope keeping the binding, and refuse it in a database homing another partition", async () => {
+test("bind owners at the scope's home", async () => {
     const { universe, database, environment, place, owner } = await openSpaceWithOwner();
     const dave = principal.user.reference("universe", "dave");
     const bind = (authorizer: Authorizer) =>
@@ -1229,7 +1229,7 @@ test("bind a scope's owner at the home of the scope keeping the binding, and ref
     ]);
 });
 
-test("define a role giving a permission on approvals only at as many as the definer needs, apart from the change its call applies", async () => {
+test("define approval roles", async () => {
     const { database, home, place, bob, defineRole, relate, environment } =
         await openSpaceWithOwner();
 

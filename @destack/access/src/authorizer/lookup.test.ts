@@ -11,7 +11,7 @@ function user(id: string): Subject {
     return principal.user.reference("universe", id);
 }
 
-test("list the users with a permission on an object, through nested groups, deciding each as a check does", async () => {
+test("list users with a permission", async () => {
     const fixture = await openFixture();
     onTestFinished(() => fixture.close());
     const { database, authorizer } = fixture;

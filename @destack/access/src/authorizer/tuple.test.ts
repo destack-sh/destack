@@ -70,7 +70,7 @@ function linkSecretOf(linkSecret: Digest | null) {
     return linkSecret === null ? {} : { linkSecret };
 }
 
-test("decide in memory exactly as the permission queries do, for objects and the relationships they share, for random access models", async () => {
+test("decide like permission queries", async () => {
     const fixture = await openFixture();
     onTestFinished(() => fixture.close());
     const { database, environment } = fixture;
@@ -431,7 +431,7 @@ test("decide in memory exactly as the permission queries do, for objects and the
     expect([allowedRows > 100, shared > 0]).toEqual([true, true]);
 });
 
-test("read an intersection's grants as the superset its decisions change with", async () => {
+test("read intersections as supersets", async () => {
     const fixture = await openFixture();
     onTestFinished(() => fixture.close());
 
@@ -449,7 +449,7 @@ test("read an intersection's grants as the superset its decisions change with", 
     ]);
 });
 
-test("explain which grants allow a caller and why the others fail", async () => {
+test("explain grants", async () => {
     const fixture = await openFixture();
     onTestFinished(() => fixture.close());
     const { database, authorizer } = fixture;
