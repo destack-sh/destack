@@ -1215,16 +1215,20 @@ export class StackPlan {
                 ),
             ].filter((field) => !detached.has(field)),
         );
-        const defaults = object.table[TABLE].defaults({});
+        const table = object.table[TABLE];
+        const defaults = table.defaults({});
         const fields: Record<string, { before: JsonValue; after: JsonValue }> = {};
         const owned = [
             ...Object.keys(JsonValue.object(input[LABELS_FIELD] ?? {})),
             ...Object.keys(JsonValue.object(last[LABELS_FIELD] ?? {})),
         ];
+
+        // read the declared fields as the record stores them, each reference whole in its scope
+        const declared = table.record(table.row({ ...input, scope: row.scope }));
         for (const field of compared) {
             // compare each field written now or last, a field the record leaves out as null and one the document leaves out at its default
             const existing = JsonValue.of(current[field] ?? null);
-            const after = JsonValue.of(input[field] ?? defaults[field] ?? null);
+            const after = JsonValue.of(declared[field] ?? defaults[field] ?? null);
 
             // compare only the labels the declaration sets now or set last, as it owns those keys alone (server-side apply)
             const before = field === LABELS_FIELD ? StackPlan.#keysOf(existing, owned) : existing;

@@ -265,6 +265,9 @@ test("declare records as their create inputs in reference order, the name fillin
         },
     });
 
+    // reapply the same document, each record and its references unchanged
+    expect((await apply(applied)).steps).toEqual([]);
+
     // refuse an unknown name, an unknown identifier of an applied type and a scoped global principal
     const missing = Identifier.create("sticker", world);
     const refused = async (document: StackOptions["document"]) =>
